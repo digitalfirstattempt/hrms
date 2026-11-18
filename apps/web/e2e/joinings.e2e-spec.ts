@@ -99,3 +99,66 @@ test("the joining sheet sets the last working day and the status, and the list f
   await page.getByRole("option", { name: "Dropped" }).click();
   await expect(page.getByText(candidateName, { exact: true })).toHaveCount(0);
 });
+
+// T-1699: the client form sets the replacement deadline days; a Manager opens, cancels, reopens and links a replacement case.
+test("a Manager opens, cancels and links a replacement case in the browser", async ({ page }) => {
+  const run = Date.now().toString(36);
+  const clientName = `Deepa Textiles ${run}`;
+  const dropped = `Deepa Dropped ${run}`;
+  const replacement = `Deepa Replacement ${run}`;
+  await signInAs(page, "MANAGER");
+
+  await page.goto("/clients");
+  await page.getByRole("button", { name: "Add client" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Add client" });
+  await sheet.getByLabel("Client name").fill(clientName);
+  await sheet.getByLabel("Replacement deadline days").fill("10");
+  await sheet.getByRole("button", { name: "Add client" }).click();
+  await expect(page.getByText(`${clientName} added.`)).toBeVisible();
+
+  const post = async (path: string, data: object) => {
+    const response = await page.request.post(`${API_URL}${path}`, { data, headers: WRITE_HEADERS });
+    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    return (await response.json()) as { id: string };
+  };
+  const clients = (await (await page.request.get(`${API_URL}/clients?q=${encodeURIComponent(clientName)}`)).json()) as {
+    items: { id: string; replacementDeadlineDays: number | null }[];
+  };
+  expect(clients.items[0]?.replacementDeadlineDays).toBe(10);
+  const requirement = await createApprovedRequirement(page, { clientId: clients.items[0]?.id, title: `Telecaller ${run}`, openings: 2, replacementDays: 90 });
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  const placed = async (name: string) => {
+    const candidate = await post("/candidates", { name, phone: randomPhone() });
+    const submission = await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
+    await post(`/submissions/${submission.id}/move`, { stage: "SELECTED" });
+    await post("/joinings", { submissionId: submission.id, joiningDate: today });
+    await post(`/submissions/${submission.id}/move`, { stage: "JOINED" });
+    return submission.id;
+  };
+  const droppedSubmission = await placed(dropped);
+  await placed(replacement);
+  await post(`/submissions/${droppedSubmission}/move`, { stage: "DROPPED" });
+
+  const openCase = async () => {
+    await page.goto("/joinings?view=dropped");
+    await page.getByRole("button", { name: `Edit joining of ${dropped}` }).click();
+    await page.getByRole("button", { name: "Open replacement case" }).click();
+    await expect(page.getByText(/Replacement case opened/)).toBeVisible();
+  };
+  await openCase();
+
+  await page.goto("/joinings?view=replacements");
+  await page.getByRole("button", { name: `Cancel replacement case for ${dropped}` }).click();
+  await page.getByLabel(/^Reason/).fill("The client withdrew the opening.");
+  await page.getByRole("button", { name: "Cancel case" }).click();
+  await expect(page.getByText("Replacement case cancelled.")).toBeVisible();
+
+  await openCase();
+  await page.goto("/joinings?view=replacements");
+  await page.getByRole("button", { name: `Link replacement for ${dropped}` }).click();
+  await page.getByRole("searchbox", { name: "Replacement" }).fill(replacement);
+  await page.getByRole("button", { name: new RegExp(replacement) }).click();
+  await page.getByRole("button", { name: "Link replacement" }).click();
+  await expect(page.getByText(`${replacement} replaces ${dropped}.`)).toBeVisible();
+  await expect(page.getByText(`Replaced by ${replacement}`)).toBeVisible();
+});

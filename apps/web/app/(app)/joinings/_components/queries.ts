@@ -105,3 +105,46 @@ export function useEmailReplacementReminder() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS, "replacement-cases"] }),
   });
 }
+
+/** Opens the replacement case of a dropped placement (`POST /replacement-cases`, T-1699); the API checks the clause. */
+export function useOpenReplacementCase() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (joiningId: string) => unwrap(api.POST("/replacement-cases", { body: { joiningId } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+  });
+}
+
+/** Links the replacement's joining and closes the case (`POST /replacement-cases/:id/link`). */
+export function useLinkReplacement() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, replacementJoiningId }: { id: string; replacementJoiningId: string }) =>
+      unwrap(api.POST("/replacement-cases/{id}/link", { params: { path: { id } }, body: { replacementJoiningId } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+  });
+}
+
+/** Calls a case off with a reason (`POST /replacement-cases/:id/cancel`). */
+export function useCancelReplacementCase() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      unwrap(api.POST("/replacement-cases/{id}/cancel", { params: { path: { id } }, body: { reason } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+  });
+}
+
+/** Joined placements matching `q`, the choices for a replacement (`GET /joinings?status=JOINED|ACTIVE`). */
+export function useJoinedSearch(q: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [JOININGS, "joined-search", q],
+    queryFn: async () => {
+      const page = (status: "JOINED" | "ACTIVE") =>
+        unwrap(api.GET("/joinings", { params: { query: { status, q: q || undefined, page: 1, pageSize: 10 } } }));
+      const [joined, active] = await Promise.all([page("JOINED"), page("ACTIVE")]);
+      return [...joined.items, ...active.items];
+    },
+    enabled,
+  });
+}

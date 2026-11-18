@@ -141,6 +141,8 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
     ["Billing days", client.billingDays === null ? null : <span className="tabular">{client.billingDays}</span>],
     ["Credit days", client.creditDays === null ? null : <span className="tabular">{client.creditDays}</span>],
     ["Target joinings", client.targetJoinings === null ? null : <span className="tabular">{client.targetJoinings}</span>],
+    ["Replacement deadline", client.replacementDeadlineDays === null ? null : <span className="tabular">{client.replacementDeadlineDays} days</span>],
+    ["Onboarding owner", client.onboardingOwner?.name ?? null],
     ["Contract starts", client.contractStartsOn && formatBusinessDay(client.contractStartsOn)],
     ["Contract ends", client.contractEndsOn && formatBusinessDay(client.contractEndsOn)],
     ["Closing date", client.closingDate && formatBusinessDay(client.closingDate)],

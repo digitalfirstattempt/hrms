@@ -1,7 +1,8 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE } from "@fa/shared";
-import { Mail, Repeat } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, canWriteReplacementCases } from "@fa/shared";
+import { Link2, Mail, Repeat, X } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -14,16 +15,22 @@ import { errorMessage } from "@/lib/api/errors";
 import { candidateCode } from "@/lib/codes";
 import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
+import { useCurrentUser } from "@/lib/session";
+import { CancelReplacementDialog, LinkReplacementDialog } from "./replacement-case-dialogs";
 import { useEmailReplacementReminder, useReplacementCases, type ReplacementCase } from "./queries";
 import { replacementDaysLabel } from "./views";
 
 /**
- * Replacement cases (T-1745, FLOW-043): who is owed a replacement and by when, with "Email reminder" on an open case.
+ * Replacement cases (T-1745, FLOW-043): who is owed a replacement and by when, with "Email reminder" on an open case, and
+ * Link and Cancel for the roles that write cases (T-1699). A case is opened from the joining sheet of a dropped placement.
  * The API chooses the recipients and answers 409 (closed, or email not set up) and 502 (relay refused); this prints them.
  */
 export function ReplacementCasesTable({ page, setPage }: { page: number; setPage: (page: number) => void }) {
   const { data, isPending, error, isFetching } = useReplacementCases(page, DEFAULT_PAGE_SIZE);
   const email = useEmailReplacementReminder();
+  const canWrite = canWriteReplacementCases(useCurrentUser().role);
+  const [linking, setLinking] = useState<ReplacementCase | null>(null);
+  const [cancelling, setCancelling] = useState<ReplacementCase | null>(null);
   useClampPage(data, setPage);
 
   function send(row: ReplacementCase) {
@@ -54,7 +61,7 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
             <TableHead className="text-overline uppercase">Candidate</TableHead>
             <TableHead className="text-overline uppercase">Replace by</TableHead>
             <TableHead className="hidden text-overline uppercase md:table-cell">Last reminder</TableHead>
-            <TableHead className="w-12 sm:w-40">
+            <TableHead className="w-12 sm:w-72">
               <span className="sr-only">Actions</span>
             </TableHead>
           </TableRow>
@@ -83,10 +90,26 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
               </TableCell>
               <TableCell className="text-right">
                 {row.status === "OPEN" && (
-                  <Button variant="outline" size="sm" disabled={email.isPending} aria-label={`Email reminder for ${row.originalJoining.candidate.name}`} onClick={() => send(row)}>
-                    <Mail /> <span className="max-sm:sr-only">Email reminder</span>
-                  </Button>
+                  <div className="flex flex-wrap justify-end gap-2 lg:flex-nowrap">
+                    <Button variant="outline" size="sm" disabled={email.isPending} aria-label={`Email reminder for ${row.originalJoining.candidate.name}`} onClick={() => send(row)}>
+                      <Mail /> <span className="max-sm:sr-only">Email reminder</span>
+                    </Button>
+                    {canWrite && (
+                      <>
+                        <Button variant="outline" size="sm" aria-label={`Link replacement for ${row.originalJoining.candidate.name}`} onClick={() => setLinking(row)}>
+                          <Link2 /> <span className="max-sm:sr-only">Link</span>
+                        </Button>
+                        <Button variant="ghost" size="sm" aria-label={`Cancel replacement case for ${row.originalJoining.candidate.name}`} onClick={() => setCancelling(row)}>
+                          <X /> <span className="max-sm:sr-only">Cancel</span>
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 )}
+                {row.status === "FULFILLED" && row.replacementJoining && (
+                  <p className="text-xs whitespace-normal text-muted-foreground">Replaced by {row.replacementJoining.candidate.name}</p>
+                )}
+                {row.status === "CANCELLED" && row.note && <p className="text-xs whitespace-normal text-muted-foreground">{row.note}</p>}
               </TableCell>
             </TableRow>
           ))}
@@ -95,6 +118,8 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
       <div className="border-t px-4 py-3">
         <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
       </div>
+      <LinkReplacementDialog row={linking} onOpenChange={(open) => !open && setLinking(null)} />
+      <CancelReplacementDialog row={cancelling} onOpenChange={(open) => !open && setCancelling(null)} />
     </div>
   );
 }

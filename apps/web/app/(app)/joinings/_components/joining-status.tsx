@@ -1,6 +1,6 @@
 "use client";
 
-import { JOINING_STATUS_LABEL, MAX_PAGE_SIZE, type JoiningStatus } from "@fa/shared";
+import { JOINING_STATUS_LABEL, MAX_PAGE_SIZE, canWriteReplacementCases, type JoiningStatus } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -11,7 +11,10 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { useRejectionReasons } from "@/app/(app)/settings/_components/rejection-reason-queries";
-import { useMoveJoining, useMoveJoiningStage, type Joining } from "./queries";
+import { ErrorNote } from "@/components/patterns/error-note";
+import { errorMessage } from "@/lib/api/errors";
+import { useCurrentUser } from "@/lib/session";
+import { useMoveJoining, useMoveJoiningStage, useOpenReplacementCase, type Joining } from "./queries";
 
 /** The statuses a joining can be set to from each status (T-2061, D-2190). Active back to Joined clears the active date. */
 export const NEXT_STATUS: Record<JoiningStatus, readonly JoiningStatus[]> = {
@@ -99,6 +102,7 @@ export function JoiningStatusSection({ joining, onDone }: { joining: Joining; on
           </>
         )}
       </dl>
+      {joining.droppedAfterJoining && <OpenReplacement joining={joining} onDone={onDone} />}
       <Form error={move.error ?? patch.error} className="grid gap-3" onSubmit={onSubmit} aria-describedby={move.isError || patch.isError ? "status-error" : undefined}>
         <Field id="joining-status" label="Change status to">
           <Select value={to} onValueChange={(v) => setTo(options.find((s) => s === v) ?? to)}>
@@ -154,5 +158,32 @@ export function JoiningStatusSection({ joining, onDone }: { joining: Joining; on
         </div>
       </Form>
     </section>
+  );
+}
+
+/**
+ * "Open replacement case" for a placement dropped after joining (T-1699, T-2062): the API checks the drop day is inside
+ * the replacement days and the client has deadline days, and answers with the sentence shown here when it is not.
+ */
+function OpenReplacement({ joining, onDone }: { joining: Joining; onDone: () => void }) {
+  const me = useCurrentUser();
+  const open = useOpenReplacementCase();
+  if (!canWriteReplacementCases(me.role)) return null;
+  const onClick = () =>
+    open.mutate(joining.id, {
+      onSuccess: (saved) => {
+        toast.success(`Replacement case opened. Replace by ${formatBusinessDate(saved.deadlineOn)}.`);
+        onDone();
+      },
+    });
+  return (
+    <div className="grid gap-2">
+      <div>
+        <Button type="button" variant="outline" size="sm" disabled={open.isPending} onClick={onClick}>
+          {open.isPending ? "Opening…" : "Open replacement case"}
+        </Button>
+      </div>
+      {open.isError && <ErrorNote size="xs">{errorMessage(open.error)}</ErrorNote>}
+    </div>
   );
 }

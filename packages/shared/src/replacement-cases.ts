@@ -40,3 +40,8 @@ export function replacementAlertLevel(daysLeft: number): ReplacementAlertLevel |
 export function canReadReplacementCases(role: Role): boolean {
   return REPLACEMENT_CASE_READ_ROLES.some((r) => r === role);
 }
+
+/** Whether the role opens, links and cancels replacement cases (T-1699); the API checks again. */
+export function canWriteReplacementCases(role: Role): boolean {
+  return REPLACEMENT_CASE_WRITE_ROLES.some((r) => r === role);
+}

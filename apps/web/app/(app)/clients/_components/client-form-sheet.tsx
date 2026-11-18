@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_CTC_BASES, CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, ROLE_LABEL, isOwner, type ClientFeeCtcBasis, type ClientFeeModel, type ClientServiceType, type ClientStatus } from "@fa/shared";
+import { CLIENT_FEE_CTC_BASES, CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, REPLACEMENT_DEADLINE_MAX_DAYS, ROLE_LABEL, isOwner, type ClientFeeCtcBasis, type ClientFeeModel, type ClientServiceType, type ClientStatus } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -125,6 +125,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       billingDays: wholeOrNull(text("billingDays")),
       creditDays: wholeOrNull(text("creditDays")),
       targetJoinings: wholeOrNull(text("targetJoinings")),
+      replacementDeadlineDays: wholeOrNull(text("replacementDeadlineDays")),
       closingDate: text("closingDate") || null,
       contractStartsOn: text("contractStartsOn") || null,
       contractEndsOn: text("contractEndsOn") || null,
@@ -363,6 +364,19 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
               step={1}
               defaultValue={client?.targetJoinings ?? ""}
               placeholder="20"
+              className="tabular"
+            />
+          </Field>
+          <Field id="replacementDeadlineDays" label="Replacement deadline days" hint="Days after a drop to send a replacement. Needed to open a replacement case.">
+            <Input
+              id="replacementDeadlineDays"
+              name="replacementDeadlineDays"
+              type="number"
+              min={1}
+              max={REPLACEMENT_DEADLINE_MAX_DAYS}
+              step={1}
+              defaultValue={client?.replacementDeadlineDays ?? ""}
+              placeholder="15"
               className="tabular"
             />
           </Field>
