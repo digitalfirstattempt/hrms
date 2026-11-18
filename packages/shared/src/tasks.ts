@@ -61,6 +61,7 @@ const NOTIFICATION_KIND_DEFS = {
   REQUIREMENT_APPROVAL_DECIDED: { label: "Job approval decided", href: "/requirements", required: "It tells you the decision on your job." },
   VENDOR_DOCUMENT_DUE: { label: "Vendor document due", href: "/vendors?reviewDue=true" },
   REPLACEMENT_DEADLINE: { label: "Replacement deadline", href: "/joinings" },
+  REPLACEMENT_OVERDUE: { label: "Replacement deadline missed", href: "/joinings?view=replacements", required: "A replacement deadline passed; decide whether the vendor owes a liability." },
   INVOICE_APPROVAL_ASKED: { label: "Invoice approval asked", href: "/invoices/drafts?status=PENDING", required: "An invoice draft is waiting for your approval." },
   INVOICE_APPROVAL_DECIDED: { label: "Invoice approval decided", href: "/invoices/drafts", required: "It tells you the decision on your invoice draft." },
   AUTOMATION_NOTICE: { label: "Automation notice", href: "/settings#settings-automation" },

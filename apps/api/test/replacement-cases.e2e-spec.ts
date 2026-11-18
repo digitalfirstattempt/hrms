@@ -232,7 +232,7 @@ describe('Replacement cases (e2e)', () => {
     const joiningIds = joinings.map((j) => j.id);
     await prisma.notification.deleteMany({
       where: {
-        documentKey: { startsWith: 'replacement:' },
+        documentKey: { startsWith: 'replacement' },
         userId: { in: userIds },
       },
     });
@@ -719,6 +719,67 @@ describe('Replacement cases (e2e)', () => {
     });
     await sweep();
     expect(await keys()).toEqual([]);
+  });
+
+  it('a missed deadline alerts the Owner and Manager once and offers a liability on the dropped payout, held until approved (T-1700)', async () => {
+    const original = await placed('2026-11-10', true, recruiter.id);
+    await drop(original.submissionId);
+    const opened = await post(c.manager, '/replacement-cases', {
+      joiningId: original.joiningId,
+    }).expect(201);
+    const id = opened.body.id as string;
+    const overdueKey = `replacement-overdue:${id}`;
+    const told = (userId: string) =>
+      prisma.notification.count({
+        where: { userId, kind: 'REPLACEMENT_OVERDUE', documentKey: overdueKey },
+      });
+    // On the due day nobody is told it was missed.
+    await prisma.replacementCase.update({
+      where: { id },
+      data: { deadlineOn: toDbDate(TODAY) },
+    });
+    await sweep();
+    expect(await told(manager.id)).toBe(0);
+    await prisma.replacementCase.update({
+      where: { id },
+      data: { deadlineOn: toDbDate(addDays(TODAY, -1)) },
+    });
+    await sweep();
+    await sweep();
+    expect(await told(manager.id)).toBe(1);
+    expect(await told(boss.id)).toBe(1);
+    expect(await told(recruiter.id)).toBe(0);
+    expect(await told(accounts.id)).toBe(0);
+
+    // The dropped placement's payout, found by its joining in each caller's payout scope.
+    const payouts = (cookie: string) =>
+      get(cookie, `/vendor-payouts?joiningId=${original.joiningId}`);
+    const mine = await payouts(c.manager).expect(200);
+    expect(mine.body.items).toHaveLength(1);
+    const payout = mine.body.items[0] as { id: string; adjustmentPaise: number };
+    expect((await payouts(c.recruiter)).status).toBe(403);
+    await get(c.manager, '/vendor-payouts?joiningId=nope').expect(400);
+
+    // Recorded through the liability API it waits for a decision and deducts nothing yet.
+    const recorded = await post(
+      c.boss,
+      `/vendor-payouts/${payout.id}/liabilities`,
+      { reason: 'REPLACED', droppedOn: TODAY },
+    ).expect(201);
+    expect(recorded.body.status).toBe('PROPOSED');
+    const before = await prisma.vendorPayoutAdjustment.count({
+      where: { payoutId: payout.id },
+    });
+    expect(before).toBe(0);
+    await post(
+      c.manager,
+      `/vendor-payouts/liabilities/${recorded.body.id as string}/approve`,
+    ).expect(200);
+    expect(
+      await prisma.vendorPayoutAdjustment.count({
+        where: { payoutId: payout.id },
+      }),
+    ).toBe(1);
   });
 
   it('tells the assigned Recruiter and the Manager, never another Recruiter or Accounts (T-1719)', async () => {

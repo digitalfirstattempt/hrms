@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   REPLACEMENT_ALERT_DAYS,
   REPLACEMENT_CASE_READ_ROLES,
+  VENDOR_LIABILITY_DECIDE_ROLES,
   replacementAlertLevel,
   type Role,
 } from '@fa/shared';
@@ -35,6 +36,14 @@ export function replacementMessage(
   if (level === 0) return `${who} is due today or overdue.`;
   if (level === 1) return `${who} is due in 1 day.`;
   return `${who} is due in 3 days or less.`;
+}
+
+/** The one alert a missed deadline gives the people who decide a vendor liability (T-1700, FLOW-044). */
+export function replacementOverdueMessage(
+  candidate: string,
+  client: string,
+): string {
+  return `Replacement for ${candidate} at ${client} missed its deadline. Decide whether the vendor owes a liability on the payout.`;
 }
 
 /**
@@ -88,6 +97,10 @@ export class ReplacementNoticesService {
       return 0;
     const today = indiaDay(now);
     const lastLevel = Math.max(...REPLACEMENT_ALERT_DAYS);
+    // A missed deadline also alerts the Owner and the Manager once (T-1700, FLOW-044): they approve a vendor liability.
+    const decides = (VENDOR_LIABILITY_DECIDE_ROLES as readonly Role[]).includes(
+      caller.role,
+    );
     let written = 0;
     let after: string | undefined;
     for (;;) {
@@ -120,20 +133,30 @@ export class ReplacementNoticesService {
         ...(after ? { cursor: { id: after }, skip: 1 } : {}),
       });
       const notices = rows.flatMap((row) => {
-        const level = replacementAlertLevel(
-          replacementDaysLeft(fromDbDate(row.deadlineOn), today),
-        );
+        const daysLeft = replacementDaysLeft(fromDbDate(row.deadlineOn), today);
+        const level = replacementAlertLevel(daysLeft);
         if (level === null) return [];
         const { candidate, requirement } = row.originalJoining.submission;
+        const reminder = {
+          userId: caller.id,
+          kind: 'REPLACEMENT_DEADLINE' as const,
+          documentKey: `replacement:${row.id}:${level}`,
+          message: replacementMessage(
+            candidate.name,
+            requirement.client.name,
+            level,
+          ),
+        };
+        if (!decides || daysLeft >= 0) return [reminder];
         return [
+          reminder,
           {
             userId: caller.id,
-            kind: 'REPLACEMENT_DEADLINE' as const,
-            documentKey: `replacement:${row.id}:${level}`,
-            message: replacementMessage(
+            kind: 'REPLACEMENT_OVERDUE' as const,
+            documentKey: `replacement-overdue:${row.id}`,
+            message: replacementOverdueMessage(
               candidate.name,
               requirement.client.name,
-              level,
             ),
           },
         ];

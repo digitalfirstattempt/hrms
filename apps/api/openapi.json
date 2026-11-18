@@ -20624,6 +20624,7 @@
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
                 "REPLACEMENT_DEADLINE",
+                "REPLACEMENT_OVERDUE",
                 "INVOICE_APPROVAL_ASKED",
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
@@ -34188,6 +34189,15 @@
             }
           },
           {
+            "name": "joiningId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -42287,6 +42297,7 @@
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
                 "REPLACEMENT_DEADLINE",
+                "REPLACEMENT_OVERDUE",
                 "INVOICE_APPROVAL_ASKED",
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
@@ -64504,6 +64515,7 @@
               "REQUIREMENT_APPROVAL_DECIDED",
               "VENDOR_DOCUMENT_DUE",
               "REPLACEMENT_DEADLINE",
+              "REPLACEMENT_OVERDUE",
               "INVOICE_APPROVAL_ASKED",
               "INVOICE_APPROVAL_DECIDED",
               "AUTOMATION_NOTICE",
@@ -64669,6 +64681,7 @@
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
                 "REPLACEMENT_DEADLINE",
+                "REPLACEMENT_OVERDUE",
                 "INVOICE_APPROVAL_ASKED",
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
@@ -64746,6 +64759,7 @@
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
                 "REPLACEMENT_DEADLINE",
+                "REPLACEMENT_OVERDUE",
                 "INVOICE_APPROVAL_ASKED",
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
@@ -89090,6 +89104,7 @@
               "REQUIREMENT_APPROVAL_DECIDED",
               "VENDOR_DOCUMENT_DUE",
               "REPLACEMENT_DEADLINE",
+              "REPLACEMENT_OVERDUE",
               "INVOICE_APPROVAL_ASKED",
               "INVOICE_APPROVAL_DECIDED",
               "AUTOMATION_NOTICE",
