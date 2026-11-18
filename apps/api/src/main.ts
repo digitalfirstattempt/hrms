@@ -8,6 +8,7 @@ import { RateEscalationNoticeRunner } from './clients/rate-escalation-notice-run
 import { WebhookRunner } from './integrations/webhook-runner.js';
 import { AgencyRegistrationCleanupRunner } from './agency-registrations/agency-registration-cleanup-runner.js';
 import { ReplacementNoticeRunner } from './notifications/replacement-notice-runner.js';
+import { ShortfallSweepRunner } from './attendance/shortfall-sweep-runner.js';
 import { RequirementCoverRunner } from './requirements/requirement-cover-runner.js';
 import { RetentionRunner } from './retention/retention-runner.js';
 import { SubscriptionsRunner } from './subscriptions/subscriptions-runner.js';
@@ -41,5 +42,7 @@ async function bootstrap() {
   app.get(RequirementCoverRunner).start();
   // The hourly replacement deadline reminders (T-1719); tests never start it.
   app.get(ReplacementNoticeRunner).start();
+  // Raises the active-hours shortfall at each person's shift end every ten minutes (T-2042); tests never start it.
+  app.get(ShortfallSweepRunner).start();
 }
 await bootstrap();

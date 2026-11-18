@@ -29,12 +29,14 @@ import {
   attendanceStatus,
   breakExcessMinutes,
   breakMinutes,
+  breaksUntil,
   type BreakAllowances,
   canCheckInNow,
   idleBreakStart,
   isHalfOn,
   lateMinutes,
   onFullLeave,
+  shiftEndAt,
   workedMinutes,
 } from './attendance-day.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
@@ -87,6 +89,32 @@ const RECORD_SELECT = {
 
 type RecordRow = Prisma.AttendanceDayGetPayload<{
   select: typeof RECORD_SELECT;
+}>;
+
+/** How many India days before today the shift-end sweep looks at (T-2042): covers overnight shifts and downtime. */
+export const SWEEP_DAYS_BACK = 2;
+const SWEEP_BATCH = 500;
+
+/** What the shortfall check needs of a day: its hours, the person's shift and agency, and their manager. */
+const SHORTFALL_DAY_SELECT = {
+  id: true,
+  checkInAt: true,
+  checkOutAt: true,
+  day: true,
+  breaks: { select: { startedAt: true, endedAt: true } },
+  user: {
+    select: {
+      name: true,
+      agencyId: true,
+      shiftStartMinute: true,
+      shiftEndMinute: true,
+      reportsTo: { select: { id: true, archivedAt: true } },
+    },
+  },
+} satisfies Prisma.AttendanceDaySelect;
+
+type ShortfallDay = Prisma.AttendanceDayGetPayload<{
+  select: typeof SHORTFALL_DAY_SELECT;
 }>;
 
 type Shift = {
@@ -388,36 +416,107 @@ export class AttendanceService {
       if (target <= 0) return;
       const day = await this.prisma.attendanceDay.findFirst({
         where: { id: dayId },
-        select: {
-          checkInAt: true,
-          checkOutAt: true,
-          day: true,
-          breaks: { select: { startedAt: true, endedAt: true } },
-          user: {
-            select: {
-              name: true,
-              reportsTo: { select: { id: true, archivedAt: true } },
-            },
-          },
-        },
+        select: SHORTFALL_DAY_SELECT,
       });
-      const worked = day
-        ? workedMinutes(day.checkInAt, day.checkOutAt ?? now, day.breaks)
-        : null;
-      if (worked === null || worked >= target) return;
+      if (!day) return;
+      await this.writeShortfall(
+        day,
+        target,
+        workedMinutes(day.checkInAt, day.checkOutAt ?? now, day.breaks),
+      );
+    } catch (error) {
+      this.logger.error(`Could not raise a shortfall for ${dayId}`, error);
+    }
+  }
+
+  /**
+   * The shift-end sweep (T-2042, NEW-017, ORG-058): every attendance day of the last `SWEEP_DAYS_BACK` India days
+   * with no shortfall yet whose shift has ended by `now` (`shiftEndAt`) gets the same check as check-out. A day still
+   * open counts its hours to the shift end, so a person who never checks out is caught too; a closed one counts to
+   * its check-out. The unique row per day means a later check-out, a second tick or a second API instance never
+   * raises it again, and the manager's notice is written only by the insert that won. Takes `now` as an argument;
+   * `ShortfallSweepRunner` calls it. Returns how many shortfalls it raised.
+   */
+  async sweepShortfalls(now = new Date()): Promise<number> {
+    const today = indiaDay(now);
+    const where: Prisma.AttendanceDayWhereInput = {
+      day: {
+        gte: toDbDate(addDays(today, -SWEEP_DAYS_BACK)),
+        lte: toDbDate(today),
+      },
+      shortfall: null,
+      user: { archivedAt: null },
+    };
+    const targets = new Map<string, number>();
+    let raised = 0;
+    let cursor: string | undefined;
+    for (;;) {
+      const rows = await this.prisma.attendanceDay.findMany({
+        where,
+        select: SHORTFALL_DAY_SELECT,
+        orderBy: { id: 'asc' },
+        take: SWEEP_BATCH,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      for (const row of rows) {
+        const end = shiftEndAt(fromDbDate(row.day), row.user);
+        // Not over yet, or checked in after the shift end and still in: check-out decides.
+        if (now < end || (!row.checkOutAt && row.checkInAt >= end)) continue;
+        try {
+          const agency = row.user.agencyId;
+          const target =
+            targets.get(agency) ??
+            (await this.settings.get(
+              'attendance.activeHoursTargetMinutes',
+              agency,
+            ));
+          targets.set(agency, target);
+          if (target <= 0) continue;
+          const until = row.checkOutAt ?? end;
+          const worked = workedMinutes(
+            row.checkInAt,
+            until,
+            breaksUntil(row.breaks, until),
+          );
+          if (await this.writeShortfall(row, target, worked)) raised += 1;
+        } catch (error) {
+          this.logger.error(
+            `Could not sweep the shortfall of ${row.id}`,
+            error,
+          );
+        }
+      }
+      cursor = rows[rows.length - 1]?.id;
+      if (rows.length < SWEEP_BATCH || !cursor) break;
+    }
+    return raised;
+  }
+
+  /**
+   * Writes the PENDING shortfall when `worked` is under `target`, then tells the manager. False when nothing was
+   * raised: on target, or the day already has one (the unique index, so check-out and the sweep never both raise).
+   */
+  private async writeShortfall(
+    day: ShortfallDay,
+    target: number,
+    worked: number | null,
+  ): Promise<boolean> {
+    if (worked === null || worked >= target) return false;
+    try {
       await this.prisma.attendanceShortfall.create({
         data: {
-          attendanceDayId: dayId,
+          attendanceDayId: day.id,
           targetMinutes: target,
           shortMinutes: target - worked,
         },
         select: { id: true },
       });
-      await this.tellManager(day, target - worked);
     } catch (error) {
-      if (isUniqueViolation(error)) return;
-      this.logger.error(`Could not raise a shortfall for ${dayId}`, error);
+      if (isUniqueViolation(error)) return false;
+      throw error;
     }
+    await this.tellManager(day, target - worked);
+    return true;
   }
 
   /**
@@ -425,17 +524,11 @@ export class AttendanceService {
    * None for the Owner (no manager) or an archived manager. A failure is logged and never undoes the shortfall.
    */
   private async tellManager(
-    day: {
-      day: Date;
-      user: {
-        name: string;
-        reportsTo: { id: string; archivedAt: Date | null } | null;
-      };
-    } | null,
+    day: ShortfallDay,
     shortMinutes: number,
   ): Promise<void> {
-    const manager = day?.user.reportsTo;
-    if (!day || !manager || manager.archivedAt) return;
+    const manager = day.user.reportsTo;
+    if (!manager || manager.archivedAt) return;
     try {
       await createNotifications(this.prisma, [
         {

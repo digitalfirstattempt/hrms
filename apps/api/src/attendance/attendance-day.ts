@@ -9,7 +9,7 @@ import {
   kolkataMinuteOfDay,
   type ShiftMinutes,
 } from '../auth/shift.js';
-import { addDays, indiaDay } from '../common/date-only.js';
+import { addDays, indiaDay, indiaDayStart } from '../common/date-only.js';
 
 const MINUTES_PER_DAY = 24 * 60;
 const MAX_IDLE_BACKDATE_MS = 12 * 60 * 60 * 1000;
@@ -131,6 +131,26 @@ export function idleBreakStart(
   return new Date(
     Math.min(Math.max(idleSince.getTime(), floor), now.getTime()),
   );
+}
+
+/**
+ * When the shift of business day `day` ends (T-2042): the shift end that day, India time, or the next day's
+ * for an overnight shift (end at or before start). With no shift, the end of the India day.
+ */
+export function shiftEndAt(day: string, shift: ShiftMinutes): Date {
+  const { shiftStartMinute: start, shiftEndMinute: end } = shift;
+  if (start === null || end === null) return indiaDayStart(addDays(day, 1));
+  const base = indiaDayStart(end > start ? day : addDays(day, 1));
+  return new Date(base.getTime() + end * 60_000);
+}
+
+/** The breaks cut at `until`, so worked minutes to a shift end never count a break after it (T-2042). */
+export function breaksUntil(breaks: DayBreak[], until: Date): DayBreak[] {
+  const cap = until.getTime();
+  return breaks.map((b) => ({
+    startedAt: new Date(Math.min(b.startedAt.getTime(), cap)),
+    endedAt: new Date(Math.min((b.endedAt ?? until).getTime(), cap)),
+  }));
 }
 
 /** Where someone is on a day: a check-in wins over approved leave (they came in after all). */

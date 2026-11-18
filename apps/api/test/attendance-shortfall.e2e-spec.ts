@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { APP_SETTINGS, ROLES } from '@fa/shared';
 import request from 'supertest';
 import { AppSettingsService } from './../src/app-settings/app-settings.service.js';
+import { AttendanceService } from './../src/attendance/attendance.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
@@ -78,6 +79,54 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
       where: { kind: 'SHORTFALL_RAISED', userId: boss.id },
     });
     expect(bossNotices).toBe(0);
+  });
+
+  it('the shift-end sweep raises one shortfall for a day never checked out, told once (T-2042)', async () => {
+    const boss = await createDeepa('BOSS');
+    const tl = await createDeepa('TL', boss.id);
+    // 09:00 to 18:00 India time. A day long ago, so no other file's rows fall in the sweep's window.
+    const recruiter = await createDeepa('RECRUITER', tl.id, {
+      shiftStartMinute: 540,
+      shiftEndMinute: 1080,
+    });
+    const day = await prisma.attendanceDay.create({
+      data: {
+        userId: recruiter.id,
+        day: new Date('2001-03-14T00:00:00Z'),
+        checkInAt: new Date('2001-03-14T03:30:00Z'),
+        lateMinutes: 0,
+      },
+      select: { id: true },
+    });
+    const sweep = app.get(AttendanceService);
+    const shortfalls = () =>
+      prisma.attendanceShortfall.findMany({
+        where: { attendanceDayId: day.id },
+        select: { shortMinutes: true, targetMinutes: true, status: true },
+      });
+    const notices = () =>
+      prisma.notification.count({
+        where: { kind: 'SHORTFALL_RAISED', userId: tl.id },
+      });
+
+    // 17:30 India time: the shift has not ended.
+    await sweep.sweepShortfalls(new Date('2001-03-14T12:00:00Z'));
+    expect(await shortfalls()).toHaveLength(0);
+
+    // 18:30: hours count to the shift end (9 hours), never to now.
+    await sweep.sweepShortfalls(new Date('2001-03-14T13:00:00Z'));
+    expect(await shortfalls()).toEqual([
+      { shortMinutes: 1440 - 540, targetMinutes: 1440, status: 'PENDING' },
+    ]);
+    expect(await notices()).toBe(1);
+
+    // A second tick, and two at once, raise and tell nothing more.
+    await Promise.all([
+      sweep.sweepShortfalls(new Date('2001-03-14T13:10:00Z')),
+      sweep.sweepShortfalls(new Date('2001-03-14T13:10:00Z')),
+    ]);
+    expect(await shortfalls()).toHaveLength(1);
+    expect(await notices()).toBe(1);
   });
 
   it('starts a lunch break, and a plain break when no category is sent', async () => {

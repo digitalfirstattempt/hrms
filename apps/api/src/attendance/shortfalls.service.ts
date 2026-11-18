@@ -40,7 +40,9 @@ export const SHORTFALL_SELECT = {
   },
 } satisfies Prisma.AttendanceShortfallSelect;
 
-type Row = Prisma.AttendanceShortfallGetPayload<{ select: typeof SHORTFALL_SELECT }>;
+type Row = Prisma.AttendanceShortfallGetPayload<{
+  select: typeof SHORTFALL_SELECT;
+}>;
 
 /** The sentence for the person when their manager decides a shortfall (T-1690, D-1726). */
 export function shortfallDecidedMessage(
