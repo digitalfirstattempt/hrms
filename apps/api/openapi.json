@@ -20624,7 +20624,6 @@
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
                 "REPLACEMENT_DEADLINE",
-                "REPLACEMENT_OVERDUE",
                 "INVOICE_APPROVAL_ASKED",
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
@@ -20652,7 +20651,8 @@
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
-                "JOB_APPLICATION_RECEIVED"
+                "JOB_APPLICATION_RECEIVED",
+                "REPLACEMENT_OVERDUE"
               ]
             }
           }
@@ -42378,7 +42378,6 @@
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
                 "REPLACEMENT_DEADLINE",
-                "REPLACEMENT_OVERDUE",
                 "INVOICE_APPROVAL_ASKED",
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
@@ -42406,7 +42405,8 @@
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
-                "JOB_APPLICATION_RECEIVED"
+                "JOB_APPLICATION_RECEIVED",
+                "REPLACEMENT_OVERDUE"
               ],
               "type": "string"
             }
@@ -64596,7 +64596,6 @@
               "REQUIREMENT_APPROVAL_DECIDED",
               "VENDOR_DOCUMENT_DUE",
               "REPLACEMENT_DEADLINE",
-              "REPLACEMENT_OVERDUE",
               "INVOICE_APPROVAL_ASKED",
               "INVOICE_APPROVAL_DECIDED",
               "AUTOMATION_NOTICE",
@@ -64624,7 +64623,8 @@
               "SHORTFALL_RAISED",
               "CANDIDATE_REUSED",
               "SHORTFALL_DECIDED",
-              "JOB_APPLICATION_RECEIVED"
+              "JOB_APPLICATION_RECEIVED",
+              "REPLACEMENT_OVERDUE"
             ]
           },
           "message": {
@@ -64762,7 +64762,6 @@
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
                 "REPLACEMENT_DEADLINE",
-                "REPLACEMENT_OVERDUE",
                 "INVOICE_APPROVAL_ASKED",
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
@@ -64790,7 +64789,8 @@
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
-                "JOB_APPLICATION_RECEIVED"
+                "JOB_APPLICATION_RECEIVED",
+                "REPLACEMENT_OVERDUE"
               ]
             }
           }
@@ -64840,7 +64840,6 @@
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
                 "REPLACEMENT_DEADLINE",
-                "REPLACEMENT_OVERDUE",
                 "INVOICE_APPROVAL_ASKED",
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
@@ -64868,7 +64867,8 @@
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
-                "JOB_APPLICATION_RECEIVED"
+                "JOB_APPLICATION_RECEIVED",
+                "REPLACEMENT_OVERDUE"
               ]
             }
           }
@@ -89253,7 +89253,6 @@
               "REQUIREMENT_APPROVAL_DECIDED",
               "VENDOR_DOCUMENT_DUE",
               "REPLACEMENT_DEADLINE",
-              "REPLACEMENT_OVERDUE",
               "INVOICE_APPROVAL_ASKED",
               "INVOICE_APPROVAL_DECIDED",
               "AUTOMATION_NOTICE",
@@ -89281,7 +89280,8 @@
               "SHORTFALL_RAISED",
               "CANDIDATE_REUSED",
               "SHORTFALL_DECIDED",
-              "JOB_APPLICATION_RECEIVED"
+              "JOB_APPLICATION_RECEIVED",
+              "REPLACEMENT_OVERDUE"
             ]
           },
           "label": {
