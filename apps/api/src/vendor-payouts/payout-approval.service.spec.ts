@@ -33,9 +33,13 @@ function factsFor(locked: object, clientPaid = true) {
     seatEligibleOn: null,
     needsClientPaid: true,
     liabilities: [],
+    // The release read (T-1711): no client invoice line, so no pro-rata cap applies.
+    kind: 'FLAT',
+    basisPoints: null,
     joining: {
       _count: { invoiceLines: clientPaid ? 1 : 0 },
-      submission: { _count: { invoiceLines: 0 } },
+      invoiceLines: [],
+      submission: { _count: { invoiceLines: 0 }, invoiceLines: [] },
     },
   };
 }
@@ -55,6 +59,10 @@ function setup(
         .mockResolvedValue(factsFor(locked, clientPaid)),
     },
     vendorPayoutEvent: { create: vi.fn() },
+    // The approval notice (T-2064): who pays vendors in the agency; none by default.
+    user: { findMany: vi.fn().mockResolvedValue([] as object[]) },
+    platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+    notification: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
   };
   const prisma = {
     vendorPayout: {
@@ -113,6 +121,33 @@ describe('VendorPayoutsService approval steps', () => {
         byId: ME,
       },
       select: { id: true },
+    });
+  });
+
+  it('tells the Owners and Accounts who pay vendors, in the same transaction, never the approver (T-2064)', async () => {
+    const { tx, service } = setup({ status: 'DUE' });
+    tx.user.findMany.mockResolvedValue([
+      { id: 'acc-1', mutedNotificationKinds: ['VENDOR_PAYOUT_APPROVED'] },
+    ]);
+    tx.vendorPayout.findUniqueOrThrow
+      .mockResolvedValueOnce(factsFor(LOCKED))
+      .mockResolvedValueOnce(factsFor(LOCKED))
+      .mockResolvedValueOnce({ code: 12, vendor: { name: 'Deepa Staffing' } });
+    await settle(service.approve(MANAGER, PAYOUT, NOW));
+    expect(tx.user.findMany.mock.calls[0][0].where.AND).toContainEqual({
+      role: { in: ['BOSS', 'ACCOUNTS'] },
+    });
+    // Required: a mute does not drop it.
+    expect(tx.notification.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          userId: 'acc-1',
+          kind: 'VENDOR_PAYOUT_APPROVED',
+          message:
+            'VPY-0012 to Deepa Staffing was approved and waits for payment: ₹49,980 owed.',
+        },
+      ],
+      skipDuplicates: undefined,
     });
   });
 

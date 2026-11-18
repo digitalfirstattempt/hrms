@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { releasablePaise, receiptDueOn } from './payout-release.js';
+import {
+  releasablePaise,
+  receiptDueOn,
+  releaseSchedule,
+} from './payout-release.js';
 
 const inv = (settledPaise: number, offsetPaise = 0, totalPaise = 100000) => ({
   totalPaise,
@@ -78,5 +82,72 @@ describe('releasablePaise rounding, cap and realistic amounts (T-1729)', () => {
 describe('receiptDueOn', () => {
   it('is the receipt date plus 7 days', () => {
     expect(receiptDueOn('2026-11-25')).toBe('2026-12-02');
+  });
+});
+
+describe('releaseSchedule (T-1711)', () => {
+  const invoice = { totalPaise: 100000, offsetPaise: 0 };
+  it('gives each receipt day its part and a due day 7 days later', () => {
+    expect(
+      releaseSchedule(50000, invoice, [
+        { receivedOn: '2026-11-10', paise: 25000 },
+        { receivedOn: '2026-11-20', paise: 75000 },
+      ]),
+    ).toEqual([
+      {
+        receivedOn: '2026-11-10',
+        dueOn: '2026-11-17',
+        releasedPaise: 12500,
+        cumulativePaise: 12500,
+      },
+      {
+        receivedOn: '2026-11-20',
+        dueOn: '2026-11-27',
+        releasedPaise: 37500,
+        cumulativePaise: 50000,
+      },
+    ]);
+  });
+  it('adds up receipts of one day and sorts the days', () => {
+    const rows = releaseSchedule(50000, invoice, [
+      { receivedOn: '2026-11-20', paise: 50000 },
+      { receivedOn: '2026-11-10', paise: 10000 },
+      { receivedOn: '2026-11-10', paise: 10000 },
+    ]);
+    expect(rows.map((r) => [r.receivedOn, r.releasedPaise])).toEqual([
+      ['2026-11-10', 10000],
+      ['2026-11-20', 25000],
+    ]);
+  });
+  it('the parts add up to releasablePaise on the whole collection', () => {
+    const receipts = [
+      { receivedOn: '2026-11-01', paise: 33333 },
+      { receivedOn: '2026-11-02', paise: 33333 },
+      { receivedOn: '2026-11-03', paise: 20000 },
+    ];
+    const rows = releaseSchedule(10001, invoice, receipts);
+    const sum = rows.reduce((s, r) => s + r.releasedPaise, 0);
+    expect(sum).toBe(
+      releasablePaise(10001, {
+        totalPaise: 100000,
+        settledPaise: 86666,
+        offsetPaise: 0,
+      }),
+    );
+  });
+  it('a percent payout releases its basis points of each receipt, capped at owed', () => {
+    const rows = releaseSchedule(
+      8000,
+      invoice,
+      [
+        { receivedOn: '2026-11-01', paise: 50000 },
+        { receivedOn: '2026-11-02', paise: 40000 },
+      ],
+      { kind: 'PERCENT_OF_CTC', basisPoints: 1000 },
+    );
+    expect(rows.map((r) => r.releasedPaise)).toEqual([5000, 3000]);
+  });
+  it('is empty with no receipts', () => {
+    expect(releaseSchedule(50000, invoice, [])).toEqual([]);
   });
 });

@@ -62,3 +62,8 @@ export const LIABILITY_TO_RECORD_WHERE: Prisma.VendorPayoutWhereInput = {
   status: { not: 'CANCELLED' },
   liabilities: { none: {} },
 };
+
+/** A payout's human code for a sentence (`VPY-0001`). */
+export function vendorPayoutCode(code: number): string {
+  return `VPY-${String(code).padStart(4, '0')}`;
+}

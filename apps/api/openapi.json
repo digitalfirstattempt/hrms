@@ -20651,7 +20651,10 @@
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
-                "JOB_APPLICATION_RECEIVED"
+                "JOB_APPLICATION_RECEIVED",
+                "VENDOR_PAYOUT_DUE",
+                "VENDOR_PAYOUT_APPROVED",
+                "VENDOR_PAYOUT_OVERDUE"
               ]
             }
           }
@@ -42330,7 +42333,10 @@
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
-                "JOB_APPLICATION_RECEIVED"
+                "JOB_APPLICATION_RECEIVED",
+                "VENDOR_PAYOUT_DUE",
+                "VENDOR_PAYOUT_APPROVED",
+                "VENDOR_PAYOUT_OVERDUE"
               ],
               "type": "string"
             }
@@ -64610,7 +64616,10 @@
               "SHORTFALL_RAISED",
               "CANDIDATE_REUSED",
               "SHORTFALL_DECIDED",
-              "JOB_APPLICATION_RECEIVED"
+              "JOB_APPLICATION_RECEIVED",
+              "VENDOR_PAYOUT_DUE",
+              "VENDOR_PAYOUT_APPROVED",
+              "VENDOR_PAYOUT_OVERDUE"
             ]
           },
           "message": {
@@ -64775,7 +64784,10 @@
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
-                "JOB_APPLICATION_RECEIVED"
+                "JOB_APPLICATION_RECEIVED",
+                "VENDOR_PAYOUT_DUE",
+                "VENDOR_PAYOUT_APPROVED",
+                "VENDOR_PAYOUT_OVERDUE"
               ]
             }
           }
@@ -64852,7 +64864,10 @@
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
-                "JOB_APPLICATION_RECEIVED"
+                "JOB_APPLICATION_RECEIVED",
+                "VENDOR_PAYOUT_DUE",
+                "VENDOR_PAYOUT_APPROVED",
+                "VENDOR_PAYOUT_OVERDUE"
               ]
             }
           }
@@ -81413,6 +81428,33 @@
           "note"
         ]
       },
+      "VendorPayoutReleaseResponse": {
+        "type": "object",
+        "properties": {
+          "receivedOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-25"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-02"
+          },
+          "releasedPaise": {
+            "type": "integer"
+          },
+          "cumulativePaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "receivedOn",
+          "dueOn",
+          "releasedPaise",
+          "cumulativePaise"
+        ]
+      },
       "VendorPayoutLiabilityResponse": {
         "type": "object",
         "properties": {
@@ -81646,6 +81688,12 @@
       "VendorPayoutLedgerResponse": {
         "type": "object",
         "properties": {
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorPayoutReleaseResponse"
+            }
+          },
           "liabilities": {
             "type": "array",
             "items": {
@@ -81666,6 +81714,7 @@
           }
         },
         "required": [
+          "releases",
           "liabilities",
           "payments",
           "adjustments"
@@ -89242,7 +89291,10 @@
               "SHORTFALL_RAISED",
               "CANDIDATE_REUSED",
               "SHORTFALL_DECIDED",
-              "JOB_APPLICATION_RECEIVED"
+              "JOB_APPLICATION_RECEIVED",
+              "VENDOR_PAYOUT_DUE",
+              "VENDOR_PAYOUT_APPROVED",
+              "VENDOR_PAYOUT_OVERDUE"
             ]
           },
           "label": {

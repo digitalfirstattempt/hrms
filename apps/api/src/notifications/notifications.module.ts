@@ -8,6 +8,7 @@ import { SlaEscalationService } from './sla-escalation.service.js';
 import { ExpectedInvoiceNoticesService } from './expected-invoice-notices.service.js';
 import { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.js';
 import { VendorDocumentNoticesService } from './vendor-document-notices.service.js';
+import { VendorPayoutNoticesService } from './vendor-payout-notices.service.js';
 import { ReplacementNoticesService } from './replacement-notices.service.js';
 import { ReplacementNoticeRunner } from './replacement-notice-runner.js';
 import { NotificationsService } from './notifications.service.js';
@@ -22,6 +23,7 @@ import { NotificationsService } from './notifications.service.js';
     OverdueInvoiceNoticesService,
     ExpectedInvoiceNoticesService,
     VendorDocumentNoticesService,
+    VendorPayoutNoticesService,
     ReplacementNoticesService,
     ReplacementNoticeRunner,
     PlanLimitNoticesService,

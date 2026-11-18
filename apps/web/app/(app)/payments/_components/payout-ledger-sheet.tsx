@@ -16,7 +16,8 @@ import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { useAdjustPayout, usePayoutLedger, type VendorPayout, type VendorPayoutPayment } from "./queries";
 
 /**
- * The payments and adjustments of one vendor payout (T-852, F-119, D-255): every payment with its date, method,
+ * The payments and adjustments of one vendor payout (T-852, F-119, D-255), with what each client receipt released and
+ * when that part falls due (T-1711, D-2220): every payment with its date, method,
  * reference and TDS (a reversed one struck through with who and why), every adjustment with its reason, and, for the
  * Owner and Accounts, a form to add an adjustment to a due payout and a Reverse button on each payment in force.
  * The figures are the API's.
@@ -96,6 +97,21 @@ function LedgerBody({ payout, canWrite, onReversePayment }: { payout: VendorPayo
         <Skeleton className="h-24" />
       ) : (
         <>
+          {data.releases.length > 0 && (
+            <section className="grid gap-2" aria-label="Released by client receipts">
+              <h3 className="text-overline uppercase">Released by client receipts</h3>
+              <ul className="grid gap-2">
+                {data.releases.map((release) => (
+                  <li key={release.receivedOn} className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+                    <span className="tabular font-medium">{formatPaise(release.releasedPaise)}</span>
+                    <span className="text-xs text-muted-foreground">
+                      Client paid {formatBusinessDate(release.receivedOn)} · due {formatBusinessDate(release.dueOn)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section className="grid gap-2" aria-label="Payments">
             <h3 className="text-overline uppercase">Payments</h3>
             {data.payments.length === 0 ? (
