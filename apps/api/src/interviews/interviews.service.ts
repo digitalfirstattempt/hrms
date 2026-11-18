@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   LINEUP_STATUS_SETS,
+  type InterviewDetail,
   type InterviewStatus,
   type Stage,
 } from '@fa/shared';
@@ -61,6 +62,8 @@ export const CHANGED_MEANWHILE =
 export const REASON_REQUIRED = 'Give the reason for the new time.';
 export const OUTCOME_REASON_REQUIRED =
   'Give the reason for this status, for example why the candidate did not show.';
+export const DETAILS_REASON_REQUIRED =
+  'Give the reason for changing the place, interviewer or notes.';
 export const SIDE_REQUIRED =
   'Say who asked for the new time: the candidate or the client.';
 export const SIDE_WITHOUT_MOVE =
@@ -146,6 +149,62 @@ export function outcomeNeedsReason(
   status: InterviewStatus,
 ): boolean {
   return statusChanged && status !== 'SCHEDULED';
+}
+
+type Details = {
+  location: string | null;
+  interviewerName: string | null;
+  notes: string | null;
+};
+
+/** Which column of the interview each tracked detail is (T-1710). */
+const DETAIL_FIELD: Record<InterviewDetail, keyof Details> = {
+  LOCATION: 'location',
+  INTERVIEWER: 'interviewerName',
+  NOTES: 'notes',
+};
+
+/**
+ * The tracking details a change edits (T-1710, Excel FLOW-051): a field sent with a value other than
+ * the stored one. A missing field is left alone; `null` clears it, an edit when it had a value.
+ */
+export function editedDetails(
+  current: Details,
+  dto: Partial<Details>,
+): InterviewDetail[] {
+  return (Object.keys(DETAIL_FIELD) as InterviewDetail[]).filter((detail) => {
+    const field = DETAIL_FIELD[detail];
+    return dto[field] !== undefined && dto[field] !== current[field];
+  });
+}
+
+/**
+ * The before and after columns of a change-log row for the edited details; the others stay null, so
+ * a row says exactly what it changed.
+ */
+export function detailChangeData(
+  edited: readonly InterviewDetail[],
+  current: Details,
+  dto: Partial<Details>,
+) {
+  const pair = (detail: InterviewDetail) => {
+    const field = DETAIL_FIELD[detail];
+    return edited.includes(detail)
+      ? { from: current[field], to: dto[field] ?? null }
+      : { from: null, to: null };
+  };
+  const location = pair('LOCATION');
+  const interviewer = pair('INTERVIEWER');
+  const notes = pair('NOTES');
+  return {
+    changedDetails: [...edited],
+    fromLocation: location.from,
+    toLocation: location.to,
+    fromInterviewerName: interviewer.from,
+    toInterviewerName: interviewer.to,
+    fromNotes: notes.from,
+    toNotes: notes.to,
+  };
 }
 
 /** The round a new interview gets: one after the candidate's last round (1 for the first). */
@@ -629,7 +688,9 @@ export class InterviewsService {
   }
 
   /**
-   * Reschedules, changes the status or edits the details. Moving a cancelled or no-show
+   * Reschedules, changes the status or edits the details. Every change of time, status or a tracking
+   * detail (place, interviewer, notes) writes one log row with before, after, who and the reason, and
+   * each needs a reason (T-1714, T-1710). Moving a cancelled or no-show
    * interview to a new time re-opens it as scheduled (a re-done round). A completed interview
    * must be set back to scheduled (in the same request or an earlier one) before it can move to
    * another time; naming Completed again in the move does not count. A change of time or
@@ -662,6 +723,10 @@ export class InterviewsService {
     const statusChanged = status !== current.status;
     if (outcomeNeedsReason(statusChanged, status) && !dto.note?.trim()) {
       throw new BadRequestException(OUTCOME_REASON_REQUIRED);
+    }
+    const edited = editedDetails(current, dto);
+    if (edited.length > 0 && !dto.note?.trim()) {
+      throw new BadRequestException(DETAILS_REASON_REQUIRED);
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -699,7 +764,7 @@ export class InterviewsService {
         },
       });
       if (count === 0) throw new ConflictException(CHANGED_MEANWHILE);
-      if (!moved && !statusChanged) return;
+      if (!moved && !statusChanged && edited.length === 0) return;
       await tx.interviewChange.create({
         data: {
           interviewId: id,
@@ -710,8 +775,10 @@ export class InterviewsService {
           changedById: caller.id,
           note: dto.note ?? null,
           rescheduleSide: moved ? dto.rescheduleSide : null,
+          ...detailChangeData(edited, current, dto),
         },
       });
+      if (!moved && !statusChanged) return;
       const move = stageForStatus(status, current.round);
       if (move) {
         await advanceStage(
@@ -745,6 +812,13 @@ export class InterviewsService {
           toStatus: true,
           note: true,
           rescheduleSide: true,
+          changedDetails: true,
+          fromLocation: true,
+          toLocation: true,
+          fromInterviewerName: true,
+          toInterviewerName: true,
+          fromNotes: true,
+          toNotes: true,
           changedBy: PERSON,
           createdAt: true,
         },

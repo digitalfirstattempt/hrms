@@ -15,12 +15,15 @@ import {
   COMPLETED_FIRST,
   DROPPED,
   DROPPED_UPDATE,
+  DETAILS_REASON_REQUIRED,
   InterviewsService,
   OUTCOME_REASON_REQUIRED,
   REASON_REQUIRED,
   SIDE_REQUIRED,
   SIDE_WITHOUT_MOVE,
+  detailChangeData,
   dimensionOf,
+  editedDetails,
   lineupDayOf,
   tallyBreakdown,
   DEFAULT_LINEUP_RULE,
@@ -32,6 +35,40 @@ import {
   stageForStatus,
   timeFilter,
 } from './interviews.service.js';
+
+describe('editedDetails and detailChangeData (T-1710)', () => {
+  const current = {
+    location: 'Pune',
+    interviewerName: null,
+    notes: 'Bring ID',
+  };
+  it('names a sent field that differs, ignores a missing or equal one', () => {
+    expect(editedDetails(current, {})).toEqual([]);
+    expect(
+      editedDetails(current, { location: 'Pune', interviewerName: null }),
+    ).toEqual([]);
+    expect(
+      editedDetails(current, {
+        location: null,
+        interviewerName: 'Deepa',
+        notes: 'Bring ID',
+      }),
+    ).toEqual(['LOCATION', 'INTERVIEWER']);
+  });
+  it('keeps before and after only for the edited fields', () => {
+    expect(
+      detailChangeData(['LOCATION'], current, { location: null, notes: 'x' }),
+    ).toEqual({
+      changedDetails: ['LOCATION'],
+      fromLocation: 'Pune',
+      toLocation: null,
+      fromInterviewerName: null,
+      toInterviewerName: null,
+      fromNotes: null,
+      toNotes: null,
+    });
+  });
+});
 
 describe('outcomeNeedsReason (T-1714)', () => {
   it('asks a reason for every outcome status, not for a return to Scheduled or no change', () => {
@@ -239,15 +276,21 @@ type Status = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
 
 /** An interview row as `INTERVIEW_SELECT` returns it. */
 const interviewRow = (
-  over: { status?: Status; scheduledAt?: Date; round?: number } = {},
+  over: {
+    status?: Status;
+    scheduledAt?: Date;
+    round?: number;
+    location?: string | null;
+    notes?: string | null;
+  } = {},
 ) => ({
   id: INTERVIEW,
   round: over.round ?? 2,
   scheduledAt: over.scheduledAt ?? T0,
   status: over.status ?? 'SCHEDULED',
-  location: null,
+  location: over.location ?? null,
   interviewerName: null,
-  notes: null,
+  notes: over.notes ?? null,
   submission: { id: SUBMISSION },
   createdBy: { id: ME, name: 'Deepa' },
   createdAt: new Date('2026-10-01T05:00:00.000Z'),
@@ -361,13 +404,26 @@ const createDto = (over: Partial<CreateDto> = {}) =>
     ...over,
   }) as CreateDto;
 // A move to another time needs a reason and who asked (T-1751), so a helper dto that moves has both;
-// an outcome status needs a reason too (T-1714), so a helper dto that sets one has a note.
+// an outcome status (T-1714) or a details edit (T-1710) needs a reason too, so such a helper dto has a note.
 const updateDto = (over: Partial<UpdateDto> = {}) =>
   (over.scheduledAt && over.scheduledAt !== T0.toISOString()
     ? { note: 'Asked', rescheduleSide: 'CANDIDATE', ...over }
-    : over.status && over.status !== 'SCHEDULED'
-      ? { note: 'Outcome noted', ...over }
+    : (over.status && over.status !== 'SCHEDULED') ||
+        over.location !== undefined ||
+        over.interviewerName !== undefined ||
+        over.notes !== undefined
+      ? { note: 'Noted', ...over }
       : over) as UpdateDto;
+/** The detail columns of a change-log row that edited no detail (T-1710). */
+const NO_DETAILS = {
+  changedDetails: [],
+  fromLocation: null,
+  toLocation: null,
+  fromInterviewerName: null,
+  toInterviewerName: null,
+  fromNotes: null,
+  toNotes: null,
+};
 
 describe('InterviewsService.create', () => {
   it('is 404 for a candidate outside the scope, looked up under the caller scope and the live rule', async () => {
@@ -577,6 +633,7 @@ describe('InterviewsService.update: a new time', () => {
         changedById: ME,
         note: 'Candidate asked',
         rescheduleSide: 'CANDIDATE',
+        ...NO_DETAILS,
       },
     });
     expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
@@ -706,7 +763,7 @@ describe('InterviewsService.update: a new time', () => {
     );
   });
 
-  it('treats the same instant as no move: no log row, no lock, no stage move', async () => {
+  it('treats the same instant as no move: no lock, no stage move, only the details logged', async () => {
     const { prisma, tx } = mock();
     await service(prisma).update(
       caller(),
@@ -714,7 +771,11 @@ describe('InterviewsService.update: a new time', () => {
       updateDto({ scheduledAt: T0.toISOString(), location: 'Pune office' }),
     );
     expect(tx.$queryRaw).not.toHaveBeenCalled();
-    expect(tx.interviewChange.create).not.toHaveBeenCalled();
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      toScheduledAt: T0,
+      rescheduleSide: null,
+      changedDetails: ['LOCATION'],
+    });
     expect(tx.submission.updateMany).not.toHaveBeenCalled();
     expect(tx.interview.updateMany).toHaveBeenCalledTimes(1);
   });
@@ -861,6 +922,16 @@ describe('InterviewsService.update: a new status', () => {
     },
   );
 
+  it('refuses a details edit without a reason and writes nothing (T-1710)', async () => {
+    const { prisma, tx } = mock();
+    await expect(
+      service(prisma).update(caller(), INTERVIEW, {
+        location: 'Pune',
+      } as UpdateDto),
+    ).rejects.toThrow(new BadRequestException(DETAILS_REASON_REQUIRED));
+    expect(tx.interview.updateMany).not.toHaveBeenCalled();
+  });
+
   it('keeps the outcome reason on the log row (T-1714)', async () => {
     const { prisma, tx } = mock();
     await service(prisma).update(caller(), INTERVIEW, {
@@ -873,14 +944,20 @@ describe('InterviewsService.update: a new status', () => {
     });
   });
 
-  it('a status that did not change writes no log row and moves no stage', async () => {
+  it('a status that did not change moves no stage; only the edited notes are logged', async () => {
     const { prisma, tx } = mock();
     await service(prisma).update(
       caller(),
       INTERVIEW,
       updateDto({ status: 'SCHEDULED', notes: 'Bring ID' }),
     );
-    expect(tx.interviewChange.create).not.toHaveBeenCalled();
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      fromStatus: 'SCHEDULED',
+      toStatus: 'SCHEDULED',
+      changedDetails: ['NOTES'],
+      fromNotes: null,
+      toNotes: 'Bring ID',
+    });
     expect(tx.submission.updateMany).not.toHaveBeenCalled();
     expect(tx.interview.updateMany.mock.calls[0]?.[0].data.notes).toBe(
       'Bring ID',
@@ -962,6 +1039,23 @@ describe('InterviewsService.update: guards', () => {
       INTERVIEW,
       updateDto({ interviewerName: 'Deepa' }),
     );
+    expect(tx.interview.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      changedDetails: ['INTERVIEWER'],
+      toInterviewerName: 'Deepa',
+    });
+  });
+
+  it('writes nothing to the log when the details sent equal the stored ones (T-1710)', async () => {
+    const { prisma, tx } = mock({
+      current: interviewRow({ location: 'Pune', notes: 'Bring ID' }),
+    });
+    await service(prisma).update(caller(), INTERVIEW, {
+      location: 'Pune',
+      interviewerName: null,
+      notes: 'Bring ID',
+    } as UpdateDto);
     expect(tx.interview.updateMany).toHaveBeenCalledTimes(1);
     expect(tx.interviewChange.create).not.toHaveBeenCalled();
   });

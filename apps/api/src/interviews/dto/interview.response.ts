@@ -1,7 +1,9 @@
 import {
+  INTERVIEW_DETAILS,
   INTERVIEW_STATUSES,
   RESCHEDULE_SIDES,
   STAGES,
+  type InterviewDetail,
   type InterviewStatus,
   type Page,
   type RescheduleSide,
@@ -104,7 +106,7 @@ export class InterviewPage implements Page<InterviewResponse> {
   pageSize: number;
 }
 
-/** One row of an interview's change log: who changed its time or status, from what to what. */
+/** One row of an interview's change log: who changed its time, status or tracking details, from what to what, and why. */
 export class InterviewChangeResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -128,6 +130,29 @@ export class InterviewChangeResponse {
   /** Who asked, on a move to another time (T-1751); null on other rows. */
   @ApiProperty({ enum: RESCHEDULE_SIDES, nullable: true })
   rescheduleSide: RescheduleSide | null;
+
+  /** The tracking details this row edited (T-1710), each with its before and after below; empty when only the time or status changed. */
+  @ApiProperty({ enum: INTERVIEW_DETAILS, isArray: true })
+  changedDetails: InterviewDetail[];
+
+  /** Before and after of the place or link; null both when not edited, or a cleared or newly set value. */
+  @ApiProperty({ type: String, nullable: true })
+  fromLocation: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  toLocation: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  fromInterviewerName: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  toInterviewerName: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  fromNotes: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  toNotes: string | null;
 
   @ApiProperty({ type: SubmissionPerson })
   changedBy: SubmissionPerson;

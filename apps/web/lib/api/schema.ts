@@ -17974,6 +17974,13 @@ export interface components {
             note: string | null;
             /** @enum {string|null} */
             rescheduleSide: "CANDIDATE" | "CLIENT" | null;
+            changedDetails: ("LOCATION" | "INTERVIEWER" | "NOTES")[];
+            fromLocation: string | null;
+            toLocation: string | null;
+            fromInterviewerName: string | null;
+            toInterviewerName: string | null;
+            fromNotes: string | null;
+            toNotes: string | null;
             changedBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
             createdAt: string;
