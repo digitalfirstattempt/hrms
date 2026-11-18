@@ -71,7 +71,8 @@ export class VendorRegistrationPublicService {
     }
   }
 
-  private async open(token: string, now: Date) {
+  /** The open link behind a token, or the one 404 (also the guard's check before the upload is read, T-2090). */
+  async open(token: string, now = new Date()) {
     const link = await this.prisma.vendorRegistrationLink.findFirst({
       where: {
         tokenHash: hashOnboardingToken(token),
@@ -124,9 +125,12 @@ export class VendorRegistrationPublicService {
    * The agency behind a public page token (T-2049, D-2141), with the Owner who manages its vendors. An unknown token, an
    * archived agency, a page the Owner turned off or an agency with no active Owner are one and the same 404.
    */
-  private async openAgency(token: string) {
+  async openAgency(token: string) {
     const agency = await this.prisma.agency.findFirst({
-      where: { vendorRegistrationToken: token, archivedAt: null },
+      where: {
+        vendorRegistrationTokenHash: hashOnboardingToken(token),
+        archivedAt: null,
+      },
       select: {
         id: true,
         name: true,

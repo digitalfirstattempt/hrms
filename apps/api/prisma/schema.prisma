@@ -92,10 +92,10 @@ model Agency {
   billingGstin   String?
   billingAddress String?
 
-  /// The token in the agency's always-on public vendor registration page link (T-2049, D-2141): 43 random base64url
-  /// characters, made the first time staff open the page's link. Not secret from the public it is shared with; the
-  /// Owner closes the page with the `vendors.publicRegistration` setting.
-  vendorRegistrationToken String? @unique
+  /// SHA-256 (lower-case hex) of the token in the agency's always-on public vendor registration page link (T-2049,
+  /// D-2141; hashed at rest like shared links, T-2090, D-2200). The token itself is shown once, when the Owner makes the
+  /// link; a new link replaces this hash. The Owner closes the page with the `vendors.publicRegistration` setting.
+  vendorRegistrationTokenHash String? @unique
 
   @@map("agencies")
 }

@@ -29,6 +29,7 @@ import type {
   ListVendorRegistrationLinksQuery,
 } from './dto/vendor-registration.dto.js';
 import type {
+  CreatedVendorPublicRegistrationPageResponse,
   CreatedVendorRegistrationLinkResponse,
   VendorPublicRegistrationPageResponse,
   VendorRegistrationLinkPage,
@@ -104,26 +105,48 @@ export class VendorRegistrationLinksService {
   ) {}
 
   /**
-   * The agency's always-on public registration page (T-2049, D-2141). The token is made on the first read, guarded on
-   * "no token yet" so two first reads at once agree; it never changes after.
+   * The agency's always-on public registration page (T-2049, D-2141): whether it is on and whether its link was made.
+   * The token is never read back: only its hash is stored (T-2090, D-2200).
    */
   async publicPage(
     caller: Caller,
   ): Promise<VendorPublicRegistrationPageResponse> {
-    await this.prisma.agency.updateMany({
-      where: { id: caller.agencyId, vendorRegistrationToken: null },
-      data: { vendorRegistrationToken: newOnboardingToken() },
-    });
     const agency = await this.prisma.agency.findUniqueOrThrow({
       where: { id: caller.agencyId },
-      select: { vendorRegistrationToken: true },
+      select: { vendorRegistrationTokenHash: true },
     });
-    const token = agency.vendorRegistrationToken ?? '';
     return {
       enabled: await this.settings.get(
         'vendors.publicRegistration',
         caller.agencyId,
       ),
+      hasLink: agency.vendorRegistrationTokenHash !== null,
+    };
+  }
+
+  /**
+   * Makes the public page's link (T-2090, D-2200): a fresh token, stored as its SHA-256 and shown only in this answer.
+   * A link made before stops working. The Owner only, as the link lives on the agency's website.
+   */
+  async makePublicPageLink(
+    caller: Caller,
+  ): Promise<CreatedVendorPublicRegistrationPageResponse> {
+    if (!isOwner(caller.role)) {
+      throw new ForbiddenException(
+        'Only the Owner can make the public page link.',
+      );
+    }
+    const token = newOnboardingToken();
+    await this.prisma.agency.update({
+      where: { id: caller.agencyId },
+      data: { vendorRegistrationTokenHash: hashOnboardingToken(token) },
+    });
+    return {
+      enabled: await this.settings.get(
+        'vendors.publicRegistration',
+        caller.agencyId,
+      ),
+      hasLink: true,
       token,
       path: `${VENDOR_PUBLIC_REGISTRATION_PATH}/${token}`,
     };

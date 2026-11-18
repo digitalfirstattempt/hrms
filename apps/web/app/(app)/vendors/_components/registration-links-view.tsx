@@ -11,6 +11,7 @@ import {
   canManageAppSettings,
   canManageVendorRegistration,
   findNavItem,
+  isOwner,
   type VendorRegistrationLinkState,
 } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -197,18 +198,39 @@ function LinkList() {
 
 /**
  * The agency's always-on public registration page (T-2049, D-2141): one link for the whole agency that never expires.
- * The Owner closes it with the "Public vendor registration page" setting; staff see that it is off.
+ * Only its hash is stored (T-2090, D-2200), so the Owner sees the link once, when making it; a new link replaces the old.
+ * The Owner closes the page with the "Public vendor registration page" setting; staff see that it is off.
  */
 function PublicPageCard() {
   const me = useCurrentUser();
+  const queryClient = useQueryClient();
   const page = useQuery({
     queryKey: [KEY, "registration-public-page"],
     queryFn: () => unwrap(api.GET("/vendor-registration/public-page")),
   });
+  const make = useMutation({
+    mutationFn: () => unwrap(api.POST("/vendor-registration/public-page/link")),
+    gcTime: 0,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [KEY, "registration-public-page"] }),
+  });
+  const [confirming, setConfirming] = useState(false);
   const [copied, setCopied] = useState(false);
   if (page.error) return <LoadError error={page.error} />;
   if (page.isPending) return <Skeleton className="h-24" />;
-  const link = `${window.location.origin}${page.data.path}`;
+  const owner = isOwner(me.role);
+  const link = make.data ? `${window.location.origin}${make.data.path}` : null;
+  const makeLink = () =>
+    make.mutate(undefined, {
+      onSuccess: () => {
+        setConfirming(false);
+        setCopied(false);
+        toast.success("Public page link made.");
+      },
+      onError: (e) => {
+        setConfirming(false);
+        toast.error(errorMessage(e));
+      },
+    });
   return (
     <section aria-labelledby="public-page-title" className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -219,31 +241,60 @@ function PublicPageCard() {
       </div>
       <p className="text-xs text-muted-foreground">
         {page.data.enabled
-          ? "Put this link on your website or share it anywhere. It never expires; every registration goes to Onboarding with source Public website link, managed by the Owner."
+          ? "Put the link on your website or share it anywhere. It never expires; every registration goes to Onboarding with source Public website link, managed by the Owner."
           : canManageAppSettings(me.role)
             ? "The page is off. Turn on Public vendor registration page in Settings to open it."
             : "The page is off. Ask the Owner to turn it on in Settings."}
       </p>
-      {page.data.enabled && (
-        <div className="flex gap-2">
-          <Input id="public-registration-link" aria-label="Public registration page link" readOnly value={link} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-          <Button
-            type="button"
-            variant="outline"
-            aria-label="Copy the public page link"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(link);
-                setCopied(true);
-              } catch {
-                toast.error("Could not copy. Select the link and copy it by hand.");
-              }
-            }}
-          >
-            {copied ? <Check /> : <Copy />}
+      {link ? (
+        <div className="grid gap-2">
+          <p className="text-xs text-muted-foreground">Copy it now: it is shown only once. Lost it? Make a new one; the old link then stops working.</p>
+          <div className="flex gap-2">
+            <Input id="public-registration-link" aria-label="Public registration page link" readOnly value={link} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+            <Button
+              type="button"
+              variant="outline"
+              aria-label="Copy the public page link"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(link);
+                  setCopied(true);
+                } catch {
+                  toast.error("Could not copy. Select the link and copy it by hand.");
+                }
+              }}
+            >
+              {copied ? <Check /> : <Copy />}
+            </Button>
+          </div>
+        </div>
+      ) : page.data.hasLink ? (
+        <p className="text-xs text-muted-foreground">
+          {owner
+            ? "The link was shown once, when it was made. Lost it? Make a new one; the old link then stops working."
+            : "The Owner made the link and has it. Ask the Owner for it."}
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">{owner ? "No link yet. Make one to share the page." : "No link yet. The Owner makes it."}</p>
+      )}
+      {owner && !link && (
+        <div>
+          <Button type="button" variant="outline" disabled={make.isPending} onClick={() => (page.data.hasLink ? setConfirming(true) : makeLink())}>
+            <Link2 />
+            {make.isPending ? "Making…" : page.data.hasLink ? "Make a new link" : "Make the link"}
           </Button>
         </div>
       )}
+      <ArchiveDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Make a new link?"
+        description="The current link stops working at once, also where it is on your website. Vendors who already registered stay."
+        confirmLabel="Make a new link"
+        pendingLabel="Making…"
+        pending={make.isPending}
+        onConfirm={makeLink}
+      />
     </section>
   );
 }

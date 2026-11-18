@@ -79,7 +79,17 @@ export class VendorPublicRegistrationPageResponse {
   @ApiProperty()
   enabled: boolean;
 
-  /** The token in the page's link. The same for every staff member of the agency; it never expires. */
+  /**
+   * True once the Owner has made the page's link. Only its hash is stored (T-2090, D-2200), so the link itself is shown
+   * once, in the answer to `POST /vendor-registration/public-page/link`.
+   */
+  @ApiProperty()
+  hasLink: boolean;
+}
+
+/** A freshly made public page link (T-2090, D-2200): the only time the token is shown. */
+export class CreatedVendorPublicRegistrationPageResponse extends VendorPublicRegistrationPageResponse {
+  /** The token in the page's link, 43 base64url characters. It never expires; a newer link replaces it. */
   @ApiProperty()
   token: string;
 

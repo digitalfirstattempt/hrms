@@ -41155,6 +41155,30 @@
         ]
       }
     },
+    "/vendor-registration/public-page/link": {
+      "post": {
+        "operationId": "VendorRegistrationPublicPageController_makeLink",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedVendorPublicRegistrationPageResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner makes the link."
+          }
+        },
+        "tags": [
+          "VendorRegistrationPublicPage"
+        ]
+      }
+    },
     "/vendor-registration/agency/{token}": {
       "get": {
         "operationId": "VendorPublicRegistrationController_agency",
@@ -87486,6 +87510,24 @@
           "enabled": {
             "type": "boolean"
           },
+          "hasLink": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "hasLink"
+        ]
+      },
+      "CreatedVendorPublicRegistrationPageResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasLink": {
+            "type": "boolean"
+          },
           "token": {
             "type": "string"
           },
@@ -87496,6 +87538,7 @@
         },
         "required": [
           "enabled",
+          "hasLink",
           "token",
           "path"
         ]

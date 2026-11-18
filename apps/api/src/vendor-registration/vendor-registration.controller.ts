@@ -19,6 +19,7 @@ import {
   ApiExtraModels,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiTooManyRequestsResponse,
@@ -41,6 +42,7 @@ import {
   registrationFrom,
 } from './dto/vendor-registration.dto.js';
 import {
+  CreatedVendorPublicRegistrationPageResponse,
   CreatedVendorRegistrationLinkResponse,
   PublicVendorRegistrationAgencyResponse,
   VendorPublicRegistrationPageResponse,
@@ -50,6 +52,10 @@ import {
   VendorRegistrationLinkResponse,
 } from './dto/vendor-registration.response.js';
 import type { RegistrationFiles } from './registration-documents.js';
+import {
+  OpenAgencyPageGuard,
+  OpenRegistrationLinkGuard,
+} from './registration-token.guard.js';
 import { RegistrationUploadInterceptor } from './registration-upload.interceptor.js';
 import { VendorRegistrationLinksService } from './vendor-registration-links.service.js';
 import { VendorRegistrationPublicService } from './vendor-registration-public.service.js';
@@ -144,6 +150,8 @@ export class VendorRegistrationPublicController {
   }
 
   @Post()
+  // Checked before the form is read, so a bad link never buffers a file (T-2090).
+  @UseGuards(OpenRegistrationLinkGuard)
   @RegistrationForm()
   @ApiCreatedResponse({ type: PublicVendorRegistrationReceiptResponse })
   @ApiBadRequestResponse({ description: 'Invalid registration details.' })
@@ -162,7 +170,10 @@ export class VendorRegistrationPublicController {
   }
 }
 
-/** Staff read the agency's always-on public registration page link (T-2049, D-2141): Owner and Managers. */
+/**
+ * Staff read the agency's always-on public registration page (T-2049, D-2141): Owner and Managers. The Owner makes its
+ * link (T-2090, D-2200).
+ */
 @Controller('vendor-registration/public-page')
 @Roles(...VENDOR_REGISTRATION_ROLES)
 export class VendorRegistrationPublicPageController {
@@ -174,6 +185,16 @@ export class VendorRegistrationPublicPageController {
     @CurrentUser() user: SessionUser,
   ): Promise<VendorPublicRegistrationPageResponse> {
     return this.links.publicPage(user);
+  }
+
+  /** Makes the page's link, shown only in this answer; a link made before stops working. Owner only (T-2090, D-2200). */
+  @Post('link')
+  @ApiCreatedResponse({ type: CreatedVendorPublicRegistrationPageResponse })
+  @ApiForbiddenResponse({ description: 'Only the Owner makes the link.' })
+  makeLink(
+    @CurrentUser() user: SessionUser,
+  ): Promise<CreatedVendorPublicRegistrationPageResponse> {
+    return this.links.makePublicPageLink(user);
   }
 }
 
@@ -198,6 +219,8 @@ export class VendorPublicRegistrationController {
   }
 
   @Post()
+  // Checked before the form is read, so a bad token or a closed page never buffers a file (T-2090).
+  @UseGuards(OpenAgencyPageGuard)
   @RegistrationForm()
   @ApiCreatedResponse({ type: PublicVendorRegistrationReceiptResponse })
   @ApiBadRequestResponse({ description: 'Invalid registration details.' })

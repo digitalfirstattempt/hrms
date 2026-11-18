@@ -11204,6 +11204,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-registration/public-page/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorRegistrationPublicPageController_makeLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-registration/agency/{token}": {
         parameters: {
             query?: never;
@@ -23737,6 +23753,11 @@ export interface components {
         };
         VendorPublicRegistrationPageResponse: {
             enabled: boolean;
+            hasLink: boolean;
+        };
+        CreatedVendorPublicRegistrationPageResponse: {
+            enabled: boolean;
+            hasLink: boolean;
             token: string;
             /** @example /vendor-join/abc */
             path: string;
@@ -54071,6 +54092,32 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VendorPublicRegistrationPageResponse"];
                 };
+            };
+        };
+    };
+    VendorRegistrationPublicPageController_makeLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedVendorPublicRegistrationPageResponse"];
+                };
+            };
+            /** @description Only the Owner makes the link. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
