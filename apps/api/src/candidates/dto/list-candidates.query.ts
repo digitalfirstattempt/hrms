@@ -1,4 +1,12 @@
-import { STAGES, type Stage } from '@fa/shared';
+import {
+  CANDIDATE_AGE_MAX,
+  CANDIDATE_GENDERS,
+  CANDIDATE_SOURCES,
+  STAGES,
+  type CandidateGender,
+  type CandidateSource,
+  type Stage,
+} from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -63,6 +71,40 @@ export class ListCandidatesQuery extends PaginationQuery {
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid vendor.' })
   vendorId?: string;
+
+  /** Only candidates from this source (T-2056). */
+  @ApiPropertyOptional({ enum: CANDIDATE_SOURCES })
+  @IsOptional()
+  @IsIn(CANDIDATE_SOURCES, { message: 'Choose a valid source.' })
+  source?: CandidateSource;
+
+  /** Only candidates of this gender (T-2056). */
+  @ApiPropertyOptional({ enum: CANDIDATE_GENDERS })
+  @IsOptional()
+  @IsIn(CANDIDATE_GENDERS, { message: 'Choose male, female or other.' })
+  gender?: CandidateGender;
+
+  /** Candidates this age or older today, India (T-2056). Unknown birth dates are left out. */
+  @ApiPropertyOptional({ minimum: 0, maximum: CANDIDATE_AGE_MAX })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Enter the lowest age in whole years.' })
+  @Min(0, { message: 'The lowest age cannot be negative.' })
+  @Max(CANDIDATE_AGE_MAX, {
+    message: `The lowest age can be at most ${CANDIDATE_AGE_MAX}.`,
+  })
+  minAge?: number;
+
+  /** Candidates this age or younger today, India (T-2056). Unknown birth dates are left out. */
+  @ApiPropertyOptional({ minimum: 0, maximum: CANDIDATE_AGE_MAX })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Enter the highest age in whole years.' })
+  @Min(0, { message: 'The highest age cannot be negative.' })
+  @Max(CANDIDATE_AGE_MAX, {
+    message: `The highest age can be at most ${CANDIDATE_AGE_MAX}.`,
+  })
+  maxAge?: number;
 
   /** A live custom field (`GET /candidate-fields`) to filter by; needs `customValue` (T-986). */
   @ApiPropertyOptional({ format: 'uuid' })

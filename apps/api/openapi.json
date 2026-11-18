@@ -9776,6 +9776,55 @@
             }
           },
           {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PORTAL",
+                "REFERRAL",
+                "VENDOR",
+                "WALK_IN",
+                "WEBSITE",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "gender",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MALE",
+                "FEMALE",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "minAge",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 100,
+              "type": "number"
+            }
+          },
+          {
+            "name": "maxAge",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 100,
+              "type": "number"
+            }
+          },
+          {
             "name": "customField",
             "required": false,
             "in": "query",
@@ -52386,6 +52435,18 @@
             "type": "string",
             "nullable": true
           },
+          "source": {
+            "type": "string",
+            "enum": [
+              "PORTAL",
+              "REFERRAL",
+              "VENDOR",
+              "WALK_IN",
+              "WEBSITE",
+              "OTHER"
+            ],
+            "nullable": true
+          },
           "cvSharedWith": {
             "type": "string",
             "nullable": true
@@ -52477,6 +52538,7 @@
           "dateOfBirth",
           "gender",
           "sector",
+          "source",
           "cvSharedWith",
           "customFields",
           "vendor",
@@ -52650,6 +52712,19 @@
             "nullable": true,
             "example": "FEMALE"
           },
+          "source": {
+            "type": "string",
+            "enum": [
+              "PORTAL",
+              "REFERRAL",
+              "VENDOR",
+              "WALK_IN",
+              "WEBSITE",
+              "OTHER"
+            ],
+            "nullable": true,
+            "example": "REFERRAL"
+          },
           "sector": {
             "type": "string",
             "nullable": true,
@@ -52759,6 +52834,19 @@
             ],
             "nullable": true,
             "example": "FEMALE"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "PORTAL",
+              "REFERRAL",
+              "VENDOR",
+              "WALK_IN",
+              "WEBSITE",
+              "OTHER"
+            ],
+            "nullable": true,
+            "example": "REFERRAL"
           },
           "sector": {
             "type": "string",

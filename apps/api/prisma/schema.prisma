@@ -2492,6 +2492,8 @@ model Candidate {
   sector           String?
   /// Who the CV was shared with (a manager or a group), free text; null = not shared (T-1647).
   cvSharedWith     String?
+  /// Where the candidate came from (T-2056); null = not recorded. A vendor's candidate is always VENDOR.
+  source           CandidateSource?
 
   // Current resume (T-301, D-023). One file per candidate; an upload replaces it.
   /// Server-generated storage key (uuid + extension) under UPLOAD_DIR. Never a client path.
@@ -2553,6 +2555,9 @@ model Candidate {
   @@index([ownerId])
   @@index([currentLocation])
   @@index([noticePeriodDays])
+  @@index([source])
+  @@index([gender])
+  @@index([dateOfBirth])
   @@index([vendorId])
   @@index([submittedByVendorUserId])
   @@index([vendorRecruiterId])
@@ -2593,6 +2598,16 @@ enum ContactChannel {
 }
 
 /// What came of a re-engagement contact (T-843, D-183). DO_NOT_CONTACT ends rediscovery for good.
+/// Where a candidate came from (T-2056). Matches `CANDIDATE_SOURCES` in @fa/shared.
+enum CandidateSource {
+  PORTAL
+  REFERRAL
+  VENDOR
+  WALK_IN
+  WEBSITE
+  OTHER
+}
+
 enum CandidateGender {
   MALE
   FEMALE

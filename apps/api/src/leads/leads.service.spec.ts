@@ -37,6 +37,7 @@ const lead = {
   experienceMonths: 30,
   location: 'Pune',
   notes: 'Prefers day shift.',
+  source: 'NAUKRI' as const,
 };
 
 describe('leadSearch', () => {
@@ -72,6 +73,7 @@ describe('candidateFromLead', () => {
       experienceMonths: 30,
       currentLocation: 'Pune',
       notes: 'Skills: Field sales\n\nPrefers day shift.',
+      source: 'PORTAL',
     });
   });
 

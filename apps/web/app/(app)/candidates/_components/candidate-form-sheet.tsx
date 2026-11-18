@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_CV_SHARED_WITH_MAX, CANDIDATE_SECTOR_MAX, type CandidateGender } from "@fa/shared";
+import { CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_CV_SHARED_WITH_MAX, CANDIDATE_SECTOR_MAX, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, type CandidateGender, type CandidateSource } from "@fa/shared";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -84,6 +84,7 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
   const upload = useUploadResume();
   const parse = useParseResume();
   const [gender, setGender] = useState<CandidateGender | "unknown">(candidate?.gender ?? "unknown");
+  const [source, setSource] = useState<CandidateSource | "unknown">(candidate?.source ?? "unknown");
   const [parsedNote, setParsedNote] = useState<string | null>(null);
   const checkDuplicates = useCheckDuplicates();
   const save = candidate ? update : create;
@@ -175,6 +176,8 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
       dateOfBirth: text("dateOfBirth") || null,
       gender: gender === "unknown" ? null : gender,
       sector: text("sector") || null,
+      // A vendor's candidate stays Vendor (T-2056); the API refuses a change.
+      ...(candidate?.vendor ? {} : { source: source === "unknown" ? null : source }),
       cvSharedWith: text("cvSharedWith") || null,
       ownsTwoWheeler: TWO_WHEELER_VALUE[twoWheeler],
       notes: text("notes") || null,
@@ -344,6 +347,23 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
                 {CANDIDATE_GENDERS.map((g) => (
                   <SelectItem key={g} value={g}>
                     {CANDIDATE_GENDER_LABEL[g]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="source" label="Source" hint={candidate?.vendor ? "A candidate a vendor sent stays Vendor." : undefined}>
+            <Select value={source} onValueChange={(v) => setSource(CANDIDATE_SOURCES.find((s) => s === v) ?? "unknown")} disabled={Boolean(candidate?.vendor)}>
+              <SelectTrigger id="source" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="unknown">Not recorded</SelectItem>
+                {CANDIDATE_SOURCES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {CANDIDATE_SOURCE_LABEL[s]}
                   </SelectItem>
                 ))}
               </SelectContent>

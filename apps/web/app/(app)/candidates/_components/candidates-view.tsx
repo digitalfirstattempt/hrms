@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, STAGE_LABEL, canAccess, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
+import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, STAGE_LABEL, canAccess, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
 import { Lock, MessageCircle, Plus, Upload, Users } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -40,6 +40,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Notice periods the filter offers, in days; 0 means "can join at once". */
 const NOTICE_CHOICES = [0, 15, 30, 60, 90] as const;
+
+/** A whole age from the URL, or nothing for a blank or bad value (the API would refuse it). */
+function ageParam(value: string | null): number | undefined {
+  if (value === null || !/^\d{1,3}$/.test(value)) return undefined;
+  const age = Number(value);
+  return age <= CANDIDATE_AGE_MAX ? age : undefined;
+}
+
+const SEARCH_FORM = "candidate-search";
 
 const NONE = <span className="text-muted-foreground">—</span>;
 
@@ -92,6 +101,12 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const stage = STAGES.find((s) => s === searchParams.get("stage"));
   const clientId = canFilterClient ? (searchParams.get("client") ?? undefined) : undefined;
   const vendorId = canFilterVendor ? (searchParams.get("vendor") ?? undefined) : undefined;
+  const source = CANDIDATE_SOURCES.find((s) => s === searchParams.get("source"));
+  const gender = CANDIDATE_GENDERS.find((g) => g === searchParams.get("gender"));
+  const minAge = ageParam(searchParams.get("ageFrom"));
+  const maxAge = ageParam(searchParams.get("ageTo"));
+  // An upside-down range from the URL drops the highest age instead of asking the API for a 400.
+  const ageRange = minAge !== undefined && maxAge !== undefined && minAge > maxAge ? { minAge } : { minAge, maxAge };
 
   // `"new"` = the add form; a candidate = its edit form.
   const [editing, setEditing] = useState<Candidate | "new" | null>(null);
@@ -117,6 +132,9 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     stage,
     clientId,
     vendorId,
+    source,
+    gender,
+    ...ageRange,
     ...custom,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
@@ -127,10 +145,16 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    setParams({ q: String(form.get("q") ?? "").trim(), location: String(form.get("location") ?? "").trim(), page: null });
+    setParams({
+      q: String(form.get("q") ?? "").trim(),
+      location: String(form.get("location") ?? "").trim(),
+      ageFrom: String(form.get("ageFrom") ?? "").trim(),
+      ageTo: String(form.get("ageTo") ?? "").trim(),
+      page: null,
+    });
   };
 
-  const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || clientId || vendorId || custom.customField);
+  const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || custom.customField);
   const addButton = (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add candidate
@@ -150,7 +174,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     <>
       <PageHeader title={title} description={purpose} actions={actions} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <form role="search" onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <form id={SEARCH_FORM} role="search" onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <SearchInput value={q} placeholder="Search name, phone, email, company or code" label="Search candidates" />
           <Input
             key={location}
@@ -195,6 +219,63 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
           </Select>
           {canFilterClient && <ClientFilter value={clientId} onChange={(v) => setParams({ client: v ?? null, page: null })} />}
           {canFilterVendor && <VendorFilter value={vendorId} onChange={(v) => setParams({ vendor: v ?? null, page: null })} />}
+          <Select value={source ?? ALL} onValueChange={(v) => setParams({ source: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-40" aria-label="Filter by source">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Any source</SelectItem>
+              {CANDIDATE_SOURCES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {CANDIDATE_SOURCE_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={gender ?? ALL} onValueChange={(v) => setParams({ gender: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-36" aria-label="Filter by gender">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Any gender</SelectItem>
+              {CANDIDATE_GENDERS.map((g) => (
+                <SelectItem key={g} value={g}>
+                  {CANDIDATE_GENDER_LABEL[g]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <div className="flex items-center gap-2">
+            <Input
+              key={`from-${minAge}`}
+              form={SEARCH_FORM}
+              name="ageFrom"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={CANDIDATE_AGE_MAX}
+              defaultValue={minAge ?? ""}
+              placeholder="Age from"
+              aria-label="Lowest age"
+              className="tabular w-full sm:w-28"
+              onBlur={(e) => e.currentTarget.form?.requestSubmit()}
+            />
+            <span className="text-muted-foreground">to</span>
+            <Input
+              key={`to-${maxAge}`}
+              form={SEARCH_FORM}
+              name="ageTo"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={CANDIDATE_AGE_MAX}
+              defaultValue={maxAge ?? ""}
+              placeholder="Age to"
+              aria-label="Highest age"
+              className="tabular w-full sm:w-28"
+              onBlur={(e) => e.currentTarget.form?.requestSubmit()}
+            />
+          </div>
         </div>
         <CustomFieldFilter params={searchParams} setParams={setParams} />
 

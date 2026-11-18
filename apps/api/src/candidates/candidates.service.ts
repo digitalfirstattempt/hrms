@@ -48,7 +48,7 @@ import {
   type ResumeMimeType,
   type UploadedResume,
 } from './resume-file.js';
-import { normalizePhone } from '@fa/shared';
+import { normalizePhone, yearsBefore } from '@fa/shared';
 import { RESUME_TOO_LARGE } from './resume-upload.interceptor.js';
 import { parseResumeText } from './resume-parse.js';
 import { resumeText } from './resume-text.js';
@@ -91,6 +91,8 @@ const NOT_FOUND = 'This candidate was not found.';
 const NO_RESUME = 'This candidate has no resume yet.';
 const NOT_A_VENDOR_CANDIDATE =
   'This candidate was not submitted by a vendor, so there is no vendor to leave a remark for.';
+const VENDOR_SOURCE_FIXED =
+  'A candidate a vendor sent keeps Vendor as the source.';
 const NO_FILE = 'Choose a resume file to upload.';
 const EMPTY_FILE = 'The resume file is empty.';
 const WRONG_TYPE = 'The resume must be a PDF, DOC or DOCX file.';
@@ -119,6 +121,7 @@ const CANDIDATE_SELECT = {
   dateOfBirth: true,
   gender: true,
   sector: true,
+  source: true,
   cvSharedWith: true,
   customFields: true,
   vendor: { select: { id: true, code: true, name: true } },
@@ -242,6 +245,36 @@ export function candidateSearch(q: string): Prisma.CandidateWhereInput {
   return { OR: or };
 }
 
+/**
+ * The `dateOfBirth` bounds for an age range on today's India day (T-2056, D-2121): `minAge` or more is born on or
+ * before `yearsBefore(today, minAge)`, `maxAge` or less is born after `yearsBefore(today, maxAge + 1)`. Unknown birth
+ * dates are left out. 400 when the range is upside down.
+ */
+export function ageFilters(
+  minAge: number | undefined,
+  maxAge: number | undefined,
+  now: Date,
+): Prisma.CandidateWhereInput[] {
+  if (minAge === undefined && maxAge === undefined) return [];
+  if (minAge !== undefined && maxAge !== undefined && minAge > maxAge) {
+    throw new BadRequestException({
+      statusCode: 400,
+      message: [AGE_ORDER],
+      error: 'Bad Request',
+      fields: { maxAge: [AGE_ORDER] },
+    });
+  }
+  const today = indiaDay(now);
+  const born: Prisma.DateTimeNullableFilter = {};
+  const latest = minAge === undefined ? null : yearsBefore(today, minAge);
+  const earliest = maxAge === undefined ? null : yearsBefore(today, maxAge + 1);
+  if (latest) born.lte = toDbDate(latest);
+  if (earliest) born.gt = toDbDate(earliest);
+  return [{ dateOfBirth: born }];
+}
+
+const AGE_ORDER = 'The lowest age cannot be above the highest age.';
+
 export type ResumeDownload = {
   stream: ReadStream;
   fileName: string;
@@ -283,6 +316,9 @@ export class CandidatesService {
     }
     if (query.ownerId) filters.push({ ownerId: query.ownerId });
     if (query.vendorId) filters.push({ vendorId: query.vendorId });
+    if (query.source) filters.push({ source: query.source });
+    if (query.gender) filters.push({ gender: query.gender });
+    filters.push(...ageFilters(query.minAge, query.maxAge, new Date()));
     if (query.stage || query.clientId) {
       // One submission the caller can see matches both, so "Interview at Deepa Foods" is one application (T-2048).
       const submission: Prisma.SubmissionWhereInput[] = [
@@ -497,7 +533,8 @@ export class CandidatesService {
           ...(changes && { customFields: applyCustomChanges({}, changes) }),
           ownerId: owner.id,
           agencyId: owner.agencyId,
-          ...vendor,
+          // A vendor's candidate is always a vendor candidate, whatever the form said (T-2056, D-2121).
+          ...(vendor && { ...vendor, source: 'VENDOR' as const }),
         },
         select: candidateSelect(),
       });
@@ -523,13 +560,21 @@ export class CandidatesService {
     dto: UpdateCandidateDto,
   ): Promise<CandidateResponse> {
     await this.findInScope(caller, id, true);
-    if (dto.vendorRemark !== undefined && dto.vendorRemark !== null) {
+    const remark = dto.vendorRemark !== undefined && dto.vendorRemark !== null;
+    if (remark || dto.source !== undefined) {
       const current = await this.prisma.candidate.findFirst({
         where: { id },
         select: { vendorId: true },
       });
-      if (!current?.vendorId) {
+      if (remark && !current?.vendorId) {
         throw new BadRequestException(NOT_A_VENDOR_CANDIDATE);
+      }
+      if (
+        current?.vendorId &&
+        dto.source !== undefined &&
+        dto.source !== 'VENDOR'
+      ) {
+        throw new BadRequestException(VENDOR_SOURCE_FIXED);
       }
     }
     await this.assertUnique(caller.agencyId, dto.phone, dto.email, id);

@@ -1,6 +1,6 @@
 "use client";
 
-import { ageOn, CANDIDATE_GENDER_LABEL, canLogCandidatePrivacy, canSeeVendorSeats, canMergeCandidates, canNoteCandidate, canReengage, canWhatsAppCandidate, JOINING_READ_ROLES } from "@fa/shared";
+import { ageOn, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCE_LABEL, canLogCandidatePrivacy, canSeeVendorSeats, canMergeCandidates, canNoteCandidate, canReengage, canWhatsAppCandidate, JOINING_READ_ROLES } from "@fa/shared";
 import { Archive, Columns3, Download, MessageCircle, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -222,6 +222,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
     ["Education", candidate.education],
     ["Date of birth", candidate.dateOfBirth === null ? null : <span key="dob" className="tabular">{`${formatBusinessDay(candidate.dateOfBirth)}${ageLabel(candidate.dateOfBirth)}`}</span>],
     ["Gender", candidate.gender && CANDIDATE_GENDER_LABEL[candidate.gender]],
+    ["Source", candidate.source && CANDIDATE_SOURCE_LABEL[candidate.source]],
     ["Sector", candidate.sector],
     ["CV shared with", candidate.cvSharedWith ?? "Not shared"],
     ["Two-wheeler", candidate.ownsTwoWheeler === null ? null : candidate.ownsTwoWheeler ? "Yes" : "No"],
