@@ -31,6 +31,8 @@ async function createVendorWithLogin(page: Page, label: string, sourcing: object
 }
 
 test("a vendor submits a candidate with a resume and sees only their own submissions", async ({ page, browser }) => {
+  // Two approved vendors, two sessions and a staff check: more than the default 30 s while every worker runs (T-2134).
+  test.setTimeout(90_000);
   await signInAs(page, "MANAGER");
   const first = await createVendorWithLogin(page, "A");
   const second = await createVendorWithLogin(page, "B");

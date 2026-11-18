@@ -83,8 +83,12 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   await signInAs(page, "BOSS");
   await setCompanyDetails(page);
   await page.goto("/invoices");
-  await page.getByRole("button", { name: "Company GST" }).click();
   const settings = page.getByRole("dialog", { name: "Company GST details" });
+  // Retried: before the page hydrates the button opens nothing.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Company GST" }).click();
+    await expect(settings).toBeVisible({ timeout: 1_000 });
+  }).toPass();
   await settings.getByLabel("GSTIN").fill(COMPANY_GSTIN);
   await settings.getByLabel("State").fill(COMPANY_STATE);
   await settings.getByRole("button", { name: "Save" }).click();
