@@ -31,10 +31,12 @@ import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SubmissionsService } from '../submissions/submissions.service.js';
 import { newApplyToken } from './apply-token.js';
 import type {
   ApplicationSourceCountsQuery,
   ApplyDto,
+  ConvertAndSubmitDto,
   ListJobApplicationsQuery,
   SetRemarkDto,
 } from './dto/job-applications.dto.js';
@@ -116,6 +118,11 @@ export function candidateFromApplication(app: {
   };
 }
 
+/** The note on the Interested contact a one-step conversion logs (T-2095, D-2310). */
+export function interestedNote(job: string, reference: string): string {
+  return `Interested in ${job}, confirmed when ${reference} was made a candidate and put forward.`;
+}
+
 /** A public job is open while its requirement is open, approved and not archived. */
 const OPEN_JOB = {
   archivedAt: null,
@@ -185,6 +192,7 @@ export class JobApplicationsService {
     private readonly storage: FileStorageService,
     private readonly limits: LimitsService,
     private readonly webhooks: WebhookDeliveryService,
+    private readonly submissions: SubmissionsService,
   ) {}
 
   // --- public ---
@@ -620,8 +628,17 @@ export class JobApplicationsService {
    * locked, a second conversion is 409, and `CandidatesService.create` runs the phone and email duplicate check (409
    * with its sentence, nothing written). The resume moves to the candidate, so the file is kept and counted once.
    * Source is Website (T-2084). Who and when stay on the application.
+   *
+   * With `putForward` (T-2095, D-2310) the same transaction also logs the Interested contact the caller confirmed
+   * and puts the candidate forward on the application's job through `SubmissionsService.createScreened` with the
+   * Interested gate on (D-2241), so the job's pre-screening, required fields and open-job checks all apply. Any
+   * refusal there undoes the conversion too.
    */
-  async convert(caller: Caller, id: string): Promise<JobApplicationResponse> {
+  async convert(
+    caller: Caller,
+    id: string,
+    putForward?: ConvertAndSubmitDto,
+  ): Promise<JobApplicationResponse> {
     await this.inScope(caller, id);
     const candidateId = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "job_applications" WHERE "id" = ${id} FOR UPDATE`;
@@ -642,6 +659,7 @@ export class JobApplicationsService {
           resumeMimeType: true,
           resumeSizeBytes: true,
           createdAt: true,
+          requirementId: true,
           requirement: { select: { title: true } },
         },
       });
@@ -675,6 +693,31 @@ export class JobApplicationsService {
           resumeSizeBytes: null,
         },
       });
+      if (putForward) {
+        const reference = applicationReference(app.code);
+        await tx.candidateContact.create({
+          data: {
+            candidateId: candidate.id,
+            contactedById: caller.id,
+            channel: putForward.channel,
+            outcome: 'INTERESTED',
+            note: interestedNote(app.requirement.title, reference),
+          },
+        });
+        await this.submissions.createScreened(
+          caller,
+          {
+            candidateId: candidate.id,
+            requirementId: app.requirementId,
+            answers: putForward.answers,
+          },
+          {
+            db: tx,
+            requireInterested: true,
+            note: `Put forward from application ${reference}.`,
+          },
+        );
+      }
       return candidate.id;
     });
     // After the commit (T-989): a failed queue never undoes the conversion.

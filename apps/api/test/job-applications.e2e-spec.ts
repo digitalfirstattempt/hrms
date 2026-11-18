@@ -75,6 +75,12 @@ describe('Job applications (e2e)', () => {
       where: { application: where },
     });
     await prisma.jobApplication.deleteMany({ where });
+    const made = { candidateId: { in: candidateIds } };
+    await prisma.submissionStageChange.deleteMany({
+      where: { submission: made },
+    });
+    await prisma.submission.deleteMany({ where: made });
+    await prisma.candidateContact.deleteMany({ where: made });
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
@@ -955,6 +961,102 @@ describe('Job applications (e2e)', () => {
         s.recruiter,
       ).expect(404);
     });
+  });
+
+  it('T-2095: one step makes the candidate, logs the confirmed Interested contact and puts them forward on the job', async () => {
+    const s = await setup();
+    const link = await post(
+      `/requirements/${s.requirementId}/apply-link`,
+      {},
+      s.manager,
+    ).expect(200);
+    const token = link.body.token as string;
+    for (let i = 0; i < 2; i += 1) {
+      await post(`/public/jobs/${token}/apply`, {
+        name: 'Deepa',
+        phone: phone(),
+      }).expect(201);
+    }
+    const list = await get(
+      `/job-applications?requirementId=${s.requirementId}`,
+      s.manager,
+    ).expect(200);
+    const [second, first] = list.body.items as { id: string; code: number }[];
+    const url = (id: string) => `/job-applications/${id}/convert-and-submit`;
+
+    // The confirmation and the channel are required; nothing is written without them.
+    await post(url(first!.id), { channel: 'CALL' }, s.manager).expect(400);
+    await post(
+      url(first!.id),
+      { interestedConfirmed: false, channel: 'CALL' },
+      s.manager,
+    ).expect(400);
+    await post(
+      url(first!.id),
+      { interestedConfirmed: true, channel: 'FAX' },
+      s.manager,
+    ).expect(400);
+    // Out of scope: another manager gets a 404.
+    await post(
+      url(first!.id),
+      { interestedConfirmed: true, channel: 'CALL' },
+      s.other,
+    ).expect(404);
+
+    const done = await post(
+      url(first!.id),
+      { interestedConfirmed: true, channel: 'WHATSAPP' },
+      s.manager,
+    ).expect(200);
+    const candidateId = done.body.candidate.id as string;
+    candidateIds.push(candidateId);
+    const submission = await prisma.submission.findFirstOrThrow({
+      where: { candidateId },
+      include: { stageChanges: true },
+    });
+    expect(submission).toMatchObject({
+      requirementId: s.requirementId,
+      stage: 'INTERESTED',
+    });
+    expect(submission.stageChanges[0]!.note).toMatch(
+      /^Put forward from application APP-\d{4,}\.$/,
+    );
+    const contacts = await prisma.candidateContact.findMany({
+      where: { candidateId },
+    });
+    expect(contacts).toHaveLength(1);
+    expect(contacts[0]).toMatchObject({
+      channel: 'WHATSAPP',
+      outcome: 'INTERESTED',
+    });
+    // A second try is the conversion's 409.
+    await post(
+      url(first!.id),
+      { interestedConfirmed: true, channel: 'CALL' },
+      s.manager,
+    ).expect(409);
+
+    // A job that is no longer open refuses the submission, and the conversion is undone with it.
+    await prisma.requirement.update({
+      where: { id: s.requirementId },
+      data: { status: 'ON_HOLD' },
+    });
+    await post(
+      url(second!.id),
+      { interestedConfirmed: true, channel: 'CALL' },
+      s.manager,
+    ).expect(400);
+    const still = await prisma.jobApplication.findUniqueOrThrow({
+      where: { id: second!.id },
+    });
+    expect(still.candidateId).toBeNull();
+    const app2 = await prisma.jobApplication.findUniqueOrThrow({
+      where: { id: second!.id },
+      select: { phone: true },
+    });
+    expect(
+      await prisma.candidate.count({ where: { phone: app2.phone } }),
+    ).toBe(0);
   });
 
   it('the Applications by source report counts by month, source and job under scope, with totals and a CSV (T-1801)', async () => {

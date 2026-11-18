@@ -21689,6 +21689,55 @@
         ]
       }
     },
+    "/job-applications/{id}/convert-and-submit": {
+      "post": {
+        "operationId": "JobApplicationsController_convertAndSubmit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertAndSubmitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobApplicationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, the job is not open, a required pre-screening answer or required candidate field is missing, or a knockout is not met."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Already a candidate, or the phone or email belongs to a candidate."
+          }
+        },
+        "tags": [
+          "JobApplications"
+        ]
+      }
+    },
     "/job-applications/{id}/resume": {
       "get": {
         "operationId": "JobApplicationsController_resume",
@@ -66280,6 +66329,34 @@
         },
         "required": [
           "remark"
+        ]
+      },
+      "ConvertAndSubmitDto": {
+        "type": "object",
+        "properties": {
+          "interestedConfirmed": {
+            "type": "boolean",
+            "example": true
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "CALL",
+              "WHATSAPP",
+              "EMAIL",
+              "SMS"
+            ]
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrescreenAnswerDto"
+            }
+          }
+        },
+        "required": [
+          "interestedConfirmed",
+          "channel"
         ]
       },
       "ApplyLinkResponse": {

@@ -5908,6 +5908,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/job-applications/{id}/convert-and-submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["JobApplicationsController_convertAndSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/job-applications/{id}/resume": {
         parameters: {
             query?: never;
@@ -18214,6 +18230,13 @@ export interface components {
         };
         SetRemarkDto: {
             remark: string | null;
+        };
+        ConvertAndSubmitDto: {
+            /** @example true */
+            interestedConfirmed: boolean;
+            /** @enum {string} */
+            channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
+            answers?: components["schemas"]["PrescreenAnswerDto"][];
         };
         ApplyLinkResponse: {
             token: string | null;
@@ -40379,6 +40402,52 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["JobApplicationResponse"];
                 };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already a candidate, or the phone or email belongs to a candidate. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_convertAndSubmit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertAndSubmitDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobApplicationResponse"];
+                };
+            };
+            /** @description Invalid input, the job is not open, a required pre-screening answer or required candidate field is missing, or a knockout is not met. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not found or outside your scope. */
             404: {
