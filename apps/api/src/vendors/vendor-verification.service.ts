@@ -38,6 +38,8 @@ type Tx = Prisma.TransactionClient;
 const DECIDED =
   'The review of this vendor is already decided. Reopen it first.';
 const NOT_DECIDED = 'Only an approved or rejected vendor can be reopened.';
+const NOT_SUBMITTED =
+  'This vendor has not submitted for approval yet. It can be reviewed once it does.';
 const MOVED = 'The review of this vendor changed. Reload and try again.';
 const NOTE_NEEDED = 'Enter a note that says why the step failed.';
 const NOT_ALL_VERIFIED = 'Verify every step before you approve this vendor.';
@@ -49,13 +51,19 @@ const IN_REVIEW: readonly VendorVerificationStatus[] = [
   'IN_VERIFICATION',
 ];
 
-/** The vendor's review state, read under the `FOR UPDATE` lock of a write. */
+/**
+ * The vendor's review state, read under the `FOR UPDATE` lock of a write. A vendor that has not submitted for approval
+ * (T-2067, D-2290) is out of staff review: every staff step on it is 409.
+ */
 async function lockVendor(tx: Tx, vendorId: string) {
   const [row] = await tx.$queryRaw<
     { verificationStatus: VendorVerificationStatus; vendorType: VendorType }[]
   >`SELECT "verificationStatus", "vendorType" FROM "vendors"
     WHERE "id" = ${vendorId} AND "archivedAt" IS NULL FOR UPDATE`;
   if (!row) throw new NotFoundException(VENDOR_NOT_FOUND);
+  if (row.verificationStatus === 'NOT_SUBMITTED') {
+    throw new ConflictException(NOT_SUBMITTED);
+  }
   return row;
 }
 

@@ -21076,7 +21076,9 @@
                 "REPLACEMENT_OVERDUE",
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
-                "CLIENT_COVER"
+                "CLIENT_COVER",
+                "VENDOR_REGISTERED",
+                "VENDOR_APPROVAL_ASKED"
               ]
             }
           }
@@ -30187,6 +30189,62 @@
         ]
       }
     },
+    "/vendor-agreement-terms/versions": {
+      "get": {
+        "operationId": "VendorAgreementTermsController_versions",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorAgreementTermsVersionPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform admin."
+          }
+        },
+        "tags": [
+          "VendorAgreementTerms"
+        ]
+      }
+    },
     "/vendor-agreement-terms/current/pdf": {
       "get": {
         "operationId": "VendorAgreementTermsController_currentPdf",
@@ -30867,7 +30925,8 @@
                 "PENDING_REVIEW",
                 "IN_VERIFICATION",
                 "APPROVED",
-                "REJECTED"
+                "REJECTED",
+                "NOT_SUBMITTED"
               ]
             }
           },
@@ -31056,7 +31115,8 @@
                 "PENDING_REVIEW",
                 "IN_VERIFICATION",
                 "APPROVED",
-                "REJECTED"
+                "REJECTED",
+                "NOT_SUBMITTED"
               ]
             }
           },
@@ -33601,6 +33661,36 @@
           },
           "401": {
             "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortalVerification"
+        ]
+      }
+    },
+    "/vendor-portal/verification/submit": {
+      "post": {
+        "operationId": "VendorPortalVerificationController_submit",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalVerificationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          },
+          "409": {
+            "description": "Already submitted, a required document is missing, or the agreement in force is not accepted."
           }
         },
         "tags": [
@@ -43011,7 +43101,9 @@
                 "REPLACEMENT_OVERDUE",
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
-                "CLIENT_COVER"
+                "CLIENT_COVER",
+                "VENDOR_REGISTERED",
+                "VENDOR_APPROVAL_ASKED"
               ],
               "type": "string"
             }
@@ -43913,6 +44005,7 @@
               "type": "string",
               "enum": [
                 "DRAFT",
+                "NOT_SUBMITTED",
                 "SUBMITTED",
                 "IN_VERIFICATION",
                 "CORRECTION",
@@ -65814,7 +65907,9 @@
               "REPLACEMENT_OVERDUE",
               "CLIENT_INQUIRY_ROUTED",
               "REQUIREMENT_COVER",
-              "CLIENT_COVER"
+              "CLIENT_COVER",
+              "VENDOR_REGISTERED",
+              "VENDOR_APPROVAL_ASKED"
             ]
           },
           "message": {
@@ -65986,7 +66081,9 @@
                 "REPLACEMENT_OVERDUE",
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
-                "CLIENT_COVER"
+                "CLIENT_COVER",
+                "VENDOR_REGISTERED",
+                "VENDOR_APPROVAL_ASKED"
               ]
             }
           }
@@ -66070,7 +66167,9 @@
                 "REPLACEMENT_OVERDUE",
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
-                "CLIENT_COVER"
+                "CLIENT_COVER",
+                "VENDOR_REGISTERED",
+                "VENDOR_APPROVAL_ASKED"
               ]
             }
           }
@@ -77836,6 +77935,71 @@
           "pdf"
         ]
       },
+      "VendorAgreementTermsVersionResponse": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "example": 2
+          },
+          "body": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "pdf": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorAgreementPdfResponse"
+              }
+            ]
+          },
+          "acceptedCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "version",
+          "body",
+          "publishedAt",
+          "publishedBy",
+          "pdf",
+          "acceptedCount"
+        ]
+      },
+      "VendorAgreementTermsVersionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorAgreementTermsVersionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
       "VendorDraftLocation": {
         "type": "object",
         "properties": {
@@ -78651,7 +78815,8 @@
               "PENDING_REVIEW",
               "IN_VERIFICATION",
               "APPROVED",
-              "REJECTED"
+              "REJECTED",
+              "NOT_SUBMITTED"
             ]
           },
           "agreementState": {
@@ -80455,7 +80620,8 @@
               "PENDING_REVIEW",
               "IN_VERIFICATION",
               "APPROVED",
-              "REJECTED"
+              "REJECTED",
+              "NOT_SUBMITTED"
             ]
           },
           "steps": {
@@ -80510,7 +80676,8 @@
               "PENDING_REVIEW",
               "IN_VERIFICATION",
               "APPROVED",
-              "REJECTED"
+              "REJECTED",
+              "NOT_SUBMITTED"
             ],
             "nullable": true
           },
@@ -80520,7 +80687,8 @@
               "PENDING_REVIEW",
               "IN_VERIFICATION",
               "APPROVED",
-              "REJECTED"
+              "REJECTED",
+              "NOT_SUBMITTED"
             ],
             "nullable": true
           },
@@ -80529,7 +80697,13 @@
             "nullable": true
           },
           "actor": {
-            "$ref": "#/components/schemas/PersonSummary"
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -81314,6 +81488,43 @@
           "status"
         ]
       },
+      "PortalSubmissionDocument": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label",
+          "ready"
+        ]
+      },
+      "PortalSubmissionCheck": {
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalSubmissionDocument"
+            }
+          },
+          "agreementAccepted": {
+            "type": "boolean"
+          },
+          "canSubmit": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "documents",
+          "agreementAccepted",
+          "canSubmit"
+        ]
+      },
       "PortalVerificationResponse": {
         "type": "object",
         "properties": {
@@ -81330,12 +81541,14 @@
               "PENDING_REVIEW",
               "IN_VERIFICATION",
               "APPROVED",
-              "REJECTED"
+              "REJECTED",
+              "NOT_SUBMITTED"
             ]
           },
           "onboardingState": {
             "type": "string",
             "enum": [
+              "NOT_SUBMITTED",
               "SUBMITTED",
               "IN_VERIFICATION",
               "CORRECTION",
@@ -81349,13 +81562,23 @@
             "items": {
               "$ref": "#/components/schemas/PortalVerificationStep"
             }
+          },
+          "submission": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PortalSubmissionCheck"
+              }
+            ]
           }
         },
         "required": [
           "vendorType",
           "status",
           "onboardingState",
-          "steps"
+          "steps",
+          "submission"
         ]
       },
       "CreateVendorSeatDto": {
@@ -90743,7 +90966,9 @@
               "REPLACEMENT_OVERDUE",
               "CLIENT_INQUIRY_ROUTED",
               "REQUIREMENT_COVER",
-              "CLIENT_COVER"
+              "CLIENT_COVER",
+              "VENDOR_REGISTERED",
+              "VENDOR_APPROVAL_ASKED"
             ]
           },
           "label": {
@@ -91506,6 +91731,7 @@
             "type": "string",
             "enum": [
               "DRAFT",
+              "NOT_SUBMITTED",
               "SUBMITTED",
               "IN_VERIFICATION",
               "CORRECTION",
@@ -91558,6 +91784,7 @@
             "type": "string",
             "enum": [
               "DRAFT",
+              "NOT_SUBMITTED",
               "SUBMITTED",
               "IN_VERIFICATION",
               "CORRECTION",
@@ -91681,6 +91908,7 @@
             "type": "string",
             "enum": [
               "DRAFT",
+              "NOT_SUBMITTED",
               "SUBMITTED",
               "IN_VERIFICATION",
               "CORRECTION",
@@ -91711,7 +91939,8 @@
           "submittedAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the vendor was added and its review opened."
+            "nullable": true,
+            "description": "When the review opened: the first Submitted log row, else when the vendor was added. Null while a self-registered vendor has not submitted for approval (T-2067, D-2290)."
           },
           "decidedAt": {
             "type": "string",

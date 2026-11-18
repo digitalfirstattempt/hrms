@@ -167,7 +167,8 @@ describe('Vendor registration link (e2e)', () => {
     const row = vendors.body.items[0];
     expect(row).toMatchObject({
       registrationSource: 'SHARED_LINK',
-      verificationStatus: 'PENDING_REVIEW',
+      // Out of staff review until the vendor submits for approval (T-2067, D-2290).
+      verificationStatus: 'NOT_SUBMITTED',
       alternatePhone: '9876543211',
       registeredAddress: '12 Station Road, Pune',
       baseState: 'Maharashtra',
@@ -182,6 +183,16 @@ describe('Vendor registration link (e2e)', () => {
       where: { id: row.id },
       select: { registrationLinkId: true, agencyId: true },
     });
+    // T-2089, D-2291: the link's manager hears of the registration and its KYC files, once.
+    expect(
+      await prisma.notification.findMany({
+        where: {
+          kind: 'VENDOR_REGISTERED',
+          documentKey: `vendor-registered:${row.id}`,
+        },
+        select: { userId: true },
+      }),
+    ).toEqual([{ userId: manager.id }]);
     expect(stored.registrationLinkId).toBe(link.body.id);
     // The ticked agreement is locked with the vendor: version, text, method and who, with no login yet.
     const accepted = await prisma.vendorAgreementAcceptance.findMany({

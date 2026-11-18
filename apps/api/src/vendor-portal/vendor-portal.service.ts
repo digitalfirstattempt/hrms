@@ -22,7 +22,11 @@ import type { VendorSession } from '../auth/vendor-session.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import type { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
-import { normalizePhone, VENDOR_AGREEMENT_DEFAULT_BODY } from '@fa/shared';
+import {
+  normalizePhone,
+  VENDOR_AGREEMENT_DEFAULT_BODY,
+  VENDOR_AGREEMENT_REQUIRED,
+} from '@fa/shared';
 import {
   isResumeMimeType,
   type UploadedResume,
@@ -46,6 +50,8 @@ import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.q
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
 import { gateProblem } from './submission-gates.js';
+import { submissionCheck } from './submit-for-approval.js';
+import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
 import type {
   VendorStatusHistoryPage,
   VendorStatusStep,
@@ -64,6 +70,8 @@ const GATE_SELECT = {
 } satisfies Prisma.CandidateSelect;
 
 const NOT_FOUND = 'This submission was not found.';
+
+const ALREADY_SUBMITTED = 'You have already submitted for approval.';
 
 /** Most stage-log rows read for one candidate's status history (T-1903). */
 const HISTORY_READ_MAX = 500;
@@ -393,7 +401,57 @@ export class VendorPortalService {
           row.verificationSteps.find((s) => s.step === step)?.status ??
           'PENDING',
       })),
+      submission:
+        row.verificationStatus === 'NOT_SUBMITTED'
+          ? await submissionCheck(this.prisma, vendor.id, row.vendorType)
+          : null,
     };
+  }
+
+  /**
+   * The vendor's Submit for approval (T-2067, D-2290): main login only (the controller is closed to seats). Under the
+   * vendor row lock it checks the vendor is still Not submitted (409), every document of its type is sent or accepted
+   * and the agreement in force is accepted (409 naming what is missing), then moves it to Pending review with a
+   * SUBMITTED log row whose actor is null (the vendor), and tells staff once (T-2089). Staff review starts from there.
+   */
+  async submitForApproval(
+    vendor: VendorSession,
+  ): Promise<PortalVerificationResponse> {
+    await this.prisma.$transaction(async (tx) => {
+      const [row] = await tx.$queryRaw<
+        { verificationStatus: string; vendorType: 'FREELANCER' | 'AGENCY' }[]
+      >`SELECT "verificationStatus", "vendorType" FROM "vendors"
+        WHERE "id" = ${vendor.id} AND "archivedAt" IS NULL FOR UPDATE`;
+      if (!row) throw new NotFoundException();
+      if (row.verificationStatus !== 'NOT_SUBMITTED') {
+        throw new ConflictException(ALREADY_SUBMITTED);
+      }
+      const check = await submissionCheck(tx, vendor.id, row.vendorType);
+      const missing = check.documents.filter((d) => !d.ready);
+      if (missing.length > 0) {
+        throw new ConflictException(
+          `Upload ${missing.map((d) => d.label).join(', ')} before you submit for approval.`,
+        );
+      }
+      if (!check.agreementAccepted) {
+        throw new ConflictException(VENDOR_AGREEMENT_REQUIRED);
+      }
+      await tx.vendor.update({
+        where: { id: vendor.id },
+        data: { verificationStatus: 'PENDING_REVIEW' },
+      });
+      await tx.vendorVerificationEvent.create({
+        data: {
+          vendorId: vendor.id,
+          kind: 'SUBMITTED',
+          fromStatus: 'NOT_SUBMITTED',
+          toStatus: 'PENDING_REVIEW',
+          actorId: null,
+        },
+      });
+      await notifyVendorOnboarding(tx, vendor.id, 'SUBMITTED');
+    });
+    return this.verification(vendor);
   }
 
   /** The vendor's own specialties, cities and capacity: only these three columns are selected (T-960, D-408). */

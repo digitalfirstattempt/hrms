@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Post,
+  Query,
   StreamableFile,
   UploadedFile,
   UseInterceptors,
@@ -28,7 +29,9 @@ import { Roles } from '../auth/roles.decorator.js';
 import {
   PublishVendorAgreementTermsDto,
   VendorAgreementTermsResponse,
+  VendorAgreementTermsVersionPage,
 } from './dto/vendor-agreement-terms.dto.js';
+import { PaginationQuery } from '../common/pagination.query.js';
 import { VendorAgreementTermsService } from './vendor-agreement-terms.service.js';
 
 /**
@@ -44,6 +47,18 @@ export class VendorAgreementTermsController {
   @ApiOkResponse({ type: VendorAgreementTermsResponse })
   current(): Promise<VendorAgreementTermsResponse> {
     return this.terms.current();
+  }
+
+  /** Every published version, newest first, with who published it and how many vendors accepted it (T-2106). Platform admin only. */
+  @Get('versions')
+  @Roles('BOSS')
+  @ApiOkResponse({ type: VendorAgreementTermsVersionPage })
+  @ApiForbiddenResponse({ description: 'Not a platform admin.' })
+  versions(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<VendorAgreementTermsVersionPage> {
+    return this.terms.versions(user, query);
   }
 
   /** The PDF of the version in force, as an attachment (T-2066, D-2202). */
@@ -76,7 +91,8 @@ export class VendorAgreementTermsController {
         file: {
           type: 'string',
           format: 'binary',
-          description: 'The PDF of this version, at most 2 MB (multipart only).',
+          description:
+            'The PDF of this version, at most 2 MB (multipart only).',
         },
       },
     },

@@ -448,6 +448,8 @@ enum VendorVerificationStatus {
   IN_VERIFICATION
   APPROVED
   REJECTED
+  /// A self-registered vendor that has not pressed Submit for approval (T-2067, D-2290). Out of staff review until it does.
+  NOT_SUBMITTED
 }
 
 /// Matches `VENDOR_VERIFICATION_STEPS` in @fa/shared (T-846, D-295).
@@ -3638,6 +3640,8 @@ enum NotificationKind {
   CLIENT_INQUIRY_ROUTED
   REQUIREMENT_COVER
   CLIENT_COVER
+  VENDOR_REGISTERED
+  VENDOR_APPROVAL_ASKED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -5583,7 +5587,8 @@ model VendorVerificationStep {
 }
 
 /// Audit log of a vendor's onboarding review (T-846, D-295): the submission, each step decision and each move of the
-/// status, with who, when and why. Kept for good: the vendor is archived, never deleted.
+/// status, with who, when and why. Kept for good: the vendor is archived, never deleted. `actorId` is null only for the
+/// vendor's own Submit for approval from the portal (T-2067, D-2290).
 model VendorVerificationEvent {
   id         String                      @id @default(uuid())
   vendorId   String
@@ -5592,11 +5597,11 @@ model VendorVerificationEvent {
   fromStatus VendorVerificationStatus?
   toStatus   VendorVerificationStatus?
   reason     String?
-  actorId    String
+  actorId    String?
   createdAt  DateTime                    @default(now())
 
   vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  actor  User   @relation("VendorVerificationEventBy", fields: [actorId], references: [id])
+  actor  User?  @relation("VendorVerificationEventBy", fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([vendorId, createdAt])
   @@index([actorId])

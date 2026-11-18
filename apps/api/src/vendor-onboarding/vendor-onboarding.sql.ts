@@ -9,7 +9,8 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
  * The onboarding state of a vendor row aliased `v` (T-878, D-402). The one place the rule is written: the tracker list,
  * its counts and the vendor's own page all read this expression, so they cannot disagree.
  *
- * Approved and Rejected are the review's own status. While the review is open, a document request waiting for a corrected
+ * Not submitted is a self-registered vendor that has not pressed Submit for approval (T-2067, D-2290). Approved and
+ * Rejected are the review's own status. While the review is open, a document request waiting for a corrected
  * file makes it Correction asked; otherwise it is In verification once the review has started, else Submitted. A review
  * has started when its status says so, or when it was reopened: `PENDING_REVIEW` with a logged start, step decision or
  * rejection, or with a step that is not Not checked (reopen keeps the step results), is still In verification, not
@@ -17,6 +18,7 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
  * waiting on the vendor beside it, `WAITING_ON_VENDOR_SQL`).
  */
 export const VENDOR_ONBOARDING_STATE_SQL = Prisma.sql`CASE
+  WHEN v."verificationStatus" = 'NOT_SUBMITTED' THEN 'NOT_SUBMITTED'
   WHEN v."verificationStatus" = 'APPROVED' THEN 'APPROVED'
   WHEN v."verificationStatus" = 'REJECTED' THEN 'REJECTED'
   WHEN EXISTS (

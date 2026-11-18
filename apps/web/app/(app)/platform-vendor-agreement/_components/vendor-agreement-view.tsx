@@ -9,6 +9,7 @@ import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
+import { Pager } from "@/components/patterns/pager";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,7 +22,15 @@ import { formatFileSize } from "@/lib/file-size";
 import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
 import { AGREEMENT_ACCEPT, agreementProblem } from "../../vendors/_components/format";
-import { useCurrentVendorAgreement, useDownloadVendorAgreementPdf, usePublishVendorAgreement, type VendorAgreementTerms } from "./queries";
+import {
+  VERSIONS_PAGE_SIZE,
+  useCurrentVendorAgreement,
+  useDownloadVendorAgreementPdf,
+  usePublishVendorAgreement,
+  useVendorAgreementVersions,
+  type VendorAgreementTerms,
+  type VendorAgreementTermsVersion,
+} from "./queries";
 
 /**
  * Vendor agreement (T-1702, D-2201, Excel Vendor Agreement step 9) for a platform admin: the version in force and a form
@@ -52,6 +61,7 @@ function Agreement() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <InForce agreement={data} />
       <Publish key={data.version} current={data} />
+      <History />
     </div>
   );
 }
@@ -193,6 +203,69 @@ function Publish({ current }: { current: VendorAgreementTerms }) {
               {publish.isPending ? "Publishing…" : `Publish version ${next}`}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Card>
+  );
+}
+
+/** Every published version, newest first (T-2106): when, by whom, its PDF and how many vendors accepted it. Read only. */
+function History() {
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState<VendorAgreementTermsVersion | null>(null);
+  const { data, error, refetch } = useVendorAgreementVersions(page);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Version history</CardTitle>
+        <CardDescription>Every version published, newest first. A published version never changes; what each vendor accepted stays with it.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {error ? (
+          <LoadError error={error} onRetry={refetch} compact />
+        ) : !data ? (
+          <Skeleton className="h-24" />
+        ) : data.total === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing published yet. Version 1 is the text built into the app.</p>
+        ) : (
+          <>
+            <ul className="grid gap-2" aria-label="Published versions">
+              {data.items.map((v) => (
+                <li key={v.version} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+                  <div className="grid min-w-0 gap-0.5">
+                    <span className="font-medium">Version {v.version}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {formatDateTime(v.publishedAt)} · {v.publishedBy.name}
+                    </span>
+                    <span className="min-w-0 truncate text-xs text-muted-foreground">
+                      {v.pdf ? `${v.pdf.fileName} · ${formatFileSize(v.pdf.sizeBytes)}` : "No PDF"} · Accepted by {v.acceptedCount.toLocaleString("en-IN")} {v.acceptedCount === 1 ? "vendor" : "vendors"}
+                    </span>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setOpen(v)}>
+                    Read text
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {data.total > VERSIONS_PAGE_SIZE && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+          </>
+        )}
+      </CardContent>
+      <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
+        <DialogContent>
+          {open && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Version {open.version}</DialogTitle>
+                <DialogDescription>
+                  Published {formatDateTime(open.publishedAt)} by {open.publishedBy.name}.
+                </DialogDescription>
+              </DialogHeader>
+              <div tabIndex={0} role="region" aria-label={`Agreement version ${open.version}`} className="max-h-96 overflow-y-auto rounded-md border bg-muted/30 p-4 text-sm whitespace-pre-wrap">
+                {open.body}
+              </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </Card>

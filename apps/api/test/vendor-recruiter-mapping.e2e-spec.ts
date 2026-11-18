@@ -43,7 +43,7 @@ describe('Vendor to recruiter mapping (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: owner.id,
         createdById: owner.id,
-        agreementAcceptances: acceptedAgreement(owner.id),
+        agreementAcceptances: await acceptedAgreement(prisma, owner.id),
         ...extra,
         logins: {
           create: {

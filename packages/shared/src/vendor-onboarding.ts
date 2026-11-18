@@ -6,12 +6,13 @@ import { VENDOR_STATUS_LABEL, type VendorStatus } from "./vendors.js";
  * from records that already exist; nothing stores it. In order of the journey:
  *
  * - `DRAFT`: a saved add-vendor wizard that is still open (T-875). It is not a vendor yet.
+ * - `NOT_SUBMITTED`: a vendor that registered itself and has not pressed Submit for approval yet (T-2067, D-2290).
  * - `SUBMITTED`: the vendor exists and its review has not started.
  * - `IN_VERIFICATION`: staff are checking the vendor (T-846), with no correction asked.
  * - `CORRECTION`: a document request of the vendor is waiting for a corrected file (T-877). Only while the review is open.
  * - `APPROVED` / `REJECTED`: the review is decided.
  */
-export const VENDOR_ONBOARDING_STATES = ["DRAFT", "SUBMITTED", "IN_VERIFICATION", "CORRECTION", "APPROVED", "REJECTED"] as const;
+export const VENDOR_ONBOARDING_STATES = ["DRAFT", "NOT_SUBMITTED", "SUBMITTED", "IN_VERIFICATION", "CORRECTION", "APPROVED", "REJECTED"] as const;
 export type VendorOnboardingState = (typeof VENDOR_ONBOARDING_STATES)[number];
 
 /** The states a vendor can be in: all but `DRAFT`, which has no vendor yet. The vendor's own portal shows one of these (T-1260, D-652). */
@@ -20,6 +21,7 @@ export type VendorPortalOnboardingState = Exclude<VendorOnboardingState, "DRAFT"
 
 export const VENDOR_ONBOARDING_STATE_LABEL: Record<VendorOnboardingState, string> = {
   DRAFT: "Draft",
+  NOT_SUBMITTED: "Not submitted",
   SUBMITTED: "Submitted",
   IN_VERIFICATION: "In verification",
   CORRECTION: "Correction asked",
@@ -30,6 +32,7 @@ export const VENDOR_ONBOARDING_STATE_LABEL: Record<VendorOnboardingState, string
 /** One sentence per state: what it means and who acts next. The tracker prints it as sent. */
 export const VENDOR_ONBOARDING_STATE_HINT: Record<VendorOnboardingState, string> = {
   DRAFT: "Saved in the add-vendor wizard and not submitted. No vendor exists yet.",
+  NOT_SUBMITTED: "Registered itself; waiting for the vendor to submit for approval in the portal.",
   SUBMITTED: "Waiting for staff to start the review.",
   IN_VERIFICATION: "Staff are checking identity, tax and bank details.",
   CORRECTION: "Waiting for the vendor to send a corrected document.",
@@ -50,7 +53,7 @@ export function vendorOnboardingHint(state: VendorOnboardingState, vendorStatus:
 
 /** The rule that sets the state, shown on the tracker so nobody has to guess. */
 export const VENDOR_ONBOARDING_RULE =
-  "State is worked out from the vendor's review status and its document requests. Approved and Rejected come from the review; Correction asked while a document is waiting for a corrected file; otherwise In verification once the review has started (a reopened review counts as started), else Submitted. Documents asked for and not yet sent are counted beside the state. Open drafts come from the add-vendor wizard.";
+  "State is worked out from the vendor's review status and its document requests. Not submitted while a self-registered vendor has not submitted for approval; Approved and Rejected come from the review; Correction asked while a document is waiting for a corrected file; otherwise In verification once the review has started (a reopened review counts as started), else Submitted. Documents asked for and not yet sent are counted beside the state. Open drafts come from the add-vendor wizard.";
 
 /** What one timeline row is about. The API maps each source event onto one of these. */
 export const VENDOR_ONBOARDING_EVENT_KINDS = [

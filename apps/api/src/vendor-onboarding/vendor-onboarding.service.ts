@@ -243,7 +243,10 @@ export class VendorOnboardingService {
         vendorStatus: vendor.status,
         archived: vendor.archivedAt !== null,
         startedAt: (vendor.draft?.createdAt ?? vendor.createdAt).toISOString(),
-        submittedAt: (submitted?.createdAt ?? vendor.createdAt).toISOString(),
+        submittedAt:
+          state === 'NOT_SUBMITTED'
+            ? null
+            : (submitted?.createdAt ?? vendor.createdAt).toISOString(),
         decidedAt: decided?.createdAt.toISOString() ?? null,
         steps: VENDOR_VERIFICATION_STEPS.map((step) => ({
           step,

@@ -45,7 +45,7 @@ describe('Vendor portal profile (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: boss.id,
         createdById: boss.id,
-        agreementAcceptances: acceptedAgreement(boss.id),
+        agreementAcceptances: await acceptedAgreement(prisma, boss.id),
         payoutTerms: 'Secret payout terms 11%',
         ...sourcing,
         logins: {

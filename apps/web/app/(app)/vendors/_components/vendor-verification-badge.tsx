@@ -6,6 +6,7 @@ const TONE: Record<VendorVerificationStatus, Tone> = {
   IN_VERIFICATION: "info",
   APPROVED: "success",
   REJECTED: "danger",
+  NOT_SUBMITTED: "neutral",
 };
 
 /** Where a vendor stands in the onboarding review (T-846, D-295). Shared by the list, the sheet and the vendor portal. */

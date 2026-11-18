@@ -86,6 +86,9 @@ export function VendorVerification({ vendor, canWrite }: { vendor: Vendor; canWr
             <p className="text-xs text-muted-foreground">Not approved yet: this vendor cannot be given jobs or put candidates forward.</p>
           )}
           {data.status === "REJECTED" && <p className="text-xs text-muted-foreground">Rejected. Reopen the review to check the details again.</p>}
+          {data.status === "NOT_SUBMITTED" && (
+            <p className="text-xs text-muted-foreground">The vendor registered itself and has not submitted for approval yet. You can review it once it submits from its portal.</p>
+          )}
           <ul className="grid gap-2">
             {data.steps.map((step) => (
               <li key={step.step} className="grid gap-1 rounded-md border px-3 py-2 text-sm">
@@ -141,7 +144,7 @@ export function VendorVerification({ vendor, canWrite }: { vendor: Vendor; canWr
                   </Button>
                 </>
               )}
-              {!inReview && (
+              {(data.status === "APPROVED" || data.status === "REJECTED") && (
                 <Button type="button" variant="outline" size="sm" onClick={() => setAction({ kind: "reopen" })}>
                   <RotateCcw /> Reopen review
                 </Button>
@@ -152,7 +155,7 @@ export function VendorVerification({ vendor, canWrite }: { vendor: Vendor; canWr
       )}
       {events.data && events.data.total > 0 && (
         <div className="grid gap-2">
-          <ChangeLog data={{ items: events.data.items.map((e) => ({ ...e, note: e.reason, changedBy: e.actor })) }} isPending={events.isPending} error={events.error}>
+          <ChangeLog data={{ items: events.data.items.map((e) => ({ ...e, note: e.reason, changedBy: e.actor ?? { name: "The vendor" } })) }} isPending={events.isPending} error={events.error}>
             {(e) => (
               <span className="font-medium">
                 {VENDOR_VERIFICATION_EVENT_LABEL[e.kind]}

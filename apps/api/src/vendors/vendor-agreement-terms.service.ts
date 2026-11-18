@@ -32,7 +32,10 @@ import {
 import type {
   PublishVendorAgreementTermsDto,
   VendorAgreementTermsResponse,
+  VendorAgreementTermsVersionPage,
 } from './dto/vendor-agreement-terms.dto.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
+import { PERSON_SELECT } from '../common/person-summary.response.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>;
 
@@ -92,6 +95,49 @@ export class VendorAgreementTermsService {
       };
     }
     return toResponse(row);
+  }
+
+  /**
+   * Every published version, newest first (T-2106): text, PDF, who published it and when, and how many vendors accepted
+   * exactly that version. Platform admin only (403 before any query), like publishing. The built-in first version has
+   * no row and is not listed.
+   */
+  async versions(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<VendorAgreementTermsVersionPage> {
+    if (!isPlatformOperator(caller)) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.vendorAgreementTerm.findMany({
+        orderBy: { version: 'desc' },
+        ...pageArgs(query),
+        select: { ...TERM_SELECT, createdBy: { select: PERSON_SELECT } },
+      }),
+      this.prisma.vendorAgreementTerm.count(),
+    ]);
+    const counts = await this.prisma.vendorAgreementAcceptance.groupBy({
+      by: ['version'],
+      where: { version: { in: rows.map((r) => r.version) } },
+      orderBy: { version: 'asc' },
+      _count: { _all: true },
+    });
+    return {
+      items: rows.map((row) => {
+        const { publishedAt, ...rest } = toResponse(row);
+        return {
+          ...rest,
+          publishedAt: publishedAt ?? row.createdAt.toISOString(),
+          publishedBy: row.createdBy,
+          acceptedCount:
+            counts.find((c) => c.version === row.version)?._count._all ?? 0,
+        };
+      }),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   /**

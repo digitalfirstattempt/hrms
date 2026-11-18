@@ -133,9 +133,7 @@ describe('Vendor public registration page (e2e)', () => {
       where: { id: agencyId },
       select: { vendorRegistrationTokenHash: true },
     });
-    expect(stored.vendorRegistrationTokenHash).toBe(
-      hashOnboardingToken(token),
-    );
+    expect(stored.vendorRegistrationTokenHash).toBe(hashOnboardingToken(token));
     expect(stored.vendorRegistrationTokenHash).not.toContain(token);
     // A read never gives the token back.
     const again = await get(bossCookie, '/vendor-registration/public-page');
@@ -209,7 +207,7 @@ describe('Vendor public registration page (e2e)', () => {
     expect(row).toEqual({
       registrationSource: 'PUBLIC_LINK',
       registrationLinkId: null,
-      verificationStatus: 'PENDING_REVIEW',
+      verificationStatus: 'NOT_SUBMITTED',
       ownerId: boss.id,
       createdById: boss.id,
     });
@@ -226,10 +224,9 @@ describe('Vendor public registration page (e2e)', () => {
     await register(token, body({ payoutDays: 30 })).expect(400);
     await register(token, body({ ownerId: boss.id })).expect(400);
     await register(token, body({ basePin: '012345' })).expect(400);
-    await register(
-      token,
-      body({ acceptedAgreementVersion: undefined }),
-    ).expect(400);
+    await register(token, body({ acceptedAgreementVersion: undefined })).expect(
+      400,
+    );
     await register(
       token,
       body({ acceptedAgreementVersion: agreementVersion + 1 }),

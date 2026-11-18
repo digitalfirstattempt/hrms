@@ -45,7 +45,7 @@ describe('Vendor portal candidate status (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: manager.id,
         createdById: manager.id,
-        agreementAcceptances: acceptedAgreement(manager.id),
+        agreementAcceptances: await acceptedAgreement(prisma, manager.id),
         logins: {
           create: {
             email,

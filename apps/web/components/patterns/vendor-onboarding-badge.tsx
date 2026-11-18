@@ -3,6 +3,7 @@ import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
 
 const TONE: Record<VendorOnboardingState, Tone> = {
   DRAFT: "neutral",
+  NOT_SUBMITTED: "neutral",
   SUBMITTED: "primary",
   IN_VERIFICATION: "info",
   CORRECTION: "warning",

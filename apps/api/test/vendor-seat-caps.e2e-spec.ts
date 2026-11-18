@@ -70,7 +70,7 @@ describe('Vendor seat submission caps (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: manager.id,
         createdById: boss.id,
-        agreementAcceptances: acceptedAgreement(boss.id),
+        agreementAcceptances: await acceptedAgreement(prisma, boss.id),
         logins: {
           create: {
             email,

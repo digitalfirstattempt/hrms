@@ -1,12 +1,17 @@
 "use client";
 
 import { VENDOR_STEP_STATUS_LABEL, VENDOR_TYPE_LABEL, VENDOR_VERIFICATION_STEP_LABEL, type VendorPortalOnboardingState, type VendorStepStatus } from "@fa/shared";
+import { Check, Send, X } from "lucide-react";
+import { toast } from "sonner";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
 import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { VendorOnboardingBadge } from "@/components/patterns/vendor-onboarding-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { errorMessage } from "@/lib/api/errors";
 import { Skeleton } from "@/components/ui/skeleton";
-import { usePortalVerification } from "./queries";
+import { usePortalVerification, useSubmitForApproval, type PortalSubmissionCheck } from "./queries";
 
 const STEP_TONE: Record<VendorStepStatus, Tone> = { PENDING: "neutral", VERIFIED: "success", FAILED: "danger" };
 
@@ -15,6 +20,7 @@ const STEP_TONE: Record<VendorStepStatus, Tone> = { PENDING: "neutral", VERIFIED
  * (D-296). 
  */
 const STATE_TEXT: Record<VendorPortalOnboardingState, string> = {
+  NOT_SUBMITTED: "Your registration is saved. Submit it for approval once your documents are uploaded and the agreement is accepted; First Attempt starts the review then.",
   SUBMITTED: "Your details have been received and are waiting for review. You can put candidates forward once you are approved.",
   IN_VERIFICATION: "First Attempt is checking your details. You can put candidates forward once you are approved.",
   CORRECTION: "First Attempt needs a corrected document. Send it under Documents we asked for. You can put candidates forward once you are approved.",
@@ -51,9 +57,48 @@ export function MyVerification() {
                 </li>
               ))}
             </ul>
+            {data.submission && <SubmitForApproval check={data.submission} />}
           </>
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function CheckItem({ ready, children }: { ready: boolean; children: React.ReactNode }) {
+  return (
+    <li className="flex items-center gap-2 text-sm">
+      {ready ? <Check className="size-4 shrink-0 text-success" aria-hidden /> : <X className="size-4 shrink-0 text-destructive" aria-hidden />}
+      <span>{children}</span>
+      <span className="sr-only">{ready ? "(done)" : "(missing)"}</span>
+    </li>
+  );
+}
+
+/**
+ * Submit for approval (T-2067, D-2290): shown while the vendor has not submitted. The button is on only when every
+ * document of its type is uploaded and the agreement in force is accepted; the API checks both again.
+ */
+function SubmitForApproval({ check }: { check: PortalSubmissionCheck }) {
+  const submit = useSubmitForApproval();
+  return (
+    <div className="grid gap-3 rounded-md border p-3">
+      <p className="text-sm font-medium">Before you submit</p>
+      <ul className="grid gap-1.5">
+        {check.documents.map((d) => (
+          <CheckItem key={d.label} ready={d.ready}>
+            {d.label}
+          </CheckItem>
+        ))}
+        <CheckItem ready={check.agreementAccepted}>Vendor agreement accepted</CheckItem>
+      </ul>
+      {!check.canSubmit && <p className="text-xs text-muted-foreground">A missing document is one we have not received or asked you to correct. Send it under Documents we asked for.</p>}
+      {submit.error && <ErrorNote>{errorMessage(submit.error)}</ErrorNote>}
+      <div>
+        <Button type="button" disabled={!check.canSubmit || submit.isPending} onClick={() => submit.mutate(undefined, { onSuccess: () => toast.success("Submitted for approval.") })}>
+          <Send /> Submit for approval
+        </Button>
+      </div>
+    </div>
   );
 }

@@ -163,10 +163,13 @@ export class VendorOnboardingDetail {
   startedAt: string;
 
   @ApiProperty({
+    type: String,
     format: 'date-time',
-    description: 'When the vendor was added and its review opened.',
+    nullable: true,
+    description:
+      'When the review opened: the first Submitted log row, else when the vendor was added. Null while a self-registered vendor has not submitted for approval (T-2067, D-2290).',
   })
-  submittedAt: string;
+  submittedAt: string | null;
 
   @ApiProperty({
     type: String,

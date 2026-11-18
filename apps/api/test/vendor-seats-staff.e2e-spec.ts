@@ -55,7 +55,7 @@ describe('Staff view of vendor recruiter seats (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId,
         createdById: ownerId,
-        agreementAcceptances: acceptedAgreement(ownerId),
+        agreementAcceptances: await acceptedAgreement(prisma, ownerId),
         logins: {
           create: {
             email: mainEmail,

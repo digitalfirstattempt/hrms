@@ -78,7 +78,7 @@ describe('Vendor portal (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: owner.id,
         createdById: owner.id,
-        agreementAcceptances: acceptedAgreement(owner.id),
+        agreementAcceptances: await acceptedAgreement(prisma, owner.id),
         ...data,
         logins: {
           create: {

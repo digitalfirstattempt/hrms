@@ -11,7 +11,13 @@ import { newOnboardingToken } from './../src/client-onboarding/onboarding-token.
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { AGREEMENT_MAX_BYTES } from './../src/vendors/agreement-file.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  acceptedAgreement,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 const PDF = Buffer.from('%PDF-1.7\nDeepa vendor agreement\n%%EOF\n');
 const VENDOR_PASSWORD = 'deepa-vendor-password';
@@ -130,6 +136,9 @@ describe('Vendor agreement PDF (e2e)', () => {
     });
     await prisma.vendorRegistrationLink.deleteMany({
       where: { createdById: { in: userIds } },
+    });
+    await prisma.vendorAgreementAcceptance.deleteMany({
+      where: { vendorId: { in: vendorIds } },
     });
     await prisma.vendorUser.deleteMany({
       where: { vendorId: { in: vendorIds } },
@@ -255,5 +264,53 @@ describe('Vendor agreement PDF (e2e)', () => {
     expect(made.body.pdf).toBeNull();
     const res = await pdfOf('/vendor-agreement-terms/current/pdf', manager);
     expect(res.status).toBe(404);
+  });
+
+  // T-2106: the version history for a platform admin, and the test helper accepts the version in force.
+  it('lists every published version newest first for a platform admin only, with publisher, PDF and acceptances', async () => {
+    const helperVendor = await prisma.vendor.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: `7${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
+        ownerId: managerId,
+        createdById: managerId,
+        agreementAcceptances: await acceptedAgreement(prisma, managerId),
+      },
+      select: { id: true, agreementAcceptances: { select: { version: true } } },
+    });
+    vendorIds.push(helperVendor.id);
+    // The two versions above were published by this file, so the one in force is startVersion + 2.
+    expect(helperVendor.agreementAcceptances).toEqual([
+      { version: startVersion + 2 },
+    ]);
+
+    const list = await http()
+      .get('/api/v1/vendor-agreement-terms/versions?pageSize=2')
+      .set('Cookie', admin)
+      .expect(200);
+    expect(list.body.page).toBe(1);
+    expect(list.body.pageSize).toBe(2);
+    expect(list.body.total).toBeGreaterThanOrEqual(2);
+    expect(list.body.items).toHaveLength(2);
+    expect(list.body.items[0]).toMatchObject({
+      version: startVersion + 2,
+      body: 'Deepa agreement, text only',
+      pdf: null,
+      acceptedCount: 1,
+      publishedBy: { name: expect.any(String) },
+    });
+    expect(list.body.items[1]).toMatchObject({
+      version: startVersion + 1,
+      pdf: { fileName: 'Deepa Agreement.pdf', sizeBytes: PDF.length },
+    });
+    for (const cookie of [boss, manager, tl]) {
+      await http()
+        .get('/api/v1/vendor-agreement-terms/versions')
+        .set('Cookie', cookie)
+        .expect(403);
+    }
   });
 });

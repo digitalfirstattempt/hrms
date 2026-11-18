@@ -32,6 +32,7 @@ const NONE = <span className="text-muted-foreground">—</span>;
 function trackIndex(state: VendorOnboardingState): number {
   switch (state) {
     case "DRAFT":
+    case "NOT_SUBMITTED":
       return 0;
     case "SUBMITTED":
       return 1;
@@ -62,7 +63,7 @@ export function OnboardingProgress({ vendorId }: { vendorId: string }) {
   }
   const decided = data.state === "APPROVED" || data.state === "REJECTED";
   const steps = [
-    { key: "draft", label: "Draft" },
+    { key: "draft", label: data.state === "NOT_SUBMITTED" ? VENDOR_ONBOARDING_STATE_LABEL.NOT_SUBMITTED : "Draft" },
     { key: "submitted", label: "Submitted" },
     { key: "verification", label: "In verification" },
     { key: "decision", label: decided ? VENDOR_ONBOARDING_STATE_LABEL[data.state] : "Decision" },
@@ -71,7 +72,7 @@ export function OnboardingProgress({ vendorId }: { vendorId: string }) {
     ["Type", VENDOR_TYPE_LABEL[data.vendorType]],
     ["Manager", data.ownerName],
     ["Started", formatDateTimeWithYear(data.startedAt)],
-    ["Submitted", formatDateTimeWithYear(data.submittedAt)],
+    ["Submitted", data.submittedAt ? formatDateTimeWithYear(data.submittedAt) : NONE],
     ["Decided", data.decidedAt ? formatDateTimeWithYear(data.decidedAt) : NONE],
   ];
   const open = data.openRequests;

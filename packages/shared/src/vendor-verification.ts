@@ -25,9 +25,11 @@ export const VENDOR_REGISTRATION_SOURCE_LABEL: Record<VendorRegistrationSource, 
 
 /**
  * Where a vendor stands in the onboarding review (T-846, D-295): submitted and waiting, being checked, approved or
- * rejected. Only an `APPROVED` vendor may be given jobs or put candidates forward. Mirrors `VendorVerificationStatus`.
+ * rejected. Only an `APPROVED` vendor may be given jobs or put candidates forward. `NOT_SUBMITTED` (T-2067, D-2290) is a
+ * self-registered vendor that has not yet pressed Submit for approval in the portal; staff cannot review it until it
+ * does. Mirrors `VendorVerificationStatus`.
  */
-export const VENDOR_VERIFICATION_STATUSES = ["PENDING_REVIEW", "IN_VERIFICATION", "APPROVED", "REJECTED"] as const;
+export const VENDOR_VERIFICATION_STATUSES = ["PENDING_REVIEW", "IN_VERIFICATION", "APPROVED", "REJECTED", "NOT_SUBMITTED"] as const;
 export type VendorVerificationStatus = (typeof VENDOR_VERIFICATION_STATUSES)[number];
 
 export const VENDOR_VERIFICATION_STATUS_LABEL: Record<VendorVerificationStatus, string> = {
@@ -35,6 +37,7 @@ export const VENDOR_VERIFICATION_STATUS_LABEL: Record<VendorVerificationStatus, 
   IN_VERIFICATION: "In verification",
   APPROVED: "Approved",
   REJECTED: "Rejected",
+  NOT_SUBMITTED: "Not submitted",
 };
 
 /** The three checks staff make before approving (T-846, D-295). Mirrors `VendorVerificationStepKind`. */

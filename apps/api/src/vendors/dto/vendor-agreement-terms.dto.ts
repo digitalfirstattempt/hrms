@@ -1,7 +1,8 @@
-import { MAX_VENDOR_AGREEMENT_BODY } from '@fa/shared';
+import { MAX_VENDOR_AGREEMENT_BODY, type Page } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsInt, IsNotEmpty, IsString, MaxLength, Min } from 'class-validator';
+import { PersonSummary } from '../../common/person-summary.response.js';
 import { trim } from '../../common/text.js';
 import { CreateVendorDto } from './create-vendor.dto.js';
 
@@ -30,6 +31,26 @@ export class VendorAgreementTermsResponse {
   /** The version's PDF, or null when it was published as text only (and for the built-in first version). */
   @ApiProperty({ type: VendorAgreementPdfResponse, nullable: true })
   pdf: VendorAgreementPdfResponse | null;
+}
+
+/** One published version in the history (T-2106): who published it and when, its text and PDF. Never changed after. */
+export class VendorAgreementTermsVersionResponse {
+  @ApiProperty({ example: 2 }) version: number;
+  @ApiProperty() body: string;
+  @ApiProperty({ type: String, format: 'date-time' }) publishedAt: string;
+  @ApiProperty({ type: PersonSummary }) publishedBy: PersonSummary;
+  @ApiProperty({ type: VendorAgreementPdfResponse, nullable: true })
+  pdf: VendorAgreementPdfResponse | null;
+  /** How many vendors (all agencies) accepted exactly this version. */
+  @ApiProperty() acceptedCount: number;
+}
+
+export class VendorAgreementTermsVersionPage implements Page<VendorAgreementTermsVersionResponse> {
+  @ApiProperty({ type: [VendorAgreementTermsVersionResponse] })
+  items: VendorAgreementTermsVersionResponse[];
+  @ApiProperty() total: number;
+  @ApiProperty() page: number;
+  @ApiProperty() pageSize: number;
 }
 
 /** The wizard's final body: the vendor only. The vendor accepts the agreement itself in the portal (T-1718, D-1718). */
