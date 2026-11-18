@@ -52170,6 +52170,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
+                kind?: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
             };
             header?: never;
             path?: never;

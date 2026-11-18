@@ -338,6 +338,28 @@ describe('Scheduled reports (e2e)', () => {
       });
     });
 
+    it('offers only the people a report may go to in the recipient picker (T-2100)', async () => {
+      const ids = async (query: string) => {
+        const res = await get(
+          cookies.manager,
+          `/scheduled-reports/recipients?pageSize=100${query}`,
+        );
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        return (res.body.items as { id: string }[]).map((p) => p.id);
+      };
+      const revenue = await ids('&kind=CLIENT_BILLING');
+      expect(revenue).toContain(manager.id);
+      expect(revenue).not.toContain(tl.id);
+      expect(revenue).not.toContain(recruiter.id);
+      const team = await ids('&kind=RECRUITER');
+      expect(team).toEqual(expect.arrayContaining([tl.id, recruiter.id]));
+      expect(await ids('')).toEqual(expect.arrayContaining([tl.id]));
+      expect(
+        (await get(cookies.manager, '/scheduled-reports/recipients?kind=NOPE'))
+          .status,
+      ).toBe(400);
+    });
+
     it('saves a monthly schedule with its day and next due time', async () => {
       const made = await create(cookies.manager, [recruiter.id], {
         frequency: 'MONTHLY',

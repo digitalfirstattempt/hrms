@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   canOpenReport,
+  canReceiveReport,
+  reportRecipientRoles,
   REPORT_KINDS,
   REPORT_LABEL,
   REPORT_NOTE,
@@ -98,5 +100,16 @@ describe("saved periods (T-1923)", () => {
   it("recognises the dates of a period", () => {
     expect(matchPeriod("2026-10-18", "2026-11-16", "2026-11-16")).toBe("LAST_30_DAYS");
     expect(matchPeriod("2026-10-19", "2026-11-16", "2026-11-16")).toBeNull();
+  });
+});
+
+describe("report recipients (T-1767, T-2100)", () => {
+  it("limits a revenue report to the roles that open it, and leaves other reports open to anyone", () => {
+    expect(reportRecipientRoles("CLIENT_BILLING")).toEqual(REPORT_ROLES.CLIENT_BILLING);
+    expect(canReceiveReport("TL", "CLIENT_BILLING")).toBe(false);
+    expect(canReceiveReport("RECRUITER", "CLIENT_PROFITABILITY")).toBe(false);
+    expect(canReceiveReport("ACCOUNTS", "CLIENT_BILLING")).toBe(true);
+    expect(reportRecipientRoles("RECRUITER")).toBeNull();
+    expect(canReceiveReport("RECRUITER", "RECRUITER")).toBe(true);
   });
 });

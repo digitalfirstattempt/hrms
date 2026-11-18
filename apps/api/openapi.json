@@ -38093,6 +38093,27 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RECRUITER",
+                "TEAM",
+                "CLIENT",
+                "JOB",
+                "VENDOR",
+                "CLIENT_BILLING",
+                "EXPENSES",
+                "CLIENT_PROFITABILITY",
+                "PLACEMENT_PROFITABILITY",
+                "BILLING_DISPUTES",
+                "APPLICATION_SOURCES"
+              ]
+            }
           }
         ],
         "responses": {

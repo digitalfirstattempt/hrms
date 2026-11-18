@@ -21,7 +21,10 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
-import { CreateScheduledReportDto } from './dto/create-scheduled-report.dto.js';
+import {
+  CreateScheduledReportDto,
+  ScheduleRecipientsQuery,
+} from './dto/create-scheduled-report.dto.js';
 import {
   ScheduleRecipientPage,
   ScheduledReportPage,
@@ -51,7 +54,7 @@ export class ScheduledReportsController {
   @ApiOkResponse({ type: ScheduleRecipientPage })
   recipients(
     @CurrentUser() user: SessionUser,
-    @Query() query: PaginationQuery,
+    @Query() query: ScheduleRecipientsQuery,
   ): Promise<ScheduleRecipientPage> {
     return this.schedules.recipientOptions(user, query);
   }

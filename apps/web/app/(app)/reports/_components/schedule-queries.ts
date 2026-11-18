@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
-import type { components } from "@/lib/api/schema";
+import type { components, operations } from "@/lib/api/schema";
 
 export type Schedule = components["schemas"]["ScheduledReportResponse"];
 export type CreateScheduleBody = components["schemas"]["CreateScheduledReportDto"];
@@ -19,8 +19,8 @@ export function useSchedules(params: { page: number; pageSize: number }) {
   });
 }
 
-/** One page of the people the caller may mail a report to (`GET /scheduled-reports/recipients`). */
-export function useScheduleRecipients(params: { q?: string; page: number; pageSize: number }, enabled: boolean) {
+/** One page of the people the caller may mail a report to (`GET /scheduled-reports/recipients`), for one report when `kind` is set. */
+export function useScheduleRecipients(params: NonNullable<operations["ScheduledReportsController_recipients"]["parameters"]["query"]>, enabled: boolean) {
   return useQuery({
     queryKey: [...SCHEDULES, "recipients", params],
     queryFn: () => unwrap(api.GET("/scheduled-reports/recipients", { params: { query: params } })),
