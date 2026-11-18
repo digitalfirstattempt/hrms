@@ -45845,6 +45845,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "checkOutBySignOut": {
+            "type": "boolean"
+          },
           "lateMinutes": {
             "type": "number",
             "nullable": true
@@ -45865,6 +45868,7 @@
           "day",
           "checkInAt",
           "checkOutAt",
+          "checkOutBySignOut",
           "lateMinutes",
           "breakMinutes",
           "breakExcessMinutes",
@@ -46051,6 +46055,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "checkOutBySignOut": {
+            "type": "boolean"
+          },
           "lateMinutes": {
             "type": "number",
             "nullable": true
@@ -46074,6 +46081,7 @@
           "day",
           "checkInAt",
           "checkOutAt",
+          "checkOutBySignOut",
           "lateMinutes",
           "breakMinutes",
           "breakExcessMinutes",
@@ -46162,6 +46170,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "checkOutBySignOut": {
+            "type": "boolean"
+          },
           "workedMinutes": {
             "type": "number",
             "nullable": true
@@ -46198,6 +46209,7 @@
           "lateMinutes",
           "checkInAt",
           "checkOutAt",
+          "checkOutBySignOut",
           "workedMinutes",
           "loggedInMinutes",
           "breakMinutes",

@@ -33,6 +33,8 @@ export interface MonthRecord {
   day: Date;
   checkInAt: Date;
   checkOutAt: Date | null;
+  /** Closed by signing out (T-2043); left out by callers that do not show it (the export). */
+  checkOutBySignOut?: boolean;
   lateMinutes: number | null;
   breaks?: CategorisedBreak[];
   /** The day's active-hours shortfall decision, when it has one (T-1634). */
@@ -54,6 +56,8 @@ export interface MonthDay {
   lateMinutes: number | null;
   checkInAt: string | null;
   checkOutAt: string | null;
+  /** The check-out was written by signing out (T-2043, T-2092). */
+  checkOutBySignOut: boolean;
   workedMinutes: number | null;
   /** Check-in to check-out less the time signed out (T-2043); null until the day has a check-out. */
   loggedInMinutes: number | null;
@@ -131,6 +135,9 @@ export function foldMonth(
       lateMinutes: record?.lateMinutes ?? null,
       checkInAt: record?.checkInAt.toISOString() ?? null,
       checkOutAt: record?.checkOutAt?.toISOString() ?? null,
+      checkOutBySignOut: Boolean(
+        record?.checkOutAt && record.checkOutBySignOut,
+      ),
       workedMinutes: record
         ? workedMinutes(record.checkInAt, record.checkOutAt, record.breaks)
         : null,

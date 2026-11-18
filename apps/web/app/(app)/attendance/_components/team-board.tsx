@@ -18,7 +18,7 @@ import { formatTime, todayInIndia } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
-import { formatMinutes, lateLabel, shiftLabel } from "./format";
+import { formatMinutes, lateLabel, shiftLabel, SIGN_OUT_CLOSE_NOTE } from "./format";
 import { useExportAttendance, useTeamAttendance, type Shortfall } from "./queries";
 import { SHORTFALL_TONE, ShortfallSheet } from "./shortfall-board";
 
@@ -102,6 +102,7 @@ export function TeamBoard() {
                   <TableCell className={`tabular whitespace-nowrap ${CARD_DETAIL}`}>
                     <CardLabel>Out </CardLabel>
                     {row.record?.checkOutAt ? formatTime(row.record.checkOutAt) : "—"}
+                    {row.record?.checkOutAt && row.record.checkOutBySignOut && <span className="text-xs text-muted-foreground max-md:ml-1.5 md:block">{SIGN_OUT_CLOSE_NOTE}</span>}
                   </TableCell>
                   <TableCell className={`whitespace-nowrap ${CARD_DETAIL} ${row.record?.lateMinutes ? "text-warning" : ""}`}>
                     <CardLabel>Arrival </CardLabel>

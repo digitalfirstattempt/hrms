@@ -73,3 +73,6 @@ export function balanceLabel(balance: { year: number; allowanceDays: number | nu
   const carried = balance.carriedDays ? ` (${formatLeaveDays(balance.carriedDays)} carried over from ${balance.year - 1})` : "";
   return `${balance.remainingDays} of ${formatLeaveDays(balance.allowanceDays)} left in ${balance.year}${carried}.`;
 }
+
+/** Under the check-out time of a day that signing out closed (T-2043, T-2092, D-2272), on every attendance screen. */
+export const SIGN_OUT_CLOSE_NOTE = "Closed by sign-out";

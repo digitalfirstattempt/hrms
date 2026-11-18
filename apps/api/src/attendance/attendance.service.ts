@@ -88,6 +88,7 @@ const RECORD_SELECT = {
   day: true,
   checkInAt: true,
   checkOutAt: true,
+  checkOutBySignOut: true,
   lateMinutes: true,
   breaks: {
     select: { startedAt: true, endedAt: true, category: true },
@@ -170,6 +171,7 @@ function toRecord(
     day: row.day.toISOString().slice(0, 10),
     checkInAt: row.checkInAt.toISOString(),
     checkOutAt: row.checkOutAt?.toISOString() ?? null,
+    checkOutBySignOut: row.checkOutBySignOut,
     lateMinutes: row.lateMinutes,
     workedMinutes: workedMinutes(row.checkInAt, row.checkOutAt, row.breaks),
     breakMinutes: breakMinutes(row.breaks, row.checkOutAt ?? now),
@@ -885,6 +887,7 @@ export class AttendanceService {
           day: true,
           checkInAt: true,
           checkOutAt: true,
+          checkOutBySignOut: true,
           lateMinutes: true,
           breaks: { select: MONTH_BREAK_SELECT },
           shortfall: { select: { status: true } },

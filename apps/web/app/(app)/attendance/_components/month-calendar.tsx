@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { currentMonthInIndia, formatBusinessDay, formatMonth, formatTime, shiftMonth, todayInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { cn } from "@/lib/utils";
-import { dayStatusLabel, formatMinutes, lateLabel, mondayOffset, shortfallHalfDayLabel } from "./format";
+import { dayStatusLabel, formatMinutes, lateLabel, mondayOffset, shortfallHalfDayLabel, SIGN_OUT_CLOSE_NOTE } from "./format";
 import { useAttendanceMonth, type AttendanceMonthDay } from "./queries";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
@@ -213,7 +213,10 @@ function DayDetail({ day }: { day: AttendanceMonthDay }) {
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Checked out</dt>
-            <dd className="tabular font-medium">{day.checkOutAt ? formatTime(day.checkOutAt) : "—"}</dd>
+            <dd className="tabular font-medium">
+              {day.checkOutAt ? formatTime(day.checkOutAt) : "—"}
+              {day.checkOutBySignOut && <span className="block text-xs font-normal text-muted-foreground">{SIGN_OUT_CLOSE_NOTE}</span>}
+            </dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Worked</dt>

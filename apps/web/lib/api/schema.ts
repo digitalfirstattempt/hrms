@@ -12586,6 +12586,7 @@ export interface components {
             checkInAt: string;
             /** Format: date-time */
             checkOutAt: string | null;
+            checkOutBySignOut: boolean;
             lateMinutes: number | null;
             breakMinutes: number;
             breakExcessMinutes: number;
@@ -12642,6 +12643,7 @@ export interface components {
             checkInAt: string;
             /** Format: date-time */
             checkOutAt: string | null;
+            checkOutBySignOut: boolean;
             lateMinutes: number | null;
             breakMinutes: number;
             breakExcessMinutes: number;
@@ -12671,6 +12673,7 @@ export interface components {
             checkInAt: string | null;
             /** Format: date-time */
             checkOutAt: string | null;
+            checkOutBySignOut: boolean;
             workedMinutes: number | null;
             loggedInMinutes: number | null;
             breakMinutes: components["schemas"]["BreakMinutesResponse"];

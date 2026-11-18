@@ -25,6 +25,10 @@ export class AttendanceRecord {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   checkOutAt: string | null;
 
+  /** True when signing out of the last session in use wrote `checkOutAt` (T-2043, D-2160; shown on screen T-2092). */
+  @ApiProperty()
+  checkOutBySignOut: boolean;
+
   /** Minutes after the shift start at check-in (0 = on time). Null when no shift applied. */
   @ApiProperty({ type: Number, nullable: true })
   lateMinutes: number | null;
@@ -166,6 +170,10 @@ export class AttendanceMonthDay {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   checkOutAt: string | null;
+
+  /** True when signing out of the last session in use wrote `checkOutAt` (T-2043, D-2160; shown on screen T-2092). */
+  @ApiProperty()
+  checkOutBySignOut: boolean;
 
   /** Whole minutes between check-in and check-out; null until both exist. */
   @ApiProperty({ type: Number, nullable: true })

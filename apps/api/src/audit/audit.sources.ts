@@ -31,6 +31,11 @@ type AuditSource = {
    * trial ending) have no person to reach the agency through. It must be NULL whenever the row has an actor.
    */
   agency?: string;
+  /**
+   * An `ACCESS` row that is an approval rather than a routine sign-in: it shows in the default "Changes and approvals"
+   * view as well as under the area (T-2092, D-2272). The sign-in window rows set it.
+   */
+  approval?: true;
 };
 
 /** The retention classes whose purge clears a column instead of deleting rows (T-1060), as SQL literals from the shared list. */
@@ -801,6 +806,7 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'ACCESS',
     actor: '"grantedById"',
     action: `'Sign-in window approved'`,
+    approval: true,
     subject: person('userId'),
     detail: LOGIN_WINDOW_DETAIL,
   },
@@ -810,6 +816,7 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'ACCESS',
     actor: '"revokedById"',
     action: `'Sign-in window revoked'`,
+    approval: true,
     subject: person('userId'),
     detail: LOGIN_WINDOW_DETAIL,
     at: '"revokedAt"',
@@ -821,6 +828,7 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'ACCESS',
     actor: '"userId"',
     action: `'Signed in under a sign-in window'`,
+    approval: true,
     subject: person('userId'),
     detail: LOGIN_WINDOW_DETAIL,
     at: '"firstUsedAt"',
@@ -1065,6 +1073,6 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
 export const AUDIT_UNION = Prisma.raw(
   AUDIT_SOURCES.map(
     (s) =>
-      `SELECT '${s.key}:' || t."id" AS "id", ${s.at ? `t.${s.at}` : 't."createdAt"'} AS "at", '${s.area}' AS "area", ${s.action} AS "action", t.${s.actor} AS "actorId", ${s.agency ?? 'NULL::text'} AS "agencyId", ${s.subject ?? 'NULL::text'} AS "subject", ${s.detail ?? 'NULL::text'} AS "detail" FROM "${s.table}" t${s.where ? ` WHERE t.${s.where}` : ''}`,
+      `SELECT '${s.key}:' || t."id" AS "id", ${s.at ? `t.${s.at}` : 't."createdAt"'} AS "at", '${s.area}' AS "area", ${s.approval ? 'TRUE' : 'FALSE'} AS "approval", ${s.action} AS "action", t.${s.actor} AS "actorId", ${s.agency ?? 'NULL::text'} AS "agencyId", ${s.subject ?? 'NULL::text'} AS "subject", ${s.detail ?? 'NULL::text'} AS "detail" FROM "${s.table}" t${s.where ? ` WHERE t.${s.where}` : ''}`,
   ).join('\nUNION ALL\n'),
 );
