@@ -136,9 +136,18 @@ export class RequirementPayoutTermResponse {
   updatedAt: string;
 }
 
+/** The most vendors without a term one read lists (T-2124). */
+export const MAX_UNSET_VENDORS = 100;
+
 export class RequirementPayoutTermPage implements Page<RequirementPayoutTermResponse> {
   @ApiProperty({ type: [RequirementPayoutTermResponse] })
   items: RequirementPayoutTermResponse[];
+
+  @ApiProperty({
+    type: [PayoutTermPartyVendor],
+    description: `Vendors the job is shared with that have no term yet, by name, at most ${MAX_UNSET_VENDORS} (T-2124). Owner and Manager only; empty for everyone else.`,
+  })
+  unsetVendors: PayoutTermPartyVendor[];
 
   @ApiProperty()
   total: number;

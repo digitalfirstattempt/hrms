@@ -33,6 +33,8 @@ export function RequirementPayoutTerms({ requirement, canEdit }: { requirement: 
 
   const withTerm = new Set(data.items.map((t) => t.user?.id).filter(Boolean));
   const unset = canEdit ? requirement.assignments.filter((a) => !withTerm.has(a.user.id)) : [];
+  // Vendors shared on the job with no term yet (T-2124): the API lists them to the Owner and Managers only.
+  const unsetVendors = canEdit ? data.unsetVendors : [];
   if (!canEdit && data.items.length === 0) return null;
 
   return (
@@ -84,6 +86,18 @@ export function RequirementPayoutTerms({ requirement, canEdit }: { requirement: 
           ))}
         </ul>
       )}
+      {unsetVendors.length > 0 && (
+        <ul className="grid gap-1">
+          {unsetVendors.map((v) => (
+            <li key={v.id} className="flex items-center gap-3 text-sm">
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{v.name} (vendor): no term yet</span>
+              <Button type="button" variant="outline" size="sm" aria-label={`Set payout of ${v.name}`} onClick={() => setTarget({ party: { vendorId: v.id }, name: v.name, term: null })}>
+                <Plus /> Set payout
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
       {target && <PayoutTermDialog requirementId={requirement.id} target={target} onClose={() => setTarget(null)} />}
     </section>
   );
@@ -120,7 +134,9 @@ function PayoutTermDialog({ requirementId, target, onClose }: { requirementId: s
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Payout of {target.name}</DialogTitle>
-          <DialogDescription>What this person earns on this job. Only they and Managers see it.</DialogDescription>
+          <DialogDescription>
+            {"vendorId" in target.party ? "What this vendor earns on this job. Only the vendor and Managers see it." : "What this person earns on this job. Only they and Managers see it."}
+          </DialogDescription>
         </DialogHeader>
         <Form error={save.error} onSubmit={onSubmit} className="grid grid-cols-[minmax(0,1fr)] gap-4">
           <Field id="kind" label="Paid as">

@@ -54200,6 +54200,13 @@
               "$ref": "#/components/schemas/RequirementPayoutTermResponse"
             }
           },
+          "unsetVendors": {
+            "description": "Vendors the job is shared with that have no term yet, by name, at most 100 (T-2124). Owner and Manager only; empty for everyone else.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutTermPartyVendor"
+            }
+          },
           "total": {
             "type": "number"
           },
@@ -54212,6 +54219,7 @@
         },
         "required": [
           "items",
+          "unsetVendors",
           "total",
           "page",
           "pageSize"

@@ -14933,6 +14933,8 @@ export interface components {
         };
         RequirementPayoutTermPage: {
             items: components["schemas"]["RequirementPayoutTermResponse"][];
+            /** @description Vendors the job is shared with that have no term yet, by name, at most 100 (T-2124). Owner and Manager only; empty for everyone else. */
+            unsetVendors: components["schemas"]["PayoutTermPartyVendor"][];
             total: number;
             page: number;
             pageSize: number;

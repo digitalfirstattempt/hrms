@@ -15,6 +15,7 @@ import { requirementScope } from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { MAX_UNSET_VENDORS } from './dto/requirement-payout-term.dto.js';
 import type {
   RequirementPayoutTermPage,
   RequirementPayoutTermResponse,
@@ -182,8 +183,21 @@ export class RequirementPayoutTermsService {
       }),
       this.prisma.requirementPayoutTerm.count({ where }),
     ]);
+    // Vendors shared on the job with no term yet, so a Manager can set the first one (T-2124). Never for others.
+    const shared = canManage(caller.role)
+      ? await this.prisma.vendorRequirement.findMany({
+          where: {
+            requirementId,
+            vendor: { requirementPayoutTerms: { none: { requirementId } } },
+          },
+          select: { vendor: { select: { id: true, name: true } } },
+          orderBy: [{ vendor: { name: 'asc' } }, { vendorId: 'asc' }],
+          take: MAX_UNSET_VENDORS,
+        })
+      : [];
     return {
       items: rows.map(toResponse),
+      unsetVendors: shared.map((s) => s.vendor),
       total,
       page: query.page,
       pageSize: query.pageSize,
