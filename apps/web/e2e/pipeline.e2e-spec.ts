@@ -8,7 +8,7 @@ import { signInAs } from "./users";
 const randomPhone = () => `9${String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, "0")}`;
 
 test("a Manager adds a candidate to the pipeline, moves them by the card menu and sees the stage history", async ({ page }) => {
-  const run = Date.now().toString(36);
+  const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const candidateName = `Deepa Candidate ${run}`;
   const requirementTitle = `Telecaller ${run}`;
   const [first, next] = STAGES;
@@ -78,7 +78,7 @@ test("a Manager adds a candidate to the pipeline, moves them by the card menu an
 });
 
 test("the Candidates list and the pipeline board link both ways, and a candidate's detail opens the board on them", async ({ page }) => {
-  const run = Date.now().toString(36);
+  const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const candidateName = `Deepa Candidate ${run}`;
   const otherName = `Deepa Other ${run}`;
   const requirementTitle = `Telecaller ${run}`;
@@ -137,7 +137,7 @@ test("the Candidates list and the pipeline board link both ways, and a candidate
 });
 
 test("Add to pipeline warns about another live job and blocks the same job again (T-1646)", async ({ page }) => {
-  const run = Date.now().toString(36);
+  const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const candidateName = `Deepa Candidate ${run}`;
   const jobA = `Cook ${run}`;
   const jobB = `Driver ${run}`;

@@ -57,10 +57,11 @@ test("the AI assistant is in the sidebar for the roles that can open it and not 
   await expect(page.getByRole("link", { name: "AI assistant" })).toHaveCount(0);
 });
 
-// "Write with AI" on the requirement form (T-801): the action follows the server's key, and the form
-// works either way. The spec never asks for a draft, because that would call the real provider; the
-// draft, the limits and the roles are checked in `apps/api/test/assistant-job-description.e2e-spec.ts`.
-test("the requirement form offers Write with AI, and says so when the server has no key", async ({ page }) => {
+// "Write with AI" on the requirement form (T-801): the action follows the server's key and the agency's AI switch;
+// without them the same button fills a template (D-1910), and the form works either way. The spec never asks for a
+// draft, because that would call the real provider; the draft, the limits and the roles are checked in
+// `apps/api/test/assistant-job-description.e2e-spec.ts`.
+test("the requirement form offers Write with AI, or a template when AI is off", async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
@@ -71,19 +72,23 @@ test("the requirement form offers Write with AI, and says so when the server has
   const { enabled } = (await status.json()) as { enabled: boolean };
 
   await page.goto("/requirements");
-  await page.getByRole("button", { name: "Add requirement" }).first().click();
   const sheet = page.getByRole("dialog");
-  const writeWithAi = sheet.getByRole("button", { name: "Write with AI" });
-  await expect(writeWithAi).toBeVisible();
+  // The click is retried: before the page hydrates it opens nothing.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Add requirement" }).first().click();
+    await expect(sheet).toBeVisible({ timeout: 1_000 });
+  }).toPass();
   if (enabled) {
+    const writeWithAi = sheet.getByRole("button", { name: "Write with AI" });
     await expect(writeWithAi).toBeEnabled();
     await writeWithAi.click();
     await expect(sheet.getByLabel("Skills")).toBeVisible();
     await expect(sheet.getByLabel("Experience")).toBeVisible();
     await expect(sheet.getByLabel("Client notes")).toBeVisible();
   } else {
-    await expect(writeWithAi).toBeDisabled();
-    await expect(sheet.getByText(/AI is not set up yet/)).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Write with AI" })).toHaveCount(0);
+    await expect(sheet.getByRole("button", { name: "Fill from template" })).toBeEnabled();
+    await expect(sheet.getByText(/AI is off for your agency/)).toBeVisible();
   }
   // The description is still a plain field the person can write in.
   const description = sheet.getByLabel("Job description");
@@ -92,9 +97,10 @@ test("the requirement form offers Write with AI, and says so when the server has
   expect(errors).toEqual([]);
 });
 
-// "Focus today" on the dashboard and "Team report" on Reports (T-810): both follow the role and the server's key, and
-// the pages work either way. The spec never asks for suggestions or a report, because that would call the real
-// provider; what they hold, the scope and the limits are checked in `apps/api/test/assistant-suggestions.e2e-spec.ts`.
+// "Focus today" on the dashboard and "Team report" on Reports (T-810): both follow the role, and without the key or the
+// agency's AI switch they are worked out by fixed rules (D-1910), so the pages work either way. The spec never asks
+// for a report, because with AI on that would call the real provider; what they hold, the scope and the limits are
+// checked in `apps/api/test/assistant-suggestions.e2e-spec.ts`.
 for (const role of ROLES) {
   test(`Focus today and Team report for ${ROLE_LABEL[role]}`, async ({ page }) => {
     const errors = consoleErrors(page);
@@ -126,19 +132,16 @@ for (const role of ROLES) {
 
     await page.goto("/dashboard");
     await expect(focus).toBeVisible();
-    if (!enabled) await expect(page.getByText(/AI suggestions are not set up yet/)).toBeVisible();
+    // With AI off the suggestions come from the rules and say so (or there is nothing to suggest).
+    if (!enabled) await expect(page.getByText(/AI is off for your agency/).or(page.getByText("Nothing needs your attention today."))).toBeVisible();
 
     await page.goto("/reports");
     await expect(teamReport).toBeVisible();
     await teamReport.click();
     const dialog = page.getByRole("dialog", { name: "Team report" });
     await expect(dialog).toBeVisible();
-    if (enabled) {
-      await expect(dialog.getByRole("button", { name: "Write report" })).toBeEnabled();
-    } else {
-      await expect(dialog.getByText(/AI is not set up yet/)).toBeVisible();
-      await expect(dialog.getByRole("button", { name: "Write report" })).toHaveCount(0);
-    }
+    // AI on or off, the report can be written: by the model, or by the rules (D-1910).
+    await expect(dialog.getByRole("button", { name: "Write report" })).toBeEnabled();
     expect(errors).toEqual([]);
   });
 }

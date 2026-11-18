@@ -1,7 +1,7 @@
 import { REQUIREMENT_STATUS_LABEL } from "@fa/shared";
 import { expect, test, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
-import { createApprovedRequirement } from "./requirements-fixture";
+import { approveClient, createApprovedRequirement, ownerSession } from "./requirements-fixture";
 import { signInAs, userFor } from "./users";
 
 /** Search params of the page's current URL, to check what a filter wrote to it. */
@@ -9,8 +9,13 @@ const urlParams = (page: Page) => new URL(page.url()).searchParams;
 
 /** Picks an option of a Select by its trigger's label. */
 async function choose(page: Page, label: string, option: string) {
-  await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
+  const choice = page.getByRole("option", { name: option, exact: true });
+  // The click is retried: before the page hydrates the Select opens nothing.
+  await expect(async () => {
+    await page.getByRole("combobox", { name: label }).click();
+    await expect(choice).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await choice.click();
 }
 
 test("a Manager filters the requirements list by client and status", async ({ page }) => {
@@ -28,11 +33,15 @@ test("a Manager filters the requirements list by client and status", async ({ pa
   const nameB = `Deepa Logistics ${run}`;
   const clientA = await post("/clients", { name: nameA, managerId: me.id });
   const clientB = await post("/clients", { name: nameB, managerId: me.id });
+  await approveClient(clientA.id);
+  await approveClient(clientB.id);
   const openA = `Telecaller ${run} open`;
   const holdA = `Accountant ${run} on hold`;
   const openB = `Driver ${run} open`;
   await post("/requirements", { clientId: clientA.id, title: openA, openings: 1, status: "OPEN" });
-  await post("/requirements", { clientId: clientA.id, title: holdA, openings: 2, status: "ON_HOLD" });
+  // Only the Owner puts a requirement on hold without a request (D-1734).
+  const held = await (await ownerSession()).post(`${API_URL}/requirements`, { data: { clientId: clientA.id, title: holdA, openings: 2, status: "ON_HOLD" }, headers: WRITE_HEADERS });
+  expect(held.ok(), `/requirements: ${await held.text()}`).toBe(true);
   await post("/requirements", { clientId: clientB.id, title: openB, openings: 3, status: "OPEN" });
 
   const row = (title: string) => page.getByRole("row", { name: new RegExp(title) });
@@ -79,6 +88,7 @@ test("a requirement's sheet keeps who was put on and taken off it (T-208)", asyn
     return (await response.json()) as { id: string };
   };
   const client = await send("post", "/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
+  await approveClient(client.id);
   const title = `Telecaller ${run}`;
   const requirement = await send("post", "/requirements", { clientId: client.id, title, openings: 1 });
   await send("post", `/requirements/${requirement.id}/assignments`, { userId: tl.id });
@@ -103,10 +113,15 @@ test("a Manager picks the client and the team lead by searching (T-719)", async 
   const clientName = `Deepa Textiles ${run}`;
   const created = await page.request.post(`${API_URL}/clients`, { data: { name: clientName, managerId: me.id }, headers: WRITE_HEADERS });
   expect(created.ok(), await created.text()).toBe(true);
+  await approveClient(((await created.json()) as { id: string }).id);
 
   await page.goto("/requirements");
-  await page.getByRole("button", { name: "Add requirement" }).first().click();
   const sheet = page.getByRole("dialog");
+  // The click is retried: before the page hydrates it opens nothing.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Add requirement" }).first().click();
+    await expect(sheet).toBeVisible({ timeout: 1_000 });
+  }).toPass();
 
   // The client is found by typing part of its name, not by scrolling a list that stops at 100.
   await sheet.getByRole("searchbox", { name: "Client", exact: true }).fill(clientName);

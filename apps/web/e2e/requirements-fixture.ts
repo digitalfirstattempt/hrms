@@ -15,11 +15,25 @@ export function ownerSession(): Promise<APIRequestContext> {
 }
 
 /**
- * Adds a requirement through `page`'s session, submits it for approval and has the Owner approve it (D-234, D-235:
+ * Has the Owner approve a new client (D-2171: a client starts pending and On hold, and takes no requirement until
+ * approved). A client already approved is left as it is.
+ */
+export async function approveClient(clientId: string) {
+  const owner = await ownerSession();
+  const read = await owner.get(`${API_URL}/clients/${clientId}`);
+  expect(read.ok(), `/clients/${clientId}: ${await read.text()}`).toBe(true);
+  if (((await read.json()) as { approvalStatus: string }).approvalStatus === "APPROVED") return;
+  const approved = await owner.post(`${API_URL}/clients/${clientId}/approval`, { data: { decision: "APPROVED" }, headers: WRITE_HEADERS });
+  expect(approved.ok(), `approve client: ${await approved.text()}`).toBe(true);
+}
+
+/**
+ * Approves the client (`approveClient`), then adds a requirement through `page`'s session, submits it for approval and has the Owner approve it (D-234, D-235:
  * the person who submitted it cannot approve it unless they are the Owner). A new requirement cannot take a
  * submission or be published to vendors until then, so every spec that needs a working job creates it here.
  */
-export async function createApprovedRequirement(page: Page, data: object) {
+export async function createApprovedRequirement(page: Page, data: { clientId: string } & Record<string, unknown>) {
+  await approveClient(data.clientId);
   const created = await page.request.post(`${API_URL}/requirements`, { data, headers: WRITE_HEADERS });
   expect(created.ok(), `/requirements: ${await created.text()}`).toBe(true);
   const requirement = (await created.json()) as { id: string };

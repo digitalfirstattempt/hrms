@@ -113,7 +113,7 @@ test("in grace the Owner sees the banner and everything still works", async ({ p
   await page.getByRole("button", { name: "Add client" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Add client" });
   await sheet.getByLabel("Client name").fill(name);
-  await sheet.getByLabel("City").fill("Pune");
+  await sheet.getByLabel("Billing city").fill("Pune");
   await sheet.getByRole("button", { name: "Add client" }).click();
   await expect(page.getByText(`${name} added.`)).toBeVisible();
   expect(errors).toEqual([]);

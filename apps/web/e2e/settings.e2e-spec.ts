@@ -1,15 +1,16 @@
 import { randomBytes } from "node:crypto";
-import { MUTABLE_NOTIFICATION_KINDS, NOTIFICATION_KIND_LABEL, ROLE_LABEL, ROLES, canManageAppSettings } from "@fa/shared";
+import { EMPLOYER_CONTRIBUTION_READ_ROLES, MUTABLE_NOTIFICATION_KINDS, NOTIFICATION_KIND_LABEL, ROLE_LABEL, ROLES, canManageAppSettings } from "@fa/shared";
 import { expect, test } from "@playwright/test";
 import { consoleErrors, handled } from "./console";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { login, signInAs, signInAsNewPerson, userFor } from "./users";
 
-// Settings for every role (T-786 to T-791, T-805): everyone gets their profile, password and notification choices; only
+// Settings for every role (T-786 to T-791, T-805, T-866, T-867): everyone gets their profile, password, second factor,
+// devices and notification choices; only
 // the Owner gets the agency's sections and the jump list that leads to them. Sections other tasks add (TDS, offer-letter
 // wording) are not named here: the jump list is checked against the page's own anchors, so they pass without a change.
 
-const PERSONAL = ["Your profile", "Change password", "Notifications"];
+const PERSONAL = ["Your profile", "Change password", "Two-step verification", "Devices and sign-ins", "Notifications"];
 const OWNER_ONLY = ["Company details", "Leave policy", "Shifts", "Payroll earnings", "Payroll deductions", "Deduction exceptions", "Employer contributions", "Configuration", "Managed elsewhere"];
 
 for (const role of ROLES) {
@@ -37,7 +38,13 @@ for (const role of ROLES) {
       const hrefs = await links.evaluateAll((anchors) => anchors.map((a) => a.getAttribute("href") ?? "#missing"));
       for (const href of hrefs) await expect(page.locator(href), `anchor ${href}`).toHaveCount(1);
     } else {
-      for (const label of OWNER_ONLY) {
+      // Accounts reads the employer costs without changing them (T-900, D-357); everyone else gets none of the Owner's.
+      const readsCosts = (EMPLOYER_CONTRIBUTION_READ_ROLES as readonly string[]).includes(role);
+      if (readsCosts) {
+        expect(labels).toContain("Employer contributions");
+        await expect(page.getByRole("heading", { name: "Employer contributions", level: 2, exact: true })).toBeVisible();
+      }
+      for (const label of OWNER_ONLY.filter((l) => !(readsCosts && l === "Employer contributions"))) {
         expect(labels, `jump list hides ${label}`).not.toContain(label);
         await expect(page.getByRole("heading", { name: label, level: 2, exact: true })).toHaveCount(0);
       }

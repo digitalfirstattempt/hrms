@@ -11,8 +11,12 @@ test("a Recruiter adds an interested candidate through the form and finds them b
   await signInAs(page, "RECRUITER");
   await page.goto("/candidates");
 
-  await page.getByRole("button", { name: "Add candidate" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Add candidate" });
+  // The click is retried: before the page hydrates it opens nothing.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Add candidate" }).first().click();
+    await expect(sheet).toBeVisible({ timeout: 1_000 });
+  }).toPass();
   await sheet.getByLabel("Full name").fill(name);
   await sheet.getByLabel("Mobile number").fill(phone);
   await sheet.getByLabel("Current location").fill("Pune");
