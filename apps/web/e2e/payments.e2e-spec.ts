@@ -8,8 +8,8 @@ import { createVendorPayout, daysAgo, JOINED_DAYS_AGO, LEFT_AFTER_DAYS, type Ven
 // Outstanding and Vendor payments tabs show, and the total is their sum. The sums themselves are
 // checked against the data in the API e2e suite (`apps/api/test/payments.e2e-spec.ts`).
 
-/** The big number of a stat card, found by its label (a regular expression source). */
-const valueOf = (scope: Locator | Page, label: string) => scope.locator("p", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::p[1]");
+/** The big number of a stat card, found by its label (a regular expression source); the label sits in its own row. */
+const valueOf = (scope: Locator | Page, label: string) => scope.locator("p", { hasText: new RegExp(`^${label}$`) }).locator("xpath=parent::div/following-sibling::p[1]");
 
 /** "₹1,23,456.78" → paise. */
 const toPaise = (text: string) => Math.round(Number(text.replace(/[^\d.]/g, "")) * 100);

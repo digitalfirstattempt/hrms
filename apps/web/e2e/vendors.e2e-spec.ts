@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { consoleErrors, handled } from "./console";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { signInAs, userFor } from "./users";
-import { AGENCY_IDENTITY, VENDOR_PASSWORD, vendorPage } from "./vendor-fixture";
+import { AGENCY_IDENTITY, giveVendorLoginAndAccept, vendorPage } from "./vendor-fixture";
 
 test("a Manager adds a vendor through the form and finds it in the list", async ({ page }) => {
   const name = `Deepa Staffing ${Date.now().toString(36)}`;
@@ -25,7 +25,6 @@ test("a Manager adds a vendor through the form and finds it in the list", async 
   await expect(summary).toContainText(name);
   await expect(summary).toContainText("Pune");
   await expect(summary).toContainText("Deepa, +91 98765 43210");
-  await sheet.getByRole("checkbox", { name: "The vendor has agreed to the terms above." }).check();
   await sheet.getByRole("button", { name: "Add vendor" }).click();
 
   await expect(page.getByText(`${name} added.`)).toBeVisible();
@@ -64,7 +63,6 @@ test("an Owner picks the manager on the Review step and a stray close asks befor
   for (let i = 0; i < 3; i++) await sheet.getByRole("button", { name: "Next" }).click();
   await sheet.getByRole("combobox", { name: "Manager" }).click();
   await page.getByRole("option", { name: manager }).first().click();
-  await sheet.getByRole("checkbox", { name: "The vendor has agreed to the terms above." }).check();
   await sheet.getByRole("button", { name: "Add vendor" }).click();
   await expect(page.getByText(`${name} added.`)).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
@@ -95,11 +93,19 @@ test("the add-vendor wizard stops on a missing field, keeps values on Back, and 
   await expect(sheet.getByLabel("Agency name")).toBeFocused();
   await expect(sheet.getByText("Step 1 of 4")).toBeVisible();
 
-  // A bad phone passes the step check; Enter acts as Next; the API refuses it at the end and the wizard goes back to step 1.
+  // A phone that is not an Indian mobile number is refused on the step itself (D-650).
   await sheet.getByLabel("Agency name").fill(`Deepa Staffing ${Date.now().toString(36)}`);
   await sheet.getByRole("textbox", { name: "City" }).fill("Pune");
   await sheet.getByLabel("Contact person").fill("Deepa");
   await sheet.getByLabel("Phone").fill("12345");
+  await sheet.getByLabel("Phone").press("Enter");
+  await expect(sheet.getByText("Step 1 of 4")).toBeVisible();
+  await expect(sheet.getByText("Enter a 10-digit mobile number, with or without +91.")).toBeVisible();
+
+  // A bad email passes the step check (formats stay with the API); Enter acts as Next; the API refuses it at the end
+  // and the wizard goes back to step 1.
+  await sheet.getByLabel("Phone").fill(`9${String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, "0")}`);
+  await sheet.getByLabel("Email").fill("not-an-email");
   await sheet.getByLabel("Phone").press("Enter");
   await expect(sheet.getByText("Step 2 of 4")).toBeVisible();
   await sheet.getByRole("button", { name: "Back" }).click();
@@ -107,11 +113,10 @@ test("the add-vendor wizard stops on a missing field, keeps values on Back, and 
   await sheet.getByRole("button", { name: "Next" }).click();
   await sheet.getByRole("button", { name: "Next" }).click();
   await sheet.getByRole("button", { name: "Next" }).click();
-  await sheet.getByRole("checkbox", { name: "The vendor has agreed to the terms above." }).check();
   await sheet.getByRole("button", { name: "Add vendor" }).click();
   await expect(sheet.getByText("Step 1 of 4")).toBeVisible();
-  await expect(sheet.getByText("Enter a 10-digit mobile number, with or without +91.")).toBeVisible();
-  await expect(sheet.getByLabel("Phone")).toBeFocused();
+  await expect(sheet.getByText("Enter a valid email address.")).toBeVisible();
+  await expect(sheet.getByLabel("Email")).toBeFocused();
 });
 
 test("the performance page lists a new vendor with zero counts, and a TL has no access", async ({ page }) => {
@@ -132,8 +137,9 @@ test("the performance page lists a new vendor with zero counts, and a TL has no 
   await page.getByRole("textbox", { name: "Search vendors" }).press("Enter");
   const row = page.getByRole("row").filter({ hasText: name });
   await expect(row).toHaveCount(1);
-  // Nothing supplied yet: four counts of 0, no success rate and no time to submit.
-  await expect(row.getByRole("cell", { name: "0", exact: true })).toHaveCount(4);
+  // Nothing shared or supplied yet: seven counts of 0 for a Manager (jobs shared and accepted, supplied, submitted,
+  // shortlisted, selected, placed), no success rate and no time to submit.
+  await expect(row.getByRole("cell", { name: "0", exact: true })).toHaveCount(7);
   await expect(row.getByRole("cell", { name: "—", exact: true })).toHaveCount(2);
 
   await page.getByText("How these numbers are counted").click();
@@ -260,7 +266,6 @@ test("a Manager sets payout terms in the vendor form, sees them in the list and 
   await sheet.getByLabel("Percentage of CTC (%)").fill("8.33");
   await sheet.getByRole("button", { name: "Next" }).click();
   await expect(sheet.getByText("8.33% of CTC, due 30 days after joining")).toBeVisible();
-  await sheet.getByRole("checkbox", { name: "The vendor has agreed to the terms above." }).check();
   await sheet.getByRole("button", { name: "Add vendor" }).click();
   await expect(page.getByText(`${name} added.`)).toBeVisible();
   await expect(sheet).toBeHidden();
@@ -347,7 +352,8 @@ test("the onboarding tracker shows a new vendor as Submitted, its timeline, a dr
 
   await page.getByRole("textbox", { name: "Search vendor onboarding" }).fill(draftName);
   await page.getByRole("textbox", { name: "Search vendor onboarding" }).press("Enter");
-  await page.getByRole("button", { name: /^Draft \d+$/ }).click();
+  // Wait for the counts of the new search before picking the state, or the click can land on the old search's chips.
+  await page.getByRole("button", { name: "Draft 1" }).click();
   await expect(page).toHaveURL(/state=DRAFT/);
   const draftRow = page.getByRole("row").filter({ hasText: draftName });
   await expect(draftRow).toHaveCount(1);
@@ -375,8 +381,8 @@ async function addVendor(page: Page, label: string) {
 async function addVendorWithLogin(page: Page, label: string) {
   const vendor = await addVendor(page, label);
   const email = `deepa.${randomUUID().slice(0, 8)}@agency.test`;
-  const login = await page.request.post(`${API_URL}/vendors/${vendor.id}/login`, { data: { email, password: VENDOR_PASSWORD }, headers: WRITE_HEADERS });
-  expect(login.ok(), "give the vendor a login").toBe(true);
+  // The vendor accepts the agreement in force itself (D-1718), so the portal opens on its home, not the agreement.
+  await giveVendorLoginAndAccept(page, vendor.id, email);
   return { ...vendor, email };
 }
 
@@ -498,11 +504,12 @@ test("staff add a vendor, fill its details, verify the steps, approve it and rev
   const list = await page.request.get(`${API_URL}/vendors?q=${encodeURIComponent(name)}`);
   const { id } = ((await list.json()) as { items: { id: string }[] }).items[0]!;
   const vendor = { id, name, email: `deepa.review.${tag}@agency.test` };
-  const login = await page.request.post(`${API_URL}/vendors/${id}/login`, { data: { email: vendor.email, password: VENDOR_PASSWORD }, headers: WRITE_HEADERS });
-  expect(login.ok(), "give the vendor a login").toBe(true);
+  // Approval waits for the vendor's own acceptance of the agreement in force (D-1710, D-1718).
+  await giveVendorLoginAndAccept(page, id, vendor.email);
   const { context, page: portal } = await vendorPage(browser, vendor);
   const status = portal.locator('[data-slot="card"]').filter({ hasText: "Your verification" });
-  await expect(status).toContainText("Pending review");
+  // The vendor is told the tracker's state (D-652): its details are in and wait for review.
+  await expect(status).toContainText("Submitted");
   await expect(status.getByRole("listitem").filter({ hasText: "Identity" })).toContainText("Not checked");
 
   // Staff fill the details: the values are saved masked and the steps can be verified.
