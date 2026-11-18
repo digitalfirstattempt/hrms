@@ -16,10 +16,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { ATTENDANCE_LEAD_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CreateLeaveDto } from './dto/create-leave.dto.js';
 import { LeaveNoteDto, RejectLeaveDto } from './dto/decide-leave.dto.js';
 import {
@@ -33,8 +32,8 @@ import { LeavesService } from './leaves.service.js';
 
 /**
  * Leave (T-402, D-033). Every role asks for and cancels its own leave and reads what
- * `leaveScope` allows; leads (`ATTENDANCE_LEAD_ROLES`) approve or reject, limited by
- * `canDecideLeave`. Every status change writes an audit row.
+ * `leaveScope` allows; approving and rejecting are `leaves` approve (default leads, `ATTENDANCE_LEAD_ROLES`;
+ * T-2125, D-2340), limited by `canDecideLeave`. Every status change writes an audit row.
  */
 @Controller('leaves')
 export class LeavesController {
@@ -70,7 +69,7 @@ export class LeavesController {
   }
 
   @Post(':id/approve')
-  @Roles(...ATTENDANCE_LEAD_ROLES)
+  @RequirePermission('leaves', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: LeaveResponse })
   @ApiForbiddenResponse({ description: 'You may not decide this leave.' })
@@ -85,7 +84,7 @@ export class LeavesController {
   }
 
   @Post(':id/reject')
-  @Roles(...ATTENDANCE_LEAD_ROLES)
+  @RequirePermission('leaves', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: LeaveResponse })
   @ApiBadRequestResponse({ description: 'The reason is missing.' })

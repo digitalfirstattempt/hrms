@@ -17,8 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
-import { SETTLEMENT_ROLES } from '@fa/shared';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CreateDeploymentDto } from './dto/create-deployment.dto.js';
 import {
   DeploymentPage,
@@ -45,11 +44,12 @@ import { EmployeeDeploymentLifecycleService } from './employee-deployment-lifecy
 import { EmployeeDeploymentsService } from './employee-deployments.service.js';
 
 /**
- * Deployed employee mapping (T-897, F-164, D-270). Owner, Manager and Accounts read (Manager: the
- * clients they run, out of scope is 404); only the Owner and Managers write. TL and Recruiter get 403.
+ * Deployed employee mapping (T-897, F-164, D-270). Module `deployments` of the permission builder
+ * (T-2125, D-2340): by default Owner, Manager and Accounts read (Manager: the clients they run, out of
+ * scope is 404); only the Owner and Managers write (`create`, `edit` = edit, confirm joining, transfer,
+ * exit, bulk exit). The settlement is `deployment_settlement` (Owner, Accounts). TL and Recruiter get 403.
  */
 @Controller('deployments')
-@Roles('BOSS', 'MANAGER', 'ACCOUNTS')
 export class EmployeeDeploymentsController {
   constructor(
     private readonly deployments: EmployeeDeploymentsService,
@@ -57,6 +57,7 @@ export class EmployeeDeploymentsController {
   ) {}
 
   @Get()
+  @RequirePermission('deployments', 'view')
   @ApiOkResponse({ type: DeploymentPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -66,7 +67,7 @@ export class EmployeeDeploymentsController {
   }
 
   @Post()
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('deployments', 'create')
   @ApiCreatedResponse({ type: DeploymentResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or dates.' })
   @ApiNotFoundResponse({
@@ -81,7 +82,7 @@ export class EmployeeDeploymentsController {
   }
 
   @Post('bulk-exit')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('deployments', 'edit')
   @ApiCreatedResponse({ type: BulkExitResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or dates.' })
   bulkExit(
@@ -92,7 +93,7 @@ export class EmployeeDeploymentsController {
   }
 
   @Patch(':id')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('deployments', 'edit')
   @ApiOkResponse({ type: DeploymentResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or dates.' })
   @ApiNotFoundResponse({
@@ -111,6 +112,7 @@ export class EmployeeDeploymentsController {
   }
 
   @Get(':id/events')
+  @RequirePermission('deployments', 'view')
   @ApiOkResponse({ type: DeploymentEventPage })
   @ApiNotFoundResponse({ description: 'Deployment not found, or not yours.' })
   events(
@@ -122,6 +124,7 @@ export class EmployeeDeploymentsController {
   }
 
   @Get(':id/contract-impact')
+  @RequirePermission('deployments', 'view')
   @ApiOkResponse({ type: ContractImpactResponse })
   @ApiNotFoundResponse({ description: 'Deployment not found, or not yours.' })
   contractImpact(
@@ -132,7 +135,7 @@ export class EmployeeDeploymentsController {
   }
 
   @Post(':id/confirm-joining')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('deployments', 'edit')
   @ApiCreatedResponse({ type: DeploymentResponse })
   @ApiBadRequestResponse({
     description: 'The date is in the future or before the start.',
@@ -148,7 +151,7 @@ export class EmployeeDeploymentsController {
   }
 
   @Post(':id/transfer')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('deployments', 'edit')
   @ApiCreatedResponse({ type: DeploymentTransferResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or dates.' })
   @ApiNotFoundResponse({
@@ -166,7 +169,7 @@ export class EmployeeDeploymentsController {
   }
 
   @Post(':id/exit')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('deployments', 'edit')
   @ApiCreatedResponse({ type: DeploymentExitResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or dates.' })
   @ApiNotFoundResponse({ description: 'Deployment not found, or not yours.' })
@@ -182,7 +185,7 @@ export class EmployeeDeploymentsController {
   }
 
   @Get(':id/settlement')
-  @Roles(...SETTLEMENT_ROLES)
+  @RequirePermission('deployment_settlement', 'view')
   @ApiOkResponse({ type: SettlementResponse })
   @ApiNotFoundResponse({ description: 'Deployment or settlement not found.' })
   settlement(
@@ -193,7 +196,7 @@ export class EmployeeDeploymentsController {
   }
 
   @Post(':id/settlement/calculate')
-  @Roles(...SETTLEMENT_ROLES)
+  @RequirePermission('deployment_settlement', 'create')
   @ApiCreatedResponse({ type: SettlementResponse })
   @ApiNotFoundResponse({ description: 'Deployment not found, or not yours.' })
   @ApiConflictResponse({
@@ -207,7 +210,7 @@ export class EmployeeDeploymentsController {
   }
 
   @Post(':id/settlement/approve')
-  @Roles(...SETTLEMENT_ROLES)
+  @RequirePermission('deployment_settlement', 'approve')
   @ApiCreatedResponse({ type: SettlementResponse })
   @ApiNotFoundResponse({ description: 'Deployment or settlement not found.' })
   @ApiConflictResponse({ description: 'Already approved.' })

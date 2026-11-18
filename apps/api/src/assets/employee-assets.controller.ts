@@ -16,10 +16,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { ASSET_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { EmployeeAssetsService } from './employee-assets.service.js';
 import {
@@ -31,7 +30,8 @@ import { ReturnAssetDto } from './dto/return-asset.dto.js';
 
 /**
  * An employee's assets (T-774, F-053, D-105), the Assets tab of the employee sheet. Assign and
- * take back are `ASSET_ROLES` (Owner, Manager). The list has no `@Roles`: the service lets those
+ * take back are `assets` assign (default `ASSET_ROLES`: Owner, Manager; T-2125, D-2340). The list
+ * has no permission: the service lets those
  * roles read and everyone else only their own (403 for another person's).
  */
 @Controller('employees/:id/assets')
@@ -55,7 +55,7 @@ export class EmployeeAssetsController {
   }
 
   @Post()
-  @Roles(...ASSET_ROLES)
+  @RequirePermission('assets', 'assign')
   @ApiCreatedResponse({ type: AssetAssignmentResponse })
   @ApiBadRequestResponse({ description: 'No asset chosen, or a bad date.' })
   @ApiConflictResponse({ description: 'Someone holds this asset already.' })
@@ -72,7 +72,7 @@ export class EmployeeAssetsController {
   }
 
   @Post(':assignmentId/return')
-  @Roles(...ASSET_ROLES)
+  @RequirePermission('assets', 'assign')
   @HttpCode(200)
   @ApiOkResponse({ type: AssetAssignmentResponse })
   @ApiBadRequestResponse({ description: 'A bad return date.' })

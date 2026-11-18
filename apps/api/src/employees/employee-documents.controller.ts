@@ -21,13 +21,10 @@ import {
   ApiOkResponse,
   ApiProduces,
 } from '@nestjs/swagger';
-import {
-  EMPLOYEE_DOCUMENT_MIME_TYPES,
-  EMPLOYEE_DOCUMENT_ROLES,
-} from '@fa/shared';
+import { EMPLOYEE_DOCUMENT_MIME_TYPES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import type { UploadedDocument } from './document-file.js';
@@ -39,10 +36,11 @@ import {
 import { EmployeeDocumentsService } from './employee-documents.service.js';
 
 /**
- * Employee documents (T-408, F-050, F-052, D-056). Upload and archive are `EMPLOYEE_DOCUMENT_ROLES`
- * (Owner, Accounts) for any employee. List and download have no `@Roles`: the service lets those
- * roles read anyone's and everyone else only their own (403 for another person's, so a Manager,
- * Team Lead or Recruiter has no way in).
+ * Employee documents (T-408, F-050, F-052, D-056). Upload and archive are `employee_documents` create
+ * and delete (default `EMPLOYEE_DOCUMENT_ROLES`: Owner, Accounts; T-2125, D-2340) for any employee.
+ * List and download have no permission: the service lets the Owner and Accounts read anyone's and
+ * everyone else only their own (403 for another person's, so a Manager, Team Lead or Recruiter has
+ * no way in).
  */
 @Controller('employees/:id/documents')
 export class EmployeeDocumentsController {
@@ -63,7 +61,7 @@ export class EmployeeDocumentsController {
   }
 
   @Post()
-  @Roles(...EMPLOYEE_DOCUMENT_ROLES)
+  @RequirePermission('employee_documents', 'create')
   @UseInterceptors(DocumentUploadInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -110,7 +108,7 @@ export class EmployeeDocumentsController {
   }
 
   @Post(':documentId/archive')
-  @Roles(...EMPLOYEE_DOCUMENT_ROLES)
+  @RequirePermission('employee_documents', 'delete')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'The document is archived.' })
   @ApiForbiddenResponse({ description: 'Only the Owner and Accounts.' })

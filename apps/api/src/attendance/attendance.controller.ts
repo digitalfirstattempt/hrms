@@ -19,17 +19,12 @@ import {
   ApiOkResponse,
   ApiProduces,
 } from '@nestjs/swagger';
-import {
-  ATTENDANCE_EXPORT_ROLES,
-  ATTENDANCE_IMPORT_MAX_ROWS,
-  ATTENDANCE_IMPORT_ROLES,
-  ATTENDANCE_LEAD_ROLES,
-} from '@fa/shared';
+import { ATTENDANCE_IMPORT_MAX_ROWS } from '@fa/shared';
 import { AllowOutsideShift } from '../auth/allow-outside-shift.decorator.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { PassiveRequest } from '../auth/passive-request.decorator.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PresenceService } from '../presence/presence.service.js';
 import { PresencePage } from '../presence/dto/presence.response.js';
 import { PresenceQuery } from '../presence/dto/presence.query.js';
@@ -75,8 +70,10 @@ function csvFile(file: AttendanceCsv): StreamableFile {
 
 /**
  * Attendance (T-402, D-033). Every role checks itself in and out and reads its own days (the
- * `attendance` NavItem is open to all); leads (`ATTENDANCE_LEAD_ROLES`) also see their people's.
- * Rows follow `attendanceScope`.
+ * `attendance` NavItem is open to all); those routes have no permission. Module `attendance` of the
+ * permission builder (T-2125, D-2340): `view` = the team board and presence (default leads,
+ * `ATTENDANCE_LEAD_ROLES`), `create` = the CSV import and `export` = the day and month CSVs (default
+ * Owner and Manager). Rows follow `attendanceScope`.
  */
 @Controller('attendance')
 export class AttendanceController {
@@ -101,7 +98,7 @@ export class AttendanceController {
    */
   @Post('import')
   @HttpCode(200)
-  @Roles(...ATTENDANCE_IMPORT_ROLES)
+  @RequirePermission('attendance', 'create')
   @UseInterceptors(AttendanceImportInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -129,7 +126,7 @@ export class AttendanceController {
    * with check-in and check-out (India time), status, late, logged-in and worked minutes and breaks per category.
    */
   @Get('export/day')
-  @Roles(...ATTENDANCE_EXPORT_ROLES)
+  @RequirePermission('attendance', 'export')
   @ApiProduces('text/csv')
   @ApiOkResponse({
     description: 'The day as a CSV attachment.',
@@ -148,7 +145,7 @@ export class AttendanceController {
 
   /** The monthly attendance CSV (T-2043, D-2162): one row of the month's totals per person in scope. */
   @Get('export/month')
-  @Roles(...ATTENDANCE_EXPORT_ROLES)
+  @RequirePermission('attendance', 'export')
   @ApiProduces('text/csv')
   @ApiOkResponse({
     description: 'The month as a CSV attachment.',
@@ -257,7 +254,7 @@ export class AttendanceController {
    */
   @Get('presence')
   @PassiveRequest()
-  @Roles(...ATTENDANCE_LEAD_ROLES)
+  @RequirePermission('attendance', 'view')
   @ApiOkResponse({ type: PresencePage })
   @ApiForbiddenResponse({ description: 'Only leads see presence.' })
   presenceBoard(
@@ -268,7 +265,7 @@ export class AttendanceController {
   }
 
   @Get('team')
-  @Roles(...ATTENDANCE_LEAD_ROLES)
+  @RequirePermission('attendance', 'view')
   @ApiOkResponse({ type: TeamAttendancePage })
   @ApiForbiddenResponse({ description: 'Only leads see a team board.' })
   team(
