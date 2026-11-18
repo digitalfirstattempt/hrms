@@ -8,12 +8,19 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiConsumes,
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import {
@@ -24,8 +31,15 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Public } from '../auth/public.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
-import { IntakeThrottleGuard } from '../client-onboarding/intake-throttle.guard.js';
+import {
+  RESUME_MIME_TYPES,
+  type UploadedResume,
+} from '../candidates/resume-file.js';
 import { ParseOnboardingTokenPipe } from '../client-onboarding/onboarding-token.js';
+import { storedFileDownload } from '../common/stored-file-download.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
+import { ApplyResumeInterceptor } from './apply-resume.interceptor.js';
+import { JobApplyThrottleGuard } from './job-apply-throttle.guard.js';
 import {
   ApplicationSourceCountsQuery,
   ApplyDto,
@@ -47,10 +61,11 @@ const TOO_MANY =
 
 /**
  * The public job page and its form (T-1645, D-1190): no session, the token in the path is all there is. Every
- * request is counted per IP first. A closed, archived or unknown job is one 404.
+ * request is counted per IP first, on counters wide enough for a shared office address (T-1712). A closed, archived
+ * or unknown job is one 404.
  */
 @Public()
-@UseGuards(IntakeThrottleGuard)
+@UseGuards(JobApplyThrottleGuard)
 @Controller('public/jobs/:token')
 export class PublicJobsController {
   constructor(private readonly applications: JobApplicationsService) {}
@@ -65,15 +80,22 @@ export class PublicJobsController {
     return this.applications.publicJob(token);
   }
 
+  /** JSON, or multipart with the same fields and an optional `resume` file (PDF, DOC or DOCX, 2 MB; T-1712). */
   @Post('apply')
+  @UseInterceptors(ApplyResumeInterceptor)
+  @ApiConsumes('application/json', 'multipart/form-data')
   @ApiCreatedResponse({ type: ApplyReceiptResponse })
+  @ApiBadRequestResponse({
+    description: 'A field is invalid, or the resume is not a PDF/DOC/DOCX of at most 2 MB.',
+  })
   @ApiNotFoundResponse({ description: 'The job is not open for applications.' })
   @ApiTooManyRequestsResponse({ description: TOO_MANY })
   apply(
     @Param('token', ParseOnboardingTokenPipe) token: string,
     @Body() body: ApplyDto,
+    @UploadedFile() resume: UploadedResume | undefined,
   ): Promise<ApplyReceiptResponse> {
-    return this.applications.apply(token, body);
+    return this.applications.apply(token, body, resume);
   }
 }
 
@@ -113,6 +135,38 @@ export class JobApplicationsController {
     @Body() body: SetRemarkDto,
   ): Promise<JobApplicationResponse> {
     return this.applications.setRemark(user, id, body);
+  }
+
+  /** Turns the application into a candidate owned by the caller (T-1712). */
+  @Post('job-applications/:id/convert')
+  @HttpCode(200)
+  @RequirePermission('candidates', 'create')
+  @ApiOkResponse({ type: JobApplicationResponse })
+  @ApiConflictResponse({
+    description:
+      'Already a candidate, or the phone or email belongs to a candidate.',
+  })
+  convert(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<JobApplicationResponse> {
+    return this.applications.convert(user, id);
+  }
+
+  @Get('job-applications/:id/resume')
+  @Roles(...JOB_APPLICATION_READ_ROLES)
+  @ApiProduces(...RESUME_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The resume sent with the form, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  async resume(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(
+      await this.applications.downloadResume(user, id),
+    );
   }
 
   @Post('job-applications/:id/view')

@@ -1,31 +1,78 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { PlanLimitException } from '../limits/limits.service.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ALREADY_CONVERTED,
   applicationReference,
+  candidateFromApplication,
   JobApplicationsService,
   MAX_APPLICATIONS_PER_PHONE,
   SOURCE_COUNTS_MAX,
 } from './job-applications.service.js';
 
-function setup(existing: number, openJob = true) {
+type Deps = {
+  candidates?: object;
+  storage?: object;
+  limits?: object;
+};
+
+function build(prisma: object, deps: Deps = {}) {
+  return new JobApplicationsService(
+    prisma as never,
+    (deps.candidates ?? {}) as never,
+    (deps.storage ?? {}) as never,
+    (deps.limits ?? {}) as never,
+    { emit: vi.fn().mockResolvedValue(undefined) } as never,
+  );
+}
+
+function setup(existing: number, openJob = true, deps: Deps = {}) {
   const create = vi.fn().mockResolvedValue({ code: 8 });
   const executeRaw = vi.fn().mockResolvedValue(1);
   const requirementFindFirst = vi
     .fn()
-    .mockResolvedValue(openJob ? { id: 'r-1' } : null);
+    .mockResolvedValue(
+      openJob
+        ? { id: 'r-1', title: 'Telecaller', client: { agencyId: 'a-1' } }
+        : null,
+    );
   const jobApplication = {
     count: vi.fn().mockResolvedValue(existing),
     create,
     findFirstOrThrow: vi.fn().mockResolvedValue({ code: 5 }),
   };
-  const tx = { $executeRaw: executeRaw, jobApplication };
+  const assigned = vi.fn().mockResolvedValue([]);
+  const notify = vi.fn().mockResolvedValue({ count: 0 });
+  const tx = {
+    $executeRaw: executeRaw,
+    jobApplication,
+    requirementAssignment: { findMany: assigned },
+    platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+    user: {
+      findMany: vi.fn().mockResolvedValue([
+        { id: 'u-r', mutedNotificationKinds: [] },
+      ]),
+    },
+    notification: { createMany: notify },
+  };
   const prisma = {
-    requirement: { findFirst: requirementFindFirst },
+    requirement: {
+      findFirst: requirementFindFirst,
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     jobApplication,
     $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
-  const service = new JobApplicationsService(prisma as unknown as never);
-  return { service, create, executeRaw, requirementFindFirst };
+  const service = build(prisma, deps);
+  return {
+    service,
+    create,
+    executeRaw,
+    requirementFindFirst,
+    assigned,
+    notify,
+    prisma,
+  };
 }
 
 const dto = { name: 'Deepa', phone: '9876543210' };
@@ -35,6 +82,7 @@ describe('JobApplicationsService.apply', () => {
     const { service, create } = setup(0);
     await expect(service.apply('t', dto)).resolves.toEqual({
       reference: 'APP-0008',
+      resumeKept: true,
     });
     expect(create).toHaveBeenCalledOnce();
   });
@@ -60,6 +108,7 @@ describe('JobApplicationsService.apply', () => {
     const { service, create } = setup(MAX_APPLICATIONS_PER_PHONE);
     await expect(service.apply('t', dto)).resolves.toEqual({
       reference: 'APP-0005',
+      resumeKept: true,
     });
     expect(create).not.toHaveBeenCalled();
   });
@@ -141,7 +190,7 @@ function listSetup() {
     jobApplication: { findMany, count },
     $transaction: vi.fn().mockResolvedValue([[], 0]),
   };
-  const service = new JobApplicationsService(prisma as unknown as never);
+  const service = build(prisma);
   const query = (extra: object) => ({ page: 1, pageSize: 20, ...extra });
   const filters = () =>
     (findMany.mock.calls[0]?.[0] as { where: { AND: object[] } }).where.AND;
@@ -238,7 +287,7 @@ describe('JobApplicationsService.markViewed', () => {
       },
     };
     return {
-      service: new JobApplicationsService(prisma as unknown as never),
+      service: build(prisma),
       updateMany,
       update,
     };
@@ -321,7 +370,7 @@ describe('JobApplicationsService.sourceCounts (FLOW-019 report)', () => {
       $transaction: vi.fn().mockResolvedValue([groups, total]),
     };
     return {
-      service: new JobApplicationsService(prisma as unknown as never),
+      service: build(prisma),
       groupBy,
       count,
     };
@@ -408,7 +457,7 @@ describe('JobApplicationsService.setRemark (T-1737, FLOW-021)', () => {
       $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     };
     return {
-      service: new JobApplicationsService(prisma as unknown as never),
+      service: build(prisma),
       update,
       changeCreate,
       findFirst,
@@ -470,5 +519,257 @@ describe('applicationReference', () => {
   it('pads to four digits', () => {
     expect(applicationReference(7)).toBe('APP-0007');
     expect(applicationReference(12345)).toBe('APP-12345');
+  });
+});
+
+describe('T-1712: views, notices, resume and conversion', () => {
+  const pdf = {
+    originalname: 'cv.pdf',
+    size: 8,
+    buffer: Buffer.from('%PDF-1.4'),
+  };
+
+  it('every open of a live job page counts one view, guarded on the open-job rule', async () => {
+    const { service, prisma, requirementFindFirst } = setup(0);
+    requirementFindFirst.mockResolvedValue({
+      title: 'Telecaller',
+      showClientName: false,
+      client: { name: 'Deepa Traders' },
+    });
+    await service.publicJob('t');
+    expect(prisma.requirement.updateMany).toHaveBeenCalledWith({
+      where: {
+        applyToken: 't',
+        archivedAt: null,
+        status: 'OPEN',
+        approvalStatus: 'APPROVED',
+      },
+      data: { applyPageViews: { increment: 1 } },
+    });
+  });
+
+  it('a stored form tells each active person assigned to the job, in its transaction', async () => {
+    const { service, assigned, notify } = setup(0);
+    assigned.mockResolvedValue([{ userId: 'u-r' }]);
+    await service.apply('t', dto);
+    expect(assigned.mock.calls[0]?.[0]).toMatchObject({
+      where: {
+        requirementId: 'r-1',
+        user: { archivedAt: null, agencyId: 'a-1' },
+      },
+    });
+    expect(notify).toHaveBeenCalledWith({
+      data: [
+        {
+          userId: 'u-r',
+          kind: 'JOB_APPLICATION_RECEIVED',
+          message: 'New application from Deepa for Telecaller (APP-0008).',
+        },
+      ],
+      skipDuplicates: undefined,
+    });
+  });
+
+  it('a form past the cap tells nobody', async () => {
+    const { service, assigned } = setup(MAX_APPLICATIONS_PER_PHONE);
+    await service.apply('t', dto);
+    expect(assigned).not.toHaveBeenCalled();
+  });
+
+  function storage() {
+    return {
+      newKey: vi.fn().mockReturnValue('k.pdf'),
+      write: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+  }
+
+  it('keeps a resume with the form', async () => {
+    const files = storage();
+    const limits = { assertWithin: vi.fn().mockResolvedValue(undefined) };
+    const { service, create } = setup(0, true, { storage: files, limits });
+    await expect(service.apply('t', dto, pdf)).resolves.toEqual({
+      reference: 'APP-0008',
+      resumeKept: true,
+    });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      data: {
+        resumeKey: 'k.pdf',
+        resumeFileName: 'cv.pdf',
+        resumeMimeType: 'application/pdf',
+        resumeSizeBytes: 8,
+      },
+    });
+    expect(files.remove).not.toHaveBeenCalled();
+  });
+
+  it('a full storage plan keeps the form without the resume and removes the file', async () => {
+    const files = storage();
+    const limits = {
+      assertWithin: vi
+        .fn()
+        .mockRejectedValue(new PlanLimitException('STORAGE_BYTES', 1, 1)),
+    };
+    const { service, create } = setup(0, true, { storage: files, limits });
+    await expect(service.apply('t', dto, pdf)).resolves.toEqual({
+      reference: 'APP-0008',
+      resumeKept: false,
+    });
+    expect(create.mock.calls[0]?.[0]).not.toHaveProperty('data.resumeKey');
+    expect(files.remove).toHaveBeenCalledWith('k.pdf');
+  });
+
+  it('a form past the cap stores no resume and still answers that it was kept', async () => {
+    const files = storage();
+    const { service } = setup(MAX_APPLICATIONS_PER_PHONE, true, {
+      storage: files,
+    });
+    await expect(service.apply('t', dto, pdf)).resolves.toEqual({
+      reference: 'APP-0005',
+      resumeKept: true,
+    });
+    expect(files.remove).toHaveBeenCalledWith('k.pdf');
+  });
+
+  it('refuses a file that is not a PDF, DOC or DOCX before writing it', async () => {
+    const files = storage();
+    const { service } = setup(0, true, { storage: files });
+    await expect(
+      service.apply('t', dto, { ...pdf, buffer: Buffer.from('hello!!!') }),
+    ).rejects.toThrow('The resume must be a PDF, DOC or DOCX file.');
+    expect(files.write).not.toHaveBeenCalled();
+  });
+
+  it('maps an application to a Website candidate with a note of where it came from', () => {
+    expect(
+      candidateFromApplication({
+        code: 12,
+        name: 'Deepa',
+        phone: '9876543210',
+        email: null,
+        skills: 'Tally',
+        note: 'Can join now',
+        source: 'whatsapp',
+        experienceYears: 3,
+        requirement: { title: 'Telecaller' },
+      }),
+    ).toEqual({
+      name: 'Deepa',
+      phone: '9876543210',
+      email: null,
+      experienceMonths: 36,
+      source: 'WEBSITE',
+      notes:
+        'Applied for Telecaller through the job page (APP-0012, source WhatsApp).\n\nSkills: Tally\n\nCan join now',
+    });
+  });
+
+  function convertSetup(app: Record<string, unknown>, role = 'MANAGER') {
+    const created = { id: 'c-1' };
+    const candidates = { create: vi.fn().mockResolvedValue(created) };
+    const candidateUpdate = vi.fn().mockResolvedValue({});
+    const appUpdate = vi.fn().mockResolvedValue({});
+    const tx = {
+      $executeRaw: vi.fn().mockResolvedValue(1),
+      jobApplication: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue(app),
+        update: appUpdate,
+      },
+      candidate: { update: candidateUpdate },
+    };
+    const prisma = {
+      jobApplication: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'x' }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          id: 'x',
+          code: 1,
+          name: 'Deepa',
+          phone: '9876543210',
+          email: null,
+          skills: null,
+          note: null,
+          source: 'direct',
+          utmMedium: null,
+          utmCampaign: null,
+          viewedAt: null,
+          experienceYears: null,
+          remark: null,
+          remarkedAt: null,
+          resumeFileName: null,
+          resumeSizeBytes: null,
+          convertedAt: new Date('2026-11-18T00:00:00Z'),
+          createdAt: new Date('2026-11-17T00:00:00Z'),
+          viewedBy: null,
+          remarkedBy: null,
+          convertedBy: { id: 'u-1', name: 'Deepa' },
+          candidate: { id: 'c-1', code: 7 },
+          requirement: { id: 'r-1', code: 1, title: 'Telecaller' },
+        }),
+      },
+      $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    };
+    const service = build(prisma, { candidates });
+    const caller = { ...(staff as object), role } as never;
+    return { service, candidates, candidateUpdate, appUpdate, caller };
+  }
+
+  const app = {
+    code: 1,
+    name: 'Deepa',
+    phone: '9876543210',
+    email: null,
+    skills: null,
+    note: null,
+    source: 'direct',
+    experienceYears: null,
+    candidateId: null,
+    resumeKey: 'k.pdf',
+    resumeFileName: 'cv.pdf',
+    resumeMimeType: 'application/pdf',
+    resumeSizeBytes: 8,
+    createdAt: new Date('2026-11-17T00:00:00Z'),
+    requirement: { title: 'Telecaller' },
+  };
+
+  it('converts: the caller owns the candidate, the resume moves to it, who and when stay on the application', async () => {
+    const { service, candidates, candidateUpdate, appUpdate, caller } =
+      convertSetup(app);
+    const res = await service.convert(caller, 'x');
+    expect(candidates.create.mock.calls[0]?.[0]).toBe(caller);
+    expect(candidates.create.mock.calls[0]?.[1]).toMatchObject({
+      source: 'WEBSITE',
+      phone: '9876543210',
+    });
+    expect(candidateUpdate.mock.calls[0]?.[0]).toMatchObject({
+      where: { id: 'c-1' },
+      data: { resumeKey: 'k.pdf', resumeFileName: 'cv.pdf' },
+    });
+    expect(appUpdate.mock.calls[0]?.[0]).toMatchObject({
+      where: { id: 'x' },
+      data: {
+        candidateId: 'c-1',
+        convertedById: 'u-1',
+        resumeKey: null,
+      },
+    });
+    expect(res.candidate).toEqual({ id: 'c-1', code: 7 });
+  });
+
+  it('a second conversion is 409 and writes nothing', async () => {
+    const { service, candidates, caller } = convertSetup({
+      ...app,
+      candidateId: 'c-0',
+    });
+    await expect(service.convert(caller, 'x')).rejects.toThrow(
+      new ConflictException(ALREADY_CONVERTED),
+    );
+    expect(candidates.create).not.toHaveBeenCalled();
+  });
+
+  it('a role that does not read applications gets a 404', async () => {
+    const { service, caller } = convertSetup(app, 'ACCOUNTS');
+    await expect(service.convert(caller, 'x')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 });

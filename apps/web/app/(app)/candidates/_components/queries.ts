@@ -496,6 +496,25 @@ export function useSetApplicationRemark() {
   });
 }
 
+/** Turns an application into a candidate owned by the caller (`POST /job-applications/:id/convert`, T-1712). */
+export function useConvertApplication() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/job-applications/{id}/convert", { params: { path: { id } } })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["job-applications"] });
+      void queryClient.invalidateQueries({ queryKey: ["candidates"] });
+    },
+  });
+}
+
+/** The resume sent with an application, as a blob (`GET /job-applications/:id/resume`, T-1712). */
+export function useDownloadApplicationResume() {
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.GET("/job-applications/{id}/resume", { params: { path: { id } }, parseAs: "blob" })),
+  });
+}
+
 /** Jobs to pick from in the Applications job filter (`GET /requirements`, newest first, one page). */
 export function useApplicationJobOptions() {
   return useQuery({

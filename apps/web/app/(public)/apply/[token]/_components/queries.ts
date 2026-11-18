@@ -16,8 +16,25 @@ export function usePublicJob(token: string) {
   });
 }
 
+/** Sends the form (`POST /public/jobs/:token/apply`): JSON, or multipart with the same fields when a resume is attached (T-1712). */
 export function useApply(token: string) {
   return useMutation({
-    mutationFn: (body: ApplyBody) => unwrap(api.POST("/public/jobs/{token}/apply", { params: { path: { token } }, body })),
+    mutationFn: ({ resume, ...body }: ApplyBody & { resume: File | null }) =>
+      unwrap(
+        api.POST("/public/jobs/{token}/apply", {
+          params: { path: { token } },
+          body,
+          ...(resume && {
+            bodySerializer: (fields: ApplyBody) => {
+              const form = new FormData();
+              for (const [key, value] of Object.entries(fields)) {
+                if (value !== null && value !== undefined) form.append(key, String(value));
+              }
+              form.append("resume", resume);
+              return form;
+            },
+          }),
+        }),
+      ),
   });
 }

@@ -32,6 +32,12 @@ export class PublicJobResponse {
 export class ApplyReceiptResponse {
   @ApiProperty({ description: 'Shown to the applicant, e.g. APP-0001.' })
   reference: string;
+
+  @ApiProperty({
+    description:
+      'False only when a resume was sent and the agency storage plan is full: the form is kept without it (T-1712).',
+  })
+  resumeKept: boolean;
 }
 
 /** The apply link of a requirement; `token` is null while there is none. */
@@ -44,6 +50,12 @@ export class ApplyLinkResponse {
 
   @ApiProperty()
   applicationCount: number;
+
+  @ApiProperty({
+    description:
+      'Opens of the public job page while it was live, reloads included (T-1712).',
+  })
+  pageViews: number;
 }
 
 export class JobApplicationRequirement {
@@ -63,6 +75,24 @@ export class JobApplicationViewer {
 
   @ApiProperty()
   name: string;
+}
+
+/** The resume sent with the form (T-1712). */
+export class JobApplicationResume {
+  @ApiProperty()
+  fileName: string;
+
+  @ApiProperty()
+  sizeBytes: number;
+}
+
+/** The candidate an application was turned into (T-1712). */
+export class JobApplicationCandidate {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ description: 'Shown as CAND-0001.' })
+  code: number;
 }
 
 export class JobApplicationResponse {
@@ -113,6 +143,18 @@ export class JobApplicationResponse {
 
   @ApiProperty({ type: JobApplicationViewer, nullable: true })
   remarkedBy: JobApplicationViewer | null;
+
+  @ApiProperty({ type: JobApplicationResume, nullable: true })
+  resume: JobApplicationResume | null;
+
+  @ApiProperty({ type: JobApplicationCandidate, nullable: true })
+  candidate: JobApplicationCandidate | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  convertedAt: string | null;
+
+  @ApiProperty({ type: JobApplicationViewer, nullable: true })
+  convertedBy: JobApplicationViewer | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;

@@ -18,6 +18,15 @@ export function intakeSubmitsPerIp(config: ConfigService): number {
 }
 /** Document uploads one IP may make in one hour. */
 export const INTAKE_UPLOADS_PER_IP = 40;
+/**
+ * The public job page (T-1712): one office, college or campus network often sends many applicants from one address,
+ * so its own counters are far wider than the client intake's. The per-phone cap on stored forms (D-1707) still holds.
+ */
+export const JOB_REQUESTS_PER_IP = 600;
+/** Application forms one IP may send in one hour on the job page. */
+export const JOB_SUBMITS_PER_IP = 200;
+/** Forms with a resume one IP may send in one hour on the job page. */
+export const JOB_UPLOADS_PER_IP = 100;
 export const INTAKE_WINDOW_MS = 15 * 60 * 1000;
 export const INTAKE_HOUR_MS = 60 * 60 * 1000;
 /** Most keys kept, so a flood of addresses cannot grow memory without limit. */
@@ -98,6 +107,20 @@ export class IntakeThrottle {
       this.count(`submit:${client}`, this.submitsPerIp, INTAKE_HOUR_MS);
     } else if (kind === 'upload') {
       this.count(`upload:${client}`, INTAKE_UPLOADS_PER_IP, INTAKE_HOUR_MS);
+    }
+  }
+
+  /**
+   * Counts one request of the public job page (T-1712) on its own wider counters, so a shared office address is not
+   * shut out after a handful of applicants. A form with a resume counts as a submit and an upload.
+   */
+  hitJob(ip: string, kind: 'request' | 'submit' | 'upload'): void {
+    const client = intakeClientKey(ip);
+    this.count(`job:${client}`, JOB_REQUESTS_PER_IP, INTAKE_WINDOW_MS);
+    if (kind === 'request') return;
+    this.count(`job-submit:${client}`, JOB_SUBMITS_PER_IP, INTAKE_HOUR_MS);
+    if (kind === 'upload') {
+      this.count(`job-upload:${client}`, JOB_UPLOADS_PER_IP, INTAKE_HOUR_MS);
     }
   }
 

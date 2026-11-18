@@ -10,6 +10,7 @@ describe('Job applications (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const clientIds: string[] = [];
+  const candidateIds: string[] = [];
   const http = () => request(app.getHttpServer());
 
   const post = (url: string, body: object = {}, cookie?: string) => {
@@ -72,6 +73,13 @@ describe('Job applications (e2e)', () => {
       where: { application: where },
     });
     await prisma.jobApplication.deleteMany({ where });
+    await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
+    await prisma.notification.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.requirementAssignment.deleteMany({
+      where: { requirement: { clientId: { in: clientIds } } },
+    });
     await prisma.requirement.deleteMany({
       where: { clientId: { in: clientIds } },
     });
@@ -754,5 +762,190 @@ describe('Job applications (e2e)', () => {
     await patch({ showClientName: false }).expect(200);
     const again = await get(`/public/jobs/${token}`).expect(200);
     expect(again.body.clientName).toBeNull();
+  });
+
+  describe('T-1712: resume, notices, page views and conversion', () => {
+    const pdf = Buffer.from('%PDF-1.4\n% Deepa resume\n');
+
+    async function published() {
+      const s = await setup();
+      const recruiterUser = await createDeepa('RECRUITER');
+      const managerId = (await prisma.client.findFirstOrThrow({
+        where: { id: clientIds[clientIds.length - 1] },
+        select: { managerId: true },
+      }))!.managerId;
+      await prisma.requirementAssignment.create({
+        data: {
+          requirementId: s.requirementId,
+          userId: recruiterUser.id,
+          assignedById: managerId,
+        },
+      });
+      const link = await post(
+        `/requirements/${s.requirementId}/apply-link`,
+        {},
+        s.manager,
+      ).expect(200);
+      return {
+        ...s,
+        token: link.body.token as string,
+        assigned: recruiterUser,
+        assignedSession: await sessionFor(recruiterUser),
+      };
+    }
+
+    const applyWithResume = (token: string, fields: Record<string, string>) => {
+      let r = http()
+        .post(`/api/v1/public/jobs/${token}/apply`)
+        .set('X-Requested-With', 'fetch');
+      for (const [k, v] of Object.entries(fields)) r = r.field(k, v);
+      return r.attach('resume', pdf, 'deepa-cv.pdf');
+    };
+
+    it('the job page counts views; the link shows them to the manager', async () => {
+      const s = await published();
+      await get(`/public/jobs/${s.token}`).expect(200);
+      await get(`/public/jobs/${s.token}`).expect(200);
+      const link = await get(
+        `/requirements/${s.requirementId}/apply-link`,
+        s.manager,
+      ).expect(200);
+      expect(link.body.pageViews).toBe(2);
+      // A page that is off counts nothing.
+      await post(
+        `/requirements/${s.requirementId}/apply-link/disable`,
+        {},
+        s.manager,
+      ).expect(200);
+      await get(`/public/jobs/${s.token}`).expect(404);
+      const after = await get(
+        `/requirements/${s.requirementId}/apply-link`,
+        s.manager,
+      ).expect(200);
+      expect(after.body.pageViews).toBe(2);
+    });
+
+    it('a form with a resume is kept, the assigned recruiter gets a bell notice, staff download the resume', async () => {
+      const s = await published();
+      const mobile = phone();
+      const sent = await applyWithResume(s.token, {
+        name: 'Deepa',
+        phone: mobile,
+        experienceYears: '4',
+        source: 'whatsapp',
+      }).expect(201);
+      expect(sent.body).toMatchObject({ resumeKept: true });
+
+      const notices = await prisma.notification.findMany({
+        where: { userId: s.assigned.id, kind: 'JOB_APPLICATION_RECEIVED' },
+      });
+      expect(notices).toHaveLength(1);
+      expect(notices[0]!.message).toBe(
+        `New application from Deepa for Telecaller (${sent.body.reference}).`,
+      );
+
+      const list = await get(
+        `/job-applications?requirementId=${s.requirementId}`,
+        s.assignedSession,
+      ).expect(200);
+      const row = list.body.items[0];
+      expect(row).toMatchObject({
+        experienceYears: 4,
+        resume: { fileName: 'deepa-cv.pdf', sizeBytes: pdf.length },
+        candidate: null,
+      });
+      const file = await get(
+        `/job-applications/${row.id}/resume`,
+        s.manager,
+      ).expect(200);
+      expect(file.headers['content-type']).toContain('application/pdf');
+      // Out of scope: another manager gets a 404.
+      await get(`/job-applications/${row.id}/resume`, s.other).expect(404);
+      // A file that is not a resume is refused, and nothing is stored.
+      await http()
+        .post(`/api/v1/public/jobs/${s.token}/apply`)
+        .set('X-Requested-With', 'fetch')
+        .field('name', 'Deepa')
+        .field('phone', phone())
+        .attach('resume', Buffer.from('not a pdf'), 'cv.pdf')
+        .expect(400);
+    });
+
+    it('turns an application into a Website candidate owned by the caller, once, with the resume', async () => {
+      const s = await published();
+      const mobile = phone();
+      await applyWithResume(s.token, {
+        name: 'Deepa',
+        phone: mobile,
+        skills: 'Tally',
+        experienceYears: '2',
+      }).expect(201);
+      // Same phone again (an unverified repeat, D-1707).
+      await post(`/public/jobs/${s.token}/apply`, {
+        name: 'Deepa Again',
+        phone: mobile,
+      }).expect(201);
+      const list = await get(
+        `/job-applications?requirementId=${s.requirementId}`,
+        s.assignedSession,
+      ).expect(200);
+      const [repeat, first] = list.body.items as { id: string }[];
+
+      // Another manager cannot reach it.
+      await post(`/job-applications/${first!.id}/convert`, {}, s.other).expect(
+        404,
+      );
+      const done = await post(
+        `/job-applications/${first!.id}/convert`,
+        {},
+        s.assignedSession,
+      ).expect(200);
+      expect(done.body.candidate).toMatchObject({ code: expect.any(Number) });
+      expect(done.body.convertedBy).toMatchObject({ id: s.assigned.id });
+      expect(done.body.resume).toBeNull();
+      candidateIds.push(done.body.candidate.id);
+
+      const candidate = await prisma.candidate.findUniqueOrThrow({
+        where: { id: done.body.candidate.id },
+      });
+      expect(candidate).toMatchObject({
+        name: 'Deepa',
+        phone: mobile,
+        ownerId: s.assigned.id,
+        source: 'WEBSITE',
+        experienceMonths: 24,
+        resumeFileName: 'deepa-cv.pdf',
+      });
+      expect(candidate.notes).toContain('Skills: Tally');
+      // The resume now opens from the candidate.
+      await get(
+        `/candidates/${candidate.id}/resume`,
+        s.assignedSession,
+      ).expect(200);
+
+      // A second conversion is 409; the repeat with the same phone is refused by the duplicate check.
+      await post(
+        `/job-applications/${first!.id}/convert`,
+        {},
+        s.assignedSession,
+      ).expect(409);
+      const dup = await post(
+        `/job-applications/${repeat!.id}/convert`,
+        {},
+        s.assignedSession,
+      ).expect(409);
+      expect(JSON.stringify(dup.body)).toMatch(/phone/i);
+      const still = await prisma.jobApplication.findUniqueOrThrow({
+        where: { id: repeat!.id },
+      });
+      expect(still.candidateId).toBeNull();
+
+      // A recruiter not on the job cannot convert it.
+      await post(
+        `/job-applications/${repeat!.id}/convert`,
+        {},
+        s.recruiter,
+      ).expect(404);
+    });
   });
 });

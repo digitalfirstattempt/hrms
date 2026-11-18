@@ -1,6 +1,30 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { applyLinkPath, cleanApplicationSource } from '@fa/shared';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  JOB_APPLICATION_READ_ROLES,
+  applicationSourceLabel,
+  applyLinkPath,
+  cleanApplicationSource,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { CandidatesService } from '../candidates/candidates.service.js';
+import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
+import {
+  type UploadedResume,
+  isResumeMimeType,
+  resumeType,
+  storedFileName,
+} from '../candidates/resume-file.js';
+import { createNotifications } from '../common/create-notifications.js';
+import { FileStorageService } from '../common/file-storage.service.js';
+import type { StoredFile } from '../common/stored-file-download.js';
+import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
+import { LimitsService, PlanLimitException } from '../limits/limits.service.js';
 import { addDays, indiaDayStart } from '../common/date-only.js';
 import { requirementScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -43,6 +67,55 @@ export function applicationReference(code: number): string {
   return `APP-${String(code).padStart(4, '0')}`;
 }
 
+export const APPLICATION_NOT_FOUND = 'Application not found.';
+export const ALREADY_CONVERTED =
+  'This application is already a candidate. Open the candidate instead.';
+export const NO_APPLICATION_RESUME = 'This application has no resume.';
+export const APPLY_EMPTY_RESUME = 'The resume file is empty.';
+export const APPLY_WRONG_RESUME = 'The resume must be a PDF, DOC or DOCX file.';
+
+/** The bell notice the people on a job get for a new application (T-1712). */
+export function newApplicationMessage(
+  name: string,
+  job: string,
+  code: number,
+): string {
+  return `New application from ${name} for ${job} (${applicationReference(code)}).`;
+}
+
+/**
+ * The candidate an application becomes (T-1712): name, phone and email as sent, years as months, source Website
+ * (T-2084), and a note saying where it came from with the applicant's skills and note.
+ */
+export function candidateFromApplication(app: {
+  code: number;
+  name: string;
+  phone: string;
+  email: string | null;
+  skills: string | null;
+  note: string | null;
+  source: string;
+  experienceYears: number | null;
+  requirement: { title: string };
+}): CreateCandidateDto {
+  const notes = [
+    `Applied for ${app.requirement.title} through the job page (${applicationReference(app.code)}, source ${applicationSourceLabel(app.source)}).`,
+    app.skills && `Skills: ${app.skills}`,
+    app.note,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  return {
+    name: app.name,
+    phone: app.phone,
+    email: app.email,
+    experienceMonths:
+      app.experienceYears === null ? null : app.experienceYears * 12,
+    notes,
+    source: 'WEBSITE',
+  };
+}
+
 /** A public job is open while its requirement is open, approved and not archived. */
 const OPEN_JOB = {
   archivedAt: null,
@@ -65,19 +138,30 @@ const SELECT = {
   experienceYears: true,
   remark: true,
   remarkedAt: true,
+  resumeFileName: true,
+  resumeSizeBytes: true,
+  convertedAt: true,
   createdAt: true,
   viewedBy: { select: { id: true, name: true } },
   remarkedBy: { select: { id: true, name: true } },
+  convertedBy: { select: { id: true, name: true } },
+  candidate: { select: { id: true, code: true } },
   requirement: { select: { id: true, code: true, title: true } },
 } satisfies Prisma.JobApplicationSelect;
 
 type Row = Prisma.JobApplicationGetPayload<{ select: typeof SELECT }>;
 
 function respond(row: Row): JobApplicationResponse {
+  const { resumeFileName, resumeSizeBytes, ...rest } = row;
   return {
-    ...row,
+    ...rest,
+    resume:
+      resumeFileName !== null && resumeSizeBytes !== null
+        ? { fileName: resumeFileName, sizeBytes: resumeSizeBytes }
+        : null,
     viewedAt: row.viewedAt?.toISOString() ?? null,
     remarkedAt: row.remarkedAt?.toISOString() ?? null,
+    convertedAt: row.convertedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -93,11 +177,24 @@ function words(text: string): string[] {
  */
 @Injectable()
 export class JobApplicationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(JobApplicationsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly candidates: CandidatesService,
+    private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
+    private readonly webhooks: WebhookDeliveryService,
+  ) {}
 
   // --- public ---
 
+  /** The job, and one more page view on it (T-1712): counted only while the page is live. */
   async publicJob(token: string): Promise<PublicJobResponse> {
+    await this.prisma.requirement.updateMany({
+      where: { applyToken: token, ...OPEN_JOB },
+      data: { applyPageViews: { increment: 1 } },
+    });
     const job = await this.prisma.requirement.findFirst({
       where: { applyToken: token, ...OPEN_JOB },
       select: {
@@ -118,43 +215,130 @@ export class JobApplicationsService {
     return { ...shown, clientName: showClientName ? client.name : null };
   }
 
-  async apply(token: string, dto: ApplyDto): Promise<ApplyReceiptResponse> {
+  /**
+   * Stores one form (D-1190, D-1707) with its optional resume (T-1712) and tells the people on the job. The file is
+   * checked and written first and removed again whenever the row does not keep it. When the agency's storage plan is
+   * full the form is kept without the resume (`resumeKept: false`): an applicant cannot fix a plan limit.
+   */
+  async apply(
+    token: string,
+    dto: ApplyDto,
+    file?: UploadedResume,
+  ): Promise<ApplyReceiptResponse> {
     const job = await this.prisma.requirement.findFirst({
       where: { applyToken: token, ...OPEN_JOB },
-      select: { id: true },
+      select: { id: true, title: true, client: { select: { agencyId: true } } },
     });
     if (!job) throw new NotFoundException(JOB_NOT_OPEN);
+    const resume = file ? await this.writeResume(file) : null;
     const where = { requirementId: job.id, phone: dto.phone };
-    // One lock per job and phone, so two forms sent at once cannot both pass the count (T-1716).
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`job_application:${job.id}:${dto.phone}`}))`;
-      const sent = await tx.jobApplication.count({ where });
-      if (sent >= MAX_APPLICATIONS_PER_PHONE) {
-        // Same answer as a first application; the newest form's code stands in for a new one.
-        const latest = await tx.jobApplication.findFirstOrThrow({
-          where,
-          orderBy: { createdAt: 'desc' },
+    let receipt: ApplyReceiptResponse & { storedResume: boolean };
+    try {
+      // One lock per job and phone, so two forms sent at once cannot both pass the count (T-1716).
+      receipt = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`job_application:${job.id}:${dto.phone}`}))`;
+        const sent = await tx.jobApplication.count({ where });
+        if (sent >= MAX_APPLICATIONS_PER_PHONE) {
+          // Same answer as a first application; the newest form's code stands in for a new one.
+          const latest = await tx.jobApplication.findFirstOrThrow({
+            where,
+            orderBy: { createdAt: 'desc' },
+            select: { code: true },
+          });
+          return {
+            reference: applicationReference(latest.code),
+            resumeKept: true,
+            storedResume: false,
+          };
+        }
+        let keep = resume !== null;
+        if (resume) {
+          try {
+            await this.limits.assertWithin(
+              tx,
+              job.client.agencyId,
+              'STORAGE_BYTES',
+              resume.resumeSizeBytes,
+            );
+          } catch (error) {
+            if (!(error instanceof PlanLimitException)) throw error;
+            keep = false;
+          }
+        }
+        const row = await tx.jobApplication.create({
+          data: {
+            requirementId: job.id,
+            name: dto.name,
+            phone: dto.phone,
+            email: dto.email ?? null,
+            skills: dto.skills ?? null,
+            experienceYears: dto.experienceYears ?? null,
+            note: dto.note ?? null,
+            source: cleanApplicationSource(dto.source),
+            utmMedium: dto.utmMedium ?? null,
+            utmCampaign: dto.utmCampaign ?? null,
+            ...(keep && resume),
+          },
           select: { code: true },
         });
-        return { reference: applicationReference(latest.code) };
-      }
-      const row = await tx.jobApplication.create({
-        data: {
-          requirementId: job.id,
-          name: dto.name,
-          phone: dto.phone,
-          email: dto.email ?? null,
-          skills: dto.skills ?? null,
-          experienceYears: dto.experienceYears ?? null,
-          note: dto.note ?? null,
-          source: cleanApplicationSource(dto.source),
-          utmMedium: dto.utmMedium ?? null,
-          utmCampaign: dto.utmCampaign ?? null,
-        },
-        select: { code: true },
+        await this.notifyAssigned(tx, job, dto.name, row.code);
+        return {
+          reference: applicationReference(row.code),
+          resumeKept: keep || resume === null,
+          storedResume: keep,
+        };
       });
-      return { reference: applicationReference(row.code) };
+    } catch (error) {
+      if (resume) await this.storage.remove(resume.resumeKey);
+      throw error;
+    }
+    if (resume && !receipt.storedResume) {
+      await this.storage.remove(resume.resumeKey);
+    }
+    return { reference: receipt.reference, resumeKept: receipt.resumeKept };
+  }
+
+  /** Checks a resume like the candidate upload (PDF, DOC or DOCX by its bytes) and writes it under a new key. */
+  private async writeResume(file: UploadedResume) {
+    if (file.size === 0) throw new BadRequestException(APPLY_EMPTY_RESUME);
+    const type = resumeType(file);
+    if (!type) throw new BadRequestException(APPLY_WRONG_RESUME);
+    const key = this.storage.newKey(type.extension);
+    await this.storage.write(key, file.buffer);
+    return {
+      resumeKey: key,
+      resumeFileName: storedFileName(file.originalname, type.extension),
+      resumeMimeType: type.mimeType,
+      resumeSizeBytes: file.size,
+    };
+  }
+
+  /**
+   * One bell notice per active person assigned to the job (T-1712), in the form's transaction. The assignment is
+   * what puts the job in their scope, so the notice never shows them an application they cannot open.
+   */
+  private async notifyAssigned(
+    tx: Prisma.TransactionClient,
+    job: { id: string; title: string; client: { agencyId: string } },
+    name: string,
+    code: number,
+  ): Promise<void> {
+    const people = await tx.requirementAssignment.findMany({
+      where: {
+        requirementId: job.id,
+        user: { archivedAt: null, agencyId: job.client.agencyId },
+      },
+      select: { userId: true },
     });
+    const message = newApplicationMessage(name, job.title, code);
+    await createNotifications(
+      tx,
+      people.map((p) => ({
+        userId: p.userId,
+        kind: 'JOB_APPLICATION_RECEIVED' as const,
+        message,
+      })),
+    );
   }
 
   // --- staff: the link ---
@@ -181,10 +365,15 @@ export class JobApplicationsService {
     const applicationCount = await this.prisma.jobApplication.count({
       where: { requirementId },
     });
+    const { applyPageViews } = await this.prisma.requirement.findUniqueOrThrow({
+      where: { id: requirementId },
+      select: { applyPageViews: true },
+    });
     return {
       token,
       path: token ? applyLinkPath(token) : null,
       applicationCount,
+      pageViews: applyPageViews,
     };
   }
 
@@ -302,7 +491,7 @@ export class JobApplicationsService {
         where: { AND: [{ id }, { requirement: requirementScope(caller) }] },
         select: { id: true },
       });
-      if (!found) throw new NotFoundException('Application not found.');
+      if (!found) throw new NotFoundException(APPLICATION_NOT_FOUND);
       // Row lock so two edits at once log the same `from` only once.
       await tx.$executeRaw`SELECT 1 FROM "job_applications" WHERE "id" = ${id} FOR UPDATE`;
       const before = await tx.jobApplication.findUniqueOrThrow({
@@ -399,7 +588,7 @@ export class JobApplicationsService {
       where: scope,
       select: { id: true },
     });
-    if (!found) throw new NotFoundException('Application not found.');
+    if (!found) throw new NotFoundException(APPLICATION_NOT_FOUND);
     await this.prisma.jobApplication.updateMany({
       where: { id, viewedAt: null },
       data: { viewedAt: new Date(), viewedById: caller.id },
@@ -409,5 +598,119 @@ export class JobApplicationsService {
       select: SELECT,
     });
     return respond(row);
+  }
+
+  /** An application in the caller's scope, or 404. Only the roles that read applications get one. */
+  private async inScope(caller: Caller, id: string): Promise<void> {
+    if (!JOB_APPLICATION_READ_ROLES.some((r) => r === caller.role)) {
+      throw new NotFoundException(APPLICATION_NOT_FOUND);
+    }
+    const found = await this.prisma.jobApplication.findFirst({
+      where: { AND: [{ id }, { requirement: requirementScope(caller) }] },
+      select: { id: true },
+    });
+    if (!found) throw new NotFoundException(APPLICATION_NOT_FOUND);
+  }
+
+  /**
+   * Turns an application into a candidate owned by the caller (T-1712), like a lead conversion (D-031): the row is
+   * locked, a second conversion is 409, and `CandidatesService.create` runs the phone and email duplicate check (409
+   * with its sentence, nothing written). The resume moves to the candidate, so the file is kept and counted once.
+   * Source is Website (T-2084). Who and when stay on the application.
+   */
+  async convert(caller: Caller, id: string): Promise<JobApplicationResponse> {
+    await this.inScope(caller, id);
+    const candidateId = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "job_applications" WHERE "id" = ${id} FOR UPDATE`;
+      const app = await tx.jobApplication.findUniqueOrThrow({
+        where: { id },
+        select: {
+          code: true,
+          name: true,
+          phone: true,
+          email: true,
+          skills: true,
+          note: true,
+          source: true,
+          experienceYears: true,
+          candidateId: true,
+          resumeKey: true,
+          resumeFileName: true,
+          resumeMimeType: true,
+          resumeSizeBytes: true,
+          createdAt: true,
+          requirement: { select: { title: true } },
+        },
+      });
+      if (app.candidateId) throw new ConflictException(ALREADY_CONVERTED);
+      const candidate = await this.candidates.create(
+        caller,
+        candidateFromApplication(app),
+        tx,
+      );
+      if (app.resumeKey) {
+        await tx.candidate.update({
+          where: { id: candidate.id },
+          data: {
+            resumeKey: app.resumeKey,
+            resumeFileName: app.resumeFileName,
+            resumeMimeType: app.resumeMimeType,
+            resumeSizeBytes: app.resumeSizeBytes,
+            resumeUploadedAt: app.createdAt,
+          },
+        });
+      }
+      await tx.jobApplication.update({
+        where: { id },
+        data: {
+          candidateId: candidate.id,
+          convertedAt: new Date(),
+          convertedById: caller.id,
+          resumeKey: null,
+          resumeFileName: null,
+          resumeMimeType: null,
+          resumeSizeBytes: null,
+        },
+      });
+      return candidate.id;
+    });
+    // After the commit (T-989): a failed queue never undoes the conversion.
+    await this.webhooks.emit(
+      'candidate.created',
+      { candidateId },
+      caller.agencyId,
+    );
+    const row = await this.prisma.jobApplication.findUniqueOrThrow({
+      where: { id },
+      select: SELECT,
+    });
+    return respond(row);
+  }
+
+  /** The resume sent with an application in scope, opened for streaming (T-1712). */
+  async downloadResume(caller: Caller, id: string): Promise<StoredFile> {
+    await this.inScope(caller, id);
+    const app = await this.prisma.jobApplication.findUniqueOrThrow({
+      where: { id },
+      select: { resumeKey: true, resumeFileName: true, resumeMimeType: true },
+    });
+    const { resumeKey, resumeFileName, resumeMimeType } = app;
+    if (!resumeKey || !resumeFileName || !resumeMimeType) {
+      throw new NotFoundException(NO_APPLICATION_RESUME);
+    }
+    if (!isResumeMimeType(resumeMimeType)) {
+      throw new Error(`Application ${id} has an unknown resume type.`);
+    }
+    const file = await this.storage.read(resumeKey);
+    if (!file) {
+      this.logger.error(`Resume file missing for application ${id}.`);
+      throw new NotFoundException(NO_APPLICATION_RESUME);
+    }
+    return {
+      stream: file.stream,
+      fileName: resumeFileName,
+      mimeType: resumeMimeType,
+      sizeBytes: file.size,
+    };
   }
 }

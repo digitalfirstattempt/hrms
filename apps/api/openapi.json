@@ -20456,7 +20456,8 @@
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
-                "SHORTFALL_DECIDED"
+                "SHORTFALL_DECIDED",
+                "JOB_APPLICATION_RECEIVED"
               ]
             }
           }
@@ -20897,6 +20898,11 @@
               "schema": {
                 "$ref": "#/components/schemas/ApplyDto"
               }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyDto"
+              }
             }
           }
         },
@@ -20910,6 +20916,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "A field is invalid, or the resume is not a PDF/DOC/DOCX of at most 2 MB."
           },
           "404": {
             "description": "The job is not open for applications."
@@ -21141,6 +21150,88 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/JobApplicationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "JobApplications"
+        ]
+      }
+    },
+    "/job-applications/{id}/convert": {
+      "post": {
+        "operationId": "JobApplicationsController_convert",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobApplicationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Already a candidate, or the phone or email belongs to a candidate."
+          }
+        },
+        "tags": [
+          "JobApplications"
+        ]
+      }
+    },
+    "/job-applications/{id}/resume": {
+      "get": {
+        "operationId": "JobApplicationsController_resume",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The resume sent with the form, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/msword": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -41819,7 +41910,8 @@
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
-                "SHORTFALL_DECIDED"
+                "SHORTFALL_DECIDED",
+                "JOB_APPLICATION_RECEIVED"
               ],
               "type": "string"
             }
@@ -63862,7 +63954,8 @@
               "INTERVIEW_RESCHEDULE_FOLLOW_UP",
               "SHORTFALL_RAISED",
               "CANDIDATE_REUSED",
-              "SHORTFALL_DECIDED"
+              "SHORTFALL_DECIDED",
+              "JOB_APPLICATION_RECEIVED"
             ]
           },
           "message": {
@@ -64026,7 +64119,8 @@
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
-                "SHORTFALL_DECIDED"
+                "SHORTFALL_DECIDED",
+                "JOB_APPLICATION_RECEIVED"
               ]
             }
           }
@@ -64102,7 +64196,8 @@
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
-                "SHORTFALL_DECIDED"
+                "SHORTFALL_DECIDED",
+                "JOB_APPLICATION_RECEIVED"
               ]
             }
           }
@@ -64480,10 +64575,15 @@
           "reference": {
             "type": "string",
             "description": "Shown to the applicant, e.g. APP-0001."
+          },
+          "resumeKept": {
+            "type": "boolean",
+            "description": "False only when a resume was sent and the agency storage plan is full: the form is kept without it (T-1712)."
           }
         },
         "required": [
-          "reference"
+          "reference",
+          "resumeKept"
         ]
       },
       "JobApplicationViewer": {
@@ -64500,6 +64600,38 @@
         "required": [
           "id",
           "name"
+        ]
+      },
+      "JobApplicationResume": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fileName",
+          "sizeBytes"
+        ]
+      },
+      "JobApplicationCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number",
+            "description": "Shown as CAND-0001."
+          }
+        },
+        "required": [
+          "id",
+          "code"
         ]
       },
       "JobApplicationRequirement": {
@@ -64597,6 +64729,38 @@
               }
             ]
           },
+          "resume": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationResume"
+              }
+            ]
+          },
+          "candidate": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationCandidate"
+              }
+            ]
+          },
+          "convertedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "convertedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationViewer"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -64622,6 +64786,10 @@
           "remark",
           "remarkedAt",
           "remarkedBy",
+          "resume",
+          "candidate",
+          "convertedAt",
+          "convertedBy",
           "createdAt",
           "requirement"
         ]
@@ -64714,12 +64882,17 @@
           },
           "applicationCount": {
             "type": "number"
+          },
+          "pageViews": {
+            "type": "number",
+            "description": "Opens of the public job page while it was live, reloads included (T-1712)."
           }
         },
         "required": [
           "token",
           "path",
-          "applicationCount"
+          "applicationCount",
+          "pageViews"
         ]
       },
       "DashboardPeriods": {
@@ -88225,7 +88398,8 @@
               "INTERVIEW_RESCHEDULE_FOLLOW_UP",
               "SHORTFALL_RAISED",
               "CANDIDATE_REUSED",
-              "SHORTFALL_DECIDED"
+              "SHORTFALL_DECIDED",
+              "JOB_APPLICATION_RECEIVED"
             ]
           },
           "label": {

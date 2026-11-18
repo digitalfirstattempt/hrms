@@ -2,6 +2,7 @@
 
 import { APPLICATION_SOURCES, DEFAULT_PAGE_SIZE, JOB_APPLICATION_EXPERIENCE_MAX_YEARS, JOB_APPLICATION_REMARK_MAX, ROLE_LABEL, applicationSourceLabel, canAccess, findNavItem } from "@fa/shared";
 import { Inbox, Lock } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -16,20 +17,32 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { requirementCode } from "@/lib/codes";
+import { candidateCode, requirementCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
+import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
 import { ViewSwitch } from "../../_components/view-switch";
 import { errorMessage } from "@/lib/api/errors";
-import { useApplicationJobOptions, useApplicationSourceCounts, useJobApplications, useSetApplicationRemark, useViewJobApplication, type JobApplication } from "../../_components/queries";
+import {
+  useApplicationJobOptions,
+  useApplicationSourceCounts,
+  useConvertApplication,
+  useDownloadApplicationResume,
+  useJobApplications,
+  useSetApplicationRemark,
+  useViewJobApplication,
+  type JobApplication,
+} from "../../_components/queries";
 
 const ALL = "all";
 
 /**
  * Applications inside Candidates (T-1645, FLOW-021, FLOW-022, D-1190): the forms sent through public job links, in the
- * caller's scope, with where each came from, when staff first opened it, and a skill search. Nothing here makes a candidate.
+ * caller's scope, with where each came from, when staff first opened it, and a skill search. "Make candidate" turns one into a
+ * candidate owned by the person who clicks (T-1712); the API runs the duplicate check.
  */
 export function ApplicationsView() {
   const me = useCurrentUser();
@@ -225,6 +238,11 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
           <span className="block text-xs text-muted-foreground">Sent {formatDateTimeWithYear(row.createdAt)}</span>
           {row.experienceYears !== null && <span className="block text-xs text-muted-foreground">{row.experienceYears === 0 ? "Fresher" : `${row.experienceYears} ${row.experienceYears === 1 ? "year" : "years"} experience`}</span>}
           {row.remark && <span className="mt-1 block text-xs break-words">Remark: {row.remark}</span>}
+          {row.candidate && (
+            <span className="mt-1 block text-xs">
+              Candidate <span className="font-mono">{candidateCode(row.candidate.code)}</span>
+            </span>
+          )}
           <div className="mt-2 space-y-1 text-xs sm:hidden">
             <span className="block">{jobText}</span>
             <SourceText row={row} />
@@ -252,12 +270,80 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
               <dd>{row.experienceYears === null ? "—" : row.experienceYears === 0 ? "Fresher" : `${row.experienceYears} years`}</dd>
               <dt className="text-muted-foreground">First opened</dt>
               <dd>{row.viewedAt ? `${formatDateTimeWithYear(row.viewedAt)}${row.viewedBy ? ` by ${row.viewedBy.name}` : ""}` : "Just now"}</dd>
+              <dt className="text-muted-foreground">Resume</dt>
+              <dd className="min-w-0">
+                <ResumeLink row={row} />
+              </dd>
             </dl>
+            <ConvertSection row={row} />
             <RemarkForm row={row} />
           </TableCell>
         </TableRow>
       )}
     </>
+  );
+}
+
+function ResumeLink({ row }: { row: JobApplication }) {
+  const download = useDownloadApplicationResume();
+  if (!row.resume) return <>{row.candidate ? "Moved to the candidate" : "—"}</>;
+  const { fileName } = row.resume;
+  return (
+    <span className="grid gap-1">
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="h-auto justify-start p-0 break-all whitespace-normal"
+        disabled={download.isPending}
+        onClick={() => download.mutate(row.id, { onSuccess: (blob) => saveBlob(blob, fileName) })}
+      >
+        {download.isPending ? "Downloading…" : fileName}
+      </Button>
+      {download.error && (
+        <ErrorNote variant="plain" size="xs">
+          {errorMessage(download.error)}
+        </ErrorNote>
+      )}
+    </span>
+  );
+}
+
+/** Make candidate (T-1712): one click, owned by the caller; the candidate's code once done. */
+function ConvertSection({ row }: { row: JobApplication }) {
+  const canCreate = useCan("candidates", "create");
+  const convert = useConvertApplication();
+  if (row.candidate) {
+    return (
+      <p className="mt-3 text-sm">
+        Made a candidate{row.convertedBy ? ` by ${row.convertedBy.name}` : ""}
+        {row.convertedAt ? ` on ${formatDateTimeWithYear(row.convertedAt)}` : ""}:{" "}
+        <Link href={`/candidates?candidate=${row.candidate.id}`} className="font-mono text-primary underline-offset-2 hover:underline">
+          {candidateCode(row.candidate.code)}
+        </Link>
+      </p>
+    );
+  }
+  if (!canCreate) return null;
+  return (
+    <div className="mt-3 grid max-w-xl gap-2">
+      <div>
+        <Button
+          type="button"
+          size="sm"
+          disabled={convert.isPending}
+          onClick={() => convert.mutate(row.id, { onSuccess: (done) => toast.success(`Candidate ${done.candidate ? candidateCode(done.candidate.code) : ""} added. You own it.`) })}
+        >
+          {convert.isPending ? "Making candidate…" : "Make candidate"}
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">You become the owner. The resume moves to the candidate. A phone or email that is already a candidate is refused.</p>
+      {convert.error && (
+        <ErrorNote variant="plain" size="xs">
+          {errorMessage(convert.error)}
+        </ErrorNote>
+      )}
+    </div>
   );
 }
 
