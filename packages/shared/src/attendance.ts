@@ -10,6 +10,17 @@ export const ATTENDANCE_IMPORT_ROLES = ["BOSS", "MANAGER"] as const satisfies re
 /** Most rows one attendance import takes. */
 export const ATTENDANCE_IMPORT_MAX_ROWS = 500;
 
+/** Who downloads the daily and monthly attendance CSV (T-2043, D-2162), for the people their attendance scope covers. */
+export const ATTENDANCE_EXPORT_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+/** Most people one attendance export holds; more is a 400 asking to narrow it (T-2043). */
+export const ATTENDANCE_EXPORT_MAX_PEOPLE = 1000;
+
+/** `attendance-2026-11-18.csv` or `attendance-2026-11.csv`: the export's file name for a day or a month. */
+export function attendanceExportFileName(period: string): string {
+  return `attendance-${period}.csv`;
+}
+
 export const ATTENDANCE_LEAD_ROLES = ["BOSS", "MANAGER", "TL"] as const satisfies readonly Role[];
 
 export function isAttendanceLead(role: Role): boolean {

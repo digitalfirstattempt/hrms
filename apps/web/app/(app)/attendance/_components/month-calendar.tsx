@@ -1,6 +1,6 @@
 "use client";
 
-import { isMonth } from "@fa/shared";
+import { BREAK_CATEGORIES, BREAK_CATEGORY_LABEL, isMonth } from "@fa/shared";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { LoadError } from "@/components/patterns/load-error";
@@ -100,6 +100,10 @@ export function MonthCalendar({ userId }: { userId: string }) {
             <Stat label="Days on leave" value={String(data.summary.daysOnLeave)} />
             {data.summary.shortfallHalfDays > 0 && <Stat label="Half days (short hours)" value={String(data.summary.shortfallHalfDays)} warn />}
             <Stat label="Hours worked" value={formatMinutes(data.summary.workedMinutes)} hint={data.summary.openDays > 0 ? `${data.summary.openDays} without a check-out` : undefined} />
+            <Stat label="Logged in" value={formatMinutes(data.summary.loggedInMinutes)} />
+            {BREAK_CATEGORIES.map((c) => (
+              <Stat key={c} label={BREAK_CATEGORY_LABEL[c]} value={formatMinutes(data.summary.breakMinutes[c])} />
+            ))}
           </dl>
 
           <div className="rounded-xl border bg-card p-2 sm:p-3">
@@ -215,6 +219,16 @@ function DayDetail({ day }: { day: AttendanceMonthDay }) {
             <dt className="text-xs text-muted-foreground">Worked</dt>
             <dd className="tabular font-medium">{day.workedMinutes === null ? "—" : formatMinutes(day.workedMinutes)}</dd>
           </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Logged in</dt>
+            <dd className="tabular font-medium">{day.loggedInMinutes === null ? "—" : formatMinutes(day.loggedInMinutes)}</dd>
+          </div>
+          {BREAK_CATEGORIES.map((c) => (
+            <div key={c}>
+              <dt className="text-xs text-muted-foreground">{BREAK_CATEGORY_LABEL[c]}</dt>
+              <dd className="tabular font-medium">{formatMinutes(day.breakMinutes[c])}</dd>
+            </div>
+          ))}
         </dl>
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">{day.future ? "Nothing to show yet." : day.status === "ON_LEAVE" ? "Approved leave." : "No check-in this day."}</p>

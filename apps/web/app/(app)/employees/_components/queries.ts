@@ -346,3 +346,33 @@ export function useCalculateSettlement() {
 export function useApproveSettlement() {
   return useLifecycleWrite((id: string) => unwrap(api.POST("/deployments/{id}/settlement/approve", { params: { path: { id } } })));
 }
+
+export type LoginWindow = components["schemas"]["LoginWindowResponse"];
+export type CreateLoginWindowBody = components["schemas"]["CreateLoginWindowDto"];
+
+/** One person's temporary sign-in windows, newest first (`GET /login-windows?userId=`, T-1696). Owner and Manager. */
+export function useLoginWindows(userId: string, page: number, pageSize: number) {
+  return useQuery({
+    queryKey: [EMPLOYEES, "login-windows", userId, { page, pageSize }],
+    queryFn: () => unwrap(api.GET("/login-windows", { params: { query: { userId, page, pageSize } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Approves a window (`POST /login-windows`); the approver is the session user. */
+export function useCreateLoginWindow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateLoginWindowBody) => unwrap(api.POST("/login-windows", { body })),
+    onSuccess: (_saved, { userId }) => queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "login-windows", userId] }),
+  });
+}
+
+/** Withdraws a window still standing (`POST /login-windows/:id/revoke`). */
+export function useRevokeLoginWindow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (window: LoginWindow) => unwrap(api.POST("/login-windows/{id}/revoke", { params: { path: { id: window.id } } })),
+    onSettled: (_saved, _error, window) => queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "login-windows", window.user.id] }),
+  });
+}

@@ -1,7 +1,8 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, SHORTFALL_STATUS_LABEL } from "@fa/shared";
-import { Users } from "lucide-react";
+import { ATTENDANCE_EXPORT_ROLES, DEFAULT_PAGE_SIZE, ROLE_LABEL, SHORTFALL_STATUS_LABEL } from "@fa/shared";
+import { Download, Users } from "lucide-react";
+import { toast } from "sonner";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Pager } from "@/components/patterns/pager";
@@ -12,11 +13,13 @@ import { DateFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { errorMessage } from "@/lib/api/errors";
 import { formatTime, todayInIndia } from "@/lib/datetime";
+import { useCurrentUser } from "@/lib/session";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { formatMinutes, lateLabel, shiftLabel } from "./format";
-import { useTeamAttendance, type Shortfall } from "./queries";
+import { useExportAttendance, useTeamAttendance, type Shortfall } from "./queries";
 import { SHORTFALL_TONE, ShortfallSheet } from "./shortfall-board";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -30,12 +33,16 @@ export function TeamBoard() {
   const { data, isPending, error, isFetching } = useTeamAttendance({ date, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const [open, setOpen] = useState<Shortfall | null>(null);
+  const me = useCurrentUser();
+  // Hides the buttons only; the API checks the role and the scope (T-2043).
+  const canExport = ATTENDANCE_EXPORT_ROLES.some((r) => r === me.role);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name" label="Search people" />
         <DateFilter label="Day" ariaLabel="Day" type="date" value={date} onChange={(value) => setParams({ date: value === todayInIndia() ? null : value, page: null })} />
+        {canExport && <ExportButtons date={date} />}
       </div>
       {error ? (
         <LoadError error={error} compact />
@@ -106,6 +113,22 @@ export function TeamBoard() {
         </div>
       )}
       <ShortfallSheet row={open} onClose={() => setOpen(null)} />
+    </div>
+  );
+}
+
+/** The day's and its month's attendance CSV for the Owner and Manager (T-2043): everyone in their scope, not just this page. */
+function ExportButtons({ date }: { date: string }) {
+  const exporting = useExportAttendance();
+  const run = (target: { date: string } | { month: string }) => exporting.mutate(target, { onError: (e) => toast.error(errorMessage(e)) });
+  return (
+    <div className="flex flex-wrap gap-2 sm:ml-auto">
+      <Button variant="outline" disabled={exporting.isPending} onClick={() => run({ date })}>
+        <Download /> Export day
+      </Button>
+      <Button variant="outline" disabled={exporting.isPending} onClick={() => run({ month: date.slice(0, 7) })}>
+        <Download /> Export month
+      </Button>
     </div>
   );
 }

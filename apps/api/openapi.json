@@ -2912,6 +2912,82 @@
         ]
       }
     },
+    "/attendance/export/day": {
+      "get": {
+        "operationId": "AttendanceController_exportDay",
+        "parameters": [
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The day as a CSV attachment.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The date is not valid, or too many people are in scope."
+          },
+          "403": {
+            "description": "Your role cannot export attendance."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
+    "/attendance/export/month": {
+      "get": {
+        "operationId": "AttendanceController_exportMonth",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The month as a CSV attachment.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The month is not valid, or too many people are in scope."
+          },
+          "403": {
+            "description": "Your role cannot export attendance."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
     "/attendance/check-in": {
       "post": {
         "operationId": "AttendanceController_checkIn",
@@ -45596,6 +45672,25 @@
           "pageSize"
         ]
       },
+      "BreakMinutesResponse": {
+        "type": "object",
+        "properties": {
+          "BREAK": {
+            "type": "number"
+          },
+          "LUNCH": {
+            "type": "number"
+          },
+          "TEA": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "BREAK",
+          "LUNCH",
+          "TEA"
+        ]
+      },
       "AttendanceMonthDay": {
         "type": "object",
         "properties": {
@@ -45636,6 +45731,13 @@
             "type": "number",
             "nullable": true
           },
+          "loggedInMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "breakMinutes": {
+            "$ref": "#/components/schemas/BreakMinutesResponse"
+          },
           "onLeave": {
             "type": "boolean"
           },
@@ -45662,6 +45764,8 @@
           "checkInAt",
           "checkOutAt",
           "workedMinutes",
+          "loggedInMinutes",
+          "breakMinutes",
           "onLeave",
           "leaveHalf",
           "holiday",
@@ -45688,6 +45792,12 @@
           "workedMinutes": {
             "type": "number"
           },
+          "loggedInMinutes": {
+            "type": "number"
+          },
+          "breakMinutes": {
+            "$ref": "#/components/schemas/BreakMinutesResponse"
+          },
           "shortfallHalfDays": {
             "type": "number"
           }
@@ -45698,6 +45808,8 @@
           "daysOnLeave",
           "openDays",
           "workedMinutes",
+          "loggedInMinutes",
+          "breakMinutes",
           "shortfallHalfDays"
         ]
       },

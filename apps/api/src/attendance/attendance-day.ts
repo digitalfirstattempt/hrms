@@ -61,6 +61,60 @@ export interface DayBreak {
   endedAt: Date | null;
 }
 
+/** A break with what it was called and whether it is the time away after a sign-out (T-2043, D-2160). */
+export interface CategorisedBreak extends DayBreak {
+  category: BreakCategory;
+  signedOut: boolean;
+}
+
+/** Minutes per break category, the time away after a sign-out left out (T-2043). */
+export type BreakTotals = Record<BreakCategory, number>;
+
+/** Zero minutes in every category. */
+export function noBreakTotals(): BreakTotals {
+  return { BREAK: 0, LUNCH: 0, TEA: 0 };
+}
+
+/**
+ * Whole minutes per break category on a day (T-2043, ORG-059). Only breaks that have ended, or that end with the
+ * day's check-out, count (`until` = the check-out, else null for an open day); `signedOut` breaks are not breaks.
+ */
+export function breakTotals(
+  breaks: CategorisedBreak[],
+  until: Date | null,
+): BreakTotals {
+  const totals = noBreakTotals();
+  for (const b of breaks) {
+    const end = b.endedAt ?? until;
+    if (b.signedOut || !end) continue;
+    totals[b.category] += Math.max(0, end.getTime() - b.startedAt.getTime());
+  }
+  for (const key of Object.keys(totals) as BreakCategory[]) {
+    totals[key] = Math.floor(totals[key] / 60_000);
+  }
+  return totals;
+}
+
+/**
+ * Whole minutes signed in on a closed day (T-2043, ORG-059): check-in to check-out less the time away after a
+ * sign-out (`signedOut` breaks). Breaks taken while signed in count. Null until the day has a check-out.
+ */
+export function loggedInMinutes(
+  checkInAt: Date,
+  checkOutAt: Date | null,
+  breaks: CategorisedBreak[],
+): number | null {
+  if (!checkOutAt) return null;
+  const span = Math.floor(
+    (checkOutAt.getTime() - checkInAt.getTime()) / 60_000,
+  );
+  const away = breakMinutes(
+    breaks.filter((b) => b.signedOut),
+    checkOutAt,
+  );
+  return Math.max(0, span - away);
+}
+
 /** Whole minutes spent on breaks; an open break counts up to `until` (check-out, else now). */
 export function breakMinutes(breaks: DayBreak[], until: Date): number {
   const ms = breaks.reduce(

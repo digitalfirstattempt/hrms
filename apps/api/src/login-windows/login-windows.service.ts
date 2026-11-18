@@ -59,7 +59,8 @@ function toResponse(row: Row, today: string): LoginWindowResponse {
  * Owner approves a date window in which a person may use the app outside their shift or on approved
  * leave; the login gate (`assertMayUse`) is the only reader. People are found with `userEditScope`,
  * so a person outside the caller's reach is a 404. A window is never edited: a wrong one is
- * revoked and another made, and the rows stay as the record.
+ * revoked and another made, and the rows stay as the record. The approval, the revoke (with who) and the first
+ * sign-in it let through are read by the audit centre from the row itself (T-2044, D-2163).
  */
 @Injectable()
 export class LoginWindowsService {
@@ -149,7 +150,7 @@ export class LoginWindowsService {
     if (!current) throw new NotFoundException(NOT_FOUND);
     const { count } = await this.prisma.loginWindow.updateMany({
       where: { id, revokedAt: null },
-      data: { revokedAt: now },
+      data: { revokedAt: now, revokedById: caller.id },
     });
     if (count === 0) {
       throw new ConflictException('This sign-in window was already revoked.');

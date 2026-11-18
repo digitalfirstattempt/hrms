@@ -4,9 +4,13 @@ import type { DayRules } from '../leave-policy/working-days.js';
 import { weekdayOf } from '../leave-policy/working-days.js';
 import {
   attendanceStatus,
+  breakTotals,
   isLate,
+  loggedInMinutes,
+  noBreakTotals,
   workedMinutes,
-  type DayBreak,
+  type BreakTotals,
+  type CategorisedBreak,
 } from './attendance-day.js';
 
 /** One calendar month: first and last day and every day between, `YYYY-MM-DD`. */
@@ -30,7 +34,7 @@ export interface MonthRecord {
   checkInAt: Date;
   checkOutAt: Date | null;
   lateMinutes: number | null;
-  breaks?: DayBreak[];
+  breaks?: CategorisedBreak[];
   /** The day's active-hours shortfall decision, when it has one (T-1634). */
   shortfallStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | null;
 }
@@ -51,6 +55,10 @@ export interface MonthDay {
   checkInAt: string | null;
   checkOutAt: string | null;
   workedMinutes: number | null;
+  /** Check-in to check-out less the time signed out (T-2043); null until the day has a check-out. */
+  loggedInMinutes: number | null;
+  /** Minutes per break category (T-2043); zeros on a day with no check-in. */
+  breakMinutes: BreakTotals;
   onLeave: boolean;
   /** The day is on approved leave as only a half day (T-760, D-078). `onLeave` is true too. */
   leaveHalf: boolean;
@@ -69,6 +77,10 @@ export interface MonthSummary {
   daysOnLeave: number;
   openDays: number;
   workedMinutes: number;
+  /** Sum of logged-in minutes over days with a check-out (T-2043). */
+  loggedInMinutes: number;
+  /** Break minutes per category over the month (T-2043). */
+  breakMinutes: BreakTotals;
   /** Days whose approved shortfall makes them a half day (T-1726). Pending and rejected ones never count. */
   shortfallHalfDays: number;
 }
@@ -81,7 +93,8 @@ export interface MonthSummary {
  *   half-day leave (T-760, D-078) is never ON_LEAVE (the person is expected the other half): it marks
  *   `leaveHalf` and counts 0.5 in `daysOnLeave`, check-in or not;
  * - late = present with `isLate`; open = checked in, no check-out yet;
- * - hours = sum of `workedMinutes` over days with a check-out (breaks taken out, D-156).
+ * - hours = sum of `workedMinutes` over days with a check-out (breaks taken out, D-156); logged-in time and break
+ *   minutes per category (T-2043, D-2161) are summed the same way;
  * - half day from a shortfall = the manager approved the day's active-hours shortfall (T-1726); nothing
  *   else (pending, rejected, none) ever makes a half day;
  * A day with nothing is NOT_CHECKED_IN, never counted as absent. Holidays and weekly offs (T-419,
@@ -121,6 +134,16 @@ export function foldMonth(
       workedMinutes: record
         ? workedMinutes(record.checkInAt, record.checkOutAt, record.breaks)
         : null,
+      loggedInMinutes: record
+        ? loggedInMinutes(
+            record.checkInAt,
+            record.checkOutAt,
+            record.breaks ?? [],
+          )
+        : null,
+      breakMinutes: record
+        ? breakTotals(record.breaks ?? [], record.checkOutAt)
+        : noBreakTotals(),
       onLeave,
       leaveHalf,
       holiday: rules.holidays.get(day) ?? null,
@@ -140,6 +163,16 @@ export function foldMonth(
       ),
       openDays: present.filter((d) => d.checkOutAt === null).length,
       workedMinutes: days.reduce((sum, d) => sum + (d.workedMinutes ?? 0), 0),
+      loggedInMinutes: days.reduce(
+        (sum, d) => sum + (d.loggedInMinutes ?? 0),
+        0,
+      ),
+      breakMinutes: days.reduce((sum, d) => {
+        for (const key of Object.keys(sum) as (keyof BreakTotals)[]) {
+          sum[key] += d.breakMinutes[key];
+        }
+        return sum;
+      }, noBreakTotals()),
       shortfallHalfDays: days.filter((d) => d.shortfallHalfDay).length,
     },
   };

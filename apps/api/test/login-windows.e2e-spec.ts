@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { kolkataMinuteOfDay } from './../src/auth/shift.js';
@@ -158,5 +159,110 @@ describe('Login windows (e2e, T-1635)', () => {
       .get('/api/v1/login-windows')
       .set('Cookie', recruiterCookie)
       .expect(403);
+  });
+});
+
+describe('Login window audit rows (e2e, T-2044)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  const http = () => request(app.getHttpServer());
+  const today = () => indiaDay(new Date());
+
+  beforeAll(async () => {
+    ({ app, prisma } = await bootApp());
+  });
+
+  afterAll(async () => {
+    await prisma.loginWindow.deleteMany({
+      where: {
+        OR: [{ userId: { in: userIds } }, { grantedById: { in: userIds } }],
+      },
+    });
+    await prisma.user.deleteMany({
+      where: { id: { in: userIds }, reportsToId: { not: null } },
+    });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  it('the audit centre lists the approval, the revoke and the first sign-in under a window (acceptance)', async () => {
+    const owner = await createDeepa('BOSS');
+    const manager = await createDeepa('MANAGER', owner.id);
+    const person = await createDeepa('RECRUITER', manager.id, shiftNotNow());
+    const reason = `Month-end close ${randomUUID()}`;
+    const managerCookie = await sessionFor(manager);
+    const created = await http()
+      .post('/api/v1/login-windows')
+      .set('Cookie', managerCookie)
+      .set('X-Requested-With', 'fetch')
+      .send({
+        userId: person.id,
+        startDate: today(),
+        endDate: today(),
+        reason,
+      })
+      .expect(201);
+    const signIn = () =>
+      http()
+        .post('/api/v1/auth/login')
+        .set('X-Requested-With', 'fetch')
+        .send({ email: person.email, password: PASSWORD });
+    await signIn().expect(200);
+    const used = await prisma.loginWindow.findUniqueOrThrow({
+      where: { id: created.body.id },
+      select: { firstUsedAt: true },
+    });
+    expect(used.firstUsedAt).not.toBeNull();
+    // A second sign-in under the same window keeps the first one's time.
+    await signIn().expect(200);
+    expect(
+      (
+        await prisma.loginWindow.findUniqueOrThrow({
+          where: { id: created.body.id },
+          select: { firstUsedAt: true },
+        })
+      ).firstUsedAt,
+    ).toEqual(used.firstUsedAt);
+    await http()
+      .post(`/api/v1/login-windows/${created.body.id}/revoke`)
+      .set('Cookie', managerCookie)
+      .set('X-Requested-With', 'fetch')
+      .expect(200);
+
+    const res = await http()
+      .get(
+        `/api/v1/audit-events?area=ACCESS&q=${encodeURIComponent(reason)}`,
+      )
+      .set('Cookie', await sessionFor(owner))
+      .expect(200);
+    type Row = {
+      action: string;
+      subject: string;
+      detail: string;
+      actor: { id: string } | null;
+    };
+    const rows = res.body.items as Row[];
+    const detail = `${today()} to ${today()}: ${reason}`;
+    expect(rows).toHaveLength(3);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: 'Sign-in window approved',
+          subject: 'Deepa',
+          detail,
+          actor: expect.objectContaining({ id: manager.id }),
+        }),
+        expect.objectContaining({
+          action: 'Sign-in window revoked',
+          detail,
+          actor: expect.objectContaining({ id: manager.id }),
+        }),
+        expect.objectContaining({
+          action: 'Signed in under a sign-in window',
+          detail,
+          actor: expect.objectContaining({ id: person.id }),
+        }),
+      ]),
+    );
   });
 });

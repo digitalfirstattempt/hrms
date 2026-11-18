@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { PresenceModule } from '../presence/presence.module.js';
 import { LeavePolicyModule } from '../leave-policy/leave-policy.module.js';
+import { AttendanceExportService } from './attendance-export.service.js';
 import { AttendanceImportService } from './attendance-import.service.js';
 import { AttendanceController } from './attendance.controller.js';
 import { AttendanceService } from './attendance.service.js';
@@ -16,6 +17,7 @@ import { ShortfallsService } from './shortfalls.service.js';
   imports: [AppSettingsModule, LeavePolicyModule, PresenceModule],
   controllers: [AttendanceController, LeavesController, ShortfallsController],
   providers: [
+    AttendanceExportService,
     AttendanceImportService,
     AttendanceService,
     LeavesService,

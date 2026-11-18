@@ -129,6 +129,18 @@ export class TeamAttendanceRow {
   shortfall: ShortfallResponse | null;
 }
 
+/** Minutes per break category (T-2043, D-2161); the time away after a sign-out is not a break. */
+export class BreakMinutesResponse {
+  @ApiProperty()
+  BREAK: number;
+
+  @ApiProperty()
+  LUNCH: number;
+
+  @ApiProperty()
+  TEA: number;
+}
+
 /** One calendar day in a month view (`GET /attendance/month`). */
 export class AttendanceMonthDay {
   @ApiProperty({ type: String, format: 'date' })
@@ -158,6 +170,14 @@ export class AttendanceMonthDay {
   /** Whole minutes between check-in and check-out; null until both exist. */
   @ApiProperty({ type: Number, nullable: true })
   workedMinutes: number | null;
+
+  /** Check-in to check-out less the time signed out (T-2043); null until both exist. */
+  @ApiProperty({ type: Number, nullable: true })
+  loggedInMinutes: number | null;
+
+  /** Break minutes per category; an open break counts once it ends (T-2043). */
+  @ApiProperty({ type: BreakMinutesResponse })
+  breakMinutes: BreakMinutesResponse;
 
   /** Approved leave covers the day, even when they checked in anyway. */
   @ApiProperty()
@@ -201,6 +221,14 @@ export class AttendanceMonthSummary {
   /** Sum of worked minutes over days with a check-out. */
   @ApiProperty()
   workedMinutes: number;
+
+  /** Sum of logged-in minutes over days with a check-out (T-2043). */
+  @ApiProperty()
+  loggedInMinutes: number;
+
+  /** Break minutes per category over the month (T-2043). */
+  @ApiProperty({ type: BreakMinutesResponse })
+  breakMinutes: BreakMinutesResponse;
 
   /** Days that count as a half day because their shortfall was approved (T-1726). */
   @ApiProperty()
