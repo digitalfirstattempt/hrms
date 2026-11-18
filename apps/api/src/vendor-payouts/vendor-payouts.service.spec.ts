@@ -1,7 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
-  NotFoundException,
+  ForbiddenException, NotFoundException,
 } from '@nestjs/common';
 import type { VendorPayoutKind } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -37,9 +37,13 @@ const ELIGIBLE_FACTS = {
   seatEligibleOn: null,
   needsClientPaid: true,
   liabilities: [],
+  // The release read (T-1711): no client invoice line, so no pro-rata cap applies.
+  kind: 'FLAT',
+  basisPoints: null,
   joining: {
     _count: { invoiceLines: 1 },
-    submission: { _count: { invoiceLines: 0 } },
+    invoiceLines: [] as object[],
+    submission: { _count: { invoiceLines: 0 }, invoiceLines: [] },
   },
 };
 
@@ -211,6 +215,88 @@ describe('VendorPayoutsService.markPaid', () => {
     expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ kind: 'PART_PAID', toStatus: 'DUE' }),
+      }),
+    );
+  });
+
+  /** A client invoice in force that has collected half: ₹49,980 owed releases ₹24,990 (T-1711). */
+  function halfCollected(tx: ReturnType<typeof lockedTx>) {
+    tx.vendorPayout.findUniqueOrThrow.mockResolvedValue({
+      ...ELIGIBLE_FACTS,
+      joining: {
+        ...ELIGIBLE_FACTS.joining,
+        invoiceLines: [
+          {
+            invoice: {
+              totalPaise: 1_000_000,
+              settledPaise: 500_000,
+              offsetPaise: 0,
+            },
+          },
+        ],
+      },
+    });
+  }
+
+  it('refuses a payment above what the receipts release, before anything is written (T-1711)', async () => {
+    const tx = lockedTx(LOCKED);
+    halfCollected(tx);
+    await expect(
+      service(prismaWith(DUE, tx)).markPaid(
+        ACCOUNTS,
+        PAYOUT,
+        { ...dto, amountPaise: 2_499_001 },
+        NOW,
+      ),
+    ).rejects.toThrow(
+      "This payout can't be paid beyond what the client has paid for: ₹24,990 is released so far.",
+    );
+    expect(tx.vendorPayoutPayment.create).not.toHaveBeenCalled();
+  });
+
+  it('pays the released share by default, and lets only the Owner go past it with a reason (T-1711)', async () => {
+    const tx = lockedTx(LOCKED);
+    halfCollected(tx);
+    const prisma = prismaWith(DUE, tx);
+    prisma.vendorPayout.findFirst
+      .mockResolvedValueOnce(DUE)
+      .mockResolvedValueOnce(null);
+    await expect(
+      service(prisma).markPaid(ACCOUNTS, PAYOUT, dto, NOW),
+    ).rejects.toThrow(NotFoundException);
+    expect(tx.vendorPayout.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { paidPaise: 2_499_000 } }),
+    );
+    const again = lockedTx(LOCKED);
+    halfCollected(again);
+    await expect(
+      service(prismaWith(DUE, again)).markPaid(
+        ACCOUNTS,
+        PAYOUT,
+        { ...dto, amountPaise: 4_998_000, overrideReason: 'Client confirmed.' },
+        NOW,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+    const owner = lockedTx(LOCKED);
+    halfCollected(owner);
+    const ownerPrisma = prismaWith(DUE, owner);
+    ownerPrisma.vendorPayout.findFirst
+      .mockResolvedValueOnce(DUE)
+      .mockResolvedValueOnce(null);
+    await expect(
+      service(ownerPrisma).markPaid(
+        { ...ACCOUNTS, role: 'BOSS' as const },
+        PAYOUT,
+        { ...dto, amountPaise: 4_998_000, overrideReason: 'Client confirmed.' },
+        NOW,
+      ),
+    ).rejects.toThrow(NotFoundException);
+    expect(owner.vendorPayoutEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          kind: 'PAID',
+          note: 'Release override: Client confirmed.',
+        }),
       }),
     );
   });

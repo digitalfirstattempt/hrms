@@ -1,0 +1,237 @@
+import { Injectable } from '@nestjs/common';
+import {
+  isAccounts,
+  isManager,
+  isOwner,
+  type Role,
+  type VendorPayoutKind,
+} from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { createNotifications } from '../common/create-notifications.js';
+import { invoiceScope, vendorPayoutScope } from '../common/data-scope.js';
+import {
+  addDays,
+  fromDbDate,
+  indiaDay,
+  sentenceDay,
+  toDbDate,
+} from '../common/date-only.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { formatRupees } from '../payments/rupees.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  RECEIPT_PAYOUT_DAYS,
+  releaseSchedule,
+} from '../vendor-payouts/payout-release.js';
+
+type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
+
+/** Most payouts one check looks at; the soonest due come first and the rest follow at the next check. */
+const MAX_PER_CHECK = 200;
+/** A person's bell is polled often; their payouts are looked at most once in this time. */
+const CHECK_EVERY_MS = 60 * 1000;
+
+/** What a due notice reads of a payout: its money, its rate and the receipts on the placement's invoice. */
+export type NoticePayout = {
+  id: string;
+  code: number;
+  vendorName: string;
+  kind: VendorPayoutKind;
+  basisPoints: number | null;
+  amountPaise: number;
+  adjustmentPaise: number;
+  paidPaise: number;
+  invoice: {
+    totalPaise: number;
+    offsetPaise: number;
+    receipts: { receivedOn: string; paise: number }[];
+  };
+};
+
+export type PayoutNotice = { key: string; message: string };
+
+function payoutCode(code: number): string {
+  return `VPY-${String(code).padStart(4, '0')}`;
+}
+
+/** The notice key of one receipt's release of one payout (`notifications.documentKey`, unique with the person). */
+export function payoutDueKey(payoutId: string, receivedOn: string): string {
+  return `payout-due:${payoutId}:${receivedOn}`;
+}
+
+/**
+ * The due notices a payout gives on `today` (T-1711, FLOW-047, D-2222): one per client receipt day whose part of the
+ * payout (`releaseSchedule`) is more than nothing, still unpaid, and falls due today or later (receipt + 7 days). A
+ * receipt whose due day has passed gives no due notice. Pure; the service filters out what the person was told.
+ */
+export function dueNotices(payout: NoticePayout, today: string): PayoutNotice[] {
+  const owed = payout.amountPaise + payout.adjustmentPaise;
+  const rows = releaseSchedule(
+    owed,
+    payout.invoice,
+    payout.invoice.receipts,
+    payout,
+  );
+  const who = `${payoutCode(payout.code)} to ${payout.vendorName}`;
+  return rows
+    .filter(
+      (row) =>
+        row.releasedPaise > 0 &&
+        row.dueOn >= today &&
+        row.cumulativePaise > payout.paidPaise,
+    )
+    .map((row) => ({
+      key: payoutDueKey(payout.id, row.receivedOn),
+      message: `${formatRupees(row.releasedPaise)} of ${who} falls due on ${sentenceDay(row.dueOn)}: the client paid on ${sentenceDay(row.receivedOn)}.`,
+    }));
+}
+
+/**
+ * Raises vendor payout due notices (T-1711, D-2222). Time has no write to hang a notice on and the API has no
+ * scheduler, so the recipient's own bell check calls `raiseFor` (the pattern of the vendor document notices). The
+ * Owner, Accounts and a Manager (the payouts of the vendors they manage) are told, through `vendorPayoutScope`, and the
+ * receipts are read through the caller's `invoiceScope`. A payout that is held, paid or cancelled gives none. The
+ * unique index `(userId, documentKey)` with `payoutDueKey` makes it once per payout, receipt day and person.
+ */
+@Injectable()
+export class VendorPayoutNoticesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private readonly checkedAt = new Map<string, number>();
+
+  async raiseFor(caller: Caller, now: Date = new Date()): Promise<void> {
+    if (
+      !isOwner(caller.role) &&
+      !isAccounts(caller.role) &&
+      !isManager(caller.role)
+    ) {
+      return;
+    }
+    const last = this.checkedAt.get(caller.id);
+    if (last !== undefined && now.getTime() - last < CHECK_EVERY_MS) return;
+    this.checkedAt.set(caller.id, now.getTime());
+    const today = indiaDay(now);
+    const payouts = await this.openPayouts(
+      caller,
+      addDays(today, -RECEIPT_PAYOUT_DAYS),
+    );
+    const notices = payouts.flatMap((payout) => dueNotices(payout, today));
+    if (notices.length === 0) return;
+    const told = await this.prisma.notification.findMany({
+      where: {
+        userId: caller.id,
+        documentKey: { in: notices.map((n) => n.key) },
+      },
+      select: { documentKey: true },
+    });
+    const seen = new Set(told.map((n) => n.documentKey));
+    await createNotifications(
+      this.prisma,
+      notices
+        .filter((n) => !seen.has(n.key))
+        .map((n) => ({
+          userId: caller.id,
+          kind: 'VENDOR_PAYOUT_DUE' as const,
+          documentKey: n.key,
+          message: n.message,
+        })),
+      { skipDuplicates: true },
+    );
+  }
+
+  /** Due, unheld payouts in the caller's scope with a live client receipt on or after `since`. */
+  private async openPayouts(
+    caller: Caller,
+    since: string,
+  ): Promise<NoticePayout[]> {
+    const invoice = {
+      AND: [
+        invoiceScope(caller),
+        {
+          payments: {
+            some: { archivedAt: null, receivedOn: { gte: toDbDate(since) } },
+          },
+        },
+      ],
+    } satisfies Prisma.InvoiceWhereInput;
+    const lines = {
+      where: { archivedAt: null, invoice: invoiceScope(caller) },
+      select: {
+        invoice: {
+          select: {
+            totalPaise: true,
+            offsetPaise: true,
+            payments: {
+              where: { archivedAt: null },
+              select: { receivedOn: true, amountPaise: true, tdsPaise: true },
+            },
+          },
+        },
+      },
+      take: 1,
+    } satisfies Prisma.Joining$invoiceLinesArgs;
+    const rows = await this.prisma.vendorPayout.findMany({
+      where: {
+        AND: [
+          vendorPayoutScope(caller),
+          { status: 'DUE', heldAt: null },
+          {
+            joining: {
+              OR: [
+                { invoiceLines: { some: { archivedAt: null, invoice } } },
+                {
+                  submission: {
+                    invoiceLines: { some: { archivedAt: null, invoice } },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        code: true,
+        vendor: { select: { name: true } },
+        kind: true,
+        basisPoints: true,
+        amountPaise: true,
+        adjustmentPaise: true,
+        paidPaise: true,
+        joining: {
+          select: {
+            invoiceLines: lines,
+            submission: { select: { invoiceLines: lines } },
+          },
+        },
+      },
+      orderBy: [{ dueOn: 'asc' }, { id: 'asc' }],
+      take: MAX_PER_CHECK,
+    });
+    return rows.flatMap((row) => {
+      const line =
+        row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0];
+      if (!line) return [];
+      return [
+        {
+          id: row.id,
+          code: row.code,
+          vendorName: row.vendor.name,
+          kind: row.kind,
+          basisPoints: row.basisPoints,
+          amountPaise: row.amountPaise,
+          adjustmentPaise: row.adjustmentPaise,
+          paidPaise: row.paidPaise,
+          invoice: {
+            totalPaise: line.invoice.totalPaise,
+            offsetPaise: line.invoice.offsetPaise,
+            receipts: line.invoice.payments.map((p) => ({
+              receivedOn: fromDbDate(p.receivedOn) as string,
+              paise: p.amountPaise + p.tdsPaise,
+            })),
+          },
+        },
+      ];
+    });
+  }
+}

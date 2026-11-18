@@ -599,8 +599,34 @@ export class VendorPayoutAdjustmentResponse {
   createdAt: string;
 }
 
+/** What one client receipt day releases of the payout and when that part falls due (T-1711, FLOW-046/047, D-2220). */
+export class VendorPayoutReleaseResponse {
+  /** `YYYY-MM-DD` the client paid (one row per day). */
+  @ApiProperty({ type: String, format: 'date', example: '2026-11-25' })
+  receivedOn: string;
+
+  /** `YYYY-MM-DD`: the receipt date plus 7 days. */
+  @ApiProperty({ type: String, format: 'date', example: '2026-12-02' })
+  dueOn: string;
+
+  /** The part of the payout this receipt releases. */
+  @ApiProperty({ type: 'integer' })
+  releasedPaise: number;
+
+  /** What the receipts up to this one release together. */
+  @ApiProperty({ type: 'integer' })
+  cumulativePaise: number;
+}
+
 /** The payments and adjustments of one payout, oldest first (T-852, D-255). Reversed payments are included. */
 export class VendorPayoutLedgerResponse {
+  /**
+   * The release receipt by receipt, oldest first (T-1711): derived from the live client receipts on the placement's
+   * invoice. Empty when the invoice has none, or the caller may not read the invoice. A cancelled payout releases nothing.
+   */
+  @ApiProperty({ type: [VendorPayoutReleaseResponse] })
+  releases: VendorPayoutReleaseResponse[];
+
   @ApiProperty({ type: [VendorPayoutLiabilityResponse] })
   liabilities: VendorPayoutLiabilityResponse[];
 

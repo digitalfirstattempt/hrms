@@ -45,6 +45,8 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
   // Only the Owner may pay a payout that is not eligible, and must say why (T-1210, D-902).
   const owner = isOwner(useCurrentUser().role);
   const needsOverride = payout.eligibility !== "ELIGIBLE" && owner;
+  // What the client's receipts let be paid now (T-1711, D-2221); null when no client invoice caps it.
+  const payableNow = payout.releasedPaise === null ? null : Math.min(payout.outstandingPaise, Math.max(0, payout.releasedPaise - payout.paidPaise));
   const [overrideError, setOverrideError] = useState<string | null>(null);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -103,8 +105,8 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
           </span>
         </div>
 
-        <Field id="amount" name="amount" label="Amount paid (₹)" required error={amountError} hint={`Up to ${formatPaise(payout.outstandingPaise)}. A smaller amount leaves the rest owed. Include any TDS.`}>
-          <Input id="amount" name="amount" inputMode="decimal" required autoComplete="off" className="tabular" defaultValue={(payout.outstandingPaise / 100).toFixed(2)} {...invalidProps("amount", amountError)} />
+        <Field id="amount" name="amount" label="Amount paid (₹)" required error={amountError} hint={payableNow !== null && payableNow < payout.outstandingPaise ? `The client's receipts release ${formatPaise(payableNow)} now of the ${formatPaise(payout.outstandingPaise)} owed. Include any TDS.` : `Up to ${formatPaise(payout.outstandingPaise)}. A smaller amount leaves the rest owed. Include any TDS.`}>
+          <Input id="amount" name="amount" inputMode="decimal" required autoComplete="off" className="tabular" defaultValue={((payableNow !== null && payableNow > 0 ? payableNow : payout.outstandingPaise) / 100).toFixed(2)} {...invalidProps("amount", amountError)} />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="paidOn" label="Date paid" required>

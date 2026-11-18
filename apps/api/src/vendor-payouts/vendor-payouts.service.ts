@@ -51,7 +51,11 @@ import {
   LIABILITY_TO_RECORD_WHERE,
   liabilityResponse,
 } from './payout-liability.js';
-import { receiptDueOn, releasablePaise } from './payout-release.js';
+import {
+  receiptDueOn,
+  releasablePaise,
+  releaseSchedule,
+} from './payout-release.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
 import {
   approvalTotals,
@@ -177,6 +181,78 @@ function overrideNote(
     );
   }
   return `Eligibility override: ${reason}`;
+}
+
+/** The money of a placement's client invoice, whoever asks: release is a fact of the payout, not of the caller's view. */
+const COLLECTION_LINE = {
+  where: { archivedAt: null },
+  select: {
+    invoice: {
+      select: { totalPaise: true, settledPaise: true, offsetPaise: true },
+    },
+  },
+  take: 1,
+} as const satisfies Prisma.Joining$invoiceLinesArgs;
+
+/**
+ * What the client's receipts release of a payout now, read inside the caller's transaction after `lockPayout`
+ * (T-1711, D-2221): `releasedOf` over the placement's client invoice in force. Null when the placement has no client
+ * invoice, so there is nothing to pro-rate against (a payout that waits on the client is not eligible then anyway).
+ */
+async function releasedNow(
+  tx: Prisma.TransactionClient,
+  id: string,
+  locked: LockedPayout,
+): Promise<number | null> {
+  const row = await tx.vendorPayout.findUniqueOrThrow({
+    where: { id },
+    select: {
+      kind: true,
+      basisPoints: true,
+      joining: {
+        select: {
+          invoiceLines: COLLECTION_LINE,
+          submission: { select: { invoiceLines: COLLECTION_LINE } },
+        },
+      },
+    },
+  });
+  const line =
+    row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0];
+  if (!line) return null;
+  return releasedOf(
+    { ...locked, kind: row.kind, basisPoints: row.basisPoints },
+    line.invoice,
+  );
+}
+
+/**
+ * The pro-rata cap (T-1711, D-2221): a payment may not take what is paid past what the client's receipts release.
+ * Returns the event note to add (an Owner's override), or null when the step is within the cap. A reason already
+ * spent on the eligibility override covers the cap too; otherwise only the Owner may go past it, with a reason.
+ */
+function releaseCapNote(
+  caller: Caller,
+  action: string,
+  capPaise: number,
+  overLimit: boolean,
+  reason: string | null | undefined,
+  overridden: boolean,
+): string | null {
+  if (!overLimit || overridden) return null;
+  if (!reason) {
+    throw new ConflictException(
+      capPaise > 0
+        ? `This payout can't be ${action} beyond what the client has paid for: ${formatRupees(capPaise)} is released so far.`
+        : `This payout can't be ${action} yet: the client's receipts so far release nothing more of it.`,
+    );
+  }
+  if (caller.role !== 'BOSS') {
+    throw new ForbiddenException(
+      'Only the Owner can pay beyond what the client has paid for.',
+    );
+  }
+  return `Release override: ${reason}`;
 }
 
 /** The client invoice line in force for a placement, if its invoice is one the caller may read. */
@@ -550,12 +626,26 @@ export class VendorPayoutsService {
       if (owed <= 0) {
         throw new BadRequestException('Nothing is owed on this payout.');
       }
-      const amountPaise = dto.amountPaise ?? owed;
+      // Pro rata (T-1711, D-2221): no more than the client's receipts release, read under the lock.
+      const released = await releasedNow(tx, id, locked);
+      const capPaise =
+        released === null
+          ? owed
+          : Math.min(owed, Math.max(0, released - locked.paidPaise));
+      const amountPaise = dto.amountPaise ?? (capPaise > 0 ? capPaise : owed);
       if (amountPaise > owed) {
         throw new BadRequestException(
           `The payment can't be more than the ${formatRupees(owed)} still owed on this payout.`,
         );
       }
+      const capNote = releaseCapNote(
+        caller,
+        'paid',
+        capPaise,
+        amountPaise > capPaise,
+        dto.overrideReason,
+        override !== null,
+      );
       const tdsPaise = dto.tdsPaise ?? 0;
       if (tdsPaise > amountPaise) {
         throw new BadRequestException(
@@ -607,10 +697,10 @@ export class VendorPayoutsService {
           fromStatus: 'DUE',
           toStatus: settled ? 'PAID' : 'DUE',
           note: settled
-            ? override
+            ? (override ?? capNote)
             : [
                 `${formatRupees(amountPaise)}${dto.reference ? `, ref ${dto.reference}` : ''}`,
-                override,
+                override ?? capNote,
               ]
                 .filter(Boolean)
                 .join('. '),
@@ -854,9 +944,36 @@ export class VendorPayoutsService {
     caller: Caller,
     id: string,
   ): Promise<VendorPayoutLedgerResponse> {
+    const receiptLines = {
+      where: { archivedAt: null, invoice: invoiceScope(caller) },
+      select: {
+        invoice: {
+          select: {
+            totalPaise: true,
+            offsetPaise: true,
+            payments: {
+              where: { archivedAt: null },
+              select: { receivedOn: true, amountPaise: true, tdsPaise: true },
+            },
+          },
+        },
+      },
+      take: 1,
+    } satisfies Prisma.Joining$invoiceLinesArgs;
     const payout = await this.prisma.vendorPayout.findFirst({
       where: { AND: [{ id }, vendorPayoutScope(caller)] },
       select: {
+        status: true,
+        kind: true,
+        basisPoints: true,
+        amountPaise: true,
+        adjustmentPaise: true,
+        joining: {
+          select: {
+            invoiceLines: receiptLines,
+            submission: { select: { invoiceLines: receiptLines } },
+          },
+        },
         payments: {
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           select: {
@@ -891,7 +1008,22 @@ export class VendorPayoutsService {
       },
     });
     if (!payout) throw new NotFoundException(NOT_FOUND);
+    const line =
+      payout.joining.invoiceLines[0] ??
+      payout.joining.submission.invoiceLines[0];
     return {
+      releases:
+        line && payout.status !== 'CANCELLED'
+          ? releaseSchedule(
+              payout.amountPaise + payout.adjustmentPaise,
+              line.invoice,
+              line.invoice.payments.map((p) => ({
+                receivedOn: fromDbDate(p.receivedOn) as string,
+                paise: p.amountPaise + p.tdsPaise,
+              })),
+              payout,
+            )
+          : [],
       liabilities: payout.liabilities.map(liabilityResponse),
       payments: payout.payments.map((p) => ({
         ...p,
@@ -1040,6 +1172,16 @@ export class VendorPayoutsService {
           }
           const standing = await eligibilityNow(tx, id, today);
           note = overrideNote(caller, 'approved', standing, overrideReason);
+          // Nothing to approve while the receipts release nothing beyond what is paid (T-1711, D-2221).
+          const released = await releasedNow(tx, id, locked);
+          note ??= releaseCapNote(
+            caller,
+            'approved',
+            0,
+            released !== null && released <= locked.paidPaise,
+            overrideReason,
+            false,
+          );
           data = { approvedAt: now, approvedById: caller.id };
           break;
         }

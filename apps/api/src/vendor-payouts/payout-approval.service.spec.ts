@@ -33,9 +33,13 @@ function factsFor(locked: object, clientPaid = true) {
     seatEligibleOn: null,
     needsClientPaid: true,
     liabilities: [],
+    // The release read (T-1711): no client invoice line, so no pro-rata cap applies.
+    kind: 'FLAT',
+    basisPoints: null,
     joining: {
       _count: { invoiceLines: clientPaid ? 1 : 0 },
-      submission: { _count: { invoiceLines: 0 } },
+      invoiceLines: [],
+      submission: { _count: { invoiceLines: 0 }, invoiceLines: [] },
     },
   };
 }

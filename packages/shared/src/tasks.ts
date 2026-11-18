@@ -89,6 +89,7 @@ const NOTIFICATION_KIND_DEFS = {
   CANDIDATE_REUSED: { label: "Candidate reused on another job", href: "/candidates" },
   SHORTFALL_DECIDED: { label: "Hours shortfall decided", href: "/attendance", required: "It tells you the decision on a day you finished under the active-hours target." },
   JOB_APPLICATION_RECEIVED: { label: "New job application", href: "/candidates/applications" },
+  VENDOR_PAYOUT_DUE: { label: "Vendor payout due", href: "/payments?tab=vendors" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

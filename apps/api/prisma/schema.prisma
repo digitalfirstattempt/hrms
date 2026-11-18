@@ -3525,6 +3525,7 @@ enum NotificationKind {
   CANDIDATE_REUSED
   SHORTFALL_DECIDED
   JOB_APPLICATION_RECEIVED
+  VENDOR_PAYOUT_DUE
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
