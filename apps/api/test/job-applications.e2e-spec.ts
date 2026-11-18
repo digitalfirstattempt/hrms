@@ -948,4 +948,84 @@ describe('Job applications (e2e)', () => {
       ).expect(404);
     });
   });
+
+  it('the Applications by source report counts by month, source and job under scope, with totals and a CSV (T-1801)', async () => {
+    const s = await setup();
+    const link = await post(
+      `/requirements/${s.requirementId}/apply-link`,
+      {},
+      s.manager,
+    ).expect(200);
+    const token = link.body.token as string;
+    for (const source of ['whatsapp', 'whatsapp', 'facebook']) {
+      await post(`/public/jobs/${token}/apply`, {
+        name: 'Deepa',
+        phone: phone(),
+        source,
+      }).expect(201);
+    }
+    const list = await get(
+      `/job-applications?requirementId=${s.requirementId}&source=facebook`,
+      s.manager,
+    ).expect(200);
+    const made = await post(
+      `/job-applications/${list.body.items[0].id}/convert`,
+      {},
+      s.manager,
+    ).expect(200);
+    candidateIds.push(made.body.candidate.id);
+
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+    }).format(new Date());
+    const range = `from=${today}&to=${today}`;
+    const report = await get(
+      `/reports/APPLICATION_SOURCES?${range}`,
+      s.manager,
+    ).expect(200);
+    expect(report.body.total).toBe(2);
+    const cells = report.body.items.map((r: { cells: unknown[] }) => r.cells);
+    // Most applications first: WhatsApp 2, then Facebook 1 with its candidate.
+    expect(cells[0].slice(1, 6)).toEqual([
+      'WhatsApp',
+      'Telecaller',
+      expect.stringMatching(/^REQ-\d{4,}$/),
+      2,
+      0,
+    ]);
+    expect(cells[1].slice(1, 6)).toEqual([
+      'Facebook',
+      'Telecaller',
+      expect.any(String),
+      1,
+      1,
+    ]);
+    expect(report.body.totals).toEqual(['Total', null, null, null, 3, 1]);
+    // Search narrows to a source.
+    const searched = await get(
+      `/reports/APPLICATION_SOURCES?${range}&q=face`,
+      s.manager,
+    ).expect(200);
+    expect(searched.body.totals).toEqual(['Total', null, null, null, 1, 1]);
+
+    // Another manager sees none of these jobs; a Recruiter cannot open Reports.
+    const theirs = await get(
+      `/reports/APPLICATION_SOURCES?${range}`,
+      s.other,
+    ).expect(200);
+    expect(theirs.body.total).toBe(0);
+    expect(theirs.body.totals).toEqual(['Total', null, null, null, 0, 0]);
+    await get(`/reports/APPLICATION_SOURCES?${range}`, s.recruiter).expect(
+      403,
+    );
+
+    const csv = await get(
+      `/reports/APPLICATION_SOURCES/export?${range}`,
+      s.manager,
+    ).expect(200);
+    expect(csv.headers['content-type']).toContain('text/csv');
+    expect(csv.text).toContain('Month,Source,Job,Code,Applications,Made candidates');
+    expect(csv.text).toContain('WhatsApp');
+    expect(csv.text.trim().split('\n').at(-1)).toContain('Total');
+  });
 });

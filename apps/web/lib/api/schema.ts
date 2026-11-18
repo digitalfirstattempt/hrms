@@ -22601,7 +22601,7 @@ export interface components {
         };
         ReportResponse: {
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
             title: string;
             /** Format: date */
             from: string;
@@ -22646,7 +22646,7 @@ export interface components {
             id: string;
             owner: components["schemas"]["PersonSummary"];
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
             statusFilter: string | null;
             /** @enum {string} */
             frequency: "WEEKLY" | "MONTHLY";
@@ -22684,7 +22684,7 @@ export interface components {
         };
         CreateScheduledReportDto: {
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
             /** @description The report’s status or category filter. Empty means all. */
             statusFilter?: string | null;
             /** @enum {string} */
@@ -22704,7 +22704,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
             /** @enum {string|null} */
             tab: "DROPOUTS" | "WORKLOAD" | "COMPARE" | null;
             name: string;
@@ -22725,7 +22725,7 @@ export interface components {
         };
         CreateSavedReportFilterDto: {
             /** @enum {string} */
-            kind?: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
+            kind?: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
             /** @enum {string} */
             tab?: "DROPOUTS" | "WORKLOAD" | "COMPARE";
             name: string;
@@ -51094,7 +51094,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which report. */
-                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
+                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
             };
             cookie?: never;
         };
@@ -51146,7 +51146,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which report. */
-                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
+                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
             };
             cookie?: never;
         };
@@ -51483,7 +51483,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                kind?: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
+                kind?: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
                 tab?: "DROPOUTS" | "WORKLOAD" | "COMPARE";
             };
             header?: never;

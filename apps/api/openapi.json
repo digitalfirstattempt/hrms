@@ -37076,7 +37076,8 @@
                 "EXPENSES",
                 "CLIENT_PROFITABILITY",
                 "PLACEMENT_PROFITABILITY",
-                "BILLING_DISPUTES"
+                "BILLING_DISPUTES",
+                "APPLICATION_SOURCES"
               ],
               "type": "string"
             }
@@ -37173,7 +37174,8 @@
                 "EXPENSES",
                 "CLIENT_PROFITABILITY",
                 "PLACEMENT_PROFITABILITY",
-                "BILLING_DISPUTES"
+                "BILLING_DISPUTES",
+                "APPLICATION_SOURCES"
               ],
               "type": "string"
             }
@@ -37736,7 +37738,8 @@
                 "EXPENSES",
                 "CLIENT_PROFITABILITY",
                 "PLACEMENT_PROFITABILITY",
-                "BILLING_DISPUTES"
+                "BILLING_DISPUTES",
+                "APPLICATION_SOURCES"
               ]
             }
           },
@@ -83382,7 +83385,8 @@
               "EXPENSES",
               "CLIENT_PROFITABILITY",
               "PLACEMENT_PROFITABILITY",
-              "BILLING_DISPUTES"
+              "BILLING_DISPUTES",
+              "APPLICATION_SOURCES"
             ]
           },
           "title": {
@@ -83570,7 +83574,8 @@
               "EXPENSES",
               "CLIENT_PROFITABILITY",
               "PLACEMENT_PROFITABILITY",
-              "BILLING_DISPUTES"
+              "BILLING_DISPUTES",
+              "APPLICATION_SOURCES"
             ]
           },
           "statusFilter": {
@@ -83711,7 +83716,8 @@
               "EXPENSES",
               "CLIENT_PROFITABILITY",
               "PLACEMENT_PROFITABILITY",
-              "BILLING_DISPUTES"
+              "BILLING_DISPUTES",
+              "APPLICATION_SOURCES"
             ]
           },
           "statusFilter": {
@@ -83779,7 +83785,8 @@
               "EXPENSES",
               "CLIENT_PROFITABILITY",
               "PLACEMENT_PROFITABILITY",
-              "BILLING_DISPUTES"
+              "BILLING_DISPUTES",
+              "APPLICATION_SOURCES"
             ]
           },
           "tab": {
@@ -83881,7 +83888,8 @@
               "EXPENSES",
               "CLIENT_PROFITABILITY",
               "PLACEMENT_PROFITABILITY",
-              "BILLING_DISPUTES"
+              "BILLING_DISPUTES",
+              "APPLICATION_SOURCES"
             ]
           },
           "tab": {

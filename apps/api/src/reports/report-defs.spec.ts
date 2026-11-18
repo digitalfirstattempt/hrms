@@ -393,6 +393,7 @@ describe('REPORTS map', () => {
   it('has a runnable report for every kind, finance included', () => {
     expect(Object.keys(REPORTS).sort()).toEqual(
       [
+        'APPLICATION_SOURCES',
         'BILLING_DISPUTES',
         'CLIENT',
         'CLIENT_BILLING',
