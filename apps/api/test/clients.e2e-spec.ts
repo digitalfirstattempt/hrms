@@ -692,6 +692,68 @@ describe('Clients (e2e)', () => {
       expect(bad.body.fields).toHaveProperty(['locations.0.city']);
     });
 
+    it('a sourcing fee is flat or a percent, never both; a switch is logged; a TL sees neither (T-2053)', async () => {
+      const { manager } = await org();
+      const made = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        sourcingFeeBasisPoints: 750,
+      }).then((r) => r.expect(201));
+      expect(made.body).toMatchObject({
+        sourcingFeePaise: null,
+        sourcingFeeBasisPoints: 750,
+      });
+      const path = `/clients/${made.body.id}`;
+      // Both at once, or one beside the stored other, is refused.
+      await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        sourcingFeePaise: 100,
+        sourcingFeeBasisPoints: 100,
+      }).then((r) => r.expect(400));
+      const clash = await send(manager, 'patch', path, {
+        sourcingFeePaise: 250000,
+      }).then((r) => r.expect(400));
+      expect(clash.body.message).toBe(
+        'Set the sourcing fee as an amount or a percentage, not both.',
+      );
+      for (const bad of [0, 10001, 2.5]) {
+        await send(manager, 'patch', path, {
+          sourcingFeeBasisPoints: bad,
+        }).then((r) => r.expect(400));
+      }
+      const flat = await send(manager, 'patch', path, {
+        sourcingFeePaise: 250000,
+        sourcingFeeBasisPoints: null,
+      }).then((r) => r.expect(200));
+      expect(flat.body).toMatchObject({
+        sourcingFeePaise: 250000,
+        sourcingFeeBasisPoints: null,
+      });
+      const edits = await get(manager, `${path}/fee-edits`).then((r) =>
+        r.expect(200),
+      );
+      expect(edits.body.items[0]).toMatchObject({
+        fromSourcingFeePaise: null,
+        toSourcingFeePaise: 250000,
+        fromSourcingFeeBasisPoints: 750,
+        toSourcingFeeBasisPoints: null,
+      });
+      const commercial = await get(manager, `${path}/commercial-edits`).then(
+        (r) => r.expect(200),
+      );
+      expect(
+        commercial.body.items.map((e: { field: string }) => e.field),
+      ).toEqual(
+        expect.arrayContaining(['sourcingFeePaise', 'sourcingFeeBasisPoints']),
+      );
+      const tl = await createDeepa('TL', manager.id);
+      await send(manager, 'patch', path, {
+        sourcingFeePaise: null,
+        sourcingFeeBasisPoints: 500,
+      }).then((r) => r.expect(200));
+      const tlView = await get(tl, path).then((r) => r.expect(200));
+      expect(tlView.body.sourcingFeeBasisPoints).toBeNull();
+    });
+
     it('stores the CTC fee basis and the one-time sourcing fee apart from the fee (T-1642)', async () => {
       const { manager } = await org();
       const made = await send(manager, 'post', '/clients', {

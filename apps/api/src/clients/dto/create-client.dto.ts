@@ -251,6 +251,22 @@ export class CreateClientDto {
   @Max(INT_MAX, { message: 'The sourcing fee is too large.' })
   sourcingFeePaise?: number | null;
 
+  /**
+   * The sourcing fee as a share of the placed person's annual CTC, in basis points (T-2053, D-2132). A client has a flat
+   * (`sourcingFeePaise`) or a percent sourcing fee, never both.
+   */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 1,
+    maximum: 10000,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the sourcing fee percentage in basis points.' })
+  @Min(1, { message: 'The sourcing fee percentage must be above zero.' })
+  @Max(10000, { message: 'The sourcing fee percentage cannot pass 100%.' })
+  sourcingFeeBasisPoints?: number | null;
+
   @ApiPropertyOptional({
     type: Number,
     nullable: true,

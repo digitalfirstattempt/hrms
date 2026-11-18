@@ -26,7 +26,7 @@ export function commercialValue(field: string, value: string | null): string {
   const key = field.startsWith(AGREEMENT_PREFIX) ? field.slice(AGREEMENT_PREFIX.length) : field;
   const n = Number(value);
   if (/Paise$/.test(key) && Number.isInteger(n)) return formatPaise(n);
-  if (key === "feeBasisPoints" && Number.isInteger(n)) return `${basisPointsToPercentInput(n)}%`;
+  if (/BasisPoints$/.test(key) && Number.isInteger(n)) return `${basisPointsToPercentInput(n)}%`;
   return value.replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 }
 

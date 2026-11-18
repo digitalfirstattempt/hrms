@@ -70,6 +70,7 @@ const CLIENT_SELECT = {
   feePaise: true,
   feeCtcBasis: true,
   sourcingFeePaise: true,
+  sourcingFeeBasisPoints: true,
   targetJoinings: true,
   closingDate: true,
   contractStartsOn: true,
@@ -107,6 +108,7 @@ const COMMERCIAL_FIELDS_SELECT = {
   serviceType: true,
   feePaise: true,
   sourcingFeePaise: true,
+  sourcingFeeBasisPoints: true,
   feeCtcBasis: true,
   billingDays: true,
   creditDays: true,
@@ -147,6 +149,18 @@ export function managerIdFor(
   return caller.id;
 }
 
+/** A client's sourcing fee is flat or a percent, never both (T-2053, D-2132; also a CHECK). */
+function assertOneSourcingFee(
+  paise: number | null | undefined,
+  basisPoints: number | null | undefined,
+) {
+  if (paise != null && basisPoints != null) {
+    throw new BadRequestException(
+      'Set the sourcing fee as an amount or a percentage, not both.',
+    );
+  }
+}
+
 /** A location as stored: an absent state or address is null. */
 function locationRow(l: ClientLocationDto) {
   return { city: l.city, state: l.state ?? null, address: l.address ?? null };
@@ -173,7 +187,12 @@ function toResponse(
     // Client revenue is for management and finance only (T-1762, Excel FLOW-016).
     ...(showFee
       ? {}
-      : { feePaise: null, sourcingFeePaise: null, feeCtcBasis: null }),
+      : {
+          feePaise: null,
+          sourcingFeePaise: null,
+          sourcingFeeBasisPoints: null,
+          feeCtcBasis: null,
+        }),
     closingDate: fromDbDate(closingDate),
     contractStartsOn: fromDbDate(contractStartsOn),
     contractEndsOn: fromDbDate(contractEndsOn),
@@ -295,6 +314,7 @@ export class ClientsService {
       ...fields
     } = dto;
     assertContractOrder(contractStartsOn, contractEndsOn);
+    assertOneSourcingFee(dto.sourcingFeePaise, dto.sourcingFeeBasisPoints);
     await this.assertServiceTypeAllowed(caller, dto.serviceType, null);
     // The first change row (null -> manager and status) is written with the client (D-062).
     const write = async (tx: Prisma.TransactionClient) => {
@@ -364,12 +384,13 @@ export class ClientsService {
           status: ClientStatus;
           feePaise: number | null;
           sourcingFeePaise: number | null;
+          sourcingFeeBasisPoints: number | null;
           feeCtcBasis: ClientFeeCtcBasis | null;
           contractStartsOn: string | null;
           contractEndsOn: string | null;
         }[]
       >`
-        SELECT "managerId", "status", "feePaise", "sourcingFeePaise", "feeCtcBasis"::text AS "feeCtcBasis", "contractStartsOn"::text AS "contractStartsOn",
+        SELECT "managerId", "status", "feePaise", "sourcingFeePaise", "sourcingFeeBasisPoints", "feeCtcBasis"::text AS "feeCtcBasis", "contractStartsOn"::text AS "contractStartsOn",
           "contractEndsOn"::text AS "contractEndsOn"
         FROM "clients"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
@@ -395,6 +416,15 @@ export class ClientsService {
           ? before.contractStartsOn
           : contractStartsOn,
         contractEndsOn === undefined ? before.contractEndsOn : contractEndsOn,
+      );
+      // A body that names one kind of sourcing fee is checked against the stored other one.
+      assertOneSourcingFee(
+        dto.sourcingFeePaise === undefined
+          ? before.sourcingFeePaise
+          : dto.sourcingFeePaise,
+        dto.sourcingFeeBasisPoints === undefined
+          ? before.sourcingFeeBasisPoints
+          : dto.sourcingFeeBasisPoints,
       );
       // The scope check in `editable` ran before this lock. If the Owner moved the client in
       // between, this edit (a Manager's, say) is no longer allowed and must not write back the
@@ -672,6 +702,8 @@ export class ClientsService {
           id: true,
           fromSourcingFeePaise: true,
           toSourcingFeePaise: true,
+          fromSourcingFeeBasisPoints: true,
+          toSourcingFeeBasisPoints: true,
           fromFeeCtcBasis: true,
           toFeeCtcBasis: true,
           reason: true,

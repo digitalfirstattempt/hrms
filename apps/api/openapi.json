@@ -56853,6 +56853,12 @@
             "type": "number",
             "nullable": true
           },
+          "sourcingFeeBasisPoints": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000
+          },
           "targetJoinings": {
             "type": "number",
             "nullable": true
@@ -56955,6 +56961,7 @@
           "feePaise",
           "feeCtcBasis",
           "sourcingFeePaise",
+          "sourcingFeeBasisPoints",
           "targetJoinings",
           "closingDate",
           "contractStartsOn",
@@ -57116,6 +57123,14 @@
             "type": "number",
             "nullable": true
           },
+          "fromSourcingFeeBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "toSourcingFeeBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
           "fromFeeCtcBasis": {
             "type": "string",
             "enum": [
@@ -57148,6 +57163,8 @@
           "id",
           "fromSourcingFeePaise",
           "toSourcingFeePaise",
+          "fromSourcingFeeBasisPoints",
+          "toSourcingFeeBasisPoints",
           "fromFeeCtcBasis",
           "toFeeCtcBasis",
           "reason",
@@ -57465,6 +57482,12 @@
             "minimum": 0,
             "maximum": 2147483647
           },
+          "sourcingFeeBasisPoints": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000
+          },
           "targetJoinings": {
             "type": "number",
             "nullable": true,
@@ -57599,6 +57622,12 @@
             "nullable": true,
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "sourcingFeeBasisPoints": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000
           },
           "targetJoinings": {
             "type": "number",
@@ -69299,6 +69328,7 @@
             "enum": [
               "JD_PERCENT",
               "JD_FLAT",
+              "SOURCING",
               "CLIENT"
             ],
             "nullable": true

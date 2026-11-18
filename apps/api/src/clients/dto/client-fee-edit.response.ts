@@ -17,6 +17,13 @@ export class ClientFeeEditResponse {
   @ApiProperty({ type: Number, nullable: true })
   toSourcingFeePaise: number | null;
 
+  /** The percent sourcing fee before and after, in basis points (T-2053). */
+  @ApiProperty({ type: Number, nullable: true })
+  fromSourcingFeeBasisPoints: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  toSourcingFeeBasisPoints: number | null;
+
   @ApiProperty({ enum: CLIENT_FEE_CTC_BASES, nullable: true })
   fromFeeCtcBasis: ClientFeeCtcBasis | null;
 

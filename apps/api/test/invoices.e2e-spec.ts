@@ -138,6 +138,9 @@ describe('Invoices (e2e)', () => {
     billingDays?: number | null;
     feeModel?: 'PER_JOINING' | 'PER_SELECTION';
     managerId?: string;
+    serviceType?: 'RECRUITMENT' | 'PAYROLL_STAFFING' | 'BOTH';
+    sourcingFeePaise?: number | null;
+    sourcingFeeBasisPoints?: number | null;
   };
 
   /** A client with a GSTIN in the company's state, an address and a ₹36,000 fee unless told otherwise. */
@@ -157,6 +160,9 @@ describe('Invoices (e2e)', () => {
           options.billingDays === undefined ? 0 : options.billingDays,
         feeModel: options.feeModel ?? 'PER_JOINING',
         managerId: options.managerId ?? manager.id,
+        serviceType: options.serviceType ?? 'RECRUITMENT',
+        sourcingFeePaise: options.sourcingFeePaise ?? null,
+        sourcingFeeBasisPoints: options.sourcingFeeBasisPoints ?? null,
         createdById: boss.id,
       },
       select: { id: true, name: true },
@@ -173,6 +179,7 @@ describe('Invoices (e2e)', () => {
       stage?: Stage;
       requirementFee?: number | null;
       title?: string;
+      annualCtcPaise?: number | null;
     } = {},
   ) {
     const name = `Deepa ${randomUUID().slice(0, 8)}`;
@@ -213,6 +220,7 @@ describe('Invoices (e2e)', () => {
         submissionId: submission.id,
         joiningDate: toDbDate(options.joiningDate ?? addDays(TODAY, -5)),
         billingDays: billingDays ?? 0,
+        annualCtcPaise: options.annualCtcPaise ?? null,
         createdById: manager.id,
       },
       select: { id: true },
@@ -1145,6 +1153,72 @@ describe('Invoices (e2e)', () => {
   });
 
   // T-513 (D-052): a client billed per selection is invoiced once the candidate is selected.
+  describe("billing a Payroll Staffing client's sourcing fee (T-2053, D-2132)", () => {
+    it('bills a joining at the flat sourcing fee, not the monthly service fee', async () => {
+      const client = await makeClient({
+        serviceType: 'PAYROLL_STAFFING',
+        feePaise: 90_000,
+        sourcingFeePaise: 1_500_000,
+      });
+      const p = await placement(client, { annualCtcPaise: 36_000_000 });
+      const listed = await billableOf(client.id);
+      expect(listed.find((b) => b.joiningId === p.joiningId)).toMatchObject({
+        feePaise: 1_500_000,
+        blockedReason: null,
+      });
+      const invoice = await raised(client.id, [p.joiningId]);
+      expect(invoice.lines.map((l) => l.feePaise)).toEqual([1_500_000]);
+      expect(invoice.subtotalPaise).toBe(1_500_000);
+    });
+
+    it('bills a joining at the percent sourcing fee of the annual CTC', async () => {
+      const client = await makeClient({
+        serviceType: 'PAYROLL_STAFFING',
+        feePaise: 90_000,
+        sourcingFeeBasisPoints: 500,
+      });
+      // 5% of ₹3,60,000 = ₹18,000.
+      const p = await placement(client, { annualCtcPaise: 36_000_000 });
+      const invoice = await raised(client.id, [p.joiningId]);
+      expect(invoice.lines.map((l) => l.feePaise)).toEqual([1_800_000]);
+      expect(invoice.totalPaise).toBe(2_124_000);
+    });
+
+    it('a percent sourcing fee with no CTC on the joining has no amount yet: the raise is refused', async () => {
+      const client = await makeClient({
+        serviceType: 'PAYROLL_STAFFING',
+        sourcingFeeBasisPoints: 500,
+      });
+      const p = await placement(client);
+      const listed = await billableOf(client.id);
+      expect(listed.find((b) => b.joiningId === p.joiningId)).toMatchObject({
+        feePaise: null,
+      });
+      expect(
+        (await raise(cookies.accounts, client.id, [p.joiningId])).status,
+      ).toBe(400);
+    });
+
+    it('a Recruitment client keeps its own fee; an approved JD fee still wins over the sourcing fee', async () => {
+      const recruitment = await makeClient({
+        feePaise: 3_600_000,
+        sourcingFeePaise: 1_500_000,
+      });
+      const r = await placement(recruitment);
+      expect((await raised(recruitment.id, [r.joiningId])).subtotalPaise).toBe(
+        3_600_000,
+      );
+      const staffing = await makeClient({
+        serviceType: 'PAYROLL_STAFFING',
+        sourcingFeePaise: 1_500_000,
+      });
+      const jd = await placement(staffing, { requirementFee: 2_000_000 });
+      expect((await raised(staffing.id, [jd.joiningId])).subtotalPaise).toBe(
+        2_000_000,
+      );
+    });
+  });
+
   describe('billing a client per selection', () => {
     const void_ = (id: string) =>
       post(cookies.accounts, `/invoices/${id}/void`, { reason: 'Wrong fee' });

@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { clientCode } from "@/lib/codes";
-import { formatPaise } from "@/lib/money";
+import { basisPointsToPercentInput, formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { ClientCommercialEdits } from "./client-commercial-edits";
 import { ClientFeeEdits } from "./client-fee-edits";
@@ -130,6 +130,14 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
     ["Service", CLIENT_SERVICE_TYPE_LABEL[client.serviceType]],
     ["Fee", client.feePaise === null ? null : <span className="tabular">{formatPaise(client.feePaise)}</span>],
     ["Fee model", CLIENT_FEE_MODEL_LABEL[client.feeModel]],
+    [
+      "Sourcing fee",
+      client.sourcingFeePaise !== null ? (
+        <span className="tabular">{formatPaise(client.sourcingFeePaise)}</span>
+      ) : client.sourcingFeeBasisPoints !== null ? (
+        <span className="tabular">{basisPointsToPercentInput(client.sourcingFeeBasisPoints)}% of annual CTC</span>
+      ) : null,
+    ],
     ["Billing days", client.billingDays === null ? null : <span className="tabular">{client.billingDays}</span>],
     ["Credit days", client.creditDays === null ? null : <span className="tabular">{client.creditDays}</span>],
     ["Target joinings", client.targetJoinings === null ? null : <span className="tabular">{client.targetJoinings}</span>],

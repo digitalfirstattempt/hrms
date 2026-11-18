@@ -3,6 +3,7 @@ import type { ClientFeeCtcBasis } from '@fa/shared';
 /** The two informational fee columns of a client record that T-1721 keeps a history of. */
 export interface FeeEditFields {
   sourcingFeePaise: number | null;
+  sourcingFeeBasisPoints: number | null;
   feeCtcBasis: ClientFeeCtcBasis | null;
 }
 
@@ -13,6 +14,7 @@ export interface FeeEditFields {
 export function feeEditOf(before: FeeEditFields, after: FeeEditFields) {
   if (
     before.sourcingFeePaise === after.sourcingFeePaise &&
+    before.sourcingFeeBasisPoints === after.sourcingFeeBasisPoints &&
     before.feeCtcBasis === after.feeCtcBasis
   ) {
     return null;
@@ -20,6 +22,8 @@ export function feeEditOf(before: FeeEditFields, after: FeeEditFields) {
   return {
     fromSourcingFeePaise: before.sourcingFeePaise,
     toSourcingFeePaise: after.sourcingFeePaise,
+    fromSourcingFeeBasisPoints: before.sourcingFeeBasisPoints,
+    toSourcingFeeBasisPoints: after.sourcingFeeBasisPoints,
     fromFeeCtcBasis: before.feeCtcBasis,
     toFeeCtcBasis: after.feeCtcBasis,
   };

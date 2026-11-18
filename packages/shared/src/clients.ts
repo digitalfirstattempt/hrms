@@ -53,9 +53,9 @@ export const CLIENT_FEE_CTC_BASIS_LABEL: Record<ClientFeeCtcBasis, string> = {
 export const CLIENT_FEE_HISTORY_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const;
 
 /**
- * Who sees the fee columns of a client record (`feePaise`, `sourcingFeePaise`, `feeCtcBasis`, T-1762, Excel FLOW-016 "client
+ * Who sees the fee columns of a client record (`feePaise`, `sourcingFeePaise`, `sourcingFeeBasisPoints`, `feeCtcBasis`, T-1762, Excel FLOW-016 "client
  * revenue visible to manager/finance only"). Same list as the fee history and as `REQUIREMENT_FEE_ROLES` (D-022). For anyone
- * else the API sends these three as null.
+ * else the API sends these as null.
  */
 export function canSeeClientFee(role: string): boolean {
   return (CLIENT_FEE_HISTORY_ROLES as readonly string[]).includes(role);
@@ -110,6 +110,7 @@ export const CLIENT_COMMERCIAL_FIELD_LABEL = {
   serviceType: "Service type",
   feePaise: "Fee",
   sourcingFeePaise: "Sourcing fee",
+  sourcingFeeBasisPoints: "Sourcing fee percentage",
   feeCtcBasis: "Fee basis",
   billingDays: "Billing days",
   creditDays: "Credit days",

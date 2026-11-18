@@ -14,7 +14,7 @@ vi.mock("./queries", () => ({
       id: "c1", code: 1, name: "Deepa Foods", status: "ACTIVE", approvalStatus: "PENDING", archivedAt: null, archivedBy: null,
       manager: { id: "u1", name: "Deepa" }, industry: null, city: null, state: null, address: null, gstin: null,
       locations: [{ city: "Pune", state: "Maharashtra", address: "Hinjewadi" }, { city: "Nashik", state: null, address: null }],
-      serviceType: "PERMANENT", feePaise: null, feeModel: "PERCENT", billingDays: null, creditDays: null, targetJoinings: null,
+      serviceType: "PERMANENT", feePaise: null, sourcingFeePaise: null, sourcingFeeBasisPoints: 833, feeModel: "PERCENT", billingDays: null, creditDays: null, targetJoinings: null,
       contractStartsOn: null, contractEndsOn: null, contractEndsInDays: null, closingDate: null, createdAt: "2026-01-01T00:00:00.000Z",
       approvalDecidedBy: null, approvalDecidedAt: null, approvalReason: null,
     },
@@ -80,5 +80,12 @@ describe("ClientDetailSheet locations (T-2051)", () => {
     expect(screen.getByText("Hinjewadi")).toBeTruthy();
     expect(screen.getByText("Nashik")).toBeTruthy();
     expect(screen.getByText("Pune, Nashik")).toBeTruthy();
+  });
+});
+
+describe("ClientDetailSheet sourcing fee (T-2053)", () => {
+  it("shows a percent sourcing fee as a share of the annual CTC", () => {
+    show();
+    expect(screen.getByText("8.33% of annual CTC")).toBeTruthy();
   });
 });

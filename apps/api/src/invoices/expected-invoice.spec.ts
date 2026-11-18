@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { expectedAmount, expectedInvoice } from './expected-invoice.js';
+import {
+  clientSourcing,
+  expectedAmount,
+  expectedInvoice,
+  sourcingAmount,
+} from './expected-invoice.js';
 
 const base = {
   jdFeePaise: null as number | null,
@@ -153,5 +158,67 @@ describe('expectedAmount (the amount the raise bills, T-1796)', () => {
         feePercentBp: null,
       }),
     ).toEqual({ amountPaise: null, basis: null });
+  });
+});
+
+describe('the sourcing fee (T-2053, D-2132)', () => {
+  const staffing = {
+    serviceType: 'PAYROLL_STAFFING',
+    sourcingFeePaise: null as number | null,
+    sourcingFeeBasisPoints: null as number | null,
+  };
+
+  it('applies only to a Payroll Staffing client', () => {
+    expect(
+      clientSourcing({ ...staffing, serviceType: 'RECRUITMENT' }),
+    ).toBeNull();
+    expect(clientSourcing({ ...staffing, serviceType: 'BOTH' })).toBeNull();
+    expect(clientSourcing({ ...staffing, sourcingFeePaise: 100 })).toEqual({
+      paise: 100,
+      basisPoints: null,
+    });
+  });
+
+  it('takes the place of the client fee: flat, or a share of the annual CTC', () => {
+    const flat = expectedAmount({
+      ...base,
+      sourcing: { paise: 1_500_000, basisPoints: null },
+    });
+    expect(flat).toEqual({ amountPaise: 1_500_000, basis: 'SOURCING' });
+    const percent = expectedAmount({
+      ...base,
+      annualCtcPaise: 36_000_000,
+      sourcing: { paise: null, basisPoints: 500 },
+    });
+    expect(percent).toEqual({ amountPaise: 1_800_000, basis: 'SOURCING' });
+  });
+
+  it('has no amount while a percent fee has no CTC, and yields to the JD commercial', () => {
+    expect(
+      expectedAmount({
+        ...base,
+        sourcing: { paise: null, basisPoints: 500 },
+      }),
+    ).toEqual({ amountPaise: null, basis: 'SOURCING' });
+    expect(
+      expectedAmount({
+        ...base,
+        jdFeePaise: 2_000_000,
+        sourcing: { paise: 1_500_000, basisPoints: null },
+      }).basis,
+    ).toBe('JD_FLAT');
+    // A client with no sourcing fee set keeps its own fee.
+    expect(
+      expectedAmount({
+        ...base,
+        sourcing: { paise: null, basisPoints: null },
+      }).basis,
+    ).toBe('CLIENT');
+  });
+
+  it('works out the share to the nearest paisa', () => {
+    expect(sourcingAmount({ paise: null, basisPoints: 833 }, 1_234_567)).toBe(
+      102_839,
+    );
   });
 });

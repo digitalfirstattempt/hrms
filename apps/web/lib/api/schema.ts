@@ -15657,6 +15657,7 @@ export interface components {
             /** @enum {string|null} */
             feeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
             sourcingFeePaise: number | null;
+            sourcingFeeBasisPoints: number | null;
             targetJoinings: number | null;
             /** Format: date */
             closingDate: string | null;
@@ -15722,6 +15723,8 @@ export interface components {
             id: string;
             fromSourcingFeePaise: number | null;
             toSourcingFeePaise: number | null;
+            fromSourcingFeeBasisPoints: number | null;
+            toSourcingFeeBasisPoints: number | null;
             /** @enum {string|null} */
             fromFeeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
             /** @enum {string|null} */
@@ -15823,6 +15826,7 @@ export interface components {
             /** @enum {string|null} */
             feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
             sourcingFeePaise?: number | null;
+            sourcingFeeBasisPoints?: number | null;
             targetJoinings?: number | null;
             /**
              * Format: date
@@ -15877,6 +15881,7 @@ export interface components {
             /** @enum {string|null} */
             feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
             sourcingFeePaise?: number | null;
+            sourcingFeeBasisPoints?: number | null;
             targetJoinings?: number | null;
             /**
              * Format: date
@@ -19020,7 +19025,7 @@ export interface components {
         ExpectedInvoiceResponse: {
             amountPaise: number | null;
             /** @enum {string|null} */
-            basis: "JD_PERCENT" | "JD_FLAT" | "CLIENT" | null;
+            basis: "JD_PERCENT" | "JD_FLAT" | "SOURCING" | "CLIENT" | null;
             /** Format: date */
             invoiceOn: string;
             /** Format: date */

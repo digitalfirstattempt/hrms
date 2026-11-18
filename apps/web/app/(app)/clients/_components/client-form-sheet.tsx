@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
+import { basisPointsToPercentInput, paiseToRupeeInput, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
 import { wholeOrNull } from "@/lib/number-input";
 import { useCurrentUser } from "@/lib/session";
 import { Field, invalidProps } from "@/components/patterns/field";
@@ -53,6 +53,8 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   const [serviceType, setServiceType] = useState<ClientServiceType>(client?.serviceType ?? "RECRUITMENT");
   const [feeCtcBasis, setFeeCtcBasis] = useState<ClientFeeCtcBasis | null>(client?.feeCtcBasis ?? null);
   const [sourcingError, setSourcingError] = useState<string | null>(null);
+  // A sourcing fee is a flat amount or a percent of the annual CTC, never both (T-2053, D-2132).
+  const [sourcingKind, setSourcingKind] = useState<"AMOUNT" | "PERCENT">(client?.sourcingFeeBasisPoints != null ? "PERCENT" : "AMOUNT");
   const [feeModel, setFeeModel] = useState<ClientFeeModel>(client?.feeModel ?? "PER_JOINING");
   // D-016: the Owner runs a client they leave unassigned, so "Me" is the default.
   const [managerId, setManagerId] = useState(client?.manager.id ?? me.id);
@@ -75,10 +77,22 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       return;
     }
     setFeeError(null);
-    const sourcingFeePaise = rupeeInputToPaise(text("sourcingFee"));
-    if (sourcingFeePaise === undefined) {
-      setSourcingError("Enter the sourcing fee in rupees, like 10000 or 10000.50.");
-      return;
+    const sourcingText = text("sourcingFee");
+    let sourcingFeePaise: number | null = null;
+    let sourcingFeeBasisPoints: number | null = null;
+    if (sourcingKind === "AMOUNT") {
+      const paise = rupeeInputToPaise(sourcingText);
+      if (paise === undefined) {
+        setSourcingError("Enter the sourcing fee in rupees, like 10000 or 10000.50.");
+        return;
+      }
+      sourcingFeePaise = paise;
+    } else if (sourcingText !== "") {
+      sourcingFeeBasisPoints = percentInputToBasisPoints(sourcingText);
+      if (sourcingFeeBasisPoints === null || sourcingFeeBasisPoints < 1 || sourcingFeeBasisPoints > 10000) {
+        setSourcingError("Enter the sourcing fee as a percent above 0 and up to 100, like 8.33.");
+        return;
+      }
     }
     setSourcingError(null);
     const body = {
@@ -97,6 +111,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       feePaise,
       feeCtcBasis,
       sourcingFeePaise,
+      sourcingFeeBasisPoints,
       billingDays: wholeOrNull(text("billingDays")),
       creditDays: wholeOrNull(text("creditDays")),
       targetJoinings: wholeOrNull(text("targetJoinings")),
@@ -236,13 +251,38 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
               </SelectContent>
             </Select>
           </Field>
-          <Field id="sourcingFee" label="One-time sourcing fee (₹)" error={sourcingError} hint="Charged once, apart from the fee above.">
+          <Field id="sourcingFeeKind" label="Sourcing fee as">
+            <Select value={sourcingKind} onValueChange={(v) => setSourcingKind(v === "PERCENT" ? "PERCENT" : "AMOUNT")}>
+              <SelectTrigger id="sourcingFeeKind" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="AMOUNT">Flat amount</SelectItem>
+                <SelectItem value="PERCENT">Percent of annual CTC</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field
+            id="sourcingFee"
+            label={sourcingKind === "AMOUNT" ? "One-time sourcing fee (₹)" : "One-time sourcing fee (%)"}
+            error={sourcingError}
+            hint="Charged once per joining, apart from the fee above. A Payroll Staffing client's joinings are invoiced at it."
+          >
             <Input
+              key={sourcingKind}
               id="sourcingFee"
               name="sourcingFee"
               inputMode="decimal"
-              defaultValue={client?.sourcingFeePaise == null ? "" : paiseToRupeeInput(client.sourcingFeePaise)}
-              placeholder="10000"
+              defaultValue={
+                sourcingKind === "AMOUNT"
+                  ? client?.sourcingFeePaise == null
+                    ? ""
+                    : paiseToRupeeInput(client.sourcingFeePaise)
+                  : client?.sourcingFeeBasisPoints == null
+                    ? ""
+                    : basisPointsToPercentInput(client.sourcingFeeBasisPoints)
+              }
+              placeholder={sourcingKind === "AMOUNT" ? "10000" : "8.33"}
               autoComplete="off"
               className="tabular"
               {...invalidProps("sourcingFee", sourcingError)}

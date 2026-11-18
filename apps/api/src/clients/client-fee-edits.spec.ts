@@ -2,7 +2,8 @@ import { feeEditOf } from './client-fee-edits.js';
 
 describe('feeEditOf', () => {
   const base = {
-    sourcingFeePaise: 500000,
+    sourcingFeePaise: 500000 as number | null,
+    sourcingFeeBasisPoints: null as number | null,
     feeCtcBasis: 'MONTHLY_CTC' as const,
   };
 
@@ -14,6 +15,8 @@ describe('feeEditOf', () => {
     expect(feeEditOf(base, { ...base, sourcingFeePaise: 750000 })).toEqual({
       fromSourcingFeePaise: 500000,
       toSourcingFeePaise: 750000,
+      fromSourcingFeeBasisPoints: null,
+      toSourcingFeeBasisPoints: null,
       fromFeeCtcBasis: 'MONTHLY_CTC',
       toFeeCtcBasis: 'MONTHLY_CTC',
     });
@@ -21,10 +24,16 @@ describe('feeEditOf', () => {
 
   it('records a basis change and a cleared fee (null)', () => {
     expect(
-      feeEditOf(base, { sourcingFeePaise: null, feeCtcBasis: 'TAKE_HOME' }),
+      feeEditOf(base, {
+        sourcingFeePaise: null,
+        sourcingFeeBasisPoints: null,
+        feeCtcBasis: 'TAKE_HOME',
+      }),
     ).toEqual({
       fromSourcingFeePaise: 500000,
       toSourcingFeePaise: null,
+      fromSourcingFeeBasisPoints: null,
+      toSourcingFeeBasisPoints: null,
       fromFeeCtcBasis: 'MONTHLY_CTC',
       toFeeCtcBasis: 'TAKE_HOME',
     });
@@ -33,9 +42,32 @@ describe('feeEditOf', () => {
   it('treats a first value (null before) as a change', () => {
     expect(
       feeEditOf(
-        { sourcingFeePaise: null, feeCtcBasis: null },
-        { sourcingFeePaise: 100, feeCtcBasis: null },
+        {
+          sourcingFeePaise: null,
+          sourcingFeeBasisPoints: null,
+          feeCtcBasis: null,
+        },
+        {
+          sourcingFeePaise: 100,
+          sourcingFeeBasisPoints: null,
+          feeCtcBasis: null,
+        },
       ),
     ).not.toBeNull();
+  });
+
+  it('records a switch from a flat to a percent sourcing fee (T-2053)', () => {
+    expect(
+      feeEditOf(base, {
+        ...base,
+        sourcingFeePaise: null,
+        sourcingFeeBasisPoints: 833,
+      }),
+    ).toMatchObject({
+      fromSourcingFeePaise: 500000,
+      toSourcingFeePaise: null,
+      fromSourcingFeeBasisPoints: null,
+      toSourcingFeeBasisPoints: 833,
+    });
   });
 });
