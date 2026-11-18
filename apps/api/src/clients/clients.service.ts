@@ -42,6 +42,7 @@ import type {
 import type { ClientSort, ListClientsQuery } from './dto/list-clients.query.js';
 import type { DecideClientApprovalDto } from './dto/decide-client-approval.dto.js';
 import type { UpdateClientDto } from './dto/update-client.dto.js';
+import { assertMayOwnOnboarding } from './onboarding-owner.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 /** An edit may ask for a fee revision, whose notice names the asker. */
@@ -80,6 +81,7 @@ const CLIENT_SELECT = {
   approvalDecidedAt: true,
   approvalReason: true,
   manager: { select: { id: true, name: true } },
+  onboardingOwner: { select: { id: true, name: true } },
   contacts: {
     where: { isPrimary: true, archivedAt: null },
     select: { id: true, name: true, email: true, phone: true },
@@ -306,6 +308,12 @@ export class ClientsService {
   ): Promise<ClientResponse> {
     const managerId = managerIdFor(caller, dto.managerId);
     await this.assertActiveManager(caller, managerId);
+    await assertMayOwnOnboarding(
+      this.prisma,
+      caller.agencyId,
+      dto.onboardingOwnerId,
+      managerId,
+    );
     const {
       closingDate,
       contractStartsOn,
@@ -366,6 +374,13 @@ export class ClientsService {
     if (managerId !== current.managerId) {
       await this.assertActiveManager(caller, managerId);
     }
+    // A named onboarding owner is checked against the manager the client will have (T-1715).
+    await assertMayOwnOnboarding(
+      this.prisma,
+      caller.agencyId,
+      dto.onboardingOwnerId,
+      managerId,
+    );
     const {
       closingDate,
       contractStartsOn,

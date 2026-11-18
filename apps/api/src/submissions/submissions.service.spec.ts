@@ -140,6 +140,8 @@ describe('SubmissionsService', () => {
               name: 'Acme',
               managerId: 'm',
               manager: { reportsTo: null },
+              onboardingOwner: null,
+              agency: { onboardingOwner: null },
             },
           },
         }),

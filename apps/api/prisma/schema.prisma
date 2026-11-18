@@ -37,6 +37,10 @@ model Agency {
   name       String
   status     AgencyStatus @default(ACTIVE)
   archivedAt DateTime?
+  /// The agency's default onboarding owner (T-1715, D-2191): told on Selected and Joined for a client with none of its
+  /// own, when they may see that client (the Owner, its Manager or a Team Lead under it). Null = the client's Manager.
+  onboardingOwnerId String?
+  onboardingOwner   User?   @relation("AgencyOnboardingOwner", fields: [onboardingOwnerId], references: [id])
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
 
@@ -872,6 +876,8 @@ model User {
   notifications     Notification[]    @relation("NotificationRecipient")
 
   managedClients                  Client[]                             @relation("ClientManager")
+  onboardingClients               Client[]                             @relation("ClientOnboardingOwner")
+  onboardingDefaultFor            Agency[]                             @relation("AgencyOnboardingOwner")
   createdClients                  Client[]                             @relation("ClientCreatedBy")
   createdRequirements             Requirement[]                        @relation("RequirementCreatedBy")
   requirementAssignments          RequirementAssignment[]              @relation("AssignmentUser")
@@ -1464,6 +1470,9 @@ model Client {
   approvalReason          String?
   /// The Manager who runs this client. Manager data scope filters on it.
   managerId               String
+  /// The named onboarding owner told when a candidate is Selected or Joined (T-1715, FLOW-036, D-2191): the Owner, the
+  /// client's Manager or a Team Lead under that Manager. Null = the agency's default, else the client's Manager.
+  onboardingOwnerId       String?
   createdById             String
   archivedAt              DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068). Null while active, and on rows archived before T-461.
@@ -1472,6 +1481,7 @@ model Client {
   updatedAt               DateTime              @updatedAt
 
   manager                  User                            @relation("ClientManager", fields: [managerId], references: [id])
+  onboardingOwner          User?                           @relation("ClientOnboardingOwner", fields: [onboardingOwnerId], references: [id])
   createdBy                User                            @relation("ClientCreatedBy", fields: [createdById], references: [id])
   archivedBy               User?                           @relation("ClientArchivedBy", fields: [archivedById], references: [id])
   approvalDecidedBy        User?                           @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
@@ -1514,6 +1524,7 @@ model Client {
   prospect                 ClientProspect?
 
   @@index([managerId])
+  @@index([onboardingOwnerId])
   @@index([createdById])
   @@index([archivedById])
   @@index([status])

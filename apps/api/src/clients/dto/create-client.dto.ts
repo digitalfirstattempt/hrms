@@ -99,6 +99,15 @@ export class CreateClientDto {
   @IsUUID('all', { message: 'Choose the manager who runs this client.' })
   managerId?: string;
 
+  /**
+   * The onboarding owner told on Selected and Joined (T-1715, D-2191): the Owner, the client's Manager or a Team Lead
+   * under that Manager. `null` clears it (the agency's default, else the Manager, is told).
+   */
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @ValidateIf((_o, value) => value !== null && value !== undefined)
+  @IsUUID('all', { message: 'Choose a person as the onboarding owner.' })
+  onboardingOwnerId?: string | null;
+
   @ApiPropertyOptional({ enum: CLIENT_STATUSES, default: 'ACTIVE' })
   @unlessUndefined
   @IsIn(CLIENT_STATUSES, { message: 'Choose active, on hold or closed.' })

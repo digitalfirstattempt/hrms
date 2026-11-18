@@ -30,6 +30,8 @@ function fakeTx(reportsTo: object | null) {
           client: {
             name: 'Acme',
             managerId: 'mgr',
+            onboardingOwner: null,
+            agency: { onboardingOwner: null },
             manager: {
               reportsTo: {
                 agencyId: '00000000-0000-4000-8000-000000000001',
@@ -85,6 +87,33 @@ describe('notifyJoined', () => {
       'rec',
       'tl1',
     ]);
+  });
+
+  it('adds the named onboarding owner, else the agency default when they may see the client (T-1715)', async () => {
+    const { tx, raw, findMany } = fakeTx(line);
+    const reply = await raw.submission.findUniqueOrThrow();
+    const ops = { id: 'ops', role: 'TL', reportsToId: 'mgr', archivedAt: null };
+    raw.submission.findUniqueOrThrow.mockResolvedValue({
+      ...reply,
+      requirement: {
+        client: { ...reply.requirement.client, onboardingOwner: ops },
+      },
+    });
+    await notifyJoined(tx, { ...move, to: 'SELECTED', from: 'INTERVIEW_COMPLETED' });
+    expect(findMany.mock.calls[0]?.[0].where.id.in).toContain('ops');
+
+    const other = { id: 'tl9', role: 'TL', reportsToId: 'mgr9', archivedAt: null };
+    raw.submission.findUniqueOrThrow.mockResolvedValue({
+      ...reply,
+      requirement: {
+        client: {
+          ...reply.requirement.client,
+          agency: { onboardingOwner: other },
+        },
+      },
+    });
+    await notifyJoined(tx, move);
+    expect(findMany.mock.calls[1]?.[0].where.id.in).not.toContain('tl9');
   });
 
   it('never asks for the caller', async () => {

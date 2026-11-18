@@ -63,6 +63,14 @@ export function useManagerOptions(enabled: boolean) {
   });
 }
 
+/** Who may own a client's onboarding under `managerId` (`GET /onboarding-owner/options`, T-1715): Owners, that Manager and their Team Leads. */
+export function useOnboardingOwnerOptions(managerId: string) {
+  return useQuery({
+    queryKey: [CLIENTS, "onboarding-owners", managerId],
+    queryFn: () => unwrap(api.GET("/onboarding-owner/options", { params: { query: { managerId, pageSize: MAX_PAGE_SIZE } } })),
+  });
+}
+
 export function useCreateClient() {
   const queryClient = useQueryClient();
   return useMutation({

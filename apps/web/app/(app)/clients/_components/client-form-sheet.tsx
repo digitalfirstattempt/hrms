@@ -14,7 +14,10 @@ import { useCurrentUser } from "@/lib/session";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { ClientLocationFields, clientLocationsBody, initialClientLocationRows } from "./client-location-fields";
-import { useCreateClient, useManagerOptions, useUpdateClient, type Client } from "./queries";
+import { useCreateClient, useManagerOptions, useOnboardingOwnerOptions, useUpdateClient, type Client } from "./queries";
+
+/** The onboarding owner select's value for "none named": the agency's default, else the Manager (T-1715, D-2191). */
+const AGENCY_DEFAULT = "default";
 
 /** Add client (`client` null) or edit client, in a right-hand sheet. Owner and Managers only. */
 export function ClientFormSheet({
@@ -58,6 +61,12 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   const [feeModel, setFeeModel] = useState<ClientFeeModel>(client?.feeModel ?? "PER_JOINING");
   // D-016: the Owner runs a client they leave unassigned, so "Me" is the default.
   const [managerId, setManagerId] = useState(client?.manager.id ?? me.id);
+  const [onboardingOwnerId, setOnboardingOwnerId] = useState(client?.onboardingOwner?.id ?? AGENCY_DEFAULT);
+  const onboardingOwners = useOnboardingOwnerOptions(managerId);
+  // The stored owner stays choosable even when the list no longer has them; the API checks again on save.
+  const ownerOptions = (onboardingOwners.data?.items ?? []).map((p) => ({ id: p.id, label: `${p.name} (${ROLE_LABEL[p.role]})` }));
+  const storedOwner = client?.onboardingOwner;
+  if (storedOwner && !ownerOptions.some((p) => p.id === storedOwner.id)) ownerOptions.unshift({ id: storedOwner.id, label: storedOwner.name });
   const [feeError, setFeeError] = useState<string | null>(null);
   const [locations, setLocations] = useState(() => initialClientLocationRows(client));
 
@@ -102,6 +111,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       feeModel,
       // Only the Owner picks the manager; a Manager's clients are always their own (D-016).
       ...(meIsOwner ? { managerId } : {}),
+      onboardingOwnerId: onboardingOwnerId === AGENCY_DEFAULT ? null : onboardingOwnerId,
       industry: text("industry") || null,
       city: text("city") || null,
       state: text("state") || null,
@@ -163,7 +173,14 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
         </div>
         {meIsOwner && (
           <Field id="managerId" label="Manager" required>
-            <Select value={managerId} onValueChange={setManagerId}>
+            <Select
+              value={managerId}
+              onValueChange={(v) => {
+                setManagerId(v);
+                // Who may own onboarding follows the Manager, so a new Manager starts from the agency default.
+                setOnboardingOwnerId(AGENCY_DEFAULT);
+              }}
+            >
               <SelectTrigger id="managerId" className="w-full">
                 <SelectValue />
               </SelectTrigger>
@@ -178,6 +195,21 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
             </Select>
           </Field>
         )}
+        <Field id="onboardingOwnerId" label="Onboarding owner" hint="Told when a candidate is selected or joins. The Owner, the Manager or a Team Lead under the Manager.">
+          <Select value={onboardingOwnerId} onValueChange={setOnboardingOwnerId}>
+            <SelectTrigger id="onboardingOwnerId" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={AGENCY_DEFAULT}>Agency default</SelectItem>
+              {ownerOptions.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="city" label="Billing city">
             <Input id="city" name="city" maxLength={80} defaultValue={client?.city ?? ""} placeholder="Pune" />

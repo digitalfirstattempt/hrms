@@ -14392,6 +14392,124 @@
         ]
       }
     },
+    "/onboarding-owner": {
+      "get": {
+        "operationId": "OnboardingOwnerController_getDefault",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultOnboardingOwnerResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "OnboardingOwner"
+        ]
+      },
+      "put": {
+        "operationId": "OnboardingOwnerController_setDefault",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDefaultOnboardingOwnerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultOnboardingOwnerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not an active Owner, Manager or Team Lead."
+          }
+        },
+        "tags": [
+          "OnboardingOwner"
+        ]
+      }
+    },
+    "/onboarding-owner/options": {
+      "get": {
+        "operationId": "OnboardingOwnerController_options",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "managerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingOwnerOptionPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A Manager asking for another Manager's people."
+          }
+        },
+        "tags": [
+          "OnboardingOwner"
+        ]
+      }
+    },
     "/clients/{clientId}/commercial-terms": {
       "get": {
         "operationId": "ClientCommercialController_get",
@@ -57282,6 +57400,15 @@
           "manager": {
             "$ref": "#/components/schemas/ClientManager"
           },
+          "onboardingOwner": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientManager"
+              }
+            ]
+          },
           "primaryContact": {
             "nullable": true,
             "type": "object",
@@ -57341,6 +57468,7 @@
           "approvalDecidedAt",
           "approvalReason",
           "manager",
+          "onboardingOwner",
           "primaryContact",
           "archivedAt",
           "archivedBy",
@@ -57756,6 +57884,11 @@
             "type": "string",
             "format": "uuid"
           },
+          "onboardingOwnerId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -57897,6 +58030,11 @@
             "type": "string",
             "format": "uuid"
           },
+          "onboardingOwnerId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -58028,6 +58166,89 @@
             "maxLength": 500
           }
         }
+      },
+      "DefaultOnboardingOwnerResponse": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientManager"
+              }
+            ]
+          }
+        },
+        "required": [
+          "owner"
+        ]
+      },
+      "SetDefaultOnboardingOwnerDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "userId"
+        ]
+      },
+      "OnboardingOwnerOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ]
+      },
+      "OnboardingOwnerOptionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingOwnerOption"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
       },
       "FeeSlabBody": {
         "type": "object",
