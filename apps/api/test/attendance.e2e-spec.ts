@@ -130,7 +130,7 @@ describe('Attendance and leave (e2e, T-402)', () => {
         shiftEnd: null,
         status: 'CHECKED_IN',
         breakAuto: false,
-        idleMinutes: 10,
+        idleMinutes: 5,
         record: { checkOutAt: null, lateMinutes: null, breakMinutes: 0 },
       });
     });

@@ -2,10 +2,11 @@ import { INestApplication } from '@nestjs/common';
 import { APP_SETTINGS, ROLES } from '@fa/shared';
 import request from 'supertest';
 import { AppSettingsService } from './../src/app-settings/app-settings.service.js';
+import { AttendanceService } from './../src/attendance/attendance.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
-/** Break categories, auto break kept as BREAK, and the active-hours shortfall (T-1634). */
+/** Break categories, auto break kept as BREAK, break allowances (T-2041) and the active-hours shortfall (T-1634). */
 describe('Attendance shortfall and break category (e2e, T-1634)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -80,6 +81,54 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
     expect(bossNotices).toBe(0);
   });
 
+  it('the shift-end sweep raises one shortfall for a day never checked out, told once (T-2042)', async () => {
+    const boss = await createDeepa('BOSS');
+    const tl = await createDeepa('TL', boss.id);
+    // 09:00 to 18:00 India time. A day long ago, so no other file's rows fall in the sweep's window.
+    const recruiter = await createDeepa('RECRUITER', tl.id, {
+      shiftStartMinute: 540,
+      shiftEndMinute: 1080,
+    });
+    const day = await prisma.attendanceDay.create({
+      data: {
+        userId: recruiter.id,
+        day: new Date('2001-03-14T00:00:00Z'),
+        checkInAt: new Date('2001-03-14T03:30:00Z'),
+        lateMinutes: 0,
+      },
+      select: { id: true },
+    });
+    const sweep = app.get(AttendanceService);
+    const shortfalls = () =>
+      prisma.attendanceShortfall.findMany({
+        where: { attendanceDayId: day.id },
+        select: { shortMinutes: true, targetMinutes: true, status: true },
+      });
+    const notices = () =>
+      prisma.notification.count({
+        where: { kind: 'SHORTFALL_RAISED', userId: tl.id },
+      });
+
+    // 17:30 India time: the shift has not ended.
+    await sweep.sweepShortfalls(new Date('2001-03-14T12:00:00Z'));
+    expect(await shortfalls()).toHaveLength(0);
+
+    // 18:30: hours count to the shift end (9 hours), never to now.
+    await sweep.sweepShortfalls(new Date('2001-03-14T13:00:00Z'));
+    expect(await shortfalls()).toEqual([
+      { shortMinutes: 1440 - 540, targetMinutes: 1440, status: 'PENDING' },
+    ]);
+    expect(await notices()).toBe(1);
+
+    // A second tick, and two at once, raise and tell nothing more.
+    await Promise.all([
+      sweep.sweepShortfalls(new Date('2001-03-14T13:10:00Z')),
+      sweep.sweepShortfalls(new Date('2001-03-14T13:10:00Z')),
+    ]);
+    expect(await shortfalls()).toHaveLength(1);
+    expect(await notices()).toBe(1);
+  });
+
   it('starts a lunch break, and a plain break when no category is sent', async () => {
     const { recruiter } = await org();
     const cookie = await sessionFor(recruiter);
@@ -94,6 +143,37 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
     await post(cookie, '/attendance/break/start', { category: 'NAP' }).expect(
       400,
     );
+  });
+
+  it('a 40-minute lunch shows 10 minutes over the allowance, to the person and the lead; idle default is 5 (T-2041)', async () => {
+    const { tl, recruiter } = await org();
+    const cookie = await sessionFor(recruiter);
+    const day = await prisma.attendanceDay.findFirstOrThrow({
+      where: { userId: recruiter.id },
+      select: { id: true },
+    });
+    const now = Date.now();
+    await prisma.attendanceBreak.create({
+      data: {
+        attendanceDayId: day.id,
+        category: 'LUNCH',
+        startedAt: new Date(now - 50 * 60_000),
+        endedAt: new Date(now - 10 * 60_000),
+      },
+    });
+    const today = await get(cookie, '/attendance/today').expect(200);
+    expect(today.body.idleMinutes).toBe(5);
+    expect(today.body.record).toMatchObject({
+      breakMinutes: 40,
+      breakExcessMinutes: 10,
+    });
+    const team = await get(await sessionFor(tl), '/attendance/team').expect(
+      200,
+    );
+    const row = team.body.items.find(
+      (r: { person: { id: string } }) => r.person.id === recruiter.id,
+    );
+    expect(row.record.breakExcessMinutes).toBe(10);
   });
 
   it('raises a shortfall at check-out; the manager approves, others cannot, it is decided once', async () => {
@@ -120,6 +200,17 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
     );
     expect(tlRow.canDecide).toBe(true);
 
+    // The team view carries the day's shortfall for the lead to decide (T-1690).
+    const team = await get(tlCookie, '/attendance/team').expect(200);
+    const teamRow = team.body.items.find(
+      (r: { person: { id: string } }) => r.person.id === recruiter.id,
+    );
+    expect(teamRow.shortfall).toMatchObject({
+      id: row.id,
+      status: 'PENDING',
+      canDecide: true,
+    });
+
     // A recruiter has no access to the board.
     await get(rec, '/attendance/shortfalls').expect(403);
     // Reject needs a reason.
@@ -140,6 +231,13 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
     expect(done.body.decidedBy.id).toBe(tl.id);
     expect(done.body.canDecide).toBe(false);
     expect(done.body.countsAsHalfDay).toBe(false);
+    // The person is told of the decision, once (T-1690).
+    const decided = await prisma.notification.findMany({
+      where: { kind: 'SHORTFALL_DECIDED', userId: recruiter.id },
+      select: { message: true },
+    });
+    expect(decided).toHaveLength(1);
+    expect(decided[0]?.message).toContain('stays a full day');
     await post(
       await sessionFor(boss),
       `/attendance/shortfalls/${row.id}/approve`,

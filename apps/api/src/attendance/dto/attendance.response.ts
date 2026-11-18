@@ -7,6 +7,7 @@ import {
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
+import { ShortfallResponse } from './shortfall.dto.js';
 
 /** One day's check-in and check-out. Times are UTC instants; the web shows them in India time. */
 export class AttendanceRecord {
@@ -31,6 +32,10 @@ export class AttendanceRecord {
   /** Whole minutes on breaks so far (an open one counts to now, or to check-out). */
   @ApiProperty({ type: Number })
   breakMinutes: number;
+
+  /** Whole minutes of lunch and tea past the agency's allowances (T-2041); 0 when within them. */
+  @ApiProperty({ type: Number })
+  breakExcessMinutes: number;
 
   /** Whole minutes from check-in to check-out, breaks taken out (D-156). Null until they check out. */
   @ApiProperty({ type: Number, nullable: true })
@@ -118,6 +123,10 @@ export class TeamAttendanceRow {
 
   @ApiProperty({ type: AttendanceRecord, nullable: true })
   record: AttendanceRecord | null;
+
+  /** The day's active-hours shortfall (T-1634, T-1690), or null when it has none. */
+  @ApiProperty({ type: ShortfallResponse, nullable: true })
+  shortfall: ShortfallResponse | null;
 }
 
 /** One calendar day in a month view (`GET /attendance/month`). */

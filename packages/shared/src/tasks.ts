@@ -87,6 +87,7 @@ const NOTIFICATION_KIND_DEFS = {
   INTERVIEW_RESCHEDULE_FOLLOW_UP: { label: "Rescheduled interview", href: "/interviews" },
   SHORTFALL_RAISED: { label: "Hours shortfall", href: "/attendance?tab=shortfalls", required: "Someone who reports to you finished a day under the active-hours target and waits for your decision." },
   CANDIDATE_REUSED: { label: "Candidate reused on another job", href: "/candidates" },
+  SHORTFALL_DECIDED: { label: "Hours shortfall decided", href: "/attendance", required: "It tells you the decision on a day you finished under the active-hours target." },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

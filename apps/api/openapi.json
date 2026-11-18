@@ -20198,7 +20198,8 @@
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
                 "SHORTFALL_RAISED",
-                "CANDIDATE_REUSED"
+                "CANDIDATE_REUSED",
+                "SHORTFALL_DECIDED"
               ]
             }
           }
@@ -41390,7 +41391,8 @@
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
                 "SHORTFALL_RAISED",
-                "CANDIDATE_REUSED"
+                "CANDIDATE_REUSED",
+                "SHORTFALL_DECIDED"
               ],
               "type": "string"
             }
@@ -44912,6 +44914,9 @@
           "breakMinutes": {
             "type": "number"
           },
+          "breakExcessMinutes": {
+            "type": "number"
+          },
           "workedMinutes": {
             "type": "number",
             "nullable": true
@@ -44924,6 +44929,7 @@
           "checkOutAt",
           "lateMinutes",
           "breakMinutes",
+          "breakExcessMinutes",
           "workedMinutes"
         ]
       },
@@ -45114,6 +45120,9 @@
           "breakMinutes": {
             "type": "number"
           },
+          "breakExcessMinutes": {
+            "type": "number"
+          },
           "workedMinutes": {
             "type": "number",
             "nullable": true
@@ -45129,6 +45138,7 @@
           "checkOutAt",
           "lateMinutes",
           "breakMinutes",
+          "breakExcessMinutes",
           "workedMinutes",
           "person"
         ]
@@ -45354,6 +45364,73 @@
           "idleMinutes"
         ]
       },
+      "ShortfallResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "targetMinutes": {
+            "type": "number"
+          },
+          "shortMinutes": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "canDecide": {
+            "type": "boolean"
+          },
+          "countsAsHalfDay": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "person",
+          "day",
+          "targetMinutes",
+          "shortMinutes",
+          "status",
+          "decidedBy",
+          "decidedAt",
+          "note",
+          "canDecide",
+          "countsAsHalfDay"
+        ]
+      },
       "TeamAttendanceRow": {
         "type": "object",
         "properties": {
@@ -45388,6 +45465,15 @@
                 "$ref": "#/components/schemas/AttendanceRecord"
               }
             ]
+          },
+          "shortfall": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShortfallResponse"
+              }
+            ]
           }
         },
         "required": [
@@ -45396,7 +45482,8 @@
           "shiftEnd",
           "status",
           "leaveHalf",
-          "record"
+          "record",
+          "shortfall"
         ]
       },
       "TeamAttendancePage": {
@@ -45718,73 +45805,6 @@
         },
         "required": [
           "note"
-        ]
-      },
-      "ShortfallResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "person": {
-            "$ref": "#/components/schemas/PersonSummary"
-          },
-          "day": {
-            "type": "string",
-            "format": "date"
-          },
-          "targetMinutes": {
-            "type": "number"
-          },
-          "shortMinutes": {
-            "type": "number"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "PENDING",
-              "APPROVED",
-              "REJECTED"
-            ]
-          },
-          "decidedBy": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PersonSummary"
-              }
-            ]
-          },
-          "decidedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "note": {
-            "type": "string",
-            "nullable": true
-          },
-          "canDecide": {
-            "type": "boolean"
-          },
-          "countsAsHalfDay": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "person",
-          "day",
-          "targetMinutes",
-          "shortMinutes",
-          "status",
-          "decidedBy",
-          "decidedAt",
-          "note",
-          "canDecide",
-          "countsAsHalfDay"
         ]
       },
       "ShortfallPage": {
@@ -63177,7 +63197,8 @@
               "INVOICE_EXPECTED_DUE",
               "INTERVIEW_RESCHEDULE_FOLLOW_UP",
               "SHORTFALL_RAISED",
-              "CANDIDATE_REUSED"
+              "CANDIDATE_REUSED",
+              "SHORTFALL_DECIDED"
             ]
           },
           "message": {
@@ -63340,7 +63361,8 @@
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
                 "SHORTFALL_RAISED",
-                "CANDIDATE_REUSED"
+                "CANDIDATE_REUSED",
+                "SHORTFALL_DECIDED"
               ]
             }
           }
@@ -63415,7 +63437,8 @@
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
                 "SHORTFALL_RAISED",
-                "CANDIDATE_REUSED"
+                "CANDIDATE_REUSED",
+                "SHORTFALL_DECIDED"
               ]
             }
           }
@@ -87418,7 +87441,8 @@
               "INVOICE_EXPECTED_DUE",
               "INTERVIEW_RESCHEDULE_FOLLOW_UP",
               "SHORTFALL_RAISED",
-              "CANDIDATE_REUSED"
+              "CANDIDATE_REUSED",
+              "SHORTFALL_DECIDED"
             ]
           },
           "label": {

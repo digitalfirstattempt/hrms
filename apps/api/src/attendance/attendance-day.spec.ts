@@ -1,12 +1,15 @@
 import {
   attendanceDay,
   attendanceStatus,
+  breakExcessMinutes,
   breakMinutes,
+  breaksUntil,
   canCheckInNow,
   idleBreakStart,
   isHalfOn,
   lateMinutes,
   onFullLeave,
+  shiftEndAt,
   workedMinutes,
 } from './attendance-day.js';
 
@@ -212,5 +215,83 @@ describe('breaks in the hours (T-818, D-156)', () => {
         now,
       ),
     ).toEqual(new Date('2026-10-13T00:00:00Z'));
+  });
+});
+
+describe('break allowances (T-2041)', () => {
+  const at = (hhmm: string) => new Date(`2026-10-13T${hhmm}:00Z`);
+  const allowances = { LUNCH: 30, TEA: 10 };
+
+  it('a 40-minute lunch is 10 minutes over; tea adds its own excess; plain breaks have none', () => {
+    const lunch = {
+      startedAt: at('07:00'),
+      endedAt: at('07:40'),
+      category: 'LUNCH' as const,
+    };
+    expect(breakExcessMinutes([lunch], at('12:00'), allowances)).toBe(10);
+    const breaks = [
+      lunch,
+      {
+        startedAt: at('09:00'),
+        endedAt: at('09:08'),
+        category: 'TEA' as const,
+      },
+      {
+        startedAt: at('10:00'),
+        endedAt: at('10:07'),
+        category: 'TEA' as const,
+      },
+      {
+        startedAt: at('11:00'),
+        endedAt: at('12:00'),
+        category: 'BREAK' as const,
+      },
+    ];
+    expect(breakExcessMinutes(breaks, at('12:00'), allowances)).toBe(15);
+  });
+
+  it('counts an open break to the given moment, and 0 means no allowance', () => {
+    const open = [
+      { startedAt: at('07:00'), endedAt: null, category: 'LUNCH' as const },
+    ];
+    expect(breakExcessMinutes(open, at('07:20'), allowances)).toBe(0);
+    expect(breakExcessMinutes(open, at('07:45'), allowances)).toBe(15);
+    expect(breakExcessMinutes(open, at('09:00'), { LUNCH: 0, TEA: 10 })).toBe(
+      0,
+    );
+  });
+});
+
+describe('shift end for the shortfall sweep (T-2042)', () => {
+  const shift = (start: number | null, end: number | null) => ({
+    shiftStartMinute: start,
+    shiftEndMinute: end,
+  });
+
+  it('is the shift end that India day, the next day for an overnight shift, midnight with no shift', () => {
+    // 09:00 to 18:00 IST on 13 Oct ends at 12:30 UTC.
+    expect(shiftEndAt('2026-10-13', shift(540, 1080)).toISOString()).toBe(
+      '2026-10-13T12:30:00.000Z',
+    );
+    // 22:00 to 06:00 ends at 06:00 IST on 14 Oct.
+    expect(shiftEndAt('2026-10-13', shift(1320, 360)).toISOString()).toBe(
+      '2026-10-14T00:30:00.000Z',
+    );
+    expect(shiftEndAt('2026-10-13', shift(null, null)).toISOString()).toBe(
+      '2026-10-13T18:30:00.000Z',
+    );
+  });
+
+  it('cuts breaks at the given moment, an open one too', () => {
+    const at = (hhmm: string) => new Date(`2026-10-13T${hhmm}:00Z`);
+    const cut = breaksUntil(
+      [
+        { startedAt: at('10:00'), endedAt: at('10:30') },
+        { startedAt: at('12:00'), endedAt: null },
+        { startedAt: at('13:00'), endedAt: at('13:10') },
+      ],
+      at('12:30'),
+    );
+    expect(breakMinutes(cut, at('12:30'))).toBe(60);
   });
 });

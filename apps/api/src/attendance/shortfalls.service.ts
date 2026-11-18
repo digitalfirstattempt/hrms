@@ -7,7 +7,8 @@ import {
 import { isOwner } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { attendanceScope } from '../common/data-scope.js';
-import { fromDbDate } from '../common/date-only.js';
+import { createNotifications } from '../common/create-notifications.js';
+import { fromDbDate, sentenceDay } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -19,10 +20,11 @@ import type {
 } from './dto/shortfall.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+type Decider = Caller & Pick<SessionUser, 'name'>;
 
 const NOT_FOUND = 'This shortfall was not found.';
 
-const SELECT = {
+export const SHORTFALL_SELECT = {
   id: true,
   shortMinutes: true,
   targetMinutes: true,
@@ -38,7 +40,23 @@ const SELECT = {
   },
 } satisfies Prisma.AttendanceShortfallSelect;
 
-type Row = Prisma.AttendanceShortfallGetPayload<{ select: typeof SELECT }>;
+type Row = Prisma.AttendanceShortfallGetPayload<{
+  select: typeof SHORTFALL_SELECT;
+}>;
+
+/** The sentence for the person when their manager decides a shortfall (T-1690, D-1726). */
+export function shortfallDecidedMessage(
+  by: string,
+  to: 'APPROVED' | 'REJECTED',
+  day: string,
+  note: string | null,
+): string {
+  const base =
+    to === 'APPROVED'
+      ? `${by} approved your hours shortfall of ${sentenceDay(day)}: it counts as a half day`
+      : `${by} rejected your hours shortfall of ${sentenceDay(day)}: it stays a full day`;
+  return note ? `${base}. ${note}` : base;
+}
 
 /**
  * Who may approve or reject a shortfall (T-1634): the person's own manager (one level up), or the
@@ -52,7 +70,10 @@ export function canDecideShortfall(
   return person.reportsToId === caller.id && person.id !== caller.id;
 }
 
-function toResponse(caller: Caller, row: Row): ShortfallResponse {
+export function toShortfallResponse(
+  caller: Caller,
+  row: Row,
+): ShortfallResponse {
   const { user } = row.attendanceDay;
   return {
     id: row.id,
@@ -88,14 +109,14 @@ export class ShortfallsService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.attendanceShortfall.findMany({
         where,
-        select: SELECT,
+        select: SHORTFALL_SELECT,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         ...pageArgs(query),
       }),
       this.prisma.attendanceShortfall.count({ where }),
     ]);
     return {
-      items: rows.map((r) => toResponse(caller, r)),
+      items: rows.map((r) => toShortfallResponse(caller, r)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -107,7 +128,7 @@ export class ShortfallsService {
    * may see it but not decide it, 409 when it is no longer pending (also two deciders at once).
    */
   async decide(
-    caller: Caller,
+    caller: Decider,
     id: string,
     to: 'APPROVED' | 'REJECTED',
     note: string | null,
@@ -115,7 +136,7 @@ export class ShortfallsService {
   ): Promise<ShortfallResponse> {
     const row = await this.prisma.attendanceShortfall.findFirst({
       where: { AND: [{ id }, { attendanceDay: attendanceScope(caller) }] },
-      select: SELECT,
+      select: SHORTFALL_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     if (!canDecideShortfall(caller, row.attendanceDay.user)) {
@@ -123,17 +144,35 @@ export class ShortfallsService {
         'Only their manager or the Owner can approve or reject this shortfall.',
       );
     }
-    const { count } = await this.prisma.attendanceShortfall.updateMany({
-      where: { id, status: 'PENDING' },
-      data: { status: to, decidedById: caller.id, decidedAt: now, note },
+    const person = row.attendanceDay.user;
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.attendanceShortfall.updateMany({
+        where: { id, status: 'PENDING' },
+        data: { status: to, decidedById: caller.id, decidedAt: now, note },
+      });
+      if (count === 0) {
+        throw new ConflictException('This shortfall has already been decided.');
+      }
+      // Tell the person (T-1690), unless the Owner decided their own day.
+      if (person.id !== caller.id) {
+        await createNotifications(tx, [
+          {
+            userId: person.id,
+            kind: 'SHORTFALL_DECIDED',
+            message: shortfallDecidedMessage(
+              caller.name,
+              to,
+              fromDbDate(row.attendanceDay.day),
+              note,
+            ),
+          },
+        ]);
+      }
     });
-    if (count === 0) {
-      throw new ConflictException('This shortfall has already been decided.');
-    }
     const fresh = await this.prisma.attendanceShortfall.findFirstOrThrow({
       where: { id },
-      select: SELECT,
+      select: SHORTFALL_SELECT,
     });
-    return toResponse(caller, fresh);
+    return toShortfallResponse(caller, fresh);
   }
 }

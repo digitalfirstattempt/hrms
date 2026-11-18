@@ -1,10 +1,15 @@
-import { isShiftExempt, type AttendanceStatus, type Role } from '@fa/shared';
+import {
+  isShiftExempt,
+  type AttendanceStatus,
+  type BreakCategory,
+  type Role,
+} from '@fa/shared';
 import {
   isWithinShift,
   kolkataMinuteOfDay,
   type ShiftMinutes,
 } from '../auth/shift.js';
-import { addDays, indiaDay } from '../common/date-only.js';
+import { addDays, indiaDay, indiaDayStart } from '../common/date-only.js';
 
 const MINUTES_PER_DAY = 24 * 60;
 const MAX_IDLE_BACKDATE_MS = 12 * 60 * 60 * 1000;
@@ -66,6 +71,33 @@ export function breakMinutes(breaks: DayBreak[], until: Date): number {
   return Math.floor(ms / 60_000);
 }
 
+/** Minutes a day may spend on each kind of break (T-2041); 0 = no allowance checked. Plain breaks have none. */
+export interface BreakAllowances {
+  LUNCH: number;
+  TEA: number;
+}
+
+/**
+ * Whole minutes of lunch and tea past the day's allowances (T-2041, ORG-058): each kind's total for the
+ * day (an open break counts to `until`) less its allowance. A 40-minute lunch on a 30-minute allowance
+ * is 10. Plain and automatic breaks (BREAK) have no allowance.
+ */
+export function breakExcessMinutes(
+  breaks: (DayBreak & { category: BreakCategory })[],
+  until: Date,
+  allowances: BreakAllowances,
+): number {
+  return (['LUNCH', 'TEA'] as const).reduce((sum, category) => {
+    const allowance = allowances[category];
+    if (allowance <= 0) return sum;
+    const used = breakMinutes(
+      breaks.filter((b) => b.category === category),
+      until,
+    );
+    return sum + Math.max(0, used - allowance);
+  }, 0);
+}
+
 /**
  * Whole minutes from check-in to check-out without the breaks (T-818, D-156); null while still
  * checked in. Check-out closes an open break, so a checked-out day has none open.
@@ -99,6 +131,26 @@ export function idleBreakStart(
   return new Date(
     Math.min(Math.max(idleSince.getTime(), floor), now.getTime()),
   );
+}
+
+/**
+ * When the shift of business day `day` ends (T-2042): the shift end that day, India time, or the next day's
+ * for an overnight shift (end at or before start). With no shift, the end of the India day.
+ */
+export function shiftEndAt(day: string, shift: ShiftMinutes): Date {
+  const { shiftStartMinute: start, shiftEndMinute: end } = shift;
+  if (start === null || end === null) return indiaDayStart(addDays(day, 1));
+  const base = indiaDayStart(end > start ? day : addDays(day, 1));
+  return new Date(base.getTime() + end * 60_000);
+}
+
+/** The breaks cut at `until`, so worked minutes to a shift end never count a break after it (T-2042). */
+export function breaksUntil(breaks: DayBreak[], until: Date): DayBreak[] {
+  const cap = until.getTime();
+  return breaks.map((b) => ({
+    startedAt: new Date(Math.min(b.startedAt.getTime(), cap)),
+    endedAt: new Date(Math.min((b.endedAt ?? until).getTime(), cap)),
+  }));
 }
 
 /** Where someone is on a day: a check-in wins over approved leave (they came in after all). */

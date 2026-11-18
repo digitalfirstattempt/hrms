@@ -240,15 +240,15 @@ describe('Live team presence (e2e, T-798, F-054)', () => {
     });
   });
 
-  it('the idle threshold is an Owner setting with a default of 10 minutes', async () => {
+  it('the idle threshold is an Owner setting with a default of 5 minutes (T-2041)', async () => {
     const { boss, manager } = await org();
     const list = await get(await sessionFor(boss), '/settings/app').expect(200);
     const setting = (list.body as { key: string; value: number }[]).find(
       (s) => s.key === 'presence.idleMinutes',
     );
-    expect(setting).toMatchObject({ value: 10 });
+    expect(setting).toMatchObject({ value: 5 });
     await get(await sessionFor(manager), '/settings/app').expect(403);
     const board = await get(await sessionFor(boss), '/attendance/presence');
-    expect(board.body.idleMinutes).toBe(10);
+    expect(board.body.idleMinutes).toBe(5);
   });
 });

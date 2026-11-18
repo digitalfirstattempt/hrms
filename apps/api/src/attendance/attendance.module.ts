@@ -7,6 +7,7 @@ import { AttendanceController } from './attendance.controller.js';
 import { AttendanceService } from './attendance.service.js';
 import { LeavesController } from './leaves.controller.js';
 import { LeavesService } from './leaves.service.js';
+import { ShortfallSweepRunner } from './shortfall-sweep-runner.js';
 import { ShortfallsController } from './shortfalls.controller.js';
 import { ShortfallsService } from './shortfalls.service.js';
 
@@ -19,6 +20,7 @@ import { ShortfallsService } from './shortfalls.service.js';
     AttendanceService,
     LeavesService,
     ShortfallsService,
+    ShortfallSweepRunner,
   ],
   exports: [AttendanceService],
 })

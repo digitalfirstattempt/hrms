@@ -3437,6 +3437,7 @@ enum NotificationKind {
   INTERVIEW_RESCHEDULE_FOLLOW_UP
   SHORTFALL_RAISED
   CANDIDATE_REUSED
+  SHORTFALL_DECIDED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
