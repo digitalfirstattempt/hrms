@@ -1,6 +1,6 @@
 "use client";
 
-import { RENEWAL_READ_ROLES, canManage, canManageClientOnboarding } from "@fa/shared";
+import { RENEWAL_READ_ROLES, canManageClientOnboarding } from "@fa/shared";
 import { Building2, CalendarClock, ClipboardCheck, Handshake } from "lucide-react";
 import { ViewSwitch } from "@/components/patterns/view-switch";
 import { useCurrentUser } from "@/lib/session";
@@ -11,15 +11,15 @@ const ONBOARDING = { key: "onboarding", label: "Onboarding", href: "/clients/onb
 const RENEWALS = { key: "renewals", label: "Renewals", href: "/clients/renewals", icon: CalendarClock } as const;
 
 /**
- * The screens of Clients a role can open: the list, prospects and inquiries for the Owner and
- * Managers (T-1641), client self-onboarding for the Owner and Managers (T-830), and renewals and
+ * The screens of Clients a role can open: the list, prospects and inquiries (T-1641; everyone else sees only the
+ * ones routed to them, T-1693), client self-onboarding for the Owner and Managers (T-830), and renewals and
  * rate escalations for the roles that read them (T-908). Nothing shows when there is only the list.
  */
 export function ClientsViewSwitch({ current }: { current: "list" | "prospects" | "onboarding" | "renewals" }) {
   const me = useCurrentUser();
   const views = [
     LIST,
-    ...(canManage(me.role) ? [PROSPECTS] : []),
+    PROSPECTS,
     ...(canManageClientOnboarding(me.role) ? [ONBOARDING] : []),
     ...(RENEWAL_READ_ROLES.some((r) => r === me.role) ? [RENEWALS] : []),
   ];

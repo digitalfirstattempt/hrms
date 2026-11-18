@@ -1,4 +1,4 @@
-import { normalizePhone } from '@fa/shared';
+import { canManage, normalizePhone } from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -8,6 +8,7 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { ClientsService } from '../clients/clients.service.js';
 import { clientProspectScope } from '../common/data-scope.js';
+import { fromDbDate, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -36,6 +37,11 @@ const PROSPECT_SELECT = {
   location: true,
   source: true,
   notes: true,
+  clientType: true,
+  proposedPayoutBp: true,
+  replacementRemarks: true,
+  proposalDirection: true,
+  followUpDate: true,
   stage: true,
   lostReason: true,
   owner: { select: PERSON_SELECT },
@@ -53,6 +59,7 @@ type ProspectRow = Prisma.ClientProspectGetPayload<{
 export function toProspectResponse(row: ProspectRow): ClientProspectResponse {
   return {
     ...row,
+    followUpDate: fromDbDate(row.followUpDate),
     convertedAt: row.convertedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     archivedAt: row.archivedAt?.toISOString() ?? null,
@@ -134,7 +141,12 @@ export class ClientProspectsService {
   ): Promise<ClientProspectResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await tx.clientProspect.create({
-        data: { ...dto, ownerId: caller.id, agencyId: caller.agencyId },
+        data: {
+          ...dto,
+          followUpDate: toDbDate(dto.followUpDate),
+          ownerId: caller.id,
+          agencyId: caller.agencyId,
+        },
         select: PROSPECT_SELECT,
       });
       await tx.clientProspectChange.create({
@@ -157,7 +169,7 @@ export class ClientProspectsService {
     await this.findActive(caller, id);
     const { count } = await this.prisma.clientProspect.updateMany({
       where: { id, archivedAt: null },
-      data: dto,
+      data: { ...dto, followUpDate: toDbDate(dto.followUpDate) },
     });
     if (count === 0) throw new NotFoundException(NOT_FOUND);
     return this.findOne(caller, id);
@@ -228,8 +240,8 @@ export class ClientProspectsService {
 
   /**
    * Turns a Won prospect into a client, once. The client is made by `ClientsService.create` in the
-   * same transaction (its manager is the prospect's owner, named by the Owner and implied for a
-   * Manager), then the prospect is linked with a guarded `updateMany` (a second convert is 409).
+   * same transaction (its manager is the prospect's owner when that is a Manager or the Owner, named by
+   * the Owner and implied for a Manager; otherwise the converting person), then the prospect is linked with a guarded `updateMany` (a second convert is 409).
    */
   async convert(
     caller: Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>,
@@ -251,7 +263,11 @@ export class ClientProspectsService {
           name: prospect.company,
           industry: prospect.industry,
           city: prospect.location,
-          ...(caller.role === 'BOSS' ? { managerId: prospect.ownerId } : {}),
+          ...(prospect.clientType ? { serviceType: prospect.clientType } : {}),
+          // A prospect a TL or Recruiter works (a routed inquiry, D-2250) gets the converting manager.
+          ...(caller.role === 'BOSS' && canManage(prospect.owner.role)
+            ? { managerId: prospect.ownerId }
+            : {}),
         },
         tx,
       );
@@ -279,6 +295,8 @@ export class ClientProspectsService {
         company: true,
         industry: true,
         location: true,
+        clientType: true,
+        owner: { select: { role: true } },
       },
     });
     if (!row) throw new NotFoundException(NOT_FOUND);

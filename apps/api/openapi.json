@@ -13691,6 +13691,51 @@
         ]
       }
     },
+    "/client-inquiries/public-page": {
+      "get": {
+        "operationId": "ClientInquiryPublicPageController_page",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientInquiryPublicPageResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ClientInquiryPublicPage"
+        ]
+      }
+    },
+    "/client-inquiries/public-page/link": {
+      "post": {
+        "operationId": "ClientInquiryPublicPageController_makeLink",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedClientInquiryPublicPageResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner makes the link."
+          }
+        },
+        "tags": [
+          "ClientInquiryPublicPage"
+        ]
+      }
+    },
     "/client-inquiries": {
       "get": {
         "operationId": "ClientInquiriesController_list",
@@ -13827,6 +13872,106 @@
         ]
       }
     },
+    "/client-inquiry-routes/clients": {
+      "get": {
+        "operationId": "ClientInquiryRoutesController_clientRoutes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InquiryClientRoutePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ClientInquiryRoutes"
+        ]
+      }
+    },
+    "/client-inquiry-routes/clients/{clientId}": {
+      "put": {
+        "operationId": "ClientInquiryRoutesController_setClientRoute",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetInquiryRouteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InquiryClientRoutePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The person is not an active employee."
+          },
+          "404": {
+            "description": "The client is not one of yours."
+          }
+        },
+        "tags": [
+          "ClientInquiryRoutes"
+        ]
+      }
+    },
     "/client-inquiry-routes/{source}": {
       "put": {
         "operationId": "ClientInquiryRoutesController_setRoute",
@@ -13868,11 +14013,94 @@
             }
           },
           "400": {
-            "description": "The person is not an active manager or Owner."
+            "description": "The person is not an active employee."
           }
         },
         "tags": [
           "ClientInquiryRoutes"
+        ]
+      }
+    },
+    "/public/client-inquiries/{token}": {
+      "get": {
+        "operationId": "PublicClientInquiriesController_form",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicClientInquiryPageResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The form is not available."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "PublicClientInquiries"
+        ]
+      },
+      "post": {
+        "operationId": "PublicClientInquiriesController_submit",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicClientInquiryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicClientInquiryReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid inquiry details."
+          },
+          "404": {
+            "description": "The form is not available."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "PublicClientInquiries"
         ]
       }
     },
@@ -37975,6 +38203,27 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RECRUITER",
+                "TEAM",
+                "CLIENT",
+                "JOB",
+                "VENDOR",
+                "CLIENT_BILLING",
+                "EXPENSES",
+                "CLIENT_PROFITABILITY",
+                "PLACEMENT_PROFITABILITY",
+                "BILLING_DISPUTES",
+                "APPLICATION_SOURCES"
+              ]
+            }
           }
         ],
         "responses": {
@@ -57369,6 +57618,36 @@
             "type": "string",
             "nullable": true
           },
+          "clientType": {
+            "type": "string",
+            "enum": [
+              "RECRUITMENT",
+              "PAYROLL_STAFFING",
+              "BOTH"
+            ],
+            "nullable": true
+          },
+          "proposedPayoutBp": {
+            "type": "number",
+            "nullable": true
+          },
+          "replacementRemarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "proposalDirection": {
+            "type": "string",
+            "enum": [
+              "RECEIVED",
+              "SENT"
+            ],
+            "nullable": true
+          },
+          "followUpDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "stage": {
             "type": "string",
             "enum": [
@@ -57422,6 +57701,11 @@
           "location",
           "source",
           "notes",
+          "clientType",
+          "proposedPayoutBp",
+          "replacementRemarks",
+          "proposalDirection",
+          "followUpDate",
           "stage",
           "lostReason",
           "owner",
@@ -57503,6 +57787,40 @@
             "type": "string",
             "nullable": true,
             "maxLength": 2000
+          },
+          "clientType": {
+            "type": "string",
+            "enum": [
+              "RECRUITMENT",
+              "PAYROLL_STAFFING",
+              "BOTH"
+            ],
+            "nullable": true
+          },
+          "proposedPayoutBp": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "replacementRemarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "proposalDirection": {
+            "type": "string",
+            "enum": [
+              "RECEIVED",
+              "SENT"
+            ],
+            "nullable": true
+          },
+          "followUpDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-01"
           }
         },
         "required": [
@@ -57555,6 +57873,40 @@
             "type": "string",
             "nullable": true,
             "maxLength": 2000
+          },
+          "clientType": {
+            "type": "string",
+            "enum": [
+              "RECRUITMENT",
+              "PAYROLL_STAFFING",
+              "BOTH"
+            ],
+            "nullable": true
+          },
+          "proposedPayoutBp": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "replacementRemarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "proposalDirection": {
+            "type": "string",
+            "enum": [
+              "RECEIVED",
+              "SENT"
+            ],
+            "nullable": true
+          },
+          "followUpDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-01"
           }
         }
       },
@@ -57580,6 +57932,61 @@
         },
         "required": [
           "stage"
+        ]
+      },
+      "ClientInquiryPublicPageResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasLink": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "hasLink"
+        ]
+      },
+      "CreatedClientInquiryPublicPageResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasLink": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "example": "/inquire/abc"
+          }
+        },
+        "required": [
+          "enabled",
+          "hasLink",
+          "token",
+          "path"
+        ]
+      },
+      "InquiryClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ]
       },
       "ClientInquiryResponse": {
@@ -57616,6 +58023,15 @@
           "message": {
             "type": "string"
           },
+          "client": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InquiryClient"
+              }
+            ]
+          },
           "assignee": {
             "$ref": "#/components/schemas/PersonSummary"
           },
@@ -57637,6 +58053,7 @@
           "email",
           "phone",
           "message",
+          "client",
           "assignee",
           "prospectId",
           "createdAt"
@@ -57702,6 +58119,11 @@
           "message": {
             "type": "string",
             "maxLength": 2000
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "required": [
@@ -57751,6 +58173,47 @@
           "items"
         ]
       },
+      "InquiryClientRouteResponse": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/InquiryClient"
+          },
+          "assignee": {
+            "$ref": "#/components/schemas/PersonSummary"
+          }
+        },
+        "required": [
+          "client",
+          "assignee"
+        ]
+      },
+      "InquiryClientRoutePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InquiryClientRouteResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
       "SetInquiryRouteDto": {
         "type": "object",
         "properties": {
@@ -57761,6 +58224,61 @@
         },
         "required": [
           "assigneeId"
+        ]
+      },
+      "PublicClientInquiryPageResponse": {
+        "type": "object",
+        "properties": {
+          "agencyName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agencyName"
+        ]
+      },
+      "PublicClientInquiryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "company": {
+            "type": "string",
+            "nullable": true,
+            "example": "Deepa Textiles Pvt Ltd"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "deepa@example.test"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "+91 98765 43210"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "name",
+          "message"
+        ]
+      },
+      "PublicClientInquiryReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "receivedAt"
         ]
       },
       "ClientLocationResponse": {

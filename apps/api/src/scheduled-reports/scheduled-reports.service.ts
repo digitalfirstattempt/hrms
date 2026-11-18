@@ -6,10 +6,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  CLIENT_REVENUE_REPORTS,
-  REPORT_ROLES,
   REPORT_STATUS_FILTER,
   canOpenReport,
+  reportRecipientRoles,
   type ReportKind,
 } from '@fa/shared';
 import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
@@ -20,7 +19,10 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { CreateScheduledReportDto } from './dto/create-scheduled-report.dto.js';
+import type {
+  CreateScheduledReportDto,
+  ScheduleRecipientsQuery,
+} from './dto/create-scheduled-report.dto.js';
 import type {
   ScheduleRecipientPage,
   ScheduledReportPage,
@@ -29,6 +31,12 @@ import type {
 import { followingDue, latestDue } from './schedule-due.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
+
+/** The people a report of `kind` may be mailed to, by role (`reportRecipientRoles`; T-1767, D-2172, T-2100). */
+function recipientRoleFilter(kind: ReportKind): Prisma.UserWhereInput {
+  const roles = reportRecipientRoles(kind);
+  return roles ? { role: { in: [...roles] } } : {};
+}
 
 const NOT_FOUND = 'This schedule was not found.';
 
@@ -124,14 +132,19 @@ export class ScheduledReportsService {
   }
 
   /** The people the caller may pick as recipients, a page by name (`q` matches the name). */
+  /**
+   * One page of the people the caller may mail a report to. With `kind`, only the people that report may go to
+   * (T-2100: the same rule as `assertRecipients`, so the picker never offers someone the save would refuse).
+   */
   async recipientOptions(
     user: Caller,
-    query: PaginationQuery,
+    query: ScheduleRecipientsQuery,
   ): Promise<ScheduleRecipientPage> {
     const where: Prisma.UserWhereInput = {
       AND: [
         this.reach(user),
         { archivedAt: null },
+        ...(query.kind ? [recipientRoleFilter(query.kind)] : []),
         ...(query.q
           ? [{ name: { contains: query.q, mode: 'insensitive' as const } }]
           : []),
@@ -300,9 +313,7 @@ export class ScheduledReportsService {
         AND: [
           { id: { in: ids } },
           { archivedAt: null },
-          ...((CLIENT_REVENUE_REPORTS as readonly ReportKind[]).includes(kind)
-            ? [{ role: { in: [...REPORT_ROLES[kind]] } }]
-            : []),
+          recipientRoleFilter(kind),
           this.reach(user),
         ],
       },

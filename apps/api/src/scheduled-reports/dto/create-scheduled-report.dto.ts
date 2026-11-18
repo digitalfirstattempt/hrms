@@ -25,6 +25,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { SHIFT_TIME_PATTERN } from '../../auth/shift.js';
+import { PaginationQuery } from '../../common/pagination.query.js';
 import { trimOrNull } from '../../common/text.js';
 
 /**
@@ -100,4 +101,12 @@ export class CreateScheduledReportDto {
   @ArrayUnique({ message: 'Choose each person only once.' })
   @IsUUID('all', { each: true, message: 'Choose valid people.' })
   recipientIds: string[];
+}
+
+/** `GET /scheduled-reports/recipients`: `kind` keeps only the people that report may be mailed to (T-2100). */
+export class ScheduleRecipientsQuery extends PaginationQuery {
+  @ApiPropertyOptional({ enum: REPORT_KINDS })
+  @IsOptional()
+  @IsIn(REPORT_KINDS, { message: 'Choose a report.' })
+  kind?: ReportKind;
 }

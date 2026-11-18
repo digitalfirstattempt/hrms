@@ -2,6 +2,15 @@ import { INQUIRY_SOURCES, type InquirySource, type Page } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
 
+/** The client an inquiry or a routing rule names. */
+export class InquiryClient {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
 /** One client inquiry as received, with who it was routed to and the prospect it started. */
 export class ClientInquiryResponse {
   @ApiProperty({ format: 'uuid' })
@@ -25,6 +34,10 @@ export class ClientInquiryResponse {
 
   @ApiProperty()
   message: string;
+
+  /** The existing client it is about, when one was named (T-1693). */
+  @ApiProperty({ type: InquiryClient, nullable: true })
+  client: InquiryClient | null;
 
   /** Who the routing rule (or the Owner fallback) chose. */
   @ApiProperty({ type: PersonSummary })

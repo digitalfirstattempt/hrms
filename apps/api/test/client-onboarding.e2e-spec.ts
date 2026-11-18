@@ -188,6 +188,9 @@ describe('Client self-onboarding (e2e)', () => {
     await prisma.clientAgreement.deleteMany({
       where: { clientId: { in: clientIds } },
     });
+    await prisma.clientGstCertificate.deleteMany({
+      where: { clientId: { in: clientIds } },
+    });
     await prisma.clientCommercialSnapshot.deleteMany({
       where: { clientId: { in: clientIds } },
     });
@@ -889,6 +892,12 @@ describe('Client self-onboarding (e2e)', () => {
       expect(res.body.status).toBe('APPROVED');
       expect(res.body.clientId).toEqual(expect.any(String));
       expect(res.body.decidedBy.id).toBe(manager.id);
+      // T-2085 (D-2252): no certificate uploaded copies none; the city is the first location.
+      expect(
+        await prisma.clientGstCertificate.count({
+          where: { clientId: res.body.clientId },
+        }),
+      ).toBe(0);
       const client = await staffGetClient(res.body.clientId);
       expect(client).toMatchObject({
         name: DETAILS.companyName,
@@ -919,6 +928,48 @@ describe('Client self-onboarding (e2e)', () => {
       });
       expect(events.map((e) => [e.kind, e.changedById])).toEqual([
         ['APPROVED', manager.id],
+      ]);
+    });
+
+    it('copies the GST certificates as versions oldest first and the city as a location (T-2085)', async () => {
+      const s = await submitted(c.manager!);
+      await pubUpload(s.token, PDF, 'gst-old.pdf').expect(201);
+      await pubUpload(s.token, PDF, 'gst-new.pdf').expect(201);
+      await pubUpload(s.token, PDF, 'pan.pdf', 'PAN_CARD').expect(201);
+      const res = await staffPost(
+        c.manager!,
+        `/submissions/${s.submissionId}/approve`,
+      ).expect(200);
+      const clientId = res.body.clientId as string;
+      const certs = await prisma.clientGstCertificate.findMany({
+        where: { clientId },
+        orderBy: { version: 'asc' },
+      });
+      expect(certs.map((x) => [x.version, x.fileName, x.uploadedById])).toEqual(
+        [
+          [1, 'gst-old.pdf', manager.id],
+          [2, 'gst-new.pdf', manager.id],
+        ],
+      );
+      const docs = await prisma.clientOnboardingDocument.findMany({
+        where: { submissionId: s.submissionId, kind: 'GST_CERTIFICATE' },
+      });
+      // The client's copies are their own files; the submission keeps its own.
+      expect(certs.map((x) => x.fileKey)).not.toContain(docs[0]!.key);
+      const list = await http()
+        .get(`/api/v1/clients/${clientId}/gst-certificates`)
+        .set('Cookie', c.manager!)
+        .expect(200);
+      expect(list.body.items[0]).toMatchObject({ version: 2 });
+      await http()
+        .get(`/api/v1/clients/${clientId}/gst-certificates/1/file`)
+        .set('Cookie', c.manager!)
+        .expect(200);
+      const locations = await prisma.clientLocation.findMany({
+        where: { clientId },
+      });
+      expect(locations.map((l) => [l.city, l.state, l.address])).toEqual([
+        [DETAILS.city, DETAILS.state, DETAILS.address],
       ]);
     });
 

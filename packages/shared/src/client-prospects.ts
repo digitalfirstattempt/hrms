@@ -28,3 +28,21 @@ export const INQUIRY_SOURCE_LABEL: Record<InquirySource, string> = {
 
 /** Longest inquiry message and prospect note; the API enforces it and the forms state it. */
 export const CLIENT_PROSPECT_TEXT_MAX = 2000;
+
+/**
+ * Who made the proposal (T-1693, D-2250; FLOW-008 "proposal received/sent or outbound prospect"): the prospect sent
+ * the agency one, or the agency sent one to the prospect. The API's Prisma enum `ProspectProposalDirection` uses it.
+ */
+export const PROSPECT_PROPOSAL_DIRECTIONS = ["RECEIVED", "SENT"] as const;
+export type ProspectProposalDirection = (typeof PROSPECT_PROPOSAL_DIRECTIONS)[number];
+
+export const PROSPECT_PROPOSAL_DIRECTION_LABEL: Record<ProspectProposalDirection, string> = {
+  RECEIVED: "Received from them",
+  SENT: "Sent by us",
+};
+
+/**
+ * The agency's public website inquiry form (T-1692, D-2251): `<CLIENT_INQUIRY_PUBLIC_PATH>/<token>` on the web app.
+ * The token is the credential; the agency is the token's, never a value in the form.
+ */
+export const CLIENT_INQUIRY_PUBLIC_PATH = "/inquire";

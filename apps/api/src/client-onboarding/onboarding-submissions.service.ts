@@ -1,4 +1,5 @@
 import type { ReadStream } from 'node:fs';
+import { extname } from 'node:path';
 import {
   BadRequestException,
   ConflictException,
@@ -342,6 +343,18 @@ export class OnboardingSubmissionsService {
         address: submission.address,
         city: submission.city,
         state: submission.state,
+        // The submission's city is the client's first location (T-2085, D-2252).
+        ...(submission.city
+          ? {
+              locations: [
+                {
+                  city: submission.city,
+                  state: submission.state,
+                  address: submission.address,
+                },
+              ],
+            }
+          : {}),
         ...(dto.managerId ? { managerId: dto.managerId } : {}),
       },
       tx,
@@ -359,6 +372,7 @@ export class OnboardingSubmissionsService {
     if (dto.copyAgreement) {
       await this.copyAgreement(tx, caller, id, client.id, now, copiedKeys);
     }
+    await this.copyGstCertificates(tx, caller, id, client.id, copiedKeys);
     await tx.clientOnboardingSubmission.update({
       where: { id },
       data: {
@@ -445,12 +459,62 @@ export class OnboardingSubmissionsService {
     }
   }
 
+  /**
+   * T-2085 (D-2252): the submission's GST certificate files become the new client's GST certificate versions
+   * (T-1701), oldest first as 1, 2, ..., so the latest upload is the one in force. Copied under new keys like the
+   * agreement, by the approver, inside the approval's transaction. No certificate uploaded copies nothing.
+   */
+  private async copyGstCertificates(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    submissionId: string,
+    clientId: string,
+    copiedKeys: string[],
+  ) {
+    const docs = await tx.clientOnboardingDocument.findMany({
+      where: { submissionId, kind: 'GST_CERTIFICATE' },
+      select: { key: true, fileName: true, mimeType: true, sizeBytes: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    if (docs.length === 0) return;
+    await this.limits.assertWithin(
+      tx,
+      caller.agencyId,
+      'STORAGE_BYTES',
+      docs.reduce((sum, d) => sum + d.sizeBytes, 0),
+    );
+    let version = 0;
+    for (const doc of docs) {
+      const file = await this.storage.read(doc.key);
+      if (!file) {
+        this.logger.error(`Onboarding GST certificate missing for ${doc.key}.`);
+        throw new NotFoundException(NOT_FOUND_DOCUMENT);
+      }
+      const data = await readAll(file.stream);
+      const key = this.storage.newKey(extname(doc.key));
+      await this.storage.write(key, data);
+      copiedKeys.push(key);
+      version += 1;
+      await tx.clientGstCertificate.create({
+        data: {
+          clientId,
+          version,
+          fileKey: key,
+          fileName: doc.fileName,
+          mimeType: doc.mimeType,
+          sizeBytes: data.length,
+          uploadedById: caller.id,
+        },
+      });
+    }
+  }
+
   private async removeQuietly(key: string) {
     try {
       await this.storage.remove(key);
     } catch (error) {
       this.logger.warn(
-        `Could not delete copied agreement file ${key}: ${(error as Error).message}`,
+        `Could not delete copied file ${key}: ${(error as Error).message}`,
       );
     }
   }

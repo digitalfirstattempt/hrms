@@ -110,9 +110,17 @@ export const CLIENT_REVENUE_REPORTS = [
   "BILLING_DISPUTES",
 ] as const satisfies readonly ReportKind[];
 
+/**
+ * The roles a scheduled report of `kind` may be mailed to, or `null` for any role (T-1767, D-2172). The API checks
+ * recipients and filters the recipient picker with it (T-2100), and the web picker drops people it rules out.
+ */
+export function reportRecipientRoles(kind: ReportKind): readonly Role[] | null {
+  return (CLIENT_REVENUE_REPORTS as readonly ReportKind[]).includes(kind) ? REPORT_ROLES[kind] : null;
+}
+
 /** Whether a scheduled report of `kind` may be mailed to a person with `role`. */
 export function canReceiveReport(role: Role, kind: ReportKind): boolean {
-  return !(CLIENT_REVENUE_REPORTS as readonly ReportKind[]).includes(kind) || canOpenReport(role, kind);
+  return reportRecipientRoles(kind)?.includes(role) ?? true;
 }
 
 export function reportsForRole(role: Role): ReportKind[] {

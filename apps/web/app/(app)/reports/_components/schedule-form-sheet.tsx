@@ -1,6 +1,6 @@
 "use client";
 
-import { REPORT_LABEL, REPORT_STATUS_FILTER, SCHEDULE_FREQUENCIES, SCHEDULE_FREQUENCY_LABEL, SCHEDULE_MONTH_DAY_MAX, SCHEDULE_WEEKDAYS, SCHEDULE_WEEKDAY_LABEL, SCHEDULE_WINDOW_LABEL, reportsForRole, type ReportKind, type ScheduleFrequency } from "@fa/shared";
+import { REPORT_LABEL, REPORT_STATUS_FILTER, SCHEDULE_FREQUENCIES, SCHEDULE_FREQUENCY_LABEL, SCHEDULE_MONTH_DAY_MAX, SCHEDULE_WEEKDAYS, SCHEDULE_WEEKDAY_LABEL, SCHEDULE_WINDOW_LABEL, canReceiveReport, reportsForRole, type ReportKind, type ScheduleFrequency } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -72,8 +72,11 @@ function ScheduleForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: ()
           <Select
             value={kind}
             onValueChange={(v) => {
-              setKind(kinds.find((k) => k === v) ?? kind);
+              const next = kinds.find((k) => k === v) ?? kind;
+              setKind(next);
               setStatusFilter(ALL);
+              // A revenue report may not go to everyone (T-2100, D-2172): drop the people it rules out.
+              setRecipients((chosen) => chosen.filter((r) => canReceiveReport(r.role, next)));
             }}
           >
             <SelectTrigger id="kind" className="w-full">
@@ -155,7 +158,7 @@ function ScheduleForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: ()
         <Field id="time" label="At" required hint={`India time. The report covers ${SCHEDULE_WINDOW_LABEL[frequency]}.`}>
           <Input id="time" name="time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
         </Field>
-        <ScheduleRecipientPicker chosen={recipients} onChange={setRecipients} />
+        <ScheduleRecipientPicker kind={kind} chosen={recipients} onChange={setRecipients} />
         <p className="text-xs text-muted-foreground">The file holds only the rows you can see in this report. If email is not set up on the server, the run shows as failed and nothing is sent.</p>
         <FormErrorNote />
       </div>

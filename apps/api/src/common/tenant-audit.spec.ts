@@ -37,7 +37,7 @@ const AUDITED: Record<string, number> = {
   'chat/chat.service.ts': 2,
   'client-deposits/client-deposits.service.ts': 1,
   'client-onboarding/onboarding-submissions.service.ts': 1,
-  'client-prospects/client-inquiries.service.ts': 3,
+  'client-prospects/client-inquiries.service.ts': 4,
   'clients/client-agreement-renewals.service.ts': 2,
   'clients/client-agreements.service.ts': 1,
   'clients/client-billing-minimum.service.ts': 1,

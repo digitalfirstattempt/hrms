@@ -109,6 +109,7 @@ describe('OnboardingSubmissionsService', () => {
       clientOnboardingSubmission: { findFirst, findUniqueOrThrow, update },
       clientOnboardingEvent: { create: eventCreate },
       clientContact: { createMany: contactCreateMany },
+      clientOnboardingDocument: { findMany: vi.fn().mockResolvedValue([]) },
     };
     const prisma = {
       $queryRaw: rawCandidates,

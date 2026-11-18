@@ -90,6 +90,13 @@ export const APP_SETTINGS = {
     description:
       "A client contract ending today or within this many days shows \"Contract ends in N days\" on the clients list and in the dashboard alert for the Owner and Managers.",
   },
+  "clients.publicInquiries": {
+    type: "boolean",
+    default: true,
+    label: "Public website inquiry form",
+    description:
+      "When on (the default), anyone with your agency's inquiry form link can send a client inquiry; it is routed like a Website inquiry and starts a prospect. Turn it off to close the form. The link works only once the Owner has made it on Client prospects > Routing.",
+  },
   "dashboard.revenueChartMonths": {
     type: "integer",
     default: 6,
