@@ -13691,6 +13691,51 @@
         ]
       }
     },
+    "/client-inquiries/public-page": {
+      "get": {
+        "operationId": "ClientInquiryPublicPageController_page",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientInquiryPublicPageResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ClientInquiryPublicPage"
+        ]
+      }
+    },
+    "/client-inquiries/public-page/link": {
+      "post": {
+        "operationId": "ClientInquiryPublicPageController_makeLink",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedClientInquiryPublicPageResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner makes the link."
+          }
+        },
+        "tags": [
+          "ClientInquiryPublicPage"
+        ]
+      }
+    },
     "/client-inquiries": {
       "get": {
         "operationId": "ClientInquiriesController_list",
@@ -13973,6 +14018,89 @@
         },
         "tags": [
           "ClientInquiryRoutes"
+        ]
+      }
+    },
+    "/public/client-inquiries/{token}": {
+      "get": {
+        "operationId": "PublicClientInquiriesController_form",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicClientInquiryPageResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The form is not available."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "PublicClientInquiries"
+        ]
+      },
+      "post": {
+        "operationId": "PublicClientInquiriesController_submit",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicClientInquiryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicClientInquiryReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid inquiry details."
+          },
+          "404": {
+            "description": "The form is not available."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "PublicClientInquiries"
         ]
       }
     },
@@ -57608,6 +57736,45 @@
           "stage"
         ]
       },
+      "ClientInquiryPublicPageResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasLink": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "hasLink"
+        ]
+      },
+      "CreatedClientInquiryPublicPageResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasLink": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "example": "/inquire/abc"
+          }
+        },
+        "required": [
+          "enabled",
+          "hasLink",
+          "token",
+          "path"
+        ]
+      },
       "InquiryClient": {
         "type": "object",
         "properties": {
@@ -57859,6 +58026,61 @@
         },
         "required": [
           "assigneeId"
+        ]
+      },
+      "PublicClientInquiryPageResponse": {
+        "type": "object",
+        "properties": {
+          "agencyName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agencyName"
+        ]
+      },
+      "PublicClientInquiryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "company": {
+            "type": "string",
+            "nullable": true,
+            "example": "Deepa Textiles Pvt Ltd"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "deepa@example.test"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "+91 98765 43210"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "name",
+          "message"
+        ]
+      },
+      "PublicClientInquiryReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "receivedAt"
         ]
       },
       "ClientLocationResponse": {

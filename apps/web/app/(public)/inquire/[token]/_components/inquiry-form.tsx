@@ -1,0 +1,106 @@
+"use client";
+
+import { CLIENT_PROSPECT_TEXT_MAX } from "@fa/shared";
+import { CheckCircle2 } from "lucide-react";
+import { useState } from "react";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { ApiError, errorMessage } from "@/lib/api/errors";
+import { usePublicInquiryForm, useSendInquiry } from "./queries";
+
+/**
+ * The form a company sees from the agency's website inquiry link (T-1692, D-2251). The agency is the link's; the
+ * form sends only what the visitor types. A link that is off or unknown shows one sentence and nothing else.
+ */
+export function InquiryForm({ token }: { token: string }) {
+  const form = usePublicInquiryForm(token);
+
+  if (form.isPending) return <Skeleton className="h-64 w-full max-w-xl" />;
+  if (form.error) {
+    const closed = form.error instanceof ApiError && form.error.status === 404;
+    return (
+      <Card className="w-full max-w-xl">
+        <CardHeader>
+          <CardTitle className="text-lg">{closed ? "This form is not open" : "Something went wrong"}</CardTitle>
+          <CardDescription>{closed ? "The link may have been replaced or the form closed. Contact the agency another way." : errorMessage(form.error)}</CardDescription>
+        </CardHeader>
+        {!closed && (
+          <CardContent>
+            <Button type="button" variant="outline" onClick={() => form.refetch()}>
+              Try again
+            </Button>
+          </CardContent>
+        )}
+      </Card>
+    );
+  }
+  return <Body token={token} agencyName={form.data.agencyName} />;
+}
+
+function Body({ token, agencyName }: { token: string; agencyName: string }) {
+  const send = useSendInquiry(token);
+  const [sent, setSent] = useState(false);
+
+  if (sent) {
+    return (
+      <Card className="w-full max-w-xl">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <CheckCircle2 className="size-5 text-success" aria-hidden /> Inquiry sent
+          </CardTitle>
+          <CardDescription>Thank you. Someone from {agencyName} will get in touch soon.</CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
+
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const text = (name: string) => String(data.get(name) ?? "").trim();
+    const optional = (name: string) => text(name) || null;
+    send.mutate(
+      { name: text("name"), company: optional("company"), email: optional("email"), phone: optional("phone"), message: text("message") },
+      { onSuccess: () => setSent(true) },
+    );
+  };
+
+  return (
+    <Card className="w-full max-w-xl">
+      <CardHeader>
+        <CardTitle className="text-xl">Hire with {agencyName}</CardTitle>
+        <CardDescription>Tell us what you need. Fields marked * are needed, and an email or a mobile number so we can reply.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Form error={send.error} onSubmit={onSubmit} aria-label="Send an inquiry" className="grid gap-4">
+          <Field id="name" label="Your name" required>
+            <Input id="name" name="name" required maxLength={120} autoComplete="name" />
+          </Field>
+          <Field id="company" label="Company">
+            <Input id="company" name="company" maxLength={160} autoComplete="organization" />
+          </Field>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <Field id="email" label="Email">
+              <Input id="email" name="email" type="email" maxLength={254} autoComplete="email" />
+            </Field>
+            <Field id="phone" label="Mobile number" hint="10 digits.">
+              <Input id="phone" name="phone" type="tel" maxLength={20} autoComplete="tel" />
+            </Field>
+          </div>
+          <Field id="message" label="What do you need?" required>
+            <Textarea id="message" name="message" required rows={5} maxLength={CLIENT_PROSPECT_TEXT_MAX} />
+          </Field>
+          <FormErrorNote />
+          <Button type="submit" disabled={send.isPending}>
+            {send.isPending ? "Sending…" : "Send inquiry"}
+          </Button>
+        </Form>
+      </CardContent>
+    </Card>
+  );
+}

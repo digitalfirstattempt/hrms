@@ -9,10 +9,12 @@ import {
   PROSPECT_PROPOSAL_DIRECTION_LABEL,
   ROLE_LABEL,
   canManage,
+  canManageAppSettings,
+  isOwner,
   type ClientProspectStage,
   type InquirySource,
 } from "@fa/shared";
-import { Archive, Inbox, Pencil, Plus, UserCheck } from "lucide-react";
+import { Archive, Check, Copy, Inbox, Link2, Pencil, Plus, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -27,6 +29,7 @@ import { SearchBox } from "@/components/patterns/search-box";
 import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -48,6 +51,8 @@ import {
   useEmployeeSearch,
   useInquiries,
   useInquiryClientRoutes,
+  useInquiryPublicPage,
+  useMakeInquiryPublicLink,
   useInquiryRoutes,
   useMoveProspect,
   useProspects,
@@ -117,6 +122,7 @@ export function ProspectsView() {
         {tab === "inquiries" && <InquiryList />}
         {tab === "routing" && (
           <>
+            <PublicFormCard />
             <RoutingTable />
             <ClientRoutingTable />
           </>
@@ -545,6 +551,99 @@ function ClientRoutingTable() {
           </div>
         </div>
       )}
+    </section>
+  );
+}
+
+/**
+ * The agency's public website inquiry form (T-1692, D-2251): one link for the agency, routed like a Website inquiry.
+ * Only its hash is stored, so the Owner sees the link once, when making it; a new link replaces the old. The Owner
+ * closes the form with the "Public website inquiry form" setting.
+ */
+function PublicFormCard() {
+  const me = useCurrentUser();
+  const page = useInquiryPublicPage(true);
+  const make = useMakeInquiryPublicLink();
+  const [confirming, setConfirming] = useState(false);
+  const [copied, setCopied] = useState(false);
+  if (page.error) return <LoadError error={page.error} />;
+  if (page.isPending) return <Skeleton className="h-24" />;
+  const owner = isOwner(me.role);
+  const link = make.data ? `${window.location.origin}${make.data.path}` : null;
+  const makeLink = () =>
+    make.mutate(undefined, {
+      onSuccess: () => {
+        setConfirming(false);
+        setCopied(false);
+        toast.success("Inquiry form link made.");
+      },
+      onError: (e) => {
+        setConfirming(false);
+        toast.error(errorMessage(e));
+      },
+    });
+  return (
+    <section aria-labelledby="public-form-title" className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id="public-form-title" className="text-sm font-medium">
+          Website inquiry form
+        </h2>
+        <StatusBadge tone={page.data.enabled ? "success" : "neutral"}>{page.data.enabled ? "On" : "Off"}</StatusBadge>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {page.data.enabled
+          ? "Put the link on your website. Each inquiry sent through it is a Website inquiry, routed by the rule below, and starts a prospect."
+          : canManageAppSettings(me.role)
+            ? "The form is off. Turn on Public website inquiry form in Settings to open it."
+            : "The form is off. Ask the Owner to turn it on in Settings."}
+      </p>
+      {link ? (
+        <div className="grid gap-2">
+          <p className="text-xs text-muted-foreground">Copy it now: it is shown only once. Lost it? Make a new one; the old link then stops working.</p>
+          <div className="flex gap-2">
+            <Input id="public-inquiry-link" aria-label="Website inquiry form link" readOnly value={link} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+            <Button
+              type="button"
+              variant="outline"
+              aria-label="Copy the inquiry form link"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(link);
+                  setCopied(true);
+                } catch {
+                  toast.error("Could not copy. Select the link and copy it by hand.");
+                }
+              }}
+            >
+              {copied ? <Check /> : <Copy />}
+            </Button>
+          </div>
+        </div>
+      ) : page.data.hasLink ? (
+        <p className="text-xs text-muted-foreground">
+          {owner ? "The link was shown once, when it was made. Lost it? Make a new one; the old link then stops working." : "The Owner made the link and has it. Ask the Owner for it."}
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">{owner ? "No link yet. Make one to put the form on your website." : "No link yet. The Owner makes it."}</p>
+      )}
+      {owner && !link && (
+        <div>
+          <Button type="button" variant="outline" disabled={make.isPending} onClick={() => (page.data.hasLink ? setConfirming(true) : makeLink())}>
+            <Link2 />
+            {make.isPending ? "Making…" : page.data.hasLink ? "Make a new link" : "Make the link"}
+          </Button>
+        </div>
+      )}
+      <ArchiveDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Make a new link?"
+        description="The current link stops working at once, also where it is on your website. Inquiries already received stay."
+        confirmLabel="Make a new link"
+        pendingLabel="Making…"
+        pending={make.isPending}
+        onConfirm={makeLink}
+      />
     </section>
   );
 }

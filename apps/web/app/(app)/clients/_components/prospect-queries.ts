@@ -143,3 +143,22 @@ export function useEmployeeSearch(q: string, enabled: boolean) {
     enabled,
   });
 }
+
+/** The public website inquiry form's state (T-1692, D-2251): on or off, and whether its link was made. */
+export function useInquiryPublicPage(enabled: boolean) {
+  return useQuery({
+    queryKey: [...PROSPECTS, "public-page"],
+    queryFn: () => unwrap(api.GET("/client-inquiries/public-page")),
+    enabled,
+  });
+}
+
+/** Makes the form's link (Owner). The token is only in this answer, so it is never cached. */
+export function useMakeInquiryPublicLink() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => unwrap(api.POST("/client-inquiries/public-page/link")),
+    gcTime: 0,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...PROSPECTS, "public-page"] }),
+  });
+}

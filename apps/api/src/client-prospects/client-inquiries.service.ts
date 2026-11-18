@@ -1,10 +1,22 @@
-import { INQUIRY_SOURCES, type InquirySource } from '@fa/shared';
+import {
+  CLIENT_INQUIRY_PUBLIC_PATH,
+  INQUIRY_SOURCES,
+  isOwner,
+  type InquirySource,
+} from '@fa/shared';
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import {
+  hashOnboardingToken,
+  LINK_NOT_AVAILABLE,
+  newOnboardingToken,
+} from '../client-onboarding/onboarding-token.js';
 import { inAgency } from '../common/agency.js';
 import { clientInquiryScope, clientScope } from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
@@ -21,6 +33,13 @@ import type {
   InquiryRoutesResponse,
 } from './dto/inquiry-route.dto.js';
 import type { ListClientProspectsQuery } from './dto/list-client-prospects.query.js';
+import type {
+  ClientInquiryPublicPageResponse,
+  CreatedClientInquiryPublicPageResponse,
+  PublicClientInquiryDto,
+  PublicClientInquiryPageResponse,
+  PublicClientInquiryReceiptResponse,
+} from './dto/public-client-inquiry.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
@@ -59,7 +78,10 @@ function toResponse(row: InquiryRow): ClientInquiryResponse {
  */
 @Injectable()
 export class ClientInquiriesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
 
   async list(
     caller: Caller,
@@ -146,6 +168,108 @@ export class ClientInquiriesService {
       });
     });
     return toResponse(row);
+  }
+
+  /**
+   * The agency's public website inquiry form (T-1692, D-2251): whether it is on and whether its link was made. The
+   * token is never read back: only its hash is stored, like the public vendor page (D-2200).
+   */
+  async publicPage(caller: Caller): Promise<ClientInquiryPublicPageResponse> {
+    const agency = await this.prisma.agency.findUniqueOrThrow({
+      where: { id: caller.agencyId },
+      select: { clientInquiryTokenHash: true },
+    });
+    return {
+      enabled: await this.settings.get(
+        'clients.publicInquiries',
+        caller.agencyId,
+      ),
+      hasLink: agency.clientInquiryTokenHash !== null,
+    };
+  }
+
+  /** Makes the form's link: a fresh token, stored as its SHA-256 and shown only here. The Owner only (403). */
+  async makePublicPageLink(
+    caller: Caller,
+  ): Promise<CreatedClientInquiryPublicPageResponse> {
+    if (!isOwner(caller.role)) {
+      throw new ForbiddenException('Only the Owner can make the form link.');
+    }
+    const token = newOnboardingToken();
+    await this.prisma.agency.update({
+      where: { id: caller.agencyId },
+      data: { clientInquiryTokenHash: hashOnboardingToken(token) },
+    });
+    return {
+      ...(await this.publicPage(caller)),
+      token,
+      path: `${CLIENT_INQUIRY_PUBLIC_PATH}/${token}`,
+    };
+  }
+
+  async publicForm(token: string): Promise<PublicClientInquiryPageResponse> {
+    const { agencyName } = await this.openForm(token);
+    return { agencyName };
+  }
+
+  /**
+   * A website inquiry from the public form (T-1692, D-2251): source Website, routed and logged exactly like one an
+   * Owner logs, with the agency's oldest active Owner as the actor. An email or mobile number is needed (400).
+   */
+  async submitPublic(
+    token: string,
+    dto: PublicClientInquiryDto,
+  ): Promise<PublicClientInquiryReceiptResponse> {
+    const { agencyId, ownerId } = await this.openForm(token);
+    if (!dto.email && !dto.phone) {
+      throw new BadRequestException(
+        'Enter an email or a mobile number so we can reply.',
+      );
+    }
+    const owner = {
+      id: ownerId,
+      role: 'BOSS',
+      reportsToId: null,
+      agencyId,
+    } as const;
+    const received = await this.create(owner, {
+      ...dto,
+      source: 'WEBSITE',
+      clientId: null,
+    });
+    return { receivedAt: received.createdAt };
+  }
+
+  /**
+   * The agency behind a form token: an unknown token, an archived agency, one without an active Owner and a form the
+   * Owner turned off are the one 404, so a token says nothing about why it fails.
+   */
+  private async openForm(token: string) {
+    const agency = await this.prisma.agency.findFirst({
+      where: {
+        clientInquiryTokenHash: hashOnboardingToken(token),
+        archivedAt: null,
+      },
+      select: {
+        id: true,
+        name: true,
+        users: {
+          where: { role: 'BOSS', archivedAt: null },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+          select: { id: true },
+        },
+      },
+    });
+    const owner = agency?.users[0];
+    if (
+      !agency ||
+      !owner ||
+      !(await this.settings.get('clients.publicInquiries', agency.id))
+    ) {
+      throw new NotFoundException(LINK_NOT_AVAILABLE);
+    }
+    return { agencyId: agency.id, agencyName: agency.name, ownerId: owner.id };
   }
 
   /** One row per source, with the person its rule names (null = no rule, the Owner gets them). */

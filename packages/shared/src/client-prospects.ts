@@ -40,3 +40,9 @@ export const PROSPECT_PROPOSAL_DIRECTION_LABEL: Record<ProspectProposalDirection
   RECEIVED: "Received from them",
   SENT: "Sent by us",
 };
+
+/**
+ * The agency's public website inquiry form (T-1692, D-2251): `<CLIENT_INQUIRY_PUBLIC_PATH>/<token>` on the web app.
+ * The token is the credential; the agency is the token's, never a value in the form.
+ */
+export const CLIENT_INQUIRY_PUBLIC_PATH = "/inquire";

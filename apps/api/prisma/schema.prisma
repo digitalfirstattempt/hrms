@@ -100,6 +100,9 @@ model Agency {
   /// D-2141; hashed at rest like shared links, T-2090, D-2200). The token itself is shown once, when the Owner makes the
   /// link; a new link replaces this hash. The Owner closes the page with the `vendors.publicRegistration` setting.
   vendorRegistrationTokenHash String? @unique
+  /// SHA-256 of the public website inquiry form token (T-1692, D-2251), like the vendor page's. Shown once to the Owner;
+  /// a new link replaces it. The Owner closes the form with the `clients.publicInquiries` setting.
+  clientInquiryTokenHash      String? @unique
 
   @@map("agencies")
 }

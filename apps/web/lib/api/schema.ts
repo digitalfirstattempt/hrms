@@ -3860,6 +3860,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client-inquiries/public-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientInquiryPublicPageController_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-inquiries/public-page/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientInquiryPublicPageController_makeLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/client-inquiries": {
         parameters: {
             query?: never;
@@ -3934,6 +3966,22 @@ export interface paths {
         get?: never;
         put: operations["ClientInquiryRoutesController_setRoute"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/client-inquiries/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicClientInquiriesController_form"];
+        put?: never;
+        post: operations["PublicClientInquiriesController_submit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15876,6 +15924,17 @@ export interface components {
             stage: "NEW" | "CONTACTED" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST";
             lostReason?: string | null;
         };
+        ClientInquiryPublicPageResponse: {
+            enabled: boolean;
+            hasLink: boolean;
+        };
+        CreatedClientInquiryPublicPageResponse: {
+            enabled: boolean;
+            hasLink: boolean;
+            token: string;
+            /** @example /inquire/abc */
+            path: string;
+        };
         InquiryClient: {
             /** Format: uuid */
             id: string;
@@ -15940,6 +15999,24 @@ export interface components {
         SetInquiryRouteDto: {
             /** Format: uuid */
             assigneeId: string;
+        };
+        PublicClientInquiryPageResponse: {
+            agencyName: string;
+        };
+        PublicClientInquiryDto: {
+            /** @example Deepa */
+            name: string;
+            /** @example Deepa Textiles Pvt Ltd */
+            company?: string | null;
+            /** @example deepa@example.test */
+            email?: string | null;
+            /** @example +91 98765 43210 */
+            phone?: string | null;
+            message: string;
+        };
+        PublicClientInquiryReceiptResponse: {
+            /** Format: date-time */
+            receivedAt: string;
         };
         ClientLocationResponse: {
             city: string;
@@ -34742,6 +34819,51 @@ export interface operations {
             };
         };
     };
+    ClientInquiryPublicPageController_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientInquiryPublicPageResponse"];
+                };
+            };
+        };
+    };
+    ClientInquiryPublicPageController_makeLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedClientInquiryPublicPageResponse"];
+                };
+            };
+            /** @description Only the Owner makes the link. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ClientInquiriesController_list: {
         parameters: {
             query?: {
@@ -34905,6 +35027,87 @@ export interface operations {
             };
             /** @description The person is not an active employee. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicClientInquiriesController_form: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicClientInquiryPageResponse"];
+                };
+            };
+            /** @description The form is not available. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicClientInquiriesController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicClientInquiryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicClientInquiryReceiptResponse"];
+                };
+            };
+            /** @description Invalid inquiry details. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The form is not available. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
