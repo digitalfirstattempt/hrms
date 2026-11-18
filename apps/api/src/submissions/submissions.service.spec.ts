@@ -51,6 +51,14 @@ const ACTIVE = {
   requirement: { archivedAt: null },
 };
 
+/** A JD with an approved 90-day replacement promise (T-2055). */
+const JOINED_JD = {
+  approvalStatus: 'APPROVED',
+  feePaise: null,
+  feePercentBp: null,
+  replacementDays: 90,
+};
+
 describe('SubmissionsService', () => {
   const CREATED = new Date('2026-10-09T10:00:00Z');
   const MOVED = new Date('2026-10-10T08:30:00Z');
@@ -326,6 +334,31 @@ describe('SubmissionsService', () => {
   });
 
   describe('create', () => {
+    it('puts forward a joined candidate once the replacement period is over (T-2055)', async () => {
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: SUBMISSION });
+      prisma.submission.findMany
+        .mockResolvedValueOnce([
+          {
+            joining: {
+              joiningDate: new Date('2020-01-01T00:00:00Z'),
+              rateSnapshotAt: null,
+              rateFeePaise: null,
+              rateFeePercentBp: null,
+              rateReplacementDays: null,
+            },
+            requirement: JOINED_JD,
+          },
+        ])
+        .mockResolvedValueOnce([]);
+      const res = await service.create(as('TL'), {
+        candidateId: CANDIDATE,
+        requirementId: REQUIREMENT,
+      });
+      expect(res.stage).toBe('INTERESTED');
+    });
+
     it('puts the candidate forward at Interested, owned by the caller, with the first log row', async () => {
       prisma.submission.findFirst.mockResolvedValue(null);
       // No earlier pipeline of this candidate: nothing is reused (T-1912).
@@ -405,6 +438,10 @@ describe('SubmissionsService', () => {
       prisma.submission.findFirst
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({ id: SUBMISSION });
+      // Joined with no joining row on record: the lock stands (T-2055).
+      prisma.submission.findMany.mockResolvedValueOnce([
+        { joining: null, requirement: JOINED_JD },
+      ]);
       await expect(
         service.create(as('RECRUITER'), {
           candidateId: CANDIDATE,

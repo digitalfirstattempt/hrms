@@ -24,6 +24,8 @@ import {
   SUBMISSION_BRIEF_SELECT,
   submissionSearch,
 } from '../common/live-submission.js';
+import { indiaDay } from '../common/date-only.js';
+import { joinedLockStands, joinedWhere } from './joined-lock.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -74,7 +76,7 @@ export const NOT_APPROVED =
 export const CLIENT_ARCHIVED = 'This job’s client is archived.';
 export const ALREADY_SUBMITTED =
   'This candidate is already in the pipeline for this requirement.';
-/** A candidate who has joined somewhere cannot be put forward again (T-1646, FLOW-025). */
+/** A candidate who has joined somewhere cannot be put forward again while its replacement period runs (T-1646, FLOW-025; T-2055). */
 export const CANDIDATE_JOINED =
   'This candidate has already joined, so they cannot be put forward again.';
 /** How long the same job stays blocked after a candidate is dropped from it (T-1727, FLOW-023, D-1727). */
@@ -241,14 +243,17 @@ export class SubmissionsService {
               select: { id: true },
             })
           : null,
-        this.prisma.submission.findFirst({
-          where: {
-            candidateId: candidate.id,
-            stage: 'JOINED',
-            ...LIVE_SUBMISSION,
-          },
-          select: { id: true },
-        }),
+        this.prisma.submission
+          .findFirst({ where: joinedWhere(candidate.id), select: { id: true } })
+          .then(
+            async (row) =>
+              row !== null &&
+              (await joinedLockStands(
+                this.prisma,
+                candidate.id,
+                indiaDay(new Date()),
+              )),
+          ),
         this.prisma.submission.findMany({
           where: {
             AND: [
@@ -280,7 +285,7 @@ export class SubmissionsService {
     );
     return {
       alreadyOnThisJob: Boolean(sameJob),
-      joined: joined !== null,
+      joined,
       activeElsewhere: others,
       activeElsewhereHidden: Math.max(0, allCount - visibleCount),
     };
@@ -427,10 +432,16 @@ export class SubmissionsService {
     });
     if (existing) throw new ConflictException(ALREADY_SUBMITTED);
     const joined = await db.submission.findFirst({
-      where: { candidateId: candidate.id, stage: 'JOINED', ...LIVE_SUBMISSION },
+      where: joinedWhere(candidate.id),
       select: { id: true },
     });
-    if (joined) throw new ConflictException(CANDIDATE_JOINED);
+    // Locked only while a replacement period is running (T-2055, D-2122); most candidates have no Joined row at all.
+    if (
+      joined &&
+      (await joinedLockStands(db, candidate.id, indiaDay(new Date())))
+    ) {
+      throw new ConflictException(CANDIDATE_JOINED);
+    }
     if (candidate.vendorId) {
       await assertWithinVendorCaps(db, candidate.vendorId, requirement.id);
       await assertWithinSeatCap(
