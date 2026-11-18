@@ -26,6 +26,7 @@ import { PaginationQuery } from '../common/pagination.query.js';
 import { AssignmentChangePage } from './dto/assignment-change.response.js';
 import {
   CreateRequirementCoverDto,
+  ListRequirementCoversQuery,
   RequirementCoverPage,
   RequirementCoverResponse,
 } from './dto/requirement-cover.dto.js';
@@ -490,7 +491,7 @@ export class RequirementsController {
   listCovers(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
-    @Query() query: PaginationQuery,
+    @Query() query: ListRequirementCoversQuery,
   ): Promise<RequirementCoverPage> {
     return this.covers.list(user, id, query);
   }

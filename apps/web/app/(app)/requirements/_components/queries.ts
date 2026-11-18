@@ -398,6 +398,20 @@ export function useCovers(requirementId: string, page = 1, enabled = true) {
   });
 }
 
+/**
+ * Every running cover of a requirement (`GET /requirements/:id/covers?status=ACTIVE`, T-2131), for the assignee list's
+ * "Covering X until" line. A running cover is one per covering assignee, so the largest page holds them all
+ * (`MAX_ASSIGNEES` is 50).
+ */
+export function useActiveCovers(requirementId: string, enabled = true) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "covers", requirementId, "active"],
+    queryFn: () =>
+      unwrap(api.GET("/requirements/{id}/covers", { params: { path: { id: requirementId }, query: { status: "ACTIVE", pageSize: MAX_PAGE_SIZE } } })),
+    enabled,
+  });
+}
+
 /** Sets up a cover (`POST /requirements/:id/covers`, Owner and Manager). The swap changes the assignees, so the whole module refreshes. */
 export function useCreateCover(requirementId: string) {
   const queryClient = useQueryClient();

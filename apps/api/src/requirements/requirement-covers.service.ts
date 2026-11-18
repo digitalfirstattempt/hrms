@@ -9,16 +9,13 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { notifyCover } from '../common/cover-notices.js';
 import { requirementScope } from '../common/data-scope.js';
-import {
-  fromDbDate,
-  indiaDay,
-  toDbDate,
-} from '../common/date-only.js';
-import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CreateRequirementCoverDto,
+  ListRequirementCoversQuery,
   RequirementCoverPage,
   RequirementCoverResponse,
 } from './dto/requirement-cover.dto.js';
@@ -84,10 +81,13 @@ export class RequirementCoversService {
   async list(
     caller: Caller,
     requirementId: string,
-    query: PaginationQuery,
+    query: ListRequirementCoversQuery,
   ): Promise<RequirementCoverPage> {
     await this.visible(caller, requirementId, false);
-    const where: Prisma.RequirementCoverWhereInput = { requirementId };
+    const where: Prisma.RequirementCoverWhereInput = {
+      requirementId,
+      ...(query.status ? { status: query.status } : {}),
+    };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.requirementCover.findMany({
         where,
@@ -318,7 +318,12 @@ export class RequirementCoversService {
     });
     await notifyCover(
       tx,
-      { id, fromUser: cover.fromUser, toUser: cover.toUser, endsOn: cover.endsOn },
+      {
+        id,
+        fromUser: cover.fromUser,
+        toUser: cover.toUser,
+        endsOn: cover.endsOn,
+      },
       { kind: 'REQUIREMENT_COVER', title: cover.requirement.title },
       'started',
     );
@@ -384,7 +389,12 @@ export class RequirementCoversService {
     }
     await notifyCover(
       tx,
-      { id, fromUser: cover.fromUser, toUser: cover.toUser, endsOn: cover.endsOn },
+      {
+        id,
+        fromUser: cover.fromUser,
+        toUser: cover.toUser,
+        endsOn: cover.endsOn,
+      },
       { kind: 'REQUIREMENT_COVER', title: cover.requirement.title },
       'ended',
     );

@@ -1,13 +1,25 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsISO8601, IsUUID, Matches } from 'class-validator';
+import { IsIn, IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
 import {
   REQUIREMENT_COVER_STATUSES,
   type Page,
   type RequirementCoverStatus,
 } from '@fa/shared';
+import { PaginationQuery } from '../../common/pagination.query.js';
 import { trim } from '../../common/text.js';
 import { AssigneeSummary } from './requirement.response.js';
+
+/**
+ * The covers of one requirement, newest start first. `status` narrows them (T-2131: the assignee list reads every
+ * ACTIVE cover, not only the newest page). `q` is not used.
+ */
+export class ListRequirementCoversQuery extends PaginationQuery {
+  @ApiPropertyOptional({ enum: REQUIREMENT_COVER_STATUSES })
+  @IsOptional()
+  @IsIn(REQUIREMENT_COVER_STATUSES, { message: 'Choose a cover status.' })
+  status?: RequirementCoverStatus;
+}
 
 /** A temporary swap: `toUserId` covers `fromUserId` from `startsOn` to `endsOn` (India days, both included). */
 export class CreateRequirementCoverDto {

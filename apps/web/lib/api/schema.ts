@@ -32164,6 +32164,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
+                status?: "PENDING" | "ACTIVE" | "ENDED" | "CANCELLED";
             };
             header?: never;
             path: {

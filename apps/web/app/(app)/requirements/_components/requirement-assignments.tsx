@@ -12,7 +12,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { AssigneePicker } from "./assignee-picker";
-import { useAssign, useAssignablePeople, useAssigneeLoad, useCovers, useUnassign, type Requirement } from "./queries";
+import { useAssign, useAssignablePeople, useAssigneeLoad, useActiveCovers, useUnassign, type Requirement } from "./queries";
 import { CoverDialog } from "./requirement-covers";
 
 type Assignment = Requirement["assignments"][number];
@@ -34,9 +34,9 @@ export function RequirementAssignments({ requirement, canAssign, canCover = fals
   const [person, setPerson] = useState<PickerOption | null>(null);
   const [removing, setRemoving] = useState<Assignment | null>(null);
   const [covering, setCovering] = useState<string | null>(null);
-  // Who covers whom now: the newest covers page (the API lists them only to people who may assign).
-  const covers = useCovers(requirement.id, 1, canAssign).data?.items ?? [];
-  const coverOf = new Map(covers.filter((c) => c.status === "ACTIVE").map((c) => [c.toUser.id, c]));
+  // Who covers whom now: every running cover, not only the newest page (T-2131; the API lists them only to people who may assign).
+  const covers = useActiveCovers(requirement.id, canAssign).data?.items ?? [];
+  const coverOf = new Map(covers.map((c) => [c.toUser.id, c]));
   // The chosen person's load, to warn (never block) before taking them past their capacity (T-2070).
   const chosenLoad = useAssigneeLoad(person ? [person.id] : []).data?.items.find((l) => l.userId === person?.id);
   const pastCapacity = chosenLoad !== undefined && assignWouldExceed(chosenLoad.openJobs, chosenLoad.capacity);
