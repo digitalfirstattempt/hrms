@@ -23,7 +23,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { AssignLeadDto } from './dto/assign-lead.dto.js';
 import { CreateLeadDto } from './dto/create-lead.dto.js';
 import { LeadAssignResponse } from './dto/lead-assign.response.js';
@@ -37,16 +37,17 @@ import { LeadImportInterceptor } from './lead-import.interceptor.js';
 import { LeadsService, type UploadedCsv } from './leads.service.js';
 
 /**
- * Leads, the sourcing inbox (T-306, D-031). Open to the `leads` `NavItem` roles (Owner, Manager,
- * TL); rows are limited by `leadScope` (out of scope = 404, archived = 404 on writes). A new lead
- * is owned by the caller; a converted lead's candidate is owned by whoever converted it.
+ * Leads, the sourcing inbox (T-306, D-031). Module `leads` of the permission builder (T-2071, D-2330), by
+ * default the `leads` `NavItem` roles (Owner, Manager, TL); rows are limited by `leadScope` (out of scope = 404,
+ * archived = 404 on writes). A new lead is owned by the caller; a converted lead's candidate is owned by whoever
+ * converted it.
  */
 @Controller('leads')
-@Roles('BOSS', 'MANAGER', 'TL')
 export class LeadsController {
   constructor(private readonly leads: LeadsService) {}
 
   @Get()
+  @RequirePermission('leads', 'view')
   @ApiOkResponse({ type: LeadPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -57,6 +58,7 @@ export class LeadsController {
 
   /** Before the `:id` routes, so `channels` is not read as an id. */
   @Get('channels')
+  @RequirePermission('leads', 'view')
   @ApiOkResponse({ type: LeadChannelsResponse })
   channels(
     @CurrentUser() user: SessionUser,
@@ -67,6 +69,7 @@ export class LeadsController {
 
   /** Before the `:id` routes, so `import` is not read as an id. */
   @Post('import')
+  @RequirePermission('leads', 'create')
   @HttpCode(200)
   @UseInterceptors(LeadImportInterceptor)
   @ApiConsumes('multipart/form-data')
@@ -94,6 +97,7 @@ export class LeadsController {
   }
 
   @Get(':id')
+  @RequirePermission('leads', 'view')
   @ApiOkResponse({ type: LeadResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   findOne(
@@ -104,6 +108,7 @@ export class LeadsController {
   }
 
   @Post()
+  @RequirePermission('leads', 'create')
   @ApiCreatedResponse({ type: LeadResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   @ApiConflictResponse({ description: 'Another lead has this phone number.' })
@@ -115,6 +120,7 @@ export class LeadsController {
   }
 
   @Patch(':id')
+  @RequirePermission('leads', 'edit')
   @ApiOkResponse({ type: LeadResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -130,6 +136,7 @@ export class LeadsController {
   }
 
   @Post(':id/archive')
+  @RequirePermission('leads', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: LeadResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -140,7 +147,12 @@ export class LeadsController {
     return this.leads.archive(user, id);
   }
 
+  /** Makes a candidate, so a block on creating candidates closes it too. */
   @Post(':id/convert')
+  @RequirePermission('leads', 'edit', {
+    module: 'candidates',
+    action: 'create',
+  })
   @HttpCode(200)
   @ApiOkResponse({ type: LeadResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -155,7 +167,12 @@ export class LeadsController {
     return this.leads.convert(user, id);
   }
 
+  /** Makes a candidate and a submission, so a block on creating candidates closes it too. */
   @Post(':id/assign')
+  @RequirePermission('leads', 'assign', {
+    module: 'candidates',
+    action: 'create',
+  })
   @HttpCode(200)
   @ApiOkResponse({ type: LeadAssignResponse })
   @ApiBadRequestResponse({

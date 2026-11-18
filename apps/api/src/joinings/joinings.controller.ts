@@ -15,14 +15,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import {
-  INVOICE_WRITE_ROLES,
-  JOINING_READ_ROLES,
-  JOINING_WRITE_ROLES,
-} from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { CreateJoiningDto } from './dto/create-joining.dto.js';
@@ -38,8 +33,9 @@ import { UpdateJoiningDto } from './dto/update-joining.dto.js';
 import { JoiningsService } from './joinings.service.js';
 
 /**
- * Joining dates (T-305, D-037). Reads follow the `joinings` `NavItem` roles (Owner, Manager,
- * TL, Accounts); scheduling and moving a date is Owner, Manager and TL. Rows follow
+ * Joining dates (T-305, D-037). Module `joinings` of the permission builder (T-2071, D-2330): view by default
+ * the `joinings` `NavItem` roles (Owner, Manager, TL, Accounts); create and edit (schedule, move a date) Owner,
+ * Manager and TL; billing days are module `joining_billing` (Owner, Accounts). Rows follow
  * `joiningScope` (out of scope = 404; Accounts has no submissions in scope).
  */
 @Controller('joinings')
@@ -50,7 +46,7 @@ export class JoiningsController {
   ) {}
 
   @Get()
-  @Roles(...JOINING_READ_ROLES)
+  @RequirePermission('joinings', 'view')
   @ApiOkResponse({ type: JoiningPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -60,7 +56,7 @@ export class JoiningsController {
   }
 
   @Get(':id')
-  @Roles(...JOINING_READ_ROLES)
+  @RequirePermission('joinings', 'view')
   @ApiOkResponse({ type: JoiningResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   findOne(
@@ -71,7 +67,7 @@ export class JoiningsController {
   }
 
   @Get(':id/changes')
-  @Roles(...JOINING_READ_ROLES)
+  @RequirePermission('joinings', 'view')
   @ApiOkResponse({ type: JoiningChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   changes(
@@ -83,7 +79,7 @@ export class JoiningsController {
   }
 
   @Post()
-  @Roles(...JOINING_WRITE_ROLES)
+  @RequirePermission('joinings', 'create')
   @ApiCreatedResponse({ type: JoiningResponse })
   @ApiBadRequestResponse({
     description: 'Invalid input, or the candidate is not selected.',
@@ -110,7 +106,7 @@ export class JoiningsController {
   }
 
   @Patch(':id')
-  @Roles(...JOINING_WRITE_ROLES)
+  @RequirePermission('joinings', 'edit')
   @ApiOkResponse({ type: JoiningResponse })
   @ApiBadRequestResponse({ description: 'Invalid input, or the same date.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -123,9 +119,9 @@ export class JoiningsController {
     return this.joinings.update(user, id, body);
   }
 
-  /** Finance sets the days of one placement (T-806): the Owner and Accounts, through the invoice scope. */
+  /** Finance sets the days of one placement (T-806): `joining_billing` edit (Owner, Accounts), through the invoice scope. */
   @Patch(':id/billing-days')
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('joining_billing', 'edit')
   @ApiOkResponse({ type: JoiningBillingDaysResponse })
   @ApiBadRequestResponse({
     description:

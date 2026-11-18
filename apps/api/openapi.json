@@ -45826,6 +45826,12 @@
               "payroll_disbursements",
               "reports",
               "report_builder",
+              "interviews",
+              "joinings",
+              "joining_billing",
+              "leads",
+              "expenses",
+              "tasks",
               "accounting"
             ]
           },
@@ -45906,6 +45912,12 @@
               "payroll_disbursements",
               "reports",
               "report_builder",
+              "interviews",
+              "joinings",
+              "joining_billing",
+              "leads",
+              "expenses",
+              "tasks",
               "accounting"
             ]
           },
@@ -46015,6 +46027,12 @@
               "payroll_disbursements",
               "reports",
               "report_builder",
+              "interviews",
+              "joinings",
+              "joining_billing",
+              "leads",
+              "expenses",
+              "tasks",
               "accounting"
             ]
           },
@@ -46125,6 +46143,12 @@
               "payroll_disbursements",
               "reports",
               "report_builder",
+              "interviews",
+              "joinings",
+              "joining_billing",
+              "leads",
+              "expenses",
+              "tasks",
               "accounting"
             ]
           },

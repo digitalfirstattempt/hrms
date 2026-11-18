@@ -12590,7 +12590,7 @@ export interface components {
         };
         MyPermission: {
             /** @enum {string} */
-            module: "clients" | "requirements" | "candidates" | "requirement_history" | "vendors" | "invoices" | "payments" | "payroll" | "payroll_disbursements" | "reports" | "report_builder" | "accounting";
+            module: "clients" | "requirements" | "candidates" | "requirement_history" | "vendors" | "invoices" | "payments" | "payroll" | "payroll_disbursements" | "reports" | "report_builder" | "interviews" | "joinings" | "joining_billing" | "leads" | "expenses" | "tasks" | "accounting";
             /** @enum {string} */
             action: "view" | "create" | "edit" | "delete" | "approve" | "assign" | "export";
             allowed: boolean;
@@ -12607,7 +12607,7 @@ export interface components {
             userId: string | null;
             userName: string | null;
             /** @enum {string} */
-            module: "clients" | "requirements" | "candidates" | "requirement_history" | "vendors" | "invoices" | "payments" | "payroll" | "payroll_disbursements" | "reports" | "report_builder" | "accounting";
+            module: "clients" | "requirements" | "candidates" | "requirement_history" | "vendors" | "invoices" | "payments" | "payroll" | "payroll_disbursements" | "reports" | "report_builder" | "interviews" | "joinings" | "joining_billing" | "leads" | "expenses" | "tasks" | "accounting";
             /** @enum {string} */
             action: "view" | "create" | "edit" | "delete" | "approve" | "assign" | "export";
             /** @enum {string} */
@@ -12631,7 +12631,7 @@ export interface components {
             userId: string | null;
             userName: string | null;
             /** @enum {string} */
-            module: "clients" | "requirements" | "candidates" | "requirement_history" | "vendors" | "invoices" | "payments" | "payroll" | "payroll_disbursements" | "reports" | "report_builder" | "accounting";
+            module: "clients" | "requirements" | "candidates" | "requirement_history" | "vendors" | "invoices" | "payments" | "payroll" | "payroll_disbursements" | "reports" | "report_builder" | "interviews" | "joinings" | "joining_billing" | "leads" | "expenses" | "tasks" | "accounting";
             /** @enum {string} */
             action: "view" | "create" | "edit" | "delete" | "approve" | "assign" | "export";
             /**
@@ -12660,7 +12660,7 @@ export interface components {
             /** Format: uuid */
             userId?: string;
             /** @enum {string} */
-            module: "clients" | "requirements" | "candidates" | "requirement_history" | "vendors" | "invoices" | "payments" | "payroll" | "payroll_disbursements" | "reports" | "report_builder" | "accounting";
+            module: "clients" | "requirements" | "candidates" | "requirement_history" | "vendors" | "invoices" | "payments" | "payroll" | "payroll_disbursements" | "reports" | "report_builder" | "interviews" | "joinings" | "joining_billing" | "leads" | "expenses" | "tasks" | "accounting";
             /** @enum {string} */
             action: "view" | "create" | "edit" | "delete" | "approve" | "assign" | "export";
             /**
