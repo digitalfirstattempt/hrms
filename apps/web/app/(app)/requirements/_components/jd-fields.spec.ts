@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jdBodyOfText, percentText, rangeText, yearsText, type JdText } from "./jd-fields";
+import { jdBodyOfText, percentText, rangeText, yearsRange, yearsText, type JdText } from "./jd-fields";
 
 const empty: JdText = {
   experienceMinYears: "",
@@ -73,5 +73,8 @@ describe("JD fields", () => {
     expect(rangeText(null, 5, String)).toBe("Up to 5");
     expect(rangeText(null, null, String)).toBeNull();
     expect(percentText(833)).toBe("8.33%");
+    expect(yearsRange(2, 5)).toBe("2 to 5 years");
+    expect(yearsRange(1, null)).toBe("From 1 year");
+    expect(yearsRange(null, null)).toBeNull();
   });
 });

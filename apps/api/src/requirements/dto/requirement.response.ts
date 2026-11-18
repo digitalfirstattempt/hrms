@@ -3,6 +3,7 @@ import {
   REQUIREMENT_FILLED_RULES,
   REQUIREMENT_GENDERS,
   REQUIREMENT_PRIORITIES,
+  REQUIREMENT_SALARY_BASES,
   REQUIREMENT_STATUSES,
   ROLES,
   type Page,
@@ -10,6 +11,7 @@ import {
   type RequirementFilledRule,
   type RequirementGender,
   type RequirementPriority,
+  type RequirementSalaryBasis,
   type RequirementStatus,
   type Role,
 } from '@fa/shared';
@@ -135,6 +137,14 @@ export class RequirementResponse {
 
   @ApiProperty({ type: 'integer', nullable: true })
   salaryMaxPaise: number | null;
+
+  /** What the salary range means (T-2054). */
+  @ApiProperty({ enum: REQUIREMENT_SALARY_BASES })
+  salaryBasis: RequirementSalaryBasis;
+
+  /** True when vendors and the public job page see the client's name (T-2054, D-2151). */
+  @ApiProperty()
+  showClientName: boolean;
 
   @ApiProperty({ type: String, nullable: true })
   qualification: string | null;

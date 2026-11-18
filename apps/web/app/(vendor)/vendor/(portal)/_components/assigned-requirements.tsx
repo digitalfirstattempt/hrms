@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
-import { Briefcase, Download, MapPin } from "lucide-react";
+import { Briefcase, Building2, Download, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -21,8 +21,8 @@ import { useAssignedRequirements, useDownloadAllJds, useDownloadJd, useHasAssign
 
 /**
  * "Assigned requirements" (T-705, D-051): the open jobs First Attempt shared with this vendor, each
- * with its location and job text and a "Download JD" button. By decision a vendor sees no client name:
- * the API sends only the title, location and job text. Search and page live in the URL (`rq`, `rpage`,
+ * with its location and job text and a "Download JD" button. A vendor sees the client's name only when
+ * staff chose to show it on the job (`clientName`, T-2054, D-2151); otherwise the API sends null. Search and page live in the URL (`rq`, `rpage`,
  * so they do not clash with "My submissions").
  */
 export function AssignedRequirements() {
@@ -104,6 +104,11 @@ function RequirementCard({ requirement }: { requirement: AssignedRequirement }) 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="font-medium">{requirement.title}</h3>
+          {requirement.clientName && (
+            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+              <Building2 className="size-3.5" aria-hidden /> {requirement.clientName}
+            </p>
+          )}
           {requirement.location && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
               <MapPin className="size-3.5" aria-hidden /> {requirement.location}

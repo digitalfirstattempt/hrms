@@ -6,16 +6,18 @@ export const NO_JOB_TEXT =
   'No further details have been shared for this requirement yet.';
 
 /**
- * The text of a job description download (T-705, D-051): the title, the location when there is
- * one, then the job text, as UTF-8 plain text with `\n` line breaks. Only what the portal already
- * shows; a client or fee never reaches this function.
+ * The text of a job description download (T-705, D-051): the title, the client when the job shows
+ * it (D-2151), the location when there is one, then the job text, as UTF-8 plain text with `\n` line
+ * breaks. Only what the portal already shows; a fee never reaches this function.
  */
 export function jdText(job: {
   title: string;
+  clientName?: string | null;
   location: string | null;
   description: string | null;
 }): string {
   const lines = [job.title];
+  if (job.clientName) lines.push(`Client: ${job.clientName}`);
   if (job.location) lines.push(`Location: ${job.location}`);
   const body = job.description?.trim();
   lines.push('', body ? body.replace(/\r\n?/g, '\n') : NO_JOB_TEXT, '');
@@ -49,11 +51,12 @@ export const JD_ZIP_MAX = MAX_PAGE_SIZE;
 /**
  * One archive with a text file per job (`jdText`, named by `jdFileName`). Two jobs with the same
  * title get " (2)", " (3)" before the extension so no file overwrites another. Only title,
- * location and job text go in: the caller selects nothing about the client.
+ * location and job text go in, and the client's name only when the caller passes it (D-2151).
  */
 export function jdZip(
   jobs: {
     title: string;
+    clientName?: string | null;
     location: string | null;
     description: string | null;
   }[],

@@ -21,12 +21,19 @@ const job = {
   title: 'Java / Backend',
   location: 'Pune',
   description: 'Build APIs.\r\nOn call.',
+  showClientName: false,
+  client: { name: 'Deepa Textiles' },
   vendorResponses: [],
 };
 
-/** What the portal answers for `job`: `vendorResponses` becomes `myResponse`. */
-const { vendorResponses: _unused, ...jobFields } = job;
-const portalJob = { ...jobFields, myResponse: null };
+/** What the portal answers for `job`: `vendorResponses` becomes `myResponse`; the hidden client becomes `clientName: null`. */
+const {
+  vendorResponses: _unused,
+  showClientName: _shown,
+  client: _client,
+  ...jobFields
+} = job;
+const portalJob = { ...jobFields, clientName: null, myResponse: null };
 
 function query(over: Partial<ListPortalRequirementsQuery> = {}) {
   return Object.assign(
@@ -77,15 +84,18 @@ describe('VendorPortalRequirementsService.list', () => {
     };
     expect(args.where).toEqual({ AND: [VISIBLE] });
     expect(args).toMatchObject({ skip: 10, take: 5 });
-    // nothing about the client, fee or staff is ever selected
+    // nothing about the fee or staff is ever selected; the client's name only for `showClientName` (D-2151)
     expect(Object.keys(args.select).sort()).toEqual([
+      'client',
       'description',
       'id',
       'location',
       'prescreenQuestions',
+      'showClientName',
       'title',
       'vendorResponses',
     ]);
+    expect(args.select.client).toEqual({ select: { name: true } });
     // only this vendor's own answer is read
     expect(args.select.vendorResponses).toMatchObject({
       where: { vendorId: VENDOR_ID },
@@ -198,6 +208,21 @@ describe('VendorPortalRequirementsService.jd', () => {
     );
   });
 
+  it('names the client only when the job shows it (T-2054, D-2151)', async () => {
+    const { prisma, service } = setup();
+    prisma.requirement.findFirst.mockResolvedValue({
+      ...job,
+      showClientName: true,
+    });
+    await expect(service.findOne(vendor, JOB_ID)).resolves.toMatchObject({
+      clientName: 'Deepa Textiles',
+    });
+    const file = await service.jd(vendor, JOB_ID);
+    expect(file.content.toString('utf8')).toBe(
+      'Java / Backend\nClient: Deepa Textiles\nLocation: Pune\n\nBuild APIs.\nOn call.\n',
+    );
+  });
+
   it('is a 404 for a job the vendor may not see', async () => {
     const { prisma, service } = setup();
     prisma.requirement.findFirst.mockResolvedValue(null);
@@ -223,9 +248,11 @@ describe('VendorPortalRequirementsService.jdZip', () => {
     };
     expect(args.where).toEqual(VISIBLE);
     expect(Object.keys(args.select).sort()).toEqual([
+      'client',
       'description',
       'id',
       'location',
+      'showClientName',
       'title',
     ]);
     expect(args.take).toBe(101);

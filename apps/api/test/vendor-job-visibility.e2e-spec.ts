@@ -237,7 +237,9 @@ describe('Vendor job visibility (e2e)', () => {
       const one = await get(cookie, `/vendor-portal/requirements/${r}`).expect(
         200,
       );
+      expect(one.body.clientName).toBeNull();
       expect(Object.keys(one.body).sort()).toEqual([
+        'clientName',
         'description',
         'id',
         'location',

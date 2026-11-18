@@ -710,4 +710,49 @@ describe('Job applications (e2e)', () => {
     expect(plain.body.publishedOnWebsite).toBe(false);
     expect(plain.body.applyPath).toBeNull();
   });
+  it('a JD hides the client from the public page unless it shows it, and keeps its salary basis (T-2054)', async () => {
+    const s = await setup();
+    const link = await post(
+      `/requirements/${s.requirementId}/apply-link`,
+      {},
+      s.manager,
+    ).expect(200);
+    const token = link.body.token as string;
+    const hidden = await get(`/public/jobs/${token}`).expect(200);
+    expect(hidden.body.clientName).toBeNull();
+    expect(JSON.stringify(hidden.body)).not.toContain('Deepa Traders');
+
+    const patch = (body: object) =>
+      http()
+        .patch(`/api/v1/requirements/${s.requirementId}`)
+        .set('X-Requested-With', 'fetch')
+        .set('Cookie', s.manager)
+        .send(body);
+    const saved = await patch({
+      showClientName: true,
+      salaryBasis: 'ANNUAL_CTC',
+      salaryMinPaise: 30_000_000,
+      salaryMaxPaise: 45_000_000,
+    }).expect(200);
+    expect(saved.body).toMatchObject({
+      showClientName: true,
+      salaryBasis: 'ANNUAL_CTC',
+      salaryMinPaise: 30_000_000,
+    });
+    const shown = await get(`/public/jobs/${token}`).expect(200);
+    expect(shown.body.clientName).toBe('Deepa Traders');
+
+    // An edit without the fields leaves them; a wrong basis or a null flag is refused.
+    const kept = await patch({ location: 'Pune' }).expect(200);
+    expect(kept.body).toMatchObject({
+      showClientName: true,
+      salaryBasis: 'ANNUAL_CTC',
+    });
+    await patch({ salaryBasis: 'WEEKLY' }).expect(400);
+    await patch({ showClientName: null }).expect(400);
+
+    await patch({ showClientName: false }).expect(200);
+    const again = await get(`/public/jobs/${token}`).expect(200);
+    expect(again.body.clientName).toBeNull();
+  });
 });

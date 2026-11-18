@@ -100,5 +100,11 @@ export function rangeText(min: number | null, max: number | null, format: (n: nu
 }
 
 export const yearsText = (n: number) => `${n} ${n === 1 ? "year" : "years"}`;
+
+/** A range of years in words: "2 to 5 years", "From 1 year", "Up to 5 years"; `null` when neither is set. */
+export function yearsRange(min: number | null, max: number | null): string | null {
+  if (min !== null && max !== null && min !== max) return `${min} to ${max} years`;
+  return rangeText(min, max, yearsText);
+}
 export const salaryText = (paise: number) => formatPaise(paise);
 export const percentText = (bp: number) => `${basisPointsToPercentInput(bp)}%`;

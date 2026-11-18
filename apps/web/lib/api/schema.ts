@@ -13996,6 +13996,9 @@ export interface components {
             experienceMaxYears: number | null;
             salaryMinPaise: number | null;
             salaryMaxPaise: number | null;
+            /** @enum {string} */
+            salaryBasis: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME";
+            showClientName: boolean;
             qualification: string | null;
             ageMin: number | null;
             ageMax: number | null;
@@ -14175,6 +14178,10 @@ export interface components {
             experienceMaxYears?: number | null;
             salaryMinPaise?: number | null;
             salaryMaxPaise?: number | null;
+            /** @enum {string} */
+            salaryBasis?: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME";
+            /** @default false */
+            showClientName: boolean;
             /** @example Graduate */
             qualification?: string | null;
             ageMin?: number | null;
@@ -14214,6 +14221,10 @@ export interface components {
             experienceMaxYears?: number | null;
             salaryMinPaise?: number | null;
             salaryMaxPaise?: number | null;
+            /** @enum {string} */
+            salaryBasis?: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME";
+            /** @default false */
+            showClientName: boolean;
             /** @example Graduate */
             qualification?: string | null;
             ageMin?: number | null;
@@ -17546,6 +17557,7 @@ export interface components {
         };
         PublicJobResponse: {
             title: string;
+            clientName: string | null;
             location: string | null;
             description: string | null;
             experienceMinYears: number | null;
@@ -21279,6 +21291,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             title: string;
+            clientName: string | null;
             location: string | null;
             description: string | null;
             prescreenQuestions: components["schemas"]["PortalQuestion"][];

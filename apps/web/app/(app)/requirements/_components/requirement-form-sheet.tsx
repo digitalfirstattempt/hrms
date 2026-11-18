@@ -10,11 +10,14 @@ import {
   REQUIREMENT_FILLED_RULES,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_PRIORITY_LABEL,
+  REQUIREMENT_SALARY_BASES,
+  REQUIREMENT_SALARY_BASIS_LABEL,
   REQUIREMENT_STATUS_LABEL,
   REQUIREMENT_STATUSES,
   type RequirementFilledRule,
   type RequirementGender,
   type RequirementPriority,
+  type RequirementSalaryBasis,
   type RequirementStatus,
 } from "@fa/shared";
 import { useRef, useState } from "react";
@@ -100,6 +103,9 @@ function RequirementForm({
   const withCommercials = canSeeRequirementFee(role);
   const [gender, setGender] = useState<RequirementGender>(requirement?.gender ?? "ANY");
   const [jdErrors, setJdErrors] = useState<JdErrors>({});
+  // T-2054: what the salary range means, and whether vendors and the public page see the client's name.
+  const [salaryBasis, setSalaryBasis] = useState<RequirementSalaryBasis>(requirement?.salaryBasis ?? "MONTHLY_CTC");
+  const [showClientName, setShowClientName] = useState(requirement?.showClientName ?? false);
   // The description is controlled so "Write with AI" can fill it; `before` is what it held, for Undo.
   const [description, setDescription] = useState(requirement?.description ?? "");
   const [before, setBefore] = useState<string | null>(null);
@@ -143,6 +149,8 @@ function RequirementForm({
       feePaise,
       ...jd.body,
       gender,
+      salaryBasis,
+      showClientName,
       ...(canPublish && { publishOnWebsite: publish }),
     };
     const onSuccess = (saved: Requirement) => {
@@ -266,8 +274,19 @@ function RequirementForm({
             </Select>
           </Field>
         </div>
+        <Field id="showClientName" label="Show client name to vendors and on the website" hint="No keeps the client hidden from vendors, the JD file and the public job page.">
+          <Select value={showClientName ? "yes" : "no"} onValueChange={(v) => setShowClientName(v === "yes")}>
+            <SelectTrigger id="showClientName" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="yes">Yes</SelectItem>
+              <SelectItem value="no">No</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
         {canPublish && (
-          <Field id="publish" label="Publish on website" hint="Yes gives the job a public apply link. It shows the title and description, never the client. The page opens only while the job is open and approved.">
+          <Field id="publish" label="Publish on website" hint="Yes gives the job a public apply link with the title and description, and the client only if shown above. The page opens only while the job is open and approved.">
             <Select value={publish ? "yes" : "no"} onValueChange={(v) => setPublish(v === "yes")}>
               <SelectTrigger id="publish" className="w-full">
                 <SelectValue />
@@ -302,13 +321,27 @@ function RequirementForm({
             </Field>
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-            <Field id="salaryMin" name="salaryMinPaise" label="Salary from (₹ a month)" error={jdErrors.salaryMinPaise}>
+            <Field id="salaryMin" name="salaryMinPaise" label="Salary from (₹)" error={jdErrors.salaryMinPaise}>
               <Input id="salaryMin" name="salaryMin" inputMode="decimal" autoComplete="off" defaultValue={requirement?.salaryMinPaise == null ? "" : paiseToRupeeInput(requirement.salaryMinPaise)} placeholder="15000" className="tabular" />
             </Field>
-            <Field id="salaryMax" name="salaryMaxPaise" label="Salary up to (₹ a month)" error={jdErrors.salaryMaxPaise}>
+            <Field id="salaryMax" name="salaryMaxPaise" label="Salary up to (₹)" error={jdErrors.salaryMaxPaise}>
               <Input id="salaryMax" name="salaryMax" inputMode="decimal" autoComplete="off" defaultValue={requirement?.salaryMaxPaise == null ? "" : paiseToRupeeInput(requirement.salaryMaxPaise)} placeholder="25000" className="tabular" />
             </Field>
           </div>
+          <Field id="salaryBasis" label="Salary basis" hint="What the salary range above means.">
+            <Select value={salaryBasis} onValueChange={(v) => setSalaryBasis(REQUIREMENT_SALARY_BASES.find((b) => b === v) ?? "MONTHLY_CTC")}>
+              <SelectTrigger id="salaryBasis" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {REQUIREMENT_SALARY_BASES.map((b) => (
+                  <SelectItem key={b} value={b}>
+                    {REQUIREMENT_SALARY_BASIS_LABEL[b]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
             <Field id="qualification" label="Qualification">
               <Input id="qualification" name="qualification" maxLength={120} defaultValue={requirement?.qualification ?? ""} placeholder="Graduate" />

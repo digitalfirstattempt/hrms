@@ -387,6 +387,7 @@ describe('Vendor requirements (e2e)', () => {
           {
             id: mine,
             title: `Sales executive ${run}`,
+            clientName: null,
             location: 'Surat',
             description: 'Field work.\nWeekly reports.',
             prescreenQuestions: [],
@@ -397,11 +398,11 @@ describe('Vendor requirements (e2e)', () => {
         page: 1,
         pageSize: expect.any(Number),
       });
-      // No client, code, fee, status or staff field anywhere in the portal's answer.
+      // No client (the name is null while hidden, D-2151), code, fee, status or staff field anywhere in the portal's answer.
       const text = JSON.stringify(list.body);
       expect(text).not.toContain(`Deepa ${run} Textiles`);
+      expect(text).not.toContain('"clientId');
       for (const key of [
-        'client',
         'code',
         'fee',
         'status',
@@ -415,6 +416,7 @@ describe('Vendor requirements (e2e)', () => {
         `/vendor-portal/requirements/${mine}`,
       ).expect(200);
       expect(Object.keys(one.body).sort()).toEqual([
+        'clientName',
         'description',
         'id',
         'location',
@@ -422,6 +424,44 @@ describe('Vendor requirements (e2e)', () => {
         'prescreenQuestions',
         'title',
       ]);
+    });
+
+    it('names the client in the list, the detail and the JD only once staff show it (T-2054, D-2151)', async () => {
+      const v = await vendor('ShowName', manager.id);
+      const r = await job(clientMine, 'Named job', { description: 'Calls.' });
+      await post(c.boss, `/vendors/${v}/requirements`, {
+        requirementId: r,
+      }).expect(201);
+      const cookie = await vendorCookie(v);
+      const hidden = await get(cookie, `/vendor-portal/requirements/${r}`).expect(
+        200,
+      );
+      expect(hidden.body.clientName).toBeNull();
+
+      await http()
+        .patch(`/api/v1/requirements/${r}`)
+        .set('X-Requested-With', 'fetch')
+        .set('Cookie', c.boss)
+        .send({ showClientName: true })
+        .expect(200);
+      const one = await get(cookie, `/vendor-portal/requirements/${r}`).expect(
+        200,
+      );
+      expect(one.body.clientName).toBe(`Deepa ${run} Textiles`);
+      const list = await get(
+        cookie,
+        `/vendor-portal/requirements?q=${encodeURIComponent(`Named job ${run}`)}`,
+      ).expect(200);
+      expect(list.body.items[0].clientName).toBe(`Deepa ${run} Textiles`);
+      const file = await http()
+        .get(`/api/v1/vendor-portal/requirements/${r}/jd`)
+        .set('Cookie', cookie)
+        .buffer(true)
+        .parse(textBody)
+        .expect(200);
+      expect(file.body).toBe(
+        `Named job ${run}\nClient: Deepa ${run} Textiles\nLocation: Surat\n\nCalls.\n`,
+      );
     });
 
     it('a job of an archived client is gone from the list, the detail and the JD (404)', async () => {

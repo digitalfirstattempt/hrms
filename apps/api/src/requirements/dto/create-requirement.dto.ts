@@ -2,10 +2,12 @@ import {
   REQUIREMENT_FILLED_RULES,
   REQUIREMENT_GENDERS,
   REQUIREMENT_PRIORITIES,
+  REQUIREMENT_SALARY_BASES,
   REQUIREMENT_STATUSES,
   type RequirementFilledRule,
   type RequirementGender,
   type RequirementPriority,
+  type RequirementSalaryBasis,
   type RequirementStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -129,7 +131,7 @@ export class CreateRequirementDto {
   @Max(60, { message: 'Experience can be at most 60 years.' })
   experienceMaxYears?: number | null;
 
-  /** JD: salary offered per month, in paise. */
+  /** JD: salary offered, in paise, per `salaryBasis`. */
   @ApiPropertyOptional({
     type: Number,
     nullable: true,
@@ -153,6 +155,20 @@ export class CreateRequirementDto {
   @Min(0, { message: 'The salary cannot be negative.' })
   @Max(INT_MAX, { message: 'The salary is too large.' })
   salaryMaxPaise?: number | null;
+
+  /** What the salary range means (T-2054): monthly CTC (default), annual CTC or monthly take-home. `null` is rejected. */
+  @ApiPropertyOptional({ enum: REQUIREMENT_SALARY_BASES })
+  @unlessUndefined
+  @IsIn(REQUIREMENT_SALARY_BASES, {
+    message: 'Choose monthly CTC, annual CTC or monthly take-home.',
+  })
+  salaryBasis?: RequirementSalaryBasis;
+
+  /** Show the client's name to vendors and on the public job page (T-2054, D-2151). Defaults to no. */
+  @ApiPropertyOptional({ type: Boolean, default: false })
+  @unlessUndefined
+  @IsBoolean({ message: 'Choose Yes or No for showing the client name.' })
+  showClientName?: boolean;
 
   @ApiPropertyOptional({ type: String, nullable: true, example: 'Graduate' })
   @Transform(trimOrNull)

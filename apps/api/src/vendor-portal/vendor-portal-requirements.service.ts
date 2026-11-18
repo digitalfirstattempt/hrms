@@ -31,13 +31,25 @@ const NO_TERM = 'No payout term has been set for you on this job yet.';
 const NONE_SHARED = 'No requirements have been shared with you yet.';
 export const TOO_MANY_FOR_ZIP = `You have more than ${JD_ZIP_MAX} available requirements. Download them one at a time.`;
 
-/** The job fields of `PortalRequirementResponse`: nothing about the client, fee, staff or other vendors. */
+/**
+ * The job fields of `PortalRequirementResponse`: nothing about the fee, staff or other vendors. The client's
+ * name is read only to pass on when the requirement says to show it (`clientNameOf`, T-2054, D-2151).
+ */
 const JD_SELECT = {
   id: true,
   title: true,
   location: true,
   description: true,
+  showClientName: true,
+  client: { select: { name: true } },
 } satisfies Prisma.RequirementSelect;
+
+type JdRow = Prisma.RequirementGetPayload<{ select: typeof JD_SELECT }>;
+
+/** The job as a vendor may see it: the client's name only when the requirement shows it, else null. */
+export function portalJob({ showClientName, client, ...job }: JdRow) {
+  return { ...job, clientName: showClientName ? client.name : null };
+}
 
 /** `JD_SELECT`, the questions and this vendor's own answer: the fields of `PortalRequirementResponse` (`myResponse` is mapped from `vendorResponses`). */
 const requirementSelect = (vendorId: string) =>
@@ -64,9 +76,14 @@ type PortalRow = Prisma.RequirementGetPayload<{
 
 function toResponse({
   vendorResponses,
+  prescreenQuestions,
   ...job
 }: PortalRow): PortalRequirementResponse {
-  return { ...job, myResponse: vendorResponses[0] ?? null };
+  return {
+    ...portalJob(job),
+    prescreenQuestions,
+    myResponse: vendorResponses[0] ?? null,
+  };
 }
 
 export type JdDownload = { fileName: string; content: Buffer };
@@ -198,7 +215,7 @@ export class VendorPortalRequirementsService {
 
   /**
    * Every open requirement shared with the vendor as one zip, a text file per job (T-708). Only the
-   * four portal fields are read, so the archive can hold nothing of the client. 404 when nothing is
+   * portal fields go in; the client's name only when the job shows it (D-2151). 404 when nothing is
    * shared, 400 when more than `JD_ZIP_MAX` are.
    */
   async jdZip(vendor: VendorSession): Promise<JdDownload> {
@@ -211,6 +228,9 @@ export class VendorPortalRequirementsService {
     if (rows.length === 0) throw new NotFoundException(NONE_SHARED);
     if (rows.length > JD_ZIP_MAX)
       throw new BadRequestException(TOO_MANY_FOR_ZIP);
-    return { fileName: JD_ZIP_FILE_NAME, content: jdZip(rows) };
+    return {
+      fileName: JD_ZIP_FILE_NAME,
+      content: jdZip(rows.map(portalJob)),
+    };
   }
 }
