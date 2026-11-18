@@ -23,7 +23,7 @@ const ALL = "all";
 /**
  * The Audit Center (T-873, F-140): a read-only record of changes, approvals and sign-ins, read by the
  * API from the logs the other modules already write (D-189). Owner only. Who, area, search and the
- * dates live in the URL; with no area it shows changes and approvals, and the sign-in area is a choice (D-190); with no dates the API reads the last 30 days and says which days it read
+ * dates live in the URL; with no area it shows changes and approvals, sign-in window rows included (D-2272), and the sign-in area is a choice (D-190); with no dates the API reads the last 30 days and says which days it read
  * (D-190), so the page prints the API's window and never works one out.
  */
 export function AuditView() {

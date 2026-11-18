@@ -12586,6 +12586,7 @@ export interface components {
             checkInAt: string;
             /** Format: date-time */
             checkOutAt: string | null;
+            checkOutBySignOut: boolean;
             lateMinutes: number | null;
             breakMinutes: number;
             breakExcessMinutes: number;
@@ -12642,6 +12643,7 @@ export interface components {
             checkInAt: string;
             /** Format: date-time */
             checkOutAt: string | null;
+            checkOutBySignOut: boolean;
             lateMinutes: number | null;
             breakMinutes: number;
             breakExcessMinutes: number;
@@ -12671,6 +12673,7 @@ export interface components {
             checkInAt: string | null;
             /** Format: date-time */
             checkOutAt: string | null;
+            checkOutBySignOut: boolean;
             workedMinutes: number | null;
             loggedInMinutes: number | null;
             breakMinutes: components["schemas"]["BreakMinutesResponse"];
@@ -17902,6 +17905,10 @@ export interface components {
             experienceMaxYears: number | null;
             qualification: string | null;
             industry: string | null;
+            salaryMinPaise: number | null;
+            salaryMaxPaise: number | null;
+            /** @enum {string} */
+            salaryBasis: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME";
         };
         ApplyDto: {
             /** @example Deepa */
@@ -21130,6 +21137,8 @@ export interface components {
             placed: number;
             successPercent: number | null;
             averageDaysToSubmit: number | null;
+            jobsShared: number;
+            jobsAccepted: number;
             /** Format: uuid */
             id: string;
             code: number;
@@ -21138,8 +21147,6 @@ export interface components {
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
             owner: components["schemas"]["PersonSummary"];
             recruiter: components["schemas"]["PersonSummary"] | null;
-            jobsShared: number;
-            jobsAccepted: number;
         };
         VendorPerformanceTotals: {
             supplied: number;
@@ -21149,6 +21156,8 @@ export interface components {
             placed: number;
             successPercent: number | null;
             averageDaysToSubmit: number | null;
+            jobsShared: number;
+            jobsAccepted: number;
         };
         VendorPerformancePage: {
             items: components["schemas"]["VendorPerformanceRow"][];
@@ -21693,6 +21702,10 @@ export interface components {
             title: string;
             clientName: string | null;
             location: string | null;
+            salaryMinPaise: number | null;
+            salaryMaxPaise: number | null;
+            /** @enum {string} */
+            salaryBasis: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME";
             description: string | null;
             prescreenQuestions: components["schemas"]["PortalQuestion"][];
             myResponse: components["schemas"]["PortalJobResponse"] | null;
@@ -46359,6 +46372,7 @@ export interface operations {
                 filesWaiting?: boolean;
                 ownerId?: string;
                 recruiterId?: string;
+                unmapped?: boolean;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
             };
             header?: never;
@@ -46428,6 +46442,7 @@ export interface operations {
                 filesWaiting?: boolean;
                 ownerId?: string;
                 recruiterId?: string;
+                unmapped?: boolean;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt" | "supplied" | "-supplied" | "placed" | "-placed" | "successPercent" | "-successPercent";
                 from?: string;
                 to?: string;

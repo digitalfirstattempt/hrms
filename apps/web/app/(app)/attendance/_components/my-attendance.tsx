@@ -12,7 +12,7 @@ import { formatBusinessDay, formatTime } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
-import { formatMinutes, lateLabel } from "./format";
+import { formatMinutes, lateLabel, SIGN_OUT_CLOSE_NOTE } from "./format";
 import { MonthCalendar } from "./month-calendar";
 import { useAttendanceDays } from "./queries";
 import { TodayCard } from "./today-card";
@@ -78,6 +78,7 @@ function AttendanceHistory({ userId }: { userId: string }) {
                   <TableCell className="tabular whitespace-nowrap">{formatTime(day.checkInAt)}</TableCell>
                   <TableCell className="tabular whitespace-nowrap">
                     {day.checkOutAt ? formatTime(day.checkOutAt) : <span className="text-muted-foreground">No check-out</span>}
+                    {day.checkOutAt && day.checkOutBySignOut && <span className="block text-xs font-normal text-muted-foreground">{SIGN_OUT_CLOSE_NOTE}</span>}
                   </TableCell>
                   <TableCell className="tabular text-right whitespace-nowrap">
                     {day.workedMinutes === null ? "—" : formatMinutes(day.workedMinutes)}

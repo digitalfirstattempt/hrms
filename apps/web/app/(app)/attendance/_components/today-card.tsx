@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatTime } from "@/lib/datetime";
-import { formatMinutes, lateLabel, shiftLabel } from "./format";
+import { formatMinutes, lateLabel, shiftLabel, SIGN_OUT_CLOSE_NOTE } from "./format";
 import { useBreak, useCheck, useTodayAttendance } from "./queries";
 
 /** Today's check-in: status, shift, times and the one button that moves the day on. */
@@ -108,7 +108,10 @@ export function TodayCard() {
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Checked out</dt>
-            <dd className="tabular font-medium">{record.checkOutAt ? formatTime(record.checkOutAt) : "—"}</dd>
+            <dd className="tabular font-medium">
+              {record.checkOutAt ? formatTime(record.checkOutAt) : "—"}
+              {record.checkOutAt && record.checkOutBySignOut && <span className="block text-xs font-normal text-muted-foreground">{SIGN_OUT_CLOSE_NOTE}</span>}
+            </dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Breaks</dt>

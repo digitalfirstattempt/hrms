@@ -230,9 +230,7 @@ describe('Login window audit rows (e2e, T-2044)', () => {
       .expect(200);
 
     const res = await http()
-      .get(
-        `/api/v1/audit-events?area=ACCESS&q=${encodeURIComponent(reason)}`,
-      )
+      .get(`/api/v1/audit-events?area=ACCESS&q=${encodeURIComponent(reason)}`)
       .set('Cookie', await sessionFor(owner))
       .expect(200);
     type Row = {
@@ -264,5 +262,21 @@ describe('Login window audit rows (e2e, T-2044)', () => {
         }),
       ]),
     );
+    // The default view (no area, "Changes and approvals") lists the same three rows (T-2092, D-2272),
+    // while plain sign-in records stay under the area only.
+    const plain = await http()
+      .get(`/api/v1/audit-events?q=${encodeURIComponent(reason)}`)
+      .set('Cookie', await sessionFor(owner))
+      .expect(200);
+    expect((plain.body.items as Row[]).map((r) => r.action).sort()).toEqual([
+      'Sign-in window approved',
+      'Sign-in window revoked',
+      'Signed in under a sign-in window',
+    ]);
+    const signIns = await http()
+      .get('/api/v1/audit-events?q=Sign-in%3A&pageSize=100')
+      .set('Cookie', await sessionFor(owner))
+      .expect(200);
+    expect(signIns.body.items).toEqual([]);
   });
 });

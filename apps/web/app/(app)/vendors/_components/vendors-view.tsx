@@ -28,6 +28,7 @@ import { VendorStatusBadge } from "./vendor-status-badge";
 import { VendorAgreementBadge } from "./vendor-agreement-badge";
 import { VendorVerificationBadge } from "./vendor-verification-badge";
 import { VendorsViewSwitch } from "./view-switch";
+import { recruiterFilter, UNMAPPED_RECRUITER } from "./format";
 import { useManagerOptions, useResumeVendorDraft, useVendorRecruiterOptions, useVendors, type Vendor, type VendorDraft } from "./queries";
 
 const ALL = "all";
@@ -61,7 +62,9 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   // The document review select holds one choice, so a URL with both keys shows and sends one: files waiting wins.
   const filesWaiting = searchParams.get("filesWaiting") === "true" ? true : undefined;
   const reviewDue = !filesWaiting && searchParams.get("reviewDue") === "true" ? true : undefined;
-  const recruiterId = canWrite ? (searchParams.get("recruiter") ?? undefined) : undefined;
+  // "Unmapped" (T-2081) sends `unmapped: true`; any other value is a recruiter's id.
+  const recruiterParam = canWrite ? (searchParams.get("recruiter") ?? undefined) : undefined;
+  const { recruiterId, unmapped } = recruiterFilter(recruiterParam ?? null);
   const ownerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
 
   // `"new"` = the add form; a vendor = its edit form.
@@ -105,11 +108,11 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
 
   const managers = useManagerOptions(meIsOwner);
   const recruiters = useVendorRecruiterOptions(canWrite);
-  const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, verification, reviewDue, filesWaiting, ownerId, recruiterId, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, verification, reviewDue, filesWaiting, ownerId, recruiterId, unmapped, page, pageSize: DEFAULT_PAGE_SIZE });
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const filtered = Boolean(q || status || specialty || verification || reviewDue || filesWaiting || ownerId || recruiterId);
+  const filtered = Boolean(q || status || specialty || verification || reviewDue || filesWaiting || ownerId || recruiterParam);
   const addButton = canWrite && (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add vendor
@@ -186,12 +189,13 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
             </SelectContent>
           </Select>
           {canWrite && (
-            <Select value={recruiterId ?? ALL} onValueChange={(v) => setParams({ recruiter: v === ALL ? null : v, page: null })}>
+            <Select value={recruiterParam ?? ALL} onValueChange={(v) => setParams({ recruiter: v === ALL ? null : v, page: null })}>
               <SelectTrigger className="w-full sm:w-48" aria-label="Filter by recruiter">
                 <SelectValue placeholder="All recruiters" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL}>All recruiters</SelectItem>
+                <SelectItem value={UNMAPPED_RECRUITER}>Unmapped</SelectItem>
                 {recruiterId && !recruiters.data?.items.some((o) => o.recruiter.id === recruiterId) && <SelectItem value={recruiterId}>Selected recruiter</SelectItem>}
                 {recruiters.data?.items.map((o) => (
                   <SelectItem key={o.recruiter.id} value={o.recruiter.id}>

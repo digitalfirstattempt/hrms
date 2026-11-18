@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
+import { salaryRangeText } from "@/lib/salary";
 import { useApply, usePublicJob, type PublicJob } from "./queries";
 
 /**
@@ -76,8 +77,8 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
     );
   }
 
-  // The client's name is sent only when staff chose to show it (T-2054, D-2151).
-  const facts = [job.clientName, job.location, experienceText(job), job.qualification, job.industry].filter(Boolean);
+  // The client's name is sent only when staff chose to show it (T-2054, D-2151); the salary always carries its basis (T-2079).
+  const facts = [job.clientName, job.location, experienceText(job), salaryRangeText(job), job.qualification, job.industry].filter(Boolean);
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (resumeError) return;

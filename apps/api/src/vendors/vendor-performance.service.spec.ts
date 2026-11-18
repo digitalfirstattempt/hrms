@@ -64,7 +64,7 @@ describe('VendorPerformanceService.list', () => {
   };
 
   const db = {
-    $queryRaw: vi.fn(),
+    $queryRaw: vi.fn(async (..._sql: unknown[]): Promise<unknown[]> => []),
     vendor: { findMany: vi.fn() },
     vendorRequirement: { groupBy: vi.fn(async () => []) },
   };
@@ -144,6 +144,8 @@ describe('VendorPerformanceService.list', () => {
       averageDaysToSubmit: null,
     });
     expect(result.totals).toEqual({
+      jobsShared: 0,
+      jobsAccepted: 0,
       supplied: 0,
       submitted: 0,
       shortlisted: 0,
@@ -208,6 +210,8 @@ describe('VendorPerformanceService.list', () => {
       averageDaysToSubmit: 2,
     });
     expect(result.totals).toEqual({
+      jobsShared: 0,
+      jobsAccepted: 0,
       supplied: 15,
       submitted: 12,
       shortlisted: 6,
@@ -277,6 +281,8 @@ describe('VendorPerformanceService.list', () => {
       averageDaysToSubmit: 1.5,
     });
     expect(result.totals).toEqual({
+      jobsShared: 0,
+      jobsAccepted: 0,
       supplied: 100,
       submitted: 80,
       shortlisted: 40,

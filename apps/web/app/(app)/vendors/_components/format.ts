@@ -75,3 +75,12 @@ export function nextPerformanceSort(current: PerformanceSort, key: PerformanceSo
   if (current === `-${key}`) return key;
   return key === "name" ? "name" : `-${key}`;
 }
+
+/** The `recruiter` URL value of the "Unmapped" choice in the recruiter filter (T-2081): vendors mapped to nobody. */
+export const UNMAPPED_RECRUITER = "unmapped";
+
+/** The API filter for the `recruiter` URL value: a recruiter id, `unmapped: true` for the Unmapped choice, or none. */
+export function recruiterFilter(value: string | null): { recruiterId?: string; unmapped?: true } {
+  if (!value) return {};
+  return value === UNMAPPED_RECRUITER ? { unmapped: true } : { recruiterId: value };
+}

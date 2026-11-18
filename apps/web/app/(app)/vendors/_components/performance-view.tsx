@@ -22,6 +22,8 @@ import {
   formatPercent,
   nextPerformanceSort,
   parsePerformanceSort,
+  recruiterFilter,
+  UNMAPPED_RECRUITER,
   type PerformanceSort,
   type PerformanceSortKey,
 } from "./format";
@@ -78,7 +80,9 @@ function PerformanceTable() {
   const status = VENDOR_STATUSES.find((s) => s === searchParams.get("status"));
   const ownerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
   // The recruiter filter (T-2047) is offered to the roles that map vendors, as on the vendor list (D-2010).
-  const recruiterId = canWrite ? (searchParams.get("recruiter") ?? undefined) : undefined;
+  // "Unmapped" (T-2081) sends `unmapped: true`; any other value is a recruiter's id.
+  const recruiterParam = canWrite ? (searchParams.get("recruiter") ?? undefined) : undefined;
+  const { recruiterId, unmapped } = recruiterFilter(recruiterParam ?? null);
   const sort = parsePerformanceSort(searchParams.get("sort"));
   const from = searchParams.get("from") ?? "";
   const to = searchParams.get("to") ?? "";
@@ -90,6 +94,7 @@ function PerformanceTable() {
     status,
     ownerId,
     recruiterId,
+    unmapped,
     sort,
     from: from || undefined,
     to: to || undefined,
@@ -105,7 +110,7 @@ function PerformanceTable() {
     setParams({ sort: next === DEFAULT_PERFORMANCE_SORT ? null : next, page: null });
   };
 
-  const filtered = Boolean(q || status || ownerId || recruiterId);
+  const filtered = Boolean(q || status || ownerId || recruiterParam);
 
   return (
     <>
@@ -152,12 +157,13 @@ function PerformanceTable() {
             </Select>
           )}
           {canWrite && (
-            <Select value={recruiterId ?? ALL} onValueChange={(v) => setParams({ recruiter: v === ALL ? null : v, page: null })}>
+            <Select value={recruiterParam ?? ALL} onValueChange={(v) => setParams({ recruiter: v === ALL ? null : v, page: null })}>
               <SelectTrigger className="w-full sm:w-48" aria-label="Filter by recruiter">
                 <SelectValue placeholder="All recruiters" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL}>All recruiters</SelectItem>
+                <SelectItem value={UNMAPPED_RECRUITER}>Unmapped</SelectItem>
                 {recruiterId && !recruiters.data?.items.some((o) => o.recruiter.id === recruiterId) && <SelectItem value={recruiterId}>Selected recruiter</SelectItem>}
                 {recruiters.data?.items.map((o) => (
                   <SelectItem key={o.recruiter.id} value={o.recruiter.id}>
@@ -237,8 +243,8 @@ function PerformanceTable() {
                   </TableCell>
                   <TableCell />
                   <TableCell />
-                  {canWrite && <TableCell />}
-                  {canWrite && <TableCell />}
+                  {canWrite && <TableCell className="tabular text-right font-semibold">{data.totals.jobsShared}</TableCell>}
+                  {canWrite && <TableCell className="tabular text-right font-semibold">{data.totals.jobsAccepted}</TableCell>}
                   <TableCell className="tabular text-right font-semibold">{data.totals.supplied}</TableCell>
                   <TableCell className="tabular text-right font-semibold">{data.totals.submitted}</TableCell>
                   <TableCell className="tabular text-right font-semibold">{data.totals.shortlisted}</TableCell>

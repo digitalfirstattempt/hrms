@@ -80,6 +80,24 @@ describe('Attendance sign-out, month totals and CSV export (e2e, T-2043)', () =>
     expect(closed?.checkOutAt).not.toBeNull();
     expect(closed?.checkOutBySignOut).toBe(true);
     expect(closed?.breaks.every((b) => b.endedAt !== null)).toBe(true);
+    // The screens are told (T-2092, D-2272): the history and the month view say the sign-out closed it.
+    const day = indiaDay(new Date());
+    const bossCookie = await sessionFor(boss);
+    const history = await http()
+      .get(`/api/v1/attendance?userId=${recruiter.id}&from=${day}&to=${day}`)
+      .set('Cookie', bossCookie)
+      .expect(200);
+    expect(history.body.items[0].checkOutBySignOut).toBe(true);
+    const month = await http()
+      .get(
+        `/api/v1/attendance/month?month=${day.slice(0, 7)}&userId=${recruiter.id}`,
+      )
+      .set('Cookie', bossCookie)
+      .expect(200);
+    const monthDay = (
+      month.body.days as { day: string; checkOutBySignOut: boolean }[]
+    ).find((d) => d.day === day);
+    expect(monthDay?.checkOutBySignOut).toBe(true);
     // No shortfall at sign-out: the shift-end sweep judges the day.
     expect(
       await prisma.attendanceShortfall.count({

@@ -1,4 +1,8 @@
-import type { Page } from '@fa/shared';
+import {
+  REQUIREMENT_SALARY_BASES,
+  type Page,
+  type RequirementSalaryBasis,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
 /** What the public job page shows: the job, never staff, and the client only when the job shows it (D-2151). */
@@ -27,6 +31,17 @@ export class PublicJobResponse {
 
   @ApiProperty({ type: String, nullable: true })
   industry: string | null;
+
+  /** The salary range in paise, as typed by staff, with its basis (T-2079, D-2270); null ends are open. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  salaryMinPaise: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  salaryMaxPaise: number | null;
+
+  /** What the two amounts mean (T-2054, D-2150). */
+  @ApiProperty({ enum: REQUIREMENT_SALARY_BASES })
+  salaryBasis: RequirementSalaryBasis;
 }
 
 export class ApplyReceiptResponse {

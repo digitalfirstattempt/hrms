@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agreementProblem, formatDays, formatPercent, formatReplacementDays, formatSourcingCapacity, generatePassword, nextPerformanceSort, parseCities, parsePerformanceSort } from "./format";
+import { agreementProblem, formatDays, formatPercent, formatReplacementDays, formatSourcingCapacity, generatePassword, nextPerformanceSort, parseCities, parsePerformanceSort, recruiterFilter } from "./format";
 
 describe("agreementProblem", () => {
   it("accepts a PDF up to 2 MB and says why anything else is refused", () => {
@@ -81,5 +81,13 @@ describe("formatSourcingCapacity and parseCities", () => {
   it("turns typed cities into a clean list", () => {
     expect(parseCities(" Pune, mumbai ,, PUNE ,Navi  Mumbai")).toEqual(["Pune", "mumbai", "Navi Mumbai"]);
     expect(parseCities("")).toEqual([]);
+  });
+});
+
+describe("recruiterFilter", () => {
+  it("maps the URL value to the API filter (T-2081)", () => {
+    expect(recruiterFilter(null)).toEqual({});
+    expect(recruiterFilter("unmapped")).toEqual({ unmapped: true });
+    expect(recruiterFilter("8f0c")).toEqual({ recruiterId: "8f0c" });
   });
 });

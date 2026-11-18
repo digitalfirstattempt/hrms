@@ -80,11 +80,13 @@ export class AuditService {
       Prisma.sql`"at" >= ${indiaDayStart(from)}`,
       Prisma.sql`"at" < ${indiaDayStart(addDays(to, 1))}`,
     ];
-    // Sign-ins are most of the rows, so the default view leaves them out; `area=ACCESS` shows them.
+    // Sign-ins are most of the rows, so the default view leaves them out; `area=ACCESS` shows them. Sign-in window
+    // approvals, revokes and uses are approvals, so the default view keeps them (T-2092, D-2272). `approval` is a
+    // constant per branch of the union, like the area, so Postgres still skips the sign-in tables.
     conditions.push(
       query.area
         ? Prisma.sql`"area" = ${query.area}`
-        : Prisma.sql`"area" <> 'ACCESS'`,
+        : Prisma.sql`("area" <> 'ACCESS' OR "approval")`,
     );
     if (query.actorId) {
       conditions.push(Prisma.sql`"actorId" = ${query.actorId}`);
