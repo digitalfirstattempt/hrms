@@ -4,6 +4,7 @@ import {
   type EligibilitySeverity,
 } from '@fa/shared';
 import { sentenceDay } from '../common/date-only.js';
+import { type FeeInput, missingFeeInputMessage } from './expected-invoice.js';
 
 /** One condition a candidate fails, in a sentence that names the candidate (T-855, D-240). */
 export type EligibilityFailure = {
@@ -25,6 +26,8 @@ export type EligibilityFacts = {
   /** The day billing opens: joining date or selection day plus billing days; null when never selected. */
   billableFrom: string | null;
   feePaise: number | null;
+  /** The joining value a fee is worked out from when it is not entered, so there is no fee (T-1797, T-2087). */
+  missingFeeInput?: FeeInput | null;
   clientStatus: 'ACTIVE' | 'ON_HOLD' | 'CLOSED';
   /** The number of the live invoice that bills this candidate, if any. */
   invoicedOn: string | null;
@@ -77,7 +80,14 @@ export function evaluateEligibility(
       ),
     );
   }
-  if (facts.feePaise === null) {
+  if (facts.feePaise === null && facts.missingFeeInput) {
+    failures.push(
+      failure(
+        'FEE_NOT_AGREED',
+        missingFeeInputMessage(facts.missingFeeInput, name),
+      ),
+    );
+  } else if (facts.feePaise === null) {
     failures.push(
       failure(
         'FEE_NOT_AGREED',

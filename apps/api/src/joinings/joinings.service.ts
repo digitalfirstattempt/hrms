@@ -83,6 +83,7 @@ const JOINING_SELECT = {
   id: true,
   joiningDate: true,
   annualCtcPaise: true,
+  monthlyTakeHomePaise: true,
   lastWorkingDay: true,
   activeSince: true,
   droppedOn: true,
@@ -135,7 +136,8 @@ function toResponse({
     status: joiningStatusOf(brief.stage, activeSince),
     activeSince,
     droppedOn: fromDbDate(row.droppedOn),
-    dropReason: brief.stage === 'DROPPED' ? (rejectionReason?.label ?? null) : null,
+    dropReason:
+      brief.stage === 'DROPPED' ? (rejectionReason?.label ?? null) : null,
     submission: { ...brief, candidate: candidateBrief },
     recruiter: owner,
     vendor,
@@ -300,6 +302,7 @@ export class JoiningsService {
           submissionId: submission.id,
           joiningDate,
           annualCtcPaise: dto.annualCtcPaise,
+          monthlyTakeHomePaise: dto.monthlyTakeHomePaise,
           // The client's days now, kept on the placement (T-802).
           billingDays: submission.requirement.client.billingDays ?? 0,
           createdById: caller.id,
@@ -325,7 +328,7 @@ export class JoiningsService {
 
   /**
    * Moves the joining date (a re-done date) and logs who, when, from, to and why. A body may also
-   * enter or change the offered CTC (T-702, D-100); a CTC-only change keeps the date and writes no
+   * enter or change the offered CTC (T-702, D-100) or monthly take-home (T-1797); a CTC-only change keeps the date and writes no
    * change-log row. A payout already raised keeps the CTC it was raised on. A moved date moves the
    * due day of the joining's vendor payout that is still due, in the same transaction (T-764).
    */
@@ -341,6 +344,9 @@ export class JoiningsService {
     const ctcChanged =
       dto.annualCtcPaise !== undefined &&
       dto.annualCtcPaise !== current.annualCtcPaise;
+    const takeHomeChanged =
+      dto.monthlyTakeHomePaise !== undefined &&
+      dto.monthlyTakeHomePaise !== current.monthlyTakeHomePaise;
     const lastDay =
       dto.lastWorkingDay === undefined
         ? current.lastWorkingDay
@@ -376,7 +382,13 @@ export class JoiningsService {
     const statusChanged =
       activeSince?.getTime() !== current.activeSince?.getTime() ||
       droppedOn?.getTime() !== current.droppedOn?.getTime();
-    if (!dateMoved && !ctcChanged && !lastDayChanged && !statusChanged) {
+    if (
+      !dateMoved &&
+      !ctcChanged &&
+      !takeHomeChanged &&
+      !lastDayChanged &&
+      !statusChanged
+    ) {
       throw new BadRequestException(SAME_DATE);
     }
     await this.prisma.$transaction(async (tx) => {
@@ -390,6 +402,7 @@ export class JoiningsService {
         data: {
           joiningDate,
           annualCtcPaise: dto.annualCtcPaise,
+          monthlyTakeHomePaise: dto.monthlyTakeHomePaise,
           lastWorkingDay: lastDay,
           activeSince,
           droppedOn,

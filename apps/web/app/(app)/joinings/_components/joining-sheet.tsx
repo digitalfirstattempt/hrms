@@ -41,6 +41,7 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
   const [submissionId, setSubmissionId] = useState("");
   const [pickError, setPickError] = useState<string | null>(null);
   const [ctcError, setCtcError] = useState<string | null>(null);
+  const [takeHomeError, setTakeHomeError] = useState<string | null>(null);
   const mutation = joining ? move : schedule;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -56,9 +57,16 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
       return;
     }
     setCtcError(null);
+    // The offered monthly take-home, for a client whose fee is a share of it (T-1797, D-2230).
+    const monthlyTakeHomePaise = rupeeInputToPaise(text("monthlyTakeHome"));
+    if (monthlyTakeHomePaise === undefined) {
+      setTakeHomeError("Enter the take-home in rupees, such as 40,000.");
+      return;
+    }
+    setTakeHomeError(null);
     if (joining) {
       move.mutate(
-        { id: joining.id, body: { joiningDate, note, annualCtcPaise, lastWorkingDay: text("lastWorkingDay") || null } },
+        { id: joining.id, body: { joiningDate, note, annualCtcPaise, monthlyTakeHomePaise, lastWorkingDay: text("lastWorkingDay") || null } },
         {
           onSuccess: () => {
             toast.success("Joining saved.");
@@ -73,7 +81,7 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
       return;
     }
     schedule.mutate(
-      { submissionId, joiningDate, note, annualCtcPaise },
+      { submissionId, joiningDate, note, annualCtcPaise, monthlyTakeHomePaise },
       {
         onSuccess: () => {
           toast.success("Joining scheduled.");
@@ -121,6 +129,23 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
             inputMode="decimal"
             defaultValue={joining?.annualCtcPaise != null ? paiseToRupeeInput(joining.annualCtcPaise) : ""}
             placeholder="600000"
+            autoComplete="off"
+            className="tabular"
+          />
+        </Field>
+        <Field
+          id="monthlyTakeHome"
+          name="monthlyTakeHomePaise"
+          label="Offered take-home (₹ a month)"
+          error={takeHomeError}
+          hint="Needed to invoice a client whose fee is a percentage of take-home."
+        >
+          <Input
+            id="monthlyTakeHome"
+            name="monthlyTakeHome"
+            inputMode="decimal"
+            defaultValue={joining?.monthlyTakeHomePaise != null ? paiseToRupeeInput(joining.monthlyTakeHomePaise) : ""}
+            placeholder="40000"
             autoComplete="off"
             className="tabular"
           />

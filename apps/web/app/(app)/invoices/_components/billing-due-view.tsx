@@ -28,7 +28,18 @@ import { InvoicesViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
-const BASIS_LABEL = { JD_PERCENT: "JD percent of CTC", JD_FLAT: "JD fee", SOURCING: "Sourcing fee", CLIENT: "Client fee" } as const;
+const BASIS_LABEL = {
+  JD_PERCENT: "JD percent",
+  JD_FLAT: "JD fee",
+  SOURCING: "Sourcing fee",
+  CLIENT_PERCENT: "Client percent",
+  CLIENT_SLAB: "Client CTC slab",
+  CLIENT_MILESTONE: "Client fee, all milestones",
+  CLIENT: "Client fee",
+} as const;
+
+/** The joining value a fee waits for (T-1797), shown under the empty amount. */
+const MISSING_LABEL = { OFFERED_CTC: "Needs the offered CTC", MONTHLY_TAKE_HOME: "Needs the monthly take-home" } as const;
 
 /** "in 20 days", "today", "15 days ago": how far the maturity day is from today. */
 function maturityNote(days: number): string {
@@ -171,6 +182,7 @@ function DueRow({ row, onEdit }: { row: BillingDue; onEdit?: (row: BillingDue) =
       <TableCell className="hidden text-right whitespace-nowrap tabular sm:table-cell">
         {row.expected.amountPaise === null ? "—" : formatPaise(row.expected.amountPaise)}
         {row.expected.basis && <span className="block text-xs text-muted-foreground">{BASIS_LABEL[row.expected.basis]}</span>}
+        {row.expected.missing && <span className="block text-xs text-warning">{MISSING_LABEL[row.expected.missing]}</span>}
       </TableCell>
       <TableCell className="hidden whitespace-nowrap md:table-cell">
         <span className={cn("block tabular", row.expected.daysToDue < 0 && "text-danger")}>{formatBusinessDate(row.expected.dueOn)}</span>

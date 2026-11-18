@@ -84,6 +84,20 @@ export class StaffingRatePartResponse {
   revisionId: string | null;
 }
 
+/** A site billed at its own rate instead of the contract's (T-2074, D-2231), as it was when the invoice was raised. */
+export class StaffingSiteRateResponse {
+  @ApiProperty()
+  site: string;
+
+  /** The site's fee per head in paise; null when the rate is a percentage. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  ratePaise: number | null;
+
+  /** The site's markup or margin in basis points; null when the rate is per head. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  rateBasisPoints: number | null;
+}
+
 export class StaffingBasisResponse {
   /** The month billed, `YYYY-MM`. */
   @ApiProperty()
@@ -110,6 +124,10 @@ export class StaffingBasisResponse {
   /** Every revision that priced a stretch of the month, when a revision started inside it; absent otherwise. */
   @ApiPropertyOptional({ type: [StaffingRatePartResponse] })
   rateParts?: StaffingRatePartResponse[];
+
+  /** The sites priced at their own rate (T-2074); absent when every site took the contract price. */
+  @ApiPropertyOptional({ type: [StaffingSiteRateResponse] })
+  siteRates?: StaffingSiteRateResponse[];
 
   /** People billed: client-approved timesheet and a payslip for the month. */
   @ApiProperty()

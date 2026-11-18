@@ -59857,6 +59857,14 @@
               "SEZ",
               "REVERSE_CHARGE"
             ]
+          },
+          "ratePaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "rateBasisPoints": {
+            "type": "integer",
+            "nullable": true
           }
         },
         "required": [
@@ -59864,7 +59872,9 @@
           "costCentre",
           "gstin",
           "address",
-          "taxTreatment"
+          "taxTreatment",
+          "ratePaise",
+          "rateBasisPoints"
         ]
       },
       "SiteBillingResponse": {
@@ -59946,6 +59956,20 @@
               "REVERSE_CHARGE"
             ],
             "description": "How the site’s invoice is taxed (D-1115). Anything but STANDARD charges no GST and prints the reason. Left out = STANDARD."
+          },
+          "ratePaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "The site’s own monthly fee per head in paise (T-2074), for a per-head client. It replaces the contract price for this site on staffing invoices. Empty = the contract’s."
+          },
+          "rateBasisPoints": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "The site’s own markup or margin in basis points (T-2074), for a markup or cost-plus client. Empty = the contract’s."
           }
         },
         "required": [
@@ -60048,6 +60072,22 @@
             ],
             "nullable": true
           },
+          "fromRatePaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "toRatePaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "fromRateBasisPoints": {
+            "type": "integer",
+            "nullable": true
+          },
+          "toRateBasisPoints": {
+            "type": "integer",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -60068,6 +60108,10 @@
           "toGstin",
           "fromTaxTreatment",
           "toTaxTreatment",
+          "fromRatePaise",
+          "toRatePaise",
+          "fromRateBasisPoints",
+          "toRateBasisPoints",
           "createdAt",
           "changedBy"
         ]
@@ -66836,6 +66880,10 @@
             "type": "integer",
             "nullable": true
           },
+          "monthlyTakeHomePaise": {
+            "type": "integer",
+            "nullable": true
+          },
           "lastWorkingDay": {
             "type": "string",
             "nullable": true,
@@ -66906,6 +66954,7 @@
           "id",
           "joiningDate",
           "annualCtcPaise",
+          "monthlyTakeHomePaise",
           "lastWorkingDay",
           "status",
           "activeSince",
@@ -67029,6 +67078,13 @@
             "maximum": 2147483647,
             "example": 60000000
           },
+          "monthlyTakeHomePaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 4000000
+          },
           "note": {
             "type": "string",
             "nullable": true,
@@ -67053,6 +67109,13 @@
             "minimum": 1,
             "maximum": 2147483647,
             "example": 60000000
+          },
+          "monthlyTakeHomePaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 4000000
           },
           "note": {
             "type": "string",
@@ -70793,7 +70856,18 @@
               "JD_PERCENT",
               "JD_FLAT",
               "SOURCING",
+              "CLIENT_PERCENT",
+              "CLIENT_SLAB",
+              "CLIENT_MILESTONE",
               "CLIENT"
+            ],
+            "nullable": true
+          },
+          "missing": {
+            "type": "string",
+            "enum": [
+              "OFFERED_CTC",
+              "MONTHLY_TAKE_HOME"
             ],
             "nullable": true
           },
@@ -70820,6 +70894,7 @@
         "required": [
           "amountPaise",
           "basis",
+          "missing",
           "invoiceOn",
           "dueOn",
           "daysToDue",
@@ -71107,6 +71182,27 @@
           "revisionId"
         ]
       },
+      "StaffingSiteRateResponse": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "string"
+          },
+          "ratePaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "rateBasisPoints": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "site",
+          "ratePaise",
+          "rateBasisPoints"
+        ]
+      },
       "StaffingMinimumBasisResponse": {
         "type": "object",
         "properties": {
@@ -71194,6 +71290,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StaffingRatePartResponse"
+            }
+          },
+          "siteRates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingSiteRateResponse"
             }
           },
           "headcount": {

@@ -5,6 +5,12 @@ import {
   BillableClient,
   BillableRequirement,
 } from './billable-joining.response.js';
+import {
+  FEE_BASES,
+  FEE_INPUTS,
+  type FeeBasis,
+  type FeeInput,
+} from '../expected-invoice.js';
 
 /** What a Joined placement is expected to bill (T-1736, FLOW-039, D-1737): amount before GST, the day to invoice, the payment due day and the replacement period. */
 export class ExpectedInvoiceResponse {
@@ -13,14 +19,16 @@ export class ExpectedInvoiceResponse {
   amountPaise: number | null;
 
   /**
-   * Where the amount comes from: the JD's percent of the offered CTC, the JD's own flat fee, the client's sourcing fee
-   * (a Payroll Staffing client, T-2053), or the client's fee.
+   * Where the amount comes from: the JD's percent of the fee base, the JD's own flat fee, the client's sourcing fee
+   * (a Payroll Staffing client, T-2053), the client's percent of the fee base, CTC slab or milestone total (T-1797), or
+   * the client's flat fee.
    */
-  @ApiProperty({
-    enum: ['JD_PERCENT', 'JD_FLAT', 'SOURCING', 'CLIENT'],
-    nullable: true,
-  })
-  basis: 'JD_PERCENT' | 'JD_FLAT' | 'SOURCING' | 'CLIENT' | null;
+  @ApiProperty({ enum: FEE_BASES, nullable: true })
+  basis: FeeBasis | null;
+
+  /** The joining value the fee is worked out from when it is not entered yet, so there is no amount (T-1797). */
+  @ApiProperty({ enum: FEE_INPUTS, nullable: true })
+  missing: FeeInput | null;
 
   /** The day the invoice can be raised (the maturity day), `YYYY-MM-DD`. */
   @ApiProperty({ type: String, format: 'date' })

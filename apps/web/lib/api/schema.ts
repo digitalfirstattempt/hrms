@@ -16453,6 +16453,8 @@ export interface components {
             address: string | null;
             /** @enum {string} */
             taxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE";
+            ratePaise: number | null;
+            rateBasisPoints: number | null;
         };
         SiteBillingResponse: {
             /** @enum {string} */
@@ -16480,6 +16482,10 @@ export interface components {
              * @enum {string}
              */
             taxTreatment?: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE";
+            /** @description The site’s own monthly fee per head in paise (T-2074), for a per-head client. It replaces the contract price for this site on staffing invoices. Empty = the contract’s. */
+            ratePaise?: number | null;
+            /** @description The site’s own markup or margin in basis points (T-2074), for a markup or cost-plus client. Empty = the contract’s. */
+            rateBasisPoints?: number | null;
         };
         SetSiteBillingDto: {
             /** @enum {string} */
@@ -16504,6 +16510,10 @@ export interface components {
             fromTaxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE" | null;
             /** @enum {string|null} */
             toTaxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE" | null;
+            fromRatePaise: number | null;
+            toRatePaise: number | null;
+            fromRateBasisPoints: number | null;
+            toRateBasisPoints: number | null;
             /** Format: date-time */
             createdAt: string;
             changedBy: components["schemas"]["ClientManager"];
@@ -18324,6 +18334,7 @@ export interface components {
             /** @example 2026-11-03 */
             joiningDate: string;
             annualCtcPaise: number | null;
+            monthlyTakeHomePaise: number | null;
             /** @example 2026-10-31 */
             lastWorkingDay: string | null;
             /** @enum {string} */
@@ -18376,6 +18387,8 @@ export interface components {
             joiningDate: string;
             /** @example 60000000 */
             annualCtcPaise?: number | null;
+            /** @example 4000000 */
+            monthlyTakeHomePaise?: number | null;
             note?: string | null;
         };
         UpdateJoiningDto: {
@@ -18383,6 +18396,8 @@ export interface components {
             joiningDate: string;
             /** @example 60000000 */
             annualCtcPaise?: number | null;
+            /** @example 4000000 */
+            monthlyTakeHomePaise?: number | null;
             note?: string | null;
             /** @example 2026-10-31 */
             lastWorkingDay?: string | null;
@@ -19392,7 +19407,9 @@ export interface components {
         ExpectedInvoiceResponse: {
             amountPaise: number | null;
             /** @enum {string|null} */
-            basis: "JD_PERCENT" | "JD_FLAT" | "SOURCING" | "CLIENT" | null;
+            basis: "JD_PERCENT" | "JD_FLAT" | "SOURCING" | "CLIENT_PERCENT" | "CLIENT_SLAB" | "CLIENT_MILESTONE" | "CLIENT" | null;
+            /** @enum {string|null} */
+            missing: "OFFERED_CTC" | "MONTHLY_TAKE_HOME" | null;
             /** Format: date */
             invoiceOn: string;
             /** Format: date */
@@ -19473,6 +19490,11 @@ export interface components {
             days: number;
             revisionId: string | null;
         };
+        StaffingSiteRateResponse: {
+            site: string;
+            ratePaise: number | null;
+            rateBasisPoints: number | null;
+        };
         StaffingMinimumBasisResponse: {
             minMonthlyPaise: number | null;
             minHeadcount: number | null;
@@ -19494,6 +19516,7 @@ export interface components {
             /** Format: date */
             effectiveFrom: string | null;
             rateParts?: components["schemas"]["StaffingRatePartResponse"][];
+            siteRates?: components["schemas"]["StaffingSiteRateResponse"][];
             headcount: number;
             excludedHeadcount: number;
             grossPaise: number;

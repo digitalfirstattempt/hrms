@@ -20,6 +20,7 @@ import {
   siteKeyOf,
   taxRateFor,
   taxStatementOf,
+  type CommercialTerms,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -82,6 +83,10 @@ import {
   clientSourcing,
   expectedAmount,
   expectedInvoice,
+  type FeeInput,
+  JOINING_FEE_SELECT,
+  joiningFeeInput,
+  missingFeeInputMessage,
 } from './expected-invoice.js';
 import { commercialFor } from './rate-snapshot.js';
 import { receivablesAgingPage } from './receivables-aging.js';
@@ -334,6 +339,7 @@ const BILLING_REQUIREMENT_SELECT = {
       serviceType: true,
       sourcingFeePaise: true,
       sourcingFeeBasisPoints: true,
+      feeCtcBasis: true,
       billingDays: true,
       creditDays: true,
     },
@@ -352,11 +358,7 @@ const JOINING_SELECT = {
   submissionId: true,
   joiningDate: true,
   billingDays: true,
-  annualCtcPaise: true,
-  rateSnapshotAt: true,
-  rateFeePaise: true,
-  rateFeePercentBp: true,
-  rateReplacementDays: true,
+  ...JOINING_FEE_SELECT,
   submission: {
     select: {
       stage: true,
@@ -432,8 +434,10 @@ export function billableFrom(row: JoiningRow): string {
 function blockedReason(
   requirement: BillingRequirement,
   fee: number | null,
+  missing: FeeInput | null = null,
 ): string | null {
   const { client } = requirement;
+  if (fee === null && missing !== null) return missingFeeInputMessage(missing);
   if (fee === null) {
     return 'No fee is agreed. Set one on the requirement or the client.';
   }
@@ -447,6 +451,7 @@ function billableCommon(
   candidate: { id: string; name: string },
   requirement: BillingRequirement,
   fee: number | null = requirementFee(requirement),
+  missing: FeeInput | null = null,
 ) {
   return {
     candidate,
@@ -458,11 +463,15 @@ function billableCommon(
       creditDays: requirement.client.creditDays,
     },
     feePaise: fee,
-    blockedReason: blockedReason(requirement, fee),
+    blockedReason: blockedReason(requirement, fee, missing),
   };
 }
 
-function toBillable(row: JoiningRow): BillableJoiningResponse {
+function toBillable(
+  row: JoiningRow,
+  terms: ClientTerms,
+): BillableJoiningResponse {
+  const price = joiningPrice(row, terms);
   const { candidate, requirement } = row.submission;
   return {
     feeModel: 'PER_JOINING',
@@ -471,7 +480,7 @@ function toBillable(row: JoiningRow): BillableJoiningResponse {
     joiningDate: fromDbDate(row.joiningDate),
     selectedOn: null,
     billableFrom: billableFrom(row),
-    ...billableCommon(candidate, requirement, joiningFee(row)),
+    ...billableCommon(candidate, requirement, price.amountPaise, price.missing),
   };
 }
 
@@ -481,15 +490,13 @@ function toBillable(row: JoiningRow): BillableJoiningResponse {
  */
 function expectedFor(
   row: JoiningRow,
+  terms: ClientTerms,
   today: string,
   defaultDueDays: number,
 ): ReturnType<typeof expectedInvoice> {
   const { requirement } = row.submission;
   return expectedInvoice({
-    ...commercialFor(row, requirement),
-    clientFeePaise: requirement.client.feePaise,
-    sourcing: clientSourcing(requirement.client),
-    annualCtcPaise: row.annualCtcPaise,
+    ...joiningFeeInput(row, terms),
     joiningDate: fromDbDate(row.joiningDate) as string,
     maturesOn: maturesOn(row.joiningDate, row.billingDays),
     creditDays: requirement.client.creditDays ?? defaultDueDays,
@@ -497,26 +504,33 @@ function expectedFor(
   });
 }
 
-/** The fee a joining is billed at: the expected invoice amount (JD percent of CTC, JD flat fee, sourcing fee or client fee). */
-export function joiningFee(row: JoiningRow): number | null {
-  const { requirement } = row.submission;
-  return expectedAmount({
-    ...commercialFor(row, requirement),
-    clientFeePaise: requirement.client.feePaise,
-    sourcing: clientSourcing(requirement.client),
-    annualCtcPaise: row.annualCtcPaise,
-  }).amountPaise;
+/** The client's commercial terms in force on the day (`FeeRevisionsService.applyInForce`); null = none (T-1797). */
+type ClientTerms = CommercialTerms | null;
+
+/**
+ * The price of a joining (`expectedAmount`): the amount the billable list, billing due and the raise all use, and the
+ * joining value it waits for when there is none.
+ */
+function joiningPrice(row: JoiningRow, terms: ClientTerms) {
+  return expectedAmount(joiningFeeInput(row, terms));
+}
+
+/** The fee a joining is billed at: the expected invoice amount (`expectedAmount`, T-1796, T-1797). */
+export function joiningFee(row: JoiningRow, terms: ClientTerms): number | null {
+  return joiningPrice(row, terms).amountPaise;
 }
 
 function toBillingDue(
   row: JoiningRow,
+  terms: ClientTerms,
   today: string,
   defaultDueDays: number,
 ): BillingDueResponse {
   const { candidate, requirement } = row.submission;
   const matures = maturesOn(row.joiningDate, row.billingDays);
+  const price = joiningPrice(row, terms);
   return {
-    expected: expectedFor(row, today, defaultDueDays),
+    expected: expectedFor(row, terms, today, defaultDueDays),
     joiningId: row.id,
     submissionId: row.submissionId,
     joiningDate: fromDbDate(row.joiningDate) as string,
@@ -524,7 +538,7 @@ function toBillingDue(
     maturesOn: matures,
     status: maturityStatus(matures, today),
     daysToMaturity: daysToMaturity(matures, today),
-    ...billableCommon(candidate, requirement, joiningFee(row)),
+    ...billableCommon(candidate, requirement, price.amountPaise, price.missing),
   };
 }
 
@@ -575,11 +589,12 @@ export class InvoicesService {
   ) {}
 
   /** Puts the client's fee in force on `today` on the loaded rows: the `clients` column can lag a later-dated revision (D-337). */
+  /** Sets each client's fee in force on `today` and answers the terms in force by client id (T-1797). */
   private async applyFees(
     requirements: BillingRequirement[],
     today: string,
-  ): Promise<void> {
-    await this.revisions.applyInForce(
+  ): Promise<Map<string, CommercialTerms | null>> {
+    return this.revisions.applyInForce(
       requirements.map((r) => r.client),
       today,
     );
@@ -754,7 +769,7 @@ export class InvoicesService {
         : [];
       return { refs, joinings, selections, total };
     }, READ_TRANSACTION);
-    await this.applyFees(
+    const terms = await this.applyFees(
       [
         ...page.joinings.map((r) => r.submission.requirement),
         ...page.selections.map((r) => r.requirement),
@@ -766,7 +781,14 @@ export class InvoicesService {
     const items = page.refs.flatMap((ref): BillableJoiningResponse[] => {
       if (ref.kind === 'JOINING') {
         const row = joinings.get(ref.id);
-        return row ? [toBillable(row)] : [];
+        return row
+          ? [
+              toBillable(
+                row,
+                terms.get(row.submission.requirement.clientId) ?? null,
+              ),
+            ]
+          : [];
       }
       const row = selections.get(ref.id);
       return row ? [toBillableSelection(row, today)] : [];
@@ -816,7 +838,7 @@ export class InvoicesService {
         : [];
       return { ids, rows, total, counts };
     }, READ_TRANSACTION);
-    await this.applyFees(
+    const terms = await this.applyFees(
       found.rows.map((r) => r.submission.requirement),
       today,
     );
@@ -828,7 +850,16 @@ export class InvoicesService {
     return {
       items: found.ids.flatMap((id) => {
         const row = byId.get(id);
-        return row ? [toBillingDue(row, today, defaultDueDays)] : [];
+        return row
+          ? [
+              toBillingDue(
+                row,
+                terms.get(row.submission.requirement.clientId) ?? null,
+                today,
+                defaultDueDays,
+              ),
+            ]
+          : [];
       }),
       total: found.total,
       page: query.page,
@@ -1116,7 +1147,7 @@ export class InvoicesService {
       },
       select: JOINING_SELECT,
     });
-    await this.applyFees(
+    const terms = await this.applyFees(
       found.map((r) => r.submission.requirement),
       today,
     );
@@ -1129,7 +1160,8 @@ export class InvoicesService {
 
     return rows.map((row) => {
       const { candidate, requirement, stage, archivedAt } = row.submission;
-      const fee = joiningFee(row);
+      const price = joiningPrice(row, terms.get(requirement.clientId) ?? null);
+      const fee = price.amountPaise;
       const joiningDate = fromDbDate(row.joiningDate);
       const liveLine = row.invoiceLines[0] ?? row.submission.invoiceLines[0];
       return {
@@ -1144,6 +1176,7 @@ export class InvoicesService {
             joiningDate,
             billableFrom: billableFrom(row),
             feePaise: fee,
+            missingFeeInput: price.missing,
             clientStatus: requirement.client.status,
             invoicedOn: liveLine?.invoice.number ?? null,
           },

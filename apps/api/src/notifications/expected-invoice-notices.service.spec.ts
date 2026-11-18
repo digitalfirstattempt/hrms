@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   ExpectedInvoiceNoticesService,
@@ -43,8 +44,12 @@ function build(rows: unknown[]) {
   const settings = {
     get: vi.fn().mockResolvedValue(30),
   } as unknown as AppSettingsService;
+  /** No dated revision or agreement: each client keeps its fee and has no other terms (the e2e covers them). */
+  const revisions = {
+    applyInForce: vi.fn().mockResolvedValue(new Map()),
+  } as unknown as FeeRevisionsService;
   return {
-    service: new ExpectedInvoiceNoticesService(prisma, settings),
+    service: new ExpectedInvoiceNoticesService(prisma, settings, revisions),
     prisma,
   };
 }

@@ -7,9 +7,11 @@ import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import {
-  clientSourcing,
   expectedInvoice,
+  JOINING_FEE_SELECT,
+  joiningFeeInput,
 } from '../invoices/expected-invoice.js';
+import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { maturesOn } from '../invoices/maturity.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { formatRupees } from '../payments/rupees.js';
@@ -45,6 +47,7 @@ export class ExpectedInvoiceNoticesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
+    private readonly revisions: FeeRevisionsService,
   ) {}
 
   async raiseFor(caller: Caller, now: Date = new Date()): Promise<number> {
@@ -77,7 +80,7 @@ export class ExpectedInvoiceNoticesService {
           id: true,
           joiningDate: true,
           billingDays: true,
-          annualCtcPaise: true,
+          ...JOINING_FEE_SELECT,
           submission: {
             select: {
               candidate: { select: { name: true } },
@@ -89,12 +92,14 @@ export class ExpectedInvoiceNoticesService {
                   approvalStatus: true,
                   client: {
                     select: {
+                      id: true,
                       name: true,
                       feePaise: true,
                       creditDays: true,
                       serviceType: true,
                       sourcingFeePaise: true,
                       sourcingFeeBasisPoints: true,
+                      feeCtcBasis: true,
                     },
                   },
                 },
@@ -106,19 +111,18 @@ export class ExpectedInvoiceNoticesService {
         take: PAGE,
         ...(after ? { cursor: { id: after }, skip: 1 } : {}),
       });
+      // The fee and terms in force today, as the raise reads them, so the notice names the amount the raise bills (T-1797).
+      const terms = await this.revisions.applyInForce(
+        rows.map((r) => r.submission.requirement.client),
+        today,
+      );
       const notices = rows.flatMap((row) => {
         const { candidate, requirement } = row.submission;
         const expected = expectedInvoice({
-          jdFeePaise: requirement.feePaise,
-          clientFeePaise: requirement.client.feePaise,
-          sourcing: clientSourcing(requirement.client),
-          jdApproved: requirement.approvalStatus === 'APPROVED',
-          feePercentBp: requirement.feePercentBp,
-          annualCtcPaise: row.annualCtcPaise,
+          ...joiningFeeInput(row, terms.get(requirement.client.id) ?? null),
           joiningDate: fromDbDate(row.joiningDate) as string,
           maturesOn: maturesOn(row.joiningDate, row.billingDays),
           creditDays: requirement.client.creditDays ?? defaultDueDays,
-          replacementDays: requirement.replacementDays,
           today,
         });
         if (expected.dueOn > today) return [];

@@ -1,6 +1,7 @@
 import {
   isStaffingFeeModel,
   type ClientCommercialModel,
+  type CommercialTerms,
 } from "./client-commercial.js";
 
 /**
@@ -51,6 +52,48 @@ export function siteBillingError(
     return "Billing by site is for payroll staffing fee models.";
   }
   return null;
+}
+
+/** A site's own rate (T-2074, D-2231): an amount per head in paise or a share in basis points; null = the contract's. */
+export interface SiteRate {
+  ratePaise: number | null;
+  rateBasisPoints: number | null;
+}
+
+/** What a site rate is for the fee model: an amount per head (PER_HEAD), a percentage (MARKUP, COST_PLUS), else none. */
+export function siteRateKind(model: ClientCommercialModel | null): "PAISE" | "BASIS_POINTS" | null {
+  if (model === "PER_HEAD") return "PAISE";
+  if (model === "MARKUP" || model === "COST_PLUS") return "BASIS_POINTS";
+  return null;
+}
+
+/** Why a site's rate does not fit the fee model in force, naming the site, or null. No rate always fits. */
+export function siteRateError(model: ClientCommercialModel | null, site: string, rate: SiteRate): string | null {
+  if (rate.ratePaise === null && rate.rateBasisPoints === null) return null;
+  if (rate.ratePaise !== null && rate.rateBasisPoints !== null) {
+    return `${site}: set the site rate as an amount per head or a percentage, not both.`;
+  }
+  const kind = siteRateKind(model);
+  if (kind === null) return `${site}: a site rate applies to per-head, markup and cost-plus fees only.`;
+  if (kind === "PAISE" && rate.ratePaise === null) {
+    return `${site}: this client is billed per head, so set the site rate as an amount per head.`;
+  }
+  if (kind === "BASIS_POINTS" && rate.rateBasisPoints === null) {
+    return `${site}: this client is billed on a percentage, so set the site rate as a percentage.`;
+  }
+  return null;
+}
+
+/**
+ * The terms a site's people are priced on (T-2074, D-2231): the contract's, with the per-head fee or the percentage
+ * replaced by the site's own rate when it has one that fits the model. Everything else (model, base, minimum) stays
+ * the contract's.
+ */
+export function siteTerms(terms: CommercialTerms, rate: SiteRate | null): CommercialTerms {
+  if (!rate || siteRateError(terms.model, "", rate) !== null) return terms;
+  if (rate.ratePaise !== null) return { ...terms, feePaise: rate.ratePaise };
+  if (rate.rateBasisPoints !== null) return { ...terms, feeBasisPoints: rate.rateBasisPoints };
+  return terms;
 }
 
 /**

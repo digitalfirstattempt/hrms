@@ -46,6 +46,23 @@ export class CreateJoiningDto {
   @Max(MAX_PAYOUT_PAISE, { message: 'The offered CTC is too large.' })
   annualCtcPaise?: number | null;
 
+  /**
+   * The offered monthly take-home pay in integer paise (T-1797, D-2230). A client whose fee is a percentage of take-home
+   * is billed from it. On an update a left-out field keeps the stored value and `null` clears it.
+   */
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 1,
+    maximum: MAX_PAYOUT_PAISE,
+    example: 4000000,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the offered take-home in whole paise.' })
+  @Min(1, { message: 'The offered take-home must be more than 0.' })
+  @Max(MAX_PAYOUT_PAISE, { message: 'The offered take-home is too large.' })
+  monthlyTakeHomePaise?: number | null;
+
   /** The reason, kept in the change log. */
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
   @Transform(trimOrNull)
