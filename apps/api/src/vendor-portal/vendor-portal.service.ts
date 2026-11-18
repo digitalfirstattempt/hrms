@@ -51,6 +51,7 @@ import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
 import { gateProblem } from './submission-gates.js';
 import { submissionCheck } from './submit-for-approval.js';
+import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
 import type {
   VendorStatusHistoryPage,
   VendorStatusStep,
@@ -411,7 +412,7 @@ export class VendorPortalService {
    * The vendor's Submit for approval (T-2067, D-2290): main login only (the controller is closed to seats). Under the
    * vendor row lock it checks the vendor is still Not submitted (409), every document of its type is sent or accepted
    * and the agreement in force is accepted (409 naming what is missing), then moves it to Pending review with a
-   * SUBMITTED log row whose actor is null (the vendor). Staff review starts from there.
+   * SUBMITTED log row whose actor is null (the vendor), and tells staff once (T-2089). Staff review starts from there.
    */
   async submitForApproval(
     vendor: VendorSession,
@@ -448,6 +449,7 @@ export class VendorPortalService {
           actorId: null,
         },
       });
+      await notifyVendorOnboarding(tx, vendor.id, 'SUBMITTED');
     });
     return this.verification(vendor);
   }

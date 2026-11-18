@@ -20883,7 +20883,9 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "VENDOR_REGISTERED",
+                "VENDOR_APPROVAL_ASKED"
               ]
             }
           }
@@ -42709,7 +42711,9 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "VENDOR_REGISTERED",
+                "VENDOR_APPROVAL_ASKED"
               ],
               "type": "string"
             }
@@ -65307,7 +65311,9 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
-              "REPLACEMENT_OVERDUE"
+              "REPLACEMENT_OVERDUE",
+              "VENDOR_REGISTERED",
+              "VENDOR_APPROVAL_ASKED"
             ]
           },
           "message": {
@@ -65476,7 +65482,9 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "VENDOR_REGISTERED",
+                "VENDOR_APPROVAL_ASKED"
               ]
             }
           }
@@ -65557,7 +65565,9 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "VENDOR_REGISTERED",
+                "VENDOR_APPROVAL_ASKED"
               ]
             }
           }
@@ -90170,7 +90180,9 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
-              "REPLACEMENT_OVERDUE"
+              "REPLACEMENT_OVERDUE",
+              "VENDOR_REGISTERED",
+              "VENDOR_APPROVAL_ASKED"
             ]
           },
           "label": {

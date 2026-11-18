@@ -133,6 +133,7 @@ const AUDITED: Record<string, number> = {
   'vendors/vendor-caps.ts': 1,
   'vendors/vendor-documents.service.ts': 3,
   'vendors/vendor-performance.service.ts': 1,
+  'vendors/vendor-onboarding-notices.ts': 3,
   'vendors/vendor-recruiters.service.ts': 10,
   'vendors/vendor-requirements.service.ts': 1,
   'vendors/vendor-seats.service.ts': 1,

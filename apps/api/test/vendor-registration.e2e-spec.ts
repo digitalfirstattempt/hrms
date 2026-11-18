@@ -183,6 +183,16 @@ describe('Vendor registration link (e2e)', () => {
       where: { id: row.id },
       select: { registrationLinkId: true, agencyId: true },
     });
+    // T-2089, D-2291: the link's manager hears of the registration and its KYC files, once.
+    expect(
+      await prisma.notification.findMany({
+        where: {
+          kind: 'VENDOR_REGISTERED',
+          documentKey: `vendor-registered:${row.id}`,
+        },
+        select: { userId: true },
+      }),
+    ).toEqual([{ userId: manager.id }]);
     expect(stored.registrationLinkId).toBe(link.body.id);
     // The ticked agreement is locked with the vendor: version, text, method and who, with no login yet.
     const accepted = await prisma.vendorAgreementAcceptance.findMany({

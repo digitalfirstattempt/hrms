@@ -93,6 +93,8 @@ const NOTIFICATION_KIND_DEFS = {
   VENDOR_PAYOUT_APPROVED: { label: "Vendor payout approved", href: "/payments?tab=vendors", required: "A vendor payout was approved and waits for payment." },
   VENDOR_PAYOUT_OVERDUE: { label: "Vendor payout overdue", href: "/payments?tab=vendors" },
   REPLACEMENT_OVERDUE: { label: "Replacement deadline missed", href: "/joinings?view=replacements", required: "A replacement deadline passed; decide whether the vendor owes a liability." },
+  VENDOR_REGISTERED: { label: "Vendor registered", href: "/vendors/onboarding?state=NOT_SUBMITTED" },
+  VENDOR_APPROVAL_ASKED: { label: "Vendor submitted for approval", href: "/vendors/onboarding?state=SUBMITTED", required: "A vendor is waiting for you to review it." },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

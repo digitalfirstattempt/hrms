@@ -253,6 +253,18 @@ describe('Vendor Submit for approval (e2e)', () => {
     ).expect(200);
     expect(log.body.items[0]).toMatchObject({ kind: 'SUBMITTED', actor: null });
 
+    // T-2089, D-2291: the vendor's manager is told once; the Owner is not, while the manager is active.
+    const notices = await prisma.notification.findMany({
+      where: {
+        kind: 'VENDOR_APPROVAL_ASKED',
+        userId: { in: [manager.id, boss.id] },
+      },
+      select: { userId: true, message: true },
+    });
+    expect(notices).toHaveLength(1);
+    expect(notices[0].userId).toBe(manager.id);
+    expect(notices[0].message).toContain('submitted for approval');
+
     const again = await post(v.cookie, '/vendor-portal/verification/submit');
     expect(again.status).toBe(409);
     expect(again.body.message).toBe('You have already submitted for approval.');
@@ -263,6 +275,40 @@ describe('Vendor Submit for approval (e2e)', () => {
       result: 'FAILED',
       note: 'Deepa: blurred cheque.',
     }).expect(200);
+  });
+
+  it('tells the Owner when the managing staff member is archived (T-2089)', async () => {
+    const gone = await createDeepa('MANAGER', boss.id, { agencyId });
+    const v = await registered('orphan');
+    await prisma.vendor.update({
+      where: { id: v.id },
+      data: { ownerId: gone.id },
+    });
+    await prisma.user.update({
+      where: { id: gone.id },
+      data: { archivedAt: new Date() },
+    });
+    await sendDocument(v.id, 'IDENTITY_PROOF', 'Aadhaar card');
+    await sendDocument(v.id, 'PAN_CARD', 'PAN card');
+    await sendDocument(
+      v.id,
+      'BANK_PROOF',
+      'Bank proof (cancelled cheque or statement)',
+    );
+    await accept(v.cookie);
+    await post(v.cookie, '/vendor-portal/verification/submit').expect(201);
+    const notices = await prisma.notification.findMany({
+      where: {
+        kind: 'VENDOR_APPROVAL_ASKED',
+        documentKey: `vendor-submitted:${v.id}`,
+      },
+      select: { userId: true },
+    });
+    expect(notices).toEqual([{ userId: boss.id }]);
+    await prisma.vendor.update({
+      where: { id: v.id },
+      data: { ownerId: manager.id },
+    });
   });
 
   it('keeps a vendor that has not submitted out of every staff review step', async () => {

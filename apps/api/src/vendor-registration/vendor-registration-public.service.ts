@@ -9,6 +9,7 @@ import type { StoredFile } from '../common/stored-file-download.js';
 import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorAgreementTermsService } from '../vendors/vendor-agreement-terms.service.js';
+import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
 import { VendorsService } from '../vendors/vendors.service.js';
 import type { RegisterVendorDto } from './dto/vendor-registration.dto.js';
 import {
@@ -75,6 +76,10 @@ export class VendorRegistrationPublicService {
           { vendorId, agencyId, actorId },
           stored,
         );
+        // T-2089, D-2291: staff hear of a registration that came with its KYC files.
+        if (stored.length > 0) {
+          await notifyVendorOnboarding(tx, vendorId, 'REGISTERED');
+        }
       });
       return { reference: `VEN-${String(code).padStart(4, '0')}` };
     } catch (error) {
