@@ -1,5 +1,7 @@
 import {
   ATTENDANCE_STATUS_LABEL,
+  JOINING_STATUS_LABEL,
+  type JoiningStatus,
   PRESENCE_STATUS_LABEL,
   TASK_STATUS_LABEL,
   type AttendanceStatus,
@@ -89,4 +91,16 @@ const PRESENCE_TONE: Record<PresenceStatus, Tone> = {
 /** Live presence pill, "Online", "Idle", "On break" (T-798, F-054): the directory and the Live board share these tones. */
 export function PresenceBadge({ status }: { status: PresenceStatus }) {
   return <StatusBadge tone={PRESENCE_TONE[status]}>{PRESENCE_STATUS_LABEL[status]}</StatusBadge>;
+}
+
+const JOINING_STATUS_TONE: Record<JoiningStatus, Tone> = {
+  SCHEDULED: "neutral",
+  JOINED: "info",
+  ACTIVE: "success",
+  DROPPED: "danger",
+};
+
+/** Where a joining stands, "Scheduled", "Joined", "Active", "Dropped" (T-2061, D-2190): the joinings list and sheet. */
+export function JoiningStatusBadge({ status }: { status: JoiningStatus }) {
+  return <StatusBadge tone={JOINING_STATUS_TONE[status]}>{JOINING_STATUS_LABEL[status]}</StatusBadge>;
 }

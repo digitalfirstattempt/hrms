@@ -21,3 +21,38 @@ export function replacementWindowEnd(
 export function replacementDaysLeft(deadlineOn: string, today: string): number {
   return daysBetween(today, deadlineOn);
 }
+
+/** A `YYYY-MM-DD` day in words for a message, "3 Nov 2026". */
+const DAY_WORDS = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const inWords = (day: string) => DAY_WORDS.format(new Date(`${day}T00:00:00Z`));
+
+/**
+ * Why a placement is not owed a replacement (T-2062, FLOW-041, D-2192), or null when it is: the clause is the
+ * placement's replacement days (the joining's rate snapshot, else the approved JD), counted from the joining date, both
+ * days included, the same end as the expected invoice's `replacementEndsOn`. The drop day must lie in that window.
+ */
+export function clauseRefusal(
+  joiningDay: string,
+  dropDay: string | null,
+  replacementDays: number | null,
+): string | null {
+  if (replacementDays === null) {
+    return 'No replacement is owed: this job has no approved replacement days.';
+  }
+  if (dropDay === null) {
+    return 'No replacement is owed: the drop date is not known. Enter it on the joining first.';
+  }
+  if (dropDay < joiningDay) {
+    return `No replacement is owed: the candidate dropped on ${inWords(dropDay)}, before the joining date ${inWords(joiningDay)}.`;
+  }
+  const endsOn = addDays(joiningDay, replacementDays);
+  if (dropDay > endsOn) {
+    return `No replacement is owed: the candidate dropped on ${inWords(dropDay)}, after the ${replacementDays}-day replacement period ended on ${inWords(endsOn)}.`;
+  }
+  return null;
+}

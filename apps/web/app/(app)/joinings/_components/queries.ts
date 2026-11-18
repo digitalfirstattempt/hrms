@@ -2,21 +2,25 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
+import type { JoiningStatus } from "@fa/shared";
+import { invalidateStageDependents } from "@/lib/query-keys";
 import type { JoiningsFilter } from "./views";
 
 export type Joining = components["schemas"]["JoiningResponse"];
 export type CreateJoiningBody = components["schemas"]["CreateJoiningDto"];
 export type UpdateJoiningBody = components["schemas"]["UpdateJoiningDto"];
+export type MoveSubmissionBody = components["schemas"]["MoveSubmissionDto"];
 export type JoiningDocument = components["schemas"]["JoiningDocumentResponse"];
 
 /** Every key of this module starts with the slug. */
 const JOININGS = "joinings";
 
-/** One page of joinings in a month or on one day (`GET /joinings?month=` or `from` / `to`), soonest date first. */
-export function useJoinings(filter: JoiningsFilter, page: number, pageSize: number, enabled = true) {
+/** One page of joinings in a month or on one day (`GET /joinings?month=` or `from` / `to`), soonest date first; `status` narrows it (T-2061). */
+export function useJoinings(filter: JoiningsFilter, status: JoiningStatus | null, page: number, pageSize: number, enabled = true) {
+  const query = { ...filter, ...(status ? { status } : {}), page, pageSize };
   return useQuery({
-    queryKey: [JOININGS, "list", { ...filter, page, pageSize }],
-    queryFn: () => unwrap(api.GET("/joinings", { params: { query: { ...filter, page, pageSize } } })),
+    queryKey: [JOININGS, "list", query],
+    queryFn: () => unwrap(api.GET("/joinings", { params: { query } })),
     placeholderData: keepPreviousData,
     enabled,
   });
@@ -44,6 +48,22 @@ export function useMoveJoining() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateJoiningBody }) => unwrap(api.PATCH("/joinings/{id}", { params: { path: { id } }, body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+  });
+}
+
+/**
+ * Moves the joining's candidate to Joined or Dropped from the joining sheet (`POST /submissions/:id/move`, T-2061): the
+ * same move as the pipeline, so its stage log, payouts and notices follow. Lists that show the stage refresh too.
+ */
+export function useMoveJoiningStage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ submissionId, body }: { submissionId: string; body: MoveSubmissionBody }) =>
+      unwrap(api.POST("/submissions/{id}/move", { params: { path: { id: submissionId } }, body })),
+    onSettled: () => {
+      invalidateStageDependents(queryClient);
+      return queryClient.invalidateQueries({ queryKey: [JOININGS] });
+    },
   });
 }
 
@@ -83,5 +103,48 @@ export function useEmailReplacementReminder() {
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/replacement-cases/{id}/email-reminder", { params: { path: { id } } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS, "replacement-cases"] }),
+  });
+}
+
+/** Opens the replacement case of a dropped placement (`POST /replacement-cases`, T-1699); the API checks the clause. */
+export function useOpenReplacementCase() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (joiningId: string) => unwrap(api.POST("/replacement-cases", { body: { joiningId } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+  });
+}
+
+/** Links the replacement's joining and closes the case (`POST /replacement-cases/:id/link`). */
+export function useLinkReplacement() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, replacementJoiningId }: { id: string; replacementJoiningId: string }) =>
+      unwrap(api.POST("/replacement-cases/{id}/link", { params: { path: { id } }, body: { replacementJoiningId } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+  });
+}
+
+/** Calls a case off with a reason (`POST /replacement-cases/:id/cancel`). */
+export function useCancelReplacementCase() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      unwrap(api.POST("/replacement-cases/{id}/cancel", { params: { path: { id } }, body: { reason } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+  });
+}
+
+/** Joined placements matching `q`, the choices for a replacement (`GET /joinings?status=JOINED|ACTIVE`). */
+export function useJoinedSearch(q: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [JOININGS, "joined-search", q],
+    queryFn: async () => {
+      const page = (status: "JOINED" | "ACTIVE") =>
+        unwrap(api.GET("/joinings", { params: { query: { status, q: q || undefined, page: 1, pageSize: 10 } } }));
+      const [joined, active] = await Promise.all([page("JOINED"), page("ACTIVE")]);
+      return [...joined.items, ...active.items];
+    },
+    enabled,
   });
 }

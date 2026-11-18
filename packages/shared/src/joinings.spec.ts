@@ -6,7 +6,10 @@ import {
   JOINING_DOCUMENT_STATUSES,
   JOINING_DOCUMENT_TYPES,
   JOINING_READ_ROLES,
+  JOINING_STATUS_LABEL,
+  JOINING_STATUSES,
   JOINING_WRITE_ROLES,
+  joiningStatusOf,
 } from "./joinings.js";
 import { ROLES } from "./roles.js";
 
@@ -31,5 +34,18 @@ describe("joining documents", () => {
 
   it("starts from Pending so an untouched document reads as pending", () => {
     expect(JOINING_DOCUMENT_STATUSES[0]).toBe("PENDING");
+  });
+});
+
+describe("joining status (T-2061)", () => {
+  it("has a label for every status", () => {
+    expect(Object.keys(JOINING_STATUS_LABEL)).toEqual([...JOINING_STATUSES]);
+  });
+
+  it("reads the status from the stage and the active date", () => {
+    expect(joiningStatusOf("SELECTED", null)).toBe("SCHEDULED");
+    expect(joiningStatusOf("JOINED", null)).toBe("JOINED");
+    expect(joiningStatusOf("JOINED", "2026-11-10")).toBe("ACTIVE");
+    expect(joiningStatusOf("DROPPED", "2026-11-10")).toBe("DROPPED");
   });
 });

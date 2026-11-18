@@ -37,6 +37,10 @@ model Agency {
   name       String
   status     AgencyStatus @default(ACTIVE)
   archivedAt DateTime?
+  /// The agency's default onboarding owner (T-1715, D-2191): told on Selected and Joined for a client with none of its
+  /// own, when they may see that client (the Owner, its Manager or a Team Lead under it). Null = the client's Manager.
+  onboardingOwnerId String?
+  onboardingOwner   User?   @relation("AgencyOnboardingOwner", fields: [onboardingOwnerId], references: [id])
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
 
@@ -881,6 +885,8 @@ model User {
   notifications     Notification[]    @relation("NotificationRecipient")
 
   managedClients                  Client[]                             @relation("ClientManager")
+  onboardingClients               Client[]                             @relation("ClientOnboardingOwner")
+  onboardingDefaultFor            Agency[]                             @relation("AgencyOnboardingOwner")
   createdClients                  Client[]                             @relation("ClientCreatedBy")
   createdRequirements             Requirement[]                        @relation("RequirementCreatedBy")
   requirementAssignments          RequirementAssignment[]              @relation("AssignmentUser")
@@ -1474,6 +1480,9 @@ model Client {
   approvalReason          String?
   /// The Manager who runs this client. Manager data scope filters on it.
   managerId               String
+  /// The named onboarding owner told when a candidate is Selected or Joined (T-1715, FLOW-036, D-2191): the Owner, the
+  /// client's Manager or a Team Lead under that Manager. Null = the agency's default, else the client's Manager.
+  onboardingOwnerId       String?
   createdById             String
   archivedAt              DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068). Null while active, and on rows archived before T-461.
@@ -1482,6 +1491,7 @@ model Client {
   updatedAt               DateTime              @updatedAt
 
   manager                  User                            @relation("ClientManager", fields: [managerId], references: [id])
+  onboardingOwner          User?                           @relation("ClientOnboardingOwner", fields: [onboardingOwnerId], references: [id])
   createdBy                User                            @relation("ClientCreatedBy", fields: [createdById], references: [id])
   archivedBy               User?                           @relation("ClientArchivedBy", fields: [archivedById], references: [id])
   approvalDecidedBy        User?                           @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
@@ -1524,6 +1534,7 @@ model Client {
   prospect                 ClientProspect?
 
   @@index([managerId])
+  @@index([onboardingOwnerId])
   @@index([createdById])
   @@index([archivedById])
   @@index([status])
@@ -2922,6 +2933,12 @@ model Joining {
   billingDays         Int       @default(0)
   /// The person's last day at the old employer (T-1649, FLOW-038); null until known. CHECK: not after the joining date.
   lastWorkingDay      DateTime? @db.Date
+  /// The day a manager confirmed the joiner is working (T-2061, D-2190): status Active. Set only at Joined; a move to
+  /// any other stage clears it. CHECK: not before the joining date.
+  activeSince         DateTime? @db.Date
+  /// The day the person dropped (T-2061, D-2190): set on every move to Dropped (the day given, else the India day of
+  /// the move), cleared on a move out of it. A replacement case checks it against the replacement days (T-2062).
+  droppedOn           DateTime? @db.Date
   /// Rate snapshot taken when the candidate is moved to Joined (T-1798, NEW-081): the approved JD's flat fee,
   /// percent and replacement days, so a later JD edit never moves the expected or raised amount. Null
   /// snapshot time = never at Joined (the live JD is read); a set time with null values = the JD had no approved commercial then.

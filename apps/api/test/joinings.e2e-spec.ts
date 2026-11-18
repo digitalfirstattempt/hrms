@@ -112,6 +112,8 @@ describe('Joinings (e2e)', () => {
     ({ app, prisma } = await bootApp());
   });
 
+  const reasons: string[] = [];
+
   afterAll(async () => {
     const mine = { candidate: { ownerId: { in: userIds } } };
     await prisma.joiningChange.deleteMany({
@@ -122,6 +124,7 @@ describe('Joinings (e2e)', () => {
       where: { submission: mine },
     });
     await prisma.submission.deleteMany({ where: mine });
+    await prisma.rejectionReason.deleteMany({ where: { id: { in: reasons } } });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.requirementAssignment.deleteMany({
       where: { userId: { in: userIds } },
@@ -323,6 +326,148 @@ describe('Joinings (e2e)', () => {
           droppedAfterJoining: true,
         }),
       ]);
+    });
+  });
+
+  // T-2061 (D-2190): the joining status read from the stage and `activeSince`, the drop day and reason.
+  describe('joining status', () => {
+    it('reads Scheduled, Joined, Active and Dropped, filters by them and keeps the drop day and reason', async () => {
+      const { tlCookie, managerCookie, submissionId } = await submitted();
+      const created = await post(tlCookie, '/joinings', {
+        submissionId,
+        joiningDate: '2026-01-05',
+      }).expect(201);
+      const id = created.body.id as string;
+      expect(created.body).toMatchObject({
+        status: 'SCHEDULED',
+        activeSince: null,
+        droppedOn: null,
+        dropReason: null,
+      });
+      const only = async (status: string) =>
+        (
+          await get(
+            managerCookie,
+            `/joinings?submissionId=${submissionId}&status=${status}`,
+          ).expect(200)
+        ).body.items.map((j: Joining) => j.id) as string[];
+      expect(await only('SCHEDULED')).toEqual([id]);
+      await get(managerCookie, '/joinings?status=GONE').expect(400);
+
+      // Active needs Joined first.
+      await patch(managerCookie, `/joinings/${id}`, {
+        joiningDate: '2026-01-05',
+        activeSince: '2026-01-10',
+      }).expect(400);
+      await post(managerCookie, `/submissions/${submissionId}/move`, {
+        stage: 'JOINED',
+      }).expect(200);
+      expect(await only('JOINED')).toEqual([id]);
+      expect(await only('SCHEDULED')).toEqual([]);
+
+      // Not before the joining date, not in the future, and no drop date while Joined.
+      for (const body of [
+        { activeSince: '2026-01-04' },
+        { activeSince: '2999-01-01' },
+        { droppedOn: '2026-01-10' },
+      ]) {
+        await patch(managerCookie, `/joinings/${id}`, {
+          joiningDate: '2026-01-05',
+          ...body,
+        }).expect(400);
+      }
+      const active = await patch(managerCookie, `/joinings/${id}`, {
+        joiningDate: '2026-01-05',
+        activeSince: '2026-01-10',
+      }).expect(200);
+      expect(active.body).toMatchObject({
+        status: 'ACTIVE',
+        activeSince: '2026-01-10',
+      });
+      expect(await only('ACTIVE')).toEqual([id]);
+      expect(await only('JOINED')).toEqual([]);
+      // A joining date moved past the active date is refused.
+      await patch(managerCookie, `/joinings/${id}`, {
+        joiningDate: '2026-01-11',
+      }).expect(400);
+
+      // A drop date only with a move to Dropped, never in the future.
+      await post(managerCookie, `/submissions/${submissionId}/move`, {
+        stage: 'SELECTED',
+        droppedOn: '2026-02-01',
+      }).expect(400);
+      await post(managerCookie, `/submissions/${submissionId}/move`, {
+        stage: 'DROPPED',
+        droppedOn: '2999-01-01',
+      }).expect(400);
+      const reason = await prisma.rejectionReason.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          label: `Left for Deepa ${randomUUID().slice(0, 8)}`,
+          vendorFeedback: 'Candidate left.',
+        },
+        select: { id: true, label: true },
+      });
+      reasons.push(reason.id);
+      await post(managerCookie, `/submissions/${submissionId}/move`, {
+        stage: 'DROPPED',
+        droppedOn: '2026-02-01',
+        rejectionReasonId: reason.id,
+      }).expect(200);
+      const dropped = await get(managerCookie, `/joinings/${id}`).expect(200);
+      expect(dropped.body).toMatchObject({
+        status: 'DROPPED',
+        droppedOn: '2026-02-01',
+        dropReason: reason.label,
+        activeSince: '2026-01-10',
+        droppedAfterJoining: true,
+      });
+      expect(await only('DROPPED')).toEqual([id]);
+
+      // The drop day can be corrected but not cleared; the active date cannot change at Dropped.
+      const fixed = await patch(managerCookie, `/joinings/${id}`, {
+        joiningDate: '2026-01-05',
+        droppedOn: '2026-02-03',
+      }).expect(200);
+      expect(fixed.body.droppedOn).toBe('2026-02-03');
+      await patch(managerCookie, `/joinings/${id}`, {
+        joiningDate: '2026-01-05',
+        droppedOn: null,
+      }).expect(400);
+      await patch(managerCookie, `/joinings/${id}`, {
+        joiningDate: '2026-01-05',
+        activeSince: null,
+      }).expect(400);
+
+      // Back to Joined clears both days: Active is confirmed again.
+      await post(managerCookie, `/submissions/${submissionId}/move`, {
+        stage: 'JOINED',
+      }).expect(200);
+      const rejoined = await get(managerCookie, `/joinings/${id}`).expect(200);
+      expect(rejoined.body).toMatchObject({
+        status: 'JOINED',
+        activeSince: null,
+        droppedOn: null,
+        dropReason: null,
+      });
+    });
+
+    it('records today as the drop day when none is given', async () => {
+      const { tlCookie, submissionId } = await submitted();
+      const created = await post(tlCookie, '/joinings', {
+        submissionId,
+        joiningDate: '2026-01-05',
+      }).expect(201);
+      await post(tlCookie, `/submissions/${submissionId}/move`, {
+        stage: 'DROPPED',
+      }).expect(200);
+      const res = await get(tlCookie, `/joinings/${created.body.id}`).expect(
+        200,
+      );
+      const today = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+      }).format(new Date());
+      expect(res.body).toMatchObject({ status: 'DROPPED', droppedOn: today });
     });
   });
 

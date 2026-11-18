@@ -1,15 +1,26 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canReadReplacementCases, canScheduleJoining, findNavItem, isMonth } from "@fa/shared";
+import {
+  DEFAULT_PAGE_SIZE,
+  JOINING_STATUS_LABEL,
+  JOINING_STATUSES,
+  ROLE_LABEL,
+  canAccess,
+  canReadReplacementCases,
+  canScheduleJoining,
+  findNavItem,
+  isMonth,
+} from "@fa/shared";
 import { FileCheck, Lock, Pencil, Plus, UserCheck } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
-import { StageBadge, StatusBadge } from "@/components/patterns/status-badge";
+import { JoiningStatusBadge, StatusBadge } from "@/components/patterns/status-badge";
 import { LoadError } from "@/components/patterns/load-error";
 import { DateFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -25,6 +36,9 @@ import { useJoinings, type Joining } from "./queries";
 import { JOINING_VIEWS, joiningView, joiningsFilter, type JoiningView } from "./views";
 
 const VIEW_LABEL: Record<JoiningView, string> = { month: "Month", today: "Today", tomorrow: "Tomorrow", dropped: "Dropped after joining", replacements: "Replacement cases" };
+/** The status select's value for "every status". */
+const ALL_STATUSES = "all";
+
 const VIEW_EMPTY: Record<JoiningView, string> = {
   month: "No joinings this month.",
   today: "No joinings today.",
@@ -47,10 +61,11 @@ export function JoiningsView() {
   const view = requested === "replacements" && !canSeeReplacements ? "month" : requested;
   const queryMonth = searchParams.get("month") ?? "";
   const filter = joiningsFilter(view, queryMonth);
+  const status = view === "dropped" ? null : (JOINING_STATUSES.find((s) => s === searchParams.get("status")) ?? null);
   const [sheet, setSheet] = useState<{ joining?: Joining } | null>(null);
   const [documents, setDocuments] = useState<Joining | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
-  const { data, isPending, error, isFetching } = useJoinings(filter, page, DEFAULT_PAGE_SIZE, allowed && view !== "replacements");
+  const { data, isPending, error, isFetching } = useJoinings(filter, status, page, DEFAULT_PAGE_SIZE, allowed && view !== "replacements");
   // Only the people who schedule joinings (the API's write roles) get the button.
   const canSchedule = canScheduleJoining(me.role);
 
@@ -96,6 +111,21 @@ export function JoiningsView() {
           ) : "from" in filter ? (
             <p className="text-sm text-muted-foreground tabular">{formatBusinessDay(filter.from)}</p>
           ) : null}
+          {view !== "replacements" && view !== "dropped" && (
+            <Select value={status ?? ALL_STATUSES} onValueChange={(v) => setParams({ status: v === ALL_STATUSES ? null : v, page: null })}>
+              <SelectTrigger className="w-full sm:w-44" aria-label="Filter by status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_STATUSES}>All statuses</SelectItem>
+                {JOINING_STATUSES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {JOINING_STATUS_LABEL[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
         {view === "replacements" ? (
           <ReplacementCasesTable page={page} setPage={setPage} />
@@ -116,7 +146,7 @@ export function JoiningsView() {
                 <TableRow>
                   <TableHead className="text-overline uppercase">Joining date</TableHead>
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
-                  <TableHead className="text-overline uppercase">Stage</TableHead>
+                  <TableHead className="text-overline uppercase">Status</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">Documents</TableHead>
                   <TableHead className="hidden text-overline uppercase lg:table-cell">Billing matures</TableHead>
                   {canSchedule && (
@@ -144,7 +174,7 @@ export function JoiningsView() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <StageBadge stage={joining.submission.stage} />
+                      <JoiningStatusBadge status={joining.status} />
                       {joining.droppedAfterJoining && <p className="mt-1 text-xs text-muted-foreground">After joining</p>}
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
@@ -156,7 +186,7 @@ export function JoiningsView() {
                     </TableCell>
                     {canSchedule && (
                       <TableCell className="text-right">
-                        <Button variant="outline" size="sm" aria-label={`Change joining date for ${joining.submission.candidate.name}`} onClick={() => setSheet({ joining })}>
+                        <Button variant="outline" size="sm" aria-label={`Edit joining of ${joining.submission.candidate.name}`} onClick={() => setSheet({ joining })}>
                           <Pencil /> Edit
                         </Button>
                       </TableCell>

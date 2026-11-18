@@ -33,6 +33,8 @@ import { ClientEscalationsService } from './client-escalations.service.js';
 import { FeeRevisionsController } from './fee-revisions.controller.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
 import { ClientsController } from './clients.controller.js';
+import { OnboardingOwnerController } from './onboarding-owner.controller.js';
+import { OnboardingOwnerService } from './onboarding-owner.service.js';
 import { ClientsService } from './clients.service.js';
 import { LimitsModule } from '../limits/limits.module.js';
 
@@ -40,6 +42,7 @@ import { LimitsModule } from '../limits/limits.module.js';
   imports: [LimitsModule, AppSettingsModule],
   controllers: [
     ClientsController,
+    OnboardingOwnerController,
     ClientCommercialController,
     ClientBillingMinimumController,
     ClientSiteBillingController,
@@ -56,6 +59,7 @@ import { LimitsModule } from '../limits/limits.module.js';
   ],
   providers: [
     ClientsService,
+    OnboardingOwnerService,
     ClientCommercialService,
     ClientBillingMinimumService,
     ClientMinimumRequestsService,

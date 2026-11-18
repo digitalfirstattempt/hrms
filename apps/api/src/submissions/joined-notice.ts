@@ -1,6 +1,14 @@
 import type { Stage } from '@fa/shared';
 import { createNotifications } from '../common/create-notifications.js';
+import { onboardingOwnerOf } from '../clients/onboarding-owner.js';
 import type { Prisma } from '../generated/prisma/client.js';
+
+const ONBOARDING_PERSON = {
+  id: true,
+  role: true,
+  reportsToId: true,
+  archivedAt: true,
+} satisfies Prisma.UserSelect;
 
 type StageMove = {
   submissionId: string;
@@ -38,8 +46,9 @@ function chainIds(person: Above | null | undefined, role: string): string[] {
 }
 
 /**
- * The notice a move to Joined sends (T-911, F-178), and a move to Selected (T-1649, FLOW-036: the client's Manager is the
- * onboarding owner and gets it with the rest of the line), in the move's own transaction. It goes only to
+ * The notice a move to Joined sends (T-911, F-178), and a move to Selected (T-1649, FLOW-036), in the move's own
+ * transaction. The onboarding owner (T-1715, D-2191: the client's named one, else the agency's default, else the
+ * client's Manager, see `onboardingOwnerOf`) gets it with the rest of the line. It goes only to
  * people whose data scope already reaches the submission (`submissionScope`) and who sit on its
  * reporting line: the recruiter who owns it, that recruiter's Team Lead, the client's Manager and the
  * Owner above them. Accounts have no submission scope, so they are not told here. The caller is left
@@ -80,6 +89,10 @@ export async function notifyJoined(
               managerId: true,
               agencyId: true,
               manager: { select: { reportsTo: { select: above.select } } },
+              onboardingOwner: { select: ONBOARDING_PERSON },
+              agency: {
+                select: { onboardingOwner: { select: ONBOARDING_PERSON } },
+              },
             },
           },
         },
@@ -90,6 +103,11 @@ export async function notifyJoined(
   const ids = new Set([
     submission.owner.id,
     client.managerId,
+    onboardingOwnerOf(
+      client.managerId,
+      client.onboardingOwner,
+      client.agency.onboardingOwner,
+    ),
     ...chainIds(submission.owner.reportsTo, 'TL').slice(0, 1),
     ...chainIds(submission.owner.reportsTo, 'BOSS'),
     ...chainIds(client.manager.reportsTo, 'BOSS'),

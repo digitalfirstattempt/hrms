@@ -4036,6 +4036,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/onboarding-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OnboardingOwnerController_getDefault"];
+        put: operations["OnboardingOwnerController_setDefault"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/onboarding-owner/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OnboardingOwnerController_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/commercial-terms": {
         parameters: {
             query?: never;
@@ -15387,6 +15419,8 @@ export interface components {
             note?: string | null;
             /** Format: uuid */
             rejectionReasonId?: string | null;
+            /** @example 2026-11-20 */
+            droppedOn?: string;
         };
         PrivacyPerson: {
             /** Format: uuid */
@@ -15856,6 +15890,7 @@ export interface components {
             approvalDecidedAt: string | null;
             approvalReason: string | null;
             manager: components["schemas"]["ClientManager"];
+            onboardingOwner: components["schemas"]["ClientManager"] | null;
             primaryContact: components["schemas"]["ClientPrimaryContact"] | null;
             /** Format: date-time */
             archivedAt: string | null;
@@ -15973,6 +16008,8 @@ export interface components {
             name: string;
             /** Format: uuid */
             managerId?: string;
+            /** Format: uuid */
+            onboardingOwnerId?: string | null;
             /**
              * @default ACTIVE
              * @enum {string}
@@ -16028,6 +16065,8 @@ export interface components {
             name?: string;
             /** Format: uuid */
             managerId?: string;
+            /** Format: uuid */
+            onboardingOwnerId?: string | null;
             /**
              * @default ACTIVE
              * @enum {string}
@@ -16078,6 +16117,26 @@ export interface components {
              */
             contractEndsOn?: string | null;
             feeChangeReason?: string | null;
+        };
+        DefaultOnboardingOwnerResponse: {
+            owner: components["schemas"]["ClientManager"] | null;
+        };
+        SetDefaultOnboardingOwnerDto: {
+            /** Format: uuid */
+            userId: string | null;
+        };
+        OnboardingOwnerOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        OnboardingOwnerOptionPage: {
+            items: components["schemas"]["OnboardingOwnerOption"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         FeeSlabBody: {
             upToCtcPaise: number | null;
@@ -18156,6 +18215,13 @@ export interface components {
             annualCtcPaise: number | null;
             /** @example 2026-10-31 */
             lastWorkingDay: string | null;
+            /** @enum {string} */
+            status: "SCHEDULED" | "JOINED" | "ACTIVE" | "DROPPED";
+            /** @example 2026-11-10 */
+            activeSince: string | null;
+            /** @example 2026-11-20 */
+            droppedOn: string | null;
+            dropReason: string | null;
             billingDays: number;
             /** @example 2026-12-03 */
             maturesOn: string;
@@ -18209,6 +18275,10 @@ export interface components {
             note?: string | null;
             /** @example 2026-10-31 */
             lastWorkingDay?: string | null;
+            /** @example 2026-11-10 */
+            activeSince?: string | null;
+            /** @example 2026-11-20 */
+            droppedOn?: string | null;
         };
         SetBillingDaysDto: {
             /** @example 45 */
@@ -35009,6 +35079,87 @@ export interface operations {
             };
         };
     };
+    OnboardingOwnerController_getDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultOnboardingOwnerResponse"];
+                };
+            };
+        };
+    };
+    OnboardingOwnerController_setDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDefaultOnboardingOwnerDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultOnboardingOwnerResponse"];
+                };
+            };
+            /** @description Not an active Owner, Manager or Team Lead. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OnboardingOwnerController_options: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                managerId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingOwnerOptionPage"];
+                };
+            };
+            /** @description A Manager asking for another Manager's people. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ClientCommercialController_get: {
         parameters: {
             query?: never;
@@ -40155,6 +40306,7 @@ export interface operations {
                 submissionId?: string;
                 candidateId?: string;
                 droppedAfterJoining?: boolean;
+                status?: "SCHEDULED" | "JOINED" | "ACTIVE" | "DROPPED";
             };
             header?: never;
             path?: never;

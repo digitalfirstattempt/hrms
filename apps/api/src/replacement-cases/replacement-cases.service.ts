@@ -32,7 +32,9 @@ import type {
   ReplacementCasePage,
   ReplacementCaseResponse,
 } from './dto/replacement-case.response.js';
+import { commercialFor } from '../invoices/rate-snapshot.js';
 import {
+  clauseRefusal,
   replacementDaysLeft,
   replacementWindowEnd,
 } from './replacement-window.js';
@@ -190,7 +192,10 @@ export class ReplacementCasesService {
     };
   }
 
-  /** Opens the case for a dropped placement; the deadline is today plus the client's replacement days. */
+  /**
+   * Opens the case for a dropped placement; the deadline is today plus the client's replacement days. The drop day must
+   * fall inside the placement's replacement days (T-2062, FLOW-041: the JD's clause, `clauseRefusal`), else 400.
+   */
   async open(
     caller: Caller,
     joiningId: string,
@@ -206,11 +211,30 @@ export class ReplacementCasesService {
       },
       select: {
         id: true,
+        joiningDate: true,
+        droppedOn: true,
+        rateSnapshotAt: true,
+        rateFeePaise: true,
+        rateFeePercentBp: true,
+        rateReplacementDays: true,
         submission: {
           select: {
             stage: true,
             requirement: {
-              select: { client: { select: { replacementDeadlineDays: true } } },
+              select: {
+                approvalStatus: true,
+                feePaise: true,
+                feePercentBp: true,
+                replacementDays: true,
+                client: { select: { replacementDeadlineDays: true } },
+              },
+            },
+            // The move to Dropped: the drop day of a placement dropped before the joining kept one (T-2062).
+            stageChanges: {
+              where: { toStage: 'DROPPED' },
+              select: { createdAt: true },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
             },
           },
         },
@@ -222,6 +246,22 @@ export class ReplacementCasesService {
         'Only a candidate who has dropped needs a replacement.',
       );
     }
+    const droppedAt = joining.submission.stageChanges[0]?.createdAt;
+    const dropDay = joining.droppedOn
+      ? fromDbDate(joining.droppedOn)
+      : droppedAt
+        ? indiaDay(droppedAt)
+        : null;
+    const { replacementDays, jdApproved } = commercialFor(
+      joining,
+      joining.submission.requirement,
+    );
+    const refusal = clauseRefusal(
+      fromDbDate(joining.joiningDate),
+      dropDay,
+      jdApproved ? replacementDays : null,
+    );
+    if (refusal) throw new BadRequestException(refusal);
     const days = joining.submission.requirement.client.replacementDeadlineDays;
     if (days === null) {
       throw new BadRequestException(

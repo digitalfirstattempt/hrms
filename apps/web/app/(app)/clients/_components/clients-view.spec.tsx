@@ -13,6 +13,7 @@ vi.mock("@/lib/pagination", () => ({ useClampPage: () => undefined }));
 vi.mock("./queries", () => ({
   useClients: () => ({ data: { items: mocks.items, page: 1, pageSize: 20, total: mocks.items.length }, isPending: false, error: null, isFetching: false }),
   useManagerOptions: () => ({ data: undefined }),
+  useOnboardingOwnerOptions: () => ({ data: undefined }),
 }));
 vi.mock("./clients-view-switch", () => ({ ClientsViewSwitch: () => null }));
 vi.mock("./client-detail-sheet", () => ({ ClientDetailSheet: () => null }));

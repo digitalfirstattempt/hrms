@@ -18,6 +18,7 @@ vi.mock("./queries", () => {
   useCreateClient: mutation,
   useUpdateClient: mutation,
   useManagerOptions: () => ({ data: undefined }),
+  useOnboardingOwnerOptions: () => ({ data: undefined }),
   };
 });
 

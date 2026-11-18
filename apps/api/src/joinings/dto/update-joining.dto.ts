@@ -18,4 +18,25 @@ export class UpdateJoiningDto extends OmitType(CreateJoiningDto, [
   })
   @IsDateString({ strict: true }, { message: 'Enter a real last working day.' })
   lastWorkingDay?: string | null;
+
+  /**
+   * The day a manager confirmed the joiner is working, `YYYY-MM-DD` (T-2061, D-2190): status Active. Only while the
+   * candidate is at Joined; not before the joining date nor after today. Left out keeps it, `null` clears it.
+   */
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-11-10' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'Enter the active date as YYYY-MM-DD.',
+  })
+  @IsDateString({ strict: true }, { message: 'Enter a real active date.' })
+  activeSince?: string | null;
+
+  /** Corrects the day a dropped candidate dropped, `YYYY-MM-DD`, not after today (T-2061). Only while at Dropped. */
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-11-20' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'Enter the drop date as YYYY-MM-DD.',
+  })
+  @IsDateString({ strict: true }, { message: 'Enter a real drop date.' })
+  droppedOn?: string | null;
 }

@@ -24,6 +24,7 @@ import { DataMigrationSection } from "./data-migration-section";
 import { DataRecoverySection } from "./data-recovery-section";
 import { PermissionsSection } from "./permissions-section";
 import { RetentionSection } from "./retention-section";
+import { OnboardingOwnerSection } from "./onboarding-owner-section";
 import { PipelineSection } from "./pipeline-section";
 import { RejectionReasonsSection } from "./rejection-reasons-section";
 import { PasswordSection } from "./password-section";
@@ -53,6 +54,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "shifts", label: "Shifts", node: <ShiftsSection /> },
   { id: "pipeline-stages", label: "Pipeline stages", node: <PipelineSection /> },
   { id: "rejection-reasons", label: "Rejection reasons", node: <RejectionReasonsSection /> },
+  { id: "onboarding-owner", label: "Onboarding owner", node: <OnboardingOwnerSection /> },
   { id: "candidate-fields", label: "Candidate fields", node: <CandidateFieldsSection /> },
   { id: "earnings", label: "Payroll earnings", node: <EarningsSection /> },
   { id: "deductions", label: "Payroll deductions", node: <DeductionsSection /> },

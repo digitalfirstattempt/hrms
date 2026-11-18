@@ -159,6 +159,10 @@ export class ClientResponse {
   @ApiProperty({ type: ClientManager })
   manager: ClientManager;
 
+  /** The named onboarding owner (T-1715, D-2191); null = the agency's default, else the Manager. */
+  @ApiProperty({ type: ClientManager, nullable: true })
+  onboardingOwner: ClientManager | null;
+
   @ApiProperty({ type: ClientPrimaryContact, nullable: true })
   primaryContact: ClientPrimaryContact | null;
 

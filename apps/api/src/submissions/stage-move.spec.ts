@@ -22,6 +22,7 @@ function fakeTx(stage: string, count = 1) {
       updateMany: vi.fn(),
     },
     stageRequestStatusChange: { create: vi.fn() },
+    joining: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
   };
   return { tx, client: tx as unknown as Prisma.TransactionClient };
 }
@@ -71,6 +72,49 @@ describe('moveStage', () => {
       }),
     ).rejects.toThrow(new ConflictException(MOVED_MEANWHILE));
     expect(tx.submissionStageChange.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('moveStage and the joining status days (T-2061)', () => {
+  const base = { submissionId: SUBMISSION, changedById: ME } as const;
+
+  it('records the given drop day on a move to Dropped and keeps the active date', async () => {
+    const { tx, client } = fakeTx('JOINED');
+    await moveStage(client, {
+      ...base,
+      from: 'JOINED',
+      to: 'DROPPED',
+      droppedOn: '2026-11-02',
+    });
+    expect(tx.joining.updateMany).toHaveBeenCalledWith({
+      where: { submissionId: SUBMISSION },
+      data: { droppedOn: new Date('2026-11-02T00:00:00.000Z') },
+    });
+  });
+
+  it('records the India day of the move when no drop day is given', async () => {
+    vi.useFakeTimers();
+    // 19:00 UTC is already the next day in India.
+    vi.setSystemTime(new Date('2026-11-02T19:00:00.000Z'));
+    try {
+      const { tx, client } = fakeTx('SELECTED');
+      await moveStage(client, { ...base, from: 'SELECTED', to: 'DROPPED' });
+      expect(tx.joining.updateMany).toHaveBeenCalledWith({
+        where: { submissionId: SUBMISSION },
+        data: { droppedOn: new Date('2026-11-03T00:00:00.000Z') },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears both days on any other move', async () => {
+    const { tx, client } = fakeTx('DROPPED');
+    await moveStage(client, { ...base, from: 'DROPPED', to: 'JOINED' });
+    expect(tx.joining.updateMany).toHaveBeenCalledWith({
+      where: { submissionId: SUBMISSION },
+      data: { droppedOn: null, activeSince: null },
+    });
   });
 });
 
@@ -165,6 +209,7 @@ describe('moveStage rejection reason (T-882)', () => {
       submission: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       submissionStageChange: { create: vi.fn() },
       stageChangeRequest: { findFirst: vi.fn().mockResolvedValue(null) },
+      joining: { updateMany: vi.fn() },
     };
     const move = {
       submissionId: 's1',

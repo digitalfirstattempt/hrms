@@ -4,7 +4,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { JOINING_DOCUMENT_TYPES } from '@fa/shared';
+import {
+  JOINING_DOCUMENT_TYPES,
+  joiningStatusOf,
+  type JoiningStatus,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   billableJoiningScope,
@@ -15,6 +19,7 @@ import {
 import {
   addDays,
   fromDbDate,
+  indiaDay,
   nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
@@ -51,6 +56,15 @@ export const ALREADY_SCHEDULED =
 export const LAST_DAY_AFTER_JOINING =
   'The last working day cannot be after the joining date.';
 export const SAME_DATE = 'This is already the joining date.';
+export const ACTIVE_NOT_JOINED =
+  'Mark the candidate Joined before you mark them active.';
+export const ACTIVE_BEFORE_JOINING =
+  'The active date cannot be before the joining date.';
+export const DROP_DATE_NOT_DROPPED =
+  'Only a dropped candidate has a drop date. Move them to Dropped first.';
+export const DROP_DATE_NOT_CLEARED =
+  'A dropped candidate keeps a drop date. Enter the day they dropped.';
+export const STATUS_DAY_IN_FUTURE = 'This date cannot be in the future.';
 export const CHANGED_MEANWHILE =
   'Someone else just changed this joining date. Refresh to see it.';
 
@@ -69,10 +83,14 @@ const JOINING_SELECT = {
   joiningDate: true,
   annualCtcPaise: true,
   lastWorkingDay: true,
+  activeSince: true,
+  droppedOn: true,
   billingDays: true,
   submission: {
     select: {
       ...SUBMISSION_BRIEF_SELECT,
+      /** Why it dropped (T-882), shown as the drop reason on the joining (T-2061). */
+      rejectionReason: { select: { label: true } },
       /** The recruiter on the placement and the vendor that sourced the candidate (T-1638). */
       owner: PERSON,
       candidate: {
@@ -107,10 +125,16 @@ function toResponse({
   submission,
   ...row
 }: JoiningRow): JoiningResponse {
-  const { owner, stageChanges, candidate, ...brief } = submission;
+  const { owner, stageChanges, candidate, rejectionReason, ...brief } =
+    submission;
   const { vendor, ...candidateBrief } = candidate;
+  const activeSince = fromDbDate(row.activeSince);
   return {
     ...row,
+    status: joiningStatusOf(brief.stage, activeSince),
+    activeSince,
+    droppedOn: fromDbDate(row.droppedOn),
+    dropReason: brief.stage === 'DROPPED' ? (rejectionReason?.label ?? null) : null,
     submission: { ...brief, candidate: candidateBrief },
     recruiter: owner,
     vendor,
@@ -121,6 +145,38 @@ function toResponse({
     maturesOn: maturesOn(row.joiningDate, row.billingDays),
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+/** The rows of one joining status (T-2061, D-2190), the same reading as `joiningStatusOf`. */
+export function statusFilter(status: JoiningStatus): Prisma.JoiningWhereInput {
+  switch (status) {
+    case 'DROPPED':
+      return { submission: { stage: 'DROPPED' } };
+    case 'ACTIVE':
+      return { submission: { stage: 'JOINED' }, activeSince: { not: null } };
+    case 'JOINED':
+      return { submission: { stage: 'JOINED' }, activeSince: null };
+    case 'SCHEDULED':
+      return { submission: { stage: { notIn: ['JOINED', 'DROPPED'] } } };
+  }
+}
+
+/**
+ * The stored value of a status day after a PATCH (T-2061): left out keeps `current`, `null` clears it, a day sets it.
+ * Setting or clearing needs the stage it belongs to (`allowed`, else 400 `notAllowed`); a day after `today` is a 400.
+ */
+function statusDay(
+  value: string | null | undefined,
+  current: Date | null,
+  allowed: boolean,
+  notAllowed: string,
+  today: string,
+): Date | null {
+  if (value === undefined) return current;
+  if (!allowed) throw new BadRequestException(notAllowed);
+  if (value === null) return null;
+  if (value > today) throw new BadRequestException(STATUS_DAY_IN_FUTURE);
+  return toDbDate(value);
 }
 
 /** The `joiningDate` filter for `month`, or `from` and `to` (both days included). */
@@ -172,6 +228,7 @@ export class JoiningsService {
         },
       });
     }
+    if (query.status) filters.push(statusFilter(query.status));
     if (query.q) {
       filters.push({ submission: submissionSearch(query.q) });
     }
@@ -266,6 +323,7 @@ export class JoiningsService {
     caller: Caller,
     id: string,
     dto: UpdateJoiningDto,
+    now: Date = new Date(),
   ): Promise<JoiningResponse> {
     const current = await this.visible(caller, id, true);
     const joiningDate = toDbDate(dto.joiningDate);
@@ -284,7 +342,31 @@ export class JoiningsService {
     if (lastDay && lastDay.getTime() > joiningDate.getTime()) {
       throw new BadRequestException(LAST_DAY_AFTER_JOINING);
     }
-    if (!dateMoved && !ctcChanged && !lastDayChanged) {
+    const today = indiaDay(now);
+    const activeSince = statusDay(
+      dto.activeSince,
+      current.activeSince,
+      current.submission.stage === 'JOINED',
+      ACTIVE_NOT_JOINED,
+      today,
+    );
+    if (activeSince && activeSince.getTime() < joiningDate.getTime()) {
+      throw new BadRequestException(ACTIVE_BEFORE_JOINING);
+    }
+    const droppedOn = statusDay(
+      dto.droppedOn,
+      current.droppedOn,
+      current.submission.stage === 'DROPPED',
+      DROP_DATE_NOT_DROPPED,
+      today,
+    );
+    if (dto.droppedOn === null) {
+      throw new BadRequestException(DROP_DATE_NOT_CLEARED);
+    }
+    const statusChanged =
+      activeSince?.getTime() !== current.activeSince?.getTime() ||
+      droppedOn?.getTime() !== current.droppedOn?.getTime();
+    if (!dateMoved && !ctcChanged && !lastDayChanged && !statusChanged) {
       throw new BadRequestException(SAME_DATE);
     }
     await this.prisma.$transaction(async (tx) => {
@@ -294,6 +376,8 @@ export class JoiningsService {
           joiningDate,
           annualCtcPaise: dto.annualCtcPaise,
           lastWorkingDay: lastDay,
+          activeSince,
+          droppedOn,
         },
       });
       if (count === 0) throw new ConflictException(CHANGED_MEANWHILE);
