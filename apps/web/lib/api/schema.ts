@@ -15725,6 +15725,23 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        DataExportJobApplication: {
+            /** @example APP-0001 */
+            reference: string;
+            /** @description The job title the form was sent for. */
+            job: string;
+            name: string;
+            phone: string;
+            email: string | null;
+            skills: string | null;
+            note: string | null;
+            experienceYears: number | null;
+            /** @description Where the link was shared. */
+            source: string;
+            resumeFileName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
         CandidateDataExportResponse: {
             /** Format: date-time */
             exportedAt: string;
@@ -15733,6 +15750,7 @@ export interface components {
             consent: components["schemas"]["DataExportConsent"][];
             notes: components["schemas"]["DataExportNote"][];
             contacts: components["schemas"]["DataExportContact"][];
+            jobApplications: components["schemas"]["DataExportJobApplication"][];
         };
         ResolvePrivacyRequestDto: {
             note?: string | null;

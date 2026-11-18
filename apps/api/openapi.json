@@ -57063,6 +57063,66 @@
           "createdAt"
         ]
       },
+      "DataExportJobApplication": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "example": "APP-0001"
+          },
+          "job": {
+            "type": "string",
+            "description": "The job title the form was sent for."
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "skills": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceYears": {
+            "type": "number",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "description": "Where the link was shared."
+          },
+          "resumeFileName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "reference",
+          "job",
+          "name",
+          "phone",
+          "email",
+          "skills",
+          "note",
+          "experienceYears",
+          "source",
+          "resumeFileName",
+          "createdAt"
+        ]
+      },
       "CandidateDataExportResponse": {
         "type": "object",
         "properties": {
@@ -57096,6 +57156,12 @@
             "items": {
               "$ref": "#/components/schemas/DataExportContact"
             }
+          },
+          "jobApplications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportJobApplication"
+            }
           }
         },
         "required": [
@@ -57104,7 +57170,8 @@
           "customFields",
           "consent",
           "notes",
-          "contacts"
+          "contacts",
+          "jobApplications"
         ]
       },
       "ResolvePrivacyRequestDto": {

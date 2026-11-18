@@ -60,6 +60,8 @@ describe('Candidate consent and privacy (e2e)', () => {
     };
   }
 
+  const agencyIds: string[] = [];
+
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
   });
@@ -85,6 +87,7 @@ describe('Candidate consent and privacy (e2e)', () => {
     await prisma.candidate.deleteMany({ where: { ownerId: by } });
     await prisma.requirement.deleteMany({ where: { createdById: by } });
     await prisma.client.deleteMany({ where: { createdById: by } });
+    await prisma.agency.deleteMany({ where: { id: { in: agencyIds } } });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: by, role, reportsToId: { not: null } },
@@ -488,6 +491,120 @@ describe('Candidate consent and privacy (e2e)', () => {
         where: { id: other.id },
       });
       expect(untouched).toMatchObject({ name: 'Deepa', skills: 'Tally' });
+    });
+  });
+
+  describe('unconverted job applications of the person (T-2114)', () => {
+    async function jobIn(agencyId: string, createdById: string) {
+      const client = await prisma.client.create({
+        data: {
+          agencyId,
+          name: `Deepa Mills ${randomInt(1e9)}`,
+          managerId: createdById,
+          createdById,
+        },
+      });
+      return prisma.requirement.create({
+        data: { clientId: client.id, title: 'Packer', createdById },
+      });
+    }
+
+    async function forms() {
+      const t = await team();
+      const job = await jobIn(BOOTSTRAP_AGENCY_ID, t.boss.id);
+      const agency = await prisma.agency.create({
+        data: { name: `Deepa Other ${randomInt(1e9)}` },
+        select: { id: true },
+      });
+      agencyIds.push(agency.id);
+      const elsewhere = await jobIn(agency.id, t.boss.id);
+      const typed = { name: 'Deepa', skills: 'Packing', note: 'Weekends too' };
+      const byPhone = await prisma.jobApplication.create({
+        data: {
+          ...typed,
+          requirementId: job.id,
+          phone: t.candidate.phone,
+          resumeKey: `missing-${randomInt(1e9)}.pdf`,
+          resumeFileName: 'deepa.pdf',
+          resumeMimeType: 'application/pdf',
+          resumeSizeBytes: 10,
+        },
+      });
+      const byEmail = await prisma.jobApplication.create({
+        data: {
+          ...typed,
+          requirementId: job.id,
+          phone: randomPhone(),
+          email: t.candidate.email!.toUpperCase(),
+        },
+      });
+      const stranger = await prisma.jobApplication.create({
+        data: { ...typed, requirementId: job.id, phone: randomPhone() },
+      });
+      const otherAgency = await prisma.jobApplication.create({
+        data: {
+          ...typed,
+          requirementId: elsewhere.id,
+          phone: t.candidate.phone,
+        },
+      });
+      return { t, byPhone, byEmail, stranger, otherAgency };
+    }
+
+    it('the access export lists the forms with their phone or email in the agency, not others', async () => {
+      const { t, byPhone, byEmail } = await forms();
+      const made = await post(
+        t.cookie.rec,
+        `/candidates/${t.candidate.id}/privacy-requests`,
+        { kind: 'ACCESS' },
+      ).expect(201);
+      const res = await get(
+        t.cookie.boss,
+        `/privacy/requests/${made.body.id}/export`,
+      ).expect(200);
+      const refs = (res.body.jobApplications as { reference: string }[]).map(
+        (a) => a.reference,
+      );
+      const ref = (code: number) => `APP-${String(code).padStart(4, '0')}`;
+      expect(refs.sort()).toEqual([ref(byPhone.code), ref(byEmail.code)].sort());
+      expect(res.body.jobApplications[0]).toMatchObject({
+        job: 'Packer',
+        name: 'Deepa',
+        skills: 'Packing',
+      });
+    });
+
+    it('an erasure blanks the forms with their phone or email in the agency and drops their resume; others stay', async () => {
+      const { t, byPhone, byEmail, stranger, otherAgency } = await forms();
+      const made = await post(
+        t.cookie.rec,
+        `/candidates/${t.candidate.id}/privacy-requests`,
+        { kind: 'ERASURE' },
+      ).expect(201);
+      await post(t.cookie.boss, `/privacy/requests/${made.body.id}/complete`, {
+        note: 'Confirmed by phone',
+      }).expect(200);
+      for (const id of [byPhone.id, byEmail.id]) {
+        const row = await prisma.jobApplication.findUniqueOrThrow({
+          where: { id },
+        });
+        expect(row).toMatchObject({
+          name: ERASED_CANDIDATE_NAME,
+          phone: `erased-${t.candidate.id}`,
+          email: null,
+          skills: null,
+          note: null,
+          resumeKey: null,
+          resumeFileName: null,
+          candidateId: null,
+        });
+      }
+      for (const id of [stranger.id, otherAgency.id]) {
+        const row = await prisma.jobApplication.findUniqueOrThrow({
+          where: { id },
+        });
+        expect(row).toMatchObject({ name: 'Deepa', skills: 'Packing' });
+      }
     });
   });
 
