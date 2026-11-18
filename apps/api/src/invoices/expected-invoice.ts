@@ -1,6 +1,11 @@
 import { quoteFee, type CommercialTerms } from '@fa/shared';
 import { addDays, daysBetween } from '../common/date-only.js';
-import { commercialFor, type RateSnapshot } from './rate-snapshot.js';
+import {
+  commercialFor,
+  feeBaseFor,
+  type FeeBaseSnapshot,
+  type RateSnapshot,
+} from './rate-snapshot.js';
 
 export type ExpectedInvoice = {
   amountPaise: number | null;
@@ -245,34 +250,38 @@ export const JOINING_FEE_SELECT = {
   rateFeePaise: true,
   rateFeePercentBp: true,
   rateReplacementDays: true,
+  rateFeeCtcBasis: true,
+  rateMonthlyTakeHomePaise: true,
 } as const;
 
 /** A joining with its JD and client, as `joiningFeeInput` reads it (the raise's and the reminder's selects). */
-export type JoiningFeeRow = RateSnapshot & {
-  annualCtcPaise: number | null;
-  monthlyTakeHomePaise: number | null;
-  submission: {
-    requirement: {
-      approvalStatus: string;
-      feePaise: number | null;
-      feePercentBp: number | null;
-      replacementDays: number | null;
-      client: {
+export type JoiningFeeRow = RateSnapshot &
+  FeeBaseSnapshot & {
+    annualCtcPaise: number | null;
+    monthlyTakeHomePaise: number | null;
+    submission: {
+      requirement: {
+        approvalStatus: string;
         feePaise: number | null;
-        serviceType: string;
-        sourcingFeePaise: number | null;
-        sourcingFeeBasisPoints: number | null;
-        feeCtcBasis: FeeCtcBasis;
+        feePercentBp: number | null;
+        replacementDays: number | null;
+        client: {
+          feePaise: number | null;
+          serviceType: string;
+          sourcingFeePaise: number | null;
+          sourcingFeeBasisPoints: number | null;
+          feeCtcBasis: FeeCtcBasis;
+        };
       };
     };
   };
-};
 
 /**
  * What a joining's fee is worked out from (T-1797, D-2230), for the raise, the billable and billing-due lists and the
  * expected-invoice reminder alike: the commercial copied at Joined (else the live approved JD), the client's fee and
  * terms in force (`FeeRevisionsService.applyInForce` sets `client.feePaise` and answers the terms) and the joining's
- * values. One builder, so the reminder's amount is the raise's.
+ * values; the fee basis and take-home copied at Joined (`feeBaseFor`, T-2111, D-2380). One builder, so the reminder's
+ * amount is the raise's.
  */
 export function joiningFeeInput(
   row: JoiningFeeRow,
@@ -284,9 +293,11 @@ export function joiningFeeInput(
     clientFeePaise: requirement.client.feePaise,
     sourcing: clientSourcing(requirement.client),
     clientTerms: terms,
-    feeCtcBasis: requirement.client.feeCtcBasis,
+    ...feeBaseFor(row, {
+      feeCtcBasis: requirement.client.feeCtcBasis,
+      monthlyTakeHomePaise: row.monthlyTakeHomePaise,
+    }),
     annualCtcPaise: row.annualCtcPaise,
-    monthlyTakeHomePaise: row.monthlyTakeHomePaise,
   };
 }
 

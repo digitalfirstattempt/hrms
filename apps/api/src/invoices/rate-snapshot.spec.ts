@@ -1,4 +1,4 @@
-import { commercialFor, snapshotRate } from './rate-snapshot.js';
+import { commercialFor, feeBaseFor, snapshotRate } from './rate-snapshot.js';
 
 const NONE = {
   rateSnapshotAt: null,
@@ -59,12 +59,14 @@ describe('snapshotRate', () => {
     const update = vi.fn();
     const findUnique = vi.fn().mockResolvedValue({
       id: 'j1',
+      monthlyTakeHomePaise: 5_000_000,
       submission: {
         requirement: {
           approvalStatus,
           feePaise: 4_200_000,
           feePercentBp: 1000,
           replacementDays: 90,
+          client: { feeCtcBasis: 'TAKE_HOME' },
         },
       },
     });
@@ -90,11 +92,13 @@ describe('snapshotRate', () => {
         rateFeePaise: 4_200_000,
         rateFeePercentBp: 1000,
         rateReplacementDays: 90,
+        rateFeeCtcBasis: 'TAKE_HOME',
+        rateMonthlyTakeHomePaise: 5_000_000,
       },
     });
   });
 
-  it('copies nothing but the time for an unapproved JD', async () => {
+  it('copies nothing of the JD but the time for an unapproved JD; the fee base is still copied', async () => {
     const t = tx('PENDING');
     await snapshotRate(
       t.db,
@@ -106,6 +110,8 @@ describe('snapshotRate', () => {
       rateFeePaise: null,
       rateFeePercentBp: null,
       rateReplacementDays: null,
+      rateFeeCtcBasis: 'TAKE_HOME',
+      rateMonthlyTakeHomePaise: 5_000_000,
     });
   });
 
@@ -134,5 +140,49 @@ describe('snapshotRate', () => {
       to: 'JOINED',
     });
     expect(t.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('feeBaseFor (T-2111, D-2380)', () => {
+  const live = { feeCtcBasis: 'MONTHLY_CTC' as const, monthlyTakeHomePaise: 7 };
+  const at = new Date('2026-11-01T00:00:00Z');
+
+  it('reads the live client basis and take-home before Joined', () => {
+    expect(
+      feeBaseFor(
+        {
+          rateSnapshotAt: null,
+          rateFeeCtcBasis: 'TAKE_HOME',
+          rateMonthlyTakeHomePaise: 5,
+        },
+        live,
+      ),
+    ).toEqual(live);
+  });
+
+  it('reads the copy once taken, a null basis meaning the annual CTC', () => {
+    expect(
+      feeBaseFor(
+        {
+          rateSnapshotAt: at,
+          rateFeeCtcBasis: null,
+          rateMonthlyTakeHomePaise: 5,
+        },
+        live,
+      ),
+    ).toEqual({ feeCtcBasis: null, monthlyTakeHomePaise: 5 });
+  });
+
+  it('reads the live take-home when none was entered by Joined', () => {
+    expect(
+      feeBaseFor(
+        {
+          rateSnapshotAt: at,
+          rateFeeCtcBasis: 'TAKE_HOME',
+          rateMonthlyTakeHomePaise: null,
+        },
+        live,
+      ),
+    ).toEqual({ feeCtcBasis: 'TAKE_HOME', monthlyTakeHomePaise: 7 });
   });
 });
