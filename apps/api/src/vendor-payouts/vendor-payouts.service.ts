@@ -7,7 +7,9 @@ import {
 } from '@nestjs/common';
 import { assertVendorApproved } from '../vendors/vendor-verification.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { createNotifications } from '../common/create-notifications.js';
 import { invoiceScope, vendorPayoutScope } from '../common/data-scope.js';
+import { audienceIds } from '../common/notification-audience.js';
 import {
   fromDbDate,
   indiaDay,
@@ -22,6 +24,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import {
   MAX_PAYOUT_PAISE,
   payoutOutstandingPaise,
+  VENDOR_PAYOUT_WRITE_ROLES,
   VENDOR_COMMISSION_BLOCKER_LABEL,
   type VendorPayoutKind,
 } from '@fa/shared';
@@ -50,6 +53,7 @@ import {
   LIABILITY_SELECT,
   LIABILITY_TO_RECORD_WHERE,
   liabilityResponse,
+  vendorPayoutCode,
 } from './payout-liability.js';
 import {
   receiptDueOn,
@@ -253,6 +257,36 @@ function releaseCapNote(
     );
   }
   return `Release override: ${reason}`;
+}
+
+/**
+ * Tells the people who pay vendors (the agency's active Owners and Accounts, `VENDOR_PAYOUT_WRITE_ROLES`) that a payout
+ * was approved and waits for payment (T-2064, D-2223), in the approval's transaction, never the approver. Required:
+ * it asks them to act. One notice per approval; an approval taken back and given again is a new event.
+ */
+async function notifyApproved(
+  tx: Prisma.TransactionClient,
+  caller: Caller,
+  id: string,
+  locked: LockedPayout,
+): Promise<void> {
+  const ids = await audienceIds(tx, caller, {
+    role: { in: [...VENDOR_PAYOUT_WRITE_ROLES] },
+  });
+  if (ids.length === 0) return;
+  const payout = await tx.vendorPayout.findUniqueOrThrow({
+    where: { id },
+    select: { code: true, vendor: { select: { name: true } } },
+  });
+  const message = `${vendorPayoutCode(payout.code)} to ${payout.vendor.name} was approved and waits for payment: ${formatRupees(payoutOutstandingPaise(locked))} owed.`;
+  await createNotifications(
+    tx,
+    ids.map((userId) => ({
+      userId,
+      kind: 'VENDOR_PAYOUT_APPROVED' as const,
+      message,
+    })),
+  );
 }
 
 /** The client invoice line in force for a placement, if its invoice is one the caller may read. */
@@ -1226,6 +1260,7 @@ export class VendorPayoutsService {
         },
         select: { id: true },
       });
+      if (kind === 'APPROVED') await notifyApproved(tx, caller, id, locked);
     });
     return this.findOne(caller, id, today);
   }

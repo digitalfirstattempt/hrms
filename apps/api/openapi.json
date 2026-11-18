@@ -20652,7 +20652,9 @@
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
                 "JOB_APPLICATION_RECEIVED",
-                "VENDOR_PAYOUT_DUE"
+                "VENDOR_PAYOUT_DUE",
+                "VENDOR_PAYOUT_APPROVED",
+                "VENDOR_PAYOUT_OVERDUE"
               ]
             }
           }
@@ -42316,7 +42318,9 @@
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
                 "JOB_APPLICATION_RECEIVED",
-                "VENDOR_PAYOUT_DUE"
+                "VENDOR_PAYOUT_DUE",
+                "VENDOR_PAYOUT_APPROVED",
+                "VENDOR_PAYOUT_OVERDUE"
               ],
               "type": "string"
             }
@@ -64534,7 +64538,9 @@
               "CANDIDATE_REUSED",
               "SHORTFALL_DECIDED",
               "JOB_APPLICATION_RECEIVED",
-              "VENDOR_PAYOUT_DUE"
+              "VENDOR_PAYOUT_DUE",
+              "VENDOR_PAYOUT_APPROVED",
+              "VENDOR_PAYOUT_OVERDUE"
             ]
           },
           "message": {
@@ -64700,7 +64706,9 @@
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
                 "JOB_APPLICATION_RECEIVED",
-                "VENDOR_PAYOUT_DUE"
+                "VENDOR_PAYOUT_DUE",
+                "VENDOR_PAYOUT_APPROVED",
+                "VENDOR_PAYOUT_OVERDUE"
               ]
             }
           }
@@ -64778,7 +64786,9 @@
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
                 "JOB_APPLICATION_RECEIVED",
-                "VENDOR_PAYOUT_DUE"
+                "VENDOR_PAYOUT_DUE",
+                "VENDOR_PAYOUT_APPROVED",
+                "VENDOR_PAYOUT_OVERDUE"
               ]
             }
           }
@@ -89157,7 +89167,9 @@
               "CANDIDATE_REUSED",
               "SHORTFALL_DECIDED",
               "JOB_APPLICATION_RECEIVED",
-              "VENDOR_PAYOUT_DUE"
+              "VENDOR_PAYOUT_DUE",
+              "VENDOR_PAYOUT_APPROVED",
+              "VENDOR_PAYOUT_OVERDUE"
             ]
           },
           "label": {

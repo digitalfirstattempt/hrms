@@ -16,6 +16,7 @@ import { PartnerSummary } from "./partner-summary";
 import { PipelineStrip } from "./pipeline-strip";
 import { PendingPayments } from "./pending-payments";
 import { QuickActions } from "./quick-actions";
+import { ReceivablePayable } from "./receivable-payable";
 import { RecruiterVendorCounts } from "./recruiter-vendor-counts";
 import { RevenueChart } from "./revenue-chart";
 import { TargetProgress } from "./target-progress";
@@ -62,6 +63,7 @@ function ManagementGrid() {
           <RevenueChart />
         </Cell>
         <Cell wide>
+          <ReceivablePayable />
           <PendingPayments />
         </Cell>
       </Row>
@@ -174,6 +176,7 @@ function AccountsGrid() {
     <>
       <Row>
         <Cell wide>
+          <ReceivablePayable />
           <PendingPayments />
         </Cell>
         <Cell wide>

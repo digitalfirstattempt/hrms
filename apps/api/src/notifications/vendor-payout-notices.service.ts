@@ -9,20 +9,12 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { invoiceScope, vendorPayoutScope } from '../common/data-scope.js';
-import {
-  addDays,
-  fromDbDate,
-  indiaDay,
-  sentenceDay,
-  toDbDate,
-} from '../common/date-only.js';
+import { fromDbDate, indiaDay, sentenceDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  RECEIPT_PAYOUT_DAYS,
-  releaseSchedule,
-} from '../vendor-payouts/payout-release.js';
+import { vendorPayoutCode } from '../vendor-payouts/payout-liability.js';
+import { releaseSchedule } from '../vendor-payouts/payout-release.js';
 
 type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
 
@@ -48,23 +40,32 @@ export type NoticePayout = {
   };
 };
 
-export type PayoutNotice = { key: string; message: string };
-
-function payoutCode(code: number): string {
-  return `VPY-${String(code).padStart(4, '0')}`;
-}
+export type PayoutNotice = {
+  kind: 'VENDOR_PAYOUT_DUE' | 'VENDOR_PAYOUT_OVERDUE';
+  key: string;
+  message: string;
+};
 
 /** The notice key of one receipt's release of one payout (`notifications.documentKey`, unique with the person). */
 export function payoutDueKey(payoutId: string, receivedOn: string): string {
   return `payout-due:${payoutId}:${receivedOn}`;
 }
 
+/** The key of the overdue notice of the same receipt's part (T-2064): told once more, after its due day passed. */
+export function payoutOverdueKey(payoutId: string, receivedOn: string): string {
+  return `payout-overdue:${payoutId}:${receivedOn}`;
+}
+
 /**
- * The due notices a payout gives on `today` (T-1711, FLOW-047, D-2222): one per client receipt day whose part of the
- * payout (`releaseSchedule`) is more than nothing, still unpaid, and falls due today or later (receipt + 7 days). A
- * receipt whose due day has passed gives no due notice. Pure; the service filters out what the person was told.
+ * The notices a payout gives on `today`, one per client receipt day whose part of the payout (`releaseSchedule`) is more
+ * than nothing and still unpaid (what is paid has not reached the release up to that receipt): `VENDOR_PAYOUT_DUE`
+ * while the part falls due today or later (receipt + 7 days; T-1711, D-2222), `VENDOR_PAYOUT_OVERDUE` once that day has
+ * passed (T-2064, D-2223). Pure; the service filters out what the person was told.
  */
-export function dueNotices(payout: NoticePayout, today: string): PayoutNotice[] {
+export function payoutNotices(
+  payout: NoticePayout,
+  today: string,
+): PayoutNotice[] {
   const owed = payout.amountPaise + payout.adjustmentPaise;
   const rows = releaseSchedule(
     owed,
@@ -72,26 +73,36 @@ export function dueNotices(payout: NoticePayout, today: string): PayoutNotice[] 
     payout.invoice.receipts,
     payout,
   );
-  const who = `${payoutCode(payout.code)} to ${payout.vendorName}`;
+  const who = `${vendorPayoutCode(payout.code)} to ${payout.vendorName}`;
   return rows
     .filter(
-      (row) =>
-        row.releasedPaise > 0 &&
-        row.dueOn >= today &&
-        row.cumulativePaise > payout.paidPaise,
+      (row) => row.releasedPaise > 0 && row.cumulativePaise > payout.paidPaise,
     )
-    .map((row) => ({
-      key: payoutDueKey(payout.id, row.receivedOn),
-      message: `${formatRupees(row.releasedPaise)} of ${who} falls due on ${sentenceDay(row.dueOn)}: the client paid on ${sentenceDay(row.receivedOn)}.`,
-    }));
+    .map((row) => {
+      const part = formatRupees(row.releasedPaise);
+      const paidOn = sentenceDay(row.receivedOn);
+      if (row.dueOn >= today) {
+        return {
+          kind: 'VENDOR_PAYOUT_DUE' as const,
+          key: payoutDueKey(payout.id, row.receivedOn),
+          message: `${part} of ${who} falls due on ${sentenceDay(row.dueOn)}: the client paid on ${paidOn}.`,
+        };
+      }
+      return {
+        kind: 'VENDOR_PAYOUT_OVERDUE' as const,
+        key: payoutOverdueKey(payout.id, row.receivedOn),
+        message: `${part} of ${who} is overdue: it fell due on ${sentenceDay(row.dueOn)} (the client paid on ${paidOn}).`,
+      };
+    });
 }
 
 /**
- * Raises vendor payout due notices (T-1711, D-2222). Time has no write to hang a notice on and the API has no
+ * Raises vendor payout due and overdue notices (T-1711, D-2222; T-2064, D-2223). Time has no write to hang a notice on and the API has no
  * scheduler, so the recipient's own bell check calls `raiseFor` (the pattern of the vendor document notices). The
  * Owner, Accounts and a Manager (the payouts of the vendors they manage) are told, through `vendorPayoutScope`, and the
  * receipts are read through the caller's `invoiceScope`. A payout that is held, paid or cancelled gives none. The
- * unique index `(userId, documentKey)` with `payoutDueKey` makes it once per payout, receipt day and person.
+ * unique index `(userId, documentKey)` with `payoutDueKey` / `payoutOverdueKey` makes each once per payout, receipt day
+ * and person.
  */
 @Injectable()
 export class VendorPayoutNoticesService {
@@ -111,11 +122,8 @@ export class VendorPayoutNoticesService {
     if (last !== undefined && now.getTime() - last < CHECK_EVERY_MS) return;
     this.checkedAt.set(caller.id, now.getTime());
     const today = indiaDay(now);
-    const payouts = await this.openPayouts(
-      caller,
-      addDays(today, -RECEIPT_PAYOUT_DAYS),
-    );
-    const notices = payouts.flatMap((payout) => dueNotices(payout, today));
+    const payouts = await this.openPayouts(caller);
+    const notices = payouts.flatMap((payout) => payoutNotices(payout, today));
     if (notices.length === 0) return;
     const told = await this.prisma.notification.findMany({
       where: {
@@ -131,7 +139,7 @@ export class VendorPayoutNoticesService {
         .filter((n) => !seen.has(n.key))
         .map((n) => ({
           userId: caller.id,
-          kind: 'VENDOR_PAYOUT_DUE' as const,
+          kind: n.kind,
           documentKey: n.key,
           message: n.message,
         })),
@@ -139,20 +147,10 @@ export class VendorPayoutNoticesService {
     );
   }
 
-  /** Due, unheld payouts in the caller's scope with a live client receipt on or after `since`. */
-  private async openPayouts(
-    caller: Caller,
-    since: string,
-  ): Promise<NoticePayout[]> {
+  /** Due, unheld payouts in the caller's scope with a live client receipt, soonest due first. */
+  private async openPayouts(caller: Caller): Promise<NoticePayout[]> {
     const invoice = {
-      AND: [
-        invoiceScope(caller),
-        {
-          payments: {
-            some: { archivedAt: null, receivedOn: { gte: toDbDate(since) } },
-          },
-        },
-      ],
+      AND: [invoiceScope(caller), { payments: { some: { archivedAt: null } } }],
     } satisfies Prisma.InvoiceWhereInput;
     const lines = {
       where: { archivedAt: null, invoice: invoiceScope(caller) },

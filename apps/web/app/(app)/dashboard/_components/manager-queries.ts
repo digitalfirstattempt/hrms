@@ -62,3 +62,12 @@ export function useTodaysTasks(enabled: boolean) {
     enabled,
   });
 }
+
+/** What clients owe and what vendors are owed (`GET /payments/overview`, T-778), for the receivable and payable card (T-2064). */
+export function usePaymentTotals(enabled: boolean) {
+  return useQuery({
+    queryKey: [...DASHBOARD_KEY, "payment-overview"],
+    queryFn: () => unwrap(api.GET("/payments/overview")),
+    enabled,
+  });
+}

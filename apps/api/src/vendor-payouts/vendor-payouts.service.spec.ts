@@ -1,7 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException, NotFoundException,
+  ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import type { VendorPayoutKind } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';

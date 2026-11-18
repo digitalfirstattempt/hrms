@@ -62,7 +62,10 @@ describe('Vendor payout release from receipts (e2e)', () => {
    * A ₹50,000 flat payout whose agreement does not wait for the client (so it is eligible), on an invoice of
    * ₹11,800 of which `collected` paise were received today: half collected releases ₹25,000.
    */
-  async function payout(collected = 590_000): Promise<string> {
+  async function payout(
+    collected = 590_000,
+    receivedOn = TODAY,
+  ): Promise<string> {
     const candidate = await prisma.candidate.create({
       data: {
         agencyId: BOOTSTRAP_AGENCY_ID,
@@ -112,7 +115,7 @@ describe('Vendor payout release from receipts (e2e)', () => {
         data: {
           invoiceId,
           amountPaise: collected,
-          receivedOn: toDbDate(TODAY),
+          receivedOn: toDbDate(receivedOn),
           method: 'BANK_TRANSFER',
           recordedById: accounts.id,
         },
@@ -225,8 +228,12 @@ describe('Vendor payout release from receipts (e2e)', () => {
     expect(over.body.message).toContain('₹25,000 is released so far');
     // Accounts can't go past it with a reason; only the Owner can.
     expect(
-      (await pay(c.accounts, id, { amountPaise: 2_500_001, overrideReason: 'x' }))
-        .status,
+      (
+        await pay(c.accounts, id, {
+          amountPaise: 2_500_001,
+          overrideReason: 'x',
+        })
+      ).status,
     ).toBe(403);
     // No amount: the released share, not all that is owed.
     const paid = await pay(c.accounts, id).expect(200);
@@ -302,5 +309,45 @@ describe('Vendor payout release from receipts (e2e)', () => {
         where: { documentKey: `payout-due:${held}:${TODAY}` },
       }),
     ).toBe(0);
+  });
+
+  it('an approval tells the Owner and Accounts once, never the approver or another Manager (T-2064)', async () => {
+    const id = await payout();
+    const code = `VPY-${String((await prisma.vendorPayout.findUniqueOrThrow({ where: { id }, select: { code: true } })).code).padStart(4, '0')}`;
+    await post(c.manager, `/vendor-payouts/${id}/approve`).expect(200);
+    const told = await prisma.notification.findMany({
+      where: {
+        kind: 'VENDOR_PAYOUT_APPROVED',
+        userId: {
+          in: [boss.id, accounts.id, manager.id, other.id, recruiter.id],
+        },
+        message: { startsWith: `${code} ` },
+      },
+      select: { userId: true, message: true },
+    });
+    expect(told.map((n) => n.userId).sort()).toEqual(
+      [boss.id, accounts.id].sort(),
+    );
+    expect(told[0].message).toBe(
+      `${code} to Deepa ${run} agency was approved and waits for payment: ₹50,000 owed.`,
+    );
+  });
+
+  it('a receipt part unpaid after its due day gives one overdue notice and no due notice (T-2064)', async () => {
+    const day = addDays(TODAY, -10);
+    const id = await payout(590_000, day);
+    const later = new Date(Date.now() + 600_000);
+    await notices.raiseFor(accounts, later);
+    await notices.raiseFor(accounts, new Date(later.getTime() + 120_000));
+    const rows = await prisma.notification.findMany({
+      where: { userId: accounts.id, documentKey: { contains: id } },
+      select: { kind: true, documentKey: true },
+    });
+    expect(rows).toEqual([
+      {
+        kind: 'VENDOR_PAYOUT_OVERDUE',
+        documentKey: `payout-overdue:${id}:${day}`,
+      },
+    ]);
   });
 });
