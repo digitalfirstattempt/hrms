@@ -1,5 +1,10 @@
 import { ConflictException } from '@nestjs/common';
-import { STAGE_LABEL, STAGES, type Stage } from '@fa/shared';
+import {
+  STAGE_LABEL,
+  STAGES,
+  type Stage,
+  type SubmissionStatus,
+} from '@fa/shared';
 import { indiaDay, toDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
@@ -16,24 +21,40 @@ type StageMove = {
   rejectionReasonId?: string | null;
   /** The day the person dropped, `YYYY-MM-DD` (T-2061); only with `to` Dropped. Left out = the India day of the move. */
   droppedOn?: string;
+  /**
+   * The status within `to` (T-1904, D-2280); the caller has checked it belongs to `to`. Left out = none, so a
+   * move (a system advance included) never carries a status into a stage it does not belong to.
+   */
+  status?: SubmissionStatus | null;
 };
 
 /**
  * The one rule for changing a stage (T-304, D-032): update guarded by the stage the caller read
  * (409 when it changed meanwhile), then the `submission_stage_changes` row, in the caller's
  * transaction. Used by `SubmissionsService.move` and by the stage side effects of interviews
- * and joinings (T-305, D-037).
+ * and joinings (T-305, D-037). `from` equal to `to` is a status change within the stage (T-1904): it is logged the
+ * same way, keeps the drop reason, and leaves pending requests and the joining's status dates alone.
  */
 export async function moveStage(
   tx: Prisma.TransactionClient,
   move: StageMove,
 ): Promise<void> {
+  const before = await tx.submission.findUniqueOrThrow({
+    where: { id: move.submissionId },
+    select: { stage: true, status: true, rejectionReasonId: true },
+  });
+  // The update is guarded by the stage the caller read and the status read here: either moved = 409.
+  const sameStage = move.from === move.to;
   const { count } = await tx.submission.updateMany({
-    where: { id: move.submissionId, stage: move.from },
+    where: { id: move.submissionId, stage: move.from, status: before.status },
     data: {
       stage: move.to,
-      rejectionReasonId:
-        move.to === 'DROPPED' ? (move.rejectionReasonId ?? null) : null,
+      status: move.status ?? null,
+      rejectionReasonId: sameStage
+        ? before.rejectionReasonId
+        : move.to === 'DROPPED'
+          ? (move.rejectionReasonId ?? null)
+          : null,
     },
   });
   if (count === 0) throw new ConflictException(MOVED_MEANWHILE);
@@ -42,10 +63,13 @@ export async function moveStage(
       submissionId: move.submissionId,
       fromStage: move.from,
       toStage: move.to,
+      fromStatus: before.status,
+      toStatus: move.status ?? null,
       changedById: move.changedById,
       note: move.note ?? null,
     },
   });
+  if (sameStage) return;
   await closeStaleRequest(tx, move);
   await syncJoiningStatus(tx, move);
 }

@@ -10,3 +10,7 @@ export const DROP_DATE_NOT_DROPPED =
 export const DROP_DATE_IN_FUTURE = 'The drop date cannot be in the future.';
 export const NO_REJECTION_REASON =
   'Choose a rejection reason from the list, and only when dropping the candidate.';
+
+/** A status sent with a stage it does not belong to (T-1904, D-2280). */
+export const statusNotInStage = (status: string, stage: string) =>
+  `${status} belongs to another stage than ${stage}. Choose a status of ${stage}.`;

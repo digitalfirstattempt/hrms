@@ -1,12 +1,13 @@
 "use client";
 
-import { ROLE_LABEL, STAGES, canAccess, findNavItem, type Stage } from "@fa/shared";
+import { ROLE_LABEL, STAGES, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, findNavItem, type Stage } from "@fa/shared";
 import { Lock, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
 import { useCandidate } from "../../_components/queries";
@@ -16,6 +17,9 @@ import { MoveDialog, type MoveRequest } from "./move-dialog";
 import type { Submission } from "./queries";
 import { StageColumn } from "./stage-column";
 import { SubmissionSheet } from "./submission-sheet";
+
+/** The status select value for "every status". */
+const ANY = "any";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -37,7 +41,7 @@ function CandidateFilter({ candidateId, onClear }: { candidateId: string; onClea
  * The pipeline board inside Candidates (T-304): one column per stage in `STAGES` order, each a
  * server-paginated list. Move a candidate from a card's menu or by dragging it to another column;
  * the API logs every move. The search and the candidate filter (`?candidate=<id>`, linked from a
- * candidate's detail, T-038) live in the URL. Rows follow the caller's scope (API).
+ * candidate's detail, T-038) and the status filter (`?status=`, T-1904: only the column of that status's stage) live in the URL. Rows follow the caller's scope (API).
  */
 export function PipelineView() {
   const me = useCurrentUser();
@@ -55,6 +59,8 @@ function PipelineBoard() {
   const q = searchParams.get("q") ?? "";
   const candidateParam = searchParams.get("candidate");
   const candidateId = candidateParam && UUID.test(candidateParam) ? candidateParam : undefined;
+  const status = SUBMISSION_STATUSES.find((s) => s === searchParams.get("status"));
+  const columns = status ? [SUBMISSION_STATUS_STAGE[status]] : STAGES;
 
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -84,15 +90,33 @@ function PipelineBoard() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <SearchBox value={q} onSearch={(value) => setParams({ q: value })} placeholder="Search candidate, requirement or client" label="Search the pipeline" />
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="min-w-0 flex-1">
+            <SearchBox value={q} onSearch={(value) => setParams({ q: value })} placeholder="Search candidate, requirement or client" label="Search the pipeline" />
+          </div>
+          <Select value={status ?? ANY} onValueChange={(v) => setParams({ status: v === ANY ? null : v })}>
+            <SelectTrigger className="w-full sm:w-52" aria-label="Filter by status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ANY}>Any status</SelectItem>
+              {SUBMISSION_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {SUBMISSION_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         {candidateId && <CandidateFilter candidateId={candidateId} onClear={clearCandidate} />}
         <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:-mx-6 md:px-6" aria-label="Pipeline board">
-          {STAGES.map((stage) => (
+          {columns.map((stage) => (
             <StageColumn
               key={stage}
               stage={stage}
               q={q || undefined}
               candidateId={candidateId}
+              status={status}
               onOpen={(s) => setOpenId(s.id)}
               onMove={(submission, to) => setMoving({ submission, to })}
               onDragStart={(s) => {
@@ -115,7 +139,9 @@ function PipelineBoard() {
         submissionId={openId}
         onOpenChange={(isOpen) => !isOpen && setOpenId(null)}
         onMove={(submission) => {
-          const to = STAGES.find((s) => s !== submission.stage);
+          // A stage with statuses opens on itself, so a status can change without leaving the stage (T-1904).
+          const own = SUBMISSION_STATUSES.some((s) => SUBMISSION_STATUS_STAGE[s] === submission.stage);
+          const to = own ? submission.stage : STAGES.find((s) => s !== submission.stage);
           if (to) setMoving({ submission, to });
         }}
       />

@@ -1,5 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
-import type { Stage } from '@fa/shared';
+import {
+  STAGE_LABEL,
+  SUBMISSION_STATUS_LABEL,
+  SUBMISSION_STATUS_STAGE,
+  type Stage,
+  type SubmissionStatus,
+} from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { lapseIncentives } from '../incentives/incentive-sync.js';
 import { syncVendorPayout } from '../vendor-payouts/payout-sync.js';
@@ -13,6 +19,7 @@ import {
   DROP_DATE_NOT_DROPPED,
   NO_JOINING_DATE,
   NO_REJECTION_REASON,
+  statusNotInStage,
 } from './submission-messages.js';
 
 type StageChange = Parameters<typeof moveStage>[1];
@@ -29,6 +36,18 @@ export async function assertJoiningSet(
     select: { id: true },
   });
   if (!joining) throw new BadRequestException(NO_JOINING_DATE);
+}
+
+/** A status goes only with the stage it belongs to (T-1904, D-2280); otherwise 400. */
+export function assertStatusFits(
+  to: Stage,
+  status: SubmissionStatus | null | undefined,
+): void {
+  if (status && SUBMISSION_STATUS_STAGE[status] !== to) {
+    throw new BadRequestException(
+      statusNotInStage(SUBMISSION_STATUS_LABEL[status], STAGE_LABEL[to]),
+    );
+  }
 }
 
 /** A drop date goes only with a move to Dropped and is never in the future (T-2061, D-2190). */
@@ -67,13 +86,15 @@ export async function assertRejectionReason(
  * and its log row (`moveStage`), then the vendor payout a move to or from Joined raises or cancels
  * (T-702, D-100), the incentives leaving Joined lapses (T-783, D-119) and the notice a move to Joined sends
  * (T-911) and the requirement's filled rule a move to or from Joined may trigger (T-887). `POST /submissions/:id/move`
- * and the approval of a stage-change request (T-800, D-133) both call it, so they cannot differ.
+ * and the approval of a stage-change request (T-800, D-133) both call it, so they cannot differ. A change within the
+ * same stage (a new status, T-1904) is only the guarded write and its log row: no stage left or entered, no side effect.
  */
 export async function changeStage(
   tx: Prisma.TransactionClient,
   change: StageChange,
 ): Promise<void> {
   await moveStage(tx, change);
+  if (change.from === change.to) return;
   await syncVendorPayout(tx, {
     submissionId: change.submissionId,
     from: change.from,

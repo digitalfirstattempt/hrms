@@ -1,4 +1,10 @@
-import { STAGES, type Page, type Stage } from '@fa/shared';
+import {
+  STAGES,
+  SUBMISSION_STATUSES,
+  type Page,
+  type Stage,
+  type SubmissionStatus,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
 /** The candidate put forward. `code` is shown as CAND-0001. */
@@ -81,6 +87,10 @@ export class SubmissionResponse {
   @ApiProperty({ enum: STAGES })
   stage: Stage;
 
+  /** The status within the stage, or null (T-1904, D-2280); always one of the stage's own statuses. */
+  @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
+  status: SubmissionStatus | null;
+
   /** Why it was dropped; null when not dropped or no reason was given (T-882). */
   @ApiProperty({ type: SubmissionRejectionReason, nullable: true })
   rejectionReason: SubmissionRejectionReason | null;
@@ -132,6 +142,13 @@ export class StageChangeResponse {
 
   @ApiProperty({ enum: STAGES })
   toStage: Stage;
+
+  /** The status within the stage before and after the change (T-1904); null when there was none. */
+  @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
+  fromStatus: SubmissionStatus | null;
+
+  @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
+  toStatus: SubmissionStatus | null;
 
   @ApiProperty({ type: String, nullable: true })
   note: string | null;

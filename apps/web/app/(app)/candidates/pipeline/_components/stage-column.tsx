@@ -1,6 +1,6 @@
 "use client";
 
-import { stageName, type Stage } from "@fa/shared";
+import { stageName, type Stage, type SubmissionStatus } from "@fa/shared";
 import { useState } from "react";
 import { STAGE_DOT } from "@/components/patterns/status-badge";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -20,6 +20,7 @@ export function StageColumn({
   stage,
   q,
   candidateId,
+  status,
   onOpen,
   onMove,
   onDragStart,
@@ -28,12 +29,14 @@ export function StageColumn({
   stage: Stage;
   q: string | undefined;
   candidateId: string | undefined;
+  /** Only this status within the stage (T-1904). */
+  status?: SubmissionStatus;
   onOpen: (submission: Submission) => void;
   onMove: (submission: Submission, to: Stage) => void;
   onDragStart: (submission: Submission) => void;
   onDropHere: () => void;
 }) {
-  const { data, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage, refetch } = useStageColumn(stage, q, candidateId);
+  const { data, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage, refetch } = useStageColumn(stage, q, candidateId, status);
   const config = usePipelineConfig().data?.items;
   const off = config?.find((r) => r.stage === stage)?.enabled === false;
   const [dropping, setDropping] = useState(false);

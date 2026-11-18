@@ -1,6 +1,6 @@
 "use client";
 
-import { canPrepareOfferLetter } from "@fa/shared";
+import { SUBMISSION_STATUS_LABEL, canPrepareOfferLetter, type SubmissionStatus } from "@fa/shared";
 import { MoveRight, Pencil } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
@@ -17,6 +17,11 @@ import { OfferLetterSection } from "./offer-letter-section";
 import { EditRemarkDialog, type RemarkTarget } from "./edit-remark-dialog";
 import { useEarlierAttempts, useStageChanges, useStageRemarkEdits, useSubmission, type Submission } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
+
+/** A stage name with the status within it, when there is one (T-1904). */
+function withStatus(stage: string, status: SubmissionStatus | null) {
+  return status ? `${stage} (${SUBMISSION_STATUS_LABEL[status]})` : stage;
+}
 
 /** One candidate's place in the pipeline for one requirement, with the stage history (who, when, from, to). */
 export function SubmissionSheet({
@@ -94,6 +99,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{sub.candidate.name}</SheetTitle>
           <StageBadge stage={sub.stage} />
+          {sub.status && <StatusBadge tone="info">{SUBMISSION_STATUS_LABEL[sub.status]}</StatusBadge>}
         </div>
         <SheetDescription>
           {sub.requirement.title} · {sub.requirement.client.name}
@@ -162,7 +168,7 @@ function StageHistory({ submissionId }: { submissionId: string }) {
                     <>Put forward at {stageLabel(change.toStage)}</>
                   ) : (
                     <>
-                      {stageLabel(change.fromStage)} → {stageLabel(change.toStage)}
+                      {withStatus(stageLabel(change.fromStage), change.fromStatus)} → {withStatus(stageLabel(change.toStage), change.toStatus)}
                     </>
                   )}
                 </p>
@@ -211,7 +217,7 @@ function EarlierAttempts({ submissionId }: { submissionId: string }) {
                 <>Put forward at {stageLabel(change.toStage)}</>
               ) : (
                 <>
-                  {stageLabel(change.fromStage)} → {stageLabel(change.toStage)}
+                  {withStatus(stageLabel(change.fromStage), change.fromStatus)} → {withStatus(stageLabel(change.toStage), change.toStatus)}
                 </>
               )}
             </p>

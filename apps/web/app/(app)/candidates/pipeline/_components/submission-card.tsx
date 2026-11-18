@@ -1,6 +1,6 @@
 "use client";
 
-import { STAGES, type Stage } from "@fa/shared";
+import { STAGES, SUBMISSION_STATUS_LABEL, statusesForStage, type Stage } from "@fa/shared";
 import { MoveRight } from "lucide-react";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
@@ -58,6 +58,7 @@ export function SubmissionCard({
           <span className="font-mono">{requirementCode(requirement.code)}</span> · {requirement.client.name}
         </span>
       </button>
+      {submission.status && <StatusBadge tone="info">{SUBMISSION_STATUS_LABEL[submission.status]}</StatusBadge>}
       {submission.pendingRequest && (
         <StatusBadge tone="warning">Pending approval · {stageLabel(submission.pendingRequest.toStage)}</StatusBadge>
       )}
@@ -72,6 +73,9 @@ export function SubmissionCard({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {statusesForStage(submission.stage).length > 0 && (
+              <DropdownMenuItem onSelect={() => onMove(submission.stage)}>Change status</DropdownMenuItem>
+            )}
             <DropdownMenuLabel>Move to</DropdownMenuLabel>
             {STAGES.filter((s) => s !== submission.stage).map((s) => (
               <DropdownMenuItem key={s} onSelect={() => onMove(s)}>

@@ -10,10 +10,17 @@ import {
 const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 
-function fakeTx(stage: string, count = 1) {
+function fakeTx(
+  stage: string,
+  count = 1,
+  status: string | null = null,
+  rejectionReasonId: string | null = null,
+) {
   const tx = {
     submission: {
-      findUniqueOrThrow: vi.fn().mockResolvedValue({ stage }),
+      findUniqueOrThrow: vi
+        .fn()
+        .mockResolvedValue({ stage, status, rejectionReasonId }),
       updateMany: vi.fn().mockResolvedValue({ count }),
     },
     submissionStageChange: { create: vi.fn().mockResolvedValue({}) },
@@ -47,14 +54,16 @@ describe('moveStage', () => {
       note: 'ok',
     });
     expect(tx.submission.updateMany).toHaveBeenCalledWith({
-      where: { id: SUBMISSION, stage: 'SCREENING' },
-      data: { stage: 'SELECTED', rejectionReasonId: null },
+      where: { id: SUBMISSION, stage: 'SCREENING', status: null },
+      data: { stage: 'SELECTED', status: null, rejectionReasonId: null },
     });
     expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
       data: {
         submissionId: SUBMISSION,
         fromStage: 'SCREENING',
         toStage: 'SELECTED',
+        fromStatus: null,
+        toStatus: null,
         changedById: ME,
         note: 'ok',
       },
@@ -72,6 +81,72 @@ describe('moveStage', () => {
       }),
     ).rejects.toThrow(new ConflictException(MOVED_MEANWHILE));
     expect(tx.submissionStageChange.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('moveStage and the status within a stage (T-1904)', () => {
+  it('sets the status with the move and logs the status before and after', async () => {
+    const { tx, client } = fakeTx('SCREENING', 1, 'TELEPHONIC_DONE');
+    await moveStage(client, {
+      submissionId: SUBMISSION,
+      from: 'SCREENING',
+      to: 'INTERVIEW_SCHEDULED',
+      status: 'FIRST_ROUND',
+      changedById: ME,
+    });
+    expect(tx.submission.updateMany).toHaveBeenCalledWith({
+      where: { id: SUBMISSION, stage: 'SCREENING', status: 'TELEPHONIC_DONE' },
+      data: {
+        stage: 'INTERVIEW_SCHEDULED',
+        status: 'FIRST_ROUND',
+        rejectionReasonId: null,
+      },
+    });
+    expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fromStatus: 'TELEPHONIC_DONE',
+        toStatus: 'FIRST_ROUND',
+      }),
+    });
+  });
+
+  it('changes only the status within the stage: keeps the drop reason, the joining days and pending requests', async () => {
+    const { tx, client } = fakeTx('DROPPED', 1, 'REJECTED', 'r1');
+    await moveStage(client, {
+      submissionId: SUBMISSION,
+      from: 'DROPPED',
+      to: 'DROPPED',
+      status: 'NOT_INTERESTED',
+      changedById: ME,
+      note: 'Changed mind',
+    });
+    expect(tx.submission.updateMany).toHaveBeenCalledWith({
+      where: { id: SUBMISSION, stage: 'DROPPED', status: 'REJECTED' },
+      data: {
+        stage: 'DROPPED',
+        status: 'NOT_INTERESTED',
+        rejectionReasonId: 'r1',
+      },
+    });
+    expect(tx.submissionStageChange.create).toHaveBeenCalledOnce();
+    expect(tx.joining.updateMany).not.toHaveBeenCalled();
+    expect(tx.stageChangeRequest.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('clears the status on a move that names none (a system advance)', async () => {
+    const { tx, client } = fakeTx('INTERVIEW_SCHEDULED', 1, 'SECOND_ROUND');
+    await advanceStage(
+      client,
+      SUBMISSION,
+      'INTERVIEW_COMPLETED',
+      ME,
+      'Round 2 completed',
+    );
+    expect(tx.submission.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: null }),
+      }),
+    );
   });
 });
 
@@ -206,7 +281,14 @@ describe('advanceStage', () => {
 describe('moveStage rejection reason (T-882)', () => {
   it('keeps the reason on a move to Dropped and clears it on any other move', async () => {
     const tx = {
-      submission: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      submission: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          stage: 'SCREENING',
+          status: null,
+          rejectionReasonId: null,
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
       submissionStageChange: { create: vi.fn() },
       stageChangeRequest: { findFirst: vi.fn().mockResolvedValue(null) },
       joining: { updateMany: vi.fn() },
@@ -219,13 +301,13 @@ describe('moveStage rejection reason (T-882)', () => {
     } as const;
     await moveStage(tx as never, { ...move, to: 'DROPPED' });
     expect(tx.submission.updateMany).toHaveBeenLastCalledWith({
-      where: { id: 's1', stage: 'SCREENING' },
-      data: { stage: 'DROPPED', rejectionReasonId: 'r1' },
+      where: { id: 's1', stage: 'SCREENING', status: null },
+      data: { stage: 'DROPPED', status: null, rejectionReasonId: 'r1' },
     });
     await moveStage(tx as never, { ...move, to: 'SELECTED' });
     expect(tx.submission.updateMany).toHaveBeenLastCalledWith({
-      where: { id: 's1', stage: 'SCREENING' },
-      data: { stage: 'SELECTED', rejectionReasonId: null },
+      where: { id: 's1', stage: 'SCREENING', status: null },
+      data: { stage: 'SELECTED', status: null, rejectionReasonId: null },
     });
   });
 });
