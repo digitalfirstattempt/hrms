@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -14,6 +13,8 @@ import {
   createPaymentRow,
   sessionFor,
   userIds,
+  deleteOwnAgency,
+  useOwnAgency,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -27,6 +28,7 @@ const TODAY = indiaDay(new Date());
 describe('Vendor payout release from receipts (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   let notices: VendorPayoutNoticesService;
   const run = randomUUID().slice(0, 8);
   const candidateIds: string[] = [];
@@ -68,7 +70,7 @@ describe('Vendor payout release from receipts (e2e)', () => {
   ): Promise<string> {
     const candidate = await prisma.candidate.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${run} ${randomUUID().slice(0, 6)}`,
         phone: randomPhone(),
         ownerId: manager.id,
@@ -108,6 +110,7 @@ describe('Vendor payout release from receipts (e2e)', () => {
       joiningId: found.joiningId,
       createdById: boss.id,
       paid: false,
+      agencyId,
     });
     invoiceIds.push(invoiceId);
     if (collected > 0) {
@@ -135,6 +138,9 @@ describe('Vendor payout release from receipts (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    // Its own agency (T-2134): payouts, vendor files and webhooks tell every Owner (and Accounts) of the agency, and in
+    // the shared agency that reached people another file was deleting, a foreign-key 409.
+    agencyId = await useOwnAgency();
     notices = app.get(VendorPayoutNoticesService);
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
@@ -148,7 +154,7 @@ describe('Vendor payout release from receipts (e2e)', () => {
     clientId = (
       await prisma.client.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa ${run} Textiles`,
           managerId: manager.id,
           createdById: boss.id,
@@ -165,7 +171,7 @@ describe('Vendor payout release from receipts (e2e)', () => {
     vendorId = (
       await prisma.vendor.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa ${run} agency`,
           city: 'Pune',
           contactName: 'Deepa',
@@ -213,6 +219,7 @@ describe('Vendor payout release from receipts (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 

@@ -403,7 +403,9 @@ async function ensureClientPaid(
           submission: {
             select: {
               invoiceLines: { select: { id: true }, take: 1 },
-              requirement: { select: { clientId: true } },
+              requirement: {
+                select: { clientId: true, client: { select: { agencyId: true } } },
+              },
             },
           },
         },
@@ -424,6 +426,8 @@ async function ensureClientPaid(
         joiningId: payout.joiningId,
         createdById,
         paid: true,
+        // The client's own agency: a spec on its own agency (`useOwnAgency`) gets its invoice there too (T-2134).
+        agencyId: payout.joining.submission.requirement.client.agencyId,
       }),
     );
   } catch (error) {

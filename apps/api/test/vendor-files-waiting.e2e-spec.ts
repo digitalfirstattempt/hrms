@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,6 +14,8 @@ import {
   sessionFor,
   userIds,
   acceptedAgreement,
+  deleteOwnAgency,
+  useOwnAgency,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -29,6 +30,7 @@ const PDF2 = Buffer.from('%PDF-1.7\nDeepa corrected document\n%%EOF\n');
 describe('Vendor files waiting (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   const http = () => request(app.getHttpServer());
   const run = randomUUID().slice(0, 8);
   const vendorIds: string[] = [];
@@ -60,7 +62,7 @@ describe('Vendor files waiting (e2e)', () => {
   async function vendorWithLogin(label: string, ownerId: string) {
     const vendor = await prisma.vendor.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${run} ${label}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -130,6 +132,9 @@ describe('Vendor files waiting (e2e)', () => {
     uploadDir = await mkdtemp(join(tmpdir(), 'fa-t1011-uploads-'));
     process.env.UPLOAD_DIR = uploadDir;
     ({ app, prisma } = await bootApp());
+    // Its own agency (T-2134): payouts, vendor files and webhooks tell every Owner (and Accounts) of the agency, and in
+    // the shared agency that reached people another file was deleting, a foreign-key 409.
+    agencyId = await useOwnAgency();
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
     otherManager = await createDeepa('MANAGER', boss.id);
@@ -144,7 +149,7 @@ describe('Vendor files waiting (e2e)', () => {
     b = await vendorWithLogin('b', otherManager.id);
     const quiet = await prisma.vendor.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${run} quiet`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -174,6 +179,7 @@ describe('Vendor files waiting (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
     await rm(uploadDir, { recursive: true, force: true });
     if (previousUploadDir === undefined) delete process.env.UPLOAD_DIR;
