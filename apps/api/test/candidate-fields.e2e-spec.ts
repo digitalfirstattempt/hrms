@@ -1,5 +1,4 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
@@ -7,8 +6,10 @@ import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   bootApp,
   createDeepa,
+  deleteOwnAgency,
   logInterested,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 
@@ -22,6 +23,7 @@ describe('Custom candidate fields (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const fieldIds: string[] = [];
+  let agencyId: string;
   const tag = randomUUID().slice(0, 8);
 
   const http = () => request(app.getHttpServer());
@@ -85,6 +87,9 @@ describe('Custom candidate fields (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    // Its own agency (T-2115): a field required at submission is agency-wide, and in the shared agency it blocked the
+    // submissions of files running beside this one (offer-letters).
+    agencyId = await useOwnAgency();
   });
 
   afterAll(async () => {
@@ -119,6 +124,7 @@ describe('Custom candidate fields (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
@@ -219,14 +225,14 @@ describe('Custom candidate fields (e2e)', () => {
     it('stops at the limit of live fields', async () => {
       const t = await team();
       const live = await prisma.candidateField.count({
-        where: { agencyId: BOOTSTRAP_AGENCY_ID, archivedAt: null },
+        where: { agencyId, archivedAt: null },
       });
       const made: string[] = [];
       try {
         for (let i = live; i < 30; i += 1) {
           const row = await prisma.candidateField.create({
             data: {
-              agencyId: BOOTSTRAP_AGENCY_ID,
+              agencyId,
               label: `Filler ${tag} ${i}`,
               type: 'TEXT',
             },
@@ -635,7 +641,7 @@ describe('Custom candidate fields (e2e)', () => {
       const t = await team();
       const client = await prisma.client.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
           managerId: t.manager.id,
           createdById: t.boss.id,
