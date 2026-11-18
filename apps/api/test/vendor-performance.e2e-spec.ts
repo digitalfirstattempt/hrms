@@ -36,7 +36,7 @@ type PerformancePage = {
   total: number;
   page: number;
   pageSize: number;
-  totals: Numbers;
+  totals: Numbers & { jobsShared: number; jobsAccepted: number };
 };
 
 function randomPhone(): string {
@@ -362,6 +362,9 @@ describe('Vendor performance (e2e)', () => {
       supplied: 7,
       selected: 1,
       placed: 1,
+      // T-2081: the jobs shared and accepted of the matching vendors, here only A.
+      jobsShared: 2,
+      jobsAccepted: 1,
     });
     const mine = await performance(
       cookies.manager,
@@ -376,6 +379,23 @@ describe('Vendor performance (e2e)', () => {
     expect(theirs.items).toEqual([]);
     expect(theirs.totals.supplied).toBe(0);
     const bad = await get(cookies.boss, '/vendors/performance?recruiterId=x');
+    expect(bad.status).toBe(400);
+  });
+
+  it('lists only the vendors mapped to no recruiter with unmapped=true, on the page and the vendor list (T-2081)', async () => {
+    const unmapped = await performance(cookies.boss, '&unmapped=true');
+    const ids = unmapped.items.map((r) => r.id);
+    expect(ids).toContain(vendorB);
+    expect(ids).not.toContain(vendorA);
+    expect(unmapped.items.every((r) => r.recruiter === null)).toBe(true);
+    const list = await get(cookies.boss, '/vendors?pageSize=100&unmapped=true');
+    expect(list.status).toBe(200);
+    const listIds = (list.body as { items: { id: string }[] }).items.map(
+      (r) => r.id,
+    );
+    expect(listIds).toContain(vendorB);
+    expect(listIds).not.toContain(vendorA);
+    const bad = await get(cookies.boss, '/vendors/performance?unmapped=x');
     expect(bad.status).toBe(400);
   });
 
@@ -668,7 +688,14 @@ describe('Vendor performance (e2e)', () => {
       const { rows, first } = await allPages(cookies.boss, '&sort=-supplied');
       expect(first.total).toBe(6);
       const sum = (
-        key: 'supplied' | 'submitted' | 'shortlisted' | 'selected' | 'placed',
+        key:
+          | 'supplied'
+          | 'submitted'
+          | 'shortlisted'
+          | 'selected'
+          | 'placed'
+          | 'jobsShared'
+          | 'jobsAccepted',
       ) => rows.reduce((n, r) => n + r[key], 0);
       expect(first.totals).toMatchObject({
         supplied: sum('supplied'),
@@ -686,6 +713,9 @@ describe('Vendor performance (e2e)', () => {
         placed: 5,
         successPercent: 33.3,
         averageDaysToSubmit: 2,
+        // T-2081: the jobs columns are the sum of the rows too.
+        jobsShared: sum('jobsShared'),
+        jobsAccepted: sum('jobsAccepted'),
       });
       // The totals equal a direct count of the candidates behind them.
       const supplied = await prisma.candidate.count({
@@ -724,6 +754,8 @@ describe('Vendor performance (e2e)', () => {
         placed: 0,
         successPercent: null,
         averageDaysToSubmit: null,
+        jobsShared: 0,
+        jobsAccepted: 0,
       });
     });
 
@@ -808,6 +840,7 @@ describe('Vendor performance (e2e)', () => {
         `q=${tag}&status=ACTIVE&ownerId=${otherManager.id}`,
         `q=${tag}&status=INACTIVE`,
         `q=${tag}&recruiterId=${recruiter.id}`, // T-2047: the mapped recruiter
+        `q=${tag}&unmapped=true`, // T-2081: no recruiter
       ];
       for (const cookie of [
         cookies.boss,

@@ -192,7 +192,7 @@ export function vendorOrderBy(
 /** The vendor list's filters, shared by the list and the performance page (T-703, T-707). */
 export type VendorFilters = Pick<
   ListVendorsQuery,
-  'q' | 'status' | 'ownerId' | 'recruiterId'
+  'q' | 'status' | 'ownerId' | 'recruiterId' | 'unmapped'
 >;
 
 /**
@@ -211,6 +211,7 @@ export function vendorListWhere(
   if (query.status) filters.push({ status: query.status });
   if (query.ownerId) filters.push({ ownerId: query.ownerId });
   if (query.recruiterId) filters.push({ recruiterId: query.recruiterId });
+  if (query.unmapped) filters.push({ recruiterId: null });
   if (query.q) {
     const contains = { contains: query.q, mode: 'insensitive' } as const;
     const match: Prisma.VendorWhereInput[] = [
@@ -244,6 +245,7 @@ export function vendorListSql(
   if (query.recruiterId) {
     filters.push(Prisma.sql`"recruiterId" = ${query.recruiterId}`);
   }
+  if (query.unmapped) filters.push(Prisma.sql`"recruiterId" IS NULL`);
   if (query.q) {
     const contains = `%${query.q}%`;
     const match = [

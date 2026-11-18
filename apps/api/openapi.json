@@ -30365,6 +30365,14 @@
             }
           },
           {
+            "name": "unmapped",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "required": false,
             "in": "query",
@@ -30543,6 +30551,14 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "name": "unmapped",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -77511,6 +77527,12 @@
             "type": "number",
             "nullable": true
           },
+          "jobsShared": {
+            "type": "integer"
+          },
+          "jobsAccepted": {
+            "type": "integer"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -77541,12 +77563,6 @@
                 "$ref": "#/components/schemas/PersonSummary"
               }
             ]
-          },
-          "jobsShared": {
-            "type": "integer"
-          },
-          "jobsAccepted": {
-            "type": "integer"
           }
         },
         "required": [
@@ -77557,14 +77573,14 @@
           "placed",
           "successPercent",
           "averageDaysToSubmit",
+          "jobsShared",
+          "jobsAccepted",
           "id",
           "code",
           "name",
           "status",
           "owner",
-          "recruiter",
-          "jobsShared",
-          "jobsAccepted"
+          "recruiter"
         ]
       },
       "VendorPerformanceTotals": {
@@ -77592,6 +77608,12 @@
           "averageDaysToSubmit": {
             "type": "number",
             "nullable": true
+          },
+          "jobsShared": {
+            "type": "integer"
+          },
+          "jobsAccepted": {
+            "type": "integer"
           }
         },
         "required": [
@@ -77601,7 +77623,9 @@
           "selected",
           "placed",
           "successPercent",
-          "averageDaysToSubmit"
+          "averageDaysToSubmit",
+          "jobsShared",
+          "jobsAccepted"
         ]
       },
       "VendorPerformancePage": {

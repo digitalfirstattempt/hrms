@@ -75,6 +75,15 @@ export class ListVendorsQuery extends PaginationQuery {
   @IsUUID('all', { message: 'Choose a valid recruiter.' })
   recruiterId?: string;
 
+  /** `true`: only vendors mapped to no recruiter (T-2081, D-2271); the performance page takes it too. */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean({ message: 'Unmapped must be true or false.' })
+  unmapped?: boolean;
+
   @ApiPropertyOptional({ enum: VENDOR_SORTS, default: 'name' })
   @IsOptional()
   @IsIn(VENDOR_SORTS, { message: 'Choose a valid sort order.' })

@@ -155,7 +155,7 @@ export class VendorPerformanceService {
   ): Promise<VendorPerformancePage> {
     const base = cohort(vendorListSql(caller, query), query);
     const { skip, take } = pageArgs(query);
-    const { rows, totals, vendors, jobs } = await this.prisma.$transaction(
+    const { rows, totals, vendors, jobs, jobTotals } = await this.prisma.$transaction(
       async (db) => {
         // One connection runs the transaction: queries go one after the other.
         const rows = await db.$queryRaw<PageRow[]>`
@@ -180,6 +180,14 @@ export class VendorPerformanceService {
           caller,
           rows.map((row) => row.id),
         );
+        // The totals row's jobs: the same count over every vendor in `v`, not only this page (T-2081, D-2271).
+        const all = await db.$queryRaw<{ id: string }[]>`
+          ${base} SELECT "id" FROM "v"`;
+        const jobTotals = await jobTotalsOf(
+          db,
+          caller,
+          all.map((row) => row.id),
+        );
         // The names, status and manager of this page's vendors only.
         const vendors = await db.vendor.findMany({
           where: { id: { in: rows.map((row) => row.id) } },
@@ -192,7 +200,7 @@ export class VendorPerformanceService {
             recruiter: { select: PERSON_SELECT },
           },
         });
-        return { rows, totals, vendors, jobs };
+        return { rows, totals, vendors, jobs, jobTotals };
       },
       READ_TRANSACTION,
     );
@@ -216,7 +224,7 @@ export class VendorPerformanceService {
       total: totals.vendors,
       page: query.page,
       pageSize: query.pageSize,
-      totals: numbers(totals),
+      totals: { ...numbers(totals), ...jobTotals },
     };
   }
 }
@@ -260,6 +268,34 @@ async function jobCounts(
   return { shared: byVendor(shared), accepted: byVendor(accepted) };
 }
 
+/** Vendors per `jobCounts` call in `jobTotalsOf`, so the per-vendor OR stays small. */
+const JOB_TOTALS_BATCH = 200;
+
+/**
+ * `jobCounts` summed over the given vendors (T-2081, D-2271): the totals row of jobs shared and accepted, so it is
+ * exactly the sum of the rows' numbers. Read in batches; the list holds the vendors the filters match.
+ */
+async function jobTotalsOf(
+  db: Pick<Prisma.TransactionClient, 'vendorRequirement'>,
+  caller: Caller,
+  vendorIds: readonly string[],
+): Promise<{ jobsShared: number; jobsAccepted: number }> {
+  let jobsShared = 0;
+  let jobsAccepted = 0;
+  const sum = (counts: Map<string, number>) =>
+    [...counts.values()].reduce((a, b) => a + b, 0);
+  for (let i = 0; i < vendorIds.length; i += JOB_TOTALS_BATCH) {
+    const batch = await jobCounts(
+      db,
+      caller,
+      vendorIds.slice(i, i + JOB_TOTALS_BATCH),
+    );
+    jobsShared += sum(batch.shared);
+    jobsAccepted += sum(batch.accepted);
+  }
+  return { jobsShared, jobsAccepted };
+}
+
 /** A vendor's all-time numbers for the visibility rule (T-883, D-360). */
 export type VendorScore = { supplied: number; placed: number };
 
@@ -299,7 +335,9 @@ type PageRow = Counts & { id: string };
 type TotalsRow = Counts & { vendors: number };
 
 /** The numbers shown for a vendor or the totals row, from the counts and the average in seconds. */
-function numbers(c: Counts): VendorPerformanceTotals {
+function numbers(
+  c: Counts,
+): Omit<VendorPerformanceTotals, 'jobsShared' | 'jobsAccepted'> {
   return {
     supplied: c.supplied,
     submitted: c.submitted,

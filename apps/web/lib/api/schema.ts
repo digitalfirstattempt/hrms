@@ -21134,6 +21134,8 @@ export interface components {
             placed: number;
             successPercent: number | null;
             averageDaysToSubmit: number | null;
+            jobsShared: number;
+            jobsAccepted: number;
             /** Format: uuid */
             id: string;
             code: number;
@@ -21142,8 +21144,6 @@ export interface components {
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
             owner: components["schemas"]["PersonSummary"];
             recruiter: components["schemas"]["PersonSummary"] | null;
-            jobsShared: number;
-            jobsAccepted: number;
         };
         VendorPerformanceTotals: {
             supplied: number;
@@ -21153,6 +21153,8 @@ export interface components {
             placed: number;
             successPercent: number | null;
             averageDaysToSubmit: number | null;
+            jobsShared: number;
+            jobsAccepted: number;
         };
         VendorPerformancePage: {
             items: components["schemas"]["VendorPerformanceRow"][];
@@ -46367,6 +46369,7 @@ export interface operations {
                 filesWaiting?: boolean;
                 ownerId?: string;
                 recruiterId?: string;
+                unmapped?: boolean;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
             };
             header?: never;
@@ -46436,6 +46439,7 @@ export interface operations {
                 filesWaiting?: boolean;
                 ownerId?: string;
                 recruiterId?: string;
+                unmapped?: boolean;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt" | "supplied" | "-supplied" | "placed" | "-placed" | "successPercent" | "-successPercent";
                 from?: string;
                 to?: string;
