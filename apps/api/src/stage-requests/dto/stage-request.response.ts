@@ -1,9 +1,11 @@
 import {
   STAGE_REQUEST_STATUSES,
   STAGES,
+  SUBMISSION_STATUSES,
   type Page,
   type Stage,
   type StageRequestStatus,
+  type SubmissionStatus,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
@@ -47,6 +49,10 @@ export class StageRequestResponse {
 
   @ApiProperty({ enum: STAGES })
   toStage: Stage;
+
+  /** The status within `toStage` asked for, or null (T-2128, D-2370). */
+  @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
+  toStatus: SubmissionStatus | null;
 
   @ApiProperty({ enum: STAGE_REQUEST_STATUSES })
   status: StageRequestStatus;

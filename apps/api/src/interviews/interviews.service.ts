@@ -12,12 +12,12 @@ import {
   INTERVIEW_RESULT_MOVE,
   LINEUP_STATUS_SETS,
   interviewResultNeedsReason,
-  needsApprovalMessage,
   needsStageApproval,
   type InterviewDetail,
   type InterviewResult,
   type InterviewStatus,
   type Stage,
+  type SubmissionStatus,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -42,6 +42,11 @@ import { changeStage } from '../submissions/change-stage.js';
 import { advanceStage } from '../submissions/stage-move.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import { DROPPED, scheduleRound } from './schedule-round.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import {
+  ALREADY_PENDING,
+  raiseStageRequest,
+} from '../stage-requests/raise-stage-request.js';
 
 export { DROPPED, nextRound, roundTaken } from './schedule-round.js';
 import type { CreateInterviewDto } from './dto/create-interview.dto.js';
@@ -61,6 +66,18 @@ import type {
 import type { UpdateInterviewDto } from './dto/update-interview.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+/** Where a result takes the candidate: moved now, or asked for through a stage-change request (T-2128). */
+type ResultMove = {
+  kind: 'MOVE' | 'ASK';
+  candidateName: string;
+  submissionId: string;
+  from: Stage;
+  to: Stage;
+  status: SubmissionStatus | null;
+  note: string;
+};
+/** The person recording a result, who may raise a stage-change request (T-2128). */
+type Actor = Caller & Pick<SessionUser, 'name' | 'reportsToId'>;
 
 const NOT_FOUND = 'This interview was not found.';
 export const DROPPED_UPDATE =
@@ -669,7 +686,7 @@ export class InterviewsService {
    * Cancelled and No show leave it.
    */
   async update(
-    caller: Caller,
+    caller: Actor,
     id: string,
     dto: UpdateInterviewDto,
   ): Promise<InterviewResponse> {
@@ -723,6 +740,58 @@ export class InterviewsService {
       ? await this.resultMove(caller, current, result, dto.note)
       : null;
 
+    try {
+      await this.writeUpdate(caller, id, dto, {
+        current,
+        scheduledAt,
+        moved,
+        status,
+        statusChanged,
+        edited,
+        result,
+        resultChanged,
+        nextResult,
+        resultMove,
+      });
+    } catch (error) {
+      // Two requests for one candidate at once trip the partial unique index (T-2128).
+      if (isUniqueViolation(error))
+        throw new ConflictException(ALREADY_PENDING);
+      throw error;
+    }
+    return this.findOne(caller, id);
+  }
+
+  /** The write of `update`, in one transaction; the checks are done. */
+  private async writeUpdate(
+    caller: Actor,
+    id: string,
+    dto: UpdateInterviewDto,
+    plan: {
+      current: InterviewRow;
+      scheduledAt: Date;
+      moved: boolean;
+      status: InterviewStatus;
+      statusChanged: boolean;
+      edited: ReturnType<typeof editedDetails>;
+      result: InterviewResult | undefined;
+      resultChanged: boolean;
+      nextResult: InterviewResult | null;
+      resultMove: ResultMove | null;
+    },
+  ): Promise<void> {
+    const {
+      current,
+      scheduledAt,
+      moved,
+      status,
+      statusChanged,
+      edited,
+      result,
+      resultChanged,
+      nextResult,
+      resultMove,
+    } = plan;
     await this.prisma.$transaction(async (tx) => {
       if (revivesInterview(moved, statusChanged, status)) {
         // Row lock, as in create: a drop landing between the read and the write is seen here.
@@ -776,9 +845,29 @@ export class InterviewsService {
           ...detailChangeData(edited, current, dto),
         },
       });
+      if (resultMove?.kind === 'ASK') {
+        // A Recruiter's dropping or selecting result asks for the move (T-2128, D-2371); the round is still completed.
+        await raiseStageRequest(tx, {
+          submissionId: resultMove.submissionId,
+          candidateName: resultMove.candidateName,
+          requester: caller,
+          from: resultMove.from,
+          to: resultMove.to,
+          toStatus: resultMove.status,
+          note: resultMove.note,
+        });
+        return;
+      }
       if (resultMove) {
         // A result is a person's move (T-2059): the same `changeStage` as `POST /submissions/:id/move`.
-        await changeStage(tx, { ...resultMove, changedById: caller.id });
+        await changeStage(tx, {
+          submissionId: resultMove.submissionId,
+          from: resultMove.from,
+          to: resultMove.to,
+          status: resultMove.status,
+          note: resultMove.note,
+          changedById: caller.id,
+        });
         return;
       }
       if (result || (!moved && !statusChanged)) return;
@@ -793,24 +882,29 @@ export class InterviewsService {
         );
       }
     });
-    return this.findOne(caller, id);
   }
 
   /**
    * Where a result puts the candidate (T-2059, D-2282), checked like a person's move before the transaction: a
-   * Recruiter's result that would move to Selected or Dropped is 403 (it goes through a stage-change request, D-136),
-   * and the agency's pipeline rules apply (D-662). Null when the candidate is already at that stage and status.
+   * Recruiter's result that would move to Selected or Dropped raises a stage-change request instead (`ASK`, T-2128,
+   * D-2371; 409 while one is already waiting), and the agency's pipeline rules apply (D-662). Null when the candidate is
+   * already at that stage and status.
    */
   private async resultMove(
     caller: Caller,
     current: InterviewRow,
     result: InterviewResult,
     note: string | null | undefined,
-  ) {
+  ): Promise<ResultMove | null> {
     const target = INTERVIEW_RESULT_MOVE[result];
     const submission = await this.prisma.submission.findUniqueOrThrow({
       where: { id: current.submission.id },
-      select: { stage: true, status: true },
+      select: {
+        stage: true,
+        status: true,
+        candidate: { select: { name: true } },
+        stageRequests: { where: { status: 'PENDING' }, select: { id: true } },
+      },
     });
     if (
       submission.stage === target.stage &&
@@ -818,10 +912,13 @@ export class InterviewsService {
     ) {
       return null;
     }
+    const asks =
+      submission.stage !== target.stage &&
+      needsStageApproval(caller.role, target.stage);
+    if (asks && submission.stageRequests.length > 0) {
+      throw new ConflictException(ALREADY_PENDING);
+    }
     if (submission.stage !== target.stage) {
-      if (needsStageApproval(caller.role, target.stage)) {
-        throw new ForbiddenException(needsApprovalMessage(target.stage));
-      }
       await assertMoveAllowed(this.prisma, {
         submissionId: current.submission.id,
         from: submission.stage,
@@ -831,6 +928,8 @@ export class InterviewsService {
     }
     const reason = note?.trim();
     return {
+      kind: asks ? 'ASK' : 'MOVE',
+      candidateName: submission.candidate.name,
       submissionId: current.submission.id,
       from: submission.stage,
       to: target.stage,

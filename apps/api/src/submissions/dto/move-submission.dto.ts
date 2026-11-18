@@ -51,6 +51,22 @@ export class MoveSubmissionDto {
   })
   interviewAt?: string;
 
+  /** Room or video-call link of the round the move books (T-2128, D-2372). Only with `interviewAt`. */
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(500, { message: 'Keep the place or link to 500 characters.' })
+  interviewLocation?: string | null;
+
+  /** Who interviews in the round the move books (T-2128, D-2372). Only with `interviewAt`. */
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 200 })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, { message: 'Keep the interviewer name to 200 characters.' })
+  interviewerName?: string | null;
+
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
   @Transform(trimOrNull)
   @IsOptional()

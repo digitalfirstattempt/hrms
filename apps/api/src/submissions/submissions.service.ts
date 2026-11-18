@@ -545,7 +545,12 @@ export class SubmissionsService {
           : `This candidate is already at ${STAGE_LABEL[dto.stage]}.`,
       );
     }
-    assertStatusFits(dto.stage, status, dto.interviewAt);
+    assertStatusFits(
+      dto.stage,
+      status,
+      dto.interviewAt,
+      Boolean(dto.interviewLocation || dto.interviewerName),
+    );
     if (!sameStage && needsStageApproval(caller.role, dto.stage)) {
       throw new ForbiddenException(needsApprovalMessage(dto.stage));
     }
@@ -582,6 +587,8 @@ export class SubmissionsService {
         await scheduleRound(tx, {
           submissionId: id,
           scheduledAt: new Date(interviewAt),
+          location: dto.interviewLocation ?? null,
+          interviewerName: dto.interviewerName ?? null,
           createdById: caller.id,
         });
       }

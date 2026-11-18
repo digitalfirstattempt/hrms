@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
 function randomPhone(): string {
@@ -111,6 +112,9 @@ describe('Client prospects and inquiries (e2e)', () => {
     });
     await prisma.clientInquiry.deleteMany({
       where: { assigneeId: { in: userIds } },
+    });
+    await prisma.clientInquiryRouteChange.deleteMany({
+      where: { changedById: { in: userIds } },
     });
     await prisma.clientInquiryRoute.deleteMany({
       where: { assigneeId: { in: userIds } },
@@ -614,5 +618,123 @@ describe('Client prospects and inquiries (e2e)', () => {
     });
     expect(back.body.assignee.id).toBe(manager.id);
     expect(await notices(manager.id)).toEqual([]);
+  });
+  it('T-2133: setting, changing and clearing a routing rule each write an audit row the Audit Center lists', async () => {
+    const { boss, manager, recruiter, bossCookie, managerCookie } = await org();
+    const name = `Deepa Foods ${randomUUID().slice(0, 8)}`;
+    const made = await post(managerCookie, '/clients', { name });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const clientId = made.body.id as string;
+    const before = await prisma.clientInquiryRoute.findUnique({
+      where: {
+        agencyId_source: { agencyId: BOOTSTRAP_AGENCY_ID, source: 'OTHER' },
+      },
+      select: { assigneeId: true },
+    });
+
+    await put(bossCookie, '/client-inquiry-routes/OTHER', {
+      assigneeId: recruiter.id,
+    }).expect(200);
+    await put(bossCookie, '/client-inquiry-routes/OTHER', {
+      assigneeId: manager.id,
+    }).expect(200);
+    await put(managerCookie, `/client-inquiry-routes/clients/${clientId}`, {
+      assigneeId: recruiter.id,
+    }).expect(200);
+    // The same person again changes nothing and logs nothing.
+    await put(managerCookie, `/client-inquiry-routes/clients/${clientId}`, {
+      assigneeId: recruiter.id,
+    }).expect(200);
+    await del(
+      managerCookie,
+      `/client-inquiry-routes/clients/${clientId}`,
+    ).expect(200);
+    // A clear with no rule logs nothing.
+    await del(
+      managerCookie,
+      `/client-inquiry-routes/clients/${clientId}`,
+    ).expect(200);
+
+    const rows = await prisma.clientInquiryRouteChange.findMany({
+      where: { changedById: { in: [boss.id, manager.id] } },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        source: true,
+        clientId: true,
+        fromAssigneeId: true,
+        toAssigneeId: true,
+        changedById: true,
+      },
+    });
+    expect(rows).toEqual([
+      {
+        source: 'OTHER',
+        clientId: null,
+        fromAssigneeId: before?.assigneeId ?? null,
+        toAssigneeId: recruiter.id,
+        changedById: boss.id,
+      },
+      {
+        source: 'OTHER',
+        clientId: null,
+        fromAssigneeId: recruiter.id,
+        toAssigneeId: manager.id,
+        changedById: boss.id,
+      },
+      {
+        source: null,
+        clientId,
+        fromAssigneeId: null,
+        toAssigneeId: recruiter.id,
+        changedById: manager.id,
+      },
+      {
+        source: null,
+        clientId,
+        fromAssigneeId: recruiter.id,
+        toAssigneeId: null,
+        changedById: manager.id,
+      },
+    ]);
+
+    const audit = await get(
+      bossCookie,
+      `/audit-events?actorId=${manager.id}&area=CLIENTS`,
+    );
+    expect(audit.status, JSON.stringify(audit.body)).toBe(200);
+    const routing = (
+      audit.body.items as {
+        action: string;
+        subject: string | null;
+        detail: string | null;
+      }[]
+    ).filter((i) => i.action.startsWith('Inquiry routing rule'));
+    expect(routing).toEqual([
+      expect.objectContaining({
+        action: 'Inquiry routing rule cleared',
+        subject: name,
+        detail: 'Deepa → none',
+      }),
+      expect.objectContaining({
+        action: 'Inquiry routing rule set',
+        subject: name,
+        detail: 'none → Deepa',
+      }),
+    ]);
+    const bossAudit = await get(
+      bossCookie,
+      `/audit-events?actorId=${boss.id}&area=CLIENTS`,
+    );
+    expect(
+      (bossAudit.body.items as { action: string; subject: string | null }[])
+        .filter((i) => i.action.startsWith('Inquiry routing rule'))
+        .map((i) => [i.action, i.subject]),
+    ).toEqual([
+      ['Inquiry routing rule changed', 'Source: Other'],
+      [
+        before ? 'Inquiry routing rule changed' : 'Inquiry routing rule set',
+        'Source: Other',
+      ],
+    ]);
   });
 });

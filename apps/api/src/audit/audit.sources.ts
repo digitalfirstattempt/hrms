@@ -224,6 +224,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `coalesce(${person('fromOwnerId')}, 'none') || ' → ' || coalesce(${person('toOwnerId')}, 'none')`,
   },
   {
+    key: 'inquiry-route',
+    table: 'client_inquiry_route_changes',
+    area: 'CLIENTS',
+    actor: ACTOR,
+    action: `CASE WHEN "toAssigneeId" IS NULL THEN 'Inquiry routing rule cleared' WHEN "fromAssigneeId" IS NULL THEN 'Inquiry routing rule set' ELSE 'Inquiry routing rule changed' END`,
+    subject: `coalesce(${lookup('clients', 'clientId')}, 'Source: ' || initcap(replace("source"::text, '_', ' ')))`,
+    detail: `coalesce(${person('fromAssigneeId')}, 'none') || ' → ' || coalesce(${person('toAssigneeId')}, 'none')`,
+  },
+  {
     key: 'client-approval',
     table: 'client_approval_changes',
     area: 'CLIENTS',
@@ -353,6 +362,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     action: `CASE WHEN "toDate" IS NULL THEN 'Active date cleared' ELSE 'Active date set' END`,
     subject: candidateVia('joinings', 'joiningId'),
     detail: `concat_ws(' → ', coalesce(to_char("fromDate", 'YYYY-MM-DD'), 'none'), coalesce(to_char("toDate", 'YYYY-MM-DD'), 'none'))`,
+  },
+  {
+    key: 'joining-dropped-on',
+    table: 'joining_drop_changes',
+    area: 'JOININGS',
+    actor: ACTOR,
+    action: `'Dropped date corrected'`,
+    subject: candidateVia('joinings', 'joiningId'),
+    detail: `concat_ws(' → ', coalesce(to_char("fromDate", 'YYYY-MM-DD'), 'none'), to_char("toDate", 'YYYY-MM-DD'))`,
   },
   {
     key: 'joining-billing',

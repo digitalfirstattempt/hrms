@@ -99,11 +99,12 @@ model Agency {
   /// SHA-256 (lower-case hex) of the token in the agency's always-on public vendor registration page link (T-2049,
   /// D-2141; hashed at rest like shared links, T-2090, D-2200). The token itself is shown once, when the Owner makes the
   /// link; a new link replaces this hash. The Owner closes the page with the `vendors.publicRegistration` setting.
-  vendorRegistrationTokenHash String?                 @unique
+  vendorRegistrationTokenHash String?                    @unique
   /// SHA-256 of the public website inquiry form token (T-1692, D-2251), like the vendor page's. Shown once to the Owner;
   /// a new link replaces it. The Owner closes the form with the `clients.publicInquiries` setting.
-  clientInquiryTokenHash      String?                 @unique
+  clientInquiryTokenHash      String?                    @unique
   onboardingOwnerChanges      OnboardingOwnerChange[]
+  inquiryRouteChanges         ClientInquiryRouteChange[]
 
   @@map("agencies")
 }
@@ -1039,9 +1040,13 @@ model User {
   interviewChanges                      InterviewChange[]                     @relation("InterviewChangeBy")
   joiningChanges                        JoiningChange[]                       @relation("JoiningChangeBy")
   joiningActiveChanges                  JoiningActiveChange[]                 @relation("JoiningActiveChangeBy")
+  joiningDropChanges                    JoiningDropChange[]                   @relation("JoiningDropChangeBy")
   onboardingOwnerChangesMade            OnboardingOwnerChange[]               @relation("OnboardingOwnerChangeBy")
   onboardingOwnerChangesFrom            OnboardingOwnerChange[]               @relation("OnboardingOwnerChangeFrom")
   onboardingOwnerChangesTo              OnboardingOwnerChange[]               @relation("OnboardingOwnerChangeTo")
+  inquiryRouteChangesMade               ClientInquiryRouteChange[]            @relation("InquiryRouteChangeBy")
+  inquiryRouteChangesFrom               ClientInquiryRouteChange[]            @relation("InquiryRouteChangeFrom")
+  inquiryRouteChangesTo                 ClientInquiryRouteChange[]            @relation("InquiryRouteChangeTo")
   joiningBillingChanges                 JoiningBillingChange[]                @relation("JoiningBillingChangeBy")
   offerLetters                          OfferLetter[]                         @relation("OfferLetterCreatedBy")
   joiningDocumentsTicked                JoiningDocument[]                     @relation("JoiningDocumentTickedBy")
@@ -1578,6 +1583,7 @@ model Client {
   prospect                 ClientProspect?
   inquiries                ClientInquiry[]
   inquiryRoute             ClientInquiryRoute?
+  inquiryRouteChanges      ClientInquiryRouteChange[]
 
   onboardingOwnerChanges OnboardingOwnerChange[]
   managerCovers          ClientCover[]
@@ -2949,6 +2955,8 @@ model StageChangeRequest {
   /// The stage the submission was at when asked; approving is refused when it has moved since.
   fromStage         Stage
   toStage           Stage
+  /// The status within `toStage` asked for (T-2128, D-2370): Rejected or Not interested with Dropped; set on the submission when approved. A DB CHECK keeps it inside `toStage`.
+  toStatus          SubmissionStatus?
   /// The catalog reason asked for a move to Dropped; copied to the submission when approved (T-882).
   rejectionReasonId String?
   /// Every change writes a `stage_request_status_changes` row in the same transaction. At most one request per submission is PENDING (partial unique index).
@@ -3115,6 +3123,7 @@ model Joining {
   replacementFor   ReplacementCase?       @relation("ReplacementJoining")
 
   activeChanges JoiningActiveChange[]
+  dropChanges   JoiningDropChange[]
 
   @@index([joiningDate])
   @@index([createdById])
@@ -3277,6 +3286,26 @@ model JoiningActiveChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("joining_active_changes")
+}
+
+/// A correction of a joining's drop day through `PATCH /joinings/:id` (T-2118, D-2376), written only by
+/// `JoiningsService.update` in the same transaction, guarded on the day it read. The day a move to Dropped sets is in the
+/// stage log, not here. Audit Center source `joining-dropped-on`.
+model JoiningDropChange {
+  id          String    @id @default(uuid())
+  joiningId   String
+  fromDate    DateTime? @db.Date
+  toDate      DateTime  @db.Date
+  changedById String
+  createdAt   DateTime  @default(now())
+
+  joining   Joining @relation(fields: [joiningId], references: [id])
+  changedBy User    @relation("JoiningDropChangeBy", fields: [changedById], references: [id])
+
+  @@index([joiningId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("joining_drop_changes")
 }
 
 /// Who changed an onboarding owner (T-2103, D-2262): a client's own (`clientId`) or the agency default (`clientId` null).
@@ -9767,6 +9796,34 @@ model ClientInquiryRoute {
 
   @@unique([agencyId, source])
   @@map("client_inquiry_routes")
+}
+
+/// Audit row of a client inquiry routing rule (T-2133, D-2374): set, changed or cleared, for a source or a client;
+/// written only by `ClientInquiriesService` in the rule's transaction. Audit Center source `inquiry-route`.
+model ClientInquiryRouteChange {
+  id             String         @id @default(uuid())
+  agencyId       String
+  /// Exactly one of `source` and `clientId`, like the rule (CHECK).
+  source         InquirySource?
+  clientId       String?
+  /// Null when there was no rule before (set) or none after (cleared).
+  fromAssigneeId String?
+  toAssigneeId   String?
+  changedById    String
+  createdAt      DateTime       @default(now())
+
+  agency       Agency  @relation(fields: [agencyId], references: [id])
+  client       Client? @relation(fields: [clientId], references: [id])
+  fromAssignee User?   @relation("InquiryRouteChangeFrom", fields: [fromAssigneeId], references: [id])
+  toAssignee   User?   @relation("InquiryRouteChangeTo", fields: [toAssigneeId], references: [id])
+  changedBy    User    @relation("InquiryRouteChangeBy", fields: [changedById], references: [id])
+
+  @@index([agencyId, createdAt])
+  @@index([clientId])
+  @@index([fromAssigneeId])
+  @@index([toAssigneeId])
+  @@index([changedById])
+  @@map("client_inquiry_route_changes")
 }
 
 /// One published wording of the vendor agreement (T-1652, D-1701). Append-only; the highest version is in force, and

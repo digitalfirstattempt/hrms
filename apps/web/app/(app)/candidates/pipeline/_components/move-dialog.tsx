@@ -44,7 +44,8 @@ export type MoveRequest = { submission: Submission; to: Stage };
  * Confirms a stage move with an optional note. The API writes the move to the stage log. A Recruiter's move to
  * Selected, Joined or Dropped is a request instead (T-800, D-133): it asks the Team Lead or Manager and the stage
  * stays until they approve. A stage with statuses (T-1904) offers them; picking the current stage changes only the
- * status, and Proceed for interview asks for the interview time and books the round with the move (T-2058).
+ * status, and Proceed for interview asks for the interview time, place and interviewer and books the round with the
+ * move (T-2058, T-2128). A request carries the status the candidate lands on when approved (T-2128).
  */
 export function MoveDialog({ request, onOpenChange }: { request: MoveRequest | null; onOpenChange: (open: boolean) => void }) {
   return (
@@ -85,8 +86,8 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const rejectionReasonId = dropping && reasonId !== NO_REASON ? reasonId : null;
   const sameStage = to === submission.stage;
   const asking = !sameStage && needsStageApproval(me.role, to);
-  // A request carries no status; a status-only change needs one other than the current.
-  const statusChoices = asking ? [] : statusesForStage(to).filter((s) => !sameStage || s !== submission.status);
+  // A request carries the status it lands on (T-2128); a status-only change needs one other than the current.
+  const statusChoices = statusesForStage(to).filter((s) => !sameStage || s !== submission.status);
   const status = statusChoices.find((s) => s === statusPick) ?? (sameStage ? statusChoices[0] : undefined) ?? null;
   const booking = status === INTERVIEW_STATUS_TRIGGER;
   const waiting = asking ? submission.pendingRequest : null;
@@ -94,11 +95,14 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const note = String(new FormData(event.currentTarget).get("note") ?? "").trim();
+    const form = new FormData(event.currentTarget);
+    const note = String(form.get("note") ?? "").trim();
+    const interviewLocation = String(form.get("interviewLocation") ?? "").trim() || null;
+    const interviewerName = String(form.get("interviewerName") ?? "").trim() || null;
     const approvalStage = APPROVAL_STAGES.find((s) => s === to);
     if (asking && approvalStage) {
       ask.mutate(
-        { submissionId: submission.id, stage: approvalStage, note: note || null, rejectionReasonId },
+        { submissionId: submission.id, stage: approvalStage, status, note: note || null, rejectionReasonId },
         {
           onSuccess: (saved) => {
             toast.success(`Asked to move ${saved.submission.candidate.name} to ${stageLabel(saved.toStage)}. Waiting for approval.`);
@@ -111,7 +115,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
     move.mutate(
       {
         id: submission.id,
-        body: { stage: to, status, note: note || null, rejectionReasonId, ...(booking ? { interviewAt: kolkataLocalToIso(interviewAt) } : {}) },
+        body: { stage: to, status, note: note || null, rejectionReasonId, ...(booking ? { interviewAt: kolkataLocalToIso(interviewAt), interviewLocation, interviewerName } : {}) },
       },
       {
         onSuccess: (saved) => {
@@ -171,6 +175,16 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         <Field id="move-interview" label="Interview date and time (India)" required hint="The next interview round is booked with this move.">
           <Input id="move-interview" type="datetime-local" required value={interviewAt} onChange={(event) => setInterviewAt(event.target.value)} />
         </Field>
+      )}
+      {booking && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="move-interview-place" label="Place or link">
+            <Input id="move-interview-place" name="interviewLocation" maxLength={500} placeholder="Office address or video link" />
+          </Field>
+          <Field id="move-interviewer" label="Interviewer">
+            <Input id="move-interviewer" name="interviewerName" maxLength={200} />
+          </Field>
+        </div>
       )}
       {dropping && (
         <Field id="move-reason" label="Rejection reason" hint="Optional. The vendor who supplied the candidate is told the vendor feedback of this reason.">

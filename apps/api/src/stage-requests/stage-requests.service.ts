@@ -19,6 +19,7 @@ import {
   submissionWriteScope,
 } from '../common/data-scope.js';
 import { createNotifications } from '../common/create-notifications.js';
+import { ALREADY_PENDING, raiseStageRequest } from './raise-stage-request.js';
 import {
   LIVE_SUBMISSION,
   SUBMISSION_BRIEF_SELECT,
@@ -32,6 +33,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   assertJoiningSet,
   assertRejectionReason,
+  assertStatusFits,
   changeStage,
 } from '../submissions/change-stage.js';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
@@ -47,8 +49,10 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 /** The person acting, whose name goes in a notification sentence. */
 type Actor = Caller & Pick<SessionUser, 'name' | 'reportsToId'>;
 
-export const ALREADY_PENDING =
-  'A request for this candidate is already waiting for approval.';
+export {
+  ALREADY_PENDING,
+  stageRequestAskedMessage,
+} from './raise-stage-request.js';
 export const OUT_OF_DATE =
   'This request is out of date: the candidate was moved by someone else after it was made. Ask again if it is still needed.';
 export const NO_REQUEST = 'This request was not found.';
@@ -59,6 +63,7 @@ const STAGE_REQUEST_SELECT = {
   id: true,
   fromStage: true,
   toStage: true,
+  toStatus: true,
   rejectionReason: { select: { id: true, label: true } },
   status: true,
   createdAt: true,
@@ -88,14 +93,6 @@ export function canDecideStageRequest(
   requester: { reportsToId: string | null },
 ): boolean {
   return isOwner(caller.role) || requester.reportsToId === caller.id;
-}
-
-export function stageRequestAskedMessage(
-  name: string,
-  candidate: string,
-  to: Stage,
-): string {
-  return `${name} asked to move ${candidate} to ${STAGE_LABEL[to]}.`;
 }
 
 export function stageRequestDecidedMessage(
@@ -214,6 +211,7 @@ export class StageRequestsService {
         `This candidate is already at ${STAGE_LABEL[dto.stage]}.`,
       );
     }
+    assertStatusFits(dto.stage, dto.status);
     await assertJoiningSet(this.prisma, submission.id, dto.stage);
     await assertMoveAllowed(this.prisma, {
       submissionId: submission.id,
@@ -232,48 +230,19 @@ export class StageRequestsService {
       select: { id: true },
     });
     if (pending) throw new ConflictException(ALREADY_PENDING);
-    const approver = caller.reportsToId
-      ? await this.prisma.user.findUnique({
-          where: { id: caller.reportsToId },
-          select: { id: true, archivedAt: true },
-        })
-      : null;
     try {
-      const id = await this.prisma.$transaction(async (tx) => {
-        const row = await tx.stageChangeRequest.create({
-          data: {
-            submissionId: submission.id,
-            requestedById: caller.id,
-            fromStage: submission.stage,
-            toStage: dto.stage,
-            rejectionReasonId: dto.rejectionReasonId ?? null,
-            statusChanges: {
-              create: {
-                fromStatus: null,
-                toStatus: 'PENDING',
-                changedById: caller.id,
-                note: dto.note ?? null,
-              },
-            },
-          },
-          select: { id: true },
-        });
-        // An archived approver can't read the bell; the Owner can still decide it from the list.
-        if (approver && !approver.archivedAt) {
-          await createNotifications(tx, [
-            {
-              userId: approver.id,
-              kind: 'STAGE_CHANGE_ASKED',
-              message: stageRequestAskedMessage(
-                caller.name,
-                submission.candidate.name,
-                dto.stage,
-              ),
-            },
-          ]);
-        }
-        return row.id;
-      });
+      const id = await this.prisma.$transaction((tx) =>
+        raiseStageRequest(tx, {
+          submissionId: submission.id,
+          candidateName: submission.candidate.name,
+          requester: caller,
+          from: submission.stage,
+          to: dto.stage,
+          toStatus: dto.status ?? null,
+          rejectionReasonId: dto.rejectionReasonId,
+          note: dto.note,
+        }),
+      );
       return await this.findOne(caller, id);
     } catch (error) {
       if (isUniqueViolation(error))
@@ -326,6 +295,7 @@ export class StageRequestsService {
           to: request.toStage,
           changedById: caller.id,
           rejectionReasonId: request.rejectionReason?.id ?? null,
+          status: request.toStatus,
           note: approvedMoveNote(
             request.requestedBy.name,
             request.statusChanges[0]?.note ?? null,

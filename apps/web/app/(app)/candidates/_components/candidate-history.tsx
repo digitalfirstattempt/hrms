@@ -1,5 +1,6 @@
 "use client";
 
+import { SUBMISSION_STATUS_LABEL, type SubmissionStatus } from "@fa/shared";
 import { ArrowRight, CircleCheck } from "lucide-react";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -12,7 +13,10 @@ import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { useCandidateHistory, type CandidateHistoryItem } from "./queries";
 
-/** The candidate's stage moves across every submission, newest first; a move an approved request made is marked (T-809, F-028). */
+/**
+ * The candidate's stage moves across every submission, newest first, with the status within the stage before and after
+ * (T-2128); a move an approved request made is marked (T-809, F-028).
+ */
 export function CandidateHistory({ candidateId }: { candidateId: string }) {
   const [page, setPage] = useState(1);
   const { data, isPending, error } = useCandidateHistory(candidateId, page);
@@ -37,6 +41,11 @@ export function CandidateHistory({ candidateId }: { candidateId: string }) {
   );
 }
 
+/** The status within a stage, after its badge (T-1904, T-2128). */
+function StatusNote({ status }: { status: SubmissionStatus | null }) {
+  return status ? <span className="text-xs text-muted-foreground">({SUBMISSION_STATUS_LABEL[status]})</span> : null;
+}
+
 function HistoryRow({ item }: { item: CandidateHistoryItem }) {
   const me = useCurrentUser();
   const { requirement, approvedRequest, changedBy } = item;
@@ -49,12 +58,14 @@ function HistoryRow({ item }: { item: CandidateHistoryItem }) {
         {item.fromStage ? (
           <>
             <StageBadge stage={item.fromStage} />
+            <StatusNote status={item.fromStatus} />
             <ArrowRight className="size-3.5 text-muted-foreground" aria-label="to" />
           </>
         ) : (
           <span className="text-xs text-muted-foreground">Put forward at</span>
         )}
         <StageBadge stage={item.toStage} />
+        <StatusNote status={item.toStatus} />
         {approvedRequest && (
           <StatusBadge tone="success">
             <CircleCheck className="mr-1 size-3" aria-hidden /> Approved request

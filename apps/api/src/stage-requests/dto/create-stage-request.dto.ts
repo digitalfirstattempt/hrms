@@ -1,7 +1,9 @@
 import {
   APPROVAL_STAGES,
   STAGE_REQUEST_NOTE_MAX,
+  SUBMISSION_STATUSES,
   type Stage,
+  type SubmissionStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
@@ -19,6 +21,15 @@ export class CreateStageRequestDto {
     message: 'Only a move to Selected, Joined or Dropped needs approval.',
   })
   stage: Stage;
+
+  /**
+   * The status within `stage` to land on when approved (T-2128, D-2370): Rejected or Not interested with Dropped.
+   * Checked by `assertStatusFits`; left out or null = none.
+   */
+  @ApiPropertyOptional({ enum: SUBMISSION_STATUSES, nullable: true })
+  @IsOptional()
+  @IsIn(SUBMISSION_STATUSES, { message: 'Choose a valid status.' })
+  status?: SubmissionStatus | null;
 
   @ApiPropertyOptional({
     type: String,
