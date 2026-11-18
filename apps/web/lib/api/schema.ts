@@ -40424,6 +40424,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 status?: "OPEN" | "FULFILLED" | "CANCELLED";
+                candidateId?: string;
             };
             header?: never;
             path?: never;
@@ -50249,6 +50250,7 @@ export interface operations {
                 q?: string;
                 vendorId?: string;
                 joiningId?: string;
+                candidateId?: string;
                 status?: "DUE" | "PAID" | "CANCELLED";
                 eligibility?: "ELIGIBLE" | "NOT_YET_DUE" | "BLOCKED" | "SETTLED" | "CANCELLED";
                 approval?: "PENDING" | "ELIGIBLE" | "APPROVED" | "HELD" | "PAID" | "CANCELLED";
@@ -52114,6 +52116,7 @@ export interface operations {
                 month?: string;
                 status?: "PENDING" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED" | "LAPSED";
                 recipientId?: string;
+                candidateId?: string;
             };
             header?: never;
             path?: never;

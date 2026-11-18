@@ -137,6 +137,11 @@ export class IncentivesService {
     if (query.month) filters.push({ month: toDbDate(`${query.month}-01`) });
     if (query.status) filters.push({ status: query.status });
     if (query.recipientId) filters.push({ recipientId: query.recipientId });
+    if (query.candidateId) {
+      filters.push({
+        joining: { submission: { candidateId: query.candidateId } },
+      });
+    }
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       filters.push({
