@@ -53,6 +53,11 @@ test("a Manager issues a registration link, a vendor registers through it and st
   await form.getByLabel("City", { exact: true }).fill("Pune");
   await form.getByRole("combobox", { name: "State", exact: true }).click();
   await visitor.getByRole("option", { name: "Maharashtra" }).click();
+  // T-1702 (D-2201): the agreement in force is on the form and must be ticked before anything is sent.
+  await expect(form.getByRole("region", { name: "Vendor agreement text" })).not.toBeEmpty();
+  await form.getByRole("button", { name: "Register" }).click();
+  await expect(form.getByText("Read the vendor agreement and tick that you agree.")).toBeVisible();
+  await form.getByRole("checkbox", { name: "I have read and agree to the Vendor Agreement and Terms & Conditions." }).check();
   await form.getByRole("button", { name: "Register" }).click();
   await expect(visitor.getByText("Thank you")).toBeVisible();
   await expect(visitor.getByText(/Your reference is/)).toBeVisible();

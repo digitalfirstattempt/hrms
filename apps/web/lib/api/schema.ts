@@ -23718,6 +23718,7 @@ export interface components {
         };
         PublicVendorRegistrationLinkResponse: {
             agencyName: string;
+            agreement: components["schemas"]["VendorAgreementTermsResponse"];
             /** Format: date-time */
             expiresAt: string;
         };
@@ -23747,6 +23748,8 @@ export interface components {
             baseState: "Jammu and Kashmir" | "Himachal Pradesh" | "Punjab" | "Chandigarh" | "Uttarakhand" | "Haryana" | "Delhi" | "Rajasthan" | "Uttar Pradesh" | "Bihar" | "Sikkim" | "Arunachal Pradesh" | "Nagaland" | "Manipur" | "Mizoram" | "Tripura" | "Meghalaya" | "Assam" | "West Bengal" | "Jharkhand" | "Odisha" | "Chhattisgarh" | "Madhya Pradesh" | "Gujarat" | "Dadra and Nagar Haveli and Daman and Diu" | "Maharashtra" | "Karnataka" | "Goa" | "Lakshadweep" | "Kerala" | "Tamil Nadu" | "Puducherry" | "Andaman and Nicobar Islands" | "Telangana" | "Andhra Pradesh" | "Ladakh" | "Other Territory" | "Centre Jurisdiction";
             /** @example 411001 */
             basePin: string;
+            /** @example 1 */
+            acceptedAgreementVersion: number;
         };
         PublicVendorRegistrationReceiptResponse: {
             reference: string;
@@ -23764,6 +23767,7 @@ export interface components {
         };
         PublicVendorRegistrationAgencyResponse: {
             agencyName: string;
+            agreement: components["schemas"]["VendorAgreementTermsResponse"];
         };
         RegisterAgencyDto: {
             /** @example Deepa Staffing */

@@ -88,6 +88,34 @@ export class VendorAgreementTermsService {
   }
 
   /**
+   * The vendor accepts the version in force on its own registration form (T-1702, D-2201, Excel Vendor Agreement step 5),
+   * inside the transaction that writes the vendor. It has no login yet, so the row keeps the contact's name and email
+   * as they were sent. 409 when the version is not the one in force.
+   */
+  async acceptAtRegistration(
+    tx: Prisma.TransactionClient,
+    vendorId: string,
+    version: number,
+    acceptedByName: string,
+    now = new Date(),
+  ): Promise<void> {
+    const agreement = await this.current(tx);
+    if (agreement.version !== version) {
+      throw new ConflictException(VENDOR_AGREEMENT_CHANGED);
+    }
+    await tx.vendorAgreementAcceptance.create({
+      data: {
+        vendorId,
+        version,
+        bodySnapshot: agreement.body,
+        acceptanceMethod: 'SELF_REGISTRATION',
+        acceptedByName,
+        acceptedAt: now,
+      },
+    });
+  }
+
+  /**
    * The vendor accepts the version in force itself (T-1718, D-1718). `vendor` is the signed-in portal login; only a
    * main login may accept, and the row keeps who (the login's id, name and email) and when. The version must be the
    * one in force when the row is written (409 otherwise); a vendor that already accepted it is a no-op. No staff

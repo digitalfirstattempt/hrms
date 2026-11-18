@@ -112,6 +112,15 @@ export class RegisterVendorDto extends PickType(CreateVendorDto, [
   @Transform(trim)
   @Matches(PIN_PATTERN, { message: PIN_MESSAGE })
   basePin: string;
+
+  /**
+   * The agreement version the vendor read and ticked on the form (T-1702, D-2201, Excel Vendor Agreement steps 4, 5).
+   * It must be the version in force when the vendor is written, else 409 `VENDOR_AGREEMENT_CHANGED`.
+   */
+  @ApiProperty({ example: 1 })
+  @IsInt({ message: 'Read the vendor agreement and tick that you agree.' })
+  @Min(1, { message: 'Read the vendor agreement and tick that you agree.' })
+  acceptedAgreementVersion: number;
 }
 
 /**

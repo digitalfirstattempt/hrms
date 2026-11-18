@@ -123,6 +123,7 @@ export const NAV: NavSection[] = [
       { slug: "platform-usage", title: "Agency usage", icon: "Activity", purpose: "Seats, storage, AI and API calls and feature adoption of each agency, with a drill-down per agency.", roles: [...USAGE_ANALYTICS_ROLES] },
       { slug: "platform-admins", title: "Platform admins", icon: "ShieldCheck", purpose: "Who runs the platform: grant or take away platform admin from an Owner of the platform agency, and read every change.", roles: [...AGENCY_REGISTRATION_ROLES] },
       { slug: "platform-notifications", title: "Notification events", icon: "Settings", purpose: "Switch each bell notification on or off for every agency. Required notices stay on.", roles: [...AGENCY_REGISTRATION_ROLES] },
+      { slug: "platform-vendor-agreement", title: "Vendor agreement", icon: "ScrollText", purpose: "Publish a new version of the vendor agreement every agency's vendors accept. Each vendor accepts the new version before putting candidates forward.", roles: [...AGENCY_REGISTRATION_ROLES] },
     ],
   },
 ];

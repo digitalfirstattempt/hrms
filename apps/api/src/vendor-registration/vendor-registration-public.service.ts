@@ -7,6 +7,7 @@ import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { VendorAgreementTermsService } from '../vendors/vendor-agreement-terms.service.js';
 import { VendorsService } from '../vendors/vendors.service.js';
 import type { RegisterVendorDto } from './dto/vendor-registration.dto.js';
 import {
@@ -34,6 +35,7 @@ export class VendorRegistrationPublicService {
     private readonly settings: AppSettingsService,
     private readonly storage: FileStorageService,
     private readonly limits: LimitsService,
+    private readonly terms: VendorAgreementTermsService,
   ) {}
 
   /**
@@ -46,9 +48,11 @@ export class VendorRegistrationPublicService {
     dto: RegisterVendorDto,
     files: RegistrationFiles | undefined,
     write: (
+      vendor: Omit<RegisterVendorDto, 'acceptedAgreementVersion'>,
       inTransaction: Parameters<VendorsService['registerPublicly']>[2],
     ) => Promise<{ code: number }>,
   ): Promise<PublicVendorRegistrationReceiptResponse> {
+    const { acceptedAgreementVersion, ...vendor } = dto;
     const stored = await storeRegistrationDocuments(
       this.storage,
       // The column's default when the form names none.
@@ -56,14 +60,21 @@ export class VendorRegistrationPublicService {
       files,
     );
     try {
-      const { code } = await write((tx, vendorId) =>
-        createRegistrationRequests(
+      const { code } = await write(vendor, async (tx, vendorId) => {
+        // The agreement the vendor ticked is locked with the vendor (T-1702, D-2201).
+        await this.terms.acceptAtRegistration(
+          tx,
+          vendorId,
+          acceptedAgreementVersion,
+          `${vendor.contactName} <${vendor.contactEmail}>`,
+        );
+        await createRegistrationRequests(
           tx,
           this.limits,
           { vendorId, agencyId, actorId },
           stored,
-        ),
-      );
+        );
+      });
       return { reference: `VEN-${String(code).padStart(4, '0')}` };
     } catch (error) {
       await removeStored(this.storage, stored);
@@ -101,6 +112,7 @@ export class VendorRegistrationPublicService {
     return {
       agencyName: link.agency.name,
       expiresAt: link.expiresAt.toISOString(),
+      agreement: await this.terms.current(),
     };
   }
 
@@ -116,8 +128,8 @@ export class VendorRegistrationPublicService {
       link.createdById,
       dto,
       files,
-      (inTransaction) =>
-        this.vendors.registerThroughLink(link, dto, inTransaction),
+      (vendor, inTransaction) =>
+        this.vendors.registerThroughLink(link, vendor, inTransaction),
     );
   }
 
@@ -155,7 +167,7 @@ export class VendorRegistrationPublicService {
 
   async agency(token: string): Promise<PublicVendorRegistrationAgencyResponse> {
     const { agencyName } = await this.openAgency(token);
-    return { agencyName };
+    return { agencyName, agreement: await this.terms.current() };
   }
 
   async registerPublicly(
@@ -169,8 +181,8 @@ export class VendorRegistrationPublicService {
       agency.ownerId,
       dto,
       files,
-      (inTransaction) =>
-        this.vendors.registerPublicly(agency, dto, inTransaction),
+      (vendor, inTransaction) =>
+        this.vendors.registerPublicly(agency, vendor, inTransaction),
     );
   }
 }

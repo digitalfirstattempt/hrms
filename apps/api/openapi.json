@@ -87373,6 +87373,9 @@
           "agencyName": {
             "type": "string"
           },
+          "agreement": {
+            "$ref": "#/components/schemas/VendorAgreementTermsResponse"
+          },
           "expiresAt": {
             "type": "string",
             "format": "date-time"
@@ -87380,6 +87383,7 @@
         },
         "required": [
           "agencyName",
+          "agreement",
           "expiresAt"
         ]
       },
@@ -87480,6 +87484,10 @@
           "basePin": {
             "type": "string",
             "example": "411001"
+          },
+          "acceptedAgreementVersion": {
+            "type": "number",
+            "example": 1
           }
         },
         "required": [
@@ -87490,7 +87498,8 @@
           "contactEmail",
           "registeredAddress",
           "baseState",
-          "basePin"
+          "basePin",
+          "acceptedAgreementVersion"
         ]
       },
       "PublicVendorRegistrationReceiptResponse": {
@@ -87548,10 +87557,14 @@
         "properties": {
           "agencyName": {
             "type": "string"
+          },
+          "agreement": {
+            "$ref": "#/components/schemas/VendorAgreementTermsResponse"
           }
         },
         "required": [
-          "agencyName"
+          "agencyName",
+          "agreement"
         ]
       },
       "RegisterAgencyDto": {

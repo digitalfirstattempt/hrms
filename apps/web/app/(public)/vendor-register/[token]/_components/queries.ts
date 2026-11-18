@@ -5,6 +5,8 @@ import { ApiError, unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 
 export type RegisterVendorBody = components["schemas"]["RegisterVendorDto"];
+/** The vendor agreement in force, read and ticked on the form (T-1702, D-2201). */
+export type RegistrationAgreement = components["schemas"]["VendorAgreementTermsResponse"];
 
 /**
  * Where a registration form came from: a shared link (T-1905, D-1930) or the agency's always-on public page
@@ -12,11 +14,14 @@ export type RegisterVendorBody = components["schemas"]["RegisterVendorDto"];
  */
 export type RegistrationKind = "link" | "agency";
 
-/** The agency name behind the token. No session; a 404 means the link or page is not available and is not retried. */
+/**
+ * The agency name behind the token and the agreement in force. No session; a 404 means the link or page is not available
+ * and is not retried.
+ */
 export function useRegistrationLink(kind: RegistrationKind, token: string) {
   return useQuery({
     queryKey: ["vendor-register", kind, token],
-    queryFn: async (): Promise<{ agencyName: string }> =>
+    queryFn: async (): Promise<{ agencyName: string; agreement: RegistrationAgreement }> =>
       kind === "link"
         ? unwrap(api.GET("/vendor-registration/public/{token}", { params: { path: { token } } }))
         : unwrap(api.GET("/vendor-registration/agency/{token}", { params: { path: { token } } })),

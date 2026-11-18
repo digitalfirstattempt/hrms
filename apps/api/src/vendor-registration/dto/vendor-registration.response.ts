@@ -5,6 +5,7 @@ import {
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
+import { VendorAgreementTermsResponse } from '../../vendors/dto/vendor-agreement-terms.dto.js';
 
 /** A registration link as staff see it. The token is never here after creation (only a hash is stored). */
 export class VendorRegistrationLinkResponse {
@@ -58,10 +59,14 @@ export class VendorRegistrationLinkPage implements Page<VendorRegistrationLinkRe
   pageSize: number;
 }
 
-/** What a vendor sees when it opens a valid link: the agency name only. */
+/** What a vendor sees when it opens a valid link: the agency name and the agreement it accepts on the form. */
 export class PublicVendorRegistrationLinkResponse {
   @ApiProperty()
   agencyName: string;
+
+  /** The vendor agreement in force, read and ticked on the form (T-1702, D-2201). */
+  @ApiProperty({ type: VendorAgreementTermsResponse })
+  agreement: VendorAgreementTermsResponse;
 
   @ApiProperty({ format: 'date-time' })
   expiresAt: string;
@@ -98,8 +103,11 @@ export class CreatedVendorPublicRegistrationPageResponse extends VendorPublicReg
   path: string;
 }
 
-/** What the public page shows before the form (T-2049): only the agency's name. */
+/** What the public page shows before the form (T-2049): the agency's name and the agreement (T-1702, D-2201). */
 export class PublicVendorRegistrationAgencyResponse {
   @ApiProperty()
   agencyName: string;
+
+  @ApiProperty({ type: VendorAgreementTermsResponse })
+  agreement: VendorAgreementTermsResponse;
 }

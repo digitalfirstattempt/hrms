@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { ROLES } from '@fa/shared';
+import { ROLES, VENDOR_AGREEMENT_DEFAULT_VERSION } from '@fa/shared';
 import request from 'supertest';
 import { IntakeThrottle } from './../src/client-onboarding/intake-throttle.js';
 import {
@@ -22,9 +22,13 @@ import {
 const randomPhone = () =>
   `6${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 
+/** The agreement version in force when the file starts (T-1702); no spec publishes one. */
+let agreementVersion = VENDOR_AGREEMENT_DEFAULT_VERSION;
+
 const body = (
   extra: Record<string, unknown> = {},
 ): Record<string, unknown> => ({
+  acceptedAgreementVersion: agreementVersion,
   vendorType: 'FREELANCER',
   name: 'Deepa Public Page',
   city: 'Pune',
@@ -78,9 +82,19 @@ describe('Vendor public registration page (e2e)', () => {
     [bossCookie, managerCookie, tlCookie] = await Promise.all(
       [boss, manager, tl].map((u) => sessionFor(u)),
     );
+    agreementVersion =
+      (
+        await prisma.vendorAgreementTerm.findFirst({
+          orderBy: { version: 'desc' },
+          select: { version: true },
+        })
+      )?.version ?? VENDOR_AGREEMENT_DEFAULT_VERSION;
   });
 
   afterAll(async () => {
+    await prisma.vendorAgreementAcceptance.deleteMany({
+      where: { vendor: { agencyId } },
+    });
     await prisma.vendor.deleteMany({ where: { agencyId } });
     await prisma.appSettingChange.deleteMany({ where: { agencyId } });
     await prisma.appSetting.deleteMany({ where: { agencyId } });
@@ -175,7 +189,10 @@ describe('Vendor public registration page (e2e)', () => {
     const info = await http()
       .get(`/api/v1/vendor-registration/agency/${token}`)
       .expect(200);
-    expect(info.body).toEqual({ agencyName: 'Deepa Staffing' });
+    expect(info.body).toMatchObject({
+      agencyName: 'Deepa Staffing',
+      agreement: { version: agreementVersion },
+    });
 
     const reg = await register(token, body()).expect(201);
     expect(Object.keys(reg.body)).toEqual(['reference']);
@@ -201,12 +218,22 @@ describe('Vendor public registration page (e2e)', () => {
       '/vendors?q=Deepa%20Public%20Page',
     ).expect(200);
     expect(listed.body.items[0].registrationSource).toBe('PUBLIC_LINK');
+    // The agreement ticked on the form counts: the vendor is Active on it (T-1702, D-2201).
+    expect(listed.body.items[0].agreementState).toBe('ACTIVE');
   });
 
   it('refuses fields only staff set and bad input', async () => {
     await register(token, body({ payoutDays: 30 })).expect(400);
     await register(token, body({ ownerId: boss.id })).expect(400);
     await register(token, body({ basePin: '012345' })).expect(400);
+    await register(
+      token,
+      body({ acceptedAgreementVersion: undefined }),
+    ).expect(400);
+    await register(
+      token,
+      body({ acceptedAgreementVersion: agreementVersion + 1 }),
+    ).expect(409);
     await http()
       .post(`/api/v1/vendor-registration/agency/${token}`)
       .send(body())
