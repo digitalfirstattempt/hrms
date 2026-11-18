@@ -11156,6 +11156,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-registration/public-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorRegistrationPublicPageController_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-registration/agency/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPublicRegistrationController_agency"];
+        put?: never;
+        post: operations["VendorPublicRegistrationController_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agency-registrations/public": {
         parameters: {
             query?: never;
@@ -23596,6 +23628,15 @@ export interface components {
         };
         PublicVendorRegistrationReceiptResponse: {
             reference: string;
+        };
+        VendorPublicRegistrationPageResponse: {
+            enabled: boolean;
+            token: string;
+            /** @example /vendor-join/abc */
+            path: string;
+        };
+        PublicVendorRegistrationAgencyResponse: {
+            agencyName: string;
         };
         RegisterAgencyDto: {
             /** @example Deepa Staffing */
@@ -53763,6 +53804,106 @@ export interface operations {
                 content?: never;
             };
             /** @description The link is not valid. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorRegistrationPublicPageController_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPublicRegistrationPageResponse"];
+                };
+            };
+        };
+    };
+    VendorPublicRegistrationController_agency: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicVendorRegistrationAgencyResponse"];
+                };
+            };
+            /** @description The page is not available. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPublicRegistrationController_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterVendorDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicVendorRegistrationReceiptResponse"];
+                };
+            };
+            /** @description Invalid registration details. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The page is not available. */
             404: {
                 headers: {
                     [name: string]: unknown;

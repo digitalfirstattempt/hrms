@@ -40843,6 +40843,110 @@
         ]
       }
     },
+    "/vendor-registration/public-page": {
+      "get": {
+        "operationId": "VendorRegistrationPublicPageController_page",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPublicRegistrationPageResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "VendorRegistrationPublicPage"
+        ]
+      }
+    },
+    "/vendor-registration/agency/{token}": {
+      "get": {
+        "operationId": "VendorPublicRegistrationController_agency",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVendorRegistrationAgencyResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The page is not available."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorPublicRegistration"
+        ]
+      },
+      "post": {
+        "operationId": "VendorPublicRegistrationController_register",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterVendorDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVendorRegistrationReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid registration details."
+          },
+          "404": {
+            "description": "The page is not available."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorPublicRegistration"
+        ]
+      }
+    },
     "/agency-registrations/public": {
       "post": {
         "operationId": "AgencyRegistrationPublicController_register",
@@ -86744,6 +86848,37 @@
         },
         "required": [
           "reference"
+        ]
+      },
+      "VendorPublicRegistrationPageResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "example": "/vendor-join/abc"
+          }
+        },
+        "required": [
+          "enabled",
+          "token",
+          "path"
+        ]
+      },
+      "PublicVendorRegistrationAgencyResponse": {
+        "type": "object",
+        "properties": {
+          "agencyName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agencyName"
         ]
       },
       "RegisterAgencyDto": {

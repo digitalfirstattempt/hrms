@@ -8,6 +8,7 @@ import {
   VENDOR_REGISTRATION_LINK_STATES,
   VENDOR_REGISTRATION_LINK_STATE_LABEL,
   canAccess,
+  canManageAppSettings,
   canManageVendorRegistration,
   findNavItem,
   type VendorRegistrationLinkState,
@@ -96,6 +97,7 @@ function LinkList() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <PublicPageCard />
         <Select value={state ?? ALL} onValueChange={(v) => setParams({ state: v === ALL ? null : v, page: null })}>
           <SelectTrigger className="w-full sm:w-48" aria-label="Filter by link state">
             <SelectValue />
@@ -190,6 +192,59 @@ function LinkList() {
         }
       />
     </>
+  );
+}
+
+/**
+ * The agency's always-on public registration page (T-2049, D-2141): one link for the whole agency that never expires.
+ * The Owner closes it with the "Public vendor registration page" setting; staff see that it is off.
+ */
+function PublicPageCard() {
+  const me = useCurrentUser();
+  const page = useQuery({
+    queryKey: [KEY, "registration-public-page"],
+    queryFn: () => unwrap(api.GET("/vendor-registration/public-page")),
+  });
+  const [copied, setCopied] = useState(false);
+  if (page.error) return <LoadError error={page.error} />;
+  if (page.isPending) return <Skeleton className="h-24" />;
+  const link = `${window.location.origin}${page.data.path}`;
+  return (
+    <section aria-labelledby="public-page-title" className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id="public-page-title" className="text-sm font-medium">
+          Public registration page
+        </h2>
+        <StatusBadge tone={page.data.enabled ? "success" : "neutral"}>{page.data.enabled ? "On" : "Off"}</StatusBadge>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {page.data.enabled
+          ? "Put this link on your website or share it anywhere. It never expires; every registration goes to Onboarding with source Public website link, managed by the Owner."
+          : canManageAppSettings(me.role)
+            ? "The page is off. Turn on Public vendor registration page in Settings to open it."
+            : "The page is off. Ask the Owner to turn it on in Settings."}
+      </p>
+      {page.data.enabled && (
+        <div className="flex gap-2">
+          <Input id="public-registration-link" aria-label="Public registration page link" readOnly value={link} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+          <Button
+            type="button"
+            variant="outline"
+            aria-label="Copy the public page link"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(link);
+                setCopied(true);
+              } catch {
+                toast.error("Could not copy. Select the link and copy it by hand.");
+              }
+            }}
+          >
+            {copied ? <Check /> : <Copy />}
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }
 

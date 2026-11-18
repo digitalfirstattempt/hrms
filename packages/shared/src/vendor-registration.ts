@@ -8,6 +8,12 @@ import type { Role } from "./roles.js";
  */
 export const VENDOR_REGISTRATION_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
 
+/**
+ * The always-on public registration page of an agency (T-2049, D-2141): one long random token per agency in the path,
+ * no expiry, closed by the Owner's `vendors.publicRegistration` setting. A vendor registered there has source `PUBLIC_LINK`.
+ */
+export const VENDOR_PUBLIC_REGISTRATION_PATH = "/vendor-join";
+
 /** Days a new link is open when staff do not say, and the most they may ask for. */
 export const VENDOR_REGISTRATION_LINK_DAYS = 30;
 export const VENDOR_REGISTRATION_LINK_MAX_DAYS = 90;

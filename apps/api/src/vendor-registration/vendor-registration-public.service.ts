@@ -3,10 +3,12 @@ import {
   LINK_NOT_AVAILABLE,
   hashOnboardingToken,
 } from '../client-onboarding/onboarding-token.js';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorsService } from '../vendors/vendors.service.js';
 import type { RegisterVendorDto } from './dto/vendor-registration.dto.js';
 import type {
+  PublicVendorRegistrationAgencyResponse,
   PublicVendorRegistrationLinkResponse,
   PublicVendorRegistrationReceiptResponse,
 } from './dto/vendor-registration.response.js';
@@ -21,6 +23,7 @@ export class VendorRegistrationPublicService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly vendors: VendorsService,
+    private readonly settings: AppSettingsService,
   ) {}
 
   private async open(token: string, now: Date) {
@@ -62,6 +65,49 @@ export class VendorRegistrationPublicService {
   ): Promise<PublicVendorRegistrationReceiptResponse> {
     const link = await this.open(token, now);
     const { code } = await this.vendors.registerThroughLink(link, dto);
+    return { reference: `VEN-${String(code).padStart(4, '0')}` };
+  }
+
+  /**
+   * The agency behind a public page token (T-2049, D-2141), with the Owner who manages its vendors. An unknown token, an
+   * archived agency, a page the Owner turned off or an agency with no active Owner are one and the same 404.
+   */
+  private async openAgency(token: string) {
+    const agency = await this.prisma.agency.findFirst({
+      where: { vendorRegistrationToken: token, archivedAt: null },
+      select: {
+        id: true,
+        name: true,
+        users: {
+          where: { role: 'BOSS', archivedAt: null },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+          select: { id: true },
+        },
+      },
+    });
+    const owner = agency?.users[0];
+    if (
+      !agency ||
+      !owner ||
+      !(await this.settings.get('vendors.publicRegistration', agency.id))
+    ) {
+      throw new NotFoundException(LINK_NOT_AVAILABLE);
+    }
+    return { agencyId: agency.id, agencyName: agency.name, ownerId: owner.id };
+  }
+
+  async agency(token: string): Promise<PublicVendorRegistrationAgencyResponse> {
+    const { agencyName } = await this.openAgency(token);
+    return { agencyName };
+  }
+
+  async registerPublicly(
+    token: string,
+    dto: RegisterVendorDto,
+  ): Promise<PublicVendorRegistrationReceiptResponse> {
+    const agency = await this.openAgency(token);
+    const { code } = await this.vendors.registerPublicly(agency, dto);
     return { reference: `VEN-${String(code).padStart(4, '0')}` };
   }
 }

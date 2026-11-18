@@ -12,25 +12,28 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
-import { useRegisterVendor, useRegistrationLink, type RegisterVendorBody } from "./queries";
+import { useRegisterVendor, useRegistrationLink, type RegisterVendorBody, type RegistrationKind } from "./queries";
 
 type Row = { key: number; city: string; state: string };
 
 /**
  * What a vendor opens from a registration link (T-1905, D-1930): who it is, where it is based and which cities and
  * states it works in. It lands in staff's onboarding review; it sees nothing else of the agency. A link that is not
- * valid (unknown, expired or revoked) shows one sentence and nothing else.
+ * valid (unknown, expired or revoked) shows one sentence and nothing else. The agency's public page (T-2049, D-2141) is
+ * the same form on its own route; a page the Owner turned off reads as closed.
  */
-export function VendorRegisterForm({ token }: { token: string }) {
-  const link = useRegistrationLink(token);
+export function VendorRegisterForm({ kind = "link", token }: { kind?: RegistrationKind; token: string }) {
+  const link = useRegistrationLink(kind, token);
   if (link.isPending) return <Skeleton className="h-64 w-full max-w-xl" />;
   if (link.error) {
     const invalid = link.error instanceof ApiError && link.error.status === 404;
     return (
       <Card className="w-full max-w-xl">
         <CardHeader>
-          <CardTitle className="text-lg">{invalid ? "This link is not valid" : "Something went wrong"}</CardTitle>
-          <CardDescription>{invalid ? "It may have expired or been closed. Ask your First Attempt contact for a new one." : errorMessage(link.error)}</CardDescription>
+          <CardTitle className="text-lg">{!invalid ? "Something went wrong" : kind === "link" ? "This link is not valid" : "Registration is closed"}</CardTitle>
+          <CardDescription>
+            {!invalid ? errorMessage(link.error) : kind === "link" ? "It may have expired or been closed. Ask your First Attempt contact for a new one." : "This agency is not taking vendor registrations here right now. Ask your contact there for a registration link."}
+          </CardDescription>
         </CardHeader>
         {!invalid && (
           <CardContent>
@@ -42,11 +45,11 @@ export function VendorRegisterForm({ token }: { token: string }) {
       </Card>
     );
   }
-  return <RegisterCard token={token} agencyName={link.data.agencyName} />;
+  return <RegisterCard kind={kind} token={token} agencyName={link.data.agencyName} />;
 }
 
-function RegisterCard({ token, agencyName }: { token: string; agencyName: string }) {
-  const register = useRegisterVendor(token);
+function RegisterCard({ kind, token, agencyName }: { kind: RegistrationKind; token: string; agencyName: string }) {
+  const register = useRegisterVendor(kind, token);
   const [type, setType] = useState<VendorType>("AGENCY");
   const [baseState, setBaseState] = useState("");
   const [rows, setRows] = useState<Row[]>([{ key: 0, city: "", state: "" }]);

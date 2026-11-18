@@ -31,6 +31,8 @@ import {
 } from './dto/vendor-registration.dto.js';
 import {
   CreatedVendorRegistrationLinkResponse,
+  PublicVendorRegistrationAgencyResponse,
+  VendorPublicRegistrationPageResponse,
   PublicVendorRegistrationLinkResponse,
   PublicVendorRegistrationReceiptResponse,
   VendorRegistrationLinkPage,
@@ -109,5 +111,53 @@ export class VendorRegistrationPublicController {
     @Body() body: RegisterVendorDto,
   ): Promise<PublicVendorRegistrationReceiptResponse> {
     return this.registration.register(token, body);
+  }
+}
+
+/** Staff read the agency's always-on public registration page link (T-2049, D-2141): Owner and Managers. */
+@Controller('vendor-registration/public-page')
+@Roles(...VENDOR_REGISTRATION_ROLES)
+export class VendorRegistrationPublicPageController {
+  constructor(private readonly links: VendorRegistrationLinksService) {}
+
+  @Get()
+  @ApiOkResponse({ type: VendorPublicRegistrationPageResponse })
+  page(
+    @CurrentUser() user: SessionUser,
+  ): Promise<VendorPublicRegistrationPageResponse> {
+    return this.links.publicPage(user);
+  }
+}
+
+/**
+ * The agency's public registration page (T-2049, D-2141): no session, the agency's page token in the path. Same
+ * per-IP throttle and the same 404 for an unknown token or a page the Owner turned off as the shared link.
+ */
+@Public()
+@UseGuards(IntakeThrottleGuard)
+@Controller('vendor-registration/agency/:token')
+export class VendorPublicRegistrationController {
+  constructor(private readonly registration: VendorRegistrationPublicService) {}
+
+  @Get()
+  @ApiOkResponse({ type: PublicVendorRegistrationAgencyResponse })
+  @ApiNotFoundResponse({ description: 'The page is not available.' })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  agency(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+  ): Promise<PublicVendorRegistrationAgencyResponse> {
+    return this.registration.agency(token);
+  }
+
+  @Post()
+  @ApiCreatedResponse({ type: PublicVendorRegistrationReceiptResponse })
+  @ApiBadRequestResponse({ description: 'Invalid registration details.' })
+  @ApiNotFoundResponse({ description: 'The page is not available.' })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  register(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+    @Body() body: RegisterVendorDto,
+  ): Promise<PublicVendorRegistrationReceiptResponse> {
+    return this.registration.registerPublicly(token, body);
   }
 }

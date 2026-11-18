@@ -8,6 +8,7 @@ import {
 import {
   isOwner,
   MANAGEMENT_ROLES,
+  VENDOR_PUBLIC_REGISTRATION_PATH,
   VENDOR_REGISTRATION_LINK_DAYS,
   type VendorRegistrationLinkState,
 } from '@fa/shared';
@@ -17,6 +18,7 @@ import { vendorRegistrationLinkScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   hashOnboardingToken,
@@ -28,6 +30,7 @@ import type {
 } from './dto/vendor-registration.dto.js';
 import type {
   CreatedVendorRegistrationLinkResponse,
+  VendorPublicRegistrationPageResponse,
   VendorRegistrationLinkPage,
   VendorRegistrationLinkResponse,
 } from './dto/vendor-registration.response.js';
@@ -95,7 +98,36 @@ function toResponse(row: LinkRow, now: Date): VendorRegistrationLinkResponse {
  */
 @Injectable()
 export class VendorRegistrationLinksService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
+
+  /**
+   * The agency's always-on public registration page (T-2049, D-2141). The token is made on the first read, guarded on
+   * "no token yet" so two first reads at once agree; it never changes after.
+   */
+  async publicPage(
+    caller: Caller,
+  ): Promise<VendorPublicRegistrationPageResponse> {
+    await this.prisma.agency.updateMany({
+      where: { id: caller.agencyId, vendorRegistrationToken: null },
+      data: { vendorRegistrationToken: newOnboardingToken() },
+    });
+    const agency = await this.prisma.agency.findUniqueOrThrow({
+      where: { id: caller.agencyId },
+      select: { vendorRegistrationToken: true },
+    });
+    const token = agency.vendorRegistrationToken ?? '';
+    return {
+      enabled: await this.settings.get(
+        'vendors.publicRegistration',
+        caller.agencyId,
+      ),
+      token,
+      path: `${VENDOR_PUBLIC_REGISTRATION_PATH}/${token}`,
+    };
+  }
 
   async create(
     caller: Caller,

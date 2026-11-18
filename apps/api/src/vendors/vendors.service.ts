@@ -488,6 +488,26 @@ export class VendorsService {
     return { code: row.code };
   }
 
+  /**
+   * A vendor that registered itself on its agency's public page (T-2049, D-2141). The agency's Owner manages it and
+   * stands as the review log's actor; it starts in review with source PUBLIC_LINK. Returns only the human code.
+   */
+  async registerPublicly(
+    agency: { agencyId: string; ownerId: string },
+    dto: CreateVendorDto,
+  ): Promise<{ code: number }> {
+    const row = await this.prisma.$transaction((tx) =>
+      this.insert(tx, dto, {
+        agencyId: agency.agencyId,
+        ownerId: agency.ownerId,
+        actorId: agency.ownerId,
+        source: 'PUBLIC_LINK',
+        registrationLinkId: null,
+      }),
+    );
+    return { code: row.code };
+  }
+
   private async insert(
     tx: Prisma.TransactionClient,
     dto: CreateVendorDto,
@@ -495,7 +515,7 @@ export class VendorsService {
       agencyId: string;
       ownerId: string;
       actorId: string;
-      source: 'STAFF' | 'SHARED_LINK';
+      source: 'STAFF' | 'SHARED_LINK' | 'PUBLIC_LINK';
       registrationLinkId: string | null;
       inTransaction?: (
         tx: Prisma.TransactionClient,
