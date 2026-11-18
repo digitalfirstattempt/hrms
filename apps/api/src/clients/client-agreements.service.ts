@@ -72,6 +72,36 @@ const AGREEMENT_TERM_KEYS = [
   'feeBase',
 ] as const;
 
+/** No terms: the "before" of a new agreement and of one that does not price anything yet (T-2052). */
+const NO_TERMS: AgreementTermFields = {
+  serviceType: null,
+  commercialModel: null,
+  feePaise: null,
+  feeBasisPoints: null,
+  minFeePaise: null,
+  feeBase: null,
+};
+
+/**
+ * The commercial edit rows of an agreement write (T-1914, T-2052, D-2171). Only an ACTIVE agreement prices its service
+ * (T-1920), so when the status moves into or out of ACTIVE the inactive side counts as no terms: activating a draft with
+ * terms, or ending an active one, is a commercial change. Otherwise any change of the terms is one, as before.
+ */
+function agreementEditRows(
+  before: AgreementTermFields,
+  beforeActive: boolean,
+  after: AgreementTermFields,
+  afterActive: boolean,
+) {
+  const crossing = beforeActive !== afterActive;
+  return commercialEditRows(
+    crossing && !beforeActive ? NO_TERMS : before,
+    crossing && !afterActive ? NO_TERMS : after,
+    AGREEMENT_TERM_KEYS,
+    'agreement.',
+  );
+}
+
 /**
  * The service type and fee terms of an agreement, checked as a whole (T-1913, D-1913): a fee model needs a service type
  * that suits it, the same `commercialTermsError` as the client's own terms must pass, and with no model no fee figure is kept.
@@ -333,6 +363,13 @@ export class ClientAgreementsService {
       await lockClient(tx, clientId);
       // The check above ran before the lock; the client may have moved to another manager.
       await this.visibleClient(caller, clientId, true, tx);
+      // New terms are a commercial change against none: an approved client goes back to pending (T-2052, D-2171).
+      await writeCommercialEdits(tx, {
+        clientId,
+        rows: agreementEditRows(NO_TERMS, false, terms, true),
+        reason: `Agreement: ${dto.title}`,
+        changedById: caller.id,
+      });
       return tx.clientAgreement.create({
         data: {
           clientId,
@@ -376,11 +413,11 @@ export class ClientAgreementsService {
         minFeePaise: pick('minFeePaise'),
         feeBase: pick('feeBase'),
       });
-      const rows = commercialEditRows(
+      const rows = agreementEditRows(
         current,
+        current.status === 'ACTIVE',
         next,
-        AGREEMENT_TERM_KEYS,
-        'agreement.',
+        (dto.status ?? current.status) === 'ACTIVE',
       );
       // An approved client goes back to pending (T-2052, D-2171).
       await writeCommercialEdits(tx, {
