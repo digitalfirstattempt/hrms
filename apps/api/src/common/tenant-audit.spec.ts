@@ -78,6 +78,7 @@ const AUDITED: Record<string, number> = {
   'invoices/invoices.service.ts': 2,
   'invoices/staffing-bulk.service.ts': 3,
   'invoices/staffing-extras.service.ts': 1,
+  'job-applications/job-applications.service.ts': 1,
   'limits/limits.service.ts': 2,
   'meetings/meetings.service.ts': 1,
   'notifications/notifications.service.ts': 2,

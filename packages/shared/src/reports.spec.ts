@@ -43,7 +43,7 @@ describe("reports", () => {
   it("shows the Owner and Manager every report, a TL the recruitment ones but vendors, Accounts the finance ones and Recruiter none", () => {
     expect(reportsForRole("BOSS")).toEqual([...REPORT_KINDS]);
     expect(reportsForRole("MANAGER")).toEqual([...REPORT_KINDS]);
-    expect(reportsForRole("TL")).toEqual(["RECRUITER", "TEAM", "CLIENT", "JOB"]);
+    expect(reportsForRole("TL")).toEqual(["RECRUITER", "TEAM", "CLIENT", "JOB", "APPLICATION_SOURCES"]);
     expect(reportsForRole("RECRUITER")).toEqual([]);
     expect(reportsForRole("ACCOUNTS")).toEqual(["CLIENT_BILLING", "EXPENSES", "CLIENT_PROFITABILITY", "PLACEMENT_PROFITABILITY", "BILLING_DISPUTES"]);
   });
@@ -70,6 +70,13 @@ describe("Billing disputes report (T-1170)", () => {
   it("is a finance report for the dispute roles, with no status filter", () => {
     expect(REPORT_ROLES.BILLING_DISPUTES).toEqual(["BOSS", "MANAGER", "ACCOUNTS"]);
     expect(REPORT_STATUS_FILTER.BILLING_DISPUTES).toBeNull();
+  });
+});
+
+describe("Applications by source report (T-1801)", () => {
+  it("is for the roles that read applications and open Reports, with no status filter", () => {
+    expect(REPORT_ROLES.APPLICATION_SOURCES).toEqual(["BOSS", "MANAGER", "TL"]);
+    expect(REPORT_STATUS_FILTER.APPLICATION_SOURCES).toBeNull();
   });
 });
 

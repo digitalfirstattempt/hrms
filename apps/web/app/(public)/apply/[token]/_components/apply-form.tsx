@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
+import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { useApply, usePublicJob, type PublicJob } from "./queries";
 
 /**
@@ -55,9 +56,11 @@ function experienceText(job: PublicJob): string | null {
 function Page({ token, job }: { token: string; job: PublicJob }) {
   const params = useSearchParams();
   const apply = useApply(token);
-  const [reference, setReference] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ reference: string; resumeKept: boolean } | null>(null);
+  const [resume, setResume] = useState<File | null>(null);
+  const [resumeError, setResumeError] = useState<string | null>(null);
 
-  if (reference) {
+  if (receipt) {
     return (
       <Card className="w-full max-w-xl">
         <CardHeader>
@@ -65,7 +68,8 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
             <CheckCircle2 className="size-5 text-success" aria-hidden /> Application sent
           </CardTitle>
           <CardDescription>
-            Thank you for applying for {job.title}. Your reference is <span className="font-mono font-medium text-foreground">{reference}</span>. Someone will get in touch if your profile fits.
+            Thank you for applying for {job.title}. Your reference is <span className="font-mono font-medium text-foreground">{receipt.reference}</span>. Someone will get in touch if your profile fits.
+            {!receipt.resumeKept && " We could not keep your resume this time, so please keep it ready when we call."}
           </CardDescription>
         </CardHeader>
       </Card>
@@ -76,6 +80,7 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
   const facts = [job.clientName, job.location, experienceText(job), job.qualification, job.industry].filter(Boolean);
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (resumeError) return;
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
     const optional = (name: string) => text(name) || null;
@@ -91,8 +96,9 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
         source: fromLink("source") ?? fromLink("utm_source"),
         utmMedium: fromLink("utm_medium") ?? null,
         utmCampaign: fromLink("utm_campaign") ?? null,
+        resume,
       },
-      { onSuccess: (receipt) => setReference(receipt.reference) },
+      { onSuccess: (sent) => setReceipt(sent) },
     );
   };
 
@@ -132,6 +138,19 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
             </Field>
             <Field id="skills" label="Skills" hint="For example: Excel, Tally, voice calls.">
               <Textarea id="skills" name="skills" rows={2} maxLength={JOB_APPLICATION_SKILLS_MAX} />
+            </Field>
+            <Field id="resume" label="Resume" hint="PDF, DOC or DOCX, up to 2 MB." error={resumeError ?? undefined}>
+              <Input
+                id="resume"
+                name="resume"
+                type="file"
+                accept={RESUME_ACCEPT}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  setResume(file);
+                  setResumeError(file ? resumeProblem(file) : null);
+                }}
+              />
             </Field>
             <Field id="note" label="Anything else">
               <Textarea id="note" name="note" rows={3} maxLength={JOB_APPLICATION_NOTE_MAX} />

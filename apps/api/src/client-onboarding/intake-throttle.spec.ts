@@ -9,6 +9,8 @@ import {
   INTAKE_UPLOADS_PER_IP,
   INTAKE_WINDOW_MS,
   IntakeThrottle,
+  JOB_SUBMITS_PER_IP,
+  JOB_UPLOADS_PER_IP,
   intakeClientKey,
   intakeSubmitsPerIp,
   TooManyIntakeRequestsException,
@@ -201,5 +203,32 @@ describe('IntakeThrottleGuard', () => {
     expect(() =>
       new IntakeThrottleGuard(broken).canActivate(context('GET', '/x').ctx),
     ).toThrow('boom');
+  });
+});
+
+describe('IntakeThrottle.hitJob (T-1712, a shared office address)', () => {
+  it('lets far more forms through from one address than the client intake, then refuses', () => {
+    const { throttle, advance } = setup();
+    for (let i = 0; i < JOB_SUBMITS_PER_IP; i++) {
+      throttle.hitJob('10.0.0.1', 'submit');
+      // Spread over the hour so the 15-minute request window never trips first.
+      advance(Math.floor(INTAKE_HOUR_MS / (JOB_SUBMITS_PER_IP + 1)));
+    }
+    expect(() => throttle.hitJob('10.0.0.1', 'submit')).toThrow(
+      TooManyIntakeRequestsException,
+    );
+    // The client intake keeps its own counters.
+    expect(() => throttle.hit('10.0.0.1', 'submit')).not.toThrow();
+  });
+
+  it('caps forms with a resume on their own counter', () => {
+    const { throttle } = setup();
+    for (let i = 0; i < JOB_UPLOADS_PER_IP; i++) {
+      throttle.hitJob('10.0.0.2', 'upload');
+    }
+    expect(() => throttle.hitJob('10.0.0.2', 'upload')).toThrow(
+      TooManyIntakeRequestsException,
+    );
+    expect(() => throttle.hitJob('10.0.0.2', 'submit')).not.toThrow();
   });
 });

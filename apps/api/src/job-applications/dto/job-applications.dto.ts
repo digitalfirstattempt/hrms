@@ -87,6 +87,14 @@ export class ApplyDto {
     maximum: JOB_APPLICATION_EXPERIENCE_MAX_YEARS,
     description: 'Whole years of experience; 0 for a fresher (T-1738).',
   })
+  // A multipart form (with a resume, T-1712) sends every field as text.
+  @Transform(({ value }: { value: unknown }) =>
+    value === ''
+      ? null
+      : typeof value === 'string' && /^\d{1,3}$/.test(value)
+        ? Number(value)
+        : value,
+  )
   @IsOptional()
   @IsInt({ message: 'Enter your experience in whole years.' })
   @Min(0, { message: 'Experience cannot be below 0 years.' })

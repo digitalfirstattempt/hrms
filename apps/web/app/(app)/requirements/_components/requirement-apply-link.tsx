@@ -63,7 +63,7 @@ export function RequirementApplyLink({ requirementId, canEdit }: { requirementId
             {url}
           </p>
           <p className="text-sm text-muted-foreground">
-            {data.applicationCount} {data.applicationCount === 1 ? "application" : "applications"} so far.{" "}
+            {data.pageViews} page {data.pageViews === 1 ? "view" : "views"}, {data.applicationCount} {data.applicationCount === 1 ? "application" : "applications"} so far.{" "}
             <Link href="/candidates/applications" className="text-primary underline-offset-4 hover:underline">
               Open Applications
             </Link>

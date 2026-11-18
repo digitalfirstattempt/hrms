@@ -255,7 +255,7 @@ export class LimitsService {
   /**
    * Bytes of every file the agency keeps (T-1572, D-836): its logo, employee documents (archived ones keep their file),
    * client agreement versions, timesheet evidence, candidate resumes, vendor agreements, vendor ticket evidence, support request files the agency added (T-1542), vendor
-   * document request files, client onboarding documents, vendor agreement version PDFs and finished backups.
+   * document request files, client onboarding documents, job application resumes (T-1712), vendor agreement version PDFs and finished backups.
    */
   private async storage(agencyId: string, db: Db): Promise<number> {
     const [row] = await db.$queryRaw<{ n: bigint | null }[]>`
@@ -287,6 +287,9 @@ export class LimitsService {
             JOIN "client_onboarding_submissions" s ON s."id" = o."submissionId"
             JOIN "client_onboarding_invites" i ON i."id" = s."inviteId"
             JOIN "users" u ON u."id" = i."createdById" WHERE u."agencyId" = ${agencyId}), 0)
+        + COALESCE((SELECT sum(j."resumeSizeBytes") FROM "job_applications" j
+            JOIN "requirements" r ON r."id" = j."requirementId"
+            JOIN "clients" c ON c."id" = r."clientId" WHERE c."agencyId" = ${agencyId}), 0)
         + COALESCE((SELECT sum("sizeBytes") FROM "data_backups" WHERE "agencyId" = ${agencyId} AND "scope" = 'AGENCY'), 0)
         AS n`;
     return Number(row?.n ?? 0);

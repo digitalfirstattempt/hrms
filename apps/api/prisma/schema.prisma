@@ -1110,6 +1110,7 @@ model User {
   jobApplicationsViewed                 JobApplication[]                      @relation("JobApplicationViewedBy")
   jobApplicationsRemarked               JobApplication[]                      @relation("JobApplicationRemarkedBy")
   jobApplicationRemarkChanges           JobApplicationRemarkChange[]          @relation("JobApplicationRemarkChangedBy")
+  jobApplicationsConverted              JobApplication[]                      @relation("JobApplicationConvertedBy")
   ownedLeads                            Lead[]                                @relation("LeadOwner")
   ownedVendors                          Vendor[]                              @relation("VendorOwner")
   /// Vendors mapped to this recruiter (T-1902, D-1735).
@@ -2229,6 +2230,8 @@ model Requirement {
   publishedToVendors Boolean                   @default(false)
   /// The public apply link token (T-1645, D-1190): `/apply/<token>`; null = no public posting. A public job page is meant to be shared, so the token is stored as is.
   applyToken         String?                   @unique
+  /// Opens of the public job page while it was live (T-1712, FLOW-018): every successful `GET /public/jobs/:token`, reloads included.
+  applyPageViews     Int                       @default(0)
   /// When it was last published to every vendor (T-883, D-360): the start of the head-start window. Null while unpublished, and for rows published before this column or by a writer that never sets it (no window then).
   publishedAt        DateTime?
   /// Review before release (T-837, D-234). The column default is APPROVED so every writer that never asks (seed, tests, rows from before) stays released; `RequirementsService.create` sets NOT_SUBMITTED.
@@ -2588,6 +2591,8 @@ model Candidate {
   tasks                 Task[]
   /// The lead it was converted from (T-306); relation only, no column on candidates.
   lead                  Lead?
+  /// The public job application it was made from (T-1712); relation only.
+  jobApplications       JobApplication[]
   /// Dated notes from the team (T-793, D-127).
   noteLog               CandidateNote[]
   /// Re-engagement contact log (T-843, D-183).
@@ -3513,6 +3518,7 @@ enum NotificationKind {
   SHORTFALL_RAISED
   CANDIDATE_REUSED
   SHORTFALL_DECIDED
+  JOB_APPLICATION_RECEIVED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -6518,6 +6524,7 @@ enum ReportKind {
   CLIENT_PROFITABILITY
   PLACEMENT_PROFITABILITY
   BILLING_DISPUTES
+  APPLICATION_SOURCES
 }
 
 /// Matches `SCHEDULE_FREQUENCIES` in @fa/shared.
@@ -9564,11 +9571,22 @@ model JobApplication {
   remark          String?
   remarkedAt      DateTime?
   remarkedById    String?
+  /// Resume sent with the form (T-1712): all four set or all null (CHECK job_applications_resume_complete). Moved to the candidate on conversion.
+  resumeKey       String?
+  resumeFileName  String?
+  resumeMimeType  String?
+  resumeSizeBytes Int?
+  /// The candidate this application was turned into, who did it and when (T-1712). Set once; a second conversion is 409.
+  candidateId     String?
+  convertedAt     DateTime?
+  convertedById   String?
   createdAt       DateTime  @default(now())
 
   requirement   Requirement                  @relation(fields: [requirementId], references: [id])
   viewedBy      User?                        @relation("JobApplicationViewedBy", fields: [viewedById], references: [id])
   remarkedBy    User?                        @relation("JobApplicationRemarkedBy", fields: [remarkedById], references: [id])
+  candidate     Candidate?                   @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  convertedBy   User?                        @relation("JobApplicationConvertedBy", fields: [convertedById], references: [id], onDelete: Restrict)
   remarkChanges JobApplicationRemarkChange[]
 
   @@index([requirementId, phone])
@@ -9576,6 +9594,8 @@ model JobApplication {
   @@index([viewedById])
   @@index([remarkedById])
   @@index([requirementId, experienceYears])
+  @@index([candidateId])
+  @@index([convertedById])
   @@map("job_applications")
 }
 
