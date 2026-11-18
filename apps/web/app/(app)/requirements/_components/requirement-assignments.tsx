@@ -1,9 +1,10 @@
 "use client";
 
-import { ROLE_LABEL, isOwner } from "@fa/shared";
+import { ROLE_LABEL, assignWouldExceed, isOwner } from "@fa/shared";
 import { UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ErrorNote } from "@/components/patterns/error-note";
 import type { PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,7 +12,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { AssigneePicker } from "./assignee-picker";
-import { useAssign, useAssignablePeople, useUnassign, type Requirement } from "./queries";
+import { useAssign, useAssignablePeople, useAssigneeLoad, useUnassign, type Requirement } from "./queries";
 
 type Assignment = Requirement["assignments"][number];
 
@@ -30,6 +31,9 @@ export function RequirementAssignments({ requirement, canAssign }: { requirement
   const unassign = useUnassign(requirement.id);
   const [person, setPerson] = useState<PickerOption | null>(null);
   const [removing, setRemoving] = useState<Assignment | null>(null);
+  // The chosen person's load, to warn (never block) before taking them past their capacity (T-2070).
+  const chosenLoad = useAssigneeLoad(person ? [person.id] : []).data?.items.find((l) => l.userId === person?.id);
+  const pastCapacity = chosenLoad !== undefined && assignWouldExceed(chosenLoad.openJobs, chosenLoad.capacity);
 
   const assignableIds = new Set(people?.map((p) => p.id));
   const assignedIds = new Set(requirement.assignments.map((a) => a.user.id));
@@ -96,6 +100,12 @@ export function RequirementAssignments({ requirement, canAssign }: { requirement
             <p className="text-xs text-muted-foreground">A requirement can have at most {MAX_ASSIGNEES} people assigned.</p>
           ) : (
             <AssigneePicker selected={person} onSelect={setPerson} assignedIds={assignedIds} />
+          )}
+          {person && pastCapacity && chosenLoad && (
+            <ErrorNote tone="warning" size="xs">
+              {person.title.replace(/ \(you\)$/, "")} already works {chosenLoad.openJobs} open {chosenLoad.openJobs === 1 ? "job" : "jobs"} and their capacity is{" "}
+              {chosenLoad.capacity}. Assigning takes them past it. You can still assign.
+            </ErrorNote>
           )}
           <Button type="submit" variant="outline" className="justify-self-start" disabled={!person || assign.isPending}>
             <UserPlus /> {assign.isPending ? "Assigning…" : "Assign"}

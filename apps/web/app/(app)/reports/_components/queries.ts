@@ -81,6 +81,23 @@ export function useRecruiterWorkload(params: { q?: string; page: number; pageSiz
   });
 }
 
+/**
+ * Sets or clears one person's own capacity (`PUT /reports/workload/:userId/capacity`, Owner and Manager, T-2070). Null puts them
+ * back on the agency's. Refreshes the workload and the requirement assign picker's load.
+ */
+export function useSetJobCapacity() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, capacity }: { userId: string; capacity: number | null }) =>
+      unwrap(api.PUT("/reports/workload/{userId}/capacity", { params: { path: { userId } }, body: { capacity } })),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["reports", "workload"] }),
+        queryClient.invalidateQueries({ queryKey: ["requirements", "assignee-load"] }),
+      ]),
+  });
+}
+
 export type SavedFilter = components["schemas"]["SavedReportFilterResponse"];
 export type SaveFilterBody = components["schemas"]["CreateSavedReportFilterDto"];
 

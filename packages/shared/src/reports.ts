@@ -177,10 +177,14 @@ export const RECRUITER_COMPARE_MAX = 5;
 export const RECRUITER_COMPARE_LABEL = "Compare recruiters";
 
 /**
- * Recruiter workload (T-844, F-111, D-157): the most open jobs one recruiter is meant to work at once. A fixed
- * number, not a per-person setting: a recruiter with fewer jobs has room, with more is over capacity.
+ * Recruiter workload (T-844, F-111, D-157, T-2070, D-2300): the most open jobs one recruiter is meant to work at once.
+ * Each person may have their own capacity (`users.jobCapacity`); a person without one uses the agency's
+ * `reports.recruiterJobCapacity` setting, whose default is this number.
  */
-export const RECRUITER_JOB_CAPACITY = 5;
+export const DEFAULT_RECRUITER_JOB_CAPACITY = 5;
+/** The smallest and largest capacity the Owner or a Manager may set, for the agency or one person. */
+export const JOB_CAPACITY_MIN = 1;
+export const JOB_CAPACITY_MAX = 50;
 
 export const WORKLOAD_LEVELS = ["AVAILABLE", "FULL", "OVER"] as const;
 export type WorkloadLevel = (typeof WORKLOAD_LEVELS)[number];
@@ -191,10 +195,20 @@ export const WORKLOAD_LEVEL_LABEL: Record<WorkloadLevel, string> = {
   OVER: "Over capacity",
 };
 
-/** How loaded a recruiter is, from the number of open jobs they are assigned to. */
-export function workloadLevel(openJobs: number): WorkloadLevel {
-  if (openJobs > RECRUITER_JOB_CAPACITY) return "OVER";
-  return openJobs === RECRUITER_JOB_CAPACITY ? "FULL" : "AVAILABLE";
+/** A person's capacity: their own when set, else the agency's. */
+export function jobCapacityOf(own: number | null, agencyDefault: number): number {
+  return own ?? agencyDefault;
+}
+
+/** How loaded a recruiter is, from the number of open jobs they are assigned to and their capacity. */
+export function workloadLevel(openJobs: number, capacity: number): WorkloadLevel {
+  if (openJobs > capacity) return "OVER";
+  return openJobs === capacity ? "FULL" : "AVAILABLE";
+}
+
+/** True when one more open job would take the person past their capacity: the assign picker warns, it never blocks. */
+export function assignWouldExceed(openJobs: number, capacity: number): boolean {
+  return openJobs + 1 > capacity;
 }
 
 /** The name of the Workload tab on the Reports page, next to Compare recruiters, for the roles that open the Recruiter report. */

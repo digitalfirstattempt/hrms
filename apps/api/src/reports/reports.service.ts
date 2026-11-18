@@ -15,6 +15,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { indiaDay } from '../common/date-only.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { JobCapacityService } from './job-capacity.service.js';
 import type { CompareRecruitersQuery } from './dto/compare.query.js';
 import type {
   CompareRecruiterPage,
@@ -59,7 +60,10 @@ export type PipelineSummary = Metrics & {
  */
 @Injectable()
 export class ReportsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly capacity: JobCapacityService,
+  ) {}
 
   async list(
     user: Caller,
@@ -193,8 +197,10 @@ export class ReportsService {
     now = new Date(),
   ): Promise<RecruiterWorkloadResponse> {
     this.assertMayCompare(user);
+    const agencyCapacity = await this.capacity.agencyCapacity(user.agencyId);
     const body = await this.prisma.$transaction(
-      (db) => recruiterWorkload(db, user, query, pageArgs(query)),
+      (db) =>
+        recruiterWorkload(db, user, query, pageArgs(query), agencyCapacity),
       READ_TRANSACTION,
     );
     return {

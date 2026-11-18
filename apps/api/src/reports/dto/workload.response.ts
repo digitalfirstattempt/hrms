@@ -20,7 +20,15 @@ export class RecruiterWorkloadRow {
   @ApiProperty()
   activeCandidates: number;
 
-  /** Open jobs as a percentage of the capacity, one decimal. */
+  /** The open jobs this person is meant to work at once: their own capacity, else the agency's. */
+  @ApiProperty()
+  capacity: number;
+
+  /** Their own capacity, or null when they use the agency's (T-2070). */
+  @ApiProperty({ type: Number, nullable: true })
+  ownCapacity: number | null;
+
+  /** Open jobs as a percentage of their capacity, one decimal. */
   @ApiProperty({ type: Number })
   loadPercent: number;
 
@@ -30,7 +38,7 @@ export class RecruiterWorkloadRow {
 
 /** `GET /reports/workload`: one page of recruiters by name, and the totals over every match. */
 export class RecruiterWorkloadResponse {
-  /** The open jobs one recruiter is meant to work at once. */
+  /** The agency's capacity (`reports.recruiterJobCapacity`), used by everyone without their own. */
   @ApiProperty()
   capacity: number;
 

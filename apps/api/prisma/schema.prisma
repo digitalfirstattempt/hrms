@@ -808,6 +808,9 @@ model User {
   /// Bell kinds this person turned off in Settings (T-788, D-124). A muted kind writes no notification row for
   /// them. Never holds a kind `isRequiredNotificationKind` names. Own preference only, never read for anyone else.
   mutedNotificationKinds NotificationKind[]          @default([])
+  /// Open jobs this person is meant to work at once (T-2070, D-2300). Null = the agency's
+  /// `reports.recruiterJobCapacity` setting. Set by the Owner or the person's Manager on Reports > Workload.
+  jobCapacity            Int?
   archivedAt             DateTime?
   createdAt              DateTime                    @default(now())
   updatedAt              DateTime                    @updatedAt
@@ -817,6 +820,9 @@ model User {
 
   recordScopeChanges     RecordScopeChange[] @relation("RecordScopeChangeUser")
   recordScopeChangesMade RecordScopeChange[] @relation("RecordScopeChangeBy")
+
+  jobCapacityChanges     JobCapacityChange[] @relation("JobCapacityChangeUser")
+  jobCapacityChangesMade JobCapacityChange[] @relation("JobCapacityChangeBy")
 
   presence UserPresence? @relation("PresenceUser")
 
@@ -8788,6 +8794,24 @@ model RecordScopeChange {
   @@index([userId, createdAt])
   @@index([changedById])
   @@map("record_scope_changes")
+}
+
+/// Audit of `users.jobCapacity` (T-2070, D-2300): one row per write that changed it. Null = the agency default.
+model JobCapacityChange {
+  id           String   @id @default(uuid())
+  userId       String
+  fromCapacity Int?
+  toCapacity   Int?
+  changedById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user      User @relation("JobCapacityChangeUser", fields: [userId], references: [id])
+  changedBy User @relation("JobCapacityChangeBy", fields: [changedById], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([changedById])
+  @@map("job_capacity_changes")
 }
 
 /// What an agency may require before a candidate moves into a stage (T-836, F-103, D-662). Matches `PIPELINE_CHECKS` in @fa/shared.

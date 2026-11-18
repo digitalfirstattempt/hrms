@@ -10212,6 +10212,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/workload/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_assigneeLoad"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/workload/{userId}/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ReportsController_setCapacity"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/dropouts": {
         parameters: {
             query?: never;
@@ -22965,6 +22997,8 @@ export interface components {
             teamLead: string | null;
             openJobs: number;
             activeCandidates: number;
+            capacity: number;
+            ownCapacity: number | null;
             loadPercent: number;
             /** @enum {string} */
             level: "AVAILABLE" | "FULL" | "OVER";
@@ -22981,6 +23015,27 @@ export interface components {
             openJobs: number;
             activeCandidates: number;
             unassignedJobs: number | null;
+        };
+        AssigneeLoadRow: {
+            /** Format: uuid */
+            userId: string;
+            openJobs: number;
+            capacity: number;
+            /** @enum {string} */
+            level: "AVAILABLE" | "FULL" | "OVER";
+        };
+        AssigneeLoadResponse: {
+            items: components["schemas"]["AssigneeLoadRow"][];
+        };
+        SetJobCapacityDto: {
+            /** @description Open jobs at once. Null puts the person back on the agency's capacity. */
+            capacity: number | null;
+        };
+        JobCapacityResponse: {
+            /** Format: uuid */
+            userId: string;
+            capacity: number;
+            ownCapacity: number | null;
         };
         NoShowRound: {
             round: number;
@@ -51932,6 +51987,81 @@ export interface operations {
             };
             /** @description Your role cannot open this report. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_assigneeLoad: {
+        parameters: {
+            query: {
+                /** @description The people to look up. Repeat the key. */
+                userIds: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssigneeLoadResponse"];
+                };
+            };
+            /** @description The people are not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_setCapacity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetJobCapacityDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobCapacityResponse"];
+                };
+            };
+            /** @description Not a valid capacity. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner or a Manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not someone you can assign. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

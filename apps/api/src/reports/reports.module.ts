@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { AppSettingsModule } from '../app-settings/app-settings.module.js';
+import { JobCapacityService } from './job-capacity.service.js';
 import { ReportBuilderController } from './report-builder.controller.js';
 import { ReportBuilderService } from './report-builder.service.js';
 import { ReportsController } from './reports.controller.js';
@@ -9,8 +11,9 @@ import { ReportsService } from './reports.service.js';
  * Excel and PDF download (T-797): read-only over other modules' tables.
  */
 @Module({
+  imports: [AppSettingsModule],
   controllers: [ReportsController, ReportBuilderController],
-  providers: [ReportsService, ReportBuilderService],
+  providers: [ReportsService, ReportBuilderService, JobCapacityService],
   exports: [ReportsService],
 })
 export class ReportsModule {}

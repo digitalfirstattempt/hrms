@@ -37527,6 +37527,95 @@
         ]
       }
     },
+    "/reports/workload/assignees": {
+      "get": {
+        "operationId": "ReportsController_assigneeLoad",
+        "parameters": [
+          {
+            "name": "userIds",
+            "required": true,
+            "in": "query",
+            "description": "The people to look up. Repeat the key.",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssigneeLoadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The people are not valid."
+          }
+        },
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
+    "/reports/workload/{userId}/capacity": {
+      "put": {
+        "operationId": "ReportsController_setCapacity",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetJobCapacityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCapacityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a valid capacity."
+          },
+          "403": {
+            "description": "Only the Owner or a Manager."
+          },
+          "404": {
+            "description": "Not someone you can assign."
+          }
+        },
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
     "/reports/dropouts": {
       "get": {
         "operationId": "ReportsController_dropouts",
@@ -84602,6 +84691,13 @@
           "activeCandidates": {
             "type": "number"
           },
+          "capacity": {
+            "type": "number"
+          },
+          "ownCapacity": {
+            "type": "number",
+            "nullable": true
+          },
           "loadPercent": {
             "type": "number"
           },
@@ -84620,6 +84716,8 @@
           "teamLead",
           "openJobs",
           "activeCandidates",
+          "capacity",
+          "ownCapacity",
           "loadPercent",
           "level"
         ]
@@ -84674,6 +84772,85 @@
           "openJobs",
           "activeCandidates",
           "unassignedJobs"
+        ]
+      },
+      "AssigneeLoadRow": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "openJobs": {
+            "type": "number"
+          },
+          "capacity": {
+            "type": "number"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "FULL",
+              "OVER"
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "openJobs",
+          "capacity",
+          "level"
+        ]
+      },
+      "AssigneeLoadResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssigneeLoadRow"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "SetJobCapacityDto": {
+        "type": "object",
+        "properties": {
+          "capacity": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Open jobs at once. Null puts the person back on the agency's capacity."
+          }
+        },
+        "required": [
+          "capacity"
+        ]
+      },
+      "JobCapacityResponse": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "capacity": {
+            "type": "number"
+          },
+          "ownCapacity": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "userId",
+          "capacity",
+          "ownCapacity"
         ]
       },
       "NoShowRound": {

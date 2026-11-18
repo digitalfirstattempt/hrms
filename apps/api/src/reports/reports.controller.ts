@@ -1,9 +1,12 @@
 import {
+  Body,
   Controller,
   Get,
   NotFoundException,
   Param,
   ParseEnumPipe,
+  ParseUUIDPipe,
+  Put,
   Query,
   StreamableFile,
 } from '@nestjs/common';
@@ -31,6 +34,13 @@ import { DropoutsResponse } from './dto/dropouts.response.js';
 import { RecruiterWorkloadResponse } from './dto/workload.response.js';
 import { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import { ReportResponse } from './dto/report.response.js';
+import {
+  AssigneeLoadQuery,
+  AssigneeLoadResponse,
+  JobCapacityResponse,
+  SetJobCapacityDto,
+} from './dto/job-capacity.dto.js';
+import { JobCapacityService } from './job-capacity.service.js';
 import { ReportsService } from './reports.service.js';
 
 const kindPipe = new ParseEnumPipe(REPORT_KINDS, {
@@ -49,7 +59,10 @@ const KIND = {
  */
 @Controller('reports')
 export class ReportsController {
-  constructor(private readonly reports: ReportsService) {}
+  constructor(
+    private readonly reports: ReportsService,
+    private readonly capacity: JobCapacityService,
+  ) {}
 
   // `compare`, `workload` and `dropouts` routes come before `:kind`, which would otherwise answer 404 "no such report".
   @Get('compare/people')
@@ -72,6 +85,32 @@ export class ReportsController {
     @Query() query: PaginationQuery,
   ): Promise<RecruiterWorkloadResponse> {
     return this.reports.workload(user, query);
+  }
+
+  /** The assign picker's load lookup (T-2070): gated like assigning, people outside the caller's reach are left out. */
+  @Get('workload/assignees')
+  @RequirePermission('requirements', 'assign')
+  @ApiOkResponse({ type: AssigneeLoadResponse })
+  @ApiBadRequestResponse({ description: 'The people are not valid.' })
+  assigneeLoad(
+    @CurrentUser() user: SessionUser,
+    @Query() query: AssigneeLoadQuery,
+  ): Promise<AssigneeLoadResponse> {
+    return this.capacity.assigneeLoad(user, query.userIds);
+  }
+
+  @Put('workload/:userId/capacity')
+  @RequirePermission('reports', 'view')
+  @ApiOkResponse({ type: JobCapacityResponse })
+  @ApiBadRequestResponse({ description: 'Not a valid capacity.' })
+  @ApiForbiddenResponse({ description: 'Only the Owner or a Manager.' })
+  @ApiNotFoundResponse({ description: 'Not someone you can assign.' })
+  setCapacity(
+    @CurrentUser() user: SessionUser,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() body: SetJobCapacityDto,
+  ): Promise<JobCapacityResponse> {
+    return this.capacity.set(user, userId, body.capacity);
   }
 
   @Get('dropouts')

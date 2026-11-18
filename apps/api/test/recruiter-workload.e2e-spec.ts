@@ -1,9 +1,17 @@
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { RECRUITER_JOB_CAPACITY, ROLES, type Role } from '@fa/shared';
+import {
+  DEFAULT_RECRUITER_JOB_CAPACITY as RECRUITER_JOB_CAPACITY,
+  ROLES,
+  type Role,
+} from '@fa/shared';
 import request from 'supertest';
 import type { RecruiterWorkloadResponse } from './../src/reports/dto/workload.response.js';
+import type {
+  AssigneeLoadResponse,
+  JobCapacityResponse,
+} from './../src/reports/dto/job-capacity.dto.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -18,7 +26,7 @@ import {
  * recruiter, over-capacity flagged, every number inside the caller's data scope. Names carry this
  * run's id and the list is searched for it, so the rows and totals are exact.
  */
-describe('Recruiter workload (e2e, T-844)', () => {
+describe('Recruiter workload (e2e, T-844, T-2070)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const run = randomUUID().slice(0, 8);
@@ -204,6 +212,9 @@ describe('Recruiter workload (e2e, T-844)', () => {
       where: { id: { in: requirementIds } },
     });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
+    await prisma.jobCapacityChange.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
@@ -318,5 +329,102 @@ describe('Recruiter workload (e2e, T-844)', () => {
 
   it('rejects a bad page', async () => {
     await workload(fx.boss, { page: '0' }, 400);
+  });
+
+  async function setCapacity(
+    user: TestUser,
+    target: TestUser,
+    capacity: number | null | string,
+    status = 200,
+  ) {
+    const res = await request(app.getHttpServer())
+      .put(`/api/v1/reports/workload/${target.id}/capacity`)
+      .set('Cookie', await sessionFor(user))
+      .set('X-Requested-With', 'fetch')
+      .send({ capacity })
+      .expect(status);
+    return res.body as JobCapacityResponse;
+  }
+
+  async function load(user: TestUser, people: TestUser[], status = 200) {
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/reports/workload/assignees')
+      .query({ userIds: people.map((p) => p.id) })
+      .set('Cookie', await sessionFor(user))
+      .expect(status);
+    return res.body as AssigneeLoadResponse;
+  }
+
+  describe('capacity per person (T-2070)', () => {
+    afterAll(async () => {
+      await prisma.user.updateMany({
+        where: { id: { in: [fx.busy.id, fx.light.id] } },
+        data: { jobCapacity: null },
+      });
+    });
+
+    it('only the Owner or a Manager sets it, for someone they may assign', async () => {
+      await setCapacity(fx.tl, fx.light, 3, 403);
+      await setCapacity(fx.accounts, fx.light, 3, 403);
+      await setCapacity(fx.manager, fx.outsider, 3, 404);
+      await setCapacity(fx.manager, fx.light, 0, 400);
+      await setCapacity(fx.manager, fx.light, 51, 400);
+      await setCapacity(fx.manager, fx.light, '2', 400);
+    });
+
+    it('workload measures each person against their own capacity, audited once per change', async () => {
+      expect(await setCapacity(fx.manager, fx.light, 1)).toEqual({
+        userId: fx.light.id,
+        capacity: 1,
+        ownCapacity: 1,
+      });
+      await setCapacity(fx.manager, fx.light, 1);
+      await setCapacity(fx.boss, fx.busy, 20);
+      const body = await workload(fx.boss);
+      expect(body.capacity).toBe(RECRUITER_JOB_CAPACITY);
+      expect(rowOf(body, fx.light)).toMatchObject({
+        capacity: 1,
+        ownCapacity: 1,
+        loadPercent: 100,
+        level: 'FULL',
+      });
+      expect(rowOf(body, fx.busy)).toMatchObject({
+        capacity: 20,
+        level: 'AVAILABLE',
+      });
+      expect(rowOf(body, fx.recruiter)).toMatchObject({
+        capacity: RECRUITER_JOB_CAPACITY,
+        ownCapacity: null,
+        level: 'OVER',
+      });
+      expect(body.overCapacity).toBe(1);
+      const changes = await prisma.jobCapacityChange.findMany({
+        where: { userId: fx.light.id },
+      });
+      expect(changes).toMatchObject([
+        { fromCapacity: null, toCapacity: 1, changedById: fx.manager.id },
+      ]);
+      expect(await setCapacity(fx.boss, fx.busy, null)).toMatchObject({
+        capacity: RECRUITER_JOB_CAPACITY,
+        ownCapacity: null,
+      });
+      expect((await workload(fx.boss)).overCapacity).toBe(2);
+    });
+
+    it("the assign picker's lookup gives the whole load of people the caller may assign", async () => {
+      const body = await load(fx.manager, [fx.light, fx.outsider, fx.busy]);
+      expect(body.items).toEqual([
+        { userId: fx.light.id, openJobs: 1, capacity: 1, level: 'FULL' },
+        {
+          userId: fx.busy.id,
+          openJobs: RECRUITER_JOB_CAPACITY + 2,
+          capacity: RECRUITER_JOB_CAPACITY,
+          level: 'OVER',
+        },
+      ]);
+      const team = await load(fx.otherTl, [fx.busy, fx.outsider]);
+      expect(team.items.map((r) => r.userId)).toEqual([fx.outsider.id]);
+      await load(fx.busy, [fx.light], 403);
+    });
   });
 });
