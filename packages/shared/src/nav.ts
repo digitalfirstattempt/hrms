@@ -68,6 +68,8 @@ export const NAV: NavSection[] = [
       { slug: "leads", title: "Leads & sourcing", icon: "Magnet", purpose: "Raw leads from job portals and referrals, waiting to be screened.", roles: LEADERSHIP_TL, labels: { TL: "Leads & data log" } },
       { slug: "vendors", title: "Vendors", icon: "Handshake", purpose: "Partner agencies that share candidates, with their submissions and payouts.", roles: LEADERSHIP_ACCOUNTS },
       { slug: "mapped-vendors", title: "Mapped vendors", icon: "Handshake", purpose: "Partner agencies mapped to you, with their submissions, interviews, selections and joinings.", roles: ["RECRUITER"] },
+      // Everyone else with Clients reaches Prospects through its view switch (T-2116, D-2312).
+      { slug: "clients/prospects", title: "Client prospects", icon: "Building2", purpose: "Client inquiries routed to you and the prospects they started.", roles: ["RECRUITER"] },
     ],
   },
   {

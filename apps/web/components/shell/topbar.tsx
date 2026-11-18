@@ -10,10 +10,13 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
 export function Topbar({ sections, footer }: { sections: NavSection[]; footer: NavItem[] }) {
-  const slug = usePathname().split("/")[1] ?? "";
-  const title =
-    [...sections.flatMap((s) => s.items), ...footer].find((i) => i.slug === slug)?.title ??
-    findNavItem(slug)?.title ?? (slug === "design" ? "Design system" : "");
+  const pathname = usePathname();
+  const slug = pathname.split("/")[1] ?? "";
+  // The longest of the role's items the page sits under, so a nested item ("clients/prospects", T-2116) names itself.
+  const own = [...sections.flatMap((s) => s.items), ...footer]
+    .filter((i) => pathname === `/${i.slug}` || pathname.startsWith(`/${i.slug}/`))
+    .sort((a, b) => b.slug.length - a.slug.length)[0];
+  const title = own?.title ?? findNavItem(slug)?.title ?? (slug === "design" ? "Design system" : "");
 
   return (
     <header className="sticky top-0 z-10 print:hidden flex h-14 shrink-0 items-center gap-3 border-b bg-card/95 px-4 backdrop-blur">

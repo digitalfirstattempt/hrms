@@ -41,6 +41,11 @@ describe('Client prospects and inquiries (e2e)', () => {
       .set('Cookie', cookie)
       .set('X-Requested-With', 'fetch')
       .send(body);
+  const del = (cookie: string, path: string) =>
+    request(app.getHttpServer())
+      .delete(`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch');
   const put = (cookie: string, path: string, body: object) =>
     http()
       .put(`/api/v1${path}`)
@@ -109,6 +114,9 @@ describe('Client prospects and inquiries (e2e)', () => {
     });
     await prisma.clientInquiryRoute.deleteMany({
       where: { assigneeId: { in: userIds } },
+    });
+    await prisma.notification.deleteMany({
+      where: { userId: { in: userIds } },
     });
     await prisma.clientChange.deleteMany({ where: { client: owned } });
     await prisma.clientCommercialSnapshot.deleteMany({
@@ -535,5 +543,76 @@ describe('Client prospects and inquiries (e2e)', () => {
     // The recruiter's manager sees it too (their people's inquiries).
     const managers = await get(managerCookie, '/client-inquiries');
     expect(managers.body.items.map((i: Inquiry) => i.id)).toContain(inquiry.id);
+  });
+  it('T-2116: the person a rule or an inquiry is routed to is told; a client rule can be cleared', async () => {
+    const {
+      manager,
+      recruiter,
+      managerCookie,
+      otherManagerCookie,
+      recruiterCookie,
+    } = await org();
+    const name = `Deepa Foods ${randomUUID().slice(0, 8)}`;
+    const made = await post(managerCookie, '/clients', { name });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const clientId = made.body.id as string;
+    const notices = (userId: string) =>
+      prisma.notification.findMany({
+        where: { userId, kind: 'CLIENT_INQUIRY_ROUTED' },
+        orderBy: { createdAt: 'asc' },
+        select: { message: true },
+      });
+
+    await put(managerCookie, `/client-inquiry-routes/clients/${clientId}`, {
+      assigneeId: recruiter.id,
+    }).then((r) => expect(r.status).toBe(200));
+    // Naming the same person again tells nobody twice.
+    await put(managerCookie, `/client-inquiry-routes/clients/${clientId}`, {
+      assigneeId: recruiter.id,
+    }).then((r) => expect(r.status).toBe(200));
+    await post(managerCookie, '/client-inquiries', {
+      source: 'REFERRAL',
+      name: 'Deepa',
+      message: 'Need cooks.',
+      clientId,
+    }).then((r) => expect(r.status).toBe(201));
+    expect((await notices(recruiter.id)).map((n) => n.message)).toEqual([
+      `You now handle client inquiries about ${name}.`,
+      `A client inquiry from Deepa about ${name} (source Referral) was routed to you. Its prospect is yours.`,
+    ]);
+
+    // Clearing: another manager gets 404, a recruiter 403; the client's manager clears it.
+    await del(
+      otherManagerCookie,
+      `/client-inquiry-routes/clients/${clientId}`,
+    ).expect(404);
+    await del(
+      recruiterCookie,
+      `/client-inquiry-routes/clients/${clientId}`,
+    ).expect(403);
+    const cleared = await del(
+      managerCookie,
+      `/client-inquiry-routes/clients/${clientId}`,
+    ).expect(200);
+    expect(
+      cleared.body.items.some(
+        (r: { client: { id: string } }) => r.client.id === clientId,
+      ),
+    ).toBe(false);
+    // Clearing again is harmless.
+    await del(
+      managerCookie,
+      `/client-inquiry-routes/clients/${clientId}`,
+    ).expect(200);
+
+    // Now it goes to the client's manager, who logged it, so no notice for them.
+    const back = await post(managerCookie, '/client-inquiries', {
+      source: 'REFERRAL',
+      name: 'Deepa',
+      message: 'Need waiters.',
+      clientId,
+    });
+    expect(back.body.assignee.id).toBe(manager.id);
+    expect(await notices(manager.id)).toEqual([]);
   });
 });

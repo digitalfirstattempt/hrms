@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -233,6 +234,17 @@ export class ClientInquiryRoutesController {
       params.clientId,
       body.assigneeId,
     );
+  }
+
+  /** Clears the rule of one client (T-2116, D-2312): its inquiries follow the client's manager again. */
+  @Delete('clients/:clientId')
+  @ApiOkResponse({ type: InquiryClientRoutePage })
+  @ApiNotFoundResponse({ description: 'The client is not one of yours.' })
+  clearClientRoute(
+    @CurrentUser() user: SessionUser,
+    @Param() params: InquiryClientParam,
+  ): Promise<InquiryClientRoutePage> {
+    return this.inquiries.clearClientRoute(user, params.clientId);
   }
 
   @Put(':source')

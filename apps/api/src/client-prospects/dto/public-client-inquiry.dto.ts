@@ -1,4 +1,5 @@
-import { ApiProperty, OmitType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { CreateClientInquiryDto } from './create-client-inquiry.dto.js';
 
 /**
@@ -9,7 +10,23 @@ import { CreateClientInquiryDto } from './create-client-inquiry.dto.js';
 export class PublicClientInquiryDto extends OmitType(CreateClientInquiryDto, [
   'source',
   'clientId',
-] as const) {}
+] as const) {
+  /** `formStamp` from `GET` of the form, sent back as is (T-2116, D-2312): the form must be open a few seconds first. */
+  @ApiProperty({ maxLength: 100 })
+  @IsString({ message: 'Reload the page and send the form again.' })
+  @MaxLength(100)
+  formStamp: string;
+
+  /**
+   * A field hidden from people (T-2116, D-2312). A visitor never fills it; a form with it filled is answered like any
+   * other and stored nowhere.
+   */
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  website?: string;
+}
 
 /** The staff view of the public inquiry form (T-1692, D-2251). */
 export class ClientInquiryPublicPageResponse {
@@ -37,6 +54,10 @@ export class CreatedClientInquiryPublicPageResponse extends ClientInquiryPublicP
 export class PublicClientInquiryPageResponse {
   @ApiProperty()
   agencyName: string;
+
+  /** When the form was opened, signed by the server; the form sends it back with the inquiry (T-2116). */
+  @ApiProperty()
+  formStamp: string;
 }
 
 /** The answer to a sent form: when it was received. Nothing about who it went to. */

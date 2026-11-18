@@ -39,10 +39,14 @@ export function InquiryForm({ token }: { token: string }) {
       </Card>
     );
   }
-  return <Body token={token} agencyName={form.data.agencyName} />;
+  return <Body token={token} agencyName={form.data.agencyName} formStamp={form.data.formStamp} />;
 }
 
-function Body({ token, agencyName }: { token: string; agencyName: string }) {
+/**
+ * Spam checks (T-2116, D-2312): the signed `formStamp` from opening the page goes back with the form (the API wants
+ * it a few seconds old), and `website` is a field people never see; only a bot fills it.
+ */
+function Body({ token, agencyName, formStamp }: { token: string; agencyName: string; formStamp: string }) {
   const send = useSendInquiry(token);
   const [sent, setSent] = useState(false);
 
@@ -65,7 +69,15 @@ function Body({ token, agencyName }: { token: string; agencyName: string }) {
     const text = (name: string) => String(data.get(name) ?? "").trim();
     const optional = (name: string) => text(name) || null;
     send.mutate(
-      { name: text("name"), company: optional("company"), email: optional("email"), phone: optional("phone"), message: text("message") },
+      {
+        name: text("name"),
+        company: optional("company"),
+        email: optional("email"),
+        phone: optional("phone"),
+        message: text("message"),
+        formStamp,
+        website: text("website") || undefined,
+      },
       { onSuccess: () => setSent(true) },
     );
   };
@@ -95,6 +107,12 @@ function Body({ token, agencyName }: { token: string; agencyName: string }) {
           <Field id="message" label="What do you need?" required>
             <Textarea id="message" name="message" required rows={5} maxLength={CLIENT_PROSPECT_TEXT_MAX} />
           </Field>
+          <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
+            <label>
+              Leave this empty
+              <input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
+            </label>
+          </div>
           <FormErrorNote />
           <Button type="submit" disabled={send.isPending}>
             {send.isPending ? "Sending…" : "Send inquiry"}

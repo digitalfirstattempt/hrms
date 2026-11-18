@@ -46,6 +46,7 @@ import { ClientsViewSwitch } from "./clients-view-switch";
 import { InquiryFormSheet, ProspectFormSheet } from "./prospect-forms";
 import {
   useArchiveProspect,
+  useClearInquiryClientRoute,
   useClientSearch,
   useConvertProspect,
   useEmployeeSearch,
@@ -457,6 +458,7 @@ function ClientRoutingTable() {
   const [page, setPage] = useState(1);
   const routes = useInquiryClientRoutes(page, true);
   const setRoute = useSetInquiryClientRoute();
+  const clearRoute = useClearInquiryClientRoute();
   const clientSearch = useSettledSearch();
   const clients = useClientSearch(clientSearch.q, true);
   const personSearch = useSettledSearch();
@@ -533,6 +535,9 @@ function ClientRoutingTable() {
               <TableRow>
                 <TableHead className="text-overline uppercase">Client</TableHead>
                 <TableHead className="text-overline uppercase">Handled by</TableHead>
+                <TableHead className="text-right">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -541,6 +546,23 @@ function ClientRoutingTable() {
                   <TableCell className="font-medium">{r.client.name}</TableCell>
                   <TableCell>
                     {r.assignee.name} <span className="text-xs text-muted-foreground">{ROLE_LABEL[r.assignee.role]}</span>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={clearRoute.isPending}
+                      aria-label={`Clear the rule for ${r.client.name}`}
+                      onClick={() =>
+                        clearRoute.mutate(r.client.id, {
+                          onSuccess: () => toast.success(`Inquiries about ${r.client.name} go to its manager again.`),
+                          onError: (e) => toast.error(errorMessage(e)),
+                        })
+                      }
+                    >
+                      Clear
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}

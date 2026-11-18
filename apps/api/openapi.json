@@ -13970,6 +13970,38 @@
         "tags": [
           "ClientInquiryRoutes"
         ]
+      },
+      "delete": {
+        "operationId": "ClientInquiryRoutesController_clearClientRoute",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InquiryClientRoutePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The client is not one of yours."
+          }
+        },
+        "tags": [
+          "ClientInquiryRoutes"
+        ]
       }
     },
     "/client-inquiry-routes/{source}": {
@@ -20883,7 +20915,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "CLIENT_INQUIRY_ROUTED"
               ]
             }
           }
@@ -42726,7 +42759,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "CLIENT_INQUIRY_ROUTED"
               ],
               "type": "string"
             }
@@ -58347,10 +58381,14 @@
         "properties": {
           "agencyName": {
             "type": "string"
+          },
+          "formStamp": {
+            "type": "string"
           }
         },
         "required": [
-          "agencyName"
+          "agencyName",
+          "formStamp"
         ]
       },
       "PublicClientInquiryDto": {
@@ -58378,11 +58416,20 @@
           "message": {
             "type": "string",
             "maxLength": 2000
+          },
+          "formStamp": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "website": {
+            "type": "string",
+            "maxLength": 500
           }
         },
         "required": [
           "name",
-          "message"
+          "message",
+          "formStamp"
         ]
       },
       "PublicClientInquiryReceiptResponse": {
@@ -65390,7 +65437,8 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
-              "REPLACEMENT_OVERDUE"
+              "REPLACEMENT_OVERDUE",
+              "CLIENT_INQUIRY_ROUTED"
             ]
           },
           "message": {
@@ -65559,7 +65607,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "CLIENT_INQUIRY_ROUTED"
               ]
             }
           }
@@ -65640,7 +65689,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "CLIENT_INQUIRY_ROUTED"
               ]
             }
           }
@@ -90222,7 +90272,8 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
-              "REPLACEMENT_OVERDUE"
+              "REPLACEMENT_OVERDUE",
+              "CLIENT_INQUIRY_ROUTED"
             ]
           },
           "label": {

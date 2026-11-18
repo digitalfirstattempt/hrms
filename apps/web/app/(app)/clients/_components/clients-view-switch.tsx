@@ -1,6 +1,6 @@
 "use client";
 
-import { RENEWAL_READ_ROLES, canManageClientOnboarding } from "@fa/shared";
+import { RENEWAL_READ_ROLES, canAccess, canManageClientOnboarding, findNavItem } from "@fa/shared";
 import { Building2, CalendarClock, ClipboardCheck, Handshake } from "lucide-react";
 import { ViewSwitch } from "@/components/patterns/view-switch";
 import { useCurrentUser } from "@/lib/session";
@@ -17,8 +17,10 @@ const RENEWALS = { key: "renewals", label: "Renewals", href: "/clients/renewals"
  */
 export function ClientsViewSwitch({ current }: { current: "list" | "prospects" | "onboarding" | "renewals" }) {
   const me = useCurrentUser();
+  const clients = findNavItem("clients");
   const views = [
-    LIST,
+    // A Recruiter opens Prospects from its own sidebar entry and has no client list (T-2116).
+    ...(clients && canAccess(me.role, clients) ? [LIST] : []),
     PROSPECTS,
     ...(canManageClientOnboarding(me.role) ? [ONBOARDING] : []),
     ...(RENEWAL_READ_ROLES.some((r) => r === me.role) ? [RENEWALS] : []),
