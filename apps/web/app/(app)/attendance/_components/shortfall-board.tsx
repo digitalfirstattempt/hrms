@@ -23,7 +23,7 @@ import { useClampPage } from "@/lib/pagination";
 import { formatMinutes } from "./format";
 import { useDecideShortfall, useShortfalls, type Shortfall } from "./queries";
 
-const TONE: Record<ShortfallStatus, Tone> = { PENDING: "warning", APPROVED: "success", REJECTED: "danger" };
+export const SHORTFALL_TONE: Record<ShortfallStatus, Tone> = { PENDING: "warning", APPROVED: "success", REJECTED: "danger" };
 
 /** Days checked out under the active-hours target (ORG-060, D-1726): the person's manager approves (a half day) or rejects, with a remark. */
 export function ShortfallBoard() {
@@ -86,7 +86,7 @@ export function ShortfallBoard() {
                     <span className="block text-xs text-muted-foreground">of {formatMinutes(row.targetMinutes)}</span>
                   </TableCell>
                   <TableCell>
-                    <StatusBadge tone={TONE[row.status]}>{SHORTFALL_STATUS_LABEL[row.status]}</StatusBadge>
+                    <StatusBadge tone={SHORTFALL_TONE[row.status]}>{SHORTFALL_STATUS_LABEL[row.status]}</StatusBadge>
                   </TableCell>
                   <TableCell className="text-right">
                     <Button variant="outline" size="sm" onClick={() => setOpen(row)} aria-label={`Open shortfall of ${row.person.name}`}>
@@ -102,12 +102,19 @@ export function ShortfallBoard() {
           </div>
         </div>
       )}
-      <Sheet open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
-        <SheetContent className="overflow-y-auto sm:max-w-md">
-          {open && <ShortfallDetail key={open.id} row={open} onDone={() => setOpen(null)} />}
-        </SheetContent>
-      </Sheet>
+      <ShortfallSheet row={open} onClose={() => setOpen(null)} />
     </div>
+  );
+}
+
+/** One shortfall in a side sheet: its result, and approve or reject for the person's manager. The team board opens it too (T-1690). */
+export function ShortfallSheet({ row, onClose }: { row: Shortfall | null; onClose: () => void }) {
+  return (
+    <Sheet open={row !== null} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="overflow-y-auto sm:max-w-md">
+        {row && <ShortfallDetail key={row.id} row={row} onDone={onClose} />}
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -143,7 +150,7 @@ function ShortfallDetail({ row, onDone }: { row: Shortfall; onDone: () => void }
       </SheetHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <div>
-          <StatusBadge tone={TONE[row.status]}>{SHORTFALL_STATUS_LABEL[row.status]}</StatusBadge>
+          <StatusBadge tone={SHORTFALL_TONE[row.status]}>{SHORTFALL_STATUS_LABEL[row.status]}</StatusBadge>
         </div>
         {row.decidedBy && (
           <p className="text-sm">

@@ -120,6 +120,17 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
     );
     expect(tlRow.canDecide).toBe(true);
 
+    // The team view carries the day's shortfall for the lead to decide (T-1690).
+    const team = await get(tlCookie, '/attendance/team').expect(200);
+    const teamRow = team.body.items.find(
+      (r: { person: { id: string } }) => r.person.id === recruiter.id,
+    );
+    expect(teamRow.shortfall).toMatchObject({
+      id: row.id,
+      status: 'PENDING',
+      canDecide: true,
+    });
+
     // A recruiter has no access to the board.
     await get(rec, '/attendance/shortfalls').expect(403);
     // Reject needs a reason.
@@ -140,6 +151,13 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
     expect(done.body.decidedBy.id).toBe(tl.id);
     expect(done.body.canDecide).toBe(false);
     expect(done.body.countsAsHalfDay).toBe(false);
+    // The person is told of the decision, once (T-1690).
+    const decided = await prisma.notification.findMany({
+      where: { kind: 'SHORTFALL_DECIDED', userId: recruiter.id },
+      select: { message: true },
+    });
+    expect(decided).toHaveLength(1);
+    expect(decided[0]?.message).toContain('stays a full day');
     await post(
       await sessionFor(boss),
       `/attendance/shortfalls/${row.id}/approve`,

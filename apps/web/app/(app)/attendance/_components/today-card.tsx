@@ -1,10 +1,12 @@
 "use client";
 
-import { Coffee, LogIn, LogOut, Play } from "lucide-react";
+import { BREAK_CATEGORIES, BREAK_CATEGORY_LABEL, type BreakCategory } from "@fa/shared";
+import { ChevronDown, Coffee, LogIn, LogOut, Play } from "lucide-react";
 import { toast } from "sonner";
 import { LoadError } from "@/components/patterns/load-error";
 import { AttendanceStatusBadge, StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatTime } from "@/lib/datetime";
@@ -35,9 +37,9 @@ export function TodayCard() {
       onError: (err) => toast.error(errorMessage(err)),
     });
 
-  const onBreak = (action: "start" | "end") =>
+  const onBreak = (action: { start: BreakCategory } | "end") =>
     rest.mutate(action, {
-      onSuccess: () => toast.success(action === "start" ? "Break started." : "Welcome back. Break ended."),
+      onSuccess: () => toast.success(action === "end" ? "Welcome back. Break ended." : `${BREAK_CATEGORY_LABEL[action.start]} started.`),
       onError: (err) => toast.error(errorMessage(err)),
     });
   const busy = check.isPending || rest.isPending;
@@ -54,7 +56,7 @@ export function TodayCard() {
             {data.leaveHalf && <StatusBadge tone="warning">Half-day leave</StatusBadge>}
             {data.breakStartedAt && (
               <StatusBadge tone="info">
-                {data.breakAuto ? "Automatic break" : "On break"} since {formatTime(data.breakStartedAt)}
+                {data.breakAuto ? "Automatic break" : `On ${BREAK_CATEGORY_LABEL[data.breakCategory].toLowerCase()}`} since {formatTime(data.breakStartedAt)}
               </StatusBadge>
             )}
           </div>
@@ -76,9 +78,21 @@ export function TodayCard() {
                 <Play /> End break
               </Button>
             ) : (
-              <Button size="lg" variant="outline" onClick={() => onBreak("start")} disabled={busy}>
-                <Coffee /> Start break
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="lg" variant="outline" disabled={busy}>
+                    <Coffee /> Start break <ChevronDown />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-auto min-w-40">
+                  <DropdownMenuLabel>What kind of break?</DropdownMenuLabel>
+                  {BREAK_CATEGORIES.map((category) => (
+                    <DropdownMenuItem key={category} onSelect={() => onBreak({ start: category })}>
+                      {BREAK_CATEGORY_LABEL[category]}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
             <Button size="lg" variant="outline" onClick={() => onCheck("out")} disabled={busy}>
               <LogOut /> Check out

@@ -1,3 +1,4 @@
+import type { BreakCategory } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -54,12 +55,14 @@ export function useCheck() {
   });
 }
 
-/** Start or end a break on today's check-in (T-798). Both answer the new `today`. */
+/** Start a break of a category (T-1690: break, lunch or tea), or end the open one, on today's check-in (T-798). Both answer the new `today`. */
 export function useBreak() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (action: "start" | "end") =>
-      action === "start" ? unwrap(api.POST("/attendance/break/start", { body: {} })) : unwrap(api.POST("/attendance/break/end")),
+    mutationFn: (action: { start: BreakCategory } | "end") =>
+      action === "end"
+        ? unwrap(api.POST("/attendance/break/end"))
+        : unwrap(api.POST("/attendance/break/start", { body: { category: action.start } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
   });
 }

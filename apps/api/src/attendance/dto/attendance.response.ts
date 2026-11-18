@@ -7,6 +7,7 @@ import {
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
+import { ShortfallResponse } from './shortfall.dto.js';
 
 /** One day's check-in and check-out. Times are UTC instants; the web shows them in India time. */
 export class AttendanceRecord {
@@ -118,6 +119,10 @@ export class TeamAttendanceRow {
 
   @ApiProperty({ type: AttendanceRecord, nullable: true })
   record: AttendanceRecord | null;
+
+  /** The day's active-hours shortfall (T-1634, T-1690), or null when it has none. */
+  @ApiProperty({ type: ShortfallResponse, nullable: true })
+  shortfall: ShortfallResponse | null;
 }
 
 /** One calendar day in a month view (`GET /attendance/month`). */

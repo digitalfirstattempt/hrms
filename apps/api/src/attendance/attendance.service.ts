@@ -38,6 +38,7 @@ import {
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import { foldMonth, monthRange } from './attendance-month.js';
+import { SHORTFALL_SELECT, toShortfallResponse } from './shortfalls.service.js';
 import type {
   AttendanceMonthResponse,
   AttendancePage,
@@ -597,7 +598,13 @@ export class AttendanceService {
           ...PERSON_SELECT,
           ...SHIFT_SELECT,
           // At most one of each: (user, day) is unique, and one approved leave is enough.
-          attendanceDays: { where: { day: date }, select: RECORD_SELECT },
+          attendanceDays: {
+            where: { day: date },
+            select: {
+              ...RECORD_SELECT,
+              shortfall: { select: SHORTFALL_SELECT },
+            },
+          },
           leaveRequests: {
             where: approvedLeaveOn(date),
             select: LEAVE_COVER_SELECT,
@@ -619,6 +626,9 @@ export class AttendanceService {
           status: attendanceStatus(record, onFullLeave(leave, date)),
           leaveHalf: leave !== null && isHalfOn(leave, date),
           record: record ? toRecord(record, now) : null,
+          shortfall: record?.shortfall
+            ? toShortfallResponse(caller, record.shortfall)
+            : null,
         };
       }),
       total,
