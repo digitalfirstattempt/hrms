@@ -95,6 +95,12 @@ describe('Replacement cases (e2e)', () => {
       .set('Cookie', cookie)
       .set('X-Requested-With', 'fetch')
       .send(body);
+  const patch = (cookie: string, path: string, body: object) =>
+    http()
+      .patch(`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
 
   /** A candidate placed and Joined; returns the submission and joining ids. */
   /**
@@ -186,7 +192,14 @@ describe('Replacement cases (e2e)', () => {
     ).id;
     requirementId = (
       await prisma.requirement.create({
-        data: { clientId, title: `Telecaller ${run}`, createdById: manager.id },
+        // An approved JD with a long replacement clause, so every drop here is inside it (T-2062).
+        data: {
+          clientId,
+          title: `Telecaller ${run}`,
+          createdById: manager.id,
+          approvalStatus: 'APPROVED',
+          replacementDays: 3650,
+        },
         select: { id: true },
       })
     ).id;
@@ -525,6 +538,71 @@ describe('Replacement cases (e2e)', () => {
     await post(c.manager, '/replacement-cases', {
       joiningId: original.joiningId,
     }).expect(201);
+  });
+
+  // T-2062 (D-2192): the drop day must be inside the replacement days counted from the joining date.
+  it('opens a case only for a drop inside the replacement days, with a written refusal outside', async () => {
+    // The clause is copied onto the joining at Joined, so a short one is set before the placement.
+    await prisma.requirement.update({
+      where: { id: requirementId },
+      data: { replacementDays: 5 },
+    });
+    let original: { submissionId: string; joiningId: string };
+    try {
+      original = await placed('2026-11-01', false);
+    } finally {
+      await prisma.requirement.update({
+        where: { id: requirementId },
+        data: { replacementDays: 3650 },
+      });
+    }
+    await post(c.boss, `/submissions/${original.submissionId}/move`, {
+      stage: 'DROPPED',
+      droppedOn: '2026-11-07',
+    }).expect(200);
+    const late = await post(c.manager, '/replacement-cases', {
+      joiningId: original.joiningId,
+    }).expect(400);
+    expect(late.body.message).toBe(
+      'No replacement is owed: the candidate dropped on 7 Nov 2026, after the 5-day replacement period ended on 6 Nov 2026.',
+    );
+    const fix = (droppedOn: string) =>
+      patch(c.manager, `/joinings/${original.joiningId}`, {
+        joiningDate: '2026-11-01',
+        droppedOn,
+      }).expect(200);
+    await fix('2026-10-31');
+    const early = await post(c.manager, '/replacement-cases', {
+      joiningId: original.joiningId,
+    }).expect(400);
+    expect(early.body.message).toMatch(/before the joining date 1 Nov 2026/);
+    await fix('2026-11-06');
+    await post(c.manager, '/replacement-cases', {
+      joiningId: original.joiningId,
+    }).expect(201);
+  });
+
+  it('refuses a placement whose job has no approved replacement days', async () => {
+    await prisma.requirement.update({
+      where: { id: requirementId },
+      data: { replacementDays: null },
+    });
+    let original: { submissionId: string; joiningId: string };
+    try {
+      original = await placed('2026-11-02', false);
+    } finally {
+      await prisma.requirement.update({
+        where: { id: requirementId },
+        data: { replacementDays: 3650 },
+      });
+    }
+    await drop(original.submissionId);
+    const res = await post(c.manager, '/replacement-cases', {
+      joiningId: original.joiningId,
+    }).expect(400);
+    expect(res.body.message).toBe(
+      'No replacement is owed: this job has no approved replacement days.',
+    );
   });
 
   it('needs the client to have replacement deadline days', async () => {
