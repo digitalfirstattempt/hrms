@@ -224,6 +224,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `coalesce(${person('fromOwnerId')}, 'none') || ' → ' || coalesce(${person('toOwnerId')}, 'none')`,
   },
   {
+    key: 'inquiry-route',
+    table: 'client_inquiry_route_changes',
+    area: 'CLIENTS',
+    actor: ACTOR,
+    action: `CASE WHEN "toAssigneeId" IS NULL THEN 'Inquiry routing rule cleared' WHEN "fromAssigneeId" IS NULL THEN 'Inquiry routing rule set' ELSE 'Inquiry routing rule changed' END`,
+    subject: `coalesce(${lookup('clients', 'clientId')}, 'Source: ' || initcap(replace("source"::text, '_', ' ')))`,
+    detail: `coalesce(${person('fromAssigneeId')}, 'none') || ' → ' || coalesce(${person('toAssigneeId')}, 'none')`,
+  },
+  {
     key: 'client-approval',
     table: 'client_approval_changes',
     area: 'CLIENTS',

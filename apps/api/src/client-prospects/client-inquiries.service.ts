@@ -53,6 +53,29 @@ import type {
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
+/**
+ * The audit row of a routing rule set, changed or cleared (T-2133, D-2374), in the rule's transaction. Setting the
+ * person it already names writes none.
+ */
+async function logRouteChange(
+  tx: Prisma.TransactionClient,
+  caller: Caller,
+  rule: { source: InquirySource } | { clientId: string },
+  from: string | null | undefined,
+  to: string | null,
+): Promise<void> {
+  if ((from ?? null) === to) return;
+  await tx.clientInquiryRouteChange.create({
+    data: {
+      agencyId: caller.agencyId,
+      ...rule,
+      fromAssigneeId: from ?? null,
+      toAssigneeId: to,
+      changedById: caller.id,
+    },
+  });
+}
+
 /** The bell notice of a routed inquiry (T-2116, D-2312). */
 export function inquiryRoutedMessage(
   from: string,
@@ -371,6 +394,13 @@ export class ClientInquiriesService {
         create: { agencyId: caller.agencyId, source, assigneeId },
         update: { assigneeId },
       });
+      await logRouteChange(
+        tx,
+        caller,
+        { source },
+        before?.assigneeId,
+        assigneeId,
+      );
       await this.noticeNewHandler(tx, caller, before?.assigneeId, assigneeId, {
         source,
       });
@@ -430,6 +460,13 @@ export class ClientInquiriesService {
         create: { agencyId: caller.agencyId, clientId, assigneeId },
         update: { assigneeId },
       });
+      await logRouteChange(
+        tx,
+        caller,
+        { clientId },
+        before?.assigneeId,
+        assigneeId,
+      );
       await this.noticeNewHandler(tx, caller, before?.assigneeId, assigneeId, {
         client: client.name,
       });
@@ -446,7 +483,19 @@ export class ClientInquiriesService {
     clientId: string,
   ): Promise<InquiryClientRoutePage> {
     await this.clientInScope(caller, clientId, 404);
-    await this.prisma.clientInquiryRoute.deleteMany({ where: { clientId } });
+    await this.prisma.$transaction(async (tx) => {
+      // The removed row names who it went to; a clear that found no rule writes no audit row (T-2133).
+      const removed = await tx.clientInquiryRoute.findUnique({
+        where: { clientId },
+        select: { id: true, assigneeId: true },
+      });
+      if (!removed) return;
+      const { count } = await tx.clientInquiryRoute.deleteMany({
+        where: { id: removed.id },
+      });
+      if (count === 0) return;
+      await logRouteChange(tx, caller, { clientId }, removed.assigneeId, null);
+    });
     return this.clientRoutes(caller, { page: 1, pageSize: 20 });
   }
 

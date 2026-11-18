@@ -71,6 +71,7 @@ describe('Public website client inquiries (e2e)', () => {
     });
     await prisma.clientProspect.deleteMany({ where: { agencyId } });
     await prisma.clientInquiry.deleteMany({ where: { agencyId } });
+    await prisma.clientInquiryRouteChange.deleteMany({ where: { agencyId } });
     await prisma.clientInquiryRoute.deleteMany({ where: { agencyId } });
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },

@@ -99,11 +99,12 @@ model Agency {
   /// SHA-256 (lower-case hex) of the token in the agency's always-on public vendor registration page link (T-2049,
   /// D-2141; hashed at rest like shared links, T-2090, D-2200). The token itself is shown once, when the Owner makes the
   /// link; a new link replaces this hash. The Owner closes the page with the `vendors.publicRegistration` setting.
-  vendorRegistrationTokenHash String?                 @unique
+  vendorRegistrationTokenHash String?                    @unique
   /// SHA-256 of the public website inquiry form token (T-1692, D-2251), like the vendor page's. Shown once to the Owner;
   /// a new link replaces it. The Owner closes the form with the `clients.publicInquiries` setting.
-  clientInquiryTokenHash      String?                 @unique
+  clientInquiryTokenHash      String?                    @unique
   onboardingOwnerChanges      OnboardingOwnerChange[]
+  inquiryRouteChanges         ClientInquiryRouteChange[]
 
   @@map("agencies")
 }
@@ -1039,6 +1040,9 @@ model User {
   onboardingOwnerChangesMade            OnboardingOwnerChange[]               @relation("OnboardingOwnerChangeBy")
   onboardingOwnerChangesFrom            OnboardingOwnerChange[]               @relation("OnboardingOwnerChangeFrom")
   onboardingOwnerChangesTo              OnboardingOwnerChange[]               @relation("OnboardingOwnerChangeTo")
+  inquiryRouteChangesMade               ClientInquiryRouteChange[]            @relation("InquiryRouteChangeBy")
+  inquiryRouteChangesFrom               ClientInquiryRouteChange[]            @relation("InquiryRouteChangeFrom")
+  inquiryRouteChangesTo                 ClientInquiryRouteChange[]            @relation("InquiryRouteChangeTo")
   joiningBillingChanges                 JoiningBillingChange[]                @relation("JoiningBillingChangeBy")
   offerLetters                          OfferLetter[]                         @relation("OfferLetterCreatedBy")
   joiningDocumentsTicked                JoiningDocument[]                     @relation("JoiningDocumentTickedBy")
@@ -1573,6 +1577,7 @@ model Client {
   prospect                 ClientProspect?
   inquiries                ClientInquiry[]
   inquiryRoute             ClientInquiryRoute?
+  inquiryRouteChanges      ClientInquiryRouteChange[]
 
   onboardingOwnerChanges OnboardingOwnerChange[]
   managerCovers          ClientCover[]
@@ -2796,20 +2801,20 @@ model CandidateContactReversal {
 
 /// A candidate put forward for one requirement. Holds the pipeline stage.
 model Submission {
-  id                String    @id @default(uuid())
+  id                String            @id @default(uuid())
   candidateId       String
   requirementId     String
   /// Recruiter working this submission. Recruiter data scope filters on it.
   ownerId           String
-  stage             Stage     @default(INTERESTED)
+  stage             Stage             @default(INTERESTED)
   /// The status within `stage` (T-1904, D-2280): one of the stage's `SUBMISSION_STATUS_STAGE` entries or null.
   /// Written only by `moveStage`, which clears it on every move that names none.
   status            SubmissionStatus?
   /// Why it was dropped, from the catalog (T-882, F-149); set only while `stage` is DROPPED (CHECK), never required.
   rejectionReasonId String?
   archivedAt        DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
   candidate        Candidate               @relation(fields: [candidateId], references: [id])
   requirement      Requirement             @relation(fields: [requirementId], references: [id])
@@ -2844,7 +2849,7 @@ model Submission {
 
 /// Audit log: one row per stage move.
 model SubmissionStageChange {
-  id           String   @id @default(uuid())
+  id           String            @id @default(uuid())
   submissionId String
   /// Null for the first stage, when the submission is created.
   fromStage    Stage?
@@ -2854,8 +2859,8 @@ model SubmissionStageChange {
   toStatus     SubmissionStatus?
   changedById  String
   note         String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
 
   submission Submission                      @relation(fields: [submissionId], references: [id])
   changedBy  User                            @relation("StageChangeBy", fields: [changedById], references: [id])
@@ -2952,17 +2957,17 @@ model StageRequestStatusChange {
 }
 
 model Interview {
-  id                  String          @id @default(uuid())
+  id                  String           @id @default(uuid())
   submissionId        String
-  round               Int             @default(1)
+  round               Int              @default(1)
   scheduledAt         DateTime
-  status              InterviewStatus @default(SCHEDULED)
+  status              InterviewStatus  @default(SCHEDULED)
   /// Room or video-call link (T-305, D-037).
   location            String?
   interviewerName     String?
   notes               String?
   /// How many times the interview was moved to another time (T-1648): 0 is a fresh line-up, above 0 a rescheduled one.
-  rescheduleCount     Int             @default(0)
+  rescheduleCount     Int              @default(0)
   /// The first time it was scheduled, never overwritten by a reschedule (T-1723). Null on rows older than the column, read as `scheduledAt`.
   originalScheduledAt DateTime?
   /// Who asked for the latest move (T-1751); null until the interview is moved. Shown as Candidate or Client rescheduled.
@@ -2970,8 +2975,8 @@ model Interview {
   /// The result recorded for the round (T-2059, D-2282); only while COMPLETED (CHECK), cleared when the status leaves it.
   result              InterviewResult?
   createdById         String
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   submission    Submission        @relation(fields: [submissionId], references: [id])
   createdBy     User              @relation("InterviewCreatedBy", fields: [createdById], references: [id])
@@ -9696,6 +9701,34 @@ model ClientInquiryRoute {
 
   @@unique([agencyId, source])
   @@map("client_inquiry_routes")
+}
+
+/// Audit row of a client inquiry routing rule (T-2133, D-2374): set, changed or cleared, for a source or a client;
+/// written only by `ClientInquiriesService` in the rule's transaction. Audit Center source `inquiry-route`.
+model ClientInquiryRouteChange {
+  id             String         @id @default(uuid())
+  agencyId       String
+  /// Exactly one of `source` and `clientId`, like the rule (CHECK).
+  source         InquirySource?
+  clientId       String?
+  /// Null when there was no rule before (set) or none after (cleared).
+  fromAssigneeId String?
+  toAssigneeId   String?
+  changedById    String
+  createdAt      DateTime       @default(now())
+
+  agency       Agency  @relation(fields: [agencyId], references: [id])
+  client       Client? @relation(fields: [clientId], references: [id])
+  fromAssignee User?   @relation("InquiryRouteChangeFrom", fields: [fromAssigneeId], references: [id])
+  toAssignee   User?   @relation("InquiryRouteChangeTo", fields: [toAssigneeId], references: [id])
+  changedBy    User    @relation("InquiryRouteChangeBy", fields: [changedById], references: [id])
+
+  @@index([agencyId, createdAt])
+  @@index([clientId])
+  @@index([fromAssigneeId])
+  @@index([toAssigneeId])
+  @@index([changedById])
+  @@map("client_inquiry_route_changes")
 }
 
 /// One published wording of the vendor agreement (T-1652, D-1701). Append-only; the highest version is in force, and
