@@ -24,6 +24,17 @@ import { SHORTFALL_TONE, ShortfallSheet } from "./shortfall-board";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * Phone layout (T-2078, same classes as the renewals worklist, T-1123): under `md` each person is a bordered card with
+ * the cells stacked and the shortfall last, so a manager reviews it without scrolling sideways. One DOM.
+ */
+const CARD_TABLE = "max-md:block";
+const CARD_HEAD = "max-md:hidden";
+const CARD_BODY = "max-md:flex max-md:flex-col max-md:gap-3 max-md:p-3 max-md:[&_tr:last-child]:border";
+const CARD_ROW = "max-md:flex max-md:flex-col max-md:gap-1.5 max-md:rounded-lg max-md:border max-md:p-3";
+const CARD_CELL = "max-md:block max-md:min-w-0 max-md:max-w-none max-md:p-0";
+const CARD_DETAIL = `${CARD_CELL} max-md:text-sm`;
+
 /** Everyone the lead looks after on one day (default today): shift, status, times and late mark. */
 export function TeamBoard() {
   const { get, page, setParams } = useListParams();
@@ -56,8 +67,8 @@ export function TeamBoard() {
         <EmptyState icon={Users} title={q ? "Nobody matches your search" : "Nobody to show"} hint={q ? "Try a different name." : "People who report to you show up here."} />
       ) : (
         <div className="rounded-xl border bg-card">
-          <Table aria-busy={isFetching}>
-            <TableHeader>
+          <Table aria-busy={isFetching} className={CARD_TABLE}>
+            <TableHeader className={CARD_HEAD}>
               <TableRow>
                 <TableHead className="text-overline uppercase">Person</TableHead>
                 <TableHead className="text-overline uppercase">Status</TableHead>
@@ -68,14 +79,14 @@ export function TeamBoard() {
                 <TableHead className="text-overline uppercase">Shortfall</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody className={CARD_BODY}>
               {data.items.map((row) => (
-                <TableRow key={row.person.id}>
-                  <TableCell>
+                <TableRow key={row.person.id} className={CARD_ROW}>
+                  <TableCell className={CARD_CELL}>
                     <span className="block font-medium">{row.person.name}</span>
                     <span className="block text-xs text-muted-foreground">{ROLE_LABEL[row.person.role]}</span>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className={CARD_CELL}>
                     <div className="flex flex-wrap items-center gap-1">
                       <AttendanceStatusBadge status={row.status} />
                       {row.leaveHalf && <StatusBadge tone="warning">Half-day leave</StatusBadge>}
@@ -84,13 +95,23 @@ export function TeamBoard() {
                       )}
                     </div>
                   </TableCell>
-                  <TableCell className="tabular whitespace-nowrap">{row.record ? formatTime(row.record.checkInAt) : "—"}</TableCell>
-                  <TableCell className="tabular whitespace-nowrap">{row.record?.checkOutAt ? formatTime(row.record.checkOutAt) : "—"}</TableCell>
-                  <TableCell className={row.record?.lateMinutes ? "whitespace-nowrap text-warning" : "whitespace-nowrap"}>
+                  <TableCell className={`tabular whitespace-nowrap ${CARD_DETAIL}`}>
+                    <CardLabel>In </CardLabel>
+                    {row.record ? formatTime(row.record.checkInAt) : "—"}
+                  </TableCell>
+                  <TableCell className={`tabular whitespace-nowrap ${CARD_DETAIL}`}>
+                    <CardLabel>Out </CardLabel>
+                    {row.record?.checkOutAt ? formatTime(row.record.checkOutAt) : "—"}
+                  </TableCell>
+                  <TableCell className={`whitespace-nowrap ${CARD_DETAIL} ${row.record?.lateMinutes ? "text-warning" : ""}`}>
+                    <CardLabel>Arrival </CardLabel>
                     {(row.record && lateLabel(row.record.lateMinutes)) ?? "—"}
                   </TableCell>
-                  <TableCell className="tabular whitespace-nowrap text-muted-foreground">{shiftLabel(row.shiftStart, row.shiftEnd)}</TableCell>
-                  <TableCell>
+                  <TableCell className={`tabular whitespace-nowrap text-muted-foreground ${CARD_DETAIL}`}>
+                    <CardLabel>Shift </CardLabel>
+                    {shiftLabel(row.shiftStart, row.shiftEnd)}
+                  </TableCell>
+                  <TableCell className={`${CARD_CELL} max-md:mt-1.5`}>
                     {row.shortfall ? (
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge tone={SHORTFALL_TONE[row.shortfall.status]}>{SHORTFALL_STATUS_LABEL[row.shortfall.status]}</StatusBadge>
@@ -100,7 +121,9 @@ export function TeamBoard() {
                         </Button>
                       </div>
                     ) : (
-                      "—"
+                      <>
+                        <CardLabel>Shortfall </CardLabel>—
+                      </>
                     )}
                   </TableCell>
                 </TableRow>
@@ -131,4 +154,9 @@ function ExportButtons({ date }: { date: string }) {
       </Button>
     </div>
   );
+}
+
+/** The column name in front of a value on a phone card, where the table header is hidden. */
+function CardLabel({ children }: { children: string }) {
+  return <span className="text-muted-foreground md:hidden">{children}</span>;
 }
