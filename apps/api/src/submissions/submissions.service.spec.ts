@@ -623,13 +623,14 @@ describe('SubmissionsService', () => {
       );
       expect(tx.submission.updateMany).toHaveBeenCalledWith({
         where: { id: SUBMISSION, stage: 'INTERESTED' },
-        data: { stage: 'SCREENING', rejectionReasonId: null },
+        data: { stage: 'SCREENING', status: null, rejectionReasonId: null },
       });
       expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
         data: {
           submissionId: SUBMISSION,
           fromStage: 'INTERESTED',
           toStage: 'SCREENING',
+          toStatus: null,
           changedById: ME,
           note: 'Spoke on the phone.',
         },

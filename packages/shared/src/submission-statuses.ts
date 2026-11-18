@@ -1,0 +1,73 @@
+import type { Stage } from "./stages.js";
+
+/**
+ * A finer status within a pipeline stage (T-1904, Excel ORG-031, FLOW-030, D-2280). The stage list stays `STAGES`
+ * (D-662); each status belongs to exactly one stage (`SUBMISSION_STATUS_STAGE`) and is kept on the submission only
+ * while it sits in that stage. The API's Prisma enum `SubmissionStatus` uses this list.
+ */
+export const SUBMISSION_STATUSES = [
+  "TELEPHONIC_DONE",
+  "PROCEED_FOR_INTERVIEW",
+  "FIRST_ROUND",
+  "SECOND_ROUND",
+  "SELECTED_HOLD",
+  "REJECTED",
+  "NOT_INTERESTED",
+] as const;
+export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
+
+export const SUBMISSION_STATUS_LABEL: Record<SubmissionStatus, string> = {
+  TELEPHONIC_DONE: "Telephonic done",
+  PROCEED_FOR_INTERVIEW: "Proceed for interview",
+  FIRST_ROUND: "1st round",
+  SECOND_ROUND: "2nd round",
+  SELECTED_HOLD: "Selected hold",
+  REJECTED: "Rejected",
+  NOT_INTERESTED: "Not interested",
+};
+
+/** The one stage each status belongs to (D-2280; the Owner has not confirmed the mapping). */
+export const SUBMISSION_STATUS_STAGE: Record<SubmissionStatus, Stage> = {
+  TELEPHONIC_DONE: "SCREENING",
+  PROCEED_FOR_INTERVIEW: "INTERVIEW_SCHEDULED",
+  FIRST_ROUND: "INTERVIEW_SCHEDULED",
+  SECOND_ROUND: "INTERVIEW_SCHEDULED",
+  SELECTED_HOLD: "INTERVIEW_COMPLETED",
+  REJECTED: "DROPPED",
+  NOT_INTERESTED: "DROPPED",
+};
+
+/** The statuses a submission at `stage` may carry, in list order (empty for a stage with none). */
+export function statusesForStage(stage: Stage): SubmissionStatus[] {
+  return SUBMISSION_STATUSES.filter((s) => SUBMISSION_STATUS_STAGE[s] === stage);
+}
+
+/** The status that books an interview: a move to it needs the interview time (T-2058, D-2281). */
+export const INTERVIEW_STATUS_TRIGGER: SubmissionStatus = "PROCEED_FOR_INTERVIEW";
+
+/**
+ * The result of an interview round (T-2059, Excel FLOW-034, D-2282). Recording one completes the interview and moves
+ * the candidate (`INTERVIEW_RESULT_MOVE`); every result but Selected needs a reason.
+ */
+export const INTERVIEW_RESULTS = ["SELECTED", "REJECTED", "NOT_INTERESTED", "HOLD"] as const;
+export type InterviewResult = (typeof INTERVIEW_RESULTS)[number];
+
+export const INTERVIEW_RESULT_LABEL: Record<InterviewResult, string> = {
+  SELECTED: "Selected",
+  REJECTED: "Rejected",
+  NOT_INTERESTED: "Not interested",
+  HOLD: "Hold",
+};
+
+/** Where each result puts the candidate: the stage and the status within it (null = no status). */
+export const INTERVIEW_RESULT_MOVE: Record<InterviewResult, { stage: Stage; status: SubmissionStatus | null }> = {
+  SELECTED: { stage: "SELECTED", status: null },
+  REJECTED: { stage: "DROPPED", status: "REJECTED" },
+  NOT_INTERESTED: { stage: "DROPPED", status: "NOT_INTERESTED" },
+  HOLD: { stage: "INTERVIEW_COMPLETED", status: "SELECTED_HOLD" },
+};
+
+/** Whether recording `result` needs a reason: all but Selected do (D-2282). */
+export function interviewResultNeedsReason(result: InterviewResult): boolean {
+  return result !== "SELECTED";
+}

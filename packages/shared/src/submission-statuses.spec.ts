@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { STAGES } from "./stages.js";
+import {
+  INTERVIEW_RESULTS,
+  INTERVIEW_RESULT_LABEL,
+  INTERVIEW_RESULT_MOVE,
+  INTERVIEW_STATUS_TRIGGER,
+  SUBMISSION_STATUSES,
+  SUBMISSION_STATUS_LABEL,
+  SUBMISSION_STATUS_STAGE,
+  interviewResultNeedsReason,
+  statusesForStage,
+} from "./submission-statuses.js";
+
+describe("SUBMISSION_STATUSES", () => {
+  it("covers every status of the add-on spec, each mapped to one existing stage", () => {
+    expect(Object.keys(SUBMISSION_STATUS_STAGE).sort()).toEqual([...SUBMISSION_STATUSES].sort());
+    for (const s of SUBMISSION_STATUSES) {
+      expect(STAGES).toContain(SUBMISSION_STATUS_STAGE[s]);
+    }
+  });
+
+  it("has a unique, non-empty label for every status", () => {
+    const labels = SUBMISSION_STATUSES.map((s) => SUBMISSION_STATUS_LABEL[s]);
+    expect(labels.every((l) => l.trim().length > 0)).toBe(true);
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+
+  it("lists the statuses of a stage, and none for a stage without", () => {
+    expect(statusesForStage("DROPPED")).toEqual(["REJECTED", "NOT_INTERESTED"]);
+    expect(statusesForStage("JOINED")).toEqual([]);
+    const all = STAGES.flatMap((stage) => statusesForStage(stage));
+    expect(all.sort()).toEqual([...SUBMISSION_STATUSES].sort());
+  });
+
+  it("books interviews from a status of the Interview scheduled stage", () => {
+    expect(SUBMISSION_STATUS_STAGE[INTERVIEW_STATUS_TRIGGER]).toBe("INTERVIEW_SCHEDULED");
+  });
+});
+
+describe("INTERVIEW_RESULTS", () => {
+  it("labels and maps every result to a stage and a status of that stage", () => {
+    expect(Object.keys(INTERVIEW_RESULT_LABEL).sort()).toEqual([...INTERVIEW_RESULTS].sort());
+    for (const r of INTERVIEW_RESULTS) {
+      const { stage, status } = INTERVIEW_RESULT_MOVE[r];
+      if (status) expect(SUBMISSION_STATUS_STAGE[status]).toBe(stage);
+    }
+  });
+
+  it("needs a reason for every result but Selected", () => {
+    expect(INTERVIEW_RESULTS.filter(interviewResultNeedsReason)).toEqual(["REJECTED", "NOT_INTERESTED", "HOLD"]);
+  });
+});

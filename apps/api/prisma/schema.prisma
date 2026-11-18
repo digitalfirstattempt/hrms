@@ -173,6 +173,17 @@ enum Stage {
   DROPPED
 }
 
+/// A finer status within a stage (T-1904, D-2280). Matches `SUBMISSION_STATUSES` in @fa/shared; each belongs to one stage.
+enum SubmissionStatus {
+  TELEPHONIC_DONE
+  PROCEED_FOR_INTERVIEW
+  FIRST_ROUND
+  SECOND_ROUND
+  SELECTED_HOLD
+  REJECTED
+  NOT_INTERESTED
+}
+
 enum ClientStatus {
   ACTIVE
   ON_HOLD
@@ -709,6 +720,14 @@ enum InterviewStatus {
   COMPLETED
   NO_SHOW
   CANCELLED
+}
+
+/// The result of a completed interview round (T-2059, D-2282). Matches `INTERVIEW_RESULTS` in @fa/shared.
+enum InterviewResult {
+  SELECTED
+  REJECTED
+  NOT_INTERESTED
+  HOLD
 }
 
 /// Who asked for a new interview time (T-1751, Excel FLOW-033: Candidate Rescheduled, Client Rescheduled).
@@ -2783,6 +2802,9 @@ model Submission {
   /// Recruiter working this submission. Recruiter data scope filters on it.
   ownerId           String
   stage             Stage     @default(INTERESTED)
+  /// The status within `stage` (T-1904, D-2280): one of the stage's `SUBMISSION_STATUS_STAGE` entries or null.
+  /// Written only by `moveStage`, which clears it on every move that names none.
+  status            SubmissionStatus?
   /// Why it was dropped, from the catalog (T-882, F-149); set only while `stage` is DROPPED (CHECK), never required.
   rejectionReasonId String?
   archivedAt        DateTime?
@@ -2816,6 +2838,7 @@ model Submission {
   @@index([rejectionReasonId])
   /// Pipeline board (T-304): one column per stage, most recently changed first.
   @@index([stage, updatedAt])
+  @@index([status])
   @@map("submissions")
 }
 
@@ -2826,6 +2849,9 @@ model SubmissionStageChange {
   /// Null for the first stage, when the submission is created.
   fromStage    Stage?
   toStage      Stage
+  /// The status within the stage before and after (T-1904); null when there was none.
+  fromStatus   SubmissionStatus?
+  toStatus     SubmissionStatus?
   changedById  String
   note         String?
   createdAt    DateTime @default(now())
@@ -2939,6 +2965,8 @@ model Interview {
   originalScheduledAt DateTime?
   /// Who asked for the latest move (T-1751); null until the interview is moved. Shown as Candidate or Client rescheduled.
   rescheduleSide      RescheduleSide?
+  /// The result recorded for the round (T-2059, D-2282); only while COMPLETED (CHECK), cleared when the status leaves it.
+  result              InterviewResult?
   createdById         String
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
@@ -2970,6 +2998,8 @@ model InterviewChange {
   rescheduleSide      RescheduleSide?
   /// The tracking details this change edited (T-1710, FLOW-051), each with its before and after below; the `note` is then the required reason. Empty when only the time or status changed.
   changedDetails      InterviewDetail[] @default([])
+  /// The result this change recorded (T-2059); null when it recorded none.
+  result              InterviewResult?
   fromLocation        String?
   toLocation          String?
   fromInterviewerName String?

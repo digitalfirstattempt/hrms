@@ -3,9 +3,11 @@ import {
   CANDIDATE_GENDERS,
   CANDIDATE_SOURCES,
   STAGES,
+  SUBMISSION_STATUSES,
   type CandidateGender,
   type CandidateSource,
   type Stage,
+  type SubmissionStatus,
 } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
@@ -59,6 +61,12 @@ export class ListCandidatesQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(STAGES, { message: 'Choose a valid stage.' })
   stage?: Stage;
+
+  /** Only candidates with a live submission the caller can see at this status within its stage (T-1904); with `stage` or `clientId`, the same submission. */
+  @ApiPropertyOptional({ enum: SUBMISSION_STATUSES })
+  @IsOptional()
+  @IsIn(SUBMISSION_STATUSES, { message: 'Choose a valid status.' })
+  status?: SubmissionStatus;
 
   /** Only candidates with a live submission the caller can see on a job of this client (T-2048); with `stage`, the same submission. */
   @ApiPropertyOptional({ format: 'uuid' })

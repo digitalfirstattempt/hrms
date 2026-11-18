@@ -469,6 +469,7 @@ describe('InterviewsService.create', () => {
       'last round',
       'create interview',
       'read stage', // advanceStage reads the stage again inside the transaction
+      'read stage', // moveStage reads the status it guards on (T-1904)
       'move stage',
       'stage log',
     ]);
@@ -538,13 +539,18 @@ describe('InterviewsService.create', () => {
     await service(prisma).create(caller(), createDto());
     expect(tx.submission.updateMany).toHaveBeenCalledWith({
       where: { id: SUBMISSION, stage: 'SCREENING' },
-      data: { stage: 'INTERVIEW_SCHEDULED', rejectionReasonId: null },
+      data: {
+        stage: 'INTERVIEW_SCHEDULED',
+        status: null,
+        rejectionReasonId: null,
+      },
     });
     expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
       data: {
         submissionId: SUBMISSION,
         fromStage: 'SCREENING',
         toStage: 'INTERVIEW_SCHEDULED',
+        toStatus: null,
         changedById: ME,
         note: 'Round 2 scheduled',
       },
@@ -635,6 +641,7 @@ describe('InterviewsService.update: a new time', () => {
         changedById: ME,
         note: 'Candidate asked',
         rescheduleSide: 'CANDIDATE',
+        result: null,
         ...NO_DETAILS,
       },
     });
@@ -887,6 +894,7 @@ describe('InterviewsService.update: a new status', () => {
         submissionId: SUBMISSION,
         fromStage: 'INTERVIEW_SCHEDULED',
         toStage: 'INTERVIEW_COMPLETED',
+        toStatus: null,
         changedById: ME,
         note: 'Round 3 completed',
       },

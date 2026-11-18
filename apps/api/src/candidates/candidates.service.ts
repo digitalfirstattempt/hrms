@@ -321,13 +321,14 @@ export class CandidatesService {
     if (query.source) filters.push({ source: query.source });
     if (query.gender) filters.push({ gender: query.gender });
     filters.push(...ageFilters(query.minAge, query.maxAge, new Date()));
-    if (query.stage || query.clientId) {
+    if (query.stage || query.status || query.clientId) {
       // One submission the caller can see matches both, so "Interview at Deepa Foods" is one application (T-2048).
       const submission: Prisma.SubmissionWhereInput[] = [
         submissionScope(caller),
         LIVE_SUBMISSION,
       ];
       if (query.stage) submission.push({ stage: query.stage });
+      if (query.status) submission.push({ status: query.status });
       if (query.clientId) {
         submission.push({ requirement: { clientId: query.clientId } });
       }

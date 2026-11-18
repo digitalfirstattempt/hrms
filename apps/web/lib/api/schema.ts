@@ -15522,6 +15522,8 @@ export interface components {
             id: string;
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string|null} */
+            status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | null;
             rejectionReason: components["schemas"]["SubmissionRejectionReason"] | null;
             /** Format: date-time */
             stageSince: string;
@@ -15566,6 +15568,10 @@ export interface components {
             fromStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
             /** @enum {string} */
             toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string|null} */
+            fromStatus: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | null;
+            /** @enum {string|null} */
+            toStatus: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | null;
             note: string | null;
             editCount: number;
             changedBy: components["schemas"]["SubmissionPerson"];
@@ -15585,6 +15591,10 @@ export interface components {
             fromStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
             /** @enum {string} */
             toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string|null} */
+            fromStatus: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | null;
+            /** @enum {string|null} */
+            toStatus: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | null;
             note: string | null;
             editCount: number;
             changedBy: components["schemas"]["SubmissionPerson"];
@@ -15669,6 +15679,10 @@ export interface components {
         MoveSubmissionDto: {
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string|null} */
+            status?: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | null;
+            /** Format: date-time */
+            interviewAt?: string;
             note?: string | null;
             /** Format: uuid */
             rejectionReasonId?: string | null;
@@ -18562,6 +18576,8 @@ export interface components {
             originalScheduledAt: string;
             /** @enum {string|null} */
             rescheduleSide: "CANDIDATE" | "CLIENT" | null;
+            /** @enum {string|null} */
+            result: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | null;
             submission: components["schemas"]["InterviewSubmissionSummary"];
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -18607,6 +18623,8 @@ export interface components {
             note: string | null;
             /** @enum {string|null} */
             rescheduleSide: "CANDIDATE" | "CLIENT" | null;
+            /** @enum {string|null} */
+            result: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | null;
             changedDetails: ("LOCATION" | "INTERVIEWER" | "NOTES")[];
             fromLocation: string | null;
             toLocation: string | null;
@@ -18643,6 +18661,8 @@ export interface components {
             /** @enum {string} */
             status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
             note?: string | null;
+            /** @enum {string} */
+            result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD";
             /** @enum {string} */
             rescheduleSide?: "CANDIDATE" | "CLIENT";
         };
@@ -32355,6 +32375,7 @@ export interface operations {
                 maxNoticePeriodDays?: number;
                 ownerId?: string;
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+                status?: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED";
                 clientId?: string;
                 vendorId?: string;
                 source?: "PORTAL" | "REFERRAL" | "VENDOR" | "WALK_IN" | "WEBSITE" | "OTHER";
@@ -33841,6 +33862,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+                status?: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED";
                 candidateId?: string;
             };
             header?: never;

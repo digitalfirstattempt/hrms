@@ -10,6 +10,7 @@ import {
   needsApprovalMessage,
   needsStageApproval,
   STAGE_LABEL,
+  SUBMISSION_STATUS_LABEL,
 } from '@fa/shared';
 import { missingRequiredSentence } from '../candidates/candidate-fields.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -37,11 +38,16 @@ import {
   assertDroppedOn,
   assertJoiningSet,
   assertRejectionReason,
+  assertStatusFits,
   changeStage,
 } from './change-stage.js';
+import { scheduleRound } from '../interviews/schedule-round.js';
 import { MOVED_MEANWHILE } from './stage-move.js';
 import { earlierPipelines, notifyReuse, reuseLogNote } from './reuse-notice.js';
-import { assertInterestedContact, lastContactOutcome } from './interested-gate.js';
+import {
+  assertInterestedContact,
+  lastContactOutcome,
+} from './interested-gate.js';
 import { inAgency } from '../common/agency.js';
 import {
   assertWithinSeatCap,
@@ -123,6 +129,7 @@ const PERSON = { select: { id: true, name: true } } as const;
 /** The fields of `SubmissionResponse`, plus the latest stage-log row for `stageSince`. */
 const SUBMISSION_SELECT = {
   ...SUBMISSION_BRIEF_SELECT,
+  status: true,
   createdAt: true,
   owner: PERSON,
   rejectionReason: { select: { id: true, label: true } },
@@ -184,6 +191,7 @@ export class SubmissionsService {
       LIVE_SUBMISSION,
     ];
     if (query.stage) filters.push({ stage: query.stage });
+    if (query.status) filters.push({ status: query.status });
     if (query.candidateId) filters.push({ candidateId: query.candidateId });
     if (query.q) filters.push(submissionSearch(query.q));
     const where: Prisma.SubmissionWhereInput = { AND: filters };
@@ -528,21 +536,28 @@ export class SubmissionsService {
     dto: MoveSubmissionDto,
   ): Promise<SubmissionResponse> {
     const current = await this.visible(caller, id, true);
-    if (current.stage === dto.stage) {
+    const status = dto.status ?? null;
+    const sameStage = current.stage === dto.stage;
+    if (sameStage && (status === null || status === current.status)) {
       throw new BadRequestException(
-        `This candidate is already at ${STAGE_LABEL[dto.stage]}.`,
+        status
+          ? `This candidate is already at ${SUBMISSION_STATUS_LABEL[status]}.`
+          : `This candidate is already at ${STAGE_LABEL[dto.stage]}.`,
       );
     }
-    if (needsStageApproval(caller.role, dto.stage)) {
+    assertStatusFits(dto.stage, status, dto.interviewAt);
+    if (!sameStage && needsStageApproval(caller.role, dto.stage)) {
       throw new ForbiddenException(needsApprovalMessage(dto.stage));
     }
-    await assertJoiningSet(this.prisma, id, dto.stage);
-    await assertMoveAllowed(this.prisma, {
-      submissionId: id,
-      from: current.stage,
-      to: dto.stage,
-      note: dto.note,
-    });
+    if (!sameStage) {
+      await assertJoiningSet(this.prisma, id, dto.stage);
+      await assertMoveAllowed(this.prisma, {
+        submissionId: id,
+        from: current.stage,
+        to: dto.stage,
+        note: dto.note,
+      });
+    }
     await assertRejectionReason(
       this.prisma,
       caller.agencyId,
@@ -550,8 +565,9 @@ export class SubmissionsService {
       dto.rejectionReasonId,
     );
     assertDroppedOn(dto.stage, dto.droppedOn);
-    await this.prisma.$transaction((tx) =>
-      changeStage(tx, {
+    const interviewAt = dto.interviewAt;
+    await this.prisma.$transaction(async (tx) => {
+      await changeStage(tx, {
         submissionId: id,
         from: current.stage,
         to: dto.stage,
@@ -559,8 +575,17 @@ export class SubmissionsService {
         note: dto.note,
         rejectionReasonId: dto.rejectionReasonId,
         droppedOn: dto.droppedOn,
-      }),
-    );
+        status,
+      });
+      // Proceed for interview books the next round with the move, or neither happens (T-2058, D-2281).
+      if (interviewAt) {
+        await scheduleRound(tx, {
+          submissionId: id,
+          scheduledAt: new Date(interviewAt),
+          createdById: caller.id,
+        });
+      }
+    });
     return this.findOne(caller, id);
   }
 
@@ -579,6 +604,8 @@ export class SubmissionsService {
           id: true,
           fromStage: true,
           toStage: true,
+          fromStatus: true,
+          toStatus: true,
           note: true,
           changedBy: PERSON,
           createdAt: true,
@@ -634,6 +661,8 @@ export class SubmissionsService {
           submissionId: true,
           fromStage: true,
           toStage: true,
+          fromStatus: true,
+          toStatus: true,
           note: true,
           changedBy: PERSON,
           createdAt: true,
@@ -734,6 +763,8 @@ export class SubmissionsService {
           id: true,
           fromStage: true,
           toStage: true,
+          fromStatus: true,
+          toStatus: true,
           note: true,
           changedBy: PERSON,
           createdAt: true,

@@ -9834,6 +9834,23 @@
             }
           },
           {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TELEPHONIC_DONE",
+                "PROCEED_FOR_INTERVIEW",
+                "FIRST_ROUND",
+                "SECOND_ROUND",
+                "SELECTED_HOLD",
+                "REJECTED",
+                "NOT_INTERESTED"
+              ]
+            }
+          },
+          {
             "name": "clientId",
             "required": false,
             "in": "query",
@@ -11909,6 +11926,23 @@
                 "SELECTED",
                 "JOINED",
                 "DROPPED"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TELEPHONIC_DONE",
+                "PROCEED_FOR_INTERVIEW",
+                "FIRST_ROUND",
+                "SECOND_ROUND",
+                "SELECTED_HOLD",
+                "REJECTED",
+                "NOT_INTERESTED"
               ]
             }
           },
@@ -56298,6 +56332,19 @@
               "DROPPED"
             ]
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
           "rejectionReason": {
             "nullable": true,
             "type": "object",
@@ -56337,6 +56384,7 @@
         "required": [
           "id",
           "stage",
+          "status",
           "rejectionReason",
           "stageSince",
           "candidate",
@@ -56496,6 +56544,32 @@
               "DROPPED"
             ]
           },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
           "note": {
             "type": "string",
             "nullable": true
@@ -56515,6 +56589,8 @@
           "id",
           "fromStage",
           "toStage",
+          "fromStatus",
+          "toStatus",
           "note",
           "editCount",
           "changedBy",
@@ -56581,6 +56657,32 @@
               "DROPPED"
             ]
           },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
           "note": {
             "type": "string",
             "nullable": true
@@ -56611,6 +56713,8 @@
           "id",
           "fromStage",
           "toStage",
+          "fromStatus",
+          "toStatus",
           "note",
           "editCount",
           "changedBy",
@@ -56899,6 +57003,23 @@
               "JOINED",
               "DROPPED"
             ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "interviewAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "note": {
             "type": "string",
@@ -67649,6 +67770,16 @@
             ],
             "nullable": true
           },
+          "result": {
+            "type": "string",
+            "enum": [
+              "SELECTED",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "HOLD"
+            ],
+            "nullable": true
+          },
           "submission": {
             "$ref": "#/components/schemas/InterviewSubmissionSummary"
           },
@@ -67671,6 +67802,7 @@
           "rescheduleCount",
           "originalScheduledAt",
           "rescheduleSide",
+          "result",
           "submission",
           "createdBy",
           "createdAt"
@@ -67832,6 +67964,16 @@
             ],
             "nullable": true
           },
+          "result": {
+            "type": "string",
+            "enum": [
+              "SELECTED",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "HOLD"
+            ],
+            "nullable": true
+          },
           "changedDetails": {
             "type": "array",
             "items": {
@@ -67883,6 +68025,7 @@
           "toStatus",
           "note",
           "rescheduleSide",
+          "result",
           "changedDetails",
           "fromLocation",
           "toLocation",
@@ -67992,6 +68135,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "SELECTED",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "HOLD"
+            ]
           },
           "rescheduleSide": {
             "type": "string",

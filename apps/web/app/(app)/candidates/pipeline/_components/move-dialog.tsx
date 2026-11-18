@@ -1,14 +1,27 @@
 "use client";
 
-import { APPROVAL_STAGES, MAX_PAGE_SIZE, needsStageApproval, PIPELINE_CHECK_LABEL, STAGES, stageName, type Stage } from "@fa/shared";
+import {
+  APPROVAL_STAGES,
+  INTERVIEW_STATUS_TRIGGER,
+  MAX_PAGE_SIZE,
+  needsStageApproval,
+  PIPELINE_CHECK_LABEL,
+  STAGES,
+  SUBMISSION_STATUS_LABEL,
+  stageName,
+  statusesForStage,
+  type Stage,
+} from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
+import { kolkataLocalToIso, todayInIndia } from "@/lib/datetime";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { usePipelineConfig, useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
@@ -21,13 +34,17 @@ const MAX_NOTE = 500;
 /** The select value for "no reason"; a real reason is a uuid. */
 const NO_REASON = "none";
 
+/** The select value for "no status" within the new stage. */
+const NO_STATUS = "none";
+
 /** What to move and where to: from a card's menu, a drop on a column, or the detail sheet. */
 export type MoveRequest = { submission: Submission; to: Stage };
 
 /**
  * Confirms a stage move with an optional note. The API writes the move to the stage log. A Recruiter's move to
  * Selected, Joined or Dropped is a request instead (T-800, D-133): it asks the Team Lead or Manager and the stage
- * stays until they approve.
+ * stays until they approve. A stage with statuses (T-1904) offers them; picking the current stage changes only the
+ * status, and Proceed for interview asks for the interview time and books the round with the move (T-2058).
  */
 export function MoveDialog({ request, onOpenChange }: { request: MoveRequest | null; onOpenChange: (open: boolean) => void }) {
   return (
@@ -49,10 +66,12 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const ask = useAskStageChange();
   const [picked, setPicked] = useState<Stage>(request.to);
   const [reasonId, setReasonId] = useState(NO_REASON);
+  const [statusPick, setStatusPick] = useState<string>(NO_STATUS);
+  const [interviewAt, setInterviewAt] = useState(`${todayInIndia()}T10:00`);
   const config = usePipelineConfig().data?.items;
-  /** Stages this candidate can move to under the agency's rules; the API checks again. */
+  /** Stages this candidate can move to under the agency's rules; the API checks again. Its own stage only to change the status. */
   const reachable = STAGES.filter((s) => {
-    if (s === submission.stage) return false;
+    if (s === submission.stage) return statusesForStage(s).length > 0;
     const r = config?.find((x) => x.stage === s);
     return !r || (r.enabled && (r.allowedFrom.length === 0 || r.allowedFrom.includes(submission.stage)));
   });
@@ -61,10 +80,15 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const rule = config?.find((r) => r.stage === to);
   const noteRequired = rule?.requiredChecks.includes("NOTE") ?? false;
   const otherChecks = (rule?.requiredChecks ?? []).filter((c) => c !== "NOTE");
-  const dropping = to === "DROPPED";
+  const dropping = to === "DROPPED" && to !== submission.stage;
   const reasons = useRejectionReasons(1, MAX_PAGE_SIZE, dropping);
   const rejectionReasonId = dropping && reasonId !== NO_REASON ? reasonId : null;
-  const asking = needsStageApproval(me.role, to);
+  const sameStage = to === submission.stage;
+  const asking = !sameStage && needsStageApproval(me.role, to);
+  // A request carries no status; a status-only change needs one other than the current.
+  const statusChoices = asking ? [] : statusesForStage(to).filter((s) => !sameStage || s !== submission.status);
+  const status = statusChoices.find((s) => s === statusPick) ?? (sameStage ? statusChoices[0] : undefined) ?? null;
+  const booking = status === INTERVIEW_STATUS_TRIGGER;
   const waiting = asking ? submission.pendingRequest : null;
   const pending = move.isPending || ask.isPending;
 
@@ -85,10 +109,14 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
       return;
     }
     move.mutate(
-      { id: submission.id, body: { stage: to, note: note || null, rejectionReasonId } },
+      {
+        id: submission.id,
+        body: { stage: to, status, note: note || null, rejectionReasonId, ...(booking ? { interviewAt: kolkataLocalToIso(interviewAt) } : {}) },
+      },
       {
         onSuccess: (saved) => {
-          toast.success(`${saved.candidate.name} moved to ${stageName(config, saved.stage)}.`);
+          const where = saved.status ? SUBMISSION_STATUS_LABEL[saved.status] : stageName(config, saved.stage);
+          toast.success(sameStage ? `${saved.candidate.name} is now at ${where}.` : `${saved.candidate.name} moved to ${where}.`);
           onDone();
         },
         onError: (e) => toast.error(errorMessage(e)),
@@ -100,10 +128,11 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>
-          {asking ? "Ask to move" : "Move"} {submission.candidate.name}
+          {asking ? "Ask to move" : sameStage ? "Change status of" : "Move"} {submission.candidate.name}
         </DialogTitle>
         <DialogDescription>
-          {submission.requirement.title} · {submission.requirement.client.name}. Now at {stageName(config, submission.stage)}.
+          {submission.requirement.title} · {submission.requirement.client.name}. Now at {stageName(config, submission.stage)}
+          {submission.status && ` (${SUBMISSION_STATUS_LABEL[submission.status]})`}.
           {asking && ` Your Team Lead or Manager approves a move to ${stageName(config, to)} before the candidate moves.`}
         </DialogDescription>
       </DialogHeader>
@@ -121,6 +150,28 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
           </SelectContent>
         </Select>
       </Field>
+      {statusChoices.length > 0 && (
+        <Field id="move-status" label="Status" required={sameStage} hint={sameStage ? "Only the status changes; the stage stays." : undefined}>
+          <Select value={status ?? NO_STATUS} onValueChange={setStatusPick}>
+            <SelectTrigger id="move-status" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {!sameStage && <SelectItem value={NO_STATUS}>No status</SelectItem>}
+              {statusChoices.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {SUBMISSION_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
+      {booking && (
+        <Field id="move-interview" label="Interview date and time (India)" required hint="The next interview round is booked with this move.">
+          <Input id="move-interview" type="datetime-local" required value={interviewAt} onChange={(event) => setInterviewAt(event.target.value)} />
+        </Field>
+      )}
       {dropping && (
         <Field id="move-reason" label="Rejection reason" hint="Optional. The vendor who supplied the candidate is told the vendor feedback of this reason.">
           <Select value={reasonId} onValueChange={setReasonId}>
@@ -162,7 +213,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
           Cancel
         </Button>
         <Button type="submit" disabled={pending || waiting !== null}>
-          {asking ? (ask.isPending ? "Asking…" : "Ask for approval") : move.isPending ? "Moving…" : "Move"}
+          {asking ? (ask.isPending ? "Asking…" : "Ask for approval") : move.isPending ? "Saving…" : sameStage ? "Change status" : "Move"}
         </Button>
       </DialogFooter>
     </form>

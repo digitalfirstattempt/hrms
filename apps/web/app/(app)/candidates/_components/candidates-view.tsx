@@ -1,6 +1,6 @@
 "use client";
 
-import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, STAGE_LABEL, canAccess, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
+import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, STAGE_LABEL, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
 import { Lock, MessageCircle, Plus, Upload, Users } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -99,6 +99,9 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const canFilterClient = useCan("clients", "view");
   const canFilterVendor = useCan("vendors", "view");
   const stage = STAGES.find((s) => s === searchParams.get("stage"));
+  // A status of another stage than the one picked would match nobody, so it is dropped (T-1904).
+  const status = SUBMISSION_STATUSES.find((s) => s === searchParams.get("status") && (!stage || SUBMISSION_STATUS_STAGE[s] === stage));
+  const statusChoices = SUBMISSION_STATUSES.filter((s) => !stage || SUBMISSION_STATUS_STAGE[s] === stage);
   const clientId = canFilterClient ? (searchParams.get("client") ?? undefined) : undefined;
   const vendorId = canFilterVendor ? (searchParams.get("vendor") ?? undefined) : undefined;
   const source = CANDIDATE_SOURCES.find((s) => s === searchParams.get("source"));
@@ -130,6 +133,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     maxNoticePeriodDays: notice,
     ownerId,
     stage,
+    status,
     clientId,
     vendorId,
     source,
@@ -154,7 +158,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     });
   };
 
-  const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || custom.customField);
+  const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || custom.customField);
   const addButton = (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add candidate
@@ -217,6 +221,21 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
+          {statusChoices.length > 0 && (
+            <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
+              <SelectTrigger className="w-full sm:w-48" aria-label="Filter by status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Any status</SelectItem>
+                {statusChoices.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {SUBMISSION_STATUS_LABEL[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           {canFilterClient && <ClientFilter value={clientId} onChange={(v) => setParams({ client: v ?? null, page: null })} />}
           {canFilterVendor && <VendorFilter value={vendorId} onChange={(v) => setParams({ vendor: v ?? null, page: null })} />}
           <Select value={source ?? ALL} onValueChange={(v) => setParams({ source: v === ALL ? null : v, page: null })}>

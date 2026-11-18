@@ -10,3 +10,13 @@ export const DROP_DATE_NOT_DROPPED =
 export const DROP_DATE_IN_FUTURE = 'The drop date cannot be in the future.';
 export const NO_REJECTION_REASON =
   'Choose a rejection reason from the list, and only when dropping the candidate.';
+
+/** A status sent with a stage it does not belong to (T-1904, D-2280). */
+export const statusNotInStage = (status: string, stage: string) =>
+  `${status} belongs to another stage than ${stage}. Choose a status of ${stage}.`;
+/** Proceed for interview without the interview time (T-2058, D-2281). */
+export const INTERVIEW_TIME_REQUIRED =
+  'Give the interview date and time to proceed for interview.';
+/** An interview time sent with any other status (T-2058). */
+export const INTERVIEW_TIME_NOT_ALLOWED =
+  'An interview time goes only with the status Proceed for interview.';

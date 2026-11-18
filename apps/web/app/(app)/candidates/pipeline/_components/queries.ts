@@ -1,4 +1,4 @@
-import { DEFAULT_PAGE_SIZE, offerLetterFileName, type Stage } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, offerLetterFileName, type Stage, type SubmissionStatus } from "@fa/shared";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -25,14 +25,14 @@ const PICKER_SIZE = 8;
 
 /**
  * One board column: the submissions at `stage` (`GET /submissions?stage=`), a page at a time,
- * optionally only one candidate's (`candidateId`, T-038).
+ * optionally only one candidate's (`candidateId`, T-038) or one status within the stage (`status`, T-1904).
  * "Show more" loads the next page from the server; the column never holds an unbounded list.
  */
-export function useStageColumn(stage: Stage, q: string | undefined, candidateId: string | undefined) {
+export function useStageColumn(stage: Stage, q: string | undefined, candidateId: string | undefined, status?: SubmissionStatus) {
   return useInfiniteQuery({
-    queryKey: [...PIPELINE, "column", stage, q ?? "", candidateId ?? ""],
+    queryKey: [...PIPELINE, "column", stage, q ?? "", candidateId ?? "", status ?? ""],
     queryFn: ({ pageParam }) =>
-      unwrap(api.GET("/submissions", { params: { query: { stage, q, candidateId, page: pageParam, pageSize: DEFAULT_PAGE_SIZE } } })),
+      unwrap(api.GET("/submissions", { params: { query: { stage, q, candidateId, status, page: pageParam, pageSize: DEFAULT_PAGE_SIZE } } })),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
   });

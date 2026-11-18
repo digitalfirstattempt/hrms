@@ -1,6 +1,6 @@
 "use client";
 
-import { RESCHEDULE_SIDE_LABEL } from "@fa/shared";
+import { INTERVIEW_RESULT_LABEL, RESCHEDULE_SIDE_LABEL } from "@fa/shared";
 import { Pencil } from "lucide-react";
 import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
 import { Pager } from "@/components/patterns/pager";
@@ -60,6 +60,7 @@ export function InterviewTable({
               <TableCell className="tabular">{interview.round}</TableCell>
               <TableCell>
                 <InterviewStatusBadge status={interview.status} />
+                {interview.result && <p className="mt-1 text-xs text-muted-foreground">{INTERVIEW_RESULT_LABEL[interview.result]}</p>}
               </TableCell>
               <TableCell>
                 <StageBadge stage={interview.submission.stage} />
