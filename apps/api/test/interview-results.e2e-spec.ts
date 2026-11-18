@@ -78,6 +78,7 @@ describe('Interview results (e2e)', () => {
       select: { id: true },
     });
     const managerCookie = await sessionFor(manager);
+    const tlCookie = await sessionFor(tl);
     const recCookie = await sessionFor(rec);
     const cand = await post(recCookie, '/candidates', {
       name: uniqueName(),
@@ -92,6 +93,7 @@ describe('Interview results (e2e)', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     return {
       managerCookie,
+      tlCookie,
       recCookie,
       submission: res.body as Submission,
     };
@@ -117,6 +119,10 @@ describe('Interview results (e2e)', () => {
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
     });
+    await prisma.stageRequestStatusChange.deleteMany({
+      where: { request: { submission: mine } },
+    });
+    await prisma.stageChangeRequest.deleteMany({ where: { submission: mine } });
     await prisma.interviewChange.deleteMany({
       where: { interview: { submission: mine } },
     });
@@ -249,23 +255,67 @@ describe('Interview results (e2e)', () => {
     }).expect(400);
   });
 
-  it('sends a Recruiter to a request for a result that drops or selects, and lets them put a candidate on hold', async () => {
+  it('turns a Recruiter result that drops or selects into a stage-change request with the status, and lets them put a candidate on hold', async () => {
     const s = await scheduled();
+    // T-2128 (D-2371): the round completes and the move waits for the Team Lead.
     const drop = await patch(s.recCookie, `/interviews/${s.interviewId}`, {
       result: 'REJECTED',
       note: 'Not a fit',
     });
-    expect(drop.status).toBe(403);
-    const row = await prisma.interview.findUniqueOrThrow({
-      where: { id: s.interviewId },
-      select: { status: true, result: true },
+    expect(drop.status, JSON.stringify(drop.body)).toBe(200);
+    expect(drop.body).toMatchObject({
+      status: 'COMPLETED',
+      result: 'REJECTED',
     });
-    expect(row).toEqual({ status: 'SCHEDULED', result: null });
-    await patch(s.recCookie, `/interviews/${s.interviewId}`, {
+    expect(await submissionNow(s.submission.id)).toEqual({
+      stage: 'INTERVIEW_SCHEDULED',
+      status: null,
+    });
+    const asked = await prisma.stageChangeRequest.findFirstOrThrow({
+      where: { submissionId: s.submission.id, status: 'PENDING' },
+      select: {
+        id: true,
+        fromStage: true,
+        toStage: true,
+        toStatus: true,
+        statusChanges: { select: { note: true } },
+      },
+    });
+    expect(asked).toMatchObject({
+      fromStage: 'INTERVIEW_SCHEDULED',
+      toStage: 'DROPPED',
+      toStatus: 'REJECTED',
+      statusChanges: [{ note: 'Round 1: Rejected. Not a fit' }],
+    });
+    // A second dropping result while the first waits is 409, and changes nothing.
+    const again = await patch(s.recCookie, `/interviews/${s.interviewId}`, {
+      result: 'NOT_INTERESTED',
+      note: 'Changed mind',
+    });
+    expect(again.status, JSON.stringify(again.body)).toBe(409);
+    expect(
+      (
+        await prisma.interview.findUniqueOrThrow({
+          where: { id: s.interviewId },
+          select: { result: true },
+        })
+      ).result,
+    ).toBe('REJECTED');
+    // The Team Lead approves: the candidate lands on Dropped with the status.
+    await post(s.tlCookie, `/stage-change-requests/${asked.id}/approve`).expect(
+      200,
+    );
+    expect(await submissionNow(s.submission.id)).toEqual({
+      stage: 'DROPPED',
+      status: 'REJECTED',
+    });
+
+    const held = await scheduled();
+    await patch(held.recCookie, `/interviews/${held.interviewId}`, {
       result: 'HOLD',
       note: 'Client wants to see more',
     }).expect(200);
-    expect(await submissionNow(s.submission.id)).toEqual({
+    expect(await submissionNow(held.submission.id)).toEqual({
       stage: 'INTERVIEW_COMPLETED',
       status: 'SELECTED_HOLD',
     });

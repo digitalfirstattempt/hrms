@@ -1,5 +1,6 @@
 "use client";
 
+import { SUBMISSION_STATUS_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -66,7 +67,8 @@ function DecisionForm({ decision, onDone }: { decision: Decision; onDone: () => 
           {copy.title} {request.submission.candidate.name}
         </DialogTitle>
         <DialogDescription>
-          {stageLabel(request.fromStage)} → {stageLabel(request.toStage)} · asked by {request.requestedBy.name}
+          {stageLabel(request.fromStage)} → {stageLabel(request.toStage)}
+          {request.toStatus && ` (${SUBMISSION_STATUS_LABEL[request.toStatus]})`} · asked by {request.requestedBy.name}
           {request.note ? `: “${request.note}”` : "."}
         </DialogDescription>
       </DialogHeader>

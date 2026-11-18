@@ -4,11 +4,13 @@ import {
   INTERVIEW_DETAIL_LABEL,
   INTERVIEW_RESULTS,
   INTERVIEW_RESULT_LABEL,
+  INTERVIEW_RESULT_MOVE,
   INTERVIEW_STATUSES,
   INTERVIEW_STATUS_LABEL,
   RESCHEDULE_SIDES,
   RESCHEDULE_SIDE_LABEL,
   interviewResultNeedsReason,
+  needsStageApproval,
   type InterviewResult,
   type InterviewStatus,
   type RescheduleSide,
@@ -25,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { useCurrentUser } from "@/lib/session";
 import { formatDateTime, isoToKolkataLocal, kolkataLocalToIso, todayInIndia } from "@/lib/datetime";
 import { useInterviewChanges, useScheduleInterview, useUpdateInterview, type Interview } from "./queries";
 
@@ -47,6 +50,7 @@ export function InterviewSheet({ open, onOpenChange, interview }: { open: boolea
 }
 
 function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: () => void }) {
+  const me = useCurrentUser();
   const schedule = useScheduleInterview();
   const update = useUpdateInterview();
   const [submissionId, setSubmissionId] = useState("");
@@ -72,6 +76,10 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   const [result, setResult] = useState<InterviewResult | "">(interview?.result ?? "");
   const newResult = interview !== undefined && status === "COMPLETED" && result !== "" && result !== interview.result ? result : undefined;
   const resultReason = newResult !== undefined && interviewResultNeedsReason(newResult);
+  // A Recruiter's result that selects or drops asks the Team Lead or Manager for the move (T-2128, D-2371).
+  const resultTarget = newResult ? INTERVIEW_RESULT_MOVE[newResult].stage : null;
+  const asksApproval =
+    interview !== undefined && resultTarget !== null && resultTarget !== interview.submission.stage && needsStageApproval(me.role, resultTarget);
   const reasonRequired = moved || (outcome && newResult !== "SELECTED") || resultReason || detailsEdited;
   const mutation = interview ? update : schedule;
 
@@ -100,7 +108,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
         },
         {
           onSuccess: () => {
-            toast.success("Interview updated.");
+            toast.success(asksApproval ? "Interview updated. The move waits for your Team Lead or Manager to approve it." : "Interview updated.");
             onDone();
           },
         },
@@ -170,7 +178,15 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
           </Field>
         )}
         {interview && status === "COMPLETED" && (
-          <Field id="result" label="Result" hint="Moves the candidate: Selected, Rejected or Not interested (Dropped), Hold (Selected hold).">
+          <Field
+            id="result"
+            label="Result"
+            hint={
+              asksApproval
+                ? "Your Team Lead or Manager approves this move before the candidate moves."
+                : "Moves the candidate: Selected, Rejected or Not interested (Dropped), Hold (Selected hold)."
+            }
+          >
             <Select value={result || "none"} onValueChange={(v) => setResult(INTERVIEW_RESULTS.find((r) => r === v) ?? "")}>
               <SelectTrigger id="result" className="w-full">
                 <SelectValue />

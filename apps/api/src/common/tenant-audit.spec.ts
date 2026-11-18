@@ -113,7 +113,7 @@ const AUDITED: Record<string, number> = {
   'scheduled-reports/scheduled-reports.service.ts': 3,
   'shifts/shifts.service.ts': 2,
   'login-windows/login-windows.service.ts': 1,
-  'stage-requests/stage-requests.service.ts': 1,
+  'stage-requests/raise-stage-request.ts': 1,
   'submissions/joined-notice.ts': 2,
   'submissions/reuse-notice.ts': 1,
   'submissions/submissions.service.ts': 3,

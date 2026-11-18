@@ -1,4 +1,10 @@
-import { STAGES, type Page, type Stage } from '@fa/shared';
+import {
+  STAGES,
+  SUBMISSION_STATUSES,
+  type Page,
+  type Stage,
+  type SubmissionStatus,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
 
@@ -52,6 +58,13 @@ export class CandidateHistoryResponse {
 
   @ApiProperty({ enum: STAGES })
   toStage: Stage;
+
+  /** The status within the stage before and after (T-1904, T-2128); a status-only change keeps the stage. */
+  @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
+  fromStatus: SubmissionStatus | null;
+
+  @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
+  toStatus: SubmissionStatus | null;
 
   @ApiProperty({ type: String, nullable: true })
   note: string | null;

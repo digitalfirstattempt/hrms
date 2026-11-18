@@ -55077,6 +55077,32 @@
               "DROPPED"
             ]
           },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
           "note": {
             "type": "string",
             "nullable": true
@@ -55104,6 +55130,8 @@
           "requirement",
           "fromStage",
           "toStage",
+          "fromStatus",
+          "toStatus",
           "note",
           "changedBy",
           "createdAt",
@@ -57020,6 +57048,16 @@
           "interviewAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "interviewLocation": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "interviewerName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
           },
           "note": {
             "type": "string",
@@ -63622,6 +63660,19 @@
               "DROPPED"
             ]
           },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -63674,6 +63725,7 @@
           "submission",
           "fromStage",
           "toStage",
+          "toStatus",
           "status",
           "requestedBy",
           "requestedAt",
@@ -63725,6 +63777,19 @@
               "JOINED",
               "DROPPED"
             ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
           },
           "note": {
             "type": "string",

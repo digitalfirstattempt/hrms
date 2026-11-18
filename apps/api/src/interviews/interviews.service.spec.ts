@@ -268,6 +268,8 @@ const caller = (role: Role = 'MANAGER') => ({
   agencyId: '00000000-0000-4000-8000-000000000001',
   id: ME,
   role,
+  name: 'Deepa',
+  reportsToId: null,
 });
 const T0 = new Date('2026-10-20T05:00:00.000Z');
 const T1 = new Date('2026-10-22T09:30:00.000Z');
@@ -763,6 +765,8 @@ describe('InterviewsService.update: a new time', () => {
         agencyId: '00000000-0000-4000-8000-000000000001',
         id: '11111111-2222-4333-8444-555555555555',
         role: 'TL',
+        name: 'Deepa',
+        reportsToId: null,
       },
       INTERVIEW,
       updateDto({ scheduledAt: T1.toISOString() }),

@@ -2909,6 +2909,8 @@ model StageChangeRequest {
   /// The stage the submission was at when asked; approving is refused when it has moved since.
   fromStage         Stage
   toStage           Stage
+  /// The status within `toStage` asked for (T-2128, D-2370): Rejected or Not interested with Dropped; set on the submission when approved. A DB CHECK keeps it inside `toStage`.
+  toStatus          SubmissionStatus?
   /// The catalog reason asked for a move to Dropped; copied to the submission when approved (T-882).
   rejectionReasonId String?
   /// Every change writes a `stage_request_status_changes` row in the same transaction. At most one request per submission is PENDING (partial unique index).

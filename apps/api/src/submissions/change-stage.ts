@@ -18,6 +18,7 @@ import { indiaDay } from '../common/date-only.js';
 import {
   DROP_DATE_IN_FUTURE,
   DROP_DATE_NOT_DROPPED,
+  INTERVIEW_DETAILS_NOT_ALLOWED,
   INTERVIEW_TIME_NOT_ALLOWED,
   INTERVIEW_TIME_REQUIRED,
   NO_JOINING_DATE,
@@ -43,12 +44,13 @@ export async function assertJoiningSet(
 
 /**
  * A status goes only with the stage it belongs to (T-1904, D-2280), and the interview time goes exactly with
- * Proceed for interview (T-2058, D-2281). Both are 400.
+ * Proceed for interview (T-2058, D-2281), with its place and interviewer (T-2128, D-2372). All are 400.
  */
 export function assertStatusFits(
   to: Stage,
   status: SubmissionStatus | null | undefined,
   interviewAt?: string,
+  interviewDetails = false,
 ): void {
   if (status && SUBMISSION_STATUS_STAGE[status] !== to) {
     throw new BadRequestException(
@@ -61,6 +63,9 @@ export function assertStatusFits(
   }
   if (!books && interviewAt) {
     throw new BadRequestException(INTERVIEW_TIME_NOT_ALLOWED);
+  }
+  if (!books && interviewDetails) {
+    throw new BadRequestException(INTERVIEW_DETAILS_NOT_ALLOWED);
   }
 }
 

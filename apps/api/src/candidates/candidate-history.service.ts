@@ -19,6 +19,8 @@ const HISTORY_SELECT = {
   submissionId: true,
   fromStage: true,
   toStage: true,
+  fromStatus: true,
+  toStatus: true,
   note: true,
   createdAt: true,
   changedBy: { select: PERSON_SELECT },
