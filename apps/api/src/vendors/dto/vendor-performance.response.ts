@@ -54,6 +54,17 @@ export class VendorPerformanceRow extends VendorPerformanceTotals {
   /** The staff member who manages this vendor. */
   @ApiProperty({ type: PersonSummary })
   owner: PersonSummary;
+
+  /**
+   * Jobs shared with the vendor that the caller can see and that are not archived: the vendor sheet's Assigned
+   * requirements (T-1694, D-2110). Not in the totals row.
+   */
+  @ApiProperty({ type: 'integer' })
+  jobsShared: number;
+
+  /** Of `jobsShared`, the jobs the vendor's current answer is Accepted on (T-1694, D-2110). */
+  @ApiProperty({ type: 'integer' })
+  jobsAccepted: number;
 }
 
 export class VendorPerformancePage implements Page<VendorPerformanceRow> {

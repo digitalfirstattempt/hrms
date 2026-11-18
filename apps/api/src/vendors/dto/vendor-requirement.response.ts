@@ -1,7 +1,9 @@
 import {
   REQUIREMENT_STATUSES,
+  VENDOR_JOB_RESPONSES,
   type Page,
   type RequirementStatus,
+  type VendorJobResponseKind,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -35,6 +37,10 @@ export class VendorRequirementResponse {
 
   @ApiProperty({ type: VendorRequirementClient })
   client: VendorRequirementClient;
+
+  /** The vendor's current answer on this job from its portal (T-879), or null when it has not answered (T-1694). */
+  @ApiProperty({ enum: VENDOR_JOB_RESPONSES, nullable: true })
+  response: VendorJobResponseKind | null;
 
   /** When it was shared with this vendor. */
   @ApiProperty({ type: String, format: 'date-time' })

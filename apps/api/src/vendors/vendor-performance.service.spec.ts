@@ -45,16 +45,19 @@ describe('VendorPerformanceService.list', () => {
     agencyId: '00000000-0000-4000-8000-000000000001',
     id: 'boss-1',
     role: 'BOSS' as const,
+    reportsToId: null,
   };
   const manager = {
     agencyId: '00000000-0000-4000-8000-000000000001',
     id: 'mgr-1',
     role: 'MANAGER' as const,
+    reportsToId: null,
   };
 
   const db = {
     $queryRaw: vi.fn(),
     vendor: { findMany: vi.fn() },
+    vendorRequirement: { groupBy: vi.fn(async () => []) },
   };
 
   const prisma = {

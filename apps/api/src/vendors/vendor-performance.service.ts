@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Stage } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { requirementScope } from '../common/data-scope.js';
 import { addDays, indiaDayStart } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
@@ -18,7 +19,7 @@ import type {
 } from './dto/vendor-performance.response.js';
 import { vendorListSql } from './vendors.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /** Stages that count as shortlisted: the client picked the CV for an interview, or went beyond. */
 export const SHORTLISTED_STAGES: readonly Stage[] = [
@@ -141,7 +142,7 @@ export class VendorPerformanceService {
   ): Promise<VendorPerformancePage> {
     const base = cohort(vendorListSql(caller, query), query);
     const { skip, take } = pageArgs(query);
-    const { rows, totals, vendors } = await this.prisma.$transaction(
+    const { rows, totals, vendors, jobs } = await this.prisma.$transaction(
       async (db) => {
         // One connection runs the transaction: queries go one after the other.
         const rows = await db.$queryRaw<PageRow[]>`
@@ -161,6 +162,11 @@ export class VendorPerformanceService {
           ${base}
           SELECT (SELECT COUNT(*) FROM "v")::int AS "vendors", ${COUNTS}
           FROM "pc"`;
+        const jobs = await jobCounts(
+          db,
+          caller,
+          rows.map((row) => row.id),
+        );
         // The names, status and manager of this page's vendors only.
         const vendors = await db.vendor.findMany({
           where: { id: { in: rows.map((row) => row.id) } },
@@ -172,7 +178,7 @@ export class VendorPerformanceService {
             owner: { select: PERSON_SELECT },
           },
         });
-        return { rows, totals, vendors };
+        return { rows, totals, vendors, jobs };
       },
       READ_TRANSACTION,
     );
@@ -180,7 +186,16 @@ export class VendorPerformanceService {
     const byId = new Map(vendors.map((vendor) => [vendor.id, vendor]));
     const items: VendorPerformanceRow[] = rows.flatMap((row) => {
       const vendor = byId.get(row.id);
-      return vendor ? [{ ...vendor, ...numbers(row) }] : [];
+      return vendor
+        ? [
+            {
+              ...vendor,
+              ...numbers(row),
+              jobsShared: jobs.shared.get(row.id) ?? 0,
+              jobsAccepted: jobs.accepted.get(row.id) ?? 0,
+            },
+          ]
+        : [];
     });
     return {
       items,
@@ -190,6 +205,45 @@ export class VendorPerformanceService {
       totals: numbers(totals),
     };
   }
+}
+
+/**
+ * Jobs shared with each of the given vendors and how many of those the vendor accepted (T-1694, D-2110). "Shared" is
+ * exactly the vendor sheet's Assigned requirements: a `vendor_requirements` row whose requirement is not archived and is
+ * in the caller's `requirementScope`. "Accepted" is the shared jobs whose current `vendor_job_responses` answer from
+ * that same vendor is ACCEPTED; an answer left on a job that is no longer shared does not count.
+ */
+async function jobCounts(
+  db: Pick<Prisma.TransactionClient, 'vendorRequirement'>,
+  caller: Caller,
+  vendorIds: readonly string[],
+): Promise<{ shared: Map<string, number>; accepted: Map<string, number> }> {
+  if (vendorIds.length === 0) return { shared: new Map(), accepted: new Map() };
+  const visible: Prisma.RequirementWhereInput = {
+    AND: [requirementScope(caller), { archivedAt: null }],
+  };
+  const shared = await db.vendorRequirement.groupBy({
+    by: ['vendorId'],
+    where: { vendorId: { in: [...vendorIds] }, requirement: visible },
+    _count: { _all: true },
+  });
+  // One query: each vendor's own shares, kept only where that same vendor answered ACCEPTED.
+  const accepted = await db.vendorRequirement.groupBy({
+    by: ['vendorId'],
+    where: {
+      requirement: visible,
+      OR: vendorIds.map((vendorId) => ({
+        vendorId,
+        requirement: {
+          vendorResponses: { some: { vendorId, response: 'ACCEPTED' } },
+        },
+      })),
+    },
+    _count: { _all: true },
+  });
+  const byVendor = (groups: { vendorId: string; _count: { _all: number } }[]) =>
+    new Map(groups.map((g) => [g.vendorId, g._count._all]));
+  return { shared: byVendor(shared), accepted: byVendor(accepted) };
 }
 
 /** A vendor's all-time numbers for the visibility rule (T-883, D-360). */

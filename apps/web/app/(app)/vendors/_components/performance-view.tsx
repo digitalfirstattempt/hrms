@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canOverrideVendorVisibility, findNavItem, isOwner } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canOverrideVendorVisibility, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
 import { ArrowDown, ArrowUp, ArrowUpDown, Lock, TrendingUp } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -33,6 +33,12 @@ import { VendorsViewSwitch } from "./view-switch";
 const ALL = "all";
 
 /** The metric definitions, the same sentences as D-049, so a number on the page is never a guess. */
+/** Shown with the two job columns only (T-1694). */
+const JOB_DEFINITIONS = [
+  ["Jobs shared", "Requirements you can see that are shared with the vendor, the same list as the vendor's Assigned requirements."],
+  ["Accepted", "Of the jobs shared, those the vendor marked Accepted in its portal."],
+] as const;
+
 const DEFINITIONS = [
   ["Supplied", "Candidates the vendor sent that are not archived."],
   ["Submitted", "Supplied candidates put forward for at least one requirement."],
@@ -63,6 +69,8 @@ export function PerformanceView() {
 function PerformanceTable() {
   const me = useCurrentUser();
   const meIsOwner = isOwner(me.role);
+  // Jobs are shared by the roles that see the vendor sheet's Assigned requirements; Accounts sees no requirements.
+  const showJobs = canWriteVendors(me.role);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const status = VENDOR_STATUSES.find((s) => s === searchParams.get("status"));
@@ -161,6 +169,8 @@ function PerformanceTable() {
                 <TableRow>
                   <SortHead label="Vendor" column="name" sort={sort} onSort={onSort} />
                   <TableHead className="text-overline uppercase">Manager</TableHead>
+                  {showJobs && <TableHead className="text-overline text-right uppercase">Jobs shared</TableHead>}
+                  {showJobs && <TableHead className="text-overline text-right uppercase">Accepted</TableHead>}
                   <SortHead label="Supplied" column="supplied" sort={sort} onSort={onSort} numeric />
                   <TableHead className="text-overline text-right uppercase">Submitted</TableHead>
                   <TableHead className="text-overline text-right uppercase">Shortlisted</TableHead>
@@ -180,6 +190,8 @@ function PerformanceTable() {
                       </span>
                     </TableCell>
                     <TableCell>{row.owner.id === me.id ? `${row.owner.name} (you)` : row.owner.name}</TableCell>
+                    {showJobs && <TableCell className="tabular text-right">{row.jobsShared}</TableCell>}
+                    {showJobs && <TableCell className="tabular text-right">{row.jobsAccepted}</TableCell>}
                     <TableCell className="tabular text-right">{row.supplied}</TableCell>
                     <TableCell className="tabular text-right">{row.submitted}</TableCell>
                     <TableCell className="tabular text-right">{row.shortlisted}</TableCell>
@@ -198,6 +210,8 @@ function PerformanceTable() {
                     </span>
                   </TableCell>
                   <TableCell />
+                  {showJobs && <TableCell />}
+                  {showJobs && <TableCell />}
                   <TableCell className="tabular text-right font-semibold">{data.totals.supplied}</TableCell>
                   <TableCell className="tabular text-right font-semibold">{data.totals.submitted}</TableCell>
                   <TableCell className="tabular text-right font-semibold">{data.totals.shortlisted}</TableCell>
@@ -216,7 +230,7 @@ function PerformanceTable() {
         <details className="rounded-xl border bg-card px-4 py-3 text-sm">
           <summary className="cursor-pointer font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">How these numbers are counted</summary>
           <dl className="mt-3 grid gap-2 sm:grid-cols-[auto_1fr] sm:gap-x-4">
-            {DEFINITIONS.map(([term, meaning]) => (
+            {[...(showJobs ? JOB_DEFINITIONS : []), ...DEFINITIONS].map(([term, meaning]) => (
               <div key={term} className="contents">
                 <dt className="font-medium">{term}</dt>
                 <dd className="text-muted-foreground">{meaning}</dd>

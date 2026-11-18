@@ -20731,6 +20731,8 @@ export interface components {
             /** @enum {string} */
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
             owner: components["schemas"]["PersonSummary"];
+            jobsShared: number;
+            jobsAccepted: number;
         };
         VendorPerformanceTotals: {
             supplied: number;
@@ -20972,6 +20974,8 @@ export interface components {
             /** @enum {string} */
             status: "OPEN" | "ON_HOLD" | "CLOSED";
             client: components["schemas"]["VendorRequirementClient"];
+            /** @enum {string|null} */
+            response: "ACCEPTED" | "INTERESTED" | "DECLINED" | null;
             /** Format: date-time */
             assignedAt: string;
         };

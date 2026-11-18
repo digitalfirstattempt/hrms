@@ -24,6 +24,7 @@ import { TodaysInterviews } from "./todays-interviews";
 import { TodaysTasks } from "./todays-tasks";
 import { TopPerformers } from "./top-performers";
 import { TrendChart } from "./trend-chart";
+import { VendorFunnel } from "./vendor-funnel";
 
 /**
  * The card grid of each role's Figma dashboard (T-1654). Every widget still decides for itself whether the role gets it
@@ -89,6 +90,7 @@ function ManagementGrid() {
         </Cell>
       </Row>
       <PartnerSummary />
+      <VendorFunnel />
       <TrendChart />
     </>
   );

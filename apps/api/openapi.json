@@ -75932,6 +75932,12 @@
           },
           "owner": {
             "$ref": "#/components/schemas/PersonSummary"
+          },
+          "jobsShared": {
+            "type": "integer"
+          },
+          "jobsAccepted": {
+            "type": "integer"
           }
         },
         "required": [
@@ -75945,7 +75951,9 @@
           "code",
           "name",
           "status",
-          "owner"
+          "owner",
+          "jobsShared",
+          "jobsAccepted"
         ]
       },
       "VendorPerformanceTotals": {
@@ -76771,6 +76779,15 @@
           "client": {
             "$ref": "#/components/schemas/VendorRequirementClient"
           },
+          "response": {
+            "type": "string",
+            "enum": [
+              "ACCEPTED",
+              "INTERESTED",
+              "DECLINED"
+            ],
+            "nullable": true
+          },
           "assignedAt": {
             "type": "string",
             "format": "date-time"
@@ -76783,6 +76800,7 @@
           "location",
           "status",
           "client",
+          "response",
           "assignedAt"
         ]
       },

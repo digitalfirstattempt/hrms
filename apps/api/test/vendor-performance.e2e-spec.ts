@@ -24,6 +24,8 @@ type Numbers = {
 };
 type Row = Numbers & {
   id: string;
+  jobsShared: number;
+  jobsAccepted: number;
   name: string;
   owner: { id: string };
 };
@@ -139,6 +141,26 @@ describe('Vendor performance (e2e)', () => {
     const live = await requirement();
     const second = await requirement();
     const archivedJob = await requirement(true);
+    const unshared = await requirement();
+
+    // T-1694: A has `live` and `second` shared (and the archived job, which never counts). It accepted `live`,
+    // declined `second`, and its ACCEPTED answers on the archived job and on a job no longer shared do not count.
+    for (const requirementId of [live, second, archivedJob]) {
+      await prisma.vendorRequirement.create({
+        data: { vendorId: vendorA, requirementId, assignedById: manager.id },
+      });
+    }
+    const answers = [
+      [live, 'ACCEPTED'],
+      [second, 'DECLINED'],
+      [archivedJob, 'ACCEPTED'],
+      [unshared, 'ACCEPTED'],
+    ] as const;
+    for (const [requirementId, response] of answers) {
+      await prisma.vendorJobResponse.create({
+        data: { vendorId: vendorA, requirementId, response },
+      });
+    }
 
     const supplied = new Date(Date.now() - 30 * DAY);
     const candidate = async (
@@ -223,6 +245,12 @@ describe('Vendor performance (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.vendorJobResponse.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.vendorRequirement.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
     const own = { submission: { candidateId: { in: candidateIds } } };
     await prisma.submissionStageChange.deleteMany({ where: own });
     await prisma.submission.deleteMany({
@@ -272,6 +300,43 @@ describe('Vendor performance (e2e)', () => {
       successPercent: null,
       averageDaysToSubmit: null,
     });
+  });
+
+  it('counts the jobs shared and accepted per vendor exactly as the vendor sheet lists them (T-1694)', async () => {
+    const a = (await performance(cookies.boss)).items.find(
+      (r) => r.id === vendorA,
+    )!;
+    expect(a).toMatchObject({ jobsShared: 2, jobsAccepted: 1 });
+    const sheet = await get(
+      cookies.boss,
+      `/vendors/${vendorA}/requirements?pageSize=100`,
+    );
+    expect(sheet.status).toBe(200);
+    const body = sheet.body as {
+      total: number;
+      items: { response: string | null }[];
+    };
+    expect(body.total).toBe(a.jobsShared);
+    expect(body.items.filter((r) => r.response === 'ACCEPTED')).toHaveLength(
+      a.jobsAccepted,
+    );
+    expect(body.items.map((r) => r.response).sort()).toEqual([
+      'ACCEPTED',
+      'DECLINED',
+    ]);
+    // The Manager of the client sees the same; Accounts sees no requirements, so nothing shared.
+    const mine = (await performance(cookies.manager)).items.find(
+      (r) => r.id === vendorA,
+    )!;
+    expect(mine).toMatchObject({ jobsShared: 2, jobsAccepted: 1 });
+    const theirs = (await performance(cookies.accounts)).items.find(
+      (r) => r.id === vendorA,
+    )!;
+    expect(theirs).toMatchObject({ jobsShared: 0, jobsAccepted: 0 });
+    const empty = (await performance(cookies.boss)).items.find(
+      (r) => r.id === vendorEmpty,
+    )!;
+    expect(empty).toMatchObject({ jobsShared: 0, jobsAccepted: 0 });
   });
 
   it('every count equals the candidate and submission rows behind it', async () => {
