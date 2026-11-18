@@ -66560,6 +66560,10 @@
             "type": "integer",
             "nullable": true
           },
+          "monthlyTakeHomePaise": {
+            "type": "integer",
+            "nullable": true
+          },
           "lastWorkingDay": {
             "type": "string",
             "nullable": true,
@@ -66630,6 +66634,7 @@
           "id",
           "joiningDate",
           "annualCtcPaise",
+          "monthlyTakeHomePaise",
           "lastWorkingDay",
           "status",
           "activeSince",
@@ -66753,6 +66758,13 @@
             "maximum": 2147483647,
             "example": 60000000
           },
+          "monthlyTakeHomePaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 4000000
+          },
           "note": {
             "type": "string",
             "nullable": true,
@@ -66777,6 +66789,13 @@
             "minimum": 1,
             "maximum": 2147483647,
             "example": 60000000
+          },
+          "monthlyTakeHomePaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 4000000
           },
           "note": {
             "type": "string",
@@ -70517,7 +70536,18 @@
               "JD_PERCENT",
               "JD_FLAT",
               "SOURCING",
+              "CLIENT_PERCENT",
+              "CLIENT_SLAB",
+              "CLIENT_MILESTONE",
               "CLIENT"
+            ],
+            "nullable": true
+          },
+          "missing": {
+            "type": "string",
+            "enum": [
+              "OFFERED_CTC",
+              "MONTHLY_TAKE_HOME"
             ],
             "nullable": true
           },
@@ -70544,6 +70574,7 @@
         "required": [
           "amountPaise",
           "basis",
+          "missing",
           "invoiceOn",
           "dueOn",
           "daysToDue",

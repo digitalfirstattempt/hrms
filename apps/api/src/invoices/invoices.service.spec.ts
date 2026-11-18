@@ -72,7 +72,7 @@ function joining(
 
 /** The fee in force is not under test here; the e2e specs cover it. */
 const noRevisions = {
-  applyInForce: () => Promise.resolve(),
+  applyInForce: () => Promise.resolve(new Map()),
 } as unknown as FeeRevisionsService;
 
 describe('feeFor', () => {

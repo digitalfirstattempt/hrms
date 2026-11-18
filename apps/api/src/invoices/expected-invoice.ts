@@ -1,14 +1,46 @@
+import { quoteFee, type CommercialTerms } from '@fa/shared';
 import { addDays, daysBetween } from '../common/date-only.js';
 
 export type ExpectedInvoice = {
   amountPaise: number | null;
-  basis: 'JD_PERCENT' | 'JD_FLAT' | 'SOURCING' | 'CLIENT' | null;
+  basis: FeeBasis | null;
+  /** The joining value the fee is a share of when it is not entered yet, so there is no amount (T-1797, D-2230). */
+  missing: FeeInput | null;
   invoiceOn: string;
   dueOn: string;
   daysToDue: number;
   replacementEndsOn: string | null;
   replacementOpen: boolean;
 };
+
+/**
+ * Where a joining's fee comes from (T-1797, D-2230): the approved JD's percent, the JD's flat fee, the client's sourcing
+ * fee (D-2132), or the client's commercial terms: a percent (`CLIENT_PERCENT`), a CTC slab (`CLIENT_SLAB`), the total of
+ * the milestone instalments (`CLIENT_MILESTONE`) or the flat fee (`CLIENT`).
+ */
+export const FEE_BASES = [
+  'JD_PERCENT',
+  'JD_FLAT',
+  'SOURCING',
+  'CLIENT_PERCENT',
+  'CLIENT_SLAB',
+  'CLIENT_MILESTONE',
+  'CLIENT',
+] as const;
+export type FeeBasis = (typeof FEE_BASES)[number];
+
+/** A value on the joining that a fee is worked out from (T-1797, D-2230). */
+export const FEE_INPUTS = ['OFFERED_CTC', 'MONTHLY_TAKE_HOME'] as const;
+export type FeeInput = (typeof FEE_INPUTS)[number];
+
+/** How the missing value is named in a sentence. */
+export const FEE_INPUT_LABEL: Record<FeeInput, string> = {
+  OFFERED_CTC: 'offered CTC',
+  MONTHLY_TAKE_HOME: 'offered monthly take-home',
+};
+
+/** What a JD or client percentage is taken of (`clients.feeCtcBasis`); null = the annual CTC. */
+export type FeeCtcBasis = 'MONTHLY_CTC' | 'TAKE_HOME' | null;
 
 /** The fee inputs of an expected invoice (the date inputs are not needed to price it). */
 export type ExpectedFeeInput = {
@@ -23,6 +55,15 @@ export type ExpectedFeeInput = {
    * client's fee.
    */
   sourcing?: { paise: number | null; basisPoints: number | null } | null;
+  /**
+   * The client's commercial terms in force (T-1797, D-2230). A PERCENT_OF_CTC, SLAB or MILESTONE model prices the
+   * joining with `quoteFee`; any other model, or none, charges `clientFeePaise` as before.
+   */
+  clientTerms?: CommercialTerms | null;
+  /** What a JD or client percentage is taken of (D-2230); left out or null = the annual CTC. */
+  feeCtcBasis?: FeeCtcBasis;
+  /** The offered monthly take-home on the joining, integer paise; null until entered. */
+  monthlyTakeHomePaise?: number | null;
 };
 
 /**
@@ -53,28 +94,103 @@ export function sourcingAmount(
 }
 
 /**
- * The amount before GST and where it came from: the approved JD's percent of the offered CTC, else the JD's own flat
- * fee, else the client's sourcing fee when it bills joinings by it (D-2132), else the client's fee. One rule for the billing-due list and the raise (T-1796). An unapproved JD has no commercial
- * yet, so its fee and percent are ignored (NEW-081).
+ * The amount a JD or client percentage is taken of (D-2230): the annual CTC, the monthly CTC (the annual CTC over 12,
+ * to the nearest paisa) or the monthly take-home. `missing` names the joining value that is not entered yet.
  */
-export function expectedAmount(input: ExpectedFeeInput): {
+export function percentBase(
+  input: Pick<
+    ExpectedFeeInput,
+    'annualCtcPaise' | 'feeCtcBasis' | 'monthlyTakeHomePaise'
+  >,
+): { paise: number; missing: null } | { paise: null; missing: FeeInput } {
+  if (input.feeCtcBasis === 'TAKE_HOME') {
+    const takeHome = input.monthlyTakeHomePaise ?? null;
+    return takeHome !== null && takeHome > 0
+      ? { paise: takeHome, missing: null }
+      : { paise: null, missing: 'MONTHLY_TAKE_HOME' };
+  }
+  const ctc = input.annualCtcPaise;
+  if (ctc === null || ctc <= 0) return { paise: null, missing: 'OFFERED_CTC' };
+  return {
+    paise: input.feeCtcBasis === 'MONTHLY_CTC' ? Math.round(ctc / 12) : ctc,
+    missing: null,
+  };
+}
+
+type FeeAmount = {
   amountPaise: number | null;
-  basis: ExpectedInvoice['basis'];
-} {
-  const { annualCtcPaise } = input;
+  basis: FeeBasis | null;
+  missing: FeeInput | null;
+};
+
+/** The client's commercial terms as a fee, or null when they are a model the flat client fee stands for. */
+function clientTermsAmount(input: ExpectedFeeInput): FeeAmount | null {
+  const terms = input.clientTerms;
+  if (!terms) return null;
+  if (terms.model === 'PERCENT_OF_CTC') {
+    const base = percentBase(input);
+    if (base.paise === null) {
+      return {
+        amountPaise: null,
+        basis: 'CLIENT_PERCENT',
+        missing: base.missing,
+      };
+    }
+    return {
+      amountPaise: quoteFee(terms, base.paise)?.feePaise ?? null,
+      basis: 'CLIENT_PERCENT',
+      missing: null,
+    };
+  }
+  if (terms.model === 'SLAB') {
+    // The bands are set on the annual CTC, so the band and a band's percentage read it whatever the fee basis.
+    const ctc = input.annualCtcPaise;
+    if (ctc === null || ctc <= 0) {
+      return {
+        amountPaise: null,
+        basis: 'CLIENT_SLAB',
+        missing: 'OFFERED_CTC',
+      };
+    }
+    return {
+      amountPaise: quoteFee(terms, ctc)?.feePaise ?? null,
+      basis: 'CLIENT_SLAB',
+      missing: null,
+    };
+  }
+  if (terms.model === 'MILESTONE') {
+    // The whole fee is billed once; the instalments are not split across invoices (D-2230).
+    return {
+      amountPaise: input.clientFeePaise,
+      basis: input.clientFeePaise === null ? null : 'CLIENT_MILESTONE',
+      missing: null,
+    };
+  }
+  return null;
+}
+
+/**
+ * The amount before GST, where it came from and, when there is none for lack of a joining value, which one (T-1797,
+ * D-2230). The approved JD's percent of the fee base, else the client's sourcing fee when it bills joinings by it
+ * (D-2132), else the JD's own flat fee, else the client's commercial terms (percent of the fee base, CTC slab or the
+ * milestone total), else the client's flat fee. One rule for the billing-due list and the raise (T-1796). An unapproved
+ * JD has no commercial yet, so its fee and percent are ignored (NEW-081). A JD percent without its base falls back to
+ * the rest as before; when nothing else prices the joining, `missing` still names the base.
+ */
+export function expectedAmount(input: ExpectedFeeInput): FeeAmount {
   const feePercentBp = input.jdApproved ? input.feePercentBp : null;
   const jdFeePaise = input.jdApproved ? input.jdFeePaise : null;
-  const flatFeePaise = jdFeePaise ?? input.clientFeePaise;
-  if (
-    feePercentBp !== null &&
-    feePercentBp > 0 &&
-    annualCtcPaise !== null &&
-    annualCtcPaise > 0
-  ) {
-    return {
-      amountPaise: Math.round((annualCtcPaise * feePercentBp) / 10000),
-      basis: 'JD_PERCENT',
-    };
+  let missing: FeeInput | null = null;
+  if (feePercentBp !== null && feePercentBp > 0) {
+    const base = percentBase(input);
+    if (base.paise !== null) {
+      return {
+        amountPaise: Math.round((base.paise * feePercentBp) / 10000),
+        basis: 'JD_PERCENT',
+        missing: null,
+      };
+    }
+    missing = base.missing;
   }
   const { sourcing } = input;
   if (
@@ -82,39 +198,57 @@ export function expectedAmount(input: ExpectedFeeInput): {
     sourcing &&
     (sourcing.paise !== null || sourcing.basisPoints !== null)
   ) {
+    const amountPaise = sourcingAmount(sourcing, input.annualCtcPaise);
     return {
-      amountPaise: sourcingAmount(sourcing, annualCtcPaise),
+      amountPaise,
       basis: 'SOURCING',
+      missing: amountPaise === null ? 'OFFERED_CTC' : null,
     };
   }
+  if (jdFeePaise !== null) {
+    return { amountPaise: jdFeePaise, basis: 'JD_FLAT', missing: null };
+  }
+  const fromTerms = clientTermsAmount(input);
+  if (fromTerms) {
+    return fromTerms.amountPaise === null && fromTerms.missing === null
+      ? { ...fromTerms, missing }
+      : fromTerms;
+  }
+  const flat = input.clientFeePaise;
   return {
-    amountPaise: flatFeePaise,
-    basis:
-      flatFeePaise === null ? null : jdFeePaise !== null ? 'JD_FLAT' : 'CLIENT',
+    amountPaise: flat,
+    basis: flat === null ? null : 'CLIENT',
+    missing: flat === null ? missing : null,
   };
 }
 
 /**
- * The invoice a Joined placement is expected to produce (T-1736, FLOW-039, D-1737). The JD's percent of the offered
- * annual CTC wins when both are known; else the JD's own flat fee; else the client's fee. A percent with no CTC yet falls
- * back to the flat fee. The invoice day is the maturity day, the due day adds the client's credit days, and the
+ * The sentence a raise or the billable list gives when a fee has no amount for lack of a joining value (T-1797,
+ * T-2087, D-2230), naming the candidate when `name` is given.
+ */
+export function missingFeeInputMessage(
+  missing: FeeInput,
+  name?: string,
+): string {
+  const label = FEE_INPUT_LABEL[missing];
+  const whose = name ? ` for ${name}` : '';
+  return `The fee${whose} is worked out from the ${label}, which is not on the joining. Enter it on the joining first.`;
+}
+
+/**
+ * The invoice a Joined placement is expected to produce (T-1736, FLOW-039, D-1737), priced by `expectedAmount`. The invoice day is the maturity day, the due day adds the client's credit days, and the
  * replacement period runs from the joining date for the JD's replacement days.
  */
-export function expectedInvoice(input: {
-  /** The JD's own flat fee, and the client's; the JD's commercial counts only once the JD is approved. */
-  jdFeePaise: number | null;
-  clientFeePaise: number | null;
-  jdApproved: boolean;
-  feePercentBp: number | null;
-  annualCtcPaise: number | null;
-  sourcing?: ExpectedFeeInput['sourcing'];
-  joiningDate: string;
-  maturesOn: string;
-  creditDays: number;
-  replacementDays: number | null;
-  today: string;
-}): ExpectedInvoice {
-  const { amountPaise, basis } = expectedAmount(input);
+export function expectedInvoice(
+  input: ExpectedFeeInput & {
+    joiningDate: string;
+    maturesOn: string;
+    creditDays: number;
+    replacementDays: number | null;
+    today: string;
+  },
+): ExpectedInvoice {
+  const { amountPaise, basis, missing } = expectedAmount(input);
   const replacementDays = input.jdApproved ? input.replacementDays : null;
   const dueOn = addDays(input.maturesOn, input.creditDays);
   const replacementEndsOn =
@@ -124,6 +258,7 @@ export function expectedInvoice(input: {
   return {
     amountPaise,
     basis,
+    missing,
     invoiceOn: input.maturesOn,
     dueOn,
     daysToDue: daysBetween(input.today, dueOn),

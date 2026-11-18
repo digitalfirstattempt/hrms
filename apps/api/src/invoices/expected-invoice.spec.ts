@@ -1,8 +1,11 @@
+import type { CommercialTerms } from '@fa/shared';
 import { describe, expect, it } from 'vitest';
 import {
   clientSourcing,
   expectedAmount,
   expectedInvoice,
+  missingFeeInputMessage,
+  percentBase,
   sourcingAmount,
 } from './expected-invoice.js';
 
@@ -125,19 +128,21 @@ describe('expectedAmount (the amount the raise bills, T-1796)', () => {
     expect(expectedAmount(fee)).toEqual({
       amountPaise: 5_000_000,
       basis: 'JD_PERCENT',
+      missing: null,
     });
   });
 
   it('rounds the percent to a whole paisa', () => {
     expect(
       expectedAmount({ ...fee, feePercentBp: 833, annualCtcPaise: 1_000_001 }),
-    ).toEqual({ amountPaise: 83_300, basis: 'JD_PERCENT' });
+    ).toEqual({ amountPaise: 83_300, basis: 'JD_PERCENT', missing: null });
   });
 
   it('falls back to the JD flat fee when the CTC is not known or the percent is zero', () => {
     expect(expectedAmount({ ...fee, annualCtcPaise: null })).toEqual({
       amountPaise: 4_200_000,
       basis: 'JD_FLAT',
+      missing: null,
     });
     expect(expectedAmount({ ...fee, feePercentBp: 0 }).basis).toBe('JD_FLAT');
   });
@@ -146,6 +151,7 @@ describe('expectedAmount (the amount the raise bills, T-1796)', () => {
     expect(expectedAmount({ ...fee, jdApproved: false })).toEqual({
       amountPaise: 3_600_000,
       basis: 'CLIENT',
+      missing: null,
     });
   });
 
@@ -157,7 +163,7 @@ describe('expectedAmount (the amount the raise bills, T-1796)', () => {
         clientFeePaise: null,
         feePercentBp: null,
       }),
-    ).toEqual({ amountPaise: null, basis: null });
+    ).toEqual({ amountPaise: null, basis: null, missing: null });
   });
 });
 
@@ -184,13 +190,21 @@ describe('the sourcing fee (T-2053, D-2132)', () => {
       ...base,
       sourcing: { paise: 1_500_000, basisPoints: null },
     });
-    expect(flat).toEqual({ amountPaise: 1_500_000, basis: 'SOURCING' });
+    expect(flat).toEqual({
+      amountPaise: 1_500_000,
+      basis: 'SOURCING',
+      missing: null,
+    });
     const percent = expectedAmount({
       ...base,
       annualCtcPaise: 36_000_000,
       sourcing: { paise: null, basisPoints: 500 },
     });
-    expect(percent).toEqual({ amountPaise: 1_800_000, basis: 'SOURCING' });
+    expect(percent).toEqual({
+      amountPaise: 1_800_000,
+      basis: 'SOURCING',
+      missing: null,
+    });
   });
 
   it('has no amount while a percent fee has no CTC, and yields to the JD commercial', () => {
@@ -199,7 +213,11 @@ describe('the sourcing fee (T-2053, D-2132)', () => {
         ...base,
         sourcing: { paise: null, basisPoints: 500 },
       }),
-    ).toEqual({ amountPaise: null, basis: 'SOURCING' });
+    ).toEqual({
+      amountPaise: null,
+      basis: 'SOURCING',
+      missing: 'OFFERED_CTC',
+    });
     expect(
       expectedAmount({
         ...base,
@@ -219,6 +237,159 @@ describe('the sourcing fee (T-2053, D-2132)', () => {
   it('works out the share to the nearest paisa', () => {
     expect(sourcingAmount({ paise: null, basisPoints: 833 }, 1_234_567)).toBe(
       102_839,
+    );
+  });
+});
+
+describe('fee bases (T-1797, D-2230)', () => {
+  const none = {
+    jdFeePaise: null as number | null,
+    clientFeePaise: null as number | null,
+    jdApproved: true,
+    feePercentBp: null as number | null,
+    annualCtcPaise: 60_000_000 as number | null,
+  };
+  const terms = (over: Partial<CommercialTerms>): CommercialTerms => ({
+    model: 'FLAT',
+    feePaise: null,
+    feeBasisPoints: null,
+    minFeePaise: null,
+    feeBase: null,
+    slabs: [],
+    milestones: [],
+    ...over,
+  });
+
+  it('takes a JD percent of the monthly CTC or the monthly take-home', () => {
+    const jd = { ...none, feePercentBp: 5000 };
+    expect(expectedAmount({ ...jd, feeCtcBasis: 'MONTHLY_CTC' })).toEqual({
+      amountPaise: 2_500_000,
+      basis: 'JD_PERCENT',
+      missing: null,
+    });
+    expect(
+      expectedAmount({
+        ...jd,
+        feeCtcBasis: 'TAKE_HOME',
+        monthlyTakeHomePaise: 4_000_000,
+      }).amountPaise,
+    ).toBe(2_000_000);
+  });
+
+  it('rounds a monthly CTC share once to the paisa', () => {
+    expect(
+      percentBase({ annualCtcPaise: 100, feeCtcBasis: 'MONTHLY_CTC' }),
+    ).toEqual({
+      paise: 8,
+      missing: null,
+    });
+  });
+
+  it('names the missing take-home and has no amount when nothing else prices it', () => {
+    expect(
+      expectedAmount({
+        ...none,
+        feePercentBp: 5000,
+        feeCtcBasis: 'TAKE_HOME',
+        monthlyTakeHomePaise: null,
+      }),
+    ).toEqual({ amountPaise: null, basis: null, missing: 'MONTHLY_TAKE_HOME' });
+    // A flat client fee still stands in for a JD percent without its base, as before.
+    expect(
+      expectedAmount({
+        ...none,
+        clientFeePaise: 1_000,
+        feePercentBp: 5000,
+        feeCtcBasis: 'TAKE_HOME',
+      }),
+    ).toEqual({ amountPaise: 1_000, basis: 'CLIENT', missing: null });
+  });
+
+  it("prices a client's percent terms on the fee base, with the minimum", () => {
+    const percent = terms({ model: 'PERCENT_OF_CTC', feeBasisPoints: 833 });
+    expect(expectedAmount({ ...none, clientTerms: percent })).toEqual({
+      amountPaise: 4_998_000,
+      basis: 'CLIENT_PERCENT',
+      missing: null,
+    });
+    expect(
+      expectedAmount({
+        ...none,
+        clientTerms: { ...percent, minFeePaise: 500_000 },
+        feeCtcBasis: 'MONTHLY_CTC',
+      }).amountPaise,
+    ).toBe(500_000);
+    expect(
+      expectedAmount({ ...none, annualCtcPaise: null, clientTerms: percent }),
+    ).toEqual({
+      amountPaise: null,
+      basis: 'CLIENT_PERCENT',
+      missing: 'OFFERED_CTC',
+    });
+  });
+
+  it("picks a client's slab by the annual CTC whatever the fee base", () => {
+    const slab = terms({
+      model: 'SLAB',
+      slabs: [
+        { upToCtcPaise: 50_000_000, flatPaise: 3_000_000, basisPoints: null },
+        { upToCtcPaise: null, flatPaise: null, basisPoints: 1000 },
+      ],
+    });
+    expect(
+      expectedAmount({ ...none, clientTerms: slab, feeCtcBasis: 'TAKE_HOME' }),
+    ).toEqual({ amountPaise: 6_000_000, basis: 'CLIENT_SLAB', missing: null });
+    expect(
+      expectedAmount({ ...none, annualCtcPaise: 40_000_000, clientTerms: slab })
+        .amountPaise,
+    ).toBe(3_000_000);
+    expect(
+      expectedAmount({ ...none, annualCtcPaise: null, clientTerms: slab })
+        .missing,
+    ).toBe('OFFERED_CTC');
+  });
+
+  it("bills a milestone client's whole fee once, and a flat client as before", () => {
+    const milestone = terms({
+      model: 'MILESTONE',
+      feePaise: 9_000_000,
+      milestones: [
+        { label: 'On joining', afterDays: 0, shareBasisPoints: 10000 },
+      ],
+    });
+    expect(
+      expectedAmount({
+        ...none,
+        clientFeePaise: 9_000_000,
+        clientTerms: milestone,
+      }),
+    ).toEqual({
+      amountPaise: 9_000_000,
+      basis: 'CLIENT_MILESTONE',
+      missing: null,
+    });
+    expect(
+      expectedAmount({
+        ...none,
+        clientFeePaise: 1_234,
+        clientTerms: terms({ feePaise: 1_234 }),
+      }),
+    ).toEqual({ amountPaise: 1_234, basis: 'CLIENT', missing: null });
+  });
+
+  it('keeps the JD flat fee ahead of the client terms', () => {
+    expect(
+      expectedAmount({
+        ...none,
+        jdFeePaise: 700,
+        clientTerms: terms({ model: 'PERCENT_OF_CTC', feeBasisPoints: 833 }),
+      }).basis,
+    ).toBe('JD_FLAT');
+  });
+
+  it('words the missing input with the candidate', () => {
+    expect(missingFeeInputMessage('OFFERED_CTC', 'Deepa')).toBe(
+      'The fee for Deepa is worked out from the offered CTC, which is not on the joining. Enter it on the joining first.',
     );
   });
 });

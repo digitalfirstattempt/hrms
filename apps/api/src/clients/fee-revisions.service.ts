@@ -547,14 +547,16 @@ export class FeeRevisionsService {
    * Sets each client's `feePaise` in place to the fee in force on `day`, for callers that bill from a
    * loaded row (invoices, incentives): the `clients` column only follows a later-dated revision when
    * a write runs, so a reader must not trust it (D-337). Reads only. A client with no answer keeps
-   * its column. Pass `tx` inside a transaction.
+   * its column. Pass `tx` inside a transaction. Answers each client's terms in force (T-1797, D-2230), which price a
+   * joining by `expectedAmount`; null when none are in force on the day.
    */
   async applyInForce(
     clients: { id: string; feePaise: number | null }[],
     day: string,
     db: Db = this.prisma,
-  ): Promise<void> {
+  ): Promise<Map<string, CommercialTerms | null>> {
     const fees = new Map<string, number | null>();
+    const termsById = new Map<string, CommercialTerms | null>();
     for (const client of clients) {
       if (!fees.has(client.id)) {
         const found = await this.inForce(client.id, day, db);
@@ -573,9 +575,19 @@ export class FeeRevisionsService {
               ? found.terms.feePaise
               : client.feePaise,
         );
+        // The terms a joining is priced on (T-1797, D-2230): a recruitment agreement's percentage wins like its flat
+        // fee does; else the client's terms in force on the day.
+        termsById.set(
+          client.id,
+          agreed?.terms.model === 'PERCENT_OF_CTC' ||
+            (agreed?.terms.model === 'FLAT' && agreed.terms.feePaise !== null)
+            ? agreed.terms
+            : (found?.terms ?? null),
+        );
       }
       client.feePaise = fees.get(client.id) ?? null;
     }
+    return termsById;
   }
 
   /**

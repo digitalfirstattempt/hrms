@@ -52,6 +52,10 @@ export class JoiningResponse {
   @ApiProperty({ type: 'integer', nullable: true })
   annualCtcPaise: number | null;
 
+  /** The offered monthly take-home in integer paise; null until it is entered (T-1797, D-2230). */
+  @ApiProperty({ type: 'integer', nullable: true })
+  monthlyTakeHomePaise: number | null;
+
   /** The last day at the old employer, `YYYY-MM-DD`; null until known (T-1649). */
   @ApiProperty({ type: String, nullable: true, example: '2026-10-31' })
   lastWorkingDay: string | null;

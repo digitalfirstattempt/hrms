@@ -18272,6 +18272,7 @@ export interface components {
             /** @example 2026-11-03 */
             joiningDate: string;
             annualCtcPaise: number | null;
+            monthlyTakeHomePaise: number | null;
             /** @example 2026-10-31 */
             lastWorkingDay: string | null;
             /** @enum {string} */
@@ -18324,6 +18325,8 @@ export interface components {
             joiningDate: string;
             /** @example 60000000 */
             annualCtcPaise?: number | null;
+            /** @example 4000000 */
+            monthlyTakeHomePaise?: number | null;
             note?: string | null;
         };
         UpdateJoiningDto: {
@@ -18331,6 +18334,8 @@ export interface components {
             joiningDate: string;
             /** @example 60000000 */
             annualCtcPaise?: number | null;
+            /** @example 4000000 */
+            monthlyTakeHomePaise?: number | null;
             note?: string | null;
             /** @example 2026-10-31 */
             lastWorkingDay?: string | null;
@@ -19340,7 +19345,9 @@ export interface components {
         ExpectedInvoiceResponse: {
             amountPaise: number | null;
             /** @enum {string|null} */
-            basis: "JD_PERCENT" | "JD_FLAT" | "SOURCING" | "CLIENT" | null;
+            basis: "JD_PERCENT" | "JD_FLAT" | "SOURCING" | "CLIENT_PERCENT" | "CLIENT_SLAB" | "CLIENT_MILESTONE" | "CLIENT" | null;
+            /** @enum {string|null} */
+            missing: "OFFERED_CTC" | "MONTHLY_TAKE_HOME" | null;
             /** Format: date */
             invoiceOn: string;
             /** Format: date */

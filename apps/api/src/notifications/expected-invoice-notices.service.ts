@@ -11,6 +11,7 @@ import {
   expectedInvoice,
 } from '../invoices/expected-invoice.js';
 import { maturesOn } from '../invoices/maturity.js';
+import { termsOf } from '../clients/client-commercial.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { formatRupees } from '../payments/rupees.js';
 
@@ -78,6 +79,7 @@ export class ExpectedInvoiceNoticesService {
           joiningDate: true,
           billingDays: true,
           annualCtcPaise: true,
+          monthlyTakeHomePaise: true,
           submission: {
             select: {
               candidate: { select: { name: true } },
@@ -95,6 +97,12 @@ export class ExpectedInvoiceNoticesService {
                       serviceType: true,
                       sourcingFeePaise: true,
                       sourcingFeeBasisPoints: true,
+                      feeCtcBasis: true,
+                      commercialModel: true,
+                      feeBasisPoints: true,
+                      minFeePaise: true,
+                      feeBase: true,
+                      feeRules: true,
                     },
                   },
                 },
@@ -112,6 +120,10 @@ export class ExpectedInvoiceNoticesService {
           jdFeePaise: requirement.feePaise,
           clientFeePaise: requirement.client.feePaise,
           sourcing: clientSourcing(requirement.client),
+          // The live terms: the notice only words the amount, the raise prices the joining (T-1797).
+          clientTerms: termsOf(requirement.client),
+          feeCtcBasis: requirement.client.feeCtcBasis,
+          monthlyTakeHomePaise: row.monthlyTakeHomePaise,
           jdApproved: requirement.approvalStatus === 'APPROVED',
           feePercentBp: requirement.feePercentBp,
           annualCtcPaise: row.annualCtcPaise,
