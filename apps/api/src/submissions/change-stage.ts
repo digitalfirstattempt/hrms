@@ -7,7 +7,13 @@ import { snapshotRate } from '../invoices/rate-snapshot.js';
 import { applyFilledRule } from '../requirements/filled-rule.js';
 import { notifyJoined } from './joined-notice.js';
 import { moveStage } from './stage-move.js';
-import { NO_JOINING_DATE, NO_REJECTION_REASON } from './submission-messages.js';
+import { indiaDay } from '../common/date-only.js';
+import {
+  DROP_DATE_IN_FUTURE,
+  DROP_DATE_NOT_DROPPED,
+  NO_JOINING_DATE,
+  NO_REJECTION_REASON,
+} from './submission-messages.js';
 
 type StageChange = Parameters<typeof moveStage>[1];
 
@@ -23,6 +29,19 @@ export async function assertJoiningSet(
     select: { id: true },
   });
   if (!joining) throw new BadRequestException(NO_JOINING_DATE);
+}
+
+/** A drop date goes only with a move to Dropped and is never in the future (T-2061, D-2190). */
+export function assertDroppedOn(
+  to: Stage,
+  droppedOn: string | undefined,
+  now: Date = new Date(),
+): void {
+  if (droppedOn === undefined) return;
+  if (to !== 'DROPPED') throw new BadRequestException(DROP_DATE_NOT_DROPPED);
+  if (droppedOn > indiaDay(now)) {
+    throw new BadRequestException(DROP_DATE_IN_FUTURE);
+  }
 }
 
 /** A rejection reason goes only with a move to Dropped and must be one of the active catalog (T-882, F-149). */

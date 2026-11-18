@@ -2904,6 +2904,12 @@ model Joining {
   billingDays         Int       @default(0)
   /// The person's last day at the old employer (T-1649, FLOW-038); null until known. CHECK: not after the joining date.
   lastWorkingDay      DateTime? @db.Date
+  /// The day a manager confirmed the joiner is working (T-2061, D-2190): status Active. Set only at Joined; a move to
+  /// any other stage clears it. CHECK: not before the joining date.
+  activeSince         DateTime? @db.Date
+  /// The day the person dropped (T-2061, D-2190): set on every move to Dropped (the day given, else the India day of
+  /// the move), cleared on a move out of it. A replacement case checks it against the replacement days (T-2062).
+  droppedOn           DateTime? @db.Date
   /// Rate snapshot taken when the candidate is moved to Joined (T-1798, NEW-081): the approved JD's flat fee,
   /// percent and replacement days, so a later JD edit never moves the expected or raised amount. Null
   /// snapshot time = never at Joined (the live JD is read); a set time with null values = the JD had no approved commercial then.

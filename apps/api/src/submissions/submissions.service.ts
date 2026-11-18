@@ -34,6 +34,7 @@ import type { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
+  assertDroppedOn,
   assertJoiningSet,
   assertRejectionReason,
   changeStage,
@@ -531,6 +532,7 @@ export class SubmissionsService {
       dto.stage,
       dto.rejectionReasonId,
     );
+    assertDroppedOn(dto.stage, dto.droppedOn);
     await this.prisma.$transaction((tx) =>
       changeStage(tx, {
         submissionId: id,
@@ -539,6 +541,7 @@ export class SubmissionsService {
         changedById: caller.id,
         note: dto.note,
         rejectionReasonId: dto.rejectionReasonId,
+        droppedOn: dto.droppedOn,
       }),
     );
     return this.findOne(caller, id);

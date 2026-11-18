@@ -1,8 +1,9 @@
-import { MONTH_PATTERN } from '@fa/shared';
+import { JOINING_STATUSES, MONTH_PATTERN, type JoiningStatus } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsISO8601,
   IsOptional,
   IsUUID,
@@ -54,4 +55,10 @@ export class ListJoiningsQuery extends PaginationQuery {
   )
   @IsBoolean()
   droppedAfterJoining?: boolean;
+
+  /** Only joinings at one status (T-2061, D-2190). */
+  @ApiPropertyOptional({ enum: JOINING_STATUSES })
+  @IsOptional()
+  @IsIn(JOINING_STATUSES, { message: 'Choose a valid joining status.' })
+  status?: JoiningStatus;
 }

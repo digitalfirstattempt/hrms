@@ -115,6 +115,7 @@ describe('SubmissionsService', () => {
       findFirst: ReturnType<typeof vi.fn>;
       findUnique: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
+      updateMany: ReturnType<typeof vi.fn>;
     };
   };
   let service: SubmissionsService;
@@ -155,6 +156,8 @@ describe('SubmissionsService', () => {
         findFirst: vi.fn().mockResolvedValue(null),
         findUnique: vi.fn().mockResolvedValue(null),
         update: vi.fn(),
+        // The joining's status days follow the stage (T-2061).
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
     };
     prisma = {

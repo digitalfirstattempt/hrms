@@ -1,5 +1,6 @@
 "use client";
 
+import { canScheduleJoining } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -11,19 +12,23 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
+import { useCurrentUser } from "@/lib/session";
+import { JoiningStatusSection } from "./joining-status";
 import { useJoiningChanges, useMoveJoining, useScheduleJoining, type Joining } from "./queries";
 
 /** "Schedule joining" for a selected candidate (no `joining`), or move an existing joining date. */
 export function JoiningSheet({ open, onOpenChange, joining }: { open: boolean; onOpenChange: (open: boolean) => void; joining?: Joining }) {
+  const me = useCurrentUser();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>{joining ? `Joining: ${joining.submission.candidate.name}` : "Schedule joining"}</SheetTitle>
           <SheetDescription>
-            {joining ? "Move the joining date, or enter the offered CTC. Every date change is kept below." : "Only candidates at Selected can be given a joining date. Mark them Joined from the pipeline once they join."}
+            {joining ? "Set the status, move the joining date, or enter the offered CTC and last working day. Every date change is kept below." : "Only candidates at Selected can be given a joining date. Mark them Joined from the pipeline once they join."}
           </SheetDescription>
         </SheetHeader>
+        {open && joining && canScheduleJoining(me.role) && <JoiningStatusSection joining={joining} onDone={() => onOpenChange(false)} />}
         {open && <JoiningForm joining={joining} onDone={() => onOpenChange(false)} />}
       </SheetContent>
     </Sheet>
@@ -53,10 +58,10 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
     setCtcError(null);
     if (joining) {
       move.mutate(
-        { id: joining.id, body: { joiningDate, note, annualCtcPaise } },
+        { id: joining.id, body: { joiningDate, note, annualCtcPaise, lastWorkingDay: text("lastWorkingDay") || null } },
         {
           onSuccess: () => {
-            toast.success("Joining date changed.");
+            toast.success("Joining saved.");
             onDone();
           },
         },
@@ -120,6 +125,11 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
             className="tabular"
           />
         </Field>
+        {joining && (
+          <Field id="lastWorkingDay" label="Last working day" hint="The last day at the old employer, if they serve notice. Not after the joining date.">
+            <Input id="lastWorkingDay" name="lastWorkingDay" type="date" defaultValue={joining.lastWorkingDay ?? ""} />
+          </Field>
+        )}
         <Field id="note" label={joining ? "Reason for the change" : "Note"}>
           <Input id="note" name="note" maxLength={500} autoComplete="off" />
         </Field>

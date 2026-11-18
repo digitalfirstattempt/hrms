@@ -15266,6 +15266,8 @@ export interface components {
             note?: string | null;
             /** Format: uuid */
             rejectionReasonId?: string | null;
+            /** @example 2026-11-20 */
+            droppedOn?: string;
         };
         PrivacyPerson: {
             /** Format: uuid */
@@ -18029,6 +18031,13 @@ export interface components {
             annualCtcPaise: number | null;
             /** @example 2026-10-31 */
             lastWorkingDay: string | null;
+            /** @enum {string} */
+            status: "SCHEDULED" | "JOINED" | "ACTIVE" | "DROPPED";
+            /** @example 2026-11-10 */
+            activeSince: string | null;
+            /** @example 2026-11-20 */
+            droppedOn: string | null;
+            dropReason: string | null;
             billingDays: number;
             /** @example 2026-12-03 */
             maturesOn: string;
@@ -18082,6 +18091,10 @@ export interface components {
             note?: string | null;
             /** @example 2026-10-31 */
             lastWorkingDay?: string | null;
+            /** @example 2026-11-10 */
+            activeSince?: string | null;
+            /** @example 2026-11-20 */
+            droppedOn?: string | null;
         };
         SetBillingDaysDto: {
             /** @example 45 */
@@ -39942,6 +39955,7 @@ export interface operations {
                 submissionId?: string;
                 candidateId?: string;
                 droppedAfterJoining?: boolean;
+                status?: "SCHEDULED" | "JOINED" | "ACTIVE" | "DROPPED";
             };
             header?: never;
             path?: never;

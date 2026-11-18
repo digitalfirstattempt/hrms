@@ -1,4 +1,10 @@
-import { STAGES, type Page, type Stage } from '@fa/shared';
+import {
+  JOINING_STATUSES,
+  STAGES,
+  type JoiningStatus,
+  type Page,
+  type Stage,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import {
   SubmissionCandidateSummary,
@@ -49,6 +55,22 @@ export class JoiningResponse {
   /** The last day at the old employer, `YYYY-MM-DD`; null until known (T-1649). */
   @ApiProperty({ type: String, nullable: true, example: '2026-10-31' })
   lastWorkingDay: string | null;
+
+  /** Where the joining stands (T-2061, D-2190): read from the stage and `activeSince`, see `joiningStatusOf`. */
+  @ApiProperty({ enum: JOINING_STATUSES })
+  status: JoiningStatus;
+
+  /** The day a manager confirmed the joiner is working, `YYYY-MM-DD`; null until then (status Active). */
+  @ApiProperty({ type: String, nullable: true, example: '2026-11-10' })
+  activeSince: string | null;
+
+  /** The day the person dropped, `YYYY-MM-DD`; null unless at Dropped. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-11-20' })
+  droppedOn: string | null;
+
+  /** The rejection reason given with the move to Dropped; null when none was given or not at Dropped. */
+  @ApiProperty({ type: String, nullable: true })
+  dropReason: string | null;
 
   /** The client's billing days when the joining was scheduled (T-802); kept even if the client changes later. */
   @ApiProperty({ type: 'integer', minimum: 0 })

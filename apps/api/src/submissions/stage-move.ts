@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { STAGE_LABEL, STAGES, type Stage } from '@fa/shared';
+import { indiaDay, toDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
 export const MOVED_MEANWHILE =
@@ -13,6 +14,8 @@ type StageMove = {
   note?: string | null;
   /** Why it is dropped (T-882); kept only when `to` is Dropped, cleared on every other move (CHECK). */
   rejectionReasonId?: string | null;
+  /** The day the person dropped, `YYYY-MM-DD` (T-2061); only with `to` Dropped. Left out = the India day of the move. */
+  droppedOn?: string;
 };
 
 /**
@@ -44,6 +47,29 @@ export async function moveStage(
     },
   });
   await closeStaleRequest(tx, move);
+  await syncJoiningStatus(tx, move);
+}
+
+/**
+ * Keeps the joining's status dates in step with the stage (T-2061, D-2190), in the move's transaction: a move to
+ * Dropped records the drop day and keeps `activeSince` (it shows the person had been working); any other move clears
+ * both, so Active is confirmed again after a new move to Joined. A submission with no joining has nothing to update.
+ */
+async function syncJoiningStatus(
+  tx: Prisma.TransactionClient,
+  move: StageMove,
+): Promise<void> {
+  const droppedOn =
+    move.to === 'DROPPED'
+      ? toDbDate(move.droppedOn ?? indiaDay(new Date()))
+      : null;
+  await tx.joining.updateMany({
+    where: { submissionId: move.submissionId },
+    data:
+      move.to === 'DROPPED'
+        ? { droppedOn }
+        : { droppedOn: null, activeSince: null },
+  });
 }
 
 /**

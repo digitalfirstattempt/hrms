@@ -265,6 +265,8 @@ function mock(
       }),
     },
     stageChangeRequest: { findFirst: vi.fn().mockResolvedValue(null) },
+    // The joining's status days follow the stage (T-2061); no joining here.
+    joining: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     interview: {
       aggregate: vi.fn().mockImplementation(async () => {
         order.push('last round');

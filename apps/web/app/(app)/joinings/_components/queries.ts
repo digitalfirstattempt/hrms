@@ -2,21 +2,25 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
+import type { JoiningStatus } from "@fa/shared";
+import { invalidateStageDependents } from "@/lib/query-keys";
 import type { JoiningsFilter } from "./views";
 
 export type Joining = components["schemas"]["JoiningResponse"];
 export type CreateJoiningBody = components["schemas"]["CreateJoiningDto"];
 export type UpdateJoiningBody = components["schemas"]["UpdateJoiningDto"];
+export type MoveSubmissionBody = components["schemas"]["MoveSubmissionDto"];
 export type JoiningDocument = components["schemas"]["JoiningDocumentResponse"];
 
 /** Every key of this module starts with the slug. */
 const JOININGS = "joinings";
 
-/** One page of joinings in a month or on one day (`GET /joinings?month=` or `from` / `to`), soonest date first. */
-export function useJoinings(filter: JoiningsFilter, page: number, pageSize: number, enabled = true) {
+/** One page of joinings in a month or on one day (`GET /joinings?month=` or `from` / `to`), soonest date first; `status` narrows it (T-2061). */
+export function useJoinings(filter: JoiningsFilter, status: JoiningStatus | null, page: number, pageSize: number, enabled = true) {
+  const query = { ...filter, ...(status ? { status } : {}), page, pageSize };
   return useQuery({
-    queryKey: [JOININGS, "list", { ...filter, page, pageSize }],
-    queryFn: () => unwrap(api.GET("/joinings", { params: { query: { ...filter, page, pageSize } } })),
+    queryKey: [JOININGS, "list", query],
+    queryFn: () => unwrap(api.GET("/joinings", { params: { query } })),
     placeholderData: keepPreviousData,
     enabled,
   });
@@ -44,6 +48,22 @@ export function useMoveJoining() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateJoiningBody }) => unwrap(api.PATCH("/joinings/{id}", { params: { path: { id } }, body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+  });
+}
+
+/**
+ * Moves the joining's candidate to Joined or Dropped from the joining sheet (`POST /submissions/:id/move`, T-2061): the
+ * same move as the pipeline, so its stage log, payouts and notices follow. Lists that show the stage refresh too.
+ */
+export function useMoveJoiningStage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ submissionId, body }: { submissionId: string; body: MoveSubmissionBody }) =>
+      unwrap(api.POST("/submissions/{id}/move", { params: { path: { id: submissionId } }, body })),
+    onSettled: () => {
+      invalidateStageDependents(queryClient);
+      return queryClient.invalidateQueries({ queryKey: [JOININGS] });
+    },
   });
 }
 

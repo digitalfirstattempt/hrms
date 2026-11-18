@@ -45,3 +45,25 @@ export const JOINING_DOCUMENT_STATUS_LABEL: Record<JoiningDocumentStatus, string
   RECEIVED: "Received",
   WAIVED: "Waived",
 };
+
+/**
+ * Where a joining stands (T-2061, FLOW-038, D-2190), read from the pipeline stage and the joining's `activeSince`, never
+ * stored apart: Scheduled = not yet at Joined (the date is set at Selected, D-095), Joined = moved to Joined, Active =
+ * Joined and a manager has confirmed the person is working (`activeSince` set), Dropped = at Dropped.
+ */
+export const JOINING_STATUSES = ["SCHEDULED", "JOINED", "ACTIVE", "DROPPED"] as const;
+export type JoiningStatus = (typeof JOINING_STATUSES)[number];
+
+export const JOINING_STATUS_LABEL: Record<JoiningStatus, string> = {
+  SCHEDULED: "Scheduled",
+  JOINED: "Joined",
+  ACTIVE: "Active",
+  DROPPED: "Dropped",
+};
+
+/** The status of a joining whose submission is at `stage`, with `activeSince` (`YYYY-MM-DD` or null). */
+export function joiningStatusOf(stage: string, activeSince: string | null): JoiningStatus {
+  if (stage === "DROPPED") return "DROPPED";
+  if (stage === "JOINED") return activeSince ? "ACTIVE" : "JOINED";
+  return "SCHEDULED";
+}

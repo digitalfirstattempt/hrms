@@ -22118,6 +22118,20 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "JOINED",
+                "ACTIVE",
+                "DROPPED"
+              ]
+            }
           }
         ],
         "responses": {
@@ -55506,6 +55520,10 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "droppedOn": {
+            "type": "string",
+            "example": "2026-11-20"
           }
         },
         "required": [
@@ -65773,6 +65791,29 @@
             "nullable": true,
             "example": "2026-10-31"
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "JOINED",
+              "ACTIVE",
+              "DROPPED"
+            ]
+          },
+          "activeSince": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-10"
+          },
+          "droppedOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-20"
+          },
+          "dropReason": {
+            "type": "string",
+            "nullable": true
+          },
           "billingDays": {
             "type": "integer",
             "minimum": 0
@@ -65816,6 +65857,10 @@
           "joiningDate",
           "annualCtcPaise",
           "lastWorkingDay",
+          "status",
+          "activeSince",
+          "droppedOn",
+          "dropReason",
           "billingDays",
           "maturesOn",
           "pendingDocuments",
@@ -65968,6 +66013,16 @@
             "type": "string",
             "nullable": true,
             "example": "2026-10-31"
+          },
+          "activeSince": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-10"
+          },
+          "droppedOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-20"
           }
         },
         "required": [
