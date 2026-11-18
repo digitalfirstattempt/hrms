@@ -380,8 +380,13 @@ export class JoiningsService {
       throw new BadRequestException(SAME_DATE);
     }
     await this.prisma.$transaction(async (tx) => {
+      // The active date read is part of the guard, so its change row logs the day it replaced (T-2103).
       const { count } = await tx.joining.updateMany({
-        where: { id, joiningDate: current.joiningDate },
+        where: {
+          id,
+          joiningDate: current.joiningDate,
+          activeSince: current.activeSince,
+        },
         data: {
           joiningDate,
           annualCtcPaise: dto.annualCtcPaise,
@@ -391,6 +396,16 @@ export class JoiningsService {
         },
       });
       if (count === 0) throw new ConflictException(CHANGED_MEANWHILE);
+      if (activeSince?.getTime() !== current.activeSince?.getTime()) {
+        await tx.joiningActiveChange.create({
+          data: {
+            joiningId: id,
+            fromDate: current.activeSince,
+            toDate: activeSince,
+            changedById: caller.id,
+          },
+        });
+      }
       if (!dateMoved) return;
       await tx.joiningChange.create({
         data: {

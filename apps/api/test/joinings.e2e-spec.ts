@@ -79,7 +79,9 @@ describe('Joinings (e2e)', () => {
     });
     return {
       tl,
+      manager,
       requirement,
+      bossCookie: await sessionFor(boss),
       managerCookie: await sessionFor(manager),
       tlCookie: await sessionFor(tl),
       recCookie: await sessionFor(rec),
@@ -117,6 +119,9 @@ describe('Joinings (e2e)', () => {
   afterAll(async () => {
     const mine = { candidate: { ownerId: { in: userIds } } };
     await prisma.joiningChange.deleteMany({
+      where: { joining: { submission: mine } },
+    });
+    await prisma.joiningActiveChange.deleteMany({
       where: { joining: { submission: mine } },
     });
     await prisma.joining.deleteMany({ where: { submission: mine } });
@@ -450,6 +455,56 @@ describe('Joinings (e2e)', () => {
         droppedOn: null,
         dropReason: null,
       });
+    });
+
+    it('logs every change of the active date with before and after, shown in the Audit Center (T-2103)', async () => {
+      const { tlCookie, managerCookie, bossCookie, manager, submissionId } =
+        await submitted();
+      const created = await post(tlCookie, '/joinings', {
+        submissionId,
+        joiningDate: '2026-01-05',
+      }).expect(201);
+      const id = created.body.id as string;
+      await post(managerCookie, `/submissions/${submissionId}/move`, {
+        stage: 'JOINED',
+      }).expect(200);
+      for (const activeSince of ['2026-01-10', '2026-01-12', null]) {
+        await patch(managerCookie, `/joinings/${id}`, {
+          joiningDate: '2026-01-05',
+          activeSince,
+        }).expect(200);
+      }
+      // A CTC-only edit leaves the active date and writes no row.
+      await patch(managerCookie, `/joinings/${id}`, {
+        joiningDate: '2026-01-05',
+        annualCtcPaise: 36_000_000,
+      }).expect(200);
+      const rows = await prisma.joiningActiveChange.findMany({
+        where: { joiningId: id },
+        orderBy: { createdAt: 'asc' },
+      });
+      const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
+      expect(rows.map((r) => [day(r.fromDate), day(r.toDate)])).toEqual([
+        [null, '2026-01-10'],
+        ['2026-01-10', '2026-01-12'],
+        ['2026-01-12', null],
+      ]);
+      expect(rows.every((r) => r.changedById === manager.id)).toBe(true);
+      const audit = await get(
+        bossCookie,
+        `/audit-events?actorId=${manager.id}&area=JOININGS`,
+      ).expect(200);
+      const details = (
+        audit.body.items as { action: string; detail: string | null }[]
+      )
+        .filter((i) => i.action.startsWith('Active date'))
+        .map((i) => `${i.action}: ${i.detail}`)
+        .sort();
+      expect(details).toEqual([
+        'Active date cleared: 2026-01-12 → none',
+        'Active date set: 2026-01-10 → 2026-01-12',
+        'Active date set: none → 2026-01-10',
+      ]);
     });
 
     it('records today as the drop day when none is given', async () => {
