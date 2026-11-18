@@ -44914,6 +44914,9 @@
           "breakMinutes": {
             "type": "number"
           },
+          "breakExcessMinutes": {
+            "type": "number"
+          },
           "workedMinutes": {
             "type": "number",
             "nullable": true
@@ -44926,6 +44929,7 @@
           "checkOutAt",
           "lateMinutes",
           "breakMinutes",
+          "breakExcessMinutes",
           "workedMinutes"
         ]
       },
@@ -45116,6 +45120,9 @@
           "breakMinutes": {
             "type": "number"
           },
+          "breakExcessMinutes": {
+            "type": "number"
+          },
           "workedMinutes": {
             "type": "number",
             "nullable": true
@@ -45131,6 +45138,7 @@
           "checkOutAt",
           "lateMinutes",
           "breakMinutes",
+          "breakExcessMinutes",
           "workedMinutes",
           "person"
         ]

@@ -1,6 +1,7 @@
 import {
   attendanceDay,
   attendanceStatus,
+  breakExcessMinutes,
   breakMinutes,
   canCheckInNow,
   idleBreakStart,
@@ -212,5 +213,49 @@ describe('breaks in the hours (T-818, D-156)', () => {
         now,
       ),
     ).toEqual(new Date('2026-10-13T00:00:00Z'));
+  });
+});
+
+describe('break allowances (T-2041)', () => {
+  const at = (hhmm: string) => new Date(`2026-10-13T${hhmm}:00Z`);
+  const allowances = { LUNCH: 30, TEA: 10 };
+
+  it('a 40-minute lunch is 10 minutes over; tea adds its own excess; plain breaks have none', () => {
+    const lunch = {
+      startedAt: at('07:00'),
+      endedAt: at('07:40'),
+      category: 'LUNCH' as const,
+    };
+    expect(breakExcessMinutes([lunch], at('12:00'), allowances)).toBe(10);
+    const breaks = [
+      lunch,
+      {
+        startedAt: at('09:00'),
+        endedAt: at('09:08'),
+        category: 'TEA' as const,
+      },
+      {
+        startedAt: at('10:00'),
+        endedAt: at('10:07'),
+        category: 'TEA' as const,
+      },
+      {
+        startedAt: at('11:00'),
+        endedAt: at('12:00'),
+        category: 'BREAK' as const,
+      },
+    ];
+    expect(breakExcessMinutes(breaks, at('12:00'), allowances)).toBe(15);
+  });
+
+  it('counts an open break to the given moment, and 0 means no allowance', () => {
+    const open = [
+      { startedAt: at('07:00'), endedAt: null, category: 'LUNCH' as const },
+    ];
+    expect(breakExcessMinutes(open, at('07:20'), allowances)).toBe(0);
+    expect(breakExcessMinutes(open, at('07:45'), allowances)).toBe(15);
+    expect(breakExcessMinutes(open, at('09:00'), { LUNCH: 0, TEA: 10 })).toBe(
+      0,
+    );
   });
 });

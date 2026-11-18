@@ -72,6 +72,9 @@ export function TeamBoard() {
                     <div className="flex flex-wrap items-center gap-1">
                       <AttendanceStatusBadge status={row.status} />
                       {row.leaveHalf && <StatusBadge tone="warning">Half-day leave</StatusBadge>}
+                      {row.record && row.record.breakExcessMinutes > 0 && (
+                        <StatusBadge tone="warning">{formatMinutes(row.record.breakExcessMinutes)} over break allowance</StatusBadge>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell className="tabular whitespace-nowrap">{row.record ? formatTime(row.record.checkInAt) : "—"}</TableCell>

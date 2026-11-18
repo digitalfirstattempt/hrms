@@ -1,4 +1,9 @@
-import { isShiftExempt, type AttendanceStatus, type Role } from '@fa/shared';
+import {
+  isShiftExempt,
+  type AttendanceStatus,
+  type BreakCategory,
+  type Role,
+} from '@fa/shared';
 import {
   isWithinShift,
   kolkataMinuteOfDay,
@@ -64,6 +69,33 @@ export function breakMinutes(breaks: DayBreak[], until: Date): number {
     0,
   );
   return Math.floor(ms / 60_000);
+}
+
+/** Minutes a day may spend on each kind of break (T-2041); 0 = no allowance checked. Plain breaks have none. */
+export interface BreakAllowances {
+  LUNCH: number;
+  TEA: number;
+}
+
+/**
+ * Whole minutes of lunch and tea past the day's allowances (T-2041, ORG-058): each kind's total for the
+ * day (an open break counts to `until`) less its allowance. A 40-minute lunch on a 30-minute allowance
+ * is 10. Plain and automatic breaks (BREAK) have no allowance.
+ */
+export function breakExcessMinutes(
+  breaks: (DayBreak & { category: BreakCategory })[],
+  until: Date,
+  allowances: BreakAllowances,
+): number {
+  return (['LUNCH', 'TEA'] as const).reduce((sum, category) => {
+    const allowance = allowances[category];
+    if (allowance <= 0) return sum;
+    const used = breakMinutes(
+      breaks.filter((b) => b.category === category),
+      until,
+    );
+    return sum + Math.max(0, used - allowance);
+  }, 0);
 }
 
 /**

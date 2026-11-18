@@ -12348,6 +12348,7 @@ export interface components {
             checkOutAt: string | null;
             lateMinutes: number | null;
             breakMinutes: number;
+            breakExcessMinutes: number;
             workedMinutes: number | null;
         };
         TodayAttendanceResponse: {
@@ -12403,6 +12404,7 @@ export interface components {
             checkOutAt: string | null;
             lateMinutes: number | null;
             breakMinutes: number;
+            breakExcessMinutes: number;
             workedMinutes: number | null;
             person: components["schemas"]["PersonSummary"];
         };

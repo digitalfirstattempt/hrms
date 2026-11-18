@@ -5,7 +5,7 @@ import { AppSettingsService } from './../src/app-settings/app-settings.service.j
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
-/** Break categories, auto break kept as BREAK, and the active-hours shortfall (T-1634). */
+/** Break categories, auto break kept as BREAK, break allowances (T-2041) and the active-hours shortfall (T-1634). */
 describe('Attendance shortfall and break category (e2e, T-1634)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -94,6 +94,37 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
     await post(cookie, '/attendance/break/start', { category: 'NAP' }).expect(
       400,
     );
+  });
+
+  it('a 40-minute lunch shows 10 minutes over the allowance, to the person and the lead; idle default is 5 (T-2041)', async () => {
+    const { tl, recruiter } = await org();
+    const cookie = await sessionFor(recruiter);
+    const day = await prisma.attendanceDay.findFirstOrThrow({
+      where: { userId: recruiter.id },
+      select: { id: true },
+    });
+    const now = Date.now();
+    await prisma.attendanceBreak.create({
+      data: {
+        attendanceDayId: day.id,
+        category: 'LUNCH',
+        startedAt: new Date(now - 50 * 60_000),
+        endedAt: new Date(now - 10 * 60_000),
+      },
+    });
+    const today = await get(cookie, '/attendance/today').expect(200);
+    expect(today.body.idleMinutes).toBe(5);
+    expect(today.body.record).toMatchObject({
+      breakMinutes: 40,
+      breakExcessMinutes: 10,
+    });
+    const team = await get(await sessionFor(tl), '/attendance/team').expect(
+      200,
+    );
+    const row = team.body.items.find(
+      (r: { person: { id: string } }) => r.person.id === recruiter.id,
+    );
+    expect(row.record.breakExcessMinutes).toBe(10);
   });
 
   it('raises a shortfall at check-out; the manager approves, others cannot, it is decided once', async () => {

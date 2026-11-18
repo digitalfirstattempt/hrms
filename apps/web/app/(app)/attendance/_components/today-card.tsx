@@ -112,7 +112,12 @@ export function TodayCard() {
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Breaks</dt>
-            <dd className="tabular font-medium">{formatMinutes(record.breakMinutes)}</dd>
+            <dd className="tabular font-medium">
+              {formatMinutes(record.breakMinutes)}
+              {record.breakExcessMinutes > 0 && (
+                <span className="block text-xs font-normal text-warning">{formatMinutes(record.breakExcessMinutes)} over lunch and tea allowance</span>
+              )}
+            </dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Worked</dt>

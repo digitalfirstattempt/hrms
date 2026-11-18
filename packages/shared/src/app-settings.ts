@@ -280,9 +280,27 @@ export const APP_SETTINGS = {
     description:
       "Minutes a person should work in a day, breaks taken out (D-156). A checked-out day under it raises a shortfall their manager is told about, and approves (the day counts as a half day) or rejects. The default is 7 hours (420) on an 8 hour shift. 0 turns the target off.",
   },
-  "presence.idleMinutes": {
+  "attendance.lunchAllowanceMinutes": {
+    type: "integer",
+    default: 30,
+    min: 0,
+    max: 240,
+    label: "Lunch break allowance (minutes)",
+    description:
+      "Minutes of lunch break a person may take in a day. Lunch past it shows as excess break time on the day, for the person and their lead. 0 means no allowance is checked.",
+  },
+  "attendance.teaAllowanceMinutes": {
     type: "integer",
     default: 10,
+    min: 0,
+    max: 240,
+    label: "Tea break allowance (minutes)",
+    description:
+      "Minutes of tea break a person may take in a day. Tea past it shows as excess break time on the day, for the person and their lead. 0 means no allowance is checked.",
+  },
+  "presence.idleMinutes": {
+    type: "integer",
+    default: 5,
     min: 1,
     max: 120,
     label: "Idle after (minutes)",

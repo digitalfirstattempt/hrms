@@ -755,6 +755,7 @@ describe('AttendanceService.list: scope wiring', () => {
         lateMinutes: 15,
         workedMinutes: null,
         breakMinutes: 0,
+        breakExcessMinutes: 0,
         person: {
           agencyId: '00000000-0000-4000-8000-000000000001',
           id: ME,

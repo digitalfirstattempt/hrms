@@ -33,6 +33,10 @@ export class AttendanceRecord {
   @ApiProperty({ type: Number })
   breakMinutes: number;
 
+  /** Whole minutes of lunch and tea past the agency's allowances (T-2041); 0 when within them. */
+  @ApiProperty({ type: Number })
+  breakExcessMinutes: number;
+
   /** Whole minutes from check-in to check-out, breaks taken out (D-156). Null until they check out. */
   @ApiProperty({ type: Number, nullable: true })
   workedMinutes: number | null;

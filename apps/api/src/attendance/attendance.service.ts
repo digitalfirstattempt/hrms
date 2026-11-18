@@ -27,7 +27,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   attendanceDay,
   attendanceStatus,
+  breakExcessMinutes,
   breakMinutes,
+  type BreakAllowances,
   canCheckInNow,
   idleBreakStart,
   isHalfOn,
@@ -78,7 +80,7 @@ const RECORD_SELECT = {
   checkOutAt: true,
   lateMinutes: true,
   breaks: {
-    select: { startedAt: true, endedAt: true },
+    select: { startedAt: true, endedAt: true, category: true },
     orderBy: { startedAt: 'asc' },
   },
 } satisfies Prisma.AttendanceDaySelect;
@@ -116,7 +118,11 @@ function rowWhere(
   };
 }
 
-function toRecord(row: RecordRow, now: Date): AttendanceRecord {
+function toRecord(
+  row: RecordRow,
+  now: Date,
+  allowances: BreakAllowances,
+): AttendanceRecord {
   return {
     id: row.id,
     day: row.day.toISOString().slice(0, 10),
@@ -125,6 +131,11 @@ function toRecord(row: RecordRow, now: Date): AttendanceRecord {
     lateMinutes: row.lateMinutes,
     workedMinutes: workedMinutes(row.checkInAt, row.checkOutAt, row.breaks),
     breakMinutes: breakMinutes(row.breaks, row.checkOutAt ?? now),
+    breakExcessMinutes: breakExcessMinutes(
+      row.breaks,
+      row.checkOutAt ?? now,
+      allowances,
+    ),
   };
 }
 
@@ -229,7 +240,9 @@ export class AttendanceService {
       ...shiftTimes(shift),
       status: attendanceStatus(record, onFullLeave(leave, date)),
       leaveHalf: leave !== null && isHalfOn(leave, date),
-      record: record ? toRecord(record, now) : null,
+      record: record
+        ? toRecord(record, now, await this.allowances(caller.agencyId))
+        : null,
       breakStartedAt: onBreak?.startedAt.toISOString() ?? null,
       breakAuto: onBreak?.auto ?? false,
       breakCategory: onBreak?.category ?? 'BREAK',
@@ -562,9 +575,10 @@ export class AttendanceService {
       }),
       this.prisma.attendanceDay.count({ where }),
     ]);
+    const allowances = await this.allowances(caller.agencyId);
     return {
       items: rows.map(({ user, ...row }): AttendanceResponse => ({
-        ...toRecord(row, now),
+        ...toRecord(row, now, allowances),
         person: user,
       })),
       total,
@@ -616,6 +630,7 @@ export class AttendanceService {
       }),
       this.prisma.user.count({ where }),
     ]);
+    const allowances = await this.allowances(caller.agencyId);
     return {
       items: people.map((person) => {
         const record = person.attendanceDays[0] ?? null;
@@ -625,7 +640,7 @@ export class AttendanceService {
           ...shiftTimes(person),
           status: attendanceStatus(record, onFullLeave(leave, date)),
           leaveHalf: leave !== null && isHalfOn(leave, date),
-          record: record ? toRecord(record, now) : null,
+          record: record ? toRecord(record, now, allowances) : null,
           shortfall: record?.shortfall
             ? toShortfallResponse(caller, record.shortfall)
             : null,
@@ -706,6 +721,15 @@ export class AttendanceService {
       rules,
     );
     return { month: query.month, person, days, summary };
+  }
+
+  /** The agency's lunch and tea allowances (T-2041), for the excess on a day. */
+  private async allowances(agencyId: string): Promise<BreakAllowances> {
+    const [lunch, tea] = await Promise.all([
+      this.settings.get('attendance.lunchAllowanceMinutes', agencyId),
+      this.settings.get('attendance.teaAllowanceMinutes', agencyId),
+    ]);
+    return { LUNCH: lunch, TEA: tea };
   }
 
   /** The caller's shift from their row (the session user doesn't carry it). */
