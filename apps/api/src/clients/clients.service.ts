@@ -35,7 +35,10 @@ import type { ClientCommercialEditPage } from './dto/client-commercial-edit.resp
 import type { ClientFeeEditPage } from './dto/client-fee-edit.response.js';
 import type { ClientChangePage } from './dto/client-change.response.js';
 import type { ClientPage, ClientResponse } from './dto/client.response.js';
-import type { CreateClientDto } from './dto/create-client.dto.js';
+import type {
+  ClientLocationDto,
+  CreateClientDto,
+} from './dto/create-client.dto.js';
 import type { ClientSort, ListClientsQuery } from './dto/list-clients.query.js';
 import type { DecideClientApprovalDto } from './dto/decide-client-approval.dto.js';
 import type { UpdateClientDto } from './dto/update-client.dto.js';
@@ -55,6 +58,10 @@ const CLIENT_SELECT = {
   address: true,
   city: true,
   state: true,
+  locations: {
+    select: { city: true, state: true, address: true },
+    orderBy: [{ city: 'asc' }, { state: 'asc' }],
+  },
   billingDays: true,
   creditDays: true,
   replacementDeadlineDays: true,
@@ -63,6 +70,7 @@ const CLIENT_SELECT = {
   feePaise: true,
   feeCtcBasis: true,
   sourcingFeePaise: true,
+  sourcingFeeBasisPoints: true,
   targetJoinings: true,
   closingDate: true,
   contractStartsOn: true,
@@ -100,6 +108,7 @@ const COMMERCIAL_FIELDS_SELECT = {
   serviceType: true,
   feePaise: true,
   sourcingFeePaise: true,
+  sourcingFeeBasisPoints: true,
   feeCtcBasis: true,
   billingDays: true,
   creditDays: true,
@@ -140,6 +149,23 @@ export function managerIdFor(
   return caller.id;
 }
 
+/** A client's sourcing fee is flat or a percent, never both (T-2053, D-2132; also a CHECK). */
+function assertOneSourcingFee(
+  paise: number | null | undefined,
+  basisPoints: number | null | undefined,
+) {
+  if (paise != null && basisPoints != null) {
+    throw new BadRequestException(
+      'Set the sourcing fee as an amount or a percentage, not both.',
+    );
+  }
+}
+
+/** A location as stored: an absent state or address is null. */
+function locationRow(l: ClientLocationDto) {
+  return { city: l.city, state: l.state ?? null, address: l.address ?? null };
+}
+
 function toResponse(
   row: ClientRow,
   today: string,
@@ -161,7 +187,12 @@ function toResponse(
     // Client revenue is for management and finance only (T-1762, Excel FLOW-016).
     ...(showFee
       ? {}
-      : { feePaise: null, sourcingFeePaise: null, feeCtcBasis: null }),
+      : {
+          feePaise: null,
+          sourcingFeePaise: null,
+          sourcingFeeBasisPoints: null,
+          feeCtcBasis: null,
+        }),
     closingDate: fromDbDate(closingDate),
     contractStartsOn: fromDbDate(contractStartsOn),
     contractEndsOn: fromDbDate(contractEndsOn),
@@ -221,6 +252,8 @@ export class ClientsService {
         { name: contains },
         { industry: contains },
         { city: contains },
+        // A client is found by any city it hires in (T-2051, D-2130).
+        { locations: { some: { city: contains } } },
         { gstin: contains },
       ];
       const code = parseClientCode(query.q);
@@ -273,8 +306,15 @@ export class ClientsService {
   ): Promise<ClientResponse> {
     const managerId = managerIdFor(caller, dto.managerId);
     await this.assertActiveManager(caller, managerId);
-    const { closingDate, contractStartsOn, contractEndsOn, ...fields } = dto;
+    const {
+      closingDate,
+      contractStartsOn,
+      contractEndsOn,
+      locations,
+      ...fields
+    } = dto;
     assertContractOrder(contractStartsOn, contractEndsOn);
+    assertOneSourcingFee(dto.sourcingFeePaise, dto.sourcingFeeBasisPoints);
     await this.assertServiceTypeAllowed(caller, dto.serviceType, null);
     // The first change row (null -> manager and status) is written with the client (D-062).
     const write = async (tx: Prisma.TransactionClient) => {
@@ -287,6 +327,9 @@ export class ClientsService {
           closingDate: toDbDate(closingDate),
           contractStartsOn: toDbDate(contractStartsOn),
           contractEndsOn: toDbDate(contractEndsOn),
+          locations: locations?.length
+            ? { create: locations.map(locationRow) }
+            : undefined,
         },
         select: CLIENT_SELECT,
       });
@@ -329,6 +372,7 @@ export class ClientsService {
       contractEndsOn,
       feePaise: newFee,
       feeChangeReason,
+      locations,
       ...fields
     } = dto;
     const row = await this.prisma.$transaction(async (tx) => {
@@ -340,12 +384,13 @@ export class ClientsService {
           status: ClientStatus;
           feePaise: number | null;
           sourcingFeePaise: number | null;
+          sourcingFeeBasisPoints: number | null;
           feeCtcBasis: ClientFeeCtcBasis | null;
           contractStartsOn: string | null;
           contractEndsOn: string | null;
         }[]
       >`
-        SELECT "managerId", "status", "feePaise", "sourcingFeePaise", "feeCtcBasis"::text AS "feeCtcBasis", "contractStartsOn"::text AS "contractStartsOn",
+        SELECT "managerId", "status", "feePaise", "sourcingFeePaise", "sourcingFeeBasisPoints", "feeCtcBasis"::text AS "feeCtcBasis", "contractStartsOn"::text AS "contractStartsOn",
           "contractEndsOn"::text AS "contractEndsOn"
         FROM "clients"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
@@ -372,6 +417,15 @@ export class ClientsService {
           : contractStartsOn,
         contractEndsOn === undefined ? before.contractEndsOn : contractEndsOn,
       );
+      // A body that names one kind of sourcing fee is checked against the stored other one.
+      assertOneSourcingFee(
+        dto.sourcingFeePaise === undefined
+          ? before.sourcingFeePaise
+          : dto.sourcingFeePaise,
+        dto.sourcingFeeBasisPoints === undefined
+          ? before.sourcingFeeBasisPoints
+          : dto.sourcingFeeBasisPoints,
+      );
       // The scope check in `editable` ran before this lock. If the Owner moved the client in
       // between, this edit (a Manager's, say) is no longer allowed and must not write back the
       // manager it read (the pattern of `EmployeesService.lockUnchanged`). The Owner's right to
@@ -391,6 +445,13 @@ export class ClientsService {
         newFee !== before.feePaise;
       if (newFee !== undefined && !askForFee)
         await this.revisions.ensureBaseline(tx, id);
+      // The list is replaced as a whole (the pattern of a vendor's working locations, D-2011).
+      if (locations !== undefined) {
+        await tx.clientLocation.deleteMany({ where: { clientId: id } });
+        await tx.clientLocation.createMany({
+          data: locations.map((l) => ({ clientId: id, ...locationRow(l) })),
+        });
+      }
       const updated = await tx.client.update({
         where: { id },
         data: {
@@ -641,6 +702,8 @@ export class ClientsService {
           id: true,
           fromSourcingFeePaise: true,
           toSourcingFeePaise: true,
+          fromSourcingFeeBasisPoints: true,
+          toSourcingFeeBasisPoints: true,
           fromFeeCtcBasis: true,
           toFeeCtcBasis: true,
           reason: true,

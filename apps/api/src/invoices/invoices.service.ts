@@ -78,7 +78,11 @@ import {
 } from './invoice-eligibility.js';
 import { type BillableRef, billablePage } from './billable-page.js';
 import { billingDuePage } from './billing-due-page.js';
-import { expectedAmount, expectedInvoice } from './expected-invoice.js';
+import {
+  clientSourcing,
+  expectedAmount,
+  expectedInvoice,
+} from './expected-invoice.js';
 import { commercialFor } from './rate-snapshot.js';
 import { receivablesAgingPage } from './receivables-aging.js';
 import type { AccountingExportQuery } from './dto/accounting-export.query.js';
@@ -327,6 +331,9 @@ const BILLING_REQUIREMENT_SELECT = {
       status: true,
       feeModel: true,
       feePaise: true,
+      serviceType: true,
+      sourcingFeePaise: true,
+      sourcingFeeBasisPoints: true,
       billingDays: true,
       creditDays: true,
     },
@@ -481,6 +488,7 @@ function expectedFor(
   return expectedInvoice({
     ...commercialFor(row, requirement),
     clientFeePaise: requirement.client.feePaise,
+    sourcing: clientSourcing(requirement.client),
     annualCtcPaise: row.annualCtcPaise,
     joiningDate: fromDbDate(row.joiningDate) as string,
     maturesOn: maturesOn(row.joiningDate, row.billingDays),
@@ -489,12 +497,13 @@ function expectedFor(
   });
 }
 
-/** The fee a joining is billed at: the expected invoice amount (JD percent of CTC, JD flat fee or client fee). */
+/** The fee a joining is billed at: the expected invoice amount (JD percent of CTC, JD flat fee, sourcing fee or client fee). */
 export function joiningFee(row: JoiningRow): number | null {
   const { requirement } = row.submission;
   return expectedAmount({
     ...commercialFor(row, requirement),
     clientFeePaise: requirement.client.feePaise,
+    sourcing: clientSourcing(requirement.client),
     annualCtcPaise: row.annualCtcPaise,
   }).amountPaise;
 }

@@ -6,7 +6,10 @@ import { billableJoiningScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
-import { expectedInvoice } from '../invoices/expected-invoice.js';
+import {
+  clientSourcing,
+  expectedInvoice,
+} from '../invoices/expected-invoice.js';
 import { maturesOn } from '../invoices/maturity.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { formatRupees } from '../payments/rupees.js';
@@ -85,7 +88,14 @@ export class ExpectedInvoiceNoticesService {
                   replacementDays: true,
                   approvalStatus: true,
                   client: {
-                    select: { name: true, feePaise: true, creditDays: true },
+                    select: {
+                      name: true,
+                      feePaise: true,
+                      creditDays: true,
+                      serviceType: true,
+                      sourcingFeePaise: true,
+                      sourcingFeeBasisPoints: true,
+                    },
                   },
                 },
               },
@@ -101,6 +111,7 @@ export class ExpectedInvoiceNoticesService {
         const expected = expectedInvoice({
           jdFeePaise: requirement.feePaise,
           clientFeePaise: requirement.client.feePaise,
+          sourcing: clientSourcing(requirement.client),
           jdApproved: requirement.approvalStatus === 'APPROVED',
           feePercentBp: requirement.feePercentBp,
           annualCtcPaise: row.annualCtcPaise,

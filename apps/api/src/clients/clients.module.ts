@@ -4,6 +4,8 @@ import { FileStorageService } from '../common/file-storage.service.js';
 import { AllClientEscalationsController } from './all-client-escalations.controller.js';
 import { ClientAgreementsController } from './client-agreements.controller.js';
 import { ClientAgreementsService } from './client-agreements.service.js';
+import { ClientGstCertificatesController } from './client-gst-certificates.controller.js';
+import { ClientGstCertificatesService } from './client-gst-certificates.service.js';
 import {
   AgreementRenewalsController,
   ClientAgreementRenewalsController,
@@ -44,6 +46,7 @@ import { LimitsModule } from '../limits/limits.module.js';
     FeeRevisionsController,
     ClientContactsController,
     ClientAgreementsController,
+    ClientGstCertificatesController,
     ClientEscalationsController,
     AllClientEscalationsController,
     ClientAgreementRenewalsController,
@@ -61,6 +64,7 @@ import { LimitsModule } from '../limits/limits.module.js';
     ClientContactsService,
     ClientEscalationsService,
     ClientAgreementsService,
+    ClientGstCertificatesService,
     ClientAgreementRenewalsService,
     ClientRateEscalationsService,
     RateEscalationNoticesService,

@@ -12,9 +12,15 @@ export class ExpectedInvoiceResponse {
   @ApiProperty({ type: Number, nullable: true })
   amountPaise: number | null;
 
-  /** Where the amount comes from: the JD's percent of the offered CTC, the JD's own flat fee, or the client's fee. */
-  @ApiProperty({ enum: ['JD_PERCENT', 'JD_FLAT', 'CLIENT'], nullable: true })
-  basis: 'JD_PERCENT' | 'JD_FLAT' | 'CLIENT' | null;
+  /**
+   * Where the amount comes from: the JD's percent of the offered CTC, the JD's own flat fee, the client's sourcing fee
+   * (a Payroll Staffing client, T-2053), or the client's fee.
+   */
+  @ApiProperty({
+    enum: ['JD_PERCENT', 'JD_FLAT', 'SOURCING', 'CLIENT'],
+    nullable: true,
+  })
+  basis: 'JD_PERCENT' | 'JD_FLAT' | 'SOURCING' | 'CLIENT' | null;
 
   /** The day the invoice can be raised (the maturity day), `YYYY-MM-DD`. */
   @ApiProperty({ type: String, format: 'date' })

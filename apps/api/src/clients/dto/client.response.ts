@@ -13,6 +13,18 @@ import {
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
+/** One place a client hires for (T-2051, D-2130). */
+export class ClientLocationResponse {
+  @ApiProperty()
+  city: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  state: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  address: string | null;
+}
+
 /** The Manager who runs a client. */
 export class ClientManager {
   @ApiProperty({ format: 'uuid' })
@@ -67,6 +79,10 @@ export class ClientResponse {
   @ApiProperty({ type: String, nullable: true })
   state: string | null;
 
+  /** The places the client hires for (T-2051), by city. `city`, `state` and `address` above are the billing address. */
+  @ApiProperty({ type: [ClientLocationResponse] })
+  locations: ClientLocationResponse[];
+
   @ApiProperty({ type: Number, nullable: true })
   billingDays: number | null;
 
@@ -94,6 +110,10 @@ export class ClientResponse {
   /** Integer paise; one-time, apart from `feePaise` (T-1642). */
   @ApiProperty({ type: Number, nullable: true })
   sourcingFeePaise: number | null;
+
+  /** The sourcing fee as a share of the annual CTC, in basis points (T-2053); at most one of this and `sourcingFeePaise` is set. Null for a role that may not see fees. */
+  @ApiProperty({ type: Number, nullable: true, minimum: 1, maximum: 10000 })
+  sourcingFeeBasisPoints: number | null;
 
   @ApiProperty({ type: Number, nullable: true })
   targetJoinings: number | null;

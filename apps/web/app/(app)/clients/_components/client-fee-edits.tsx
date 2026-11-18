@@ -6,11 +6,12 @@ import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTimeWithYear } from "@/lib/datetime";
-import { formatPaise } from "@/lib/money";
+import { basisPointsToPercentInput, formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { type ClientFeeEdit, useClientFeeEdits } from "./queries";
 
 const paise = (value: number | null) => (value === null ? "not set" : formatPaise(value));
+const percent = (value: number | null) => (value === null ? "not set" : `${basisPointsToPercentInput(value)}% of annual CTC`);
 const basis = (value: ClientFeeEdit["fromFeeCtcBasis"]) => (value === null ? "not set" : CLIENT_FEE_CTC_BASIS_LABEL[value]);
 
 /** The lines of one fee edit row: only the columns that moved. */
@@ -18,6 +19,9 @@ function changes(edit: ClientFeeEdit): string[] {
   const lines: string[] = [];
   if (edit.fromSourcingFeePaise !== edit.toSourcingFeePaise) {
     lines.push(`Sourcing fee: ${paise(edit.fromSourcingFeePaise)} to ${paise(edit.toSourcingFeePaise)}`);
+  }
+  if (edit.fromSourcingFeeBasisPoints !== edit.toSourcingFeeBasisPoints) {
+    lines.push(`Sourcing fee percentage: ${percent(edit.fromSourcingFeeBasisPoints)} to ${percent(edit.toSourcingFeeBasisPoints)}`);
   }
   if (edit.fromFeeCtcBasis !== edit.toFeeCtcBasis) {
     lines.push(`Fee worked out on: ${basis(edit.fromFeeCtcBasis)} to ${basis(edit.toFeeCtcBasis)}`);

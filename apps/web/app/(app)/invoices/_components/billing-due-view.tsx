@@ -28,7 +28,7 @@ import { InvoicesViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
-const BASIS_LABEL = { JD_PERCENT: "JD percent of CTC", JD_FLAT: "JD fee", CLIENT: "Client fee" } as const;
+const BASIS_LABEL = { JD_PERCENT: "JD percent of CTC", JD_FLAT: "JD fee", SOURCING: "Sourcing fee", CLIENT: "Client fee" } as const;
 
 /** "in 20 days", "today", "15 days ago": how far the maturity day is from today. */
 function maturityNote(days: number): string {

@@ -26,7 +26,7 @@ import { ClientStatusBadge } from "./client-status-badge";
 import { ContractChip } from "./contract-chip";
 import { OpenEscalations } from "./open-escalations";
 import { useCan } from "@/lib/permissions";
-import { canSeeEscalations } from "./format";
+import { canSeeEscalations, clientCities } from "./format";
 import { useClients, useManagerOptions, type Client } from "./queries";
 
 const ALL = "all";
@@ -187,7 +187,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
                 <TableRow>
                   <TableHead className="text-overline uppercase">Client</TableHead>
                   <TableHead className="text-overline uppercase">Primary contact</TableHead>
-                  <TableHead className="text-overline uppercase">City</TableHead>
+                  <TableHead className="text-overline uppercase">Locations</TableHead>
                   <TableHead className="text-overline uppercase">Manager</TableHead>
                   <TableHead className="text-overline text-right uppercase">Fee</TableHead>
                   <TableHead className="text-overline uppercase">Status</TableHead>
@@ -228,7 +228,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
                         <span className="text-muted-foreground">—</span>
                       )}
                     </TableCell>
-                    <TableCell>{client.city ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="max-w-48 break-words">{clientCities(client) ?? <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell>{client.manager.id === me.id ? `${client.manager.name} (you)` : client.manager.name}</TableCell>
                     <TableCell className="text-right whitespace-nowrap">
                       {client.feePaise === null ? (

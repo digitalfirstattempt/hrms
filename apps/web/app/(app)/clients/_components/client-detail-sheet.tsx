@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { clientCode } from "@/lib/codes";
-import { formatPaise } from "@/lib/money";
+import { basisPointsToPercentInput, formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { ClientCommercialEdits } from "./client-commercial-edits";
 import { ClientFeeEdits } from "./client-fee-edits";
@@ -23,12 +23,13 @@ import { ClientCommercialTerms } from "./client-commercial-terms";
 import { ClientContacts } from "./client-contacts";
 import { ClientDeployments } from "./client-deployments";
 import { ClientEscalations } from "./client-escalations";
+import { ClientGstCertificate } from "./client-gst-certificate";
 import { ClientHistory } from "./client-history";
 import { ClientRateEscalations } from "./client-rate-escalations";
 import { ClientStatusBadge } from "./client-status-badge";
 import { ContractChip } from "./contract-chip";
 import { useCan } from "@/lib/permissions";
-import { canSeeEscalations, canWriteClients } from "./format";
+import { canSeeEscalations, canWriteClients, clientCities } from "./format";
 import { useArchiveClient, useClient, type Client } from "./queries";
 
 /** One client in a right-hand sheet: every field and its contacts. Edit and archive for the Owner and Managers. */
@@ -109,13 +110,34 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
   const fields: [string, React.ReactNode][] = [
     ["Manager", client.manager.id === me.id ? `${client.manager.name} (you)` : client.manager.name],
     ["Industry", client.industry],
-    ["City", client.city],
-    ["State", client.state],
-    ["Address", client.address],
+    [
+      "Locations",
+      client.locations.length === 0 ? null : (
+        <ul className="grid gap-1">
+          {client.locations.map((l) => (
+            <li key={`${l.city}|${l.state ?? ""}`}>
+              {[l.city, l.state].filter(Boolean).join(", ")}
+              {l.address && <span className="block text-xs text-muted-foreground">{l.address}</span>}
+            </li>
+          ))}
+        </ul>
+      ),
+    ],
+    ["Billing city", client.city],
+    ["Billing state", client.state],
+    ["Billing address", client.address],
     ["GSTIN", client.gstin && <span className="font-mono">{client.gstin}</span>],
     ["Service", CLIENT_SERVICE_TYPE_LABEL[client.serviceType]],
     ["Fee", client.feePaise === null ? null : <span className="tabular">{formatPaise(client.feePaise)}</span>],
     ["Fee model", CLIENT_FEE_MODEL_LABEL[client.feeModel]],
+    [
+      "Sourcing fee",
+      client.sourcingFeePaise !== null ? (
+        <span className="tabular">{formatPaise(client.sourcingFeePaise)}</span>
+      ) : client.sourcingFeeBasisPoints !== null ? (
+        <span className="tabular">{basisPointsToPercentInput(client.sourcingFeeBasisPoints)}% of annual CTC</span>
+      ) : null,
+    ],
     ["Billing days", client.billingDays === null ? null : <span className="tabular">{client.billingDays}</span>],
     ["Credit days", client.creditDays === null ? null : <span className="tabular">{client.creditDays}</span>],
     ["Target joinings", client.targetJoinings === null ? null : <span className="tabular">{client.targetJoinings}</span>],
@@ -135,7 +157,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
           <ClientApprovalBadge status={client.approvalStatus} />
           <ContractChip days={client.contractEndsInDays} />
         </div>
-        <SheetDescription>{[client.industry, client.city].filter(Boolean).join(" · ") || "Client details and contacts."}</SheetDescription>
+        <SheetDescription>{[client.industry, clientCities(client)].filter(Boolean).join(" · ") || "Client details and contacts."}</SheetDescription>
         {(canEdit || canArchive) && (
           <div className="mt-2 flex gap-2">
             {canEdit && (
@@ -174,6 +196,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
         {RENEWAL_READ_ROLES.some((r) => r === me.role) && <ClientRateEscalations clientId={client.id} canWrite={canWrite} />}
         {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
         <ClientContacts clientId={client.id} canWrite={canWrite} />
+        {canReadClientAgreements(me.role) && <ClientGstCertificate clientId={client.id} canWrite={canWrite} />}
         {canReadClientAgreements(me.role) && <ClientAgreements clientId={client.id} canWrite={canWrite} />}
         {canReadDeployments(me.role) && <ClientDeployments clientId={client.id} canWrite={canWriteDeployments(me.role) && !archived} maySeeSettlement={canSeeSettlement(me.role)} />}
         <ClientHistory clientId={client.id} />

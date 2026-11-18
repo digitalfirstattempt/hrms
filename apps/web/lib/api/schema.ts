@@ -4436,6 +4436,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/gst-certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientGstCertificatesController_list"];
+        put?: never;
+        post: operations["ClientGstCertificatesController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/gst-certificates/{version}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientGstCertificatesController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/escalations": {
         parameters: {
             query?: never;
@@ -15610,6 +15642,11 @@ export interface components {
             /** Format: uuid */
             assigneeId: string;
         };
+        ClientLocationResponse: {
+            city: string;
+            state: string | null;
+            address: string | null;
+        };
         ClientManager: {
             /** Format: uuid */
             id: string;
@@ -15634,6 +15671,7 @@ export interface components {
             address: string | null;
             city: string | null;
             state: string | null;
+            locations: components["schemas"]["ClientLocationResponse"][];
             billingDays: number | null;
             creditDays: number | null;
             replacementDeadlineDays: number | null;
@@ -15645,6 +15683,7 @@ export interface components {
             /** @enum {string|null} */
             feeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
             sourcingFeePaise: number | null;
+            sourcingFeeBasisPoints: number | null;
             targetJoinings: number | null;
             /** Format: date */
             closingDate: string | null;
@@ -15710,6 +15749,8 @@ export interface components {
             id: string;
             fromSourcingFeePaise: number | null;
             toSourcingFeePaise: number | null;
+            fromSourcingFeeBasisPoints: number | null;
+            toSourcingFeeBasisPoints: number | null;
             /** @enum {string|null} */
             fromFeeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
             /** @enum {string|null} */
@@ -15767,6 +15808,13 @@ export interface components {
             /** @description Required when rejecting. */
             reason?: string;
         };
+        ClientLocationDto: {
+            /** @example Pune */
+            city: string;
+            /** @example Maharashtra */
+            state?: string | null;
+            address?: string | null;
+        };
         CreateClientDto: {
             /** @example Deepa Textiles Pvt Ltd */
             name: string;
@@ -15791,6 +15839,7 @@ export interface components {
             city?: string | null;
             /** @example Maharashtra */
             state?: string | null;
+            locations?: components["schemas"]["ClientLocationDto"][];
             billingDays?: number | null;
             creditDays?: number | null;
             replacementDeadlineDays?: number | null;
@@ -15803,6 +15852,7 @@ export interface components {
             /** @enum {string|null} */
             feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
             sourcingFeePaise?: number | null;
+            sourcingFeeBasisPoints?: number | null;
             targetJoinings?: number | null;
             /**
              * Format: date
@@ -15844,6 +15894,7 @@ export interface components {
             city?: string | null;
             /** @example Maharashtra */
             state?: string | null;
+            locations?: components["schemas"]["ClientLocationDto"][];
             billingDays?: number | null;
             creditDays?: number | null;
             replacementDeadlineDays?: number | null;
@@ -15856,6 +15907,7 @@ export interface components {
             /** @enum {string|null} */
             feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
             sourcingFeePaise?: number | null;
+            sourcingFeeBasisPoints?: number | null;
             targetJoinings?: number | null;
             /**
              * Format: date
@@ -16458,6 +16510,25 @@ export interface components {
         };
         ClientAgreementVersionPage: {
             items: components["schemas"]["ClientAgreementVersionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientGstCertificateResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description Numbered from 1. The highest is current. */
+            version: number;
+            fileName: string;
+            /** @enum {string} */
+            mimeType: "application/pdf" | "image/jpeg" | "image/png";
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+            uploadedBy: components["schemas"]["ClientManager"];
+        };
+        ClientGstCertificatePage: {
+            items: components["schemas"]["ClientGstCertificateResponse"][];
             total: number;
             page: number;
             pageSize: number;
@@ -18981,7 +19052,7 @@ export interface components {
         ExpectedInvoiceResponse: {
             amountPaise: number | null;
             /** @enum {string|null} */
-            basis: "JD_PERCENT" | "JD_FLAT" | "CLIENT" | null;
+            basis: "JD_PERCENT" | "JD_FLAT" | "SOURCING" | "CLIENT" | null;
             /** Format: date */
             invoiceOn: string;
             /** Format: date */
@@ -35971,6 +36042,114 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
+                };
+            };
+            /** @description Not found, not yours, or no such version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientGstCertificatesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientGstCertificatePage"];
+                };
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientGstCertificatesController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        /** @description A PDF, JPG or PNG, at most 2 MB. Becomes the next version. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientGstCertificateResponse"];
+                };
+            };
+            /** @description No file, not a PDF, JPG or PNG, or larger than 2 MB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientGstCertificatesController_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
                 };
             };
             /** @description Not found, not yours, or no such version. */

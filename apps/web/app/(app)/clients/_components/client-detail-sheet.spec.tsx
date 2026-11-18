@@ -13,7 +13,8 @@ vi.mock("./queries", () => ({
     data: {
       id: "c1", code: 1, name: "Deepa Foods", status: "ACTIVE", approvalStatus: "PENDING", archivedAt: null, archivedBy: null,
       manager: { id: "u1", name: "Deepa" }, industry: null, city: null, state: null, address: null, gstin: null,
-      serviceType: "PERMANENT", feePaise: null, feeModel: "PERCENT", billingDays: null, creditDays: null, targetJoinings: null,
+      locations: [{ city: "Pune", state: "Maharashtra", address: "Hinjewadi" }, { city: "Nashik", state: null, address: null }],
+      serviceType: "PERMANENT", feePaise: null, sourcingFeePaise: null, sourcingFeeBasisPoints: 833, feeModel: "PERCENT", billingDays: null, creditDays: null, targetJoinings: null,
       contractStartsOn: null, contractEndsOn: null, contractEndsInDays: null, closingDate: null, createdAt: "2026-01-01T00:00:00.000Z",
       approvalDecidedBy: null, approvalDecidedAt: null, approvalReason: null,
     },
@@ -31,6 +32,7 @@ vi.mock("./client-fee-edits", () => ({ ClientFeeEdits: () => null }));
 vi.mock("./client-commercial-edits", () => ({ ClientCommercialEdits: () => null }));
 vi.mock("./client-contacts", () => ({ ClientContacts: () => null }));
 vi.mock("./client-agreements", () => ({ ClientAgreements: () => null }));
+vi.mock("./client-gst-certificate", () => ({ ClientGstCertificate: () => null }));
 vi.mock("./client-history", () => ({ ClientHistory: () => null }));
 vi.mock("./client-deployments", () => ({ ClientDeployments: () => null }));
 
@@ -68,5 +70,22 @@ describe("ClientDetailSheet permissions", () => {
     mocks.perms = { "clients.approve": false };
     show();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+});
+
+describe("ClientDetailSheet locations (T-2051)", () => {
+  it("lists every location with its state and address, and names the cities in the header", () => {
+    show();
+    expect(screen.getByText("Pune, Maharashtra")).toBeTruthy();
+    expect(screen.getByText("Hinjewadi")).toBeTruthy();
+    expect(screen.getByText("Nashik")).toBeTruthy();
+    expect(screen.getByText("Pune, Nashik")).toBeTruthy();
+  });
+});
+
+describe("ClientDetailSheet sourcing fee (T-2053)", () => {
+  it("shows a percent sourcing fee as a share of the annual CTC", () => {
+    show();
+    expect(screen.getByText("8.33% of annual CTC")).toBeTruthy();
   });
 });
