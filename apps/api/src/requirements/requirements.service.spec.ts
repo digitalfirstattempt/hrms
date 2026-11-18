@@ -4,7 +4,11 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { ROLES, type Role } from '@fa/shared';
+import {
+  CLIENT_NOT_APPROVED_FOR_REQUIREMENT,
+  ROLES,
+  type Role,
+} from '@fa/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -213,7 +217,7 @@ describe('RequirementsService rules', () => {
     );
     expect(prisma.requirement.create).not.toHaveBeenCalled();
 
-    prisma.client.findFirst.mockResolvedValueOnce({ id: id(30) });
+    prisma.client.findFirst.mockResolvedValueOnce({ id: id(30), approvalStatus: 'APPROVED' });
     await service.create(caller('MANAGER'), dto);
     expect(prisma.requirement.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -222,13 +226,28 @@ describe('RequirementsService rules', () => {
     );
   });
 
+  it('refuses a client that is not approved, and writes nothing (T-2052, D-2171)', async () => {
+    prisma.client.findFirst.mockResolvedValueOnce({
+      id: id(30),
+      approvalStatus: 'PENDING',
+    });
+    await expect(
+      service.create(caller('BOSS'), {
+        clientId: id(30),
+        title: 'Deepa',
+        openings: 1,
+      }),
+    ).rejects.toThrow(new ConflictException(CLIENT_NOT_APPROVED_FOR_REQUIREMENT));
+    expect(prisma.requirement.create).not.toHaveBeenCalled();
+  });
+
   describe('a new requirement cannot start On hold or Closed without the Owner (T-1734)', () => {
     const base = { clientId: id(30), title: 'Deepa', openings: 1 };
 
     it.each(['ON_HOLD', 'CLOSED'] as const)(
       'a Manager creating it %s is 403 and nothing is written',
       async (status) => {
-        prisma.client.findFirst.mockResolvedValueOnce({ id: id(30) });
+        prisma.client.findFirst.mockResolvedValueOnce({ id: id(30), approvalStatus: 'APPROVED' });
         await expect(
           service.create(caller('MANAGER'), { ...base, status }),
         ).rejects.toThrow(ForbiddenException);
@@ -237,7 +256,7 @@ describe('RequirementsService rules', () => {
     );
 
     it('a Manager may create it Open, and the Owner may create it On hold', async () => {
-      prisma.client.findFirst.mockResolvedValue({ id: id(30) });
+      prisma.client.findFirst.mockResolvedValue({ id: id(30), approvalStatus: 'APPROVED' });
       await service.create(caller('MANAGER'), { ...base, status: 'OPEN' });
       await service.create(caller('BOSS'), { ...base, status: 'ON_HOLD' });
       expect(prisma.requirement.create).toHaveBeenCalledTimes(2);
@@ -248,7 +267,7 @@ describe('RequirementsService rules', () => {
     const base = { clientId: id(30), title: 'Deepa', openings: 1 };
 
     it('Yes on create stores a new apply token and the response carries the link for a Manager', async () => {
-      prisma.client.findFirst.mockResolvedValueOnce({ id: id(30) });
+      prisma.client.findFirst.mockResolvedValueOnce({ id: id(30), approvalStatus: 'APPROVED' });
       prisma.requirement.create.mockResolvedValueOnce({
         ...row,
         applyToken: 'tok',
@@ -265,7 +284,7 @@ describe('RequirementsService rules', () => {
     });
 
     it('No or left out on create stores no token', async () => {
-      prisma.client.findFirst.mockResolvedValue({ id: id(30) });
+      prisma.client.findFirst.mockResolvedValue({ id: id(30), approvalStatus: 'APPROVED' });
       await service.create(caller('BOSS'), {
         ...base,
         publishOnWebsite: false,
@@ -277,7 +296,7 @@ describe('RequirementsService rules', () => {
     });
 
     it('a role that cannot manage apply links gets 403 and nothing is written', async () => {
-      prisma.client.findFirst.mockResolvedValue({ id: id(30) });
+      prisma.client.findFirst.mockResolvedValue({ id: id(30), approvalStatus: 'APPROVED' });
       await expect(
         service.create(caller('TL'), { ...base, publishOnWebsite: true }),
       ).rejects.toThrow(ForbiddenException);
@@ -355,7 +374,7 @@ describe('RequirementsService rules', () => {
   });
 
   it('creates with the details, picking each field instead of spreading the body', async () => {
-    prisma.client.findFirst.mockResolvedValueOnce({ id: id(30) });
+    prisma.client.findFirst.mockResolvedValueOnce({ id: id(30), approvalStatus: 'APPROVED' });
     const dto = {
       clientId: id(30),
       title: 'Deepa',

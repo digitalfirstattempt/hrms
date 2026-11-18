@@ -57616,6 +57616,28 @@
           "pageSize"
         ]
       },
+      "ClientApprovalFieldChange": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "A commercial field key (`feePaise`, `creditDays`, ...) or `agreement.<key>` for a client agreement fee term."
+          },
+          "fromValue": {
+            "type": "string",
+            "nullable": true
+          },
+          "toValue": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "field",
+          "fromValue",
+          "toValue"
+        ]
+      },
       "ClientApprovalChangeResponse": {
         "type": "object",
         "properties": {
@@ -57646,6 +57668,13 @@
           "changedBy": {
             "$ref": "#/components/schemas/ClientManager"
           },
+          "changes": {
+            "description": "The field-level before and after of the commercial change that returned the client to pending; empty for a decision. Empty for a role that may not see client fees (FLOW-016).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientApprovalFieldChange"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -57657,6 +57686,7 @@
           "toStatus",
           "reason",
           "changedBy",
+          "changes",
           "createdAt"
         ]
       },
@@ -57745,7 +57775,7 @@
               "ON_HOLD",
               "CLOSED"
             ],
-            "default": "ACTIVE"
+            "default": "ON_HOLD"
           },
           "serviceType": {
             "type": "string",
@@ -57886,7 +57916,7 @@
               "ON_HOLD",
               "CLOSED"
             ],
-            "default": "ACTIVE"
+            "default": "ON_HOLD"
           },
           "serviceType": {
             "type": "string",

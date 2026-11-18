@@ -99,7 +99,8 @@ export class CreateClientDto {
   @IsUUID('all', { message: 'Choose the manager who runs this client.' })
   managerId?: string;
 
-  @ApiPropertyOptional({ enum: CLIENT_STATUSES, default: 'ACTIVE' })
+  /** A new client starts On hold and turns Active on its first approval; Active here is a 409 (T-2052, D-2171). */
+  @ApiPropertyOptional({ enum: CLIENT_STATUSES, default: 'ON_HOLD' })
   @unlessUndefined
   @IsIn(CLIENT_STATUSES, { message: 'Choose active, on hold or closed.' })
   status?: ClientStatus;

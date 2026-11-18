@@ -135,9 +135,13 @@ export const CLIENT_COMMERCIAL_FIELD_LABEL = {
 export type ClientCommercialField = keyof typeof CLIENT_COMMERCIAL_FIELD_LABEL;
 export const CLIENT_COMMERCIAL_FIELDS = Object.keys(CLIENT_COMMERCIAL_FIELD_LABEL) as ClientCommercialField[];
 
-/** Why an unapproved client cannot be billed or activated (T-1914). */
+/** Why an unapproved client cannot be billed or activated (T-1914, T-2052). */
 export const CLIENT_NOT_APPROVED_MESSAGE =
   "This client is not approved yet. A Manager or the Owner must approve it before it can be billed or set active.";
+
+/** Why a requirement cannot be raised on an unapproved client (T-2052, D-2171). */
+export const CLIENT_NOT_APPROVED_FOR_REQUIREMENT =
+  "This client is not approved yet. A Manager or the Owner must approve it before it can get requirements.";
 
 /** Most locations one client holds (T-2051, D-2130). */
 export const CLIENT_MAX_LOCATIONS = 50;

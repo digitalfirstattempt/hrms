@@ -58,6 +58,8 @@ describe('Vacancy inventory (e2e)', () => {
     const recruiter = await createDeepa('RECRUITER', tl.id);
     const client = await prisma.client.create({
       data: {
+        // A requirement needs an approved client (T-2052, D-2171).
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
@@ -272,6 +274,8 @@ describe('Vacancy inventory (e2e)', () => {
     const o = await org();
     const second = await prisma.client.create({
       data: {
+        // A requirement needs an approved client (T-2052, D-2171).
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Mills ${randomUUID().slice(0, 8)}`,
         managerId: o.manager.id,

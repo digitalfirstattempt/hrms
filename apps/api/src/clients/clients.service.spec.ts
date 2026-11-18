@@ -138,6 +138,8 @@ describe('ClientsService rules', () => {
           minFeePaise: null,
           feeRules: null,
         }),
+        // Not approved, so a commercial edit sends nothing back to pending (T-2052).
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
       clientCommercialEdit: { createMany: vi.fn() },
       clientChange: { create: changeCreate },
@@ -170,6 +172,22 @@ describe('ClientsService rules', () => {
         }),
       }),
     );
+  });
+
+  it('starts a new client pending and On hold, and refuses Active (T-2052, D-2171)', async () => {
+    userFindFirst.mockResolvedValueOnce({ id: MANAGER.id });
+    await service.create(MANAGER, { name: 'Deepa Textiles' });
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          approvalStatus: 'PENDING',
+          status: 'ON_HOLD',
+        }),
+      }),
+    );
+    await expect(
+      service.create(MANAGER, { name: 'Deepa Textiles', status: 'ACTIVE' }),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it('rejects a manager who is not an active Manager or the Owner', async () => {

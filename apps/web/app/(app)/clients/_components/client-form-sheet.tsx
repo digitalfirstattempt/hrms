@@ -97,7 +97,8 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
     setSourcingError(null);
     const body = {
       name: text("name"),
-      status,
+      // A new client starts On hold and turns Active on its first approval (T-2052, D-2171).
+      status: client ? status : "ON_HOLD",
       serviceType,
       feeModel,
       // Only the Owner picks the manager; a Manager's clients are always their own (D-016).
@@ -143,20 +144,24 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
           <Input id="name" name="name" required maxLength={160} defaultValue={client?.name} placeholder="Deepa Textiles Pvt Ltd" autoComplete="off" />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="status" label="Status">
-            <Select value={status} onValueChange={(v) => setStatus(CLIENT_STATUSES.find((s) => s === v) ?? "ACTIVE")}>
-              <SelectTrigger id="status" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {CLIENT_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {CLIENT_STATUS_LABEL[s]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+          {client ? (
+            <Field id="status" label="Status">
+              <Select value={status} onValueChange={(v) => setStatus(CLIENT_STATUSES.find((s) => s === v) ?? "ACTIVE")}>
+                <SelectTrigger id="status" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CLIENT_STATUSES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {CLIENT_STATUS_LABEL[s]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          ) : (
+            <p className="self-end text-xs text-muted-foreground">A new client starts on hold. It becomes active once a Manager or the Owner approves it.</p>
+          )}
           <Field id="industry" label="Industry">
             <Input id="industry" name="industry" maxLength={80} defaultValue={client?.industry ?? ""} placeholder="BFSI" />
           </Field>

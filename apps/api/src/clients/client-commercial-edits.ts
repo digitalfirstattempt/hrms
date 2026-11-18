@@ -1,4 +1,5 @@
 import { CLIENT_COMMERCIAL_FIELDS } from '@fa/shared';
+import type { Prisma } from '../generated/prisma/client.js';
 
 /** One changed field as the `client_commercial_edits` row stores it: text before and after, null = none. */
 export interface CommercialEditRow {
@@ -31,4 +32,59 @@ export function commercialEditRows(
     }
   }
   return rows;
+}
+
+/** Why a commercial edit sent an approved client back to pending: the trail row's reason (T-2052, D-2171). */
+export const COMMERCIAL_CHANGE_APPROVAL_REASON =
+  'Commercial terms changed. Approve the client again.';
+
+/**
+ * Writes the before and after rows of a commercial edit (D-1914) and, when the client was approved, sends it back
+ * to pending in the same transaction (T-2052, D-2171, Excel FLOW-004): the client's decision columns are cleared and
+ * one approval trail row (APPROVED to PENDING) is written, which the edit rows point at, so the approval log holds the
+ * field-level diff. Run it under the client's row lock, after the edit. Answers whether the client went back to pending.
+ */
+export async function writeCommercialEdits(
+  tx: Prisma.TransactionClient,
+  input: {
+    clientId: string;
+    rows: CommercialEditRow[];
+    reason: string | null;
+    changedById: string;
+  },
+): Promise<boolean> {
+  const { clientId, rows, reason, changedById } = input;
+  if (rows.length === 0) return false;
+  const { count } = await tx.client.updateMany({
+    where: { id: clientId, approvalStatus: 'APPROVED' },
+    data: {
+      approvalStatus: 'PENDING',
+      approvalDecidedById: null,
+      approvalDecidedAt: null,
+      approvalReason: null,
+    },
+  });
+  const approvalChange =
+    count === 0
+      ? null
+      : await tx.clientApprovalChange.create({
+          data: {
+            clientId,
+            fromStatus: 'APPROVED',
+            toStatus: 'PENDING',
+            reason: COMMERCIAL_CHANGE_APPROVAL_REASON,
+            changedById,
+          },
+          select: { id: true },
+        });
+  await tx.clientCommercialEdit.createMany({
+    data: rows.map((row) => ({
+      clientId,
+      ...row,
+      reason,
+      changedById,
+      approvalChangeId: approvalChange?.id ?? null,
+    })),
+  });
+  return approvalChange !== null;
 }

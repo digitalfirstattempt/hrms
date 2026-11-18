@@ -127,6 +127,9 @@ describe('Data migration undo (e2e)', () => {
     await prisma.clientChange.deleteMany({
       where: { clientId: { in: idsOf('CLIENT') } },
     });
+    await prisma.clientApprovalChange.deleteMany({
+      where: { clientId: { in: idsOf('CLIENT') } },
+    });
     await prisma.client.deleteMany({ where: { id: { in: idsOf('CLIENT') } } });
     await prisma.client.deleteMany({ where: { name: `Deepa Manual ${tag}` } });
     await prisma.candidateConsentEvent.deleteMany({

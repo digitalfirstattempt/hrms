@@ -3,7 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { commercialEditRows } from './client-commercial-edits.js';
+import {
+  commercialEditRows,
+  writeCommercialEdits,
+} from './client-commercial-edits.js';
 import {
   applyBillingMinimum,
   commercialTermsError,
@@ -132,16 +135,13 @@ export class ClientCommercialService {
         where: { id: clientId },
         select: TERMS_SELECT,
       });
-      const rows = commercialEditRows(current, after, COMMERCIAL_TERM_FIELDS);
-      if (rows.length > 0) {
-        await tx.clientCommercialEdit.createMany({
-          data: rows.map((row) => ({
-            clientId,
-            ...row,
-            changedById: caller.id,
-          })),
-        });
-      }
+      // An approved client goes back to pending (T-2052, D-2171).
+      await writeCommercialEdits(tx, {
+        clientId,
+        rows: commercialEditRows(current, after, COMMERCIAL_TERM_FIELDS),
+        reason: null,
+        changedById: caller.id,
+      });
     });
     return this.get(caller, clientId);
   }

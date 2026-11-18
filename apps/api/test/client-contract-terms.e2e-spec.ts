@@ -143,6 +143,7 @@ describe('Client contract terms and approval gate (e2e)', () => {
     await prisma.clientAgreement.deleteMany({ where: mine });
     await prisma.clientCommercialSnapshot.deleteMany({ where: mine });
     await prisma.clientChange.deleteMany({ where: mine });
+    await prisma.clientApprovalChange.deleteMany({ where: mine });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({

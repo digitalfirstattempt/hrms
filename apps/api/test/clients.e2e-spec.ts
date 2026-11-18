@@ -1,7 +1,11 @@
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { ROLES, type Role } from '@fa/shared';
+import {
+  CLIENT_NOT_APPROVED_FOR_REQUIREMENT,
+  ROLES,
+  type Role,
+} from '@fa/shared';
 import request from 'supertest';
 import { addDays, indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
@@ -97,6 +101,7 @@ describe('Clients (e2e)', () => {
     await prisma.permissionOverride.deleteMany({
       where: { userId: { in: userIds } },
     });
+    await prisma.requirement.deleteMany({ where: { client: owned } });
     await prisma.clientChange.deleteMany({ where: { client: owned } });
     await prisma.clientApprovalChange.deleteMany({ where: { client: owned } });
     await prisma.clientFeeEdit.deleteMany({ where: { client: owned } });
@@ -318,7 +323,7 @@ describe('Clients (e2e)', () => {
       }).then((r) => r.expect(201));
       expect(res.body).toMatchObject({
         name,
-        status: 'ACTIVE',
+        status: 'ON_HOLD',
         gstin: '27AAPFU0939F1ZV',
         billingDays: 90,
         feeModel: 'PER_SELECTION',
@@ -1148,7 +1153,7 @@ describe('Clients (e2e)', () => {
           fromManagerId: null,
           toManagerId: manager.id,
           fromStatus: null,
-          toStatus: 'ACTIVE',
+          toStatus: 'ON_HOLD',
           changedById: boss.id,
         },
       ]);
@@ -1160,7 +1165,7 @@ describe('Clients (e2e)', () => {
         fromManager: null,
         toManager: { id: manager.id, name: 'Deepa' },
         fromStatus: null,
-        toStatus: 'ACTIVE',
+        toStatus: 'ON_HOLD',
         changedBy: { id: boss.id },
       });
     });
@@ -1172,34 +1177,34 @@ describe('Clients (e2e)', () => {
       }).then((r) => r.expect(201));
       const path = `/clients/${created.body.id}`;
 
-      await send(manager, 'patch', path, { status: 'ON_HOLD' }).then((r) =>
+      await send(manager, 'patch', path, { status: 'CLOSED' }).then((r) =>
         r.expect(200),
       );
       // A name edit and a status sent as it already is change neither.
       await send(manager, 'patch', path, {
         name: uniqueName(),
-        status: 'ON_HOLD',
+        status: 'CLOSED',
         city: 'Pune',
       }).then((r) => r.expect(200));
       await send(boss, 'patch', path, {
         managerId: otherManager.id,
-        status: 'CLOSED',
+        status: 'ON_HOLD',
       }).then((r) => r.expect(200));
 
       expect(await rows(created.body.id)).toMatchObject([
-        { fromManagerId: null, toManagerId: manager.id, toStatus: 'ACTIVE' },
+        { fromManagerId: null, toManagerId: manager.id, toStatus: 'ON_HOLD' },
         {
           fromManagerId: manager.id,
           toManagerId: manager.id,
-          fromStatus: 'ACTIVE',
-          toStatus: 'ON_HOLD',
+          fromStatus: 'ON_HOLD',
+          toStatus: 'CLOSED',
           changedById: manager.id,
         },
         {
           fromManagerId: manager.id,
           toManagerId: otherManager.id,
-          fromStatus: 'ON_HOLD',
-          toStatus: 'CLOSED',
+          fromStatus: 'CLOSED',
+          toStatus: 'ON_HOLD',
           changedById: boss.id,
         },
       ]);
@@ -1210,8 +1215,8 @@ describe('Clients (e2e)', () => {
       expect(log.body.items[0]).toMatchObject({
         fromManager: { id: manager.id },
         toManager: { id: otherManager.id },
-        fromStatus: 'ON_HOLD',
-        toStatus: 'CLOSED',
+        fromStatus: 'CLOSED',
+        toStatus: 'ON_HOLD',
         changedBy: { id: boss.id },
       });
       expect(log.body.items[2].fromManager).toBeNull();
@@ -1299,8 +1304,8 @@ describe('Clients (e2e)', () => {
               clientId: created.body.id,
               fromManagerId: manager.id,
               toManagerId: otherManager.id,
-              fromStatus: 'ACTIVE',
-              toStatus: 'ACTIVE',
+              fromStatus: 'ON_HOLD',
+              toStatus: 'ON_HOLD',
               changedById: boss.id,
             },
           });
@@ -1310,10 +1315,10 @@ describe('Clients (e2e)', () => {
             .patch(`/api/v1/clients/${created.body.id}`)
             .set('Cookie', cookie)
             .set('X-Requested-With', 'fetch')
-            .send({ status: 'ON_HOLD' }),
+            .send({ status: 'CLOSED' }),
       );
       expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(res.body.status).toBe('ON_HOLD');
+      expect(res.body.status).toBe('CLOSED');
       expect(res.body.manager.id).toBe(otherManager.id);
       const [first, reassigned, edited, ...rest] = await rows(created.body.id);
       expect(rest).toHaveLength(0);
@@ -1326,8 +1331,8 @@ describe('Clients (e2e)', () => {
       expect(edited).toMatchObject({
         fromManagerId: otherManager.id,
         toManagerId: otherManager.id,
-        fromStatus: 'ACTIVE',
-        toStatus: 'ON_HOLD',
+        fromStatus: 'ON_HOLD',
+        toStatus: 'CLOSED',
         changedById: boss.id,
       });
     });
@@ -1354,14 +1359,14 @@ describe('Clients (e2e)', () => {
             .patch(`/api/v1/clients/${created.body.id}`)
             .set('Cookie', cookie)
             .set('X-Requested-With', 'fetch')
-            .send({ managerId: manager.id, status: 'ON_HOLD' }),
+            .send({ managerId: manager.id, status: 'CLOSED' }),
       );
       expect(res.status, JSON.stringify(res.body)).toBe(409);
       const after = await prisma.client.findUniqueOrThrow({
         where: { id: created.body.id },
         select: { managerId: true, status: true },
       });
-      expect(after).toEqual({ managerId: otherManager.id, status: 'ACTIVE' });
+      expect(after).toEqual({ managerId: otherManager.id, status: 'ON_HOLD' });
     });
 
     it('two edits at once each log their own from and to', async () => {
@@ -1373,7 +1378,7 @@ describe('Clients (e2e)', () => {
       const path = `/clients/${created.body.id}`;
       // Owner edits only conflict when both name a manager, and here only one does; both pass.
       const [a, b] = await Promise.all([
-        send(boss, 'patch', path, { status: 'ON_HOLD' }),
+        send(boss, 'patch', path, { status: 'CLOSED' }),
         send(boss, 'patch', path, { managerId: otherManager.id }),
       ]);
       await Promise.all([a.expect(200), b.expect(200)]);
@@ -1381,13 +1386,13 @@ describe('Clients (e2e)', () => {
       expect(edits).toHaveLength(2);
       // Whichever edit won the lock ran first; the second starts where the first ended.
       const first = edits.find(
-        (e) => e.fromStatus === 'ACTIVE' && e.fromManagerId === manager.id,
+        (e) => e.fromStatus === 'ON_HOLD' && e.fromManagerId === manager.id,
       )!;
       const second = edits.find((e) => e !== first)!;
       expect(second.fromStatus).toBe(first.toStatus);
       expect(second.fromManagerId).toBe(first.toManagerId);
       expect(second).toMatchObject({
-        toStatus: 'ON_HOLD',
+        toStatus: 'CLOSED',
         toManagerId: otherManager.id,
       });
     });
@@ -1548,8 +1553,8 @@ describe('Clients (e2e)', () => {
         {
           fromManagerId: manager.id,
           toManagerId: manager.id,
-          fromStatus: 'ACTIVE',
-          toStatus: 'ACTIVE',
+          fromStatus: 'ON_HOLD',
+          toStatus: 'ON_HOLD',
           fromContractStartsOn: day('2026-04-01'),
           toContractStartsOn: day('2026-04-01'),
           fromContractEndsOn: day('2027-03-31'),
@@ -2136,6 +2141,145 @@ describe('Clients (e2e)', () => {
           where: { clientId: client.id },
         }),
       ).toBe(1);
+    });
+
+    describe('approval gate (T-2052, D-2171, Excel FLOW-004)', () => {
+      it('a new client is On hold until approved, gets no requirement, and its first approval activates it', async () => {
+        const { manager } = await org();
+        await send(manager, 'post', '/clients', {
+          name: uniqueName(),
+          status: 'ACTIVE',
+        }).then((r) => r.expect(409));
+        const made = await send(manager, 'post', '/clients', {
+          name: uniqueName(),
+        }).then((r) => r.expect(201));
+        expect(made.body).toMatchObject({
+          status: 'ON_HOLD',
+          approvalStatus: 'PENDING',
+        });
+        const requirement = { clientId: made.body.id, title: 'Deepa role', openings: 1 };
+        const refused = await send(
+          manager,
+          'post',
+          '/requirements',
+          requirement,
+        ).then((r) => r.expect(409));
+        expect(refused.body.message).toBe(CLIENT_NOT_APPROVED_FOR_REQUIREMENT);
+
+        const approved = await send(
+          manager,
+          'post',
+          `/clients/${made.body.id}/approval`,
+          { decision: 'APPROVED' },
+        ).then((r) => r.expect(200));
+        expect(approved.body).toMatchObject({
+          status: 'ACTIVE',
+          approvalStatus: 'APPROVED',
+        });
+        const changes = await get(
+          manager,
+          `/clients/${made.body.id}/changes`,
+        ).then((r) => r.expect(200));
+        expect(changes.body.items[0]).toMatchObject({
+          fromStatus: 'ON_HOLD',
+          toStatus: 'ACTIVE',
+        });
+        await send(manager, 'post', '/requirements', requirement).then((r) =>
+          r.expect(201),
+        );
+      });
+
+      it('a commercial change returns an approved client to pending with the diff on its trail; re-approval keeps the status', async () => {
+        const { boss, manager, tl } = await org();
+        const client = await seedClient(manager, uniqueName(), {
+          status: 'ON_HOLD',
+        });
+        await prisma.client.update({
+          where: { id: client.id },
+          data: { approvalStatus: 'APPROVED', feePaise: 1000000 },
+        });
+        const path = `/clients/${client.id}`;
+        // A change that is not commercial leaves the approval alone.
+        await send(boss, 'patch', path, { industry: 'Textiles' }).then((r) =>
+          r.expect(200),
+        );
+        const edited = await send(boss, 'patch', path, {
+          feePaise: 1500000,
+          creditDays: 45,
+        }).then((r) => r.expect(200));
+        expect(edited.body.approvalStatus).toBe('PENDING');
+        await send(manager, 'post', '/requirements', {
+          clientId: client.id,
+          title: 'Deepa role',
+          openings: 1,
+        }).then((r) => r.expect(409));
+
+        const trail = await get(boss, `${path}/approval-changes`).then((r) =>
+          r.expect(200),
+        );
+        expect(trail.body.total).toBe(1);
+        expect(trail.body.items[0]).toMatchObject({
+          fromStatus: 'APPROVED',
+          toStatus: 'PENDING',
+          changedBy: { id: boss.id },
+        });
+        expect(trail.body.items[0].changes).toEqual(
+          expect.arrayContaining([
+            { field: 'feePaise', fromValue: '1000000', toValue: '1500000' },
+            { field: 'creditDays', fromValue: null, toValue: '45' },
+          ]),
+        );
+        // The diff holds client rates: a TL reads the trail without it (FLOW-016).
+        const tlTrail = await get(tl, `${path}/approval-changes`).then((r) =>
+          r.expect(200),
+        );
+        expect(tlTrail.body.items[0].changes).toEqual([]);
+
+        // A second edit while pending writes no second trail row.
+        await send(boss, 'patch', path, { creditDays: 60 }).then((r) =>
+          r.expect(200),
+        );
+        const again = await get(boss, `${path}/approval-changes`).then((r) =>
+          r.expect(200),
+        );
+        expect(again.body.total).toBe(1);
+
+        const reapproved = await send(boss, 'post', `${path}/approval`, {
+          decision: 'APPROVED',
+        }).then((r) => r.expect(200));
+        expect(reapproved.body).toMatchObject({
+          approvalStatus: 'APPROVED',
+          status: 'ON_HOLD',
+        });
+      });
+
+      it('new commercial terms on the commercial-terms route also return the client to pending', async () => {
+        const { boss, manager } = await org();
+        const client = await seedClient(manager);
+        await prisma.client.update({
+          where: { id: client.id },
+          data: { approvalStatus: 'APPROVED' },
+        });
+        await send(boss, 'put', `/clients/${client.id}/commercial-terms`, {
+          model: 'PERCENT_OF_CTC',
+          feeBasisPoints: 833,
+        }).then((r) => r.expect(200));
+        const row = await prisma.client.findUniqueOrThrow({
+          where: { id: client.id },
+        });
+        expect(row).toMatchObject({
+          approvalStatus: 'PENDING',
+          approvalDecidedAt: null,
+          status: 'ACTIVE',
+        });
+        const trail = await get(
+          boss,
+          `/clients/${client.id}/approval-changes`,
+        ).then((r) => r.expect(200));
+        expect(
+          trail.body.items[0].changes.map((c: { field: string }) => c.field),
+        ).toEqual(expect.arrayContaining(['commercialModel', 'feeBasisPoints']));
+      });
     });
 
     it('the database refuses a PENDING row with a decision and a rejection without a reason', async () => {

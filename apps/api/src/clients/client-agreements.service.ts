@@ -13,7 +13,10 @@ import {
   type ClientServiceType,
   type StaffingFeeBase,
 } from '@fa/shared';
-import { commercialEditRows } from './client-commercial-edits.js';
+import {
+  commercialEditRows,
+  writeCommercialEdits,
+} from './client-commercial-edits.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   storedFileName,
@@ -379,16 +382,13 @@ export class ClientAgreementsService {
         AGREEMENT_TERM_KEYS,
         'agreement.',
       );
-      if (rows.length > 0) {
-        await tx.clientCommercialEdit.createMany({
-          data: rows.map((row) => ({
-            clientId,
-            ...row,
-            reason: `Agreement: ${dto.title ?? current.title}`,
-            changedById: caller.id,
-          })),
-        });
-      }
+      // An approved client goes back to pending (T-2052, D-2171).
+      await writeCommercialEdits(tx, {
+        clientId,
+        rows,
+        reason: `Agreement: ${dto.title ?? current.title}`,
+        changedById: caller.id,
+      });
       return tx.clientAgreement.update({
         where: { id },
         data: {

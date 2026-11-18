@@ -110,6 +110,9 @@ describe('Data migration (e2e)', () => {
     await prisma.clientChange.deleteMany({
       where: { clientId: { in: idsOf('CLIENT') } },
     });
+    await prisma.clientApprovalChange.deleteMany({
+      where: { clientId: { in: idsOf('CLIENT') } },
+    });
     await prisma.client.deleteMany({ where: { id: { in: idsOf('CLIENT') } } });
     await prisma.candidateConsentEvent.deleteMany({
       where: { candidateId: { in: idsOf('CANDIDATE') } },

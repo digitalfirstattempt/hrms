@@ -611,7 +611,9 @@ export class DataMigrationService {
           : converted.dto;
         return {
           check: async () => undefined,
-          create: async (tx) => (await this.clients.create(caller, dto, tx)).id,
+          // A client from the old system is already working: it starts approved (T-2052, D-2171).
+          create: async (tx) =>
+            (await this.clients.create(caller, dto, tx, true)).id,
           person: manager.name,
           unique: [],
         };

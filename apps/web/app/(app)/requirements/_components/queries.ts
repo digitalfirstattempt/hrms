@@ -95,11 +95,11 @@ export const PICKER_SIZE = 8;
 export function useClientOptions(
   enabled: boolean,
   q: string,
-  { status, pageSize = MAX_PAGE_SIZE }: { status?: "ACTIVE"; pageSize?: number } = {},
+  { status, approvalStatus, pageSize = MAX_PAGE_SIZE }: { status?: "ACTIVE"; approvalStatus?: "APPROVED"; pageSize?: number } = {},
 ) {
   return useQuery({
-    queryKey: [REQUIREMENTS, "clients", status ?? "all", q, pageSize],
-    queryFn: () => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, status, pageSize } } })),
+    queryKey: [REQUIREMENTS, "clients", status ?? "all", approvalStatus ?? "any", q, pageSize],
+    queryFn: () => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, status, approvalStatus, pageSize } } })),
     enabled,
     placeholderData: keepPreviousData,
   });

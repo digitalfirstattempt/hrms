@@ -1760,12 +1760,16 @@ model ClientCommercialEdit {
   reason      String?
   changedById String
   createdAt   DateTime @default(now())
+  /// The approval trail row this edit sent the client back to pending with (T-2052, D-2171); null when the client was not approved then.
+  approvalChangeId String?
 
-  client    Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  changedBy User   @relation("ClientCommercialEditBy", fields: [changedById], references: [id])
+  client         Client                @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  changedBy      User                  @relation("ClientCommercialEditBy", fields: [changedById], references: [id])
+  approvalChange ClientApprovalChange? @relation(fields: [approvalChangeId], references: [id])
 
   @@index([clientId, createdAt])
   @@index([changedById])
+  @@index([approvalChangeId])
   @@map("client_commercial_edits")
 }
 
@@ -1782,6 +1786,8 @@ model ClientApprovalChange {
 
   client    Client @relation(fields: [clientId], references: [id])
   changedBy User   @relation("ClientApprovalChangeBy", fields: [changedById], references: [id])
+  /// The field-level before and after of a commercial change that returned the client to pending (T-2052, D-2171).
+  commercialEdits ClientCommercialEdit[]
 
   @@index([clientId])
   @@index([changedById])

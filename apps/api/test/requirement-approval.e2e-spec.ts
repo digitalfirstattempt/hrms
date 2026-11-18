@@ -68,6 +68,8 @@ describe('Requirement approval (e2e)', () => {
     c.tl = await sessionFor(tl);
     const client = await prisma.client.create({
       data: {
+        // A requirement needs an approved client (T-2052, D-2171).
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} Textiles`,
         managerId: manager.id,
