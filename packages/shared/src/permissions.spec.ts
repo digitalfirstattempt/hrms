@@ -70,10 +70,38 @@ describe("permissions", () => {
     expect(permissionActionsOf("expenses")).toEqual(["view", "create", "approve"]);
   });
 
+  it("T-2125: staff and attendance modules hold exactly their old @Roles, and a grant never goes wider", () => {
+    const expected: [Parameters<typeof defaultPermission>[1], Parameters<typeof defaultPermission>[2], string[]][] = [
+      ["employees", "create", ["BOSS", "MANAGER"]],
+      ["employees", "edit", ["BOSS", "MANAGER"]],
+      ["employees", "delete", ["BOSS", "MANAGER"]],
+      ["employee_history", "view", ["BOSS", "MANAGER"]],
+      ["employee_salary", "edit", ["BOSS", "ACCOUNTS"]],
+      ["employee_documents", "create", ["BOSS", "ACCOUNTS"]],
+      ["employee_identity", "edit", ["BOSS", "ACCOUNTS"]],
+      ["assets", "view", ["BOSS", "MANAGER"]],
+      ["assets", "assign", ["BOSS", "MANAGER"]],
+      ["deployments", "view", ["BOSS", "MANAGER", "ACCOUNTS"]],
+      ["deployments", "edit", ["BOSS", "MANAGER"]],
+      ["deployment_settlement", "approve", ["BOSS", "ACCOUNTS"]],
+      ["attendance", "view", ["BOSS", "MANAGER", "TL"]],
+      ["attendance", "create", ["BOSS", "MANAGER"]],
+      ["attendance", "export", ["BOSS", "MANAGER"]],
+      ["leaves", "approve", ["BOSS", "MANAGER", "TL"]],
+      ["attendance_shortfalls", "view", ["BOSS", "MANAGER", "TL"]],
+    ];
+    for (const [module, action, roles] of expected) {
+      expect(ROLES.filter((r) => defaultPermission(r, module, action))).toEqual(roles);
+      expect(ROLES.filter((r) => isGrantablePermission(r, module, action))).toEqual(roles);
+    }
+    expect(permissionActionsOf("employees")).toEqual(["create", "edit", "delete"]);
+    expect(permissionActionsOf("attendance")).toEqual(["view", "create", "export"]);
+  });
+
   it("lists only enforced actions", () => {
     expect(permissionActionsOf("accounting")).toEqual(["export"]);
     expect(isEnforcedPermission("clients", "export")).toBe(false);
     expect(isPermissionModule("nope")).toBe(false);
-    expect(PERMISSION_MODULE_KEYS).toEqual(["clients", "requirements", "candidates", "requirement_history", "vendors", "invoices", "payments", "payroll", "payroll_disbursements", "reports", "report_builder", "interviews", "joinings", "joining_billing", "leads", "expenses", "tasks", "accounting"]);
+    expect(PERMISSION_MODULE_KEYS).toEqual(["clients", "requirements", "candidates", "requirement_history", "vendors", "invoices", "payments", "payroll", "payroll_disbursements", "reports", "report_builder", "interviews", "joinings", "joining_billing", "leads", "expenses", "tasks", "employees", "employee_history", "employee_salary", "employee_documents", "employee_identity", "assets", "deployments", "deployment_settlement", "attendance", "leaves", "attendance_shortfalls", "accounting"]);
   });
 });

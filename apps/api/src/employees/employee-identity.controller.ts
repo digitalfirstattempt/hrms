@@ -15,10 +15,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { IDENTITY_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import {
   EmployeeIdentityResponse,
   RevealedIdentityResponse,
@@ -30,8 +29,8 @@ import { EmployeeIdentityService } from './employee-identity.service.js';
 /**
  * Employee Aadhaar, PAN and bank details (T-407, F-052, D-096). Read (masked) and reveal have no
  * `@Roles`: the service lets the Owner and Accounts reach anyone's, everyone else only their own,
- * and answers 403 for another person's before anything is looked up. Write is `IDENTITY_ROLES`,
- * and the service also refuses Accounts their own. Every response is `no-store`.
+ * and answers 403 for another person's before anything is looked up. Write is `employee_identity`
+ * edit (default `IDENTITY_ROLES`, T-2125, D-2340), and the service also refuses Accounts their own. Every response is `no-store`.
  */
 @Controller('employees/:id/identity')
 export class EmployeeIdentityController {
@@ -52,7 +51,7 @@ export class EmployeeIdentityController {
   }
 
   @Patch()
-  @Roles(...IDENTITY_ROLES)
+  @RequirePermission('employee_identity', 'edit')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: EmployeeIdentityResponse })
   @ApiBadRequestResponse({ description: 'A value is not in the right format.' })

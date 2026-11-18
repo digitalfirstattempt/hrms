@@ -17,10 +17,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { ASSET_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { AssetsService } from './assets.service.js';
 import { AssetPage, AssetResponse } from './dto/asset.response.js';
 import { CreateAssetDto } from './dto/create-asset.dto.js';
@@ -28,15 +27,15 @@ import { ListAssetsQuery } from './dto/list-assets.query.js';
 
 /**
  * The company's assets (T-774, F-053, D-105): the stock a Manager or the Owner hands out from an
- * employee's Assets tab. No page of its own, so no `NavItem`. `@Roles(...ASSET_ROLES)` on the
- * whole controller (Owner and Manager).
+ * employee's Assets tab. No page of its own, so no `NavItem`. Module `assets` of the permission
+ * builder (view, create, delete = archive; default `ASSET_ROLES`: Owner and Manager; T-2125, D-2340).
  */
 @Controller('assets')
-@Roles(...ASSET_ROLES)
 export class AssetsController {
   constructor(private readonly assets: AssetsService) {}
 
   @Get()
+  @RequirePermission('assets', 'view')
   @ApiOkResponse({ type: AssetPage })
   @ApiForbiddenResponse({ description: 'Only the Owner and Managers.' })
   list(
@@ -47,6 +46,7 @@ export class AssetsController {
   }
 
   @Post()
+  @RequirePermission('assets', 'create')
   @ApiCreatedResponse({ type: AssetResponse })
   @ApiBadRequestResponse({ description: 'A field is missing or too long.' })
   @ApiConflictResponse({ description: 'A live asset has this tag already.' })
@@ -59,6 +59,7 @@ export class AssetsController {
   }
 
   @Post(':id/archive')
+  @RequirePermission('assets', 'delete')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'The asset is archived.' })
   @ApiConflictResponse({ description: 'Someone still holds this asset.' })

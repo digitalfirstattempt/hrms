@@ -1,5 +1,10 @@
 import { LEADERSHIP_TL_ACCOUNTS, type Role } from "./roles.js";
 import { ACCOUNTING_EXPORT_ROLES } from "./accounting-export.js";
+import { ASSET_ROLES } from "./assets.js";
+import { ATTENDANCE_EXPORT_ROLES, ATTENDANCE_IMPORT_ROLES, ATTENDANCE_LEAD_ROLES } from "./attendance.js";
+import { SETTLEMENT_ROLES } from "./deployments.js";
+import { EMPLOYEE_DOCUMENT_ROLES } from "./employee-documents.js";
+import { IDENTITY_ROLES } from "./employee-identity.js";
 import { SALARY_ROLES } from "./employees.js";
 import { INVOICE_WRITE_ROLES } from "./invoices.js";
 import { JOINING_READ_ROLES, JOINING_WRITE_ROLES } from "./joinings.js";
@@ -52,6 +57,11 @@ const LEAD_ROLES = ["BOSS", "MANAGER", "TL"] as const satisfies readonly Role[];
 /** The roles of the Expenses `NavItem` (Owner, Manager, Accounts); only the Owner and a Manager decide. */
 const EXPENSE_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satisfies readonly Role[];
 const EXPENSE_DECIDE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+/** Staff writes and their change log (Owner, Manager), limited to `userEditScope` in the service. */
+const STAFF_WRITE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+/** Who reads deployments (Owner, Manager, Accounts); only the Owner and a Manager write them. */
+const DEPLOYMENT_READ_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satisfies readonly Role[];
+const DEPLOYMENT_WRITE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
 
 /** Every action of `actions` held (and grantable) by `roles` alone: the module's old `@Roles`, nothing wider (T-2071, D-2330). */
 function sameRoles<A extends PermissionAction, R extends readonly Role[]>(
@@ -280,6 +290,72 @@ export const PERMISSION_MODULES = {
     label: "Tasks",
     defaults: sameRoles(PIPELINE_ROLES, "view", "create", "edit", "delete"),
     grantable: sameRoles(PIPELINE_ROLES, "view", "create", "edit", "delete"),
+  },
+  // T-2071 part B (T-2125, D-2340): the same rule for staff and attendance. Routes that had no `@Roles` (the directory,
+  // own documents and identity, own attendance, breaks and leaves) stay open to every role and are not listed; the
+  // Owner-only record access stays `@Roles('BOSS')` (nothing to switch for a role that cannot be overridden).
+  employees: {
+    label: "Employees",
+    defaults: sameRoles(STAFF_WRITE_ROLES, "create", "edit", "delete"),
+    grantable: sameRoles(STAFF_WRITE_ROLES, "create", "edit", "delete"),
+  },
+  employee_history: {
+    label: "Employee change history",
+    defaults: sameRoles(STAFF_WRITE_ROLES, "view"),
+    grantable: sameRoles(STAFF_WRITE_ROLES, "view"),
+  },
+  employee_salary: {
+    label: "Employee salary",
+    defaults: sameRoles(SALARY_ROLES, "edit"),
+    grantable: sameRoles(SALARY_ROLES, "edit"),
+  },
+  employee_documents: {
+    label: "Employee documents",
+    defaults: sameRoles(EMPLOYEE_DOCUMENT_ROLES, "create", "delete"),
+    grantable: sameRoles(EMPLOYEE_DOCUMENT_ROLES, "create", "delete"),
+  },
+  employee_identity: {
+    label: "Employee identity details",
+    defaults: sameRoles(IDENTITY_ROLES, "edit"),
+    grantable: sameRoles(IDENTITY_ROLES, "edit"),
+  },
+  assets: {
+    label: "Assets",
+    defaults: sameRoles(ASSET_ROLES, "view", "create", "delete", "assign"),
+    grantable: sameRoles(ASSET_ROLES, "view", "create", "delete", "assign"),
+  },
+  deployments: {
+    label: "Deployments",
+    defaults: { ...sameRoles(DEPLOYMENT_READ_ROLES, "view"), ...sameRoles(DEPLOYMENT_WRITE_ROLES, "create", "edit") },
+    grantable: { ...sameRoles(DEPLOYMENT_READ_ROLES, "view"), ...sameRoles(DEPLOYMENT_WRITE_ROLES, "create", "edit") },
+  },
+  deployment_settlement: {
+    label: "Full and final settlement",
+    defaults: sameRoles(SETTLEMENT_ROLES, "view", "create", "approve"),
+    grantable: sameRoles(SETTLEMENT_ROLES, "view", "create", "approve"),
+  },
+  attendance: {
+    label: "Team attendance",
+    defaults: {
+      ...sameRoles(ATTENDANCE_LEAD_ROLES, "view"),
+      ...sameRoles(ATTENDANCE_IMPORT_ROLES, "create"),
+      ...sameRoles(ATTENDANCE_EXPORT_ROLES, "export"),
+    },
+    grantable: {
+      ...sameRoles(ATTENDANCE_LEAD_ROLES, "view"),
+      ...sameRoles(ATTENDANCE_IMPORT_ROLES, "create"),
+      ...sameRoles(ATTENDANCE_EXPORT_ROLES, "export"),
+    },
+  },
+  leaves: {
+    label: "Leave approval",
+    defaults: sameRoles(ATTENDANCE_LEAD_ROLES, "approve"),
+    grantable: sameRoles(ATTENDANCE_LEAD_ROLES, "approve"),
+  },
+  attendance_shortfalls: {
+    label: "Attendance shortfalls",
+    defaults: sameRoles(ATTENDANCE_LEAD_ROLES, "view", "approve"),
+    grantable: sameRoles(ATTENDANCE_LEAD_ROLES, "view", "approve"),
   },
   accounting: {
     label: "Accounting export",

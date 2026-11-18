@@ -17,10 +17,11 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { RECORD_SCOPE_WRITE_ROLES, SALARY_ROLES } from '@fa/shared';
+import { RECORD_SCOPE_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CreateEmployeeDto } from './dto/create-employee.dto.js';
 import { EmployeeChangePage } from './dto/employee-change.response.js';
@@ -37,10 +38,11 @@ import { UpdateEmployeeDto } from './dto/update-employee.dto.js';
 import { EmployeesService } from './employees.service.js';
 
 /**
- * Staff directory, org tree and edits (T-401). Reads have no `@Roles`: every signed-in user may
- * read the directory and the tree. Writes are Owner and Manager only, limited to
- * `userEditScope` in the service (out of scope = 404). Salary (T-406, D-014) is the exception:
- * `salaryPaise` is in responses for the Owner and Accounts only, and only they may set it.
+ * Staff directory, org tree and edits (T-401). Reads have no permission: every signed-in user may
+ * read the directory and the tree. Writes are module `employees` of the permission builder (T-2125, D-2340),
+ * by default Owner and Manager, limited to `userEditScope` in the service (out of scope = 404); the change log
+ * is `employee_history` view (same roles). Salary (T-406, D-014) is `employee_salary` edit (Owner and Accounts):
+ * `salaryPaise` is in responses for those roles only. Record access stays `@Roles` (Owner only).
  */
 @Controller('employees')
 export class EmployeesController {
@@ -63,7 +65,7 @@ export class EmployeesController {
 
   /** What the web app needs to hide "Set salary" the rule forbids (T-111, D-073); the API still enforces it. */
   @Get('salary-rule')
-  @Roles(...SALARY_ROLES)
+  @RequirePermission('employee_salary', 'edit')
   @ApiOkResponse({ type: SalaryRuleResponse })
   @ApiForbiddenResponse({ description: 'Only the Owner and Accounts.' })
   salaryRule(@CurrentUser() user: SessionUser): Promise<SalaryRuleResponse> {
@@ -88,7 +90,7 @@ export class EmployeesController {
    * and a Manager for their own chain (`userEditScope`); archived people too.
    */
   @Get(':id/changes')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('employee_history', 'view')
   @ApiOkResponse({ type: EmployeeChangePage })
   @ApiForbiddenResponse({ description: 'Only the Owner and Managers.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your team.' })
@@ -101,7 +103,7 @@ export class EmployeesController {
   }
 
   @Post()
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('employees', 'create')
   @ApiCreatedResponse({ type: EmployeeResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or reporting line.' })
   @ApiForbiddenResponse({ description: 'The role may not be given out.' })
@@ -114,7 +116,7 @@ export class EmployeesController {
   }
 
   @Patch(':id')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('employees', 'edit')
   @ApiOkResponse({ type: EmployeeResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or reporting line.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your team.' })
@@ -128,7 +130,7 @@ export class EmployeesController {
 
   /** Owner and Accounts only (T-406, D-014). Any active person; never your own unless Owner. */
   @Patch(':id/salary')
-  @Roles(...SALARY_ROLES)
+  @RequirePermission('employee_salary', 'edit')
   @ApiOkResponse({ type: EmployeeResponse })
   @ApiBadRequestResponse({ description: 'Invalid amount, or your own salary.' })
   @ApiForbiddenResponse({ description: 'Only the Owner and Accounts.' })
@@ -163,7 +165,7 @@ export class EmployeesController {
   }
 
   @Post(':id/archive')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('employees', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: EmployeeResponse })
   @ApiBadRequestResponse({ description: 'Self, or still has reports.' })
