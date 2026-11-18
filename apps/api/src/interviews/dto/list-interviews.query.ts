@@ -71,13 +71,24 @@ export class ListInterviewsQuery extends PaginationQuery {
   to?: string;
 }
 
-/** What the line-up breakdown groups by (T-1752). */
-export const LINEUP_BREAKDOWN_BY = ['RECRUITER', 'CLIENT', 'JOB'] as const;
+/**
+ * What the line-up breakdown groups by (T-1752): recruiter, client or job; or, for the daily and weekly
+ * report (T-2060), the India day or the week (from Monday) of the line-up.
+ */
+export const LINEUP_BREAKDOWN_BY = [
+  'RECRUITER',
+  'CLIENT',
+  'JOB',
+  'DAY',
+  'WEEK',
+] as const;
 export type LineupBreakdownBy = (typeof LINEUP_BREAKDOWN_BY)[number];
 
 /** `GET /interviews/lineup/breakdown`: the list filters plus the grouping. */
 export class LineupBreakdownQuery extends ListInterviewsQuery {
   @ApiProperty({ enum: LINEUP_BREAKDOWN_BY })
-  @IsIn(LINEUP_BREAKDOWN_BY, { message: 'Choose recruiter, client or job.' })
+  @IsIn(LINEUP_BREAKDOWN_BY, {
+    message: 'Choose recruiter, client, job, day or week.',
+  })
   by: LineupBreakdownBy;
 }

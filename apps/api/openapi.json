@@ -21941,7 +21941,9 @@
               "enum": [
                 "RECRUITER",
                 "CLIENT",
-                "JOB"
+                "JOB",
+                "DAY",
+                "WEEK"
               ]
             }
           }
@@ -65577,8 +65579,7 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "format": "uuid"
+            "type": "string"
           },
           "label": {
             "type": "string"
@@ -65609,7 +65610,9 @@
             "enum": [
               "RECRUITER",
               "CLIENT",
-              "JOB"
+              "JOB",
+              "DAY",
+              "WEEK"
             ]
           },
           "items": {
@@ -65683,6 +65686,41 @@
             ],
             "nullable": true
           },
+          "changedDetails": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "LOCATION",
+                "INTERVIEWER",
+                "NOTES"
+              ]
+            }
+          },
+          "fromLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "toLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromInterviewerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "toInterviewerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromNotes": {
+            "type": "string",
+            "nullable": true
+          },
+          "toNotes": {
+            "type": "string",
+            "nullable": true
+          },
           "changedBy": {
             "$ref": "#/components/schemas/SubmissionPerson"
           },
@@ -65699,6 +65737,13 @@
           "toStatus",
           "note",
           "rescheduleSide",
+          "changedDetails",
+          "fromLocation",
+          "toLocation",
+          "fromInterviewerName",
+          "toInterviewerName",
+          "fromNotes",
+          "toNotes",
           "changedBy",
           "createdAt"
         ]

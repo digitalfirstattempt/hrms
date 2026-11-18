@@ -1,6 +1,14 @@
 "use client";
 
-import { INTERVIEW_STATUSES, INTERVIEW_STATUS_LABEL, RESCHEDULE_SIDES, RESCHEDULE_SIDE_LABEL, type InterviewStatus, type RescheduleSide } from "@fa/shared";
+import {
+  INTERVIEW_DETAIL_LABEL,
+  INTERVIEW_STATUSES,
+  INTERVIEW_STATUS_LABEL,
+  RESCHEDULE_SIDES,
+  RESCHEDULE_SIDE_LABEL,
+  type InterviewStatus,
+  type RescheduleSide,
+} from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -47,6 +55,16 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   // A new time needs the reason and who asked (T-1751); the status or details alone need neither.
   // The field holds whole minutes, so compare the text: an untouched field is not a move, whatever seconds the stored time has.
   const moved = interview !== undefined && when !== "" && when !== initialWhen;
+  // An outcome (Completed, No show, Cancelled) needs a free-text reason too (T-1714, Excel FLOW-034).
+  const outcome = interview !== undefined && status !== interview.status && status !== "SCHEDULED";
+  // So does an edit of the place, interviewer or notes (T-1710, Excel FLOW-051); the API compares the trimmed text.
+  const [location, setLocation] = useState(interview?.location ?? "");
+  const [interviewerName, setInterviewerName] = useState(interview?.interviewerName ?? "");
+  const [notes, setNotes] = useState(interview?.notes ?? "");
+  const differs = (typed: string, stored: string | null | undefined) => (typed.trim() || null) !== (stored ?? null);
+  const detailsEdited =
+    interview !== undefined && (differs(location, interview.location) || differs(interviewerName, interview.interviewerName) || differs(notes, interview.notes));
+  const reasonRequired = moved || outcome || detailsEdited;
   const mutation = interview ? update : schedule;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -134,13 +152,21 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
           </Field>
         )}
         <Field id="location" label="Place or link">
-          <Input id="location" name="location" maxLength={500} autoComplete="off" defaultValue={interview?.location ?? ""} placeholder="Room 2, or a video link" />
+          <Input
+            id="location"
+            name="location"
+            maxLength={500}
+            autoComplete="off"
+            value={location}
+            onChange={(event) => setLocation(event.target.value)}
+            placeholder="Room 2, or a video link"
+          />
         </Field>
         <Field id="interviewerName" label="Interviewer">
-          <Input id="interviewerName" name="interviewerName" maxLength={200} autoComplete="off" defaultValue={interview?.interviewerName ?? ""} />
+          <Input id="interviewerName" name="interviewerName" maxLength={200} autoComplete="off" value={interviewerName} onChange={(event) => setInterviewerName(event.target.value)} />
         </Field>
         <Field id="notes" label="Notes">
-          <Textarea id="notes" name="notes" rows={3} maxLength={2000} defaultValue={interview?.notes ?? ""} />
+          <Textarea id="notes" name="notes" rows={3} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} />
         </Field>
         {interview && moved && (
           <Field id="rescheduleSide" label="Who asked for the new time" required error={sideError}>
@@ -165,8 +191,15 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
           </Field>
         )}
         {interview && (
-          <Field id="note" label={moved ? "Reason for the new time" : "Reason for the change"} required={moved}>
-            <Input id="note" name="note" maxLength={500} autoComplete="off" required={moved} placeholder="Candidate asked for another day" />
+          <Field id="note" label={moved ? "Reason for the new time" : outcome ? "Reason for this status" : detailsEdited ? "Reason for the edit" : "Reason for the change"} required={reasonRequired}>
+            <Input
+              id="note"
+              name="note"
+              maxLength={500}
+              autoComplete="off"
+              required={reasonRequired}
+              placeholder={moved ? "Candidate asked for another day" : outcome ? "Candidate did not pick up the call" : detailsEdited ? "Client changed the panel" : "Candidate asked for another day"}
+            />
           </Field>
         )}
         <FormErrorNote id="interview-error" />
@@ -184,7 +217,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   );
 }
 
-/** Who changed this round's time or status, newest first. */
+/** Who changed this round's time, status or details, newest first; a details edit shows each field's before and after (T-1710). */
 function InterviewHistory({ id }: { id: string }) {
   const { data, isPending, error } = useInterviewChanges(id);
   return (
@@ -195,8 +228,22 @@ function InterviewHistory({ id }: { id: string }) {
             <InterviewStatusBadge status={change.toStatus} />
             <span className="tabular">{formatDateTime(change.toScheduledAt)}</span>
           </span>
-          {change.fromScheduledAt && <span className="text-muted-foreground">Was {formatDateTime(change.fromScheduledAt)}</span>}
+          {change.fromScheduledAt && change.fromScheduledAt !== change.toScheduledAt && <span className="text-muted-foreground">Was {formatDateTime(change.fromScheduledAt)}</span>}
           {change.rescheduleSide && <span className="text-muted-foreground">{RESCHEDULE_SIDE_LABEL[change.rescheduleSide]}</span>}
+          {change.changedDetails.map((detail) => {
+            const [from, to] =
+              detail === "LOCATION"
+                ? [change.fromLocation, change.toLocation]
+                : detail === "INTERVIEWER"
+                  ? [change.fromInterviewerName, change.toInterviewerName]
+                  : [change.fromNotes, change.toNotes];
+            return (
+              <span key={detail} className="break-words">
+                <span className="text-muted-foreground">{INTERVIEW_DETAIL_LABEL[detail]}: </span>
+                {from ?? "none"} → {to ?? "none"}
+              </span>
+            );
+          })}
         </>
       )}
     </ChangeLog>

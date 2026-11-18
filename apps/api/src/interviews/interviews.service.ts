@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   LINEUP_STATUS_SETS,
+  type InterviewDetail,
   type InterviewStatus,
   type Stage,
 } from '@fa/shared';
@@ -19,6 +20,7 @@ import {
   submissionWriteScope,
 } from '../common/data-scope.js';
 import { indiaDay, indiaDayRange, indiaDayStart } from '../common/date-only.js';
+import { weekStartOf } from '../dashboard/periods.js';
 import { interviewOutcomeWhere } from '../common/interview-outcome.js';
 import {
   LIVE_SUBMISSION,
@@ -58,6 +60,10 @@ export const COMPLETED_FIRST =
 export const CHANGED_MEANWHILE =
   'Someone else just changed this interview. Refresh to see it.';
 export const REASON_REQUIRED = 'Give the reason for the new time.';
+export const OUTCOME_REASON_REQUIRED =
+  'Give the reason for this status, for example why the candidate did not show.';
+export const DETAILS_REASON_REQUIRED =
+  'Give the reason for changing the place, interviewer or notes.';
 export const SIDE_REQUIRED =
   'Say who asked for the new time: the candidate or the client.';
 export const SIDE_WITHOUT_MOVE =
@@ -66,6 +72,8 @@ export const BREAKDOWN_TOO_BIG =
   'Too many line-ups for one breakdown. Narrow the dates.';
 /** Most submissions one breakdown reads; more is a 422 (the filtered range is too wide). */
 export const BREAKDOWN_MAX_SUBMISSIONS = 5000;
+/** Most interviews one day or week report reads (T-2060); more is the same 422. */
+export const BREAKDOWN_MAX_INTERVIEWS = 5000;
 export const roundTaken = (round: number) =>
   `Round ${round} already exists for this candidate. Reschedule it instead.`;
 
@@ -130,6 +138,73 @@ export function revivesInterview(
     moved ||
     (statusChanged && (status === 'SCHEDULED' || status === 'COMPLETED'))
   );
+}
+
+/**
+ * True when a status change needs a free-text reason (T-1714, Excel FLOW-033, FLOW-034, D-2180):
+ * every outcome (Completed, No show, Cancelled) does; going back to Scheduled does not.
+ */
+export function outcomeNeedsReason(
+  statusChanged: boolean,
+  status: InterviewStatus,
+): boolean {
+  return statusChanged && status !== 'SCHEDULED';
+}
+
+type Details = {
+  location: string | null;
+  interviewerName: string | null;
+  notes: string | null;
+};
+
+/** Which column of the interview each tracked detail is (T-1710). */
+const DETAIL_FIELD: Record<InterviewDetail, keyof Details> = {
+  LOCATION: 'location',
+  INTERVIEWER: 'interviewerName',
+  NOTES: 'notes',
+};
+
+/**
+ * The tracking details a change edits (T-1710, Excel FLOW-051): a field sent with a value other than
+ * the stored one. A missing field is left alone; `null` clears it, an edit when it had a value.
+ */
+export function editedDetails(
+  current: Details,
+  dto: Partial<Details>,
+): InterviewDetail[] {
+  return (Object.keys(DETAIL_FIELD) as InterviewDetail[]).filter((detail) => {
+    const field = DETAIL_FIELD[detail];
+    return dto[field] !== undefined && dto[field] !== current[field];
+  });
+}
+
+/**
+ * The before and after columns of a change-log row for the edited details; the others stay null, so
+ * a row says exactly what it changed.
+ */
+export function detailChangeData(
+  edited: readonly InterviewDetail[],
+  current: Details,
+  dto: Partial<Details>,
+) {
+  const pair = (detail: InterviewDetail) => {
+    const field = DETAIL_FIELD[detail];
+    return edited.includes(detail)
+      ? { from: current[field], to: dto[field] ?? null }
+      : { from: null, to: null };
+  };
+  const location = pair('LOCATION');
+  const interviewer = pair('INTERVIEWER');
+  const notes = pair('NOTES');
+  return {
+    changedDetails: [...edited],
+    fromLocation: location.from,
+    toLocation: location.to,
+    fromInterviewerName: interviewer.from,
+    toInterviewerName: interviewer.to,
+    fromNotes: notes.from,
+    toNotes: notes.to,
+  };
 }
 
 /** The round a new interview gets: one after the candidate's last round (1 for the first). */
@@ -223,9 +298,30 @@ export function lineupWhere(
 
 type Dimension = { id: string; label: string };
 
+/** The groupings that read the submission (who, which client, which job); DAY and WEEK read the interview's date. */
+type PeopleBy = Exclude<LineupBreakdownBy, 'DAY' | 'WEEK'>;
+
+/**
+ * The India day (DAY) or the week's Monday (WEEK) a line-up counts on (T-2060), as `YYYY-MM-DD`. A
+ * Fresh line-up counts on the day it was first scheduled, a Rescheduled one on the day it sits now,
+ * the same days `lineupWhere` reads, so the rows add up to the flat counts.
+ */
+export function lineupDayOf(
+  by: 'DAY' | 'WEEK',
+  kind: 'FRESH' | 'RESCHEDULED',
+  interview: { scheduledAt: Date; originalScheduledAt: Date | null },
+): string {
+  const at =
+    kind === 'FRESH'
+      ? (interview.originalScheduledAt ?? interview.scheduledAt)
+      : interview.scheduledAt;
+  const day = indiaDay(at);
+  return by === 'WEEK' ? weekStartOf(day) : day;
+}
+
 /** The recruiter, client or job a submission falls under in the breakdown. */
 export function dimensionOf(
-  by: LineupBreakdownBy,
+  by: PeopleBy,
   submission: {
     owner: { id: string; name: string };
     requirement: {
@@ -256,6 +352,7 @@ export function tallyBreakdown(
     fresh: number;
     rescheduled: number;
   }[],
+  order: 'TOTAL' | 'DATE' = 'TOTAL',
 ): InterviewLineupBreakdownRow[] {
   const rows = new Map<string, InterviewLineupBreakdownRow>();
   for (const entry of entries) {
@@ -271,9 +368,21 @@ export function tallyBreakdown(
     row.total = row.fresh + row.rescheduled;
     rows.set(row.id, row);
   }
-  return [...rows.values()].sort(
-    (a, b) => b.total - a.total || a.label.localeCompare(b.label),
+  return [...rows.values()].sort((a, b) =>
+    order === 'DATE'
+      ? a.id.localeCompare(b.id)
+      : b.total - a.total || a.label.localeCompare(b.label),
   );
+}
+
+/** The breakdown body: its rows and their sums, which equal the flat counts for the same filters. */
+function breakdownResponse(
+  by: LineupBreakdownBy,
+  items: InterviewLineupBreakdownRow[],
+): InterviewLineupBreakdownResponse {
+  const fresh = items.reduce((n, r) => n + r.fresh, 0);
+  const rescheduled = items.reduce((n, r) => n + r.rescheduled, 0);
+  return { by, items, fresh, rescheduled, total: fresh + rescheduled };
 }
 
 /** The `scheduledAt` filter and sort for `when`, `from` and `to`. */
@@ -334,11 +443,7 @@ export class InterviewsService {
     caller: Caller,
     query: ListInterviewsQuery,
   ): Promise<InterviewPage> {
-    const { filters, time } = await this.filters(
-      caller,
-      query,
-      query.lineup,
-    );
+    const { filters, time } = await this.filters(caller, query, query.lineup);
     const where: Prisma.InterviewWhereInput = { AND: filters };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.interview.findMany({
@@ -385,6 +490,9 @@ export class InterviewsService {
     caller: Caller,
     query: LineupBreakdownQuery,
   ): Promise<InterviewLineupBreakdownResponse> {
+    const by = query.by;
+    if (by === 'DAY' || by === 'WEEK')
+      return this.lineupByDate(caller, query, by);
     const countsOf = async (kind: 'FRESH' | 'RESCHEDULED') => {
       const { filters } = await this.filters(caller, query, kind);
       const groups = await this.prisma.interview.groupBy({
@@ -424,23 +532,51 @@ export class InterviewsService {
       if (!submission) return [];
       return [
         {
-          dimension: dimensionOf(query.by, submission),
+          dimension: dimensionOf(by, submission),
           fresh: fresh.find((g) => g.submissionId === id)?._count._all ?? 0,
           rescheduled:
             rescheduled.find((g) => g.submissionId === id)?._count._all ?? 0,
         },
       ];
     });
-    const items = tallyBreakdown(entries);
-    const freshTotal = items.reduce((n, r) => n + r.fresh, 0);
-    const rescheduledTotal = items.reduce((n, r) => n + r.rescheduled, 0);
-    return {
-      by: query.by,
-      items,
-      fresh: freshTotal,
-      rescheduled: rescheduledTotal,
-      total: freshTotal + rescheduledTotal,
-    };
+    return breakdownResponse(by, tallyBreakdown(entries));
+  }
+
+  /**
+   * The daily and weekly line-up report (T-2060, Excel FLOW-035): the same filters, scope and
+   * `lineupWhere` as `lineup`, counted per India day or week by `lineupDayOf`, oldest first. Reads
+   * only the two dates of each interview; more than `BREAKDOWN_MAX_INTERVIEWS` of a kind is a 422.
+   */
+  private async lineupByDate(
+    caller: Caller,
+    query: LineupBreakdownQuery,
+    by: 'DAY' | 'WEEK',
+  ): Promise<InterviewLineupBreakdownResponse> {
+    const entries: Parameters<typeof tallyBreakdown>[0] = [];
+    for (const kind of ['FRESH', 'RESCHEDULED'] as const) {
+      const { filters } = await this.filters(caller, query, kind);
+      const rows = await this.prisma.interview.findMany({
+        where: { AND: filters },
+        select: { scheduledAt: true, originalScheduledAt: true },
+        orderBy: { id: 'asc' },
+        take: BREAKDOWN_MAX_INTERVIEWS + 1,
+      });
+      if (rows.length > BREAKDOWN_MAX_INTERVIEWS) {
+        this.logger.warn(
+          `Line-up report refused: over ${BREAKDOWN_MAX_INTERVIEWS} interviews.`,
+        );
+        throw new UnprocessableEntityException(BREAKDOWN_TOO_BIG);
+      }
+      for (const row of rows) {
+        const day = lineupDayOf(by, kind, row);
+        entries.push({
+          dimension: { id: day, label: day },
+          fresh: kind === 'FRESH' ? 1 : 0,
+          rescheduled: kind === 'RESCHEDULED' ? 1 : 0,
+        });
+      }
+    }
+    return breakdownResponse(by, tallyBreakdown(entries, 'DATE'));
   }
 
   private async filters(
@@ -552,7 +688,9 @@ export class InterviewsService {
   }
 
   /**
-   * Reschedules, changes the status or edits the details. Moving a cancelled or no-show
+   * Reschedules, changes the status or edits the details. Every change of time, status or a tracking
+   * detail (place, interviewer, notes) writes one log row with before, after, who and the reason, and
+   * each needs a reason (T-1714, T-1710). Moving a cancelled or no-show
    * interview to a new time re-opens it as scheduled (a re-done round). A completed interview
    * must be set back to scheduled (in the same request or an earlier one) before it can move to
    * another time; naming Completed again in the move does not count. A change of time or
@@ -583,6 +721,13 @@ export class InterviewsService {
       status = 'SCHEDULED';
     }
     const statusChanged = status !== current.status;
+    if (outcomeNeedsReason(statusChanged, status) && !dto.note?.trim()) {
+      throw new BadRequestException(OUTCOME_REASON_REQUIRED);
+    }
+    const edited = editedDetails(current, dto);
+    if (edited.length > 0 && !dto.note?.trim()) {
+      throw new BadRequestException(DETAILS_REASON_REQUIRED);
+    }
 
     await this.prisma.$transaction(async (tx) => {
       if (revivesInterview(moved, statusChanged, status)) {
@@ -619,7 +764,7 @@ export class InterviewsService {
         },
       });
       if (count === 0) throw new ConflictException(CHANGED_MEANWHILE);
-      if (!moved && !statusChanged) return;
+      if (!moved && !statusChanged && edited.length === 0) return;
       await tx.interviewChange.create({
         data: {
           interviewId: id,
@@ -630,8 +775,10 @@ export class InterviewsService {
           changedById: caller.id,
           note: dto.note ?? null,
           rescheduleSide: moved ? dto.rescheduleSide : null,
+          ...detailChangeData(edited, current, dto),
         },
       });
+      if (!moved && !statusChanged) return;
       const move = stageForStatus(status, current.round);
       if (move) {
         await advanceStage(
@@ -665,6 +812,13 @@ export class InterviewsService {
           toStatus: true,
           note: true,
           rescheduleSide: true,
+          changedDetails: true,
+          fromLocation: true,
+          toLocation: true,
+          fromInterviewerName: true,
+          toInterviewerName: true,
+          fromNotes: true,
+          toNotes: true,
           changedBy: PERSON,
           createdAt: true,
         },

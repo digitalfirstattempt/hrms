@@ -705,6 +705,13 @@ enum RescheduleSide {
   CLIENT
 }
 
+/// An interview tracking detail whose edit is kept with before and after (T-1710, Excel FLOW-051). `INTERVIEW_DETAILS` in `@fa/shared`.
+enum InterviewDetail {
+  LOCATION
+  INTERVIEWER
+  NOTES
+}
+
 enum EmployeeType {
   FULL_TIME
   INTERN
@@ -1728,18 +1735,18 @@ model ClientChange {
 /// Audit log of a client's approval decisions (T-831, D-224): one row per decision, never edited.
 /// One edit of a client's one-time sourcing fee or fee basis, with before and after (T-1721, D-1721). Written in the edit's transaction.
 model ClientFeeEdit {
-  id                   String             @id @default(uuid())
-  clientId             String
+  id                         String             @id @default(uuid())
+  clientId                   String
   fromSourcingFeePaise       Int?
   toSourcingFeePaise         Int?
   /// The percent sourcing fee before and after, in basis points (T-2053, D-2132).
   fromSourcingFeeBasisPoints Int?
   toSourcingFeeBasisPoints   Int?
-  fromFeeCtcBasis      ClientFeeCtcBasis?
-  toFeeCtcBasis        ClientFeeCtcBasis?
-  reason               String?
-  changedById          String
-  createdAt            DateTime           @default(now())
+  fromFeeCtcBasis            ClientFeeCtcBasis?
+  toFeeCtcBasis              ClientFeeCtcBasis?
+  reason                     String?
+  changedById                String
+  createdAt                  DateTime           @default(now())
 
   client    Client @relation(fields: [clientId], references: [id])
   changedBy User   @relation("ClientFeeEditBy", fields: [changedById], references: [id])
@@ -2866,21 +2873,29 @@ model Interview {
   @@map("interviews")
 }
 
-/// Audit log: one row per change of an interview's time or status, so a re-done round keeps its history (T-305, D-037).
+/// Audit log: one row per change of an interview's time, status or tracking details (place, interviewer, notes, T-1710), so a re-done round keeps its history (T-305, D-037).
 model InterviewChange {
-  id              String           @id @default(uuid())
-  interviewId     String
+  id                  String            @id @default(uuid())
+  interviewId         String
   /// Null on the first row, when the interview is scheduled.
-  fromScheduledAt DateTime?
-  toScheduledAt   DateTime
-  fromStatus      InterviewStatus?
-  toStatus        InterviewStatus
-  changedById     String
-  note            String?
+  fromScheduledAt     DateTime?
+  toScheduledAt       DateTime
+  fromStatus          InterviewStatus?
+  toStatus            InterviewStatus
+  changedById         String
+  note                String?
   /// Set only on a move to another time (T-1751): who asked. The `note` is then the required reason.
-  rescheduleSide  RescheduleSide?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  rescheduleSide      RescheduleSide?
+  /// The tracking details this change edited (T-1710, FLOW-051), each with its before and after below; the `note` is then the required reason. Empty when only the time or status changed.
+  changedDetails      InterviewDetail[] @default([])
+  fromLocation        String?
+  toLocation          String?
+  fromInterviewerName String?
+  toInterviewerName   String?
+  fromNotes           String?
+  toNotes             String?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   interview Interview @relation(fields: [interviewId], references: [id])
   changedBy User      @relation("InterviewChangeBy", fields: [changedById], references: [id])
@@ -4047,26 +4062,26 @@ model EmployerContributionComponentChange {
 /// with. `version` counts up per agency and is the audit history (who, when, why). No row means the calendar month.
 /// CHECK `payroll_cycle_policies_start_day`: cycleStartDay 1 to 28.
 model PayrollCyclePolicy {
-  id            String   @id @default(uuid())
-  agencyId      String
-  agency        Agency   @relation(fields: [agencyId], references: [id])
-  version       Int
+  id                      String   @id @default(uuid())
+  agencyId                String
+  agency                  Agency   @relation(fields: [agencyId], references: [id])
+  version                 Int
   /// First day (India) these rules apply.
-  effectiveFrom DateTime @db.Date
+  effectiveFrom           DateTime @db.Date
   /// The day of the month a payroll cycle starts: 1 is the calendar month, 26 means the 26th to the 25th.
-  cycleStartDay Int
+  cycleStartDay           Int
   /// Overtime pay (T-1911, D-1911), in basis points of the normal hourly rate: 15000 pays 1.5 times. Null = overtime is not paid
   /// (the behaviour before T-1911). CHECK 10000 to 30000 when set.
   overtimeMultiplierBp    Int?
   /// Minutes of a worked day (breaks out) that are normal time; minutes past it are overtime. CHECK 60 to 960.
-  overtimeStandardMinutes Int     @default(480)
+  overtimeStandardMinutes Int      @default(480)
   /// Whether approved unpaid leave takes pay off (D-084). False = the leave is still counted on the payslip but costs nothing.
-  unpaidLeaveDeducts      Boolean @default(true)
+  unpaidLeaveDeducts      Boolean  @default(true)
   /// Why the rules changed, as the Owner wrote it.
-  reason        String
-  createdById   String
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  reason                  String
+  createdById             String
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
 
   createdBy User @relation("PayrollCyclePolicyCreatedBy", fields: [createdById], references: [id])
 
@@ -4278,28 +4293,28 @@ enum LeaveStatus {
 /// day writes the check-in (a button is the fallback), then a check-out. One row per person per day. Deleted
 /// with the person (people are archived, never deleted; every sign-in writes a row, so test cleanup needs it).
 model AttendanceDay {
-  id          String    @id @default(uuid())
-  userId      String
+  id                String    @id @default(uuid())
+  userId            String
   /// Business day in Asia/Kolkata. For an overnight shift, the day the shift started.
-  day         DateTime  @db.Date
-  checkInAt   DateTime
+  day               DateTime  @db.Date
+  checkInAt         DateTime
   /// Null while checked in, or when they never checked out. CHECK: after `checkInAt`.
-  checkOutAt  DateTime?
+  checkOutAt        DateTime?
   /// Minutes after the person's shift start at check-in (0 = on time), worked out from
   /// `users.shiftStartMinute` at that moment. Null when no shift applied (none set, or the Owner).
-  lateMinutes Int?
+  lateMinutes       Int?
   /// Who loaded this day from a CSV file (T-1911, D-1911); null for a day the person checked in themselves.
-  importedById String?
+  importedById      String?
   /// True when signing out of the last open session wrote `checkOutAt` (T-2043, D-2160); the next sign-in that
   /// business day opens the day again and records the time away as a `signedOut` break. A check-out is final.
-  checkOutBySignOut Boolean @default(false)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  checkOutBySignOut Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   user       User                 @relation("AttendanceUser", fields: [userId], references: [id], onDelete: Cascade)
   importedBy User?                @relation("AttendanceImportedBy", fields: [importedById], references: [id], onDelete: SetNull)
-  breaks    AttendanceBreak[]
-  shortfall AttendanceShortfall?
+  breaks     AttendanceBreak[]
+  shortfall  AttendanceShortfall?
 
   @@unique([userId, day])
   @@index([day])
@@ -6551,11 +6566,11 @@ enum SavedPeriod {
 /// or deletes it. Only the report's own filters are kept (search, status or category, cost centre) and a relative period, never
 /// absolute dates, so a saved view always opens on current dates. Deleting archives it (`archivedAt`).
 model SavedReportFilter {
-  id         String     @id @default(uuid())
+  id         String          @id @default(uuid())
   agencyId   String
-  agency     Agency     @relation(fields: [agencyId], references: [id])
+  agency     Agency          @relation(fields: [agencyId], references: [id])
   ownerId    String
-  owner      User       @relation("SavedReportFilterOwner", fields: [ownerId], references: [id])
+  owner      User            @relation("SavedReportFilterOwner", fields: [ownerId], references: [id])
   kind       ReportKind
   name       String
   q          String?
@@ -6566,10 +6581,10 @@ model SavedReportFilter {
   /// A relative period, resolved to dates each time the set opens (T-1923, D-2031).
   period     SavedPeriod?
   /// The recruiters a Compare set holds (user ids, at most 5, opened only if still in the caller's scope).
-  people     String[]   @default([])
+  people     String[]        @default([])
   archivedAt DateTime?
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
 
   @@index([ownerId, kind, archivedAt])
   @@index([agencyId])
@@ -6618,17 +6633,17 @@ model ScheduledReportRun {
 /// The agency's list of reasons a submission is dropped (T-882, F-149). `vendorFeedback` is the sentence a vendor reads
 /// about its candidate; staff never put anything else in front of a vendor. Archived, not deleted, so old drops keep their reason.
 model RejectionReason {
-  id             String    @id @default(uuid())
+  id             String                @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
   agencyId       String
-  agency         Agency    @relation(fields: [agencyId], references: [id])
+  agency         Agency                @relation(fields: [agencyId], references: [id])
   label          String
   vendorFeedback String
   /// What the vendor portal shows as the status when a candidate is dropped for this reason (T-1903, D-1736).
   vendorStatus   RejectionVendorStatus @default(REJECTED)
   archivedAt     DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
 
   submissions Submission[]
   requests    StageChangeRequest[]

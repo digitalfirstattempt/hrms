@@ -11,6 +11,19 @@ export const RESCHEDULE_SIDE_LABEL: Record<RescheduleSide, string> = {
   CLIENT: "Client rescheduled",
 };
 
+/**
+ * The interview tracking details whose edits are kept with before and after (T-1710, Excel FLOW-051): the place or
+ * link, the interviewer and the notes. The API's Prisma enum `InterviewDetail` uses this list.
+ */
+export const INTERVIEW_DETAILS = ["LOCATION", "INTERVIEWER", "NOTES"] as const;
+export type InterviewDetail = (typeof INTERVIEW_DETAILS)[number];
+
+export const INTERVIEW_DETAIL_LABEL: Record<InterviewDetail, string> = {
+  LOCATION: "Place or link",
+  INTERVIEWER: "Interviewer",
+  NOTES: "Notes",
+};
+
 export const INTERVIEW_STATUS_LABEL: Record<InterviewStatus, string> = {
   SCHEDULED: "Scheduled",
   COMPLETED: "Completed",

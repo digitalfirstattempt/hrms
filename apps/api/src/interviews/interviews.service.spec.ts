@@ -15,20 +15,70 @@ import {
   COMPLETED_FIRST,
   DROPPED,
   DROPPED_UPDATE,
+  DETAILS_REASON_REQUIRED,
   InterviewsService,
+  OUTCOME_REASON_REQUIRED,
   REASON_REQUIRED,
   SIDE_REQUIRED,
   SIDE_WITHOUT_MOVE,
+  detailChangeData,
   dimensionOf,
+  editedDetails,
+  lineupDayOf,
   tallyBreakdown,
   DEFAULT_LINEUP_RULE,
   lineupWhere,
   nextRound,
+  outcomeNeedsReason,
   revivesInterview,
   roundTaken,
   stageForStatus,
   timeFilter,
 } from './interviews.service.js';
+
+describe('editedDetails and detailChangeData (T-1710)', () => {
+  const current = {
+    location: 'Pune',
+    interviewerName: null,
+    notes: 'Bring ID',
+  };
+  it('names a sent field that differs, ignores a missing or equal one', () => {
+    expect(editedDetails(current, {})).toEqual([]);
+    expect(
+      editedDetails(current, { location: 'Pune', interviewerName: null }),
+    ).toEqual([]);
+    expect(
+      editedDetails(current, {
+        location: null,
+        interviewerName: 'Deepa',
+        notes: 'Bring ID',
+      }),
+    ).toEqual(['LOCATION', 'INTERVIEWER']);
+  });
+  it('keeps before and after only for the edited fields', () => {
+    expect(
+      detailChangeData(['LOCATION'], current, { location: null, notes: 'x' }),
+    ).toEqual({
+      changedDetails: ['LOCATION'],
+      fromLocation: 'Pune',
+      toLocation: null,
+      fromInterviewerName: null,
+      toInterviewerName: null,
+      fromNotes: null,
+      toNotes: null,
+    });
+  });
+});
+
+describe('outcomeNeedsReason (T-1714)', () => {
+  it('asks a reason for every outcome status, not for a return to Scheduled or no change', () => {
+    expect(outcomeNeedsReason(true, 'COMPLETED')).toBe(true);
+    expect(outcomeNeedsReason(true, 'NO_SHOW')).toBe(true);
+    expect(outcomeNeedsReason(true, 'CANCELLED')).toBe(true);
+    expect(outcomeNeedsReason(true, 'SCHEDULED')).toBe(false);
+    expect(outcomeNeedsReason(false, 'NO_SHOW')).toBe(false);
+  });
+});
 
 describe('nextRound', () => {
   it('starts at 1 and goes one past the last round', () => {
@@ -78,9 +128,15 @@ describe('lineupWhere (T-1723, T-1764)', () => {
   // today is after the range: every day in it is past
   const past = { ...DEFAULT_LINEUP_RULE, todayStart: today };
   const noHistory = { ...past, keepHistory: false };
-  const futureRule = { ...DEFAULT_LINEUP_RULE, todayStart: new Date('2026-11-01') };
+  const futureRule = {
+    ...DEFAULT_LINEUP_RULE,
+    todayStart: new Date('2026-11-01'),
+  };
   const fresh = (r: object) => ({
-    OR: [{ originalScheduledAt: r }, { originalScheduledAt: null, scheduledAt: r }],
+    OR: [
+      { originalScheduledAt: r },
+      { originalScheduledAt: null, scheduledAt: r },
+    ],
   });
 
   it('counts Fresh on the original day, even for an interview moved later', () => {
@@ -111,7 +167,10 @@ describe('lineupWhere (T-1723, T-1764)', () => {
     expect(lineupWhere('FRESH', range, rule).status).toEqual({
       in: ['SCHEDULED'],
     });
-    const all = { ...noHistory, statuses: ['SCHEDULED', 'NO_SHOW', 'COMPLETED', 'CANCELLED'] as const };
+    const all = {
+      ...noHistory,
+      statuses: ['SCHEDULED', 'NO_SHOW', 'COMPLETED', 'CANCELLED'] as const,
+    };
     expect(lineupWhere('RESCHEDULED', range, all).status).toEqual({
       in: ['SCHEDULED', 'NO_SHOW', 'COMPLETED', 'CANCELLED'],
     });
@@ -147,7 +206,10 @@ describe('lineupWhere (T-1723, T-1764)', () => {
     const w = lineupWhere('FRESH', range, futureRule);
     expect(w).toEqual({ status, ...fresh(range) });
     const later = { gte: new Date('2026-11-12'), lt: new Date('2026-11-13') };
-    expect(lineupWhere('FRESH', later, past)).toEqual({ status, ...fresh(later) });
+    expect(lineupWhere('FRESH', later, past)).toEqual({
+      status,
+      ...fresh(later),
+    });
   });
 });
 
@@ -214,15 +276,21 @@ type Status = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
 
 /** An interview row as `INTERVIEW_SELECT` returns it. */
 const interviewRow = (
-  over: { status?: Status; scheduledAt?: Date; round?: number } = {},
+  over: {
+    status?: Status;
+    scheduledAt?: Date;
+    round?: number;
+    location?: string | null;
+    notes?: string | null;
+  } = {},
 ) => ({
   id: INTERVIEW,
   round: over.round ?? 2,
   scheduledAt: over.scheduledAt ?? T0,
   status: over.status ?? 'SCHEDULED',
-  location: null,
+  location: over.location ?? null,
   interviewerName: null,
-  notes: null,
+  notes: over.notes ?? null,
   submission: { id: SUBMISSION },
   createdBy: { id: ME, name: 'Deepa' },
   createdAt: new Date('2026-10-01T05:00:00.000Z'),
@@ -316,11 +384,16 @@ function mock(
 }
 
 const service = (prisma: object) =>
-  new InterviewsService(prisma as unknown as PrismaService, {
-    get: vi.fn().mockImplementation(async (key: string) =>
-      key === 'interviews.lineupStatuses' ? 'open' : true,
-    ),
-  } as unknown as AppSettingsService);
+  new InterviewsService(
+    prisma as unknown as PrismaService,
+    {
+      get: vi
+        .fn()
+        .mockImplementation(async (key: string) =>
+          key === 'interviews.lineupStatuses' ? 'open' : true,
+        ),
+    } as unknown as AppSettingsService,
+  );
 
 type CreateDto = Parameters<InterviewsService['create']>[1];
 type UpdateDto = Parameters<InterviewsService['update']>[2];
@@ -330,11 +403,27 @@ const createDto = (over: Partial<CreateDto> = {}) =>
     scheduledAt: T0.toISOString(),
     ...over,
   }) as CreateDto;
-// A move to another time needs a reason and who asked (T-1751), so a helper dto that moves has both.
+// A move to another time needs a reason and who asked (T-1751), so a helper dto that moves has both;
+// an outcome status (T-1714) or a details edit (T-1710) needs a reason too, so such a helper dto has a note.
 const updateDto = (over: Partial<UpdateDto> = {}) =>
   (over.scheduledAt && over.scheduledAt !== T0.toISOString()
     ? { note: 'Asked', rescheduleSide: 'CANDIDATE', ...over }
-    : over) as UpdateDto;
+    : (over.status && over.status !== 'SCHEDULED') ||
+        over.location !== undefined ||
+        over.interviewerName !== undefined ||
+        over.notes !== undefined
+      ? { note: 'Noted', ...over }
+      : over) as UpdateDto;
+/** The detail columns of a change-log row that edited no detail (T-1710). */
+const NO_DETAILS = {
+  changedDetails: [],
+  fromLocation: null,
+  toLocation: null,
+  fromInterviewerName: null,
+  toInterviewerName: null,
+  fromNotes: null,
+  toNotes: null,
+};
 
 describe('InterviewsService.create', () => {
   it('is 404 for a candidate outside the scope, looked up under the caller scope and the live rule', async () => {
@@ -544,6 +633,7 @@ describe('InterviewsService.update: a new time', () => {
         changedById: ME,
         note: 'Candidate asked',
         rescheduleSide: 'CANDIDATE',
+        ...NO_DETAILS,
       },
     });
     expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
@@ -673,7 +763,7 @@ describe('InterviewsService.update: a new time', () => {
     );
   });
 
-  it('treats the same instant as no move: no log row, no lock, no stage move', async () => {
+  it('treats the same instant as no move: no lock, no stage move, only the details logged', async () => {
     const { prisma, tx } = mock();
     await service(prisma).update(
       caller(),
@@ -681,7 +771,11 @@ describe('InterviewsService.update: a new time', () => {
       updateDto({ scheduledAt: T0.toISOString(), location: 'Pune office' }),
     );
     expect(tx.$queryRaw).not.toHaveBeenCalled();
-    expect(tx.interviewChange.create).not.toHaveBeenCalled();
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      toScheduledAt: T0,
+      rescheduleSide: null,
+      changedDetails: ['LOCATION'],
+    });
     expect(tx.submission.updateMany).not.toHaveBeenCalled();
     expect(tx.interview.updateMany).toHaveBeenCalledTimes(1);
   });
@@ -812,14 +906,58 @@ describe('InterviewsService.update: a new status', () => {
     },
   );
 
-  it('a status that did not change writes no log row and moves no stage', async () => {
+  it.each(['COMPLETED', 'NO_SHOW', 'CANCELLED'] as const)(
+    'refuses %s without a reason and writes nothing (T-1714)',
+    async (status) => {
+      for (const note of [undefined, null, '  ']) {
+        const { prisma, tx } = mock();
+        await expect(
+          service(prisma).update(caller(), INTERVIEW, {
+            status,
+            note,
+          } as UpdateDto),
+        ).rejects.toThrow(new BadRequestException(OUTCOME_REASON_REQUIRED));
+        expect(tx.interview.updateMany).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it('refuses a details edit without a reason and writes nothing (T-1710)', async () => {
+    const { prisma, tx } = mock();
+    await expect(
+      service(prisma).update(caller(), INTERVIEW, {
+        location: 'Pune',
+      } as UpdateDto),
+    ).rejects.toThrow(new BadRequestException(DETAILS_REASON_REQUIRED));
+    expect(tx.interview.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps the outcome reason on the log row (T-1714)', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).update(caller(), INTERVIEW, {
+      status: 'NO_SHOW',
+      note: 'Phone switched off',
+    } as UpdateDto);
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      toStatus: 'NO_SHOW',
+      note: 'Phone switched off',
+    });
+  });
+
+  it('a status that did not change moves no stage; only the edited notes are logged', async () => {
     const { prisma, tx } = mock();
     await service(prisma).update(
       caller(),
       INTERVIEW,
       updateDto({ status: 'SCHEDULED', notes: 'Bring ID' }),
     );
-    expect(tx.interviewChange.create).not.toHaveBeenCalled();
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      fromStatus: 'SCHEDULED',
+      toStatus: 'SCHEDULED',
+      changedDetails: ['NOTES'],
+      fromNotes: null,
+      toNotes: 'Bring ID',
+    });
     expect(tx.submission.updateMany).not.toHaveBeenCalled();
     expect(tx.interview.updateMany.mock.calls[0]?.[0].data.notes).toBe(
       'Bring ID',
@@ -902,6 +1040,23 @@ describe('InterviewsService.update: guards', () => {
       updateDto({ interviewerName: 'Deepa' }),
     );
     expect(tx.interview.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      changedDetails: ['INTERVIEWER'],
+      toInterviewerName: 'Deepa',
+    });
+  });
+
+  it('writes nothing to the log when the details sent equal the stored ones (T-1710)', async () => {
+    const { prisma, tx } = mock({
+      current: interviewRow({ location: 'Pune', notes: 'Bring ID' }),
+    });
+    await service(prisma).update(caller(), INTERVIEW, {
+      location: 'Pune',
+      interviewerName: null,
+      notes: 'Bring ID',
+    } as UpdateDto);
+    expect(tx.interview.updateMany).toHaveBeenCalledTimes(1);
     expect(tx.interviewChange.create).not.toHaveBeenCalled();
   });
 });
@@ -948,6 +1103,129 @@ describe('lineup breakdown (T-1752)', () => {
 
   it('is empty for no line-ups', () => {
     expect(tallyBreakdown([])).toEqual([]);
+  });
+
+  it('orders day and week rows oldest first (T-2060)', () => {
+    const rows = tallyBreakdown(
+      [
+        {
+          dimension: { id: '2026-11-20', label: '2026-11-20' },
+          fresh: 5,
+          rescheduled: 0,
+        },
+        {
+          dimension: { id: '2026-11-18', label: '2026-11-18' },
+          fresh: 1,
+          rescheduled: 0,
+        },
+      ],
+      'DATE',
+    );
+    expect(rows.map((r) => r.id)).toEqual(['2026-11-18', '2026-11-20']);
+  });
+});
+
+describe('lineupDayOf (T-2060)', () => {
+  // 2026-11-18 20:00 UTC is 19 Nov 01:30 in India (a Thursday); 2026-11-23 is a Monday.
+  const original = new Date('2026-11-18T20:00:00Z');
+  const moved = new Date('2026-11-23T05:00:00Z');
+  it('counts Fresh on the first day (India) and Rescheduled on the day it sits now', () => {
+    const row = { scheduledAt: moved, originalScheduledAt: original };
+    expect(lineupDayOf('DAY', 'FRESH', row)).toBe('2026-11-19');
+    expect(lineupDayOf('DAY', 'RESCHEDULED', row)).toBe('2026-11-23');
+  });
+  it('reads a row without the first time as scheduled where it is', () => {
+    expect(
+      lineupDayOf('DAY', 'FRESH', {
+        scheduledAt: moved,
+        originalScheduledAt: null,
+      }),
+    ).toBe('2026-11-23');
+  });
+  it('folds a day into the Monday of its week', () => {
+    const row = { scheduledAt: moved, originalScheduledAt: original };
+    expect(lineupDayOf('WEEK', 'FRESH', row)).toBe('2026-11-16');
+    expect(lineupDayOf('WEEK', 'RESCHEDULED', row)).toBe('2026-11-23');
+  });
+});
+
+describe('InterviewsService.lineupBreakdown by day and week (T-2060)', () => {
+  const caller = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    role: 'RECRUITER' as Role,
+  };
+  const query = (by: 'DAY' | 'WEEK') =>
+    ({ by, page: 1, pageSize: 20 }) as Parameters<
+      InterviewsService['lineupBreakdown']
+    >[1];
+
+  it('counts each line-up on its day under the scoped line-up filters; rows add up', async () => {
+    const findMany = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          scheduledAt: new Date('2026-11-20T05:00:00Z'),
+          originalScheduledAt: new Date('2026-11-18T05:00:00Z'),
+        },
+        {
+          scheduledAt: new Date('2026-11-18T06:00:00Z'),
+          originalScheduledAt: null,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          scheduledAt: new Date('2026-11-20T05:00:00Z'),
+          originalScheduledAt: new Date('2026-11-18T05:00:00Z'),
+        },
+      ]);
+    const out = await service({ interview: { findMany } }).lineupBreakdown(
+      caller,
+      query('DAY'),
+    );
+    expect(out).toEqual({
+      by: 'DAY',
+      items: [
+        {
+          id: '2026-11-18',
+          label: '2026-11-18',
+          fresh: 2,
+          rescheduled: 0,
+          total: 2,
+        },
+        {
+          id: '2026-11-20',
+          label: '2026-11-20',
+          fresh: 0,
+          rescheduled: 1,
+          total: 1,
+        },
+      ],
+      fresh: 2,
+      rescheduled: 1,
+      total: 3,
+    });
+    const where = JSON.stringify(findMany.mock.calls[0]?.[0].where);
+    expect(where).toContain(JSON.stringify(interviewScope(caller)));
+    expect(where).toContain('NO_SHOW');
+    expect(JSON.stringify(findMany.mock.calls[1]?.[0].where)).toContain(
+      'rescheduleCount',
+    );
+  });
+
+  it('refuses a range with too many interviews', async () => {
+    const findMany = vi.fn().mockResolvedValue(
+      Array.from({ length: 5001 }, () => ({
+        scheduledAt: new Date(),
+        originalScheduledAt: null,
+      })),
+    );
+    await expect(
+      service({ interview: { findMany } }).lineupBreakdown(
+        caller,
+        query('WEEK'),
+      ),
+    ).rejects.toThrow(BREAKDOWN_TOO_BIG);
   });
 });
 

@@ -17987,7 +17987,6 @@ export interface components {
             total: number;
         };
         InterviewLineupBreakdownRow: {
-            /** Format: uuid */
             id: string;
             label: string;
             fresh: number;
@@ -17996,7 +17995,7 @@ export interface components {
         };
         InterviewLineupBreakdownResponse: {
             /** @enum {string} */
-            by: "RECRUITER" | "CLIENT" | "JOB";
+            by: "RECRUITER" | "CLIENT" | "JOB" | "DAY" | "WEEK";
             items: components["schemas"]["InterviewLineupBreakdownRow"][];
             fresh: number;
             rescheduled: number;
@@ -18016,6 +18015,13 @@ export interface components {
             note: string | null;
             /** @enum {string|null} */
             rescheduleSide: "CANDIDATE" | "CLIENT" | null;
+            changedDetails: ("LOCATION" | "INTERVIEWER" | "NOTES")[];
+            fromLocation: string | null;
+            toLocation: string | null;
+            fromInterviewerName: string | null;
+            toInterviewerName: string | null;
+            fromNotes: string | null;
+            toNotes: string | null;
             changedBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
             createdAt: string;
@@ -39917,7 +39923,7 @@ export interface operations {
                 candidateId?: string;
                 from?: string;
                 to?: string;
-                by: "RECRUITER" | "CLIENT" | "JOB";
+                by: "RECRUITER" | "CLIENT" | "JOB" | "DAY" | "WEEK";
             };
             header?: never;
             path?: never;

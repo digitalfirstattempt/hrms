@@ -1,13 +1,19 @@
 import {
+  INTERVIEW_DETAILS,
   INTERVIEW_STATUSES,
   RESCHEDULE_SIDES,
   STAGES,
+  type InterviewDetail,
   type InterviewStatus,
   type Page,
   type RescheduleSide,
   type Stage,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import {
+  LINEUP_BREAKDOWN_BY,
+  type LineupBreakdownBy,
+} from './list-interviews.query.js';
 import {
   SubmissionCandidateSummary,
   SubmissionPerson,
@@ -100,7 +106,7 @@ export class InterviewPage implements Page<InterviewResponse> {
   pageSize: number;
 }
 
-/** One row of an interview's change log: who changed its time or status, from what to what. */
+/** One row of an interview's change log: who changed its time, status or tracking details, from what to what, and why. */
 export class InterviewChangeResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -125,6 +131,29 @@ export class InterviewChangeResponse {
   @ApiProperty({ enum: RESCHEDULE_SIDES, nullable: true })
   rescheduleSide: RescheduleSide | null;
 
+  /** The tracking details this row edited (T-1710), each with its before and after below; empty when only the time or status changed. */
+  @ApiProperty({ enum: INTERVIEW_DETAILS, isArray: true })
+  changedDetails: InterviewDetail[];
+
+  /** Before and after of the place or link; null both when not edited, or a cleared or newly set value. */
+  @ApiProperty({ type: String, nullable: true })
+  fromLocation: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  toLocation: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  fromInterviewerName: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  toInterviewerName: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  fromNotes: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  toNotes: string | null;
+
   @ApiProperty({ type: SubmissionPerson })
   changedBy: SubmissionPerson;
 
@@ -146,9 +175,13 @@ export class InterviewChangePage implements Page<InterviewChangeResponse> {
   pageSize: number;
 }
 
-/** One row of the line-up breakdown (T-1752): a recruiter, client or job and its counts. */
+/**
+ * One row of the line-up breakdown (T-1752): a recruiter, client or job and its counts. For the day
+ * and week report (T-2060) `id` and `label` are the India day or the week's Monday, `YYYY-MM-DD`.
+ */
 export class InterviewLineupBreakdownRow {
-  @ApiProperty({ format: 'uuid' })
+  /** The recruiter, client or job id, or the `YYYY-MM-DD` day or Monday. */
+  @ApiProperty()
   id: string;
 
   @ApiProperty()
@@ -166,8 +199,8 @@ export class InterviewLineupBreakdownRow {
 
 /** The line-up counts grouped by recruiter, client or job; the rows add up to the flat counts. */
 export class InterviewLineupBreakdownResponse {
-  @ApiProperty({ enum: ['RECRUITER', 'CLIENT', 'JOB'] })
-  by: 'RECRUITER' | 'CLIENT' | 'JOB';
+  @ApiProperty({ enum: LINEUP_BREAKDOWN_BY })
+  by: LineupBreakdownBy;
 
   @ApiProperty({ type: [InterviewLineupBreakdownRow] })
   items: InterviewLineupBreakdownRow[];

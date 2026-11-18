@@ -14,7 +14,8 @@ import { CreateInterviewDto } from './create-interview.dto.js';
  * `PATCH /interviews/:id`: reschedule (`scheduledAt`), change the `status`, or edit the details.
  * The candidate and the round cannot change. A missing field is left unchanged; `null` clears
  * `location`, `interviewerName` and `notes`. `note` is the reason, kept in the change log; a move to
- * another time needs it and `rescheduleSide` (T-1751, Excel FLOW-033), the service answers 400 without.
+ * another time needs it and `rescheduleSide` (T-1751, Excel FLOW-033), an outcome status needs it (T-1714)
+ * and so does an edit of the place, interviewer or notes (T-1710); the service answers 400 without.
  */
 export class UpdateInterviewDto extends PartialType(
   OmitType(CreateInterviewDto, ['submissionId', 'round'] as const),
