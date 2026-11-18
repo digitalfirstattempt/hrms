@@ -2,7 +2,7 @@ import { MAX_PAGE_SIZE } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
-import { INTERVIEWS } from "@/lib/interviews";
+import { INTERVIEWS, type Lineup } from "@/lib/interviews";
 import { invalidateStageDependents } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 
@@ -14,6 +14,8 @@ export type CandidateNote = components["schemas"]["CandidateNoteResponse"];
 export type CandidateHistoryItem = components["schemas"]["CandidateHistoryResponse"];
 export type CandidateInterview = components["schemas"]["InterviewResponse"];
 export type CandidateJoining = components["schemas"]["JoiningResponse"];
+export type CandidateIncentive = components["schemas"]["IncentiveResponse"];
+export type CandidateReplacementCase = components["schemas"]["ReplacementCaseResponse"];
 export type DuplicateCheck = components["schemas"]["CandidateDuplicatesResponse"];
 export type CandidateImportPreview = components["schemas"]["CandidateImportPreviewResponse"];
 export type CandidateImportResult = components["schemas"]["CandidateImportResponse"];
@@ -114,6 +116,45 @@ export function useCandidateJoinings(id: string, page: number) {
     queryKey: ["joinings", "candidate", id, page],
     queryFn: () => unwrap(api.GET("/joinings", { params: { query: { candidateId: id, page } } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the candidate's line-up rows of one kind (`GET /interviews?candidateId=&lineup=`, T-1655): the rows the line-up counts count. */
+export function useCandidateLineup(id: string, lineup: Lineup, page: number) {
+  return useQuery({
+    queryKey: [INTERVIEWS, "candidate", id, "lineup", lineup, page],
+    queryFn: () => unwrap(api.GET("/interviews", { params: { query: { candidateId: id, lineup, page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the candidate's vendor payouts (`GET /vendor-payouts?candidateId=`, T-1655), with the API's due and paid totals. Only for roles that read payouts. */
+export function useCandidatePayouts(id: string, page: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ["vendors", "payouts", "candidate", id, page],
+    queryFn: () => unwrap(api.GET("/vendor-payouts", { params: { query: { candidateId: id, page } } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** One page of the incentives the candidate's joinings earned (`GET /incentives?candidateId=`, T-1655), in the caller's incentive scope. */
+export function useCandidateIncentives(id: string, page: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ["incentives", "candidate", id, page],
+    queryFn: () => unwrap(api.GET("/incentives", { params: { query: { candidateId: id, page } } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** One page of the replacement cases of the candidate's dropped placements (`GET /replacement-cases?candidateId=`, T-1655). */
+export function useCandidateReplacementCases(id: string, page: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ["joinings", "replacement-cases", "candidate", id, page],
+    queryFn: () => unwrap(api.GET("/replacement-cases", { params: { query: { candidateId: id, page } } })),
+    placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

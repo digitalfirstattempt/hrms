@@ -173,6 +173,13 @@ export class ReplacementCasesService {
           },
         },
         query.status ? { status: query.status } : {},
+        query.candidateId
+          ? {
+              originalJoining: {
+                submission: { candidateId: query.candidateId },
+              },
+            }
+          : {},
       ],
     };
     const [rows, total] = await this.prisma.$transaction([

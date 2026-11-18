@@ -27,6 +27,8 @@ import { WHATSAPP_MESSAGE_MAX, whatsappLink } from "@/lib/whatsapp";
 import { CandidateHistory } from "./candidate-history";
 import { CandidateInterviews } from "./candidate-interviews";
 import { CandidateJoinings } from "./candidate-joinings";
+import { CandidateLineup } from "./candidate-lineup";
+import { CandidatePayouts, canSeeCandidatePayouts } from "./candidate-payouts";
 import { CandidateContacts } from "./candidate-contacts";
 import { CandidateMerge } from "./candidate-merge";
 import { customValueLabel } from "./custom-fields";
@@ -34,12 +36,18 @@ import { CandidateNotes } from "./candidate-notes";
 import { CandidatePrivacy } from "./candidate-privacy";
 import { useArchiveCandidate, useCandidate, useCandidateSubmissions, useDownloadResume, type Candidate } from "./queries";
 
-/** The profile's tabs (T-809, F-028): the fields and resume, the stage history, the interviews and the note log. */
+/**
+ * The profile's tabs (T-809, F-028; NEW-022 names, T-1655): the fields and resume, the stage history, interview tracking,
+ * the line-up sheet, joining & onboarding (with drops and replacement cases), payout & incentive tracking, then notes,
+ * contacts, privacy and merge. Adding a candidate is the list page's Add candidate; intake is the Applications view.
+ */
 const TABS = [
   { value: "details", label: "Details" },
   { value: "history", label: "History" },
-  { value: "interviews", label: "Interviews" },
-  { value: "joining", label: "Joining" },
+  { value: "interviews", label: "Interview tracking" },
+  { value: "lineup", label: "Line-up sheet" },
+  { value: "joining", label: "Joining & onboarding" },
+  { value: "payouts", label: "Payout & incentive" },
   { value: "notes", label: "Notes" },
   { value: "contacts", label: "Contacts" },
   { value: "privacy", label: "Privacy" },
@@ -188,6 +196,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
   const canContact = canReengage(me.role);
   const canMerge = canMergeCandidates(me.role);
   const canWhatsApp = canWhatsAppCandidate(me.role);
+  const canPayouts = canSeeCandidatePayouts(me.role);
 
   const onArchive = () => {
     archive.mutate(candidate.id, {
@@ -261,7 +270,15 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
         )}
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="w-full justify-start overflow-x-auto">
-            {TABS.filter((t) => (t.value !== "notes" || canNote) && (t.value !== "contacts" || canContact) && (t.value !== "privacy" || canPrivacy) && (t.value !== "merge" || canMerge)).map((t) => (
+            {TABS.filter(
+              (t) =>
+                (t.value !== "notes" || canNote) &&
+                (t.value !== "joining" || canJoining) &&
+                (t.value !== "payouts" || canPayouts) &&
+                (t.value !== "contacts" || canContact) &&
+                (t.value !== "privacy" || canPrivacy) &&
+                (t.value !== "merge" || canMerge),
+            ).map((t) => (
               <TabsTrigger key={t.value} value={t.value}>
                 {t.label}
               </TabsTrigger>
@@ -305,9 +322,17 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
           <TabsContent value="interviews" className="pt-2">
             <CandidateInterviews candidateId={candidate.id} />
           </TabsContent>
+          <TabsContent value="lineup" className="pt-2">
+            <CandidateLineup candidateId={candidate.id} />
+          </TabsContent>
           {canJoining && (
             <TabsContent value="joining" className="pt-2">
               <CandidateJoinings candidateId={candidate.id} />
+            </TabsContent>
+          )}
+          {canPayouts && (
+            <TabsContent value="payouts" className="pt-2">
+              <CandidatePayouts candidateId={candidate.id} />
             </TabsContent>
           )}
           {canNote && (

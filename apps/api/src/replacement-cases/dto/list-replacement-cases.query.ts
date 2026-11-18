@@ -3,7 +3,7 @@ import {
   type ReplacementCaseStatus,
 } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional } from 'class-validator';
+import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 export class ListReplacementCasesQuery extends PaginationQuery {
@@ -13,4 +13,10 @@ export class ListReplacementCasesQuery extends PaginationQuery {
     message: 'Status must be OPEN, FULFILLED or CANCELLED.',
   })
   status?: ReplacementCaseStatus;
+
+  /** The cases of one candidate's dropped placements: the candidate sheet's Joining tab (T-1655, NEW-021, NEW-022). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid candidate.' })
+  candidateId?: string;
 }

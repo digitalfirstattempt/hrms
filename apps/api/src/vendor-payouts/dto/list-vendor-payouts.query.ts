@@ -27,6 +27,12 @@ export class ListVendorPayoutsQuery extends PaginationQuery {
   @IsUUID('all', { message: 'Choose a valid joining.' })
   joiningId?: string;
 
+  /** One candidate's payouts across their placements: the candidate sheet's Payout & incentive tab (T-1655, NEW-022). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid candidate.' })
+  candidateId?: string;
+
   @ApiPropertyOptional({ enum: VENDOR_PAYOUT_STATUSES })
   @IsOptional()
   @IsIn(VENDOR_PAYOUT_STATUSES, { message: 'Choose a valid status.' })

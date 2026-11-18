@@ -21412,6 +21412,15 @@
                 "CANCELLED"
               ]
             }
+          },
+          {
+            "name": "candidateId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -34892,6 +34901,15 @@
             }
           },
           {
+            "name": "candidateId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -37494,6 +37512,15 @@
           },
           {
             "name": "recipientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "candidateId",
             "required": false,
             "in": "query",
             "schema": {
