@@ -12,6 +12,7 @@ import {
   isMonth,
 } from "@fa/shared";
 import { FileCheck, Lock, Pencil, Plus, UserCheck } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -79,7 +80,13 @@ export function JoiningsView() {
 
   if (!item) return null;
   if (!allowed) {
-    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
+    // A Recruiter reads their own replacement cases on Follow-ups (T-1803); a replacement notice can land here.
+    const action = canSeeReplacements ? (
+      <Button asChild variant="outline">
+        <Link href="/follow-ups?view=replacements">Your replacement cases</Link>
+      </Button>
+    ) : undefined;
+    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} action={action} />;
   }
 
   return (
