@@ -58,7 +58,11 @@ export function SubmissionCard({
           <span className="font-mono">{requirementCode(requirement.code)}</span> · {requirement.client.name}
         </span>
       </button>
-      {submission.status && <StatusBadge tone="info">{SUBMISSION_STATUS_LABEL[submission.status]}</StatusBadge>}
+      {submission.status && (
+        <div className="flex">
+          <StatusBadge tone="info">{SUBMISSION_STATUS_LABEL[submission.status]}</StatusBadge>
+        </div>
+      )}
       {submission.pendingRequest && (
         <StatusBadge tone="warning">Pending approval · {stageLabel(submission.pendingRequest.toStage)}</StatusBadge>
       )}
