@@ -12,24 +12,8 @@ const user = {
   agencyId: AGENCY,
 } as Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
-function setup(opts: {
-  shared?: (string | null)[];
-  sourced?: (string | null)[];
-  vendors?: { id: string; name: string }[];
-}) {
+function setup(opts: { vendors?: { id: string; name: string }[] }) {
   const db = {
-    vendorRequirement: {
-      findMany: vi
-        .fn()
-        .mockResolvedValue((opts.shared ?? []).map((vendorId) => ({ vendorId }))),
-    },
-    candidate: {
-      findMany: vi
-        .fn()
-        .mockResolvedValue(
-          (opts.sourced ?? []).map((vendorId) => ({ vendorId })),
-        ),
-    },
     vendor: { findMany: vi.fn().mockResolvedValue(opts.vendors ?? []) },
     submission: { count: vi.fn().mockResolvedValue(3) },
     interview: { count: vi.fn().mockResolvedValue(2) },
@@ -43,31 +27,26 @@ function setup(opts: {
   };
 }
 
-describe('MyVendorsService (T-1795)', () => {
-  it('returns nothing when no vendor is assigned or sourced', async () => {
+describe('MyVendorsService (T-1795, T-2046)', () => {
+  it('returns nothing when no vendor is mapped to the recruiter', async () => {
     const { service, db } = setup({});
     const res = await service.get(user);
     expect(res).toEqual({ items: [], truncated: false });
     expect(db.submission.count).not.toHaveBeenCalled();
   });
 
-  it('merges shared and sourced vendors without duplicates or nulls', async () => {
-    const { service, db } = setup({
-      shared: ['v1', 'v2'],
-      sourced: ['v2', null, 'v3'],
-      vendors: [{ id: 'v1', name: 'Asha Staffing' }],
-    });
+  it('reads the vendors mapped to the session recruiter, live ones in the agency', async () => {
+    const { service, db } = setup({});
     await service.get(user);
     expect(db.vendor.findMany.mock.calls[0][0].where).toEqual({
-      id: { in: ['v1', 'v2', 'v3'] },
       agencyId: AGENCY,
       archivedAt: null,
+      recruiterId: ME,
     });
   });
 
   it('counts the own live submissions of each vendor, interviews without cancelled', async () => {
     const { service, db } = setup({
-      shared: ['v1'],
       vendors: [{ id: 'v1', name: 'Asha Staffing' }],
     });
     const res = await service.get(user);
@@ -93,7 +72,6 @@ describe('MyVendorsService (T-1795)', () => {
 
   it('asks for selected and joined for selections and joined for joinings', async () => {
     const { service, db } = setup({
-      shared: ['v1'],
       vendors: [{ id: 'v1', name: 'V' }],
     });
     await service.get(user);
@@ -104,26 +82,12 @@ describe('MyVendorsService (T-1795)', () => {
     expect(stages).toContainEqual({ stage: 'JOINED' });
   });
 
-  it('limits both lookups to the caller agency and live vendors', async () => {
-    const { service, db } = setup({});
-    await service.get(user);
-    const live = { agencyId: AGENCY, archivedAt: null };
-    expect(db.vendorRequirement.findMany.mock.calls[0][0].where.vendor).toEqual(
-      live,
-    );
-    expect(db.candidate.findMany.mock.calls[0][0].where.vendor).toEqual(live);
-    expect(
-      db.vendorRequirement.findMany.mock.calls[0][0].where.requirement
-        .assignments,
-    ).toEqual({ some: { userId: ME } });
-  });
-
   it('cuts the list at the maximum and says so', async () => {
     const vendors = Array.from({ length: MY_VENDORS_MAX + 1 }, (_, i) => ({
       id: `v${i}`,
       name: `V${i}`,
     }));
-    const { service } = setup({ shared: vendors.map((v) => v.id), vendors });
+    const { service } = setup({ vendors });
     const res = await service.get(user);
     expect(res.items).toHaveLength(MY_VENDORS_MAX);
     expect(res.truncated).toBe(true);

@@ -16,6 +16,7 @@ import { PartnerSummary } from "./partner-summary";
 import { PipelineStrip } from "./pipeline-strip";
 import { PendingPayments } from "./pending-payments";
 import { QuickActions } from "./quick-actions";
+import { RecruiterVendorCounts } from "./recruiter-vendor-counts";
 import { RevenueChart } from "./revenue-chart";
 import { TargetProgress } from "./target-progress";
 import { TeamPerformers } from "./team-performers";
@@ -90,7 +91,14 @@ function ManagementGrid() {
         </Cell>
       </Row>
       <PartnerSummary />
-      <VendorFunnel />
+      <Row>
+        <Cell wide>
+          <VendorFunnel />
+        </Cell>
+        <Cell>
+          <RecruiterVendorCounts />
+        </Cell>
+      </Row>
       <TrendChart />
     </>
   );

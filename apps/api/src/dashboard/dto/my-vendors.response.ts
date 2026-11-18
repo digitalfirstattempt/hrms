@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-/** One vendor a Recruiter works with and the Recruiter's own numbers for it. */
+/** One vendor mapped to the Recruiter (`vendors.recruiterId`, T-2046) and the Recruiter's own numbers for it. */
 export class MyVendorRow {
   @ApiProperty({ format: 'uuid' })
   vendorId: string;
@@ -26,7 +26,7 @@ export class MyVendorRow {
 }
 
 /**
- * `GET /dashboard/my-vendors`: the vendors a Recruiter works with and vendor-wise own counts (T-1795, Excel ORG-009
+ * `GET /dashboard/my-vendors`: the vendors mapped to a Recruiter and vendor-wise own counts (T-1795, T-2046, Excel ORG-009
  * partner performance metrics). Names and counts only.
  */
 export class MyVendorsResponse {

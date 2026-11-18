@@ -16,10 +16,10 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 export const MY_VENDORS_MAX = 25;
 
 /**
- * A Recruiter's vendors (T-1795, D-1795). There is no recruiter-to-vendor table: a vendor is "assigned" to a Recruiter
- * when it is shared (`VendorRequirement`) on a requirement the Recruiter is assigned to, or when the Recruiter has a
- * live submission of one of its candidates. Counts are the Recruiter's own live submissions of the vendor's candidates
- * in `submissionScope`, so they equal the Candidates, Interviews and Joinings lists filtered to that vendor.
+ * A Recruiter's vendors (T-1795, D-1795; source T-2046, D-2111): the vendors mapped to the Recruiter on the vendor row
+ * (`vendors.recruiterId`, T-1902, D-1735), live ones in the Recruiter's agency. The recruiter is the session's, never a
+ * parameter. Counts are the Recruiter's own live submissions of the vendor's candidates in `submissionScope`, so they
+ * equal the Candidates, Interviews and Joinings lists filtered to that vendor.
  */
 @Injectable()
 export class MyVendorsService {
@@ -27,39 +27,12 @@ export class MyVendorsService {
 
   async get(user: Caller): Promise<MyVendorsResponse> {
     return this.prisma.$transaction(async (db) => {
-      const liveVendor = { agencyId: user.agencyId, archivedAt: null };
-      const shared = await db.vendorRequirement.findMany({
-        where: {
-          vendor: liveVendor,
-          requirement: {
-            archivedAt: null,
-            assignments: { some: { userId: user.id } },
-          },
-        },
-        distinct: ['vendorId'],
-        select: { vendorId: true },
-        take: MY_VENDORS_MAX + 1,
-      });
-      const sourced = await db.candidate.findMany({
-        where: {
-          vendor: liveVendor,
-          submissions: {
-            some: { AND: [submissionScope(user), LIVE_SUBMISSION] },
-          },
-        },
-        distinct: ['vendorId'],
-        select: { vendorId: true },
-        take: MY_VENDORS_MAX + 1,
-      });
-      const ids = [
-        ...new Set(
-          [...shared, ...sourced]
-            .map((r) => r.vendorId)
-            .filter((id): id is string => id !== null),
-        ),
-      ];
       const vendors = await db.vendor.findMany({
-        where: { id: { in: ids }, ...liveVendor },
+        where: {
+          agencyId: user.agencyId,
+          archivedAt: null,
+          recruiterId: user.id,
+        },
         select: { id: true, name: true },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         take: MY_VENDORS_MAX + 1,

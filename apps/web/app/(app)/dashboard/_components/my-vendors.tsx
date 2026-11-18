@@ -19,7 +19,7 @@ function useMyVendors(enabled: boolean) {
 }
 
 /**
- * A Recruiter's partner performance (T-1795, Excel ORG-009): each vendor they work with and their own submissions,
+ * A Recruiter's partner performance (T-1795, Excel ORG-009): each vendor mapped to them (T-2046) and their own submissions,
  * interviews, selections and joinings for it. The API counts them in the Recruiter's own scope; this only shows them.
  * Nothing renders for other roles, and an error shows once, in the dashboard's own banner.
  */
@@ -40,7 +40,7 @@ export function MyVendors() {
           {!data ? (
             <Skeleton className="h-24 rounded-lg" />
           ) : data.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No vendors are shared on your jobs yet.</p>
+            <p className="text-sm text-muted-foreground">No vendors are mapped to you yet.</p>
           ) : (
             <ul className="divide-y">
               {data.items.map((v) => (
