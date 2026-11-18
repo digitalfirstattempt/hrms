@@ -190,7 +190,10 @@ export function vendorOrderBy(
 }
 
 /** The vendor list's filters, shared by the list and the performance page (T-703, T-707). */
-export type VendorFilters = Pick<ListVendorsQuery, 'q' | 'status' | 'ownerId'>;
+export type VendorFilters = Pick<
+  ListVendorsQuery,
+  'q' | 'status' | 'ownerId' | 'recruiterId'
+>;
 
 /**
  * The `where` of the vendor list: the caller's scope, not archived, and the query's filters.
@@ -207,6 +210,7 @@ export function vendorListWhere(
   ];
   if (query.status) filters.push({ status: query.status });
   if (query.ownerId) filters.push({ ownerId: query.ownerId });
+  if (query.recruiterId) filters.push({ recruiterId: query.recruiterId });
   if (query.q) {
     const contains = { contains: query.q, mode: 'insensitive' } as const;
     const match: Prisma.VendorWhereInput[] = [
@@ -237,6 +241,9 @@ export function vendorListSql(
   const filters = [vendorScopeSql(caller), Prisma.sql`"archivedAt" IS NULL`];
   if (query.status) filters.push(Prisma.sql`"status"::text = ${query.status}`);
   if (query.ownerId) filters.push(Prisma.sql`"ownerId" = ${query.ownerId}`);
+  if (query.recruiterId) {
+    filters.push(Prisma.sql`"recruiterId" = ${query.recruiterId}`);
+  }
   if (query.q) {
     const contains = `%${query.q}%`;
     const match = [
@@ -378,7 +385,6 @@ export class VendorsService {
     const today = indiaDay(new Date());
     const extra: Prisma.VendorWhereInput[] = [];
     if (query.specialty) extra.push({ specialties: { has: query.specialty } });
-    if (query.recruiterId) extra.push({ recruiterId: query.recruiterId });
     if (query.verification) {
       extra.push({ verificationStatus: query.verification });
     }

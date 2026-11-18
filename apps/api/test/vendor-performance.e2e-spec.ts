@@ -18,6 +18,7 @@ type Numbers = {
   supplied: number;
   submitted: number;
   shortlisted: number;
+  selected: number;
   placed: number;
   successPercent: number | null;
   averageDaysToSubmit: number | null;
@@ -28,6 +29,7 @@ type Row = Numbers & {
   jobsAccepted: number;
   name: string;
   owner: { id: string };
+  recruiter: { id: string; name: string } | null;
 };
 type PerformancePage = {
   items: Row[];
@@ -69,6 +71,7 @@ describe('Vendor performance (e2e)', () => {
   let otherManager: TestUser;
   let tl: TestUser;
   let accounts: TestUser;
+  let recruiter: TestUser;
   let cookies: Record<string, string>;
   let vendorA: string;
   let vendorB: string;
@@ -82,7 +85,7 @@ describe('Vendor performance (e2e)', () => {
     manager = await createDeepa('MANAGER', boss.id);
     otherManager = await createDeepa('MANAGER', boss.id);
     tl = await createDeepa('TL', manager.id);
-    const recruiter = await createDeepa('RECRUITER', tl.id);
+    recruiter = await createDeepa('RECRUITER', tl.id);
     accounts = await createDeepa('ACCOUNTS', manager.id);
     cookies = {
       boss: await sessionFor(boss),
@@ -110,7 +113,8 @@ describe('Vendor performance (e2e)', () => {
       vendorIds.push(row.id);
       return row.id;
     };
-    vendorA = await vendor('Alpha', manager.id);
+    // T-2047: A is mapped to the recruiter; B and Empty are not mapped.
+    vendorA = await vendor('Alpha', manager.id, { recruiterId: recruiter.id });
     vendorB = await vendor('Bravo', otherManager.id);
     vendorEmpty = await vendor('Empty', manager.id);
     await vendor('Gone', manager.id, { archivedAt: new Date() });
@@ -286,6 +290,7 @@ describe('Vendor performance (e2e)', () => {
       supplied: 7,
       submitted: 4,
       shortlisted: 3,
+      selected: 1,
       placed: 1,
       successPercent: 14.3,
     });
@@ -296,6 +301,7 @@ describe('Vendor performance (e2e)', () => {
       supplied: 0,
       submitted: 0,
       shortlisted: 0,
+      selected: 0,
       placed: 0,
       successPercent: null,
       averageDaysToSubmit: null,
@@ -339,6 +345,40 @@ describe('Vendor performance (e2e)', () => {
     expect(empty).toMatchObject({ jobsShared: 0, jobsAccepted: 0 });
   });
 
+  it('names the mapped recruiter and filters by recruiter under the scope (T-2047)', async () => {
+    const all = await performance(cookies.boss);
+    expect(all.items.find((r) => r.id === vendorA)!.recruiter).toMatchObject({
+      id: recruiter.id,
+    });
+    expect(all.items.find((r) => r.id === vendorB)!.recruiter).toBeNull();
+    const filtered = await performance(
+      cookies.boss,
+      `&recruiterId=${recruiter.id}`,
+    );
+    expect(filtered.items.map((r) => r.id)).toEqual([vendorA]);
+    expect(filtered.total).toBe(1);
+    // The totals follow the filter: only A's candidates.
+    expect(filtered.totals).toMatchObject({
+      supplied: 7,
+      selected: 1,
+      placed: 1,
+    });
+    const mine = await performance(
+      cookies.manager,
+      `&recruiterId=${recruiter.id}`,
+    );
+    expect(mine.items.map((r) => r.id)).toEqual([vendorA]);
+    // Another Manager filtering by the same recruiter still sees only their own vendors: none.
+    const theirs = await performance(
+      cookies.other,
+      `&recruiterId=${recruiter.id}`,
+    );
+    expect(theirs.items).toEqual([]);
+    expect(theirs.totals.supplied).toBe(0);
+    const bad = await get(cookies.boss, '/vendors/performance?recruiterId=x');
+    expect(bad.status).toBe(400);
+  });
+
   it('every count equals the candidate and submission rows behind it', async () => {
     const page = await performance(cookies.boss);
     for (const row of page.items) {
@@ -375,6 +415,16 @@ describe('Vendor performance (e2e)', () => {
       expect(row.submitted).toBe(submitted.length);
       expect(row.shortlisted).toBe(
         candidates.filter((c) => c.submissions.some(reached)).length,
+      );
+      const selected = (s: {
+        stage: Stage;
+        stageChanges: { toStage: Stage }[];
+      }) =>
+        [s.stage, ...s.stageChanges.map((c) => c.toStage)].some((stage) =>
+          ['SELECTED', 'JOINED'].includes(stage),
+        );
+      expect(row.selected).toBe(
+        candidates.filter((c) => c.submissions.some(selected)).length,
       );
       expect(row.placed).toBe(
         candidates.filter((c) =>
@@ -569,6 +619,10 @@ describe('Vendor performance (e2e)', () => {
       await supply(v1, at('2026-03-21T00:00:00.000+05:30'), 'JOINED'); // the day after TO
       // V2: 2 supplied, 1 placed (50%, the same rate as V1: the name breaks the tie).
       const v2 = await vendor('V2', manager.id);
+      await prisma.vendor.update({
+        where: { id: v2 },
+        data: { recruiterId: recruiter.id },
+      });
       await supply(v2, inside, 'JOINED');
       await supply(v2, inside, 'SELECTED');
       // V3: 5 supplied, none placed (0%).
@@ -613,12 +667,14 @@ describe('Vendor performance (e2e)', () => {
     it('the totals row is the sum of every vendor on every page, and the same on each page', async () => {
       const { rows, first } = await allPages(cookies.boss, '&sort=-supplied');
       expect(first.total).toBe(6);
-      const sum = (key: 'supplied' | 'submitted' | 'shortlisted' | 'placed') =>
-        rows.reduce((n, r) => n + r[key], 0);
+      const sum = (
+        key: 'supplied' | 'submitted' | 'shortlisted' | 'selected' | 'placed',
+      ) => rows.reduce((n, r) => n + r[key], 0);
       expect(first.totals).toMatchObject({
         supplied: sum('supplied'),
         submitted: sum('submitted'),
         shortlisted: sum('shortlisted'),
+        selected: sum('selected'),
         placed: sum('placed'),
       });
       // 15 supplied, 5 placed: 33.3%. Every submission came 2 days after the supply.
@@ -626,6 +682,7 @@ describe('Vendor performance (e2e)', () => {
         supplied: 15,
         submitted: 10,
         shortlisted: 7,
+        selected: 6,
         placed: 5,
         successPercent: 33.3,
         averageDaysToSubmit: 2,
@@ -663,6 +720,7 @@ describe('Vendor performance (e2e)', () => {
         supplied: 0,
         submitted: 0,
         shortlisted: 0,
+        selected: 0,
         placed: 0,
         successPercent: null,
         averageDaysToSubmit: null,
@@ -749,6 +807,7 @@ describe('Vendor performance (e2e)', () => {
         `q=${encodeURIComponent(`+91 ${v2.contactPhone}`)}`, // phone
         `q=${tag}&status=ACTIVE&ownerId=${otherManager.id}`,
         `q=${tag}&status=INACTIVE`,
+        `q=${tag}&recruiterId=${recruiter.id}`, // T-2047: the mapped recruiter
       ];
       for (const cookie of [
         cookies.boss,

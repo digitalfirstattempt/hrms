@@ -20,6 +20,13 @@ export class VendorPerformanceTotals {
   @ApiProperty({ type: 'integer' })
   shortlisted: number;
 
+  /**
+   * Selected: supplied candidates that reached Selected or Joined on a live submission, even if they dropped out
+   * afterwards (T-2047, D-2112).
+   */
+  @ApiProperty({ type: 'integer' })
+  selected: number;
+
   /** Placed: supplied candidates whose live submission is at Joined. */
   @ApiProperty({ type: 'integer' })
   placed: number;
@@ -54,6 +61,10 @@ export class VendorPerformanceRow extends VendorPerformanceTotals {
   /** The staff member who manages this vendor. */
   @ApiProperty({ type: PersonSummary })
   owner: PersonSummary;
+
+  /** The recruiter the vendor is mapped to (`vendors.recruiterId`, T-1902), or null when unmapped (T-2047). */
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  recruiter: PersonSummary | null;
 
   /**
    * Jobs shared with the vendor that the caller can see and that are not archived: the vendor sheet's Assigned

@@ -75900,6 +75900,9 @@
           "shortlisted": {
             "type": "integer"
           },
+          "selected": {
+            "type": "integer"
+          },
           "placed": {
             "type": "integer"
           },
@@ -75933,6 +75936,15 @@
           "owner": {
             "$ref": "#/components/schemas/PersonSummary"
           },
+          "recruiter": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
           "jobsShared": {
             "type": "integer"
           },
@@ -75944,6 +75956,7 @@
           "supplied",
           "submitted",
           "shortlisted",
+          "selected",
           "placed",
           "successPercent",
           "averageDaysToSubmit",
@@ -75952,6 +75965,7 @@
           "name",
           "status",
           "owner",
+          "recruiter",
           "jobsShared",
           "jobsAccepted"
         ]
@@ -75966,6 +75980,9 @@
             "type": "integer"
           },
           "shortlisted": {
+            "type": "integer"
+          },
+          "selected": {
             "type": "integer"
           },
           "placed": {
@@ -75984,6 +76001,7 @@
           "supplied",
           "submitted",
           "shortlisted",
+          "selected",
           "placed",
           "successPercent",
           "averageDaysToSubmit"

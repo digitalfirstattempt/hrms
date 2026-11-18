@@ -23,14 +23,14 @@ function show() {
   );
 }
 
-const row = { id: "v1", name: "Deepa Staffing", jobsShared: 4, jobsAccepted: 2, supplied: 9, submitted: 6, shortlisted: 3, placed: 1, successPercent: 11.1 };
+const row = { id: "v1", name: "Deepa Staffing", jobsShared: 4, jobsAccepted: 2, supplied: 9, submitted: 6, shortlisted: 3, selected: 2, placed: 1, successPercent: 11.1 };
 
 describe("VendorFunnel", () => {
   it("prints the jobs shared and accepted and the funnel from the performance row", async () => {
     mocks.get.mockResolvedValue({ response: { ok: true }, data: { items: [row], total: 1, page: 1, pageSize: 5 } });
     show();
     expect(await screen.findByText("Deepa Staffing")).toBeTruthy();
-    for (const text of ["Jobs shared 4", "Accepted 2", "Supplied 9", "Submitted 6", "Shortlisted 3", "Placed 1", "Success 11.1%"]) {
+    for (const text of ["Jobs shared 4", "Accepted 2", "Supplied 9", "Submitted 6", "Shortlisted 3", "Selected 2", "Placed 1", "Success 11.1%"]) {
       expect(screen.getByText(text)).toBeTruthy();
     }
     expect(mocks.get).toHaveBeenCalledWith("/vendors/performance", { params: { query: { sort: "-supplied", page: 1, pageSize: 5 } } });

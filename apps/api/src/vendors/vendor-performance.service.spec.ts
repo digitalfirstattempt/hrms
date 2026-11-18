@@ -5,6 +5,7 @@ import type { VendorPerformanceQuery } from './dto/vendor-performance.query.js';
 import {
   averageDays,
   PLACED_STAGE,
+  SELECTED_STAGES,
   SHORTLISTED_STAGES,
   successPercent,
   VendorPerformanceService,
@@ -37,6 +38,14 @@ describe('stage definitions', () => {
     ]);
     expect(SHORTLISTED_STAGES).toContain(PLACED_STAGE);
     for (const stage of SHORTLISTED_STAGES) expect(STAGES).toContain(stage);
+  });
+
+  it('selected is Selected and Joined, inside shortlisted and including placed (T-2047)', () => {
+    expect(SELECTED_STAGES).toEqual(['SELECTED', 'JOINED']);
+    for (const stage of SELECTED_STAGES) {
+      expect(SHORTLISTED_STAGES).toContain(stage);
+    }
+    expect(SELECTED_STAGES).toContain(PLACED_STAGE);
   });
 });
 

@@ -20721,6 +20721,7 @@ export interface components {
             supplied: number;
             submitted: number;
             shortlisted: number;
+            selected: number;
             placed: number;
             successPercent: number | null;
             averageDaysToSubmit: number | null;
@@ -20731,6 +20732,7 @@ export interface components {
             /** @enum {string} */
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
             owner: components["schemas"]["PersonSummary"];
+            recruiter: components["schemas"]["PersonSummary"] | null;
             jobsShared: number;
             jobsAccepted: number;
         };
@@ -20738,6 +20740,7 @@ export interface components {
             supplied: number;
             submitted: number;
             shortlisted: number;
+            selected: number;
             placed: number;
             successPercent: number | null;
             averageDaysToSubmit: number | null;

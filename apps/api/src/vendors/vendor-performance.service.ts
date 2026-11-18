@@ -29,6 +29,9 @@ export const SHORTLISTED_STAGES: readonly Stage[] = [
   'JOINED',
 ];
 
+/** Stages that count as selected (T-2047): the client selected the candidate, or they joined. */
+export const SELECTED_STAGES: readonly Stage[] = ['SELECTED', 'JOINED'];
+
 /** The stage that counts as placed. */
 export const PLACED_STAGE: Stage = 'JOINED';
 
@@ -89,6 +92,7 @@ function cohort(
   query: Pick<VendorPerformanceQuery, 'from' | 'to'>,
 ): Prisma.Sql {
   const shortlisted = Prisma.join([...SHORTLISTED_STAGES]);
+  const selected = Prisma.join([...SELECTED_STAGES]);
   return Prisma.sql`
     WITH "v" AS (
       SELECT "id", "code", "name", "createdAt" FROM "vendors"
@@ -96,6 +100,7 @@ function cohort(
     ), "pc" AS (
       SELECT c."vendorId", c."createdAt", f."firstAt",
              COALESCE(f."shortlisted", FALSE) AS "shortlisted",
+             COALESCE(f."selected", FALSE) AS "selected",
              COALESCE(f."placed", FALSE) AS "placed"
       FROM "candidates" c
       JOIN "v" ON v."id" = c."vendorId"
@@ -108,6 +113,13 @@ function cohort(
                    WHERE sc."submissionId" = s."id" AND sc."toStage"::text IN (${shortlisted})
                  )
                ) AS "shortlisted",
+               BOOL_OR(
+                 s."stage"::text IN (${selected})
+                 OR EXISTS (
+                   SELECT 1 FROM "submission_stage_changes" sc
+                   WHERE sc."submissionId" = s."id" AND sc."toStage"::text IN (${selected})
+                 )
+               ) AS "selected",
                BOOL_OR(s."stage"::text = ${PLACED_STAGE}) AS "placed"
         FROM "submissions" s
         JOIN "requirements" r ON r."id" = s."requirementId"
@@ -122,6 +134,7 @@ const COUNTS = Prisma.sql`
   COUNT(pc."vendorId")::int AS "supplied",
   COUNT(pc."firstAt")::int AS "submitted",
   COUNT(pc."vendorId") FILTER (WHERE pc."shortlisted")::int AS "shortlisted",
+  COUNT(pc."vendorId") FILTER (WHERE pc."selected")::int AS "selected",
   COUNT(pc."vendorId") FILTER (WHERE pc."placed")::int AS "placed",
   AVG(EXTRACT(EPOCH FROM (pc."firstAt" - pc."createdAt")))::float8 AS "seconds"`;
 
@@ -151,7 +164,7 @@ export class VendorPerformanceService {
             FROM "v" LEFT JOIN "pc" ON pc."vendorId" = v."id"
             GROUP BY v."id", v."code", v."name", v."createdAt"
           )
-          SELECT "id", "supplied", "submitted", "shortlisted", "placed", "seconds"
+          SELECT "id", "supplied", "submitted", "shortlisted", "selected", "placed", "seconds"
           FROM "m"
           CROSS JOIN LATERAL (
             SELECT "placed"::float8 / NULLIF("supplied", 0) AS "rate"
@@ -176,6 +189,7 @@ export class VendorPerformanceService {
             name: true,
             status: true,
             owner: { select: PERSON_SELECT },
+            recruiter: { select: PERSON_SELECT },
           },
         });
         return { rows, totals, vendors, jobs };
@@ -277,6 +291,7 @@ type Counts = {
   supplied: number;
   submitted: number;
   shortlisted: number;
+  selected: number;
   placed: number;
   seconds: number | null;
 };
@@ -289,6 +304,7 @@ function numbers(c: Counts): VendorPerformanceTotals {
     supplied: c.supplied,
     submitted: c.submitted,
     shortlisted: c.shortlisted,
+    selected: c.selected,
     placed: c.placed,
     successPercent: successPercent(c.placed, c.supplied),
     averageDaysToSubmit: averageDays(c.seconds),

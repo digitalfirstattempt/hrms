@@ -24,9 +24,9 @@ function useVendorFunnel(enabled: boolean) {
 
 /**
  * Vendor assignment and conversion (T-1694, Excel NEW-008, ORG-009): per vendor, the jobs shared with it and how many it
- * accepted (the vendor sheet's Assigned requirements and the vendor's answers), then its all-time funnel from supplied to
- * placed. Every number is the Vendor performance page's own row; the API scopes it. Owner and Managers only, the roles
- * that share jobs with vendors.
+ * accepted (the vendor sheet's Assigned requirements and the vendor's answers), then its all-time funnel from supplied
+ * through shortlisted and selected (T-2047) to placed. Every number is the Vendor performance page's own row; the API
+ * scopes it. Owner and Managers only, the roles that share jobs with vendors.
  */
 export function VendorFunnel() {
   const me = useCurrentUser();
@@ -63,6 +63,7 @@ export function VendorFunnel() {
                     <span>Supplied {v.supplied}</span>
                     <span>Submitted {v.submitted}</span>
                     <span>Shortlisted {v.shortlisted}</span>
+                    <span>Selected {v.selected}</span>
                     <span>Placed {v.placed}</span>
                     <span>Success {formatPercent(v.successPercent)}</span>
                   </p>

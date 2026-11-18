@@ -69,7 +69,7 @@ export class ListVendorsQuery extends PaginationQuery {
   @IsUUID('all', { message: 'Choose a valid manager.' })
   ownerId?: string;
 
-  /** Only vendors mapped to this recruiter (T-1917, D-2010). */
+  /** Only vendors mapped to this recruiter (T-1917, D-2010); the performance page takes it too (T-2047, D-2112). */
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid recruiter.' })
