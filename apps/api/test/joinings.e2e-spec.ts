@@ -131,6 +131,9 @@ describe('Joinings (e2e)', () => {
     await prisma.joiningActiveChange.deleteMany({
       where: { joining: { submission: mine } },
     });
+    await prisma.joiningDropChange.deleteMany({
+      where: { joining: { submission: mine } },
+    });
     await prisma.joining.deleteMany({ where: { submission: mine } });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: mine },
@@ -514,6 +517,60 @@ describe('Joinings (e2e)', () => {
         'Active date cleared: 2026-01-12 → none',
         'Active date set: 2026-01-10 → 2026-01-12',
         'Active date set: none → 2026-01-10',
+      ]);
+    });
+
+    it('logs a correction of the drop day with before and after, shown in the Audit Center (T-2118)', async () => {
+      const { tlCookie, managerCookie, bossCookie, manager, submissionId } =
+        await submitted();
+      const created = await post(tlCookie, '/joinings', {
+        submissionId,
+        joiningDate: '2026-01-05',
+      }).expect(201);
+      const id = created.body.id as string;
+      await post(managerCookie, `/submissions/${submissionId}/move`, {
+        stage: 'JOINED',
+      }).expect(200);
+      // The move sets the day (stage log); only a correction is logged here.
+      await post(managerCookie, `/submissions/${submissionId}/move`, {
+        stage: 'DROPPED',
+        droppedOn: '2026-02-01',
+      }).expect(200);
+      for (const droppedOn of ['2026-02-03', '2026-02-02']) {
+        await patch(managerCookie, `/joinings/${id}`, {
+          joiningDate: '2026-01-05',
+          droppedOn,
+        }).expect(200);
+      }
+      // Naming the same day with another change writes no drop row.
+      await patch(managerCookie, `/joinings/${id}`, {
+        joiningDate: '2026-01-05',
+        droppedOn: '2026-02-02',
+        annualCtcPaise: 36_000_000,
+      }).expect(200);
+      const rows = await prisma.joiningDropChange.findMany({
+        where: { joiningId: id },
+        orderBy: { createdAt: 'asc' },
+      });
+      const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
+      expect(rows.map((r) => [day(r.fromDate), day(r.toDate)])).toEqual([
+        ['2026-02-01', '2026-02-03'],
+        ['2026-02-03', '2026-02-02'],
+      ]);
+      expect(rows.every((r) => r.changedById === manager.id)).toBe(true);
+      const audit = await get(
+        bossCookie,
+        `/audit-events?actorId=${manager.id}&area=JOININGS`,
+      ).expect(200);
+      const details = (
+        audit.body.items as { action: string; detail: string | null }[]
+      )
+        .filter((i) => i.action === 'Dropped date corrected')
+        .map((i) => i.detail)
+        .sort();
+      expect(details).toEqual([
+        '2026-02-01 → 2026-02-03',
+        '2026-02-03 → 2026-02-02',
       ]);
     });
 

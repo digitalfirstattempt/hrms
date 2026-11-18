@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { notificationHref } from "@/lib/notification-href";
+import { useCurrentUser } from "@/lib/session";
 import {
   useInterviewReminderToasts,
   useLatestNotifications,
@@ -31,6 +32,7 @@ import { cn } from "@/lib/utils";
 /** Topbar bell: unread count badge and the latest in-app notifications (D-019). */
 export function NotificationBell() {
   const router = useRouter();
+  const me = useCurrentUser();
   const [open, setOpen] = useState(false);
   const unread = useUnreadCount();
   const latest = useLatestNotifications(open);
@@ -41,7 +43,7 @@ export function NotificationBell() {
 
   const onOpen = (notification: AppNotification) => {
     if (!notification.readAt) markRead.mutate(notification.id, { onError: (e) => toast.error(errorMessage(e)) });
-    router.push(notificationHref(notification));
+    router.push(notificationHref(notification, me.role));
   };
 
   return (

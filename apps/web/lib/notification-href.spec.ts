@@ -51,4 +51,10 @@ describe("notificationHref", () => {
     expect(notificationHref({ kind: "DISBURSEMENT_FAILED", month: "2026-10" })).toBe("/payroll?tab=disbursement&exceptions=1&month=2026-10");
     expect(notificationHref({ kind: "DISBURSEMENT_REVERSED", month: null })).toBe("/payroll?tab=disbursement&exceptions=1");
   });
+
+  it("opens a replacement deadline on the Joinings tab, or the Recruiter's Follow-ups tab when Joinings is closed to them", () => {
+    expect(notificationHref({ kind: "REPLACEMENT_DEADLINE", month: null }, "MANAGER")).toBe("/joinings?view=replacements");
+    expect(notificationHref({ kind: "REPLACEMENT_DEADLINE", month: null }, "RECRUITER")).toBe("/follow-ups?view=replacements");
+    expect(notificationHref({ kind: "REPLACEMENT_DEADLINE", month: null })).toBe("/joinings?view=replacements");
+  });
 });

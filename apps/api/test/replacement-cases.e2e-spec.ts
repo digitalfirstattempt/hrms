@@ -256,6 +256,9 @@ describe('Replacement cases (e2e)', () => {
     await prisma.joiningChange.deleteMany({
       where: { joiningId: { in: joiningIds } },
     });
+    await prisma.joiningDropChange.deleteMany({
+      where: { joiningId: { in: joiningIds } },
+    });
     await deleteHelperInvoices(prisma);
     await prisma.joining.deleteMany({ where: { id: { in: joiningIds } } });
     await prisma.joiningEmail.deleteMany({

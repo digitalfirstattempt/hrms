@@ -1037,6 +1037,7 @@ model User {
   interviewChanges                      InterviewChange[]                     @relation("InterviewChangeBy")
   joiningChanges                        JoiningChange[]                       @relation("JoiningChangeBy")
   joiningActiveChanges                  JoiningActiveChange[]                 @relation("JoiningActiveChangeBy")
+  joiningDropChanges                    JoiningDropChange[]                   @relation("JoiningDropChangeBy")
   onboardingOwnerChangesMade            OnboardingOwnerChange[]               @relation("OnboardingOwnerChangeBy")
   onboardingOwnerChangesFrom            OnboardingOwnerChange[]               @relation("OnboardingOwnerChangeFrom")
   onboardingOwnerChangesTo              OnboardingOwnerChange[]               @relation("OnboardingOwnerChangeTo")
@@ -3077,6 +3078,7 @@ model Joining {
   replacementFor   ReplacementCase?       @relation("ReplacementJoining")
 
   activeChanges JoiningActiveChange[]
+  dropChanges   JoiningDropChange[]
 
   @@index([joiningDate])
   @@index([createdById])
@@ -3239,6 +3241,26 @@ model JoiningActiveChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("joining_active_changes")
+}
+
+/// A correction of a joining's drop day through `PATCH /joinings/:id` (T-2118, D-2376), written only by
+/// `JoiningsService.update` in the same transaction, guarded on the day it read. The day a move to Dropped sets is in the
+/// stage log, not here. Audit Center source `joining-dropped-on`.
+model JoiningDropChange {
+  id          String    @id @default(uuid())
+  joiningId   String
+  fromDate    DateTime? @db.Date
+  toDate      DateTime  @db.Date
+  changedById String
+  createdAt   DateTime  @default(now())
+
+  joining   Joining @relation(fields: [joiningId], references: [id])
+  changedBy User    @relation("JoiningDropChangeBy", fields: [changedById], references: [id])
+
+  @@index([joiningId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("joining_drop_changes")
 }
 
 /// Who changed an onboarding owner (T-2103, D-2262): a client's own (`clientId`) or the agency default (`clientId` null).
