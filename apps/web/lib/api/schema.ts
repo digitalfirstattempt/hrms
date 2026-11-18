@@ -14737,6 +14737,7 @@ export interface components {
             noticePeriodDays: number | null;
             currentLocation: string | null;
             education: string | null;
+            skills: string | null;
             ownsTwoWheeler: boolean | null;
             notes: string | null;
             /** Format: date */
@@ -14798,6 +14799,8 @@ export interface components {
             currentLocation?: string | null;
             /** @example B.Com */
             education?: string | null;
+            /** @example Tally, GST filing, Excel */
+            skills?: string | null;
             ownsTwoWheeler?: boolean | null;
             notes?: string | null;
             /**
@@ -14838,6 +14841,8 @@ export interface components {
             currentLocation?: string | null;
             /** @example B.Com */
             education?: string | null;
+            /** @example Tally, GST filing, Excel */
+            skills?: string | null;
             ownsTwoWheeler?: boolean | null;
             notes?: string | null;
             /**
@@ -14872,6 +14877,8 @@ export interface components {
             dateOfBirth: string | null;
             /** @enum {string|null} */
             gender: "MALE" | "FEMALE" | "OTHER" | null;
+            skills: string | null;
+            education: string | null;
         };
         /** @enum {string} */
         CandidateFieldType: "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT";
@@ -15055,7 +15062,7 @@ export interface components {
             /** @enum {string} */
             channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
             /** @enum {string} */
-            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED";
+            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED";
             contactedBy: components["schemas"]["CandidateNoteAuthor"];
             /** Format: date-time */
             createdAt: string;
@@ -15091,7 +15098,7 @@ export interface components {
             /** @enum {string} */
             channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
             /** @enum {string} */
-            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED";
+            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED";
             note: string | null;
             contactedBy: components["schemas"]["CandidateNoteAuthor"];
             /** Format: date-time */
@@ -15111,7 +15118,7 @@ export interface components {
             /** @enum {string} */
             channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
             /** @enum {string} */
-            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED";
+            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED";
             /** @example Phone switched off, will try again tomorrow. */
             note?: string | null;
         };
@@ -15565,6 +15572,7 @@ export interface components {
             noticePeriodDays: number | null;
             currentLocation: string | null;
             education: string | null;
+            skills: string | null;
             /** Format: date */
             dateOfBirth: string | null;
             gender: string | null;

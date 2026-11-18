@@ -40,5 +40,7 @@ describe("candidate profile", () => {
     expect(contactNeedsReason("NOT_CONNECTED")).toBe(true);
     expect(CONTACT_OUTCOMES.filter(contactNeedsReason)).toEqual(["NOT_CONNECTED"]);
     expect(CONTACT_RETRY_OUTCOMES).toContain("NOT_CONNECTED");
+    // Contacted (T-1713) connected but has no answer yet: followed up like Call back later.
+    expect(CONTACT_RETRY_OUTCOMES).toContain("CONTACTED");
   });
 });

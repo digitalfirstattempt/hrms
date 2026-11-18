@@ -160,9 +160,10 @@ describe('candidateSearch', () => {
     { name: { contains: q, mode: 'insensitive' } },
     { email: { contains: q, mode: 'insensitive' } },
     { currentCompany: { contains: q, mode: 'insensitive' } },
+    { skills: { contains: q, mode: 'insensitive' } },
   ];
 
-  it('matches name, email and company for text', () => {
+  it('matches name, email, company and skills for text', () => {
     expect(candidateSearch('Deepa')).toEqual({ OR: textFields('Deepa') });
   });
 

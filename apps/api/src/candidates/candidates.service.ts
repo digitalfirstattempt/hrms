@@ -116,6 +116,7 @@ const CANDIDATE_SELECT = {
   noticePeriodDays: true,
   currentLocation: true,
   education: true,
+  skills: true,
   ownsTwoWheeler: true,
   notes: true,
   dateOfBirth: true,
@@ -224,7 +225,7 @@ function toResponse(row: CandidateRow): CandidateResponse {
 }
 
 /**
- * The `q` filter of the candidate list: the name, email or current company contains the text
+ * The `q` filter of the candidate list: the name, email, current company or skills contain the text
  * (ignoring case); a number-like `q` with 3 or more digits matches phones that contain those
  * digits; `CAND-0012` or `12` matches that code.
  */
@@ -234,6 +235,7 @@ export function candidateSearch(q: string): Prisma.CandidateWhereInput {
     { name: contains },
     { email: contains },
     { currentCompany: contains },
+    { skills: contains },
   ];
   // A whole number typed as `+91 98765-43210` is looked up in its stored form.
   const digits = normalizePhone(q) ?? q.replace(/\D/g, '');
@@ -700,6 +702,8 @@ export class CandidatesService {
         email: null,
         dateOfBirth: null,
         gender: null,
+        skills: null,
+        education: null,
       };
     }
     return {

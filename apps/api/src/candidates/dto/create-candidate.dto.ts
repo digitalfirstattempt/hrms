@@ -20,6 +20,7 @@ import {
   CANDIDATE_CV_SHARED_WITH_MAX,
   CANDIDATE_GENDERS,
   CANDIDATE_SECTOR_MAX,
+  CANDIDATE_SKILLS_MAX,
   CANDIDATE_SOURCES,
   PHONE_MESSAGE,
   PHONE_PATTERN,
@@ -156,6 +157,18 @@ export class CreateCandidateDto {
   @IsString()
   @MaxLength(120)
   education?: string | null;
+
+  /** Comma-separated skills, free text (T-1713, FLOW-027). */
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'Tally, GST filing, Excel',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(CANDIDATE_SKILLS_MAX)
+  skills?: string | null;
 
   @ApiPropertyOptional({ type: Boolean, nullable: true })
   @IsOptional()

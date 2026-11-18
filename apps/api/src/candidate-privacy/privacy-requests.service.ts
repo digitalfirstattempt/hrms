@@ -212,6 +212,7 @@ export class PrivacyRequestsService {
         noticePeriodDays: true,
         currentLocation: true,
         education: true,
+        skills: true,
         dateOfBirth: true,
         gender: true,
         sector: true,

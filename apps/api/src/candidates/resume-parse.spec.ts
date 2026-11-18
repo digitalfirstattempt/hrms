@@ -18,6 +18,8 @@ describe('parseResumeText', () => {
       email: 'deepa.sharma@example.test',
       dateOfBirth: '1995-03-10',
       gender: 'FEMALE',
+      skills: null,
+      education: null,
     });
   });
 
@@ -40,7 +42,49 @@ describe('parseResumeText', () => {
       email: null,
       dateOfBirth: null,
       gender: null,
+      skills: null,
+      education: null,
     });
+  });
+
+  it('reads the skills section up to the next heading', () => {
+    const text = [
+      'Deepa Sharma',
+      'Key Skills:',
+      '• Tally ERP 9 • GST filing',
+      'MS Excel, Advanced Excel; Tally ERP 9',
+      'Software: SAP FICO',
+      'Education',
+      'B.Com, Pune University, 2016',
+    ].join('\n');
+    expect(parseResumeText(text, TODAY).skills).toBe(
+      'Tally ERP 9, GST filing, MS Excel, Advanced Excel, SAP FICO',
+    );
+  });
+
+  it('reads skills listed on the heading line', () => {
+    expect(
+      parseResumeText('Skills: Cold calling | CRM | Hindi', TODAY).skills,
+    ).toBe('Cold calling, CRM, Hindi');
+  });
+
+  it('drops long sentences from the skills section', () => {
+    const text =
+      'Technical Skills\nI have worked on many different kinds of accounting tools over the years\nTally';
+    expect(parseResumeText(text, TODAY).skills).toBe('Tally');
+  });
+
+  it('picks the highest qualification', () => {
+    const text = 'Education\nSSC 2010\nHSC 2012\nB.Com 2015\nMBA (Finance) 2017';
+    expect(parseResumeText(text, TODAY).education).toBe('MBA');
+    expect(parseResumeText('12th from State Board', TODAY).education).toBe(
+      '12th',
+    );
+  });
+
+  it('does not read a degree out of an email or a plain word', () => {
+    const text = 'deepa@mba.com\nBe on time, ma\nwww.bcom.test';
+    expect(parseResumeText(text, TODAY).education).toBeNull();
   });
 
   it('refuses an implausible birth year', () => {

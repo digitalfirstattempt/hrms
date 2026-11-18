@@ -159,6 +159,7 @@ export async function convertRow(cells: ImportCells): Promise<ConvertedRow> {
       ),
       currentLocation: cells.currentLocation,
       education: cells.education,
+      skills: cells.skills,
       ownsTwoWheeler: yesNo(
         cells.ownsTwoWheeler,
         'Two-wheeler must be yes or no.',

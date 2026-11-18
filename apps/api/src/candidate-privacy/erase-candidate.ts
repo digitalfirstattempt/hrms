@@ -31,6 +31,7 @@ export async function eraseCandidate(
       noticePeriodDays: null,
       currentLocation: null,
       education: null,
+      skills: null,
       dateOfBirth: null,
       gender: null,
       sector: null,

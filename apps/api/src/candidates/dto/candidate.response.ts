@@ -83,6 +83,10 @@ export class CandidateResponse {
   @ApiProperty({ type: String, nullable: true })
   education: string | null;
 
+  /** Comma-separated skills (T-1713). */
+  @ApiProperty({ type: String, nullable: true })
+  skills: string | null;
+
   @ApiProperty({ type: Boolean, nullable: true })
   ownsTwoWheeler: boolean | null;
 

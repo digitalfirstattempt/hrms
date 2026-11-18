@@ -53339,6 +53339,10 @@
             "type": "string",
             "nullable": true
           },
+          "skills": {
+            "type": "string",
+            "nullable": true
+          },
           "ownsTwoWheeler": {
             "type": "boolean",
             "nullable": true
@@ -53463,6 +53467,7 @@
           "noticePeriodDays",
           "currentLocation",
           "education",
+          "skills",
           "ownsTwoWheeler",
           "notes",
           "dateOfBirth",
@@ -53618,6 +53623,11 @@
             "nullable": true,
             "example": "B.Com"
           },
+          "skills": {
+            "type": "string",
+            "nullable": true,
+            "example": "Tally, GST filing, Excel"
+          },
           "ownsTwoWheeler": {
             "type": "boolean",
             "nullable": true
@@ -53741,6 +53751,11 @@
             "nullable": true,
             "example": "B.Com"
           },
+          "skills": {
+            "type": "string",
+            "nullable": true,
+            "example": "Tally, GST filing, Excel"
+          },
           "ownsTwoWheeler": {
             "type": "boolean",
             "nullable": true
@@ -53842,6 +53857,14 @@
               "OTHER"
             ],
             "nullable": true
+          },
+          "skills": {
+            "type": "string",
+            "nullable": true
+          },
+          "education": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -53850,7 +53873,9 @@
           "phone",
           "email",
           "dateOfBirth",
-          "gender"
+          "gender",
+          "skills",
+          "education"
         ]
       },
       "CandidateFieldType": {
@@ -54548,7 +54573,8 @@
               "NO_RESPONSE",
               "NOT_INTERESTED",
               "DO_NOT_CONTACT",
-              "NOT_CONNECTED"
+              "NOT_CONNECTED",
+              "CONTACTED"
             ]
           },
           "contactedBy": {
@@ -54699,7 +54725,8 @@
               "NO_RESPONSE",
               "NOT_INTERESTED",
               "DO_NOT_CONTACT",
-              "NOT_CONNECTED"
+              "NOT_CONNECTED",
+              "CONTACTED"
             ]
           },
           "note": {
@@ -54784,7 +54811,8 @@
               "NO_RESPONSE",
               "NOT_INTERESTED",
               "DO_NOT_CONTACT",
-              "NOT_CONNECTED"
+              "NOT_CONNECTED",
+              "CONTACTED"
             ]
           },
           "note": {
@@ -56456,6 +56484,10 @@
             "type": "string",
             "nullable": true
           },
+          "skills": {
+            "type": "string",
+            "nullable": true
+          },
           "dateOfBirth": {
             "type": "string",
             "format": "date",
@@ -56498,6 +56530,7 @@
           "noticePeriodDays",
           "currentLocation",
           "education",
+          "skills",
           "dateOfBirth",
           "gender",
           "sector",
