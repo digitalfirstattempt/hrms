@@ -28,6 +28,7 @@ import {
   SUBMISSION_BRIEF_SELECT,
   submissionSearch,
 } from '../common/live-submission.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -229,6 +230,15 @@ export class JoiningsService {
       });
     }
     if (query.status) filters.push(statusFilter(query.status));
+    if (query.clientId) {
+      filters.push({
+        submission: { requirement: { clientId: query.clientId } },
+      });
+    }
+    // The same rule `ReplacementCasesService.link` checks: Joined now, and not yet the replacement of any case.
+    if (query.replacementChoice) {
+      filters.push(JOINED_JOINING, { replacementFor: null });
+    }
     if (query.q) {
       filters.push({ submission: submissionSearch(query.q) });
     }
@@ -370,8 +380,13 @@ export class JoiningsService {
       throw new BadRequestException(SAME_DATE);
     }
     await this.prisma.$transaction(async (tx) => {
+      // The active date read is part of the guard, so its change row logs the day it replaced (T-2103).
       const { count } = await tx.joining.updateMany({
-        where: { id, joiningDate: current.joiningDate },
+        where: {
+          id,
+          joiningDate: current.joiningDate,
+          activeSince: current.activeSince,
+        },
         data: {
           joiningDate,
           annualCtcPaise: dto.annualCtcPaise,
@@ -381,6 +396,16 @@ export class JoiningsService {
         },
       });
       if (count === 0) throw new ConflictException(CHANGED_MEANWHILE);
+      if (activeSince?.getTime() !== current.activeSince?.getTime()) {
+        await tx.joiningActiveChange.create({
+          data: {
+            joiningId: id,
+            fromDate: current.activeSince,
+            toDate: activeSince,
+            changedById: caller.id,
+          },
+        });
+      }
       if (!dateMoved) return;
       await tx.joiningChange.create({
         data: {

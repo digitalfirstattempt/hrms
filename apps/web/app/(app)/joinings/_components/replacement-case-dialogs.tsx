@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode } from "@/lib/codes";
 import { formatBusinessDate } from "@/lib/datetime";
-import { useCancelReplacementCase, useJoinedSearch, useLinkReplacement, type ReplacementCase } from "./queries";
+import { useCancelReplacementCase, useLinkReplacement, useReplacementChoices, type ReplacementCase } from "./queries";
 
 /** Longest cancel reason the API takes (`CancelReplacementCaseDto`). */
 const MAX_REASON = 500;
@@ -31,7 +31,7 @@ export function LinkReplacementDialog({ row, onOpenChange }: { row: ReplacementC
 function LinkForm({ row, onDone }: { row: ReplacementCase; onDone: () => void }) {
   const link = useLinkReplacement();
   const search = useSettledSearch();
-  const found = useJoinedSearch(search.q, true);
+  const found = useReplacementChoices(row.client.id, search.q, true);
   const [picked, setPicked] = useState<PickerOption | null>(null);
   const [pickError, setPickError] = useState<string | undefined>(undefined);
   const options = found.data
@@ -76,7 +76,7 @@ function LinkForm({ row, onDone }: { row: ReplacementCase; onDone: () => void })
         loadError={found.error}
         isPending={found.isPending}
         options={options}
-        emptyHint="No joined candidates match."
+        emptyHint="No joined candidate of this client is free to link."
         selected={picked}
         onSelect={(option) => {
           setPicked(option);

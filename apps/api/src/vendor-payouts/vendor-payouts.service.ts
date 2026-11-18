@@ -543,6 +543,7 @@ export class VendorPayoutsService {
       vendorPayoutScope(caller),
     ];
     if (query.vendorId) filters.push({ vendorId: query.vendorId });
+    if (query.joiningId) filters.push({ joiningId: query.joiningId });
     if (query.eligibility) {
       filters.push(eligibilityWhere(query.eligibility, today, fields));
     }

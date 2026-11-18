@@ -119,6 +119,9 @@ describe('Onboarding owner (e2e)', () => {
     await prisma.requirement.deleteMany({
       where: { createdById: { in: userIds } },
     });
+    await prisma.onboardingOwnerChange.deleteMany({
+      where: { changedById: { in: userIds } },
+    });
     await prisma.clientChange.deleteMany({ where: { client: owned } });
     await prisma.client.deleteMany({ where: owned });
     for (const role of [...ROLES].reverse()) {
@@ -201,5 +204,72 @@ describe('Onboarding owner (e2e)', () => {
       userId: null,
     });
     expect(cleared.body.owner).toBeNull();
+  });
+
+  it('the Audit Center lists every onboarding owner change, client and default, with before and after (T-2103)', async () => {
+    const { boss, manager, tl, ops } = await org();
+    const name = `Deepa Looms ${randomUUID().slice(0, 8)}`;
+    const created = await send('post', boss, '/clients', {
+      name,
+      managerId: manager.id,
+      onboardingOwnerId: ops.id,
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const id = created.body.id as string;
+    const patch = (body: object) =>
+      sessionFor(boss).then((cookie) =>
+        http()
+          .patch(`/api/v1/clients/${id}`)
+          .set('Cookie', cookie)
+          .set('X-Requested-With', 'fetch')
+          .send(body),
+      );
+    expect((await patch({ onboardingOwnerId: tl.id })).status).toBe(200);
+    // An edit that leaves the owner alone writes no row.
+    expect((await patch({ city: 'Pune' })).status).toBe(200);
+    expect((await patch({ onboardingOwnerId: null })).status).toBe(200);
+    const before = (await get(boss, '/onboarding-owner')).body.owner as {
+      id: string;
+    } | null;
+    await send('put', boss, '/onboarding-owner', { userId: ops.id });
+    // Setting the same default again is no change.
+    await send('put', boss, '/onboarding-owner', { userId: ops.id });
+
+    const rows = await prisma.onboardingOwnerChange.findMany({
+      where: { changedById: boss.id },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(
+      rows.map((r) => [r.clientId === null, r.fromOwnerId, r.toOwnerId]),
+    ).toEqual([
+      [false, null, ops.id],
+      [false, ops.id, tl.id],
+      [false, tl.id, null],
+      [true, before?.id ?? null, ops.id],
+    ]);
+
+    const audit = await get(boss, `/audit-events?actorId=${boss.id}&area=CLIENTS`);
+    expect(audit.status).toBe(200);
+    const items = audit.body.items as {
+      action: string;
+      subject: string | null;
+      detail: string | null;
+    }[];
+    const owners = items.filter((i) => i.action.includes('nboarding owner'));
+    expect(owners).toHaveLength(4);
+    expect(owners).toContainEqual(
+      expect.objectContaining({
+        action: 'Onboarding owner changed',
+        subject: name,
+        detail: 'Deepa → none',
+      }),
+    );
+    expect(owners).toContainEqual(
+      expect.objectContaining({
+        action: 'Default onboarding owner changed',
+        subject: 'Agency default',
+      }),
+    );
+    await send('put', boss, '/onboarding-owner', { userId: null });
   });
 });

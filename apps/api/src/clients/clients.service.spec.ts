@@ -45,6 +45,7 @@ const LOCKED = {
   status: 'ACTIVE' as const,
   contractStartsOn: null,
   contractEndsOn: null,
+  onboardingOwnerId: null,
 };
 
 const row = {
@@ -55,6 +56,7 @@ const row = {
   contractStartsOn: null,
   contractEndsOn: null,
   contacts: [],
+  onboardingOwner: null,
   archivedAt: null,
   createdAt: new Date('2026-10-09T00:00:00.000Z'),
 };
@@ -143,6 +145,7 @@ describe('ClientsService rules', () => {
       },
       clientCommercialEdit: { createMany: vi.fn() },
       clientChange: { create: changeCreate },
+      onboardingOwnerChange: { create: vi.fn() },
       clientCommercialSnapshot: {
         aggregate: vi.fn().mockResolvedValue({ _max: { version: null } }),
         create: snapshotCreate,

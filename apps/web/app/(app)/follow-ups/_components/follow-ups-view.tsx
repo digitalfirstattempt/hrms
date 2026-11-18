@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canReadReplacementCases, findNavItem } from "@fa/shared";
 import { Check, Lock, PhoneCall, Plus, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -20,6 +20,7 @@ import { formatBusinessDate } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { ReplacementCasesTable } from "@/app/(app)/joinings/_components/replacement-cases-table";
 import { FollowUpSheet } from "./follow-up-sheet";
 import { useFollowUps, useSetFollowUpDone, type DueWindow } from "./queries";
 
@@ -32,18 +33,27 @@ const WINDOW_EMPTY: Record<DueWindow, string> = {
   LATER: "Nothing planned after tomorrow.",
 };
 
-/** Follow-ups (T-403, F-036): the recruiter's own calls and WhatsApp follow-ups by due day (India time). */
+/** The Replacements tab (`?view=replacements`, T-1803): the recruiter's own replacement cases, with Email reminder. */
+const REPLACEMENTS = "REPLACEMENTS";
+
+/**
+ * Follow-ups (T-403, F-036): the recruiter's own calls and WhatsApp follow-ups by due day (India time), and their own
+ * replacement cases (T-1803), since a Recruiter cannot open Joinings. The API scopes the cases to their placements.
+ */
 export function FollowUpsView() {
   const me = useCurrentUser();
   const item = findNavItem("follow-ups", me.role);
   const { searchParams, page, setParams } = useListParams();
   const due = WINDOWS.find((w) => w === searchParams.get("due")) ?? "TODAY";
+  const replacements = searchParams.get("view") === "replacements" && canReadReplacementCases(me.role);
   const [adding, setAdding] = useState(false);
-  const { data, isPending, error, isFetching } = useFollowUps(due, page, DEFAULT_PAGE_SIZE, item !== undefined && canAccess(me.role, item));
+  const { data, isPending, error, isFetching } = useFollowUps(due, page, DEFAULT_PAGE_SIZE, !replacements && item !== undefined && canAccess(me.role, item));
   const setDone = useSetFollowUpDone();
 
   const go = (nextDue: DueWindow, nextPage = 1) =>
-    setParams({ due: nextDue === "TODAY" ? null : nextDue, page: nextPage > 1 ? String(nextPage) : null });
+    setParams({ due: nextDue === "TODAY" ? null : nextDue, view: null, page: nextPage > 1 ? String(nextPage) : null });
+  const goTab = (value: string) =>
+    value === REPLACEMENTS ? setParams({ view: "replacements", due: null, page: null }) : go(WINDOWS.find((w) => w === value) ?? "TODAY");
 
   useClampPage(data, (p) => go(due, p));
 
@@ -73,16 +83,19 @@ export function FollowUpsView() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <Tabs value={due} onValueChange={(v) => go(WINDOWS.find((w) => w === v) ?? "TODAY")}>
+        <Tabs value={replacements ? REPLACEMENTS : due} onValueChange={goTab} className="max-w-full overflow-x-auto">
           <TabsList>
             {WINDOWS.map((w) => (
               <TabsTrigger key={w} value={w}>
                 {WINDOW_LABEL[w]}
               </TabsTrigger>
             ))}
+            {canReadReplacementCases(me.role) && <TabsTrigger value={REPLACEMENTS}>Replacements</TabsTrigger>}
           </TabsList>
         </Tabs>
-        {error ? (
+        {replacements ? (
+          <ReplacementCasesTable page={page} setPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
+        ) : error ? (
           <LoadError error={error} />
         ) : isPending ? (
           <div className="grid gap-2 rounded-xl border bg-card p-4">

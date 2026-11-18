@@ -232,7 +232,7 @@ describe('Replacement cases (e2e)', () => {
     const joiningIds = joinings.map((j) => j.id);
     await prisma.notification.deleteMany({
       where: {
-        documentKey: { startsWith: 'replacement:' },
+        documentKey: { startsWith: 'replacement' },
         userId: { in: userIds },
       },
     });
@@ -341,6 +341,33 @@ describe('Replacement cases (e2e)', () => {
     await post(c.manager, `/replacement-cases/${second.body.id}/link`, {
       replacementJoiningId: replacement.joiningId,
     }).expect(409);
+  });
+
+  it('the Link picker lists only Joined placements of the client not already used as replacements (T-2102)', async () => {
+    const original = await placed('2026-11-04', false);
+    await drop(original.submissionId);
+    const opened = await post(c.manager, '/replacement-cases', {
+      joiningId: original.joiningId,
+    }).expect(201);
+    const used = await placed('2026-12-02', false);
+    const free = await placed('2026-12-03', false);
+    await post(c.manager, `/replacement-cases/${opened.body.id as string}/link`, {
+      replacementJoiningId: used.joiningId,
+    }).expect(200);
+    const ids = async (query: string) =>
+      (
+        (await get(c.manager, `/joinings?${query}&pageSize=100`).expect(200))
+          .body.items as { id: string }[]
+      ).map((j) => j.id);
+    const choices = await ids(`clientId=${clientId}&replacementChoice=true`);
+    expect(choices).toContain(free.joiningId);
+    expect(choices).not.toContain(used.joiningId);
+    expect(choices).not.toContain(original.joiningId);
+    // Another client's joinings are not choices.
+    expect(await ids(`clientId=${randomUUID()}&replacementChoice=true`)).toEqual(
+      [],
+    );
+    await get(c.manager, '/joinings?clientId=nope').expect(400);
   });
 
   it('a drop holds the vendor payout, a manual hold is kept, and the replacement joining releases it (T-1720)', async () => {
@@ -721,6 +748,67 @@ describe('Replacement cases (e2e)', () => {
     expect(await keys()).toEqual([]);
   });
 
+  it('a missed deadline alerts the Owner and Manager once and offers a liability on the dropped payout, held until approved (T-1700)', async () => {
+    const original = await placed('2026-11-10', true, recruiter.id);
+    await drop(original.submissionId);
+    const opened = await post(c.manager, '/replacement-cases', {
+      joiningId: original.joiningId,
+    }).expect(201);
+    const id = opened.body.id as string;
+    const overdueKey = `replacement-overdue:${id}`;
+    const told = (userId: string) =>
+      prisma.notification.count({
+        where: { userId, kind: 'REPLACEMENT_OVERDUE', documentKey: overdueKey },
+      });
+    // On the due day nobody is told it was missed.
+    await prisma.replacementCase.update({
+      where: { id },
+      data: { deadlineOn: toDbDate(TODAY) },
+    });
+    await sweep();
+    expect(await told(manager.id)).toBe(0);
+    await prisma.replacementCase.update({
+      where: { id },
+      data: { deadlineOn: toDbDate(addDays(TODAY, -1)) },
+    });
+    await sweep();
+    await sweep();
+    expect(await told(manager.id)).toBe(1);
+    expect(await told(boss.id)).toBe(1);
+    expect(await told(recruiter.id)).toBe(0);
+    expect(await told(accounts.id)).toBe(0);
+
+    // The dropped placement's payout, found by its joining in each caller's payout scope.
+    const payouts = (cookie: string) =>
+      get(cookie, `/vendor-payouts?joiningId=${original.joiningId}`);
+    const mine = await payouts(c.manager).expect(200);
+    expect(mine.body.items).toHaveLength(1);
+    const payout = mine.body.items[0] as { id: string; adjustmentPaise: number };
+    expect((await payouts(c.recruiter)).status).toBe(403);
+    await get(c.manager, '/vendor-payouts?joiningId=nope').expect(400);
+
+    // Recorded through the liability API it waits for a decision and deducts nothing yet.
+    const recorded = await post(
+      c.boss,
+      `/vendor-payouts/${payout.id}/liabilities`,
+      { reason: 'REPLACED', droppedOn: TODAY },
+    ).expect(201);
+    expect(recorded.body.status).toBe('PROPOSED');
+    const before = await prisma.vendorPayoutAdjustment.count({
+      where: { payoutId: payout.id },
+    });
+    expect(before).toBe(0);
+    await post(
+      c.manager,
+      `/vendor-payouts/liabilities/${recorded.body.id as string}/approve`,
+    ).expect(200);
+    expect(
+      await prisma.vendorPayoutAdjustment.count({
+        where: { payoutId: payout.id },
+      }),
+    ).toBe(1);
+  });
+
   it('tells the assigned Recruiter and the Manager, never another Recruiter or Accounts (T-1719)', async () => {
     const original = await placed('2026-11-08', false, recruiter.id);
     await drop(original.submissionId);
@@ -799,6 +887,38 @@ describe('Replacement cases (e2e)', () => {
     process.env.SMTP_HOST = '';
     await post(c.manager, url).expect(409);
     process.env.SMTP_HOST = saved;
+
+    // The full send history, newest first, the refused attempt with its reason (T-1804).
+    const history = await get(
+      c.manager,
+      `/replacement-cases/${id}/emails`,
+    ).expect(200);
+    expect(history.body.total).toBe(2);
+    const [failed, sent] = history.body.items as {
+      status: string;
+      error: string | null;
+      by: { id: string };
+      to: string;
+      cc: string;
+    }[];
+    expect(failed).toMatchObject({ status: 'FAILED', by: { id: manager.id } });
+    expect(failed!.error).toBeTruthy();
+    expect(sent).toMatchObject({
+      status: 'SENT',
+      error: null,
+      by: { id: recruiter.id },
+    });
+    expect(sent!.to).toContain(recruiter.email);
+    expect(sent!.cc).toContain(manager.email);
+    const paged = await get(
+      c.manager,
+      `/replacement-cases/${id}/emails?pageSize=1&page=2`,
+    ).expect(200);
+    expect(paged.body.items).toHaveLength(1);
+    // The recruiter who placed the candidate reads it; another recruiter and Accounts do not.
+    await get(c.recruiter, `/replacement-cases/${id}/emails`).expect(200);
+    await get(c.recruiter2, `/replacement-cases/${id}/emails`).expect(404);
+    await get(c.accounts, `/replacement-cases/${id}/emails`).expect(403);
 
     await post(c.manager, `/replacement-cases/${id}/cancel`, {
       reason: 'Closed.',

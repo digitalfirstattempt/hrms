@@ -371,6 +371,17 @@ export class ClientsService {
           changedById: caller.id,
         },
       });
+      // A named onboarding owner is logged from none (T-2103, D-2262).
+      if (created.onboardingOwner) {
+        await tx.onboardingOwnerChange.create({
+          data: {
+            agencyId: caller.agencyId,
+            clientId: created.id,
+            toOwnerId: created.onboardingOwner.id,
+            changedById: caller.id,
+          },
+        });
+      }
       if (importedApproved) {
         await tx.clientApprovalChange.create({
           data: {
@@ -434,9 +445,10 @@ export class ClientsService {
           feeCtcBasis: ClientFeeCtcBasis | null;
           contractStartsOn: string | null;
           contractEndsOn: string | null;
+          onboardingOwnerId: string | null;
         }[]
       >`
-        SELECT "managerId", "status", "feePaise", "sourcingFeePaise", "sourcingFeeBasisPoints", "feeCtcBasis"::text AS "feeCtcBasis", "contractStartsOn"::text AS "contractStartsOn",
+        SELECT "managerId", "status", "onboardingOwnerId", "feePaise", "sourcingFeePaise", "sourcingFeeBasisPoints", "feeCtcBasis"::text AS "feeCtcBasis", "contractStartsOn"::text AS "contractStartsOn",
           "contractEndsOn"::text AS "contractEndsOn"
         FROM "clients"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
@@ -541,6 +553,19 @@ export class ClientsService {
           indiaDay(new Date()),
           'Asked on the client record.',
         );
+      }
+      // A changed onboarding owner leaves who, when, before and after (T-2103, D-2262).
+      const ownerAfter = updated.onboardingOwner?.id ?? null;
+      if (ownerAfter !== before.onboardingOwnerId) {
+        await tx.onboardingOwnerChange.create({
+          data: {
+            agencyId: caller.agencyId,
+            clientId: id,
+            fromOwnerId: before.onboardingOwnerId,
+            toOwnerId: ownerAfter,
+            changedById: caller.id,
+          },
+        });
       }
       // Every changed commercial field leaves a before and after row (T-1914, D-1914).
       // An approved client goes back to pending with the diff on its approval trail (T-2052, D-2171).

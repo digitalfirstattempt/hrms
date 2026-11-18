@@ -206,6 +206,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: move('"fromStatus"', '"toStatus"'),
   },
   {
+    key: 'onboarding-owner',
+    table: 'onboarding_owner_changes',
+    area: 'CLIENTS',
+    actor: ACTOR,
+    action: `CASE WHEN "clientId" IS NULL THEN 'Default onboarding owner changed' ELSE 'Onboarding owner changed' END`,
+    subject: `coalesce(${lookup('clients', 'clientId')}, 'Agency default')`,
+    detail: `coalesce(${person('fromOwnerId')}, 'none') || ' → ' || coalesce(${person('toOwnerId')}, 'none')`,
+  },
+  {
     key: 'client-approval',
     table: 'client_approval_changes',
     area: 'CLIENTS',
@@ -326,6 +335,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     action: `'Joining date set'`,
     subject: candidateVia('joinings', 'joiningId'),
     detail: '"note"',
+  },
+  {
+    key: 'joining-active',
+    table: 'joining_active_changes',
+    area: 'JOININGS',
+    actor: ACTOR,
+    action: `CASE WHEN "toDate" IS NULL THEN 'Active date cleared' ELSE 'Active date set' END`,
+    subject: candidateVia('joinings', 'joiningId'),
+    detail: `concat_ws(' → ', coalesce(to_char("fromDate", 'YYYY-MM-DD'), 'none'), coalesce(to_char("toDate", 'YYYY-MM-DD'), 'none'))`,
   },
   {
     key: 'joining-billing',

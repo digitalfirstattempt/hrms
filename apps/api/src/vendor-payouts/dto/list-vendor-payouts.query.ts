@@ -21,6 +21,12 @@ export class ListVendorPayoutsQuery extends PaginationQuery {
   @IsUUID('all', { message: 'Choose a valid vendor.' })
   vendorId?: string;
 
+  /** One placement's payouts, e.g. the dropped placement of an overdue replacement case (T-1700, FLOW-044). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid joining.' })
+  joiningId?: string;
+
   @ApiPropertyOptional({ enum: VENDOR_PAYOUT_STATUSES })
   @IsOptional()
   @IsIn(VENDOR_PAYOUT_STATUSES, { message: 'Choose a valid status.' })

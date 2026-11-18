@@ -54,9 +54,25 @@ export class OnboardingOwnerService {
       });
       if (!person) throw new BadRequestException(NOT_A_DEFAULT_ONBOARDING_OWNER);
     }
-    await this.prisma.agency.update({
-      where: { id: caller.agencyId },
-      data: { onboardingOwnerId: userId },
+    // Locked so two changes at once each log the owner they replaced (T-2103, D-2262).
+    await this.prisma.$transaction(async (tx) => {
+      const [before] = await tx.$queryRaw<
+        { onboardingOwnerId: string | null }[]
+      >`SELECT "onboardingOwnerId" FROM "agencies" WHERE "id" = ${caller.agencyId} FOR UPDATE`;
+      const from = before?.onboardingOwnerId ?? null;
+      if (from === userId) return;
+      await tx.agency.update({
+        where: { id: caller.agencyId },
+        data: { onboardingOwnerId: userId },
+      });
+      await tx.onboardingOwnerChange.create({
+        data: {
+          agencyId: caller.agencyId,
+          fromOwnerId: from,
+          toOwnerId: userId,
+          changedById: caller.id,
+        },
+      });
     });
     return this.getDefault(caller);
   }

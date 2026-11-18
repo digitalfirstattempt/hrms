@@ -14,7 +14,7 @@ import {
 } from '../common/date-only.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
-import { pageArgs } from '../common/pagination.query.js';
+import { PaginationQuery, pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
@@ -32,6 +32,7 @@ import type {
   ReplacementCasePage,
   ReplacementCaseResponse,
 } from './dto/replacement-case.response.js';
+import type { ReplacementReminderAttemptPage } from './dto/replacement-reminder-email.response.js';
 import { commercialFor } from '../invoices/rate-snapshot.js';
 import {
   clauseRefusal,
@@ -397,6 +398,63 @@ export class ReplacementCasesService {
       throw new ConflictException('This replacement case is already closed.');
     }
     return this.read(id, indiaDay(now));
+  }
+
+  /**
+   * Every manual reminder email attempt of a case, newest first (T-1804): who, when, to, CC, Sent or Failed with the
+   * reason. The case is read through the caller's joining scope (404 outside it), the same as the list.
+   */
+  async emails(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<ReplacementReminderAttemptPage> {
+    const visible = await this.prisma.replacementCase.findFirst({
+      where: {
+        AND: [
+          { id },
+          {
+            originalJoining: {
+              AND: [joiningScope(caller), { submission: LIVE_SUBMISSION }],
+            },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!visible) throw new NotFoundException(NOT_FOUND);
+    const where = { replacementCaseId: id };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.replacementReminderEmail.findMany({
+        where,
+        select: {
+          id: true,
+          createdAt: true,
+          toEmails: true,
+          ccEmails: true,
+          status: true,
+          error: true,
+          sentBy: { select: { id: true, name: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.replacementReminderEmail.count({ where }),
+    ]);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        at: row.createdAt.toISOString(),
+        by: row.sentBy,
+        to: row.toEmails,
+        cc: row.ccEmails,
+        status: row.status,
+        error: row.error,
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   private async read(

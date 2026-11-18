@@ -162,4 +162,33 @@ describe('ReplacementNoticesService (T-1719)', () => {
       { userId: 'tl', documentKey: 'replacement:case-1:1' },
     );
   });
+
+  it('alerts the Owner and a Manager once that a deadline was missed, never on the due day, a TL or a Recruiter (T-1700)', async () => {
+    const kindsFor = async (role: 'BOSS' | 'MANAGER' | 'TL' | 'RECRUITER', days: number) => {
+      const { prisma, service } = make();
+      prisma.replacementCase.findMany.mockResolvedValue([caseRow(days)]);
+      await service.raiseFor({ id: 'u', agencyId: 'a', role }, NOW);
+      const data = prisma.notification.createMany.mock.calls[0]![0].data as {
+        kind: string;
+        documentKey: string;
+      }[];
+      return data.map((d) => `${d.kind}:${d.documentKey}`);
+    };
+    expect(await kindsFor('MANAGER', -1)).toEqual([
+      'REPLACEMENT_DEADLINE:replacement:case-1:0',
+      'REPLACEMENT_OVERDUE:replacement-overdue:case-1',
+    ]);
+    expect(await kindsFor('BOSS', -9)).toContain(
+      'REPLACEMENT_OVERDUE:replacement-overdue:case-1',
+    );
+    expect(await kindsFor('MANAGER', 0)).toEqual([
+      'REPLACEMENT_DEADLINE:replacement:case-1:0',
+    ]);
+    expect(await kindsFor('TL', -1)).toEqual([
+      'REPLACEMENT_DEADLINE:replacement:case-1:0',
+    ]);
+    expect(await kindsFor('RECRUITER', -1)).toEqual([
+      'REPLACEMENT_DEADLINE:replacement:case-1:0',
+    ]);
+  });
 });
