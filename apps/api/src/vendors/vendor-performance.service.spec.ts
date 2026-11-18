@@ -64,7 +64,7 @@ describe('VendorPerformanceService.list', () => {
   };
 
   const db = {
-    $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
+    $queryRaw: vi.fn(async (..._sql: unknown[]): Promise<unknown[]> => []),
     vendor: { findMany: vi.fn() },
     vendorRequirement: { groupBy: vi.fn(async () => []) },
   };
