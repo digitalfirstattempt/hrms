@@ -167,6 +167,74 @@ describe('Record-level access scope (e2e)', () => {
     expect(await status(t.cookie.tl, t.mates.id)).toBe(404);
   });
 
+  // T-1915 (add-on NEW-049): the scope reaches the pipeline too (`submissionScope`), not only the candidate list.
+  it('the record scope also opens and closes other people\'s submissions', async () => {
+    const t = await setup();
+    const client = await prisma.client.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `Deepa Mills ${randomInt(0, 1_000_000)}`,
+        managerId: t.manager.id,
+        createdById: t.boss.id,
+      },
+      select: { id: true },
+    });
+    const requirement = await prisma.requirement.create({
+      data: {
+        clientId: client.id,
+        title: 'Telecaller',
+        createdById: t.manager.id,
+        status: 'OPEN',
+      },
+      select: { id: true },
+    });
+    const submission = (candidateId: string, ownerId: string) =>
+      prisma.submission.create({
+        data: { candidateId, requirementId: requirement.id, ownerId },
+        select: { id: true },
+      });
+    const mine = await submission(t.mine.id, t.rec.id);
+    const fars = await submission(t.fars.id, t.far.id);
+    /** The ids the Recruiter's pipeline list gives for the far recruiter's candidate. */
+    const listed = async () => {
+      const res = await get(
+        t.cookie.rec,
+        `/submissions?candidateId=${t.fars.id}&pageSize=100`,
+      ).expect(200);
+      return (res.body.items as { id: string }[]).map((s) => s.id);
+    };
+    try {
+      // Default (own): another team's submission is out of reach.
+      await get(t.cookie.rec, `/submissions/${fars.id}`).expect(404);
+      expect(await listed()).toEqual([]);
+      await get(t.cookie.rec, `/submissions/${mine.id}`).expect(200);
+
+      // BRANCH: the far recruiter shares the branch, so their submission opens.
+      for (const id of [t.rec.id, t.far.id]) {
+        await patch(t.cookie.boss, `/employees/${id}/record-access`, {
+          recordScope: id === t.rec.id ? 'BRANCH' : null,
+          branch: t.branch,
+        }).expect(200);
+      }
+      await get(t.cookie.rec, `/submissions/${fars.id}`).expect(200);
+      expect(await listed()).toEqual([fars.id]);
+
+      // Back to the default: closed again.
+      await patch(t.cookie.boss, `/employees/${t.rec.id}/record-access`, {
+        recordScope: null,
+        branch: null,
+      }).expect(200);
+      await get(t.cookie.rec, `/submissions/${fars.id}`).expect(404);
+      expect(await listed()).toEqual([]);
+    } finally {
+      await prisma.submission.deleteMany({
+        where: { requirementId: requirement.id },
+      });
+      await prisma.requirement.delete({ where: { id: requirement.id } });
+      await prisma.client.delete({ where: { id: client.id } });
+    }
+  });
+
   it('writes a change row with the before and after', async () => {
     const t = await setup();
     await patch(t.cookie.boss, `/employees/${t.rec.id}/record-access`, {
