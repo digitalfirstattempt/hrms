@@ -3,10 +3,20 @@ import {
   LINK_NOT_AVAILABLE,
   hashOnboardingToken,
 } from '../client-onboarding/onboarding-token.js';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { FileStorageService } from '../common/file-storage.service.js';
+import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorsService } from '../vendors/vendors.service.js';
 import type { RegisterVendorDto } from './dto/vendor-registration.dto.js';
+import {
+  createRegistrationRequests,
+  removeStored,
+  storeRegistrationDocuments,
+  type RegistrationFiles,
+} from './registration-documents.js';
 import type {
+  PublicVendorRegistrationAgencyResponse,
   PublicVendorRegistrationLinkResponse,
   PublicVendorRegistrationReceiptResponse,
 } from './dto/vendor-registration.response.js';
@@ -21,7 +31,45 @@ export class VendorRegistrationPublicService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly vendors: VendorsService,
+    private readonly settings: AppSettingsService,
+    private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
   ) {}
+
+  /**
+   * Writes the vendor with its KYC files (T-2065, D-2142): the files are checked and stored first, then the vendor row
+   * and one submitted document request per file go in one transaction; the files are removed if that fails.
+   */
+  private async withDocuments(
+    agencyId: string,
+    actorId: string,
+    dto: RegisterVendorDto,
+    files: RegistrationFiles | undefined,
+    write: (
+      inTransaction: Parameters<VendorsService['registerPublicly']>[2],
+    ) => Promise<{ code: number }>,
+  ): Promise<PublicVendorRegistrationReceiptResponse> {
+    const stored = await storeRegistrationDocuments(
+      this.storage,
+      // The column's default when the form names none.
+      dto.vendorType ?? 'AGENCY',
+      files,
+    );
+    try {
+      const { code } = await write((tx, vendorId) =>
+        createRegistrationRequests(
+          tx,
+          this.limits,
+          { vendorId, agencyId, actorId },
+          stored,
+        ),
+      );
+      return { reference: `VEN-${String(code).padStart(4, '0')}` };
+    } catch (error) {
+      await removeStored(this.storage, stored);
+      throw error;
+    }
+  }
 
   private async open(token: string, now: Date) {
     const link = await this.prisma.vendorRegistrationLink.findFirst({
@@ -58,10 +106,67 @@ export class VendorRegistrationPublicService {
   async register(
     token: string,
     dto: RegisterVendorDto,
+    files: RegistrationFiles | undefined,
     now = new Date(),
   ): Promise<PublicVendorRegistrationReceiptResponse> {
     const link = await this.open(token, now);
-    const { code } = await this.vendors.registerThroughLink(link, dto);
-    return { reference: `VEN-${String(code).padStart(4, '0')}` };
+    return this.withDocuments(
+      link.agencyId,
+      link.createdById,
+      dto,
+      files,
+      (inTransaction) =>
+        this.vendors.registerThroughLink(link, dto, inTransaction),
+    );
+  }
+
+  /**
+   * The agency behind a public page token (T-2049, D-2141), with the Owner who manages its vendors. An unknown token, an
+   * archived agency, a page the Owner turned off or an agency with no active Owner are one and the same 404.
+   */
+  private async openAgency(token: string) {
+    const agency = await this.prisma.agency.findFirst({
+      where: { vendorRegistrationToken: token, archivedAt: null },
+      select: {
+        id: true,
+        name: true,
+        users: {
+          where: { role: 'BOSS', archivedAt: null },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+          select: { id: true },
+        },
+      },
+    });
+    const owner = agency?.users[0];
+    if (
+      !agency ||
+      !owner ||
+      !(await this.settings.get('vendors.publicRegistration', agency.id))
+    ) {
+      throw new NotFoundException(LINK_NOT_AVAILABLE);
+    }
+    return { agencyId: agency.id, agencyName: agency.name, ownerId: owner.id };
+  }
+
+  async agency(token: string): Promise<PublicVendorRegistrationAgencyResponse> {
+    const { agencyName } = await this.openAgency(token);
+    return { agencyName };
+  }
+
+  async registerPublicly(
+    token: string,
+    dto: RegisterVendorDto,
+    files: RegistrationFiles | undefined,
+  ): Promise<PublicVendorRegistrationReceiptResponse> {
+    const agency = await this.openAgency(token);
+    return this.withDocuments(
+      agency.agencyId,
+      agency.ownerId,
+      dto,
+      files,
+      (inTransaction) =>
+        this.vendors.registerPublicly(agency, dto, inTransaction),
+    );
   }
 }

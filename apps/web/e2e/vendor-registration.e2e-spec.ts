@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { SLA_CLOCKS, SLA_CLOCK_LABEL, VENDOR_REGISTRATION_SOURCE_LABEL } from "@fa/shared";
+import { SLA_CLOCKS, SLA_CLOCK_LABEL, VENDOR_REGISTRATION_SOURCE_LABEL, registrationDocumentsFor } from "@fa/shared";
 import { expect, test } from "@playwright/test";
 import { consoleErrors, handled } from "./console";
 import { API_URL, WRITE_HEADERS } from "./env";
@@ -46,6 +46,10 @@ test("a Manager issues a registration link, a vendor registers through it and st
   await form.getByRole("combobox", { name: /^Base state/ }).click();
   await visitor.getByRole("option", { name: "Maharashtra" }).click();
   await form.getByLabel(/^PIN code/).fill("411001");
+  // T-2065 (D-2142): a staffing company's KYC files.
+  for (const doc of registrationDocumentsFor("AGENCY")) {
+    await form.locator(`#doc-${doc.field}`).setInputFiles({ name: `${doc.field}.pdf`, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n% Deepa\n") });
+  }
   await form.getByLabel("City", { exact: true }).fill("Pune");
   await form.getByRole("combobox", { name: "State", exact: true }).click();
   await visitor.getByRole("option", { name: "Maharashtra" }).click();

@@ -6,6 +6,12 @@ import { IntakeThrottle } from './../src/client-onboarding/intake-throttle.js';
 import { newOnboardingToken } from './../src/client-onboarding/onboarding-token.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
+  PDF_BYTES,
+  registrationFiles,
+  sendRegistration,
+  type RegistrationFile,
+} from './vendor-registration-fixture.js';
+import {
   bootApp,
   createDeepa,
   sessionFor,
@@ -17,7 +23,9 @@ function randomPhone(): string {
   return `6${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 }
 
-const body = (extra: object = {}) => ({
+const body = (
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> => ({
   vendorType: 'AGENCY',
   name: 'Deepa Staffing Link',
   city: 'Pune',
@@ -59,11 +67,18 @@ describe('Vendor registration link (e2e)', () => {
       .send(data);
   const get = (cookie: string, path: string) =>
     http().get(`/api/v1${path}`).set('Cookie', cookie);
-  const pub = (token: string, data: object) =>
-    http()
-      .post(`/api/v1/vendor-registration/public/${token}`)
-      .set('X-Requested-With', 'fetch')
-      .send(data);
+  const pub = (
+    token: string,
+    data: Record<string, unknown>,
+    files?: RegistrationFile[],
+  ) =>
+    sendRegistration(
+      http()
+        .post(`/api/v1/vendor-registration/public/${token}`)
+        .set('X-Requested-With', 'fetch'),
+      data,
+      files,
+    );
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp({
@@ -105,9 +120,10 @@ describe('Vendor registration link (e2e)', () => {
     expect(link.body.token).toHaveLength(43);
     expect(link.body.state).toBe('OPEN');
     // The token is shown once: the list never has it.
-    const listed = await get(managerCookie, '/vendor-registration/links').expect(
-      200,
-    );
+    const listed = await get(
+      managerCookie,
+      '/vendor-registration/links',
+    ).expect(200);
     expect(JSON.stringify(listed.body)).not.toContain(link.body.token);
 
     const info = await http()
@@ -210,9 +226,10 @@ describe('Vendor registration link (e2e)', () => {
       managerCookie,
       `/vendor-registration/links/${link.body.id}/revoke`,
     ).expect(409);
-    const expired = await post(managerCookie, '/vendor-registration/links').expect(
-      201,
-    );
+    const expired = await post(
+      managerCookie,
+      '/vendor-registration/links',
+    ).expect(201);
     await prisma.vendorRegistrationLink.update({
       where: { id: expired.body.id },
       data: { expiresAt: new Date(Date.now() - 1000) },
@@ -240,14 +257,14 @@ describe('Vendor registration link (e2e)', () => {
     const theirs = await post(otherCookie, '/vendor-registration/links').expect(
       201,
     );
-    const seenByManager = (await get(managerCookie, '/vendor-registration/links')).body.items.map(
-      (l: { id: string }) => l.id,
-    );
+    const seenByManager = (
+      await get(managerCookie, '/vendor-registration/links')
+    ).body.items.map((l: { id: string }) => l.id);
     expect(seenByManager).toContain(mine.body.id);
     expect(seenByManager).not.toContain(theirs.body.id);
-    const seenByBoss = (await get(bossCookie, '/vendor-registration/links?pageSize=100')).body.items.map(
-      (l: { id: string }) => l.id,
-    );
+    const seenByBoss = (
+      await get(bossCookie, '/vendor-registration/links?pageSize=100')
+    ).body.items.map((l: { id: string }) => l.id);
     expect(seenByBoss).toEqual(
       expect.arrayContaining([mine.body.id, theirs.body.id]),
     );
@@ -276,6 +293,118 @@ describe('Vendor registration link (e2e)', () => {
     expect(reg.body.reference).toBeDefined();
     const found = await get(otherCookie, '/vendors?q=Deepa%20Handed%20Over');
     expect(found.body.items[0].owner.id).toBe(otherManager.id);
+  });
+
+  // T-2065 (D-2142): the KYC files come with the registration; the set follows the vendor type.
+  it('refuses a registration without the files its type needs, or with the wrong ones', async () => {
+    const link = await post(managerCookie, '/vendor-registration/links').expect(
+      201,
+    );
+    const t = link.body.token as string;
+    const before = await prisma.vendor.count({
+      where: { name: 'Deepa No Files' },
+    });
+    const none = await pub(t, body({ name: 'Deepa No Files' }), []);
+    expect(none.status).toBe(400);
+    expect(Object.keys(none.body.fields).sort()).toEqual(
+      ['authorisedAadhaar', 'authorisedPan', 'bankProof', 'companyPan'].sort(),
+    );
+    const freelancer = await pub(
+      t,
+      body({ name: 'Deepa No Files', vendorType: 'FREELANCER' }),
+      registrationFiles('FREELANCER').filter((f) => f.field !== 'pan'),
+    );
+    expect(freelancer.status).toBe(400);
+    expect(freelancer.body.fields).toEqual({ pan: ['PAN card is needed.'] });
+    // A file meant for the other type.
+    const extra = await pub(
+      t,
+      body({ name: 'Deepa No Files', vendorType: 'FREELANCER' }),
+      [
+        ...registrationFiles('FREELANCER'),
+        { field: 'companyPan', bytes: PDF_BYTES, name: 'c.pdf' },
+      ],
+    );
+    expect(extra.status).toBe(400);
+    expect(extra.body.fields).toEqual({
+      companyPan: [
+        'Company PAN card is not asked for this vendor type. Remove it and send again.',
+      ],
+    });
+    // Not really a PDF.
+    const fake = await pub(
+      t,
+      body({ name: 'Deepa No Files' }),
+      registrationFiles('AGENCY').map((f) =>
+        f.field === 'companyPan'
+          ? { ...f, bytes: Buffer.from('not a pdf') }
+          : f,
+      ),
+    );
+    expect(fake.status).toBe(400);
+    expect(fake.body.fields).toEqual({
+      companyPan: ['The file must be a PDF, JPG or PNG.'],
+    });
+    // An unknown file field is refused by the upload itself.
+    await pub(t, body({ name: 'Deepa No Files' }), [
+      { field: 'passport', bytes: PDF_BYTES, name: 'p.pdf' },
+    ]).expect(400);
+    expect(
+      await prisma.vendor.count({ where: { name: 'Deepa No Files' } }),
+    ).toBe(before);
+  });
+
+  it('lands each file as a submitted document request staff may preview; a TL may not', async () => {
+    const link = await post(managerCookie, '/vendor-registration/links').expect(
+      201,
+    );
+    await pub(
+      link.body.token,
+      body({ name: 'Deepa Freelance Files', vendorType: 'FREELANCER' }),
+    ).expect(201);
+    const vendor = await prisma.vendor.findFirstOrThrow({
+      where: { name: 'Deepa Freelance Files' },
+      select: { id: true },
+    });
+    const list = await get(
+      managerCookie,
+      `/vendors/${vendor.id}/document-requests`,
+    ).expect(200);
+    const items = list.body.items as {
+      id: string;
+      kind: string;
+      label: string;
+      status: string;
+      files: { id: string; version: number; mimeType: string }[];
+    }[];
+    expect(items.map((r) => r.kind).sort()).toEqual(
+      ['BANK_PROOF', 'IDENTITY_PROOF', 'PAN_CARD'].sort(),
+    );
+    expect(items.every((r) => r.status === 'SUBMITTED')).toBe(true);
+    const bank = items.find((r) => r.kind === 'BANK_PROOF');
+    expect(bank?.files).toHaveLength(1);
+    const file = await get(
+      bossCookie,
+      `/vendors/${vendor.id}/document-requests/${bank?.id}/files/${bank?.files[0]?.id}`,
+    ).expect(200);
+    expect(file.headers['content-type']).toBe('image/png');
+    const pan = items.find((r) => r.kind === 'PAN_CARD');
+    const pdf = await get(
+      managerCookie,
+      `/vendors/${vendor.id}/document-requests/${pan?.id}/files/${pan?.files[0]?.id}`,
+    ).expect(200);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    await get(tlCookie, `/vendors/${vendor.id}/document-requests`).expect(403);
+    // The history says the vendor sent them.
+    const history = await get(
+      managerCookie,
+      `/vendors/${vendor.id}/document-requests/history`,
+    ).expect(200);
+    expect(
+      (history.body.items as { kind: string; by: unknown }[]).filter(
+        (e) => e.kind === 'SUBMITTED' && e.by === null,
+      ),
+    ).toHaveLength(3);
   });
 
   it('refuses a public write without X-Requested-With', async () => {

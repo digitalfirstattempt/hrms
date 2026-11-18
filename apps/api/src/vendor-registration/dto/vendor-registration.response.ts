@@ -38,7 +38,8 @@ export class VendorRegistrationLinkResponse {
 /** The answer to creating a link: the only time the token is shown. */
 export class CreatedVendorRegistrationLinkResponse extends VendorRegistrationLinkResponse {
   @ApiProperty({
-    description: 'Secret token of the link. Shown once; open /vendor-register/<token>.',
+    description:
+      'Secret token of the link. Shown once; open /vendor-register/<token>.',
   })
   token: string;
 }
@@ -70,4 +71,25 @@ export class PublicVendorRegistrationReceiptResponse {
   /** The reference to quote to staff, `VEN-0001`. */
   @ApiProperty()
   reference: string;
+}
+
+/** The agency's always-on public registration page as staff see it (T-2049, D-2141). */
+export class VendorPublicRegistrationPageResponse {
+  /** False when the Owner turned the page off (`vendors.publicRegistration`); the link then answers 404. */
+  @ApiProperty()
+  enabled: boolean;
+
+  /** The token in the page's link. The same for every staff member of the agency; it never expires. */
+  @ApiProperty()
+  token: string;
+
+  /** The web path of the page, `/vendor-join/<token>`. */
+  @ApiProperty({ example: '/vendor-join/abc' })
+  path: string;
+}
+
+/** What the public page shows before the form (T-2049): only the agency's name. */
+export class PublicVendorRegistrationAgencyResponse {
+  @ApiProperty()
+  agencyName: string;
 }

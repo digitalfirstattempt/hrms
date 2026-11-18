@@ -1,6 +1,6 @@
 "use client";
 
-import { INDIAN_STATE_NAMES, VENDOR_MAX_WORKING_LOCATIONS, VENDOR_TYPES, VENDOR_TYPE_LABEL, type VendorType } from "@fa/shared";
+import { INDIAN_STATE_NAMES, registrationDocumentsFor, VENDOR_MAX_WORKING_LOCATIONS, VENDOR_TYPES, VENDOR_TYPE_LABEL, type VendorRegistrationDocumentField, type VendorType } from "@fa/shared";
 import { CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Field } from "@/components/patterns/field";
@@ -12,25 +12,29 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
-import { useRegisterVendor, useRegistrationLink, type RegisterVendorBody } from "./queries";
+import { DOCUMENT_ACCEPT, documentProblem } from "@/lib/document-file";
+import { useRegisterVendor, useRegistrationLink, type RegisterVendorBody, type RegistrationForm, type RegistrationKind } from "./queries";
 
 type Row = { key: number; city: string; state: string };
 
 /**
  * What a vendor opens from a registration link (T-1905, D-1930): who it is, where it is based and which cities and
  * states it works in. It lands in staff's onboarding review; it sees nothing else of the agency. A link that is not
- * valid (unknown, expired or revoked) shows one sentence and nothing else.
+ * valid (unknown, expired or revoked) shows one sentence and nothing else. The agency's public page (T-2049, D-2141) is
+ * the same form on its own route; a page the Owner turned off reads as closed.
  */
-export function VendorRegisterForm({ token }: { token: string }) {
-  const link = useRegistrationLink(token);
+export function VendorRegisterForm({ kind = "link", token }: { kind?: RegistrationKind; token: string }) {
+  const link = useRegistrationLink(kind, token);
   if (link.isPending) return <Skeleton className="h-64 w-full max-w-xl" />;
   if (link.error) {
     const invalid = link.error instanceof ApiError && link.error.status === 404;
     return (
       <Card className="w-full max-w-xl">
         <CardHeader>
-          <CardTitle className="text-lg">{invalid ? "This link is not valid" : "Something went wrong"}</CardTitle>
-          <CardDescription>{invalid ? "It may have expired or been closed. Ask your First Attempt contact for a new one." : errorMessage(link.error)}</CardDescription>
+          <CardTitle className="text-lg">{!invalid ? "Something went wrong" : kind === "link" ? "This link is not valid" : "Registration is closed"}</CardTitle>
+          <CardDescription>
+            {!invalid ? errorMessage(link.error) : kind === "link" ? "It may have expired or been closed. Ask your First Attempt contact for a new one." : "This agency is not taking vendor registrations here right now. Ask your contact there for a registration link."}
+          </CardDescription>
         </CardHeader>
         {!invalid && (
           <CardContent>
@@ -42,16 +46,19 @@ export function VendorRegisterForm({ token }: { token: string }) {
       </Card>
     );
   }
-  return <RegisterCard token={token} agencyName={link.data.agencyName} />;
+  return <RegisterCard kind={kind} token={token} agencyName={link.data.agencyName} />;
 }
 
-function RegisterCard({ token, agencyName }: { token: string; agencyName: string }) {
-  const register = useRegisterVendor(token);
+function RegisterCard({ kind, token, agencyName }: { kind: RegistrationKind; token: string; agencyName: string }) {
+  const register = useRegisterVendor(kind, token);
   const [type, setType] = useState<VendorType>("AGENCY");
   const [baseState, setBaseState] = useState("");
   const [rows, setRows] = useState<Row[]>([{ key: 0, city: "", state: "" }]);
   const [nextKey, setNextKey] = useState(1);
   const [reference, setReference] = useState<string | null>(null);
+  // A document the browser can already tell is wrong (type, size), by field; the API checks every file again.
+  const [fileProblems, setFileProblems] = useState<Partial<Record<VendorRegistrationDocumentField, string>>>({});
+  const documents = registrationDocumentsFor(type);
 
   if (reference) {
     return (
@@ -73,8 +80,25 @@ function RegisterCard({ token, agencyName }: { token: string; agencyName: string
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
     const optional = (name: string) => text(name) || null;
+    const files: RegistrationForm["files"] = {};
+    const problems: typeof fileProblems = {};
+    for (const doc of documents) {
+      const file = form.get(doc.field);
+      if (file instanceof File && file.size > 0) {
+        const problem = documentProblem(file);
+        if (problem) problems[doc.field] = problem;
+        else files[doc.field] = file;
+      } else problems[doc.field] = `${doc.label} is needed.`;
+    }
+    setFileProblems(problems);
+    if (Object.keys(problems).length > 0) {
+      event.currentTarget.querySelector<HTMLElement>(`#doc-${Object.keys(problems)[0]}`)?.focus();
+      return;
+    }
     register.mutate(
       {
+        files,
+        body: {
         vendorType: type,
         name: text("name"),
         contactName: text("contactName"),
@@ -87,6 +111,7 @@ function RegisterCard({ token, agencyName }: { token: string; agencyName: string
         basePin: text("basePin"),
         gstin: optional("gstin"),
         workingLocations: rows.filter((r) => r.city.trim() || r.state).map((r) => ({ city: r.city.trim(), state: r.state as RegisterVendorBody["baseState"] })),
+        },
       },
       { onSuccess: (receipt) => setReference(receipt.reference) },
     );
@@ -99,7 +124,7 @@ function RegisterCard({ token, agencyName }: { token: string; agencyName: string
     <Card className="w-full max-w-xl">
       <CardHeader>
         <CardTitle className="text-lg">Register with {agencyName}</CardTitle>
-        <CardDescription>Tell us who you are and where you work. Fields marked * are needed. Documents and bank details come later, after we have reviewed this.</CardDescription>
+        <CardDescription>Tell us who you are and where you work, and upload your KYC documents. Fields marked * are needed. Bank account details come later, after we have reviewed this.</CardDescription>
       </CardHeader>
       <CardContent>
         <Form error={register.error} onSubmit={onSubmit} aria-label="Vendor registration" className="grid gap-4">
@@ -188,6 +213,23 @@ function RegisterCard({ token, agencyName }: { token: string; agencyName: string
                 <Plus /> Add another city
               </Button>
             )}
+          </fieldset>
+          <fieldset className="grid gap-3">
+            <legend className="text-overline text-muted-foreground uppercase">Documents</legend>
+            <p className="text-xs text-muted-foreground">PDF, JPG or PNG, up to 2 MB each. Only the agency&apos;s reviewers can open them.</p>
+            {documents.map((doc) => (
+              <Field key={doc.field} id={`doc-${doc.field}`} name={doc.field} label={doc.label} required error={fileProblems[doc.field] ?? null}>
+                <Input
+                  id={`doc-${doc.field}`}
+                  name={doc.field}
+                  type="file"
+                  accept={DOCUMENT_ACCEPT}
+                  required
+                  onChange={() => setFileProblems((all) => ({ ...all, [doc.field]: undefined }))}
+                  className="text-sm"
+                />
+              </Field>
+            ))}
           </fieldset>
           <FormErrorNote />
           <Button type="submit" disabled={register.isPending}>

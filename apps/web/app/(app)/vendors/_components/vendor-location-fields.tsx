@@ -12,9 +12,9 @@ import type { Vendor } from "./queries";
 /** One city and state pair of the working-locations list; `key` is a stable React key. */
 export type LocationRow = { key: number; city: string; state: string };
 
-/** The rows a form starts with: the vendor's saved pairs, or one empty row. */
-export function initialLocationRows(vendor: Vendor | null): LocationRow[] {
-  const saved = vendor?.workingLocations ?? [];
+/** The rows a form starts with: the vendor's saved pairs, else a resumed draft's pairs (T-1960), else one empty row. */
+export function initialLocationRows(vendor: Vendor | null, draft: readonly { city?: string; state?: string }[] = []): LocationRow[] {
+  const saved = vendor?.workingLocations ?? draft.map((l) => ({ city: l.city ?? "", state: l.state ?? "" }));
   return saved.length > 0 ? saved.map((l, key) => ({ key, city: l.city, state: l.state })) : [{ key: 0, city: "", state: "" }];
 }
 
@@ -36,21 +36,21 @@ function StateSelect({ id, value, onChange }: { id: string; value: string; onCha
 }
 
 /** Alternate mobile, registered address, base state and PIN (T-1918, D-2011). Text inputs ride the form's FormData. */
-export function VendorBaseFields({ vendor, baseState, onBaseState }: { vendor: Vendor | null; baseState: string; onBaseState: (state: string) => void }) {
+export function VendorBaseFields({ vendor, draftText, baseState, onBaseState }: { vendor: Vendor | null; draftText?: (name: "alternatePhone" | "registeredAddress" | "basePin") => string | undefined; baseState: string; onBaseState: (state: string) => void }) {
   return (
     <>
       <Field id="alternatePhone" label="Alternate mobile" hint="A second 10-digit Indian mobile number.">
-        <Input id="alternatePhone" name="alternatePhone" type="tel" inputMode="tel" maxLength={20} defaultValue={vendor?.alternatePhone ?? ""} autoComplete="off" className="tabular sm:max-w-60" />
+        <Input id="alternatePhone" name="alternatePhone" type="tel" inputMode="tel" maxLength={20} defaultValue={vendor?.alternatePhone ?? draftText?.("alternatePhone") ?? ""} autoComplete="off" className="tabular sm:max-w-60" />
       </Field>
       <Field id="registeredAddress" label="Registered address">
-        <Textarea id="registeredAddress" name="registeredAddress" rows={2} maxLength={400} defaultValue={vendor?.registeredAddress ?? ""} />
+        <Textarea id="registeredAddress" name="registeredAddress" rows={2} maxLength={400} defaultValue={vendor?.registeredAddress ?? draftText?.("registeredAddress") ?? ""} />
       </Field>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
         <Field id="baseState" label="Base state" hint="The base city is the city above.">
           <StateSelect id="baseState" value={baseState} onChange={onBaseState} />
         </Field>
         <Field id="basePin" label="PIN code">
-          <Input id="basePin" name="basePin" inputMode="numeric" maxLength={6} defaultValue={vendor?.basePin ?? ""} autoComplete="off" className="tabular" />
+          <Input id="basePin" name="basePin" inputMode="numeric" maxLength={6} defaultValue={vendor?.basePin ?? draftText?.("basePin") ?? ""} autoComplete="off" className="tabular" />
         </Field>
       </div>
     </>

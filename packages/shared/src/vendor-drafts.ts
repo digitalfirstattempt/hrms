@@ -43,5 +43,8 @@ export const VENDOR_DRAFT_TEXT_FIELDS = [
   "payoutDays",
   "payoutTerms",
   "replacementDays",
+  "alternatePhone",
+  "registeredAddress",
+  "basePin",
 ] as const;
 export type VendorDraftTextField = (typeof VENDOR_DRAFT_TEXT_FIELDS)[number];

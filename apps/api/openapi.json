@@ -41068,9 +41068,42 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/RegisterVendorDto"
+                "type": "object",
+                "required": [
+                  "data"
+                ],
+                "properties": {
+                  "data": {
+                    "type": "string",
+                    "description": "JSON of RegisterVendorDto."
+                  },
+                  "aadhaar": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "pan": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "companyPan": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "authorisedAadhaar": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "authorisedPan": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "bankProof": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
               }
             }
           }
@@ -41098,6 +41131,143 @@
         },
         "tags": [
           "VendorRegistrationPublic"
+        ]
+      }
+    },
+    "/vendor-registration/public-page": {
+      "get": {
+        "operationId": "VendorRegistrationPublicPageController_page",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPublicRegistrationPageResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "VendorRegistrationPublicPage"
+        ]
+      }
+    },
+    "/vendor-registration/agency/{token}": {
+      "get": {
+        "operationId": "VendorPublicRegistrationController_agency",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVendorRegistrationAgencyResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The page is not available."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorPublicRegistration"
+        ]
+      },
+      "post": {
+        "operationId": "VendorPublicRegistrationController_register",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "data"
+                ],
+                "properties": {
+                  "data": {
+                    "type": "string",
+                    "description": "JSON of RegisterVendorDto."
+                  },
+                  "aadhaar": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "pan": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "companyPan": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "authorisedAadhaar": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "authorisedPan": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "bankProof": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVendorRegistrationReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid registration details."
+          },
+          "404": {
+            "description": "The page is not available."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorPublicRegistration"
         ]
       }
     },
@@ -75352,6 +75522,21 @@
           "body"
         ]
       },
+      "VendorDraftLocation": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "example": "Pune",
+            "maxLength": 500
+          },
+          "state": {
+            "type": "string",
+            "example": "Maharashtra",
+            "maxLength": 500
+          }
+        }
+      },
       "VendorDraftData": {
         "type": "object",
         "properties": {
@@ -75464,6 +75649,32 @@
             "type": "string",
             "example": "90",
             "maxLength": 500
+          },
+          "alternatePhone": {
+            "type": "string",
+            "example": "+91 98765 43211",
+            "maxLength": 500
+          },
+          "registeredAddress": {
+            "type": "string",
+            "example": "12 MG Road, Pune",
+            "maxLength": 500
+          },
+          "baseState": {
+            "type": "string",
+            "example": "Maharashtra",
+            "maxLength": 500
+          },
+          "basePin": {
+            "type": "string",
+            "example": "411001",
+            "maxLength": 500
+          },
+          "workingLocations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorDraftLocation"
+            }
           }
         }
       },
@@ -87267,6 +87478,37 @@
         },
         "required": [
           "reference"
+        ]
+      },
+      "VendorPublicRegistrationPageResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "example": "/vendor-join/abc"
+          }
+        },
+        "required": [
+          "enabled",
+          "token",
+          "path"
+        ]
+      },
+      "PublicVendorRegistrationAgencyResponse": {
+        "type": "object",
+        "properties": {
+          "agencyName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agencyName"
         ]
       },
       "RegisterAgencyDto": {

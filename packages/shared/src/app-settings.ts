@@ -398,6 +398,13 @@ export const APP_SETTINGS = {
     description:
       "A vendor needs at least this many supplied candidates to be priority, so one lucky placement does not decide.",
   },
+  "vendors.publicRegistration": {
+    type: "boolean",
+    default: true,
+    label: "Public vendor registration page",
+    description:
+      "When on (the default), anyone with your agency's public registration page link can register as a vendor; each registration waits in Onboarding for review. Turn it off to close the page. Shared registration links are not affected.",
+  },
 } as const satisfies Record<string, SettingDefinition>;
 
 /** `area.name`, camelCase: the shape every registered key has. */

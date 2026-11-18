@@ -92,6 +92,11 @@ model Agency {
   billingGstin   String?
   billingAddress String?
 
+  /// The token in the agency's always-on public vendor registration page link (T-2049, D-2141): 43 random base64url
+  /// characters, made the first time staff open the page's link. Not secret from the public it is shared with; the
+  /// Owner closes the page with the `vendors.publicRegistration` setting.
+  vendorRegistrationToken String? @unique
+
   @@map("agencies")
 }
 

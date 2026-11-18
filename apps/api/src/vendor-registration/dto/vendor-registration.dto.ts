@@ -6,6 +6,7 @@ import {
   VENDOR_REGISTRATION_LINK_STATES,
   type VendorRegistrationLinkState,
 } from '@fa/shared';
+import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -24,6 +25,7 @@ import {
 import { toEmailOrNull } from '../../candidates/dto/create-candidate.dto.js';
 import { PaginationQuery } from '../../common/pagination.query.js';
 import { trim, trimOrNull } from '../../common/text.js';
+import { validationException } from '../../common/validation-errors.js';
 import {
   CreateVendorDto,
   toState,
@@ -110,4 +112,50 @@ export class RegisterVendorDto extends PickType(CreateVendorDto, [
   @Transform(trim)
   @Matches(PIN_PATTERN, { message: PIN_MESSAGE })
   basePin: string;
+}
+
+/**
+ * The text part of a registration form (T-2065, D-2142): `data` is the JSON of `RegisterVendorDto`; the documents travel
+ * as files next to it. `registrationFrom` turns it into the checked body.
+ */
+export class RegisterVendorFormDto {
+  @ApiProperty({
+    description: 'The registration details as JSON (`RegisterVendorDto`).',
+  })
+  @IsString({ message: 'Send the registration details.' })
+  @MaxLength(60_000)
+  data: string;
+}
+
+const NOT_JSON =
+  'The registration details could not be read. Send the form again.';
+
+const registrationPipe = new ValidationPipe({
+  whitelist: true,
+  forbidNonWhitelisted: true,
+  transform: true,
+  exceptionFactory: validationException,
+});
+
+/** The `data` JSON checked exactly like a JSON body: the global pipe's rules and its 400 shape. */
+export async function registrationFrom(
+  form: RegisterVendorFormDto,
+): Promise<RegisterVendorDto> {
+  let value: unknown;
+  try {
+    value = JSON.parse(form.data);
+  } catch {
+    throw new BadRequestException(NOT_JSON);
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new BadRequestException(NOT_JSON);
+  }
+  const dto: unknown = await registrationPipe.transform(value, {
+    type: 'body',
+    metatype: RegisterVendorDto,
+  });
+  if (!(dto instanceof RegisterVendorDto)) {
+    throw new BadRequestException(NOT_JSON);
+  }
+  return dto;
 }
