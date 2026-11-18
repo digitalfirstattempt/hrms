@@ -60478,6 +60478,27 @@
           "instalments"
         ]
       },
+      "StaffingSiteRateResponse": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "string"
+          },
+          "ratePaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "rateBasisPoints": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "site",
+          "ratePaise",
+          "rateBasisPoints"
+        ]
+      },
       "ClientStaffingQuoteResponse": {
         "type": "object",
         "properties": {
@@ -60546,6 +60567,12 @@
           },
           "totalPaise": {
             "type": "number"
+          },
+          "siteRates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingSiteRateResponse"
+            }
           }
         },
         "required": [
@@ -60567,7 +60594,8 @@
           "commitmentPaise",
           "minimumTopUpPaise",
           "retainerPaise",
-          "totalPaise"
+          "totalPaise",
+          "siteRates"
         ]
       },
       "ScheduledMinimum": {
@@ -72574,27 +72602,6 @@
           "from",
           "days",
           "revisionId"
-        ]
-      },
-      "StaffingSiteRateResponse": {
-        "type": "object",
-        "properties": {
-          "site": {
-            "type": "string"
-          },
-          "ratePaise": {
-            "type": "integer",
-            "nullable": true
-          },
-          "rateBasisPoints": {
-            "type": "integer",
-            "nullable": true
-          }
-        },
-        "required": [
-          "site",
-          "ratePaise",
-          "rateBasisPoints"
         ]
       },
       "StaffingMinimumBasisResponse": {

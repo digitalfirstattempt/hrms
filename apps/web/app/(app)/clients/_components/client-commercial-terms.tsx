@@ -102,6 +102,15 @@ function TryMonth({ clientId }: { clientId: string }) {
           {data.minimumWarning}
         </p>
       )}
+      {data && data.siteRates.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Site rates used:{" "}
+          {data.siteRates
+            .map((r) => `${r.site} ${r.ratePaise !== null ? `${formatPaise(r.ratePaise)} per head` : `${(r.rateBasisPoints ?? 0) / 100}%`}`)
+            .join(" · ")}
+          . The other sites are at the contract price.
+        </p>
+      )}
       {data?.effectiveFrom && <p className="text-xs text-muted-foreground">Priced on the terms in force from {formatBusinessDate(data.effectiveFrom)}.</p>}
       <p className="text-xs text-muted-foreground">Preview only. A whole head counts for the whole month and payslip cost is not split between clients.</p>
     </div>

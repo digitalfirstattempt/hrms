@@ -6,6 +6,7 @@ import {
   type StaffingFeeBase,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { StaffingSiteRateResponse } from '../../invoices/dto/invoice.response.js';
 import { ClientManager } from './client.response.js';
 
 /** A CTC band of a SLAB fee. Exactly one of `flatPaise` and `basisPoints` is set. */
@@ -206,4 +207,11 @@ export class ClientStaffingQuoteResponse {
   /** `feePaise + passThroughPaise` plus the commitment and the top-up. */
   @ApiProperty({ type: Number })
   totalPaise: number;
+
+  /**
+   * The sites whose people were priced at the site's own rate in force for the month instead of the contract price,
+   * as the staffing invoice does (T-2111, D-2382); empty when none.
+   */
+  @ApiProperty({ type: [StaffingSiteRateResponse] })
+  siteRates: StaffingSiteRateResponse[];
 }

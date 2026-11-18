@@ -1046,6 +1046,44 @@ describe('Multi-site payroll billing (e2e)', () => {
     });
   });
 
+  describe('the staffing quote reads site rates like the invoice (T-2111, D-2382)', () => {
+    const quote = (clientId: string) =>
+      get(
+        cookies.accounts,
+        `/clients/${clientId}/commercial-terms/staffing-quote?month=${MONTH}`,
+      );
+
+    it('prices a site with its own rate in force for the month at it, and the rest at the contract price', async () => {
+      const client = await threeSites();
+      // Everyone deployed counts in the quote: three at Pune (one without an approved timesheet), one at Nashik.
+      const plain = await quote(client.id);
+      expect(plain.status, JSON.stringify(plain.body)).toBe(200);
+      expect(plain.body).toMatchObject({ feePaise: 800_000, siteRates: [] });
+
+      await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'pune', ratePaise: 300_000 },
+      ]);
+      const own = await quote(client.id);
+      expect(own.body).toMatchObject({
+        headcount: 4,
+        feePaise: 1_100_000,
+        totalPaise: 1_100_000,
+        siteRates: [
+          { site: 'Pune', ratePaise: 300_000, rateBasisPoints: null },
+        ],
+      });
+
+      // Moving the rate's start after the month leaves the month at the contract price.
+      await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'pune', ratePaise: 300_000, rateFrom: '2026-09' },
+      ]);
+      expect((await quote(client.id)).body).toMatchObject({
+        feePaise: 800_000,
+        siteRates: [],
+      });
+    });
+  });
+
   describe('review fixes (D-406)', () => {
     const minimum = (clientId: string, figures: object) =>
       prisma.clientBillingMinimum.create({

@@ -16625,6 +16625,11 @@ export interface components {
             feePaise: number;
             instalments: components["schemas"]["FeeInstalmentBody"][];
         };
+        StaffingSiteRateResponse: {
+            site: string;
+            ratePaise: number | null;
+            rateBasisPoints: number | null;
+        };
         ClientStaffingQuoteResponse: {
             /** @example 2026-10 */
             month: string;
@@ -16648,6 +16653,7 @@ export interface components {
             minimumTopUpPaise: number;
             retainerPaise: number;
             totalPaise: number;
+            siteRates: components["schemas"]["StaffingSiteRateResponse"][];
         };
         ScheduledMinimum: {
             /** Format: date */
@@ -19857,11 +19863,6 @@ export interface components {
             from: string;
             days: number;
             revisionId: string | null;
-        };
-        StaffingSiteRateResponse: {
-            site: string;
-            ratePaise: number | null;
-            rateBasisPoints: number | null;
         };
         StaffingMinimumBasisResponse: {
             minMonthlyPaise: number | null;
