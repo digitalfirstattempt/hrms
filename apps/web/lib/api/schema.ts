@@ -7860,6 +7860,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-agreement-terms/current/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorAgreementTermsController_currentPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-agreement-terms": {
         parameters: {
             query?: never;
@@ -8910,6 +8926,22 @@ export interface paths {
         get: operations["VendorPortalProfileController_agreement"];
         put?: never;
         post: operations["VendorPortalProfileController_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/agreement/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalProfileController_agreementPdf"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11188,6 +11220,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-registration/public/{token}/agreement/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorRegistrationPublicController_linkAgreementPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-registration/public-page": {
         parameters: {
             query?: never;
@@ -11230,6 +11278,22 @@ export interface paths {
         get: operations["VendorPublicRegistrationController_agency"];
         put?: never;
         post: operations["VendorPublicRegistrationController_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-registration/agency/{token}/agreement/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPublicRegistrationController_agencyAgreementPdf"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -20572,15 +20636,19 @@ export interface components {
             /** @example Entered twice. */
             reason: string;
         };
+        VendorAgreementPdfResponse: {
+            /** @example vendor-agreement-v2.pdf */
+            fileName: string;
+            /** @example 120000 */
+            sizeBytes: number;
+        };
         VendorAgreementTermsResponse: {
             /** @example 1 */
             version: number;
             body: string;
             /** Format: date-time */
             publishedAt: string | null;
-        };
-        PublishVendorAgreementTermsDto: {
-            body: string;
+            pdf: components["schemas"]["VendorAgreementPdfResponse"] | null;
         };
         VendorDraftLocation: {
             /** @example Pune */
@@ -21524,6 +21592,7 @@ export interface components {
             body: string;
             /** @description When the version in force was published; null for the built-in first version. */
             effectiveFrom: string | null;
+            pdf: components["schemas"]["VendorAgreementPdfResponse"] | null;
         };
         AcceptVendorAgreementDto: {
             /**
@@ -45388,6 +45457,33 @@ export interface operations {
             };
         };
     };
+    VendorAgreementTermsController_currentPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description The version in force has no PDF. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorAgreementTermsController_publish: {
         parameters: {
             query?: never;
@@ -45397,7 +45493,22 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PublishVendorAgreementTermsDto"];
+                "application/json": {
+                    body: string;
+                    /**
+                     * Format: binary
+                     * @description The PDF of this version, at most 2 MB (multipart only).
+                     */
+                    file?: string;
+                };
+                "multipart/form-data": {
+                    body: string;
+                    /**
+                     * Format: binary
+                     * @description The PDF of this version, at most 2 MB (multipart only).
+                     */
+                    file?: string;
+                };
             };
         };
         responses: {
@@ -45408,6 +45519,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VendorAgreementTermsResponse"];
                 };
+            };
+            /** @description No text, or a file that is empty, not a PDF or over 2 MB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not a platform admin. */
             403: {
@@ -48225,6 +48343,47 @@ export interface operations {
             };
             /** @description The version in force changed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalProfileController_agreementPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the main vendor login. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The version in force has no PDF. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -54080,6 +54239,42 @@ export interface operations {
             };
         };
     };
+    VendorRegistrationPublicController_linkAgreementPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description The link is not valid, or the version has no PDF. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorRegistrationPublicPageController_page: {
         parameters: {
             query?: never;
@@ -54206,6 +54401,42 @@ export interface operations {
                 content?: never;
             };
             /** @description The page is not available. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPublicRegistrationController_agencyAgreementPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description The page is not available, or the version has no PDF. */
             404: {
                 headers: {
                     [name: string]: unknown;

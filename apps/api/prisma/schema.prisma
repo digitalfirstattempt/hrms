@@ -9444,12 +9444,18 @@ model ClientInquiryRoute {
 /// One published wording of the vendor agreement (T-1652, D-1701). Append-only; the highest version is in force, and
 /// version 1 (`VENDOR_AGREEMENT_DEFAULT_BODY` in @fa/shared) is in force while no row exists.
 model VendorAgreementTerm {
-  id          String   @id @default(uuid())
-  version     Int      @unique
-  body        String
-  createdById String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(uuid())
+  version      Int      @unique
+  body         String
+  /// The PDF of this version, given when it is published and never replaced (T-2066, D-2202): all four set or all
+  /// null (CHECK). Platform-wide like the version; read by whoever may read the agreement.
+  pdfKey       String?
+  pdfFileName  String?
+  pdfMimeType  String?
+  pdfSizeBytes Int?
+  createdById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   createdBy User @relation("VendorAgreementTermBy", fields: [createdById], references: [id])
 

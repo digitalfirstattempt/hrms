@@ -15,11 +15,33 @@ export function useCurrentVendorAgreement() {
   });
 }
 
-/** Publishes the next version (`POST /vendor-agreement-terms`, platform admin only, T-1702, D-2201). */
+/**
+ * Publishes the next version (`POST /vendor-agreement-terms`, platform admin only, T-1702, D-2201). With a PDF the body
+ * goes as multipart: the text in `body` and the file in `file` (T-2066, D-2202).
+ */
 export function usePublishVendorAgreement() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: components["schemas"]["PublishVendorAgreementTermsDto"]) => unwrap(api.POST("/vendor-agreement-terms", { body })),
+    mutationFn: ({ body, pdf }: { body: string; pdf: File | null }) =>
+      unwrap(
+        api.POST("/vendor-agreement-terms", {
+          body: { body },
+          bodySerializer: (value) => {
+            if (!pdf) return JSON.stringify(value);
+            const form = new FormData();
+            form.append("body", body);
+            form.append("file", pdf);
+            return form;
+          },
+        }),
+      ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [KEY] }),
+  });
+}
+
+/** The PDF of the version in force as a blob (`GET /vendor-agreement-terms/current/pdf`, T-2066). */
+export function useDownloadVendorAgreementPdf() {
+  return useMutation({
+    mutationFn: () => unwrap(api.GET("/vendor-agreement-terms/current/pdf", { parseAs: "blob" })),
   });
 }

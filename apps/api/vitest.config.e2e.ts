@@ -13,6 +13,10 @@ const SERIAL_SPECS = [
   'test/rate-escalation-notices.e2e-spec.ts',
   'test/data-recovery.e2e-spec.ts',
   'test/plan-limits.e2e-spec.ts',
+  // These publish vendor agreement versions, which every agency's vendors read as the version in force (T-2066): a
+  // file running beside them saw its accepted version 1 go stale (409) mid-test.
+  'test/vendor-agreement-gate.e2e-spec.ts',
+  'test/vendor-agreement-pdf.e2e-spec.ts',
 ];
 
 export default defineConfig({

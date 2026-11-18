@@ -440,6 +440,8 @@ describe('VendorPortalService', () => {
         version: 2,
         body: 'v2 text',
         createdAt: new Date('2026-11-10T00:00:00Z'),
+        pdfFileName: 'deepa-agreement.pdf',
+        pdfSizeBytes: 2048,
       });
       agreementAcceptance.findFirst.mockResolvedValue({ version: 1 });
       await expect(service.agreement(vendor)).resolves.toEqual({
@@ -450,6 +452,8 @@ describe('VendorPortalService', () => {
         currentVersion: 2,
         state: 'REACCEPTANCE_PENDING',
         body: 'v2 text',
+        // The version's PDF, to open before accepting (T-2066).
+        pdf: { fileName: 'deepa-agreement.pdf', sizeBytes: 2048 },
       });
     });
 
@@ -458,6 +462,7 @@ describe('VendorPortalService', () => {
       agreementAcceptance.findFirst.mockResolvedValue(null);
       const res = await service.agreement(vendor);
       expect(res.effectiveFrom).toBeNull();
+      expect(res.pdf).toBeNull();
     });
   });
 

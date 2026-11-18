@@ -1,7 +1,10 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import {
   VENDOR_AGREEMENT_CHANGED,
@@ -10,7 +13,15 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import type { VendorSession } from '../auth/vendor-session.js';
+import {
+  storedFileName,
+  type UploadedResume,
+} from '../candidates/resume-file.js';
 import { isPlatformOperator } from '../common/agency.js';
+import { FileStorageService } from '../common/file-storage.service.js';
+import type { StoredFile } from '../common/stored-file-download.js';
+import { AGREEMENT_MAX_BYTES, agreementType } from './agreement-file.js';
+import { AGREEMENT_TOO_LARGE } from './agreement-upload.interceptor.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { findVendorInScope } from './vendor-access.js';
@@ -25,13 +36,44 @@ import type {
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>;
 
+const NO_PDF = 'This agreement version has no PDF.';
+const EMPTY_PDF = 'The agreement file is empty.';
+const NOT_A_PDF = 'The agreement must be a PDF file.';
+
+const TERM_SELECT = {
+  version: true,
+  body: true,
+  createdAt: true,
+  pdfFileName: true,
+  pdfSizeBytes: true,
+} satisfies Prisma.VendorAgreementTermSelect;
+
+function toResponse(
+  row: Prisma.VendorAgreementTermGetPayload<{ select: typeof TERM_SELECT }>,
+): VendorAgreementTermsResponse {
+  return {
+    version: row.version,
+    body: row.body,
+    publishedAt: row.createdAt.toISOString(),
+    pdf:
+      row.pdfFileName !== null && row.pdfSizeBytes !== null
+        ? { fileName: row.pdfFileName, sizeBytes: row.pdfSizeBytes }
+        : null,
+  };
+}
+
 /**
  * The versioned vendor agreement text (T-1652, D-1701). Anyone who adds vendors reads the version in force; only a
  * platform admin publishes a new one. Rows are never edited, so every version stays readable.
  */
 @Injectable()
 export class VendorAgreementTermsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(VendorAgreementTermsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: FileStorageService,
+  ) {}
 
   /** The version in force, read through `db` so the wizard's submit can read it inside its transaction. */
   async current(
@@ -39,42 +81,98 @@ export class VendorAgreementTermsService {
   ): Promise<VendorAgreementTermsResponse> {
     const row = await db.vendorAgreementTerm.findFirst({
       orderBy: { version: 'desc' },
-      select: { version: true, body: true, createdAt: true },
+      select: TERM_SELECT,
     });
     if (!row) {
       return {
         version: VENDOR_AGREEMENT_DEFAULT_VERSION,
         body: VENDOR_AGREEMENT_DEFAULT_BODY,
         publishedAt: null,
+        pdf: null,
       };
     }
-    return {
-      version: row.version,
-      body: row.body,
-      publishedAt: row.createdAt.toISOString(),
-    };
+    return toResponse(row);
   }
 
+  /**
+   * Publishes the next version (T-1652, D-1701), with its PDF when one is sent (T-2066, D-2202). The file is checked
+   * (not empty, at most 2 MB, a real PDF by name and first bytes) and stored before the row; it is removed when the
+   * row is not written. A version and its file never change after.
+   */
   async publish(
     caller: Caller,
     dto: PublishVendorAgreementTermsDto,
+    file?: UploadedResume,
   ): Promise<VendorAgreementTermsResponse> {
     if (!isPlatformOperator(caller)) {
       throw new ForbiddenException('You do not have permission to do this.');
     }
-    const created = await this.prisma.$transaction(async (tx) => {
-      // One publisher at a time, so two requests never take the same version.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('vendor-agreement-terms'))`;
-      const { version } = await this.current(tx);
-      return tx.vendorAgreementTerm.create({
-        data: { version: version + 1, body: dto.body, createdById: caller.id },
-        select: { version: true, body: true, createdAt: true },
+    const pdf = file ? await this.storePdf(file) : null;
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        // One publisher at a time, so two requests never take the same version.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('vendor-agreement-terms'))`;
+        const { version } = await this.current(tx);
+        return tx.vendorAgreementTerm.create({
+          data: {
+            version: version + 1,
+            body: dto.body,
+            createdById: caller.id,
+            ...pdf,
+          },
+          select: TERM_SELECT,
+        });
       });
-    });
+      return toResponse(created);
+    } catch (error) {
+      if (pdf) await this.storage.remove(pdf.pdfKey);
+      throw error;
+    }
+  }
+
+  private async storePdf(file: UploadedResume) {
+    if (file.size === 0) throw new BadRequestException(EMPTY_PDF);
+    if (file.size > AGREEMENT_MAX_BYTES) {
+      throw new BadRequestException(AGREEMENT_TOO_LARGE);
+    }
+    const type = agreementType(file);
+    if (!type) throw new BadRequestException(NOT_A_PDF);
+    const pdfKey = this.storage.newKey(type.extension);
+    await this.storage.write(pdfKey, file.buffer);
     return {
-      version: created.version,
-      body: created.body,
-      publishedAt: created.createdAt.toISOString(),
+      pdfKey,
+      pdfFileName: storedFileName(
+        file.originalname,
+        type.extension,
+        'vendor-agreement',
+      ),
+      pdfMimeType: type.mimeType,
+      pdfSizeBytes: file.size,
+    };
+  }
+
+  /**
+   * The PDF of the version in force (T-2066, D-2202), for whoever may read the agreement: staff who add vendors, the
+   * vendor's main login, and a vendor on an open registration link or page. 404 when the version has none.
+   */
+  async currentPdf(): Promise<StoredFile> {
+    const row = await this.prisma.vendorAgreementTerm.findFirst({
+      orderBy: { version: 'desc' },
+      select: { pdfKey: true, pdfFileName: true, pdfMimeType: true },
+    });
+    if (!row?.pdfKey || !row.pdfFileName || !row.pdfMimeType) {
+      throw new NotFoundException(NO_PDF);
+    }
+    const file = await this.storage.read(row.pdfKey);
+    if (!file) {
+      this.logger.error('Vendor agreement PDF file is missing.');
+      throw new NotFoundException(NO_PDF);
+    }
+    return {
+      stream: file.stream,
+      fileName: row.pdfFileName,
+      mimeType: row.pdfMimeType,
+      sizeBytes: file.size,
     };
   }
 

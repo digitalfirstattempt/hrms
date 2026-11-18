@@ -1,7 +1,7 @@
 "use client";
 
 import { INDIAN_STATE_NAMES, registrationDocumentsFor, VENDOR_MAX_WORKING_LOCATIONS, VENDOR_TYPES, VENDOR_TYPE_LABEL, type VendorRegistrationDocumentField, type VendorType } from "@fa/shared";
-import { CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, FileText, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -13,7 +13,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { DOCUMENT_ACCEPT, documentProblem } from "@/lib/document-file";
-import { useRegisterVendor, useRegistrationLink, type RegisterVendorBody, type RegistrationAgreement, type RegistrationForm, type RegistrationKind } from "./queries";
+import { formatFileSize } from "@/lib/file-size";
+import { saveBlob } from "@/lib/save-blob";
+import { useDownloadRegistrationAgreementPdf, useRegisterVendor, useRegistrationLink, type RegisterVendorBody, type RegistrationAgreement, type RegistrationForm, type RegistrationKind } from "./queries";
 
 type Row = { key: number; city: string; state: string };
 
@@ -63,6 +65,7 @@ function RegisterCard({
   onAgreementChanged: () => void;
 }) {
   const register = useRegisterVendor(kind, token);
+  const downloadPdf = useDownloadRegistrationAgreementPdf(kind, token);
   // Unchecked by default and never remembered (Excel Vendor Agreement step 4): the vendor ticks it for this version.
   const [agreed, setAgreed] = useState(false);
   const [agreementProblem, setAgreementProblem] = useState<string | null>(null);
@@ -270,6 +273,23 @@ function RegisterCard({
             <div tabIndex={0} role="region" aria-label="Vendor agreement text" className="max-h-60 overflow-y-auto rounded-md border bg-muted/30 p-3 text-sm whitespace-pre-wrap">
               {agreement.body}
             </div>
+            {agreement.pdf && (
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={downloadPdf.isPending}
+                  onClick={() => {
+                    const pdf = agreement.pdf;
+                    if (pdf) downloadPdf.mutate(undefined, { onSuccess: (blob) => saveBlob(blob, pdf.fileName) });
+                  }}
+                >
+                  <FileText aria-hidden /> Download the agreement PDF ({formatFileSize(agreement.pdf.sizeBytes)})
+                </Button>
+                {downloadPdf.error && <p className="mt-1 text-sm text-danger">{errorMessage(downloadPdf.error)}</p>}
+              </div>
+            )}
             <div className="grid gap-1">
               <label htmlFor="agreement-accept" className="flex items-start gap-2 text-sm">
                 <input

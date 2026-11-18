@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
@@ -22,6 +23,7 @@ import {
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import {
@@ -34,6 +36,8 @@ import { Public } from '../auth/public.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { IntakeThrottleGuard } from '../client-onboarding/intake-throttle.guard.js';
 import { ParseOnboardingTokenPipe } from '../client-onboarding/onboarding-token.js';
+import { storedFileDownload } from '../common/stored-file-download.js';
+import { AGREEMENT_MIME_TYPES } from '../vendors/agreement-file.js';
 import {
   CreateVendorRegistrationLinkDto,
   ListVendorRegistrationLinksQuery,
@@ -149,6 +153,25 @@ export class VendorRegistrationPublicController {
     return this.registration.link(token);
   }
 
+  /** The PDF of the agreement in force, to read before ticking it (T-2066, D-2202). Only on an open link. */
+  @Get('agreement/pdf')
+  @ApiProduces(...AGREEMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The PDF, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({
+    description: 'The link is not valid, or the version has no PDF.',
+  })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  async linkAgreementPdf(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(
+      await this.registration.agreementPdf('link', token),
+    );
+  }
+
   @Post()
   // Checked before the form is read, so a bad link never buffers a file (T-2090).
   @UseGuards(OpenRegistrationLinkGuard)
@@ -216,6 +239,25 @@ export class VendorPublicRegistrationController {
     @Param('token', ParseOnboardingTokenPipe) token: string,
   ): Promise<PublicVendorRegistrationAgencyResponse> {
     return this.registration.agency(token);
+  }
+
+  /** The PDF of the agreement in force (T-2066, D-2202). Only while the page is open. */
+  @Get('agreement/pdf')
+  @ApiProduces(...AGREEMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The PDF, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({
+    description: 'The page is not available, or the version has no PDF.',
+  })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  async agencyAgreementPdf(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(
+      await this.registration.agreementPdf('agency', token),
+    );
   }
 
   @Post()

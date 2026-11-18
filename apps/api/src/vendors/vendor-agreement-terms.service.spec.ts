@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { VENDOR_AGREEMENT_DEFAULT_VERSION } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { VendorAgreementTermsService } from './vendor-agreement-terms.service.js';
+import type { FileStorageService } from '../common/file-storage.service.js';
 
 function build(latest: { version: number; body: string } | null) {
   const create = vi.fn(
@@ -22,7 +23,7 @@ function build(latest: { version: number; body: string } | null) {
     ...tx,
     $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
   } as unknown as PrismaService;
-  return { service: new VendorAgreementTermsService(prisma), create };
+  return { service: new VendorAgreementTermsService(prisma, {} as FileStorageService), create };
 }
 
 const operator = {
@@ -68,7 +69,7 @@ function buildAcceptance(opts: { version: number; existing?: boolean }) {
   const prisma = {
     $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
   } as unknown as PrismaService;
-  return { service: new VendorAgreementTermsService(prisma), tx, create };
+  return { service: new VendorAgreementTermsService(prisma, {} as FileStorageService), tx, create };
 }
 
 describe('acceptAsVendor (T-1718, D-1718)', () => {

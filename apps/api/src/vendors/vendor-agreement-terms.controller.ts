@@ -1,9 +1,27 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConsumes,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
 } from '@nestjs/swagger';
+import { MAX_VENDOR_AGREEMENT_BODY } from '@fa/shared';
+import type { UploadedResume } from '../candidates/resume-file.js';
+import { storedFileDownload } from '../common/stored-file-download.js';
+import { AGREEMENT_MIME_TYPES } from './agreement-file.js';
+import { AgreementTermsUploadInterceptor } from './agreement-terms-upload.interceptor.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -28,14 +46,51 @@ export class VendorAgreementTermsController {
     return this.terms.current();
   }
 
+  /** The PDF of the version in force, as an attachment (T-2066, D-2202). */
+  @Get('current/pdf')
+  @Roles('BOSS', 'MANAGER')
+  @ApiProduces(...AGREEMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The PDF, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({ description: 'The version in force has no PDF.' })
+  async currentPdf(): Promise<StreamableFile> {
+    return storedFileDownload(await this.terms.currentPdf());
+  }
+
+  /**
+   * Publishes the next version: JSON with `body`, or multipart with `body` and an optional PDF in `file` (T-2066,
+   * D-2202). Platform admin only.
+   */
   @Post()
   @Roles('BOSS')
+  @UseInterceptors(AgreementTermsUploadInterceptor)
+  @ApiConsumes('application/json', 'multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['body'],
+      properties: {
+        body: { type: 'string', maxLength: MAX_VENDOR_AGREEMENT_BODY },
+        file: {
+          type: 'string',
+          format: 'binary',
+          description: 'The PDF of this version, at most 2 MB (multipart only).',
+        },
+      },
+    },
+  })
   @ApiCreatedResponse({ type: VendorAgreementTermsResponse })
+  @ApiBadRequestResponse({
+    description: 'No text, or a file that is empty, not a PDF or over 2 MB.',
+  })
   @ApiForbiddenResponse({ description: 'Not a platform admin.' })
   publish(
     @CurrentUser() user: SessionUser,
     @Body() body: PublishVendorAgreementTermsDto,
+    @UploadedFile() file: UploadedResume | undefined,
   ): Promise<VendorAgreementTermsResponse> {
-    return this.terms.publish(user, body);
+    return this.terms.publish(user, body, file);
   }
 }

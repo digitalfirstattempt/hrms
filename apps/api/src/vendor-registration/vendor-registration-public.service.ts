@@ -5,6 +5,7 @@ import {
 } from '../client-onboarding/onboarding-token.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { FileStorageService } from '../common/file-storage.service.js';
+import type { StoredFile } from '../common/stored-file-download.js';
 import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorAgreementTermsService } from '../vendors/vendor-agreement-terms.service.js';
@@ -163,6 +164,16 @@ export class VendorRegistrationPublicService {
       throw new NotFoundException(LINK_NOT_AVAILABLE);
     }
     return { agencyId: agency.id, agencyName: agency.name, ownerId: owner.id };
+  }
+
+  /** The agreement PDF for a vendor on an open link or page (T-2066, D-2202); anything else is the one 404. */
+  async agreementPdf(
+    kind: 'link' | 'agency',
+    token: string,
+  ): Promise<StoredFile> {
+    if (kind === 'link') await this.open(token);
+    else await this.openAgency(token);
+    return this.terms.currentPdf();
   }
 
   async agency(token: string): Promise<PublicVendorRegistrationAgencyResponse> {

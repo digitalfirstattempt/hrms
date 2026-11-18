@@ -1,8 +1,8 @@
 "use client";
 
 import { MAX_VENDOR_AGREEMENT_BODY, ROLE_LABEL, canManageAgencyRegistrations, findNavItem } from "@fa/shared";
-import { Lock, ScrollText } from "lucide-react";
-import { useState } from "react";
+import { Download, Lock, ScrollText } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Field } from "@/components/patterns/field";
@@ -14,9 +14,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
+import { formatFileSize } from "@/lib/file-size";
+import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
-import { useCurrentVendorAgreement, usePublishVendorAgreement, type VendorAgreementTerms } from "./queries";
+import { AGREEMENT_ACCEPT, agreementProblem } from "../../vendors/_components/format";
+import { useCurrentVendorAgreement, useDownloadVendorAgreementPdf, usePublishVendorAgreement, type VendorAgreementTerms } from "./queries";
 
 /**
  * Vendor agreement (T-1702, D-2201, Excel Vendor Agreement step 9) for a platform admin: the version in force and a form
@@ -52,6 +57,8 @@ function Agreement() {
 }
 
 function InForce({ agreement }: { agreement: VendorAgreementTerms }) {
+  const download = useDownloadVendorAgreementPdf();
+  const { pdf } = agreement;
   return (
     <Card>
       <CardHeader>
@@ -60,10 +67,28 @@ function InForce({ agreement }: { agreement: VendorAgreementTerms }) {
         </CardTitle>
         <CardDescription>{agreement.publishedAt ? `Published ${formatDateTime(agreement.publishedAt)}.` : "The first version, built into the app. Nothing has been published yet."}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="grid gap-3">
         <div tabIndex={0} role="region" aria-label="Agreement in force" className="max-h-80 overflow-y-auto rounded-md border bg-muted/30 p-4 text-sm whitespace-pre-wrap">
           {agreement.body}
         </div>
+        {pdf ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={download.isPending}
+              onClick={() => download.mutate(undefined, { onSuccess: (blob) => saveBlob(blob, pdf.fileName), onError: (e) => toast.error(errorMessage(e)) })}
+            >
+              <Download /> Download PDF
+            </Button>
+            <span className="min-w-0 truncate text-muted-foreground">
+              {pdf.fileName} · {formatFileSize(pdf.sizeBytes)}
+            </span>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">No PDF with this version.</p>
+        )}
       </CardContent>
     </Card>
   );
@@ -74,6 +99,9 @@ function Publish({ current }: { current: VendorAgreementTerms }) {
   const [body, setBody] = useState(current.body);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [pdfProblem, setPdfProblem] = useState<string | null>(null);
+  const pdfInput = useRef<HTMLInputElement>(null);
   const next = current.version + 1;
   const unchanged = body.trim() === current.body.trim();
 
@@ -107,9 +135,24 @@ function Publish({ current }: { current: VendorAgreementTerms }) {
               className="font-mono text-xs"
             />
           </Field>
+          <Field id="file" label="Agreement PDF" error={pdfProblem} hint="Optional. A PDF of this version, up to 2 MB. Vendors can open it before they accept; it cannot be changed after publishing.">
+            <Input
+              ref={pdfInput}
+              id="file"
+              type="file"
+              accept={AGREEMENT_ACCEPT}
+              className="text-sm"
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null;
+                const refused = file ? agreementProblem(file) : null;
+                setPdfProblem(refused);
+                setPdf(refused ? null : file);
+              }}
+            />
+          </Field>
           <FormErrorNote />
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={publish.isPending}>
+            <Button type="submit" disabled={publish.isPending || pdfProblem !== null}>
               Publish version {next}
             </Button>
             <Button type="button" variant="outline" disabled={unchanged || publish.isPending} onClick={() => setBody(current.body)}>
@@ -122,7 +165,10 @@ function Publish({ current }: { current: VendorAgreementTerms }) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Publish version {next}?</DialogTitle>
-            <DialogDescription>Every vendor of every agency is asked to accept it, and cannot put candidates forward until they do. A published version cannot be changed.</DialogDescription>
+            <DialogDescription>
+              Every vendor of every agency is asked to accept it, and cannot put candidates forward until they do. A published version cannot be changed.
+              {pdf ? ` It carries ${pdf.name}.` : " It carries no PDF."}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
@@ -133,7 +179,7 @@ function Publish({ current }: { current: VendorAgreementTerms }) {
               disabled={publish.isPending}
               onClick={() =>
                 publish.mutate(
-                  { body },
+                  { body, pdf },
                   {
                     onSuccess: (made) => {
                       setConfirming(false);

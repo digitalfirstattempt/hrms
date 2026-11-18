@@ -13,14 +13,17 @@ const mocks = vi.hoisted(() => ({
     state: "ACCEPTANCE_PENDING",
     body: "Deepa agreement text",
     effectiveFrom: "2026-11-10T00:00:00.000Z" as string | null,
+    pdf: null as { fileName: string; sizeBytes: number } | null,
   },
   mutate: vi.fn(),
+  download: vi.fn(),
 }));
 
 vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ isMain: mocks.isMain }) }));
 vi.mock("./queries", () => ({
   usePortalAgreement: () => ({ data: mocks.agreement, error: null, isPending: false }),
   useAcceptAgreement: () => ({ mutate: mocks.mutate, isPending: false, error: null }),
+  useDownloadAgreementPdf: () => ({ mutate: mocks.download, isPending: false }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 
@@ -30,7 +33,9 @@ beforeEach(() => {
   mocks.isMain = true;
   mocks.agreement.required = true;
   mocks.agreement.effectiveFrom = "2026-11-10T00:00:00.000Z";
+  mocks.agreement.pdf = null;
   mocks.mutate.mockReset();
+  mocks.download.mockReset();
 });
 afterEach(cleanup);
 
@@ -48,6 +53,17 @@ describe("AgreementGate", () => {
     expect(screen.queryByText("Portal home")).toBeNull();
     expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
     expect((screen.getByRole("button", { name: "Accept and continue" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("offers the version's PDF only when it carries one (T-2066)", async () => {
+    const user = userEvent.setup();
+    open();
+    expect(screen.queryByRole("button", { name: /agreement PDF/ })).toBeNull();
+    cleanup();
+    mocks.agreement.pdf = { fileName: "deepa-agreement.pdf", sizeBytes: 2048 };
+    open();
+    await user.click(screen.getByRole("button", { name: /Download the agreement PDF/ }));
+    expect(mocks.download).toHaveBeenCalled();
   });
 
   it("enables Accept once ticked and sends the version in force", async () => {

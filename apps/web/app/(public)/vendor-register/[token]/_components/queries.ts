@@ -54,3 +54,15 @@ export function useRegisterVendor(kind: RegistrationKind, token: string) {
     },
   });
 }
+
+/** The PDF of the agreement in force as a blob, through the open link or page (T-2066, D-2202). */
+export function useDownloadRegistrationAgreementPdf(kind: RegistrationKind, token: string) {
+  return useMutation({
+    mutationFn: () => {
+      const params = { path: { token } };
+      return kind === "link"
+        ? unwrap(api.GET("/vendor-registration/public/{token}/agreement/pdf", { params, parseAs: "blob" }))
+        : unwrap(api.GET("/vendor-registration/agency/{token}/agreement/pdf", { params, parseAs: "blob" }));
+    },
+  });
+}
