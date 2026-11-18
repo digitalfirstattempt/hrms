@@ -123,7 +123,7 @@ const AUDITED: Record<string, number> = {
   'vendor-broadcasts/vendor-broadcasts.service.ts': 1,
   'vendor-document-requests/request-data.ts': 1,
   'vendor-onboarding/vendor-onboarding.service.ts': 2,
-  'vendor-portal/vendor-portal.service.ts': 9,
+  'vendor-portal/vendor-portal.service.ts': 10,
   'vendor-registration/vendor-registration-links.service.ts': 1,
   'vendor-statement/vendor-statement.service.ts': 1,
   'vendor-tickets/vendor-portal-tickets.service.ts': 2,

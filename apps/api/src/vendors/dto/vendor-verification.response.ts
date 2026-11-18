@@ -136,8 +136,9 @@ export class VendorVerificationEventResponse {
   @ApiProperty({ type: String, nullable: true })
   reason: string | null;
 
-  @ApiProperty({ type: PersonSummary })
-  actor: PersonSummary;
+  /** Null when the vendor did it itself: its Submit for approval from the portal (T-2067, D-2290). */
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  actor: PersonSummary | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
@@ -155,6 +156,30 @@ export class VendorVerificationEventPage implements Page<VendorVerificationEvent
 
   @ApiProperty()
   pageSize: number;
+}
+
+/** One document the vendor's type needs before it can submit for approval (T-2067, D-2290). */
+export class PortalSubmissionDocument {
+  @ApiProperty()
+  label: string;
+
+  /** True when a file for it is sent or accepted; false when it is missing or was sent back for correction. */
+  @ApiProperty()
+  ready: boolean;
+}
+
+/** The checks behind the portal's Submit for approval button (T-2067, D-2290). The API runs them again on submit. */
+export class PortalSubmissionCheck {
+  @ApiProperty({ type: [PortalSubmissionDocument] })
+  documents: PortalSubmissionDocument[];
+
+  /** True when the vendor accepted the agreement version in force (D-1710). */
+  @ApiProperty()
+  agreementAccepted: boolean;
+
+  /** Every document ready and the agreement accepted. */
+  @ApiProperty()
+  canSubmit: boolean;
 }
 
 /** What a vendor sees of its own review in the portal (T-846): the stage and each step's result, no notes or staff. */
@@ -182,4 +207,8 @@ export class PortalVerificationResponse {
 
   @ApiProperty({ type: [PortalVerificationStep] })
   steps: PortalVerificationStep[];
+
+  /** What Submit for approval still needs; null once the vendor has submitted, or when it never had to (T-2067, D-2290). */
+  @ApiProperty({ type: PortalSubmissionCheck, nullable: true })
+  submission: PortalSubmissionCheck | null;
 }

@@ -167,7 +167,8 @@ describe('Vendor registration link (e2e)', () => {
     const row = vendors.body.items[0];
     expect(row).toMatchObject({
       registrationSource: 'SHARED_LINK',
-      verificationStatus: 'PENDING_REVIEW',
+      // Out of staff review until the vendor submits for approval (T-2067, D-2290).
+      verificationStatus: 'NOT_SUBMITTED',
       alternatePhone: '9876543211',
       registeredAddress: '12 Station Road, Pune',
       baseState: 'Maharashtra',

@@ -25,6 +25,6 @@ describe("vendorOnboardingHint", () => {
 
 describe("VENDOR_PORTAL_ONBOARDING_STATES", () => {
   it("is every state a vendor can be in: all but Draft, which has no vendor yet", () => {
-    expect([...VENDOR_PORTAL_ONBOARDING_STATES]).toEqual(["SUBMITTED", "IN_VERIFICATION", "CORRECTION", "APPROVED", "REJECTED"]);
+    expect([...VENDOR_PORTAL_ONBOARDING_STATES]).toEqual(["NOT_SUBMITTED", "SUBMITTED", "IN_VERIFICATION", "CORRECTION", "APPROVED", "REJECTED"]);
   });
 });

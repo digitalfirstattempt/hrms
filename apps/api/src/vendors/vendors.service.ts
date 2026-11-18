@@ -470,7 +470,7 @@ export class VendorsService {
 
   /**
    * A vendor that registered itself through a shared link (T-1905, D-1930). The link fixes the agency and the
-   * managing staff member; the vendor starts in review like a staff add, with source SHARED_LINK. Returns only
+   * managing staff member; the vendor starts Not submitted (T-2067, D-2290), with source SHARED_LINK. Returns only
    * the human code, nothing else of the row. `inTransaction` adds the registration's documents (T-2065).
    */
   async registerThroughLink(
@@ -503,7 +503,7 @@ export class VendorsService {
 
   /**
    * A vendor that registered itself on its agency's public page (T-2049, D-2141). The agency's Owner manages it and
-   * stands as the review log's actor; it starts in review with source PUBLIC_LINK. Returns only the human code.
+   * stands as the review log's actor; it starts Not submitted (D-2290) with source PUBLIC_LINK. Returns only the human code.
    */
   async registerPublicly(
     agency: { agencyId: string; ownerId: string },
@@ -542,6 +542,7 @@ export class VendorsService {
     },
   ): Promise<VendorRow> {
     const { workingLocations, ...fields } = dto;
+    const selfRegistered = ctx.source !== 'STAFF';
     const created = await tx.vendor.create({
       data: {
         ...fields,
@@ -550,7 +551,8 @@ export class VendorsService {
         createdById: ctx.actorId,
         registrationSource: ctx.source,
         registrationLinkId: ctx.registrationLinkId,
-        verificationStatus: 'PENDING_REVIEW',
+        // T-2067, D-2290: a vendor that registered itself waits for its own Submit for approval; a staff add is in review at once.
+        verificationStatus: selfRegistered ? 'NOT_SUBMITTED' : 'PENDING_REVIEW',
         workingLocations: workingLocations?.length
           ? {
               create: workingLocations.map(({ city, state }) => ({
@@ -562,14 +564,16 @@ export class VendorsService {
       },
       select: VENDOR_SELECT,
     });
-    await tx.vendorVerificationEvent.create({
-      data: {
-        vendorId: created.id,
-        kind: 'SUBMITTED',
-        toStatus: 'PENDING_REVIEW',
-        actorId: ctx.actorId,
-      },
-    });
+    if (!selfRegistered) {
+      await tx.vendorVerificationEvent.create({
+        data: {
+          vendorId: created.id,
+          kind: 'SUBMITTED',
+          toStatus: 'PENDING_REVIEW',
+          actorId: ctx.actorId,
+        },
+      });
+    }
     await this.documents.ensure(tx, created.id);
     await ctx.inTransaction?.(tx, created.id);
     return created;

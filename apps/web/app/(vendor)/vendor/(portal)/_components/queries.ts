@@ -210,6 +210,7 @@ export function usePutForward() {
   });
 }
 
+export type PortalSubmissionCheck = components["schemas"]["PortalSubmissionCheck"];
 export type PortalTicket = components["schemas"]["PortalTicketResponse"];
 export type RaiseTicketBody = components["schemas"]["RaiseVendorTicketDto"];
 export type TicketListParams = NonNullable<operations["VendorPortalTicketsController_list"]["parameters"]["query"]>;
@@ -326,6 +327,17 @@ export function usePortalVerification() {
   return useQuery({
     queryKey: [VENDOR_PORTAL, "verification"],
     queryFn: () => unwrap(api.GET("/vendor-portal/verification")),
+  });
+}
+
+/** The vendor's Submit for approval (`POST /vendor-portal/verification/submit`, T-2067, D-2290); main login only. */
+export function useSubmitForApproval() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => unwrap(api.POST("/vendor-portal/verification/submit")),
+    onSuccess: (verification) => queryClient.setQueryData([VENDOR_PORTAL, "verification"], verification),
+    // A 409 means a document or the agreement changed: read the checks again.
+    onError: () => queryClient.invalidateQueries({ queryKey: [VENDOR_PORTAL, "verification"] }),
   });
 }
 

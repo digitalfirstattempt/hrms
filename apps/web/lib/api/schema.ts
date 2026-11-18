@@ -9012,6 +9012,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/verification/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPortalVerificationController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/seats": {
         parameters: {
             query?: never;
@@ -21295,7 +21311,7 @@ export interface components {
             basePin: string | null;
             workingLocations: components["schemas"]["VendorWorkingLocationResponse"][];
             /** @enum {string} */
-            verificationStatus: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
+            verificationStatus: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | "NOT_SUBMITTED";
             /** @enum {string} */
             agreementState: "ACTIVE" | "ACCEPTANCE_PENDING" | "REACCEPTANCE_PENDING";
             suspension: components["schemas"]["VendorSuspensionSummary"] | null;
@@ -21758,7 +21774,7 @@ export interface components {
             /** @enum {string} */
             registrationSource: "STAFF" | "PUBLIC_LINK" | "SHARED_LINK";
             /** @enum {string} */
-            status: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
+            status: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | "NOT_SUBMITTED";
             steps: components["schemas"]["VendorVerificationStepResponse"][];
             canApprove: boolean;
         };
@@ -21770,11 +21786,11 @@ export interface components {
             /** @enum {string|null} */
             step: "IDENTITY" | "TAX" | "BANK" | null;
             /** @enum {string|null} */
-            fromStatus: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | null;
+            fromStatus: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | "NOT_SUBMITTED" | null;
             /** @enum {string|null} */
-            toStatus: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | null;
+            toStatus: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | "NOT_SUBMITTED" | null;
             reason: string | null;
-            actor: components["schemas"]["PersonSummary"];
+            actor: components["schemas"]["PersonSummary"] | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -21965,17 +21981,27 @@ export interface components {
             /** @enum {string} */
             status: "PENDING" | "VERIFIED" | "FAILED";
         };
+        PortalSubmissionDocument: {
+            label: string;
+            ready: boolean;
+        };
+        PortalSubmissionCheck: {
+            documents: components["schemas"]["PortalSubmissionDocument"][];
+            agreementAccepted: boolean;
+            canSubmit: boolean;
+        };
         PortalVerificationResponse: {
             /** @enum {string} */
             vendorType: "FREELANCER" | "AGENCY";
             /** @enum {string} */
-            status: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
+            status: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | "NOT_SUBMITTED";
             /**
              * @description The vendor's own derived onboarding state (D-402), the one the staff tracker shows: Submitted, In verification, Correction asked, Approved or Rejected.
              * @enum {string}
              */
-            onboardingState: "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
+            onboardingState: "NOT_SUBMITTED" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
             steps: components["schemas"]["PortalVerificationStep"][];
+            submission: components["schemas"]["PortalSubmissionCheck"] | null;
         };
         CreateVendorSeatDto: {
             /** @example Deepa */
@@ -24662,7 +24688,7 @@ export interface components {
              */
             vendorType: "FREELANCER" | "AGENCY" | null;
             /** @enum {string} */
-            state: "DRAFT" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
+            state: "DRAFT" | "NOT_SUBMITTED" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
             ownerName: string;
             /**
              * @description The vendor's own status (active, on hold, inactive, suspended); null for a draft. An approved review does not mean an active vendor.
@@ -24679,7 +24705,7 @@ export interface components {
         };
         VendorOnboardingStateCount: {
             /** @enum {string} */
-            state: "DRAFT" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
+            state: "DRAFT" | "NOT_SUBMITTED" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
             count: number;
         };
         VendorOnboardingPage: {
@@ -24712,7 +24738,7 @@ export interface components {
             /** @enum {string} */
             vendorType: "FREELANCER" | "AGENCY";
             /** @enum {string} */
-            state: "DRAFT" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
+            state: "DRAFT" | "NOT_SUBMITTED" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
             ownerName: string;
             /** @enum {string} */
             vendorStatus: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
@@ -24724,9 +24750,9 @@ export interface components {
             startedAt: string;
             /**
              * Format: date-time
-             * @description When the vendor was added and its review opened.
+             * @description When the review opened: the first Submitted log row, else when the vendor was added. Null while a self-registered vendor has not submitted for approval (T-2067, D-2290).
              */
-            submittedAt: string;
+            submittedAt: string | null;
             /**
              * Format: date-time
              * @description When the review was approved or rejected; null while it is open.
@@ -46830,7 +46856,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 status?: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
-                verification?: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
+                verification?: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | "NOT_SUBMITTED";
                 specialty?: "BFSI" | "BPO" | "IT" | "SALES";
                 reviewDue?: boolean;
                 filesWaiting?: boolean;
@@ -46900,7 +46926,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 status?: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
-                verification?: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
+                verification?: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | "NOT_SUBMITTED";
                 specialty?: "BFSI" | "BPO" | "IT" | "SALES";
                 reviewDue?: boolean;
                 filesWaiting?: boolean;
@@ -48844,6 +48870,46 @@ export interface operations {
             };
             /** @description No valid vendor session. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalVerificationController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalVerificationResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the main vendor login. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already submitted, a required document is missing, or the agreement in force is not accepted. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -56360,7 +56426,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 /** @description Only this state. The counts in the response ignore it, so the filter chips keep their numbers. */
-                state?: "DRAFT" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
+                state?: "DRAFT" | "NOT_SUBMITTED" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
             };
             header?: never;
             path?: never;

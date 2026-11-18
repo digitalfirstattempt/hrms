@@ -30625,7 +30625,8 @@
                 "PENDING_REVIEW",
                 "IN_VERIFICATION",
                 "APPROVED",
-                "REJECTED"
+                "REJECTED",
+                "NOT_SUBMITTED"
               ]
             }
           },
@@ -30814,7 +30815,8 @@
                 "PENDING_REVIEW",
                 "IN_VERIFICATION",
                 "APPROVED",
-                "REJECTED"
+                "REJECTED",
+                "NOT_SUBMITTED"
               ]
             }
           },
@@ -33359,6 +33361,36 @@
           },
           "401": {
             "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortalVerification"
+        ]
+      }
+    },
+    "/vendor-portal/verification/submit": {
+      "post": {
+        "operationId": "VendorPortalVerificationController_submit",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalVerificationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          },
+          "409": {
+            "description": "Already submitted, a required document is missing, or the agreement in force is not accepted."
           }
         },
         "tags": [
@@ -43579,6 +43611,7 @@
               "type": "string",
               "enum": [
                 "DRAFT",
+                "NOT_SUBMITTED",
                 "SUBMITTED",
                 "IN_VERIFICATION",
                 "CORRECTION",
@@ -78077,7 +78110,8 @@
               "PENDING_REVIEW",
               "IN_VERIFICATION",
               "APPROVED",
-              "REJECTED"
+              "REJECTED",
+              "NOT_SUBMITTED"
             ]
           },
           "agreementState": {
@@ -79881,7 +79915,8 @@
               "PENDING_REVIEW",
               "IN_VERIFICATION",
               "APPROVED",
-              "REJECTED"
+              "REJECTED",
+              "NOT_SUBMITTED"
             ]
           },
           "steps": {
@@ -79936,7 +79971,8 @@
               "PENDING_REVIEW",
               "IN_VERIFICATION",
               "APPROVED",
-              "REJECTED"
+              "REJECTED",
+              "NOT_SUBMITTED"
             ],
             "nullable": true
           },
@@ -79946,7 +79982,8 @@
               "PENDING_REVIEW",
               "IN_VERIFICATION",
               "APPROVED",
-              "REJECTED"
+              "REJECTED",
+              "NOT_SUBMITTED"
             ],
             "nullable": true
           },
@@ -79955,7 +79992,13 @@
             "nullable": true
           },
           "actor": {
-            "$ref": "#/components/schemas/PersonSummary"
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -80740,6 +80783,43 @@
           "status"
         ]
       },
+      "PortalSubmissionDocument": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label",
+          "ready"
+        ]
+      },
+      "PortalSubmissionCheck": {
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalSubmissionDocument"
+            }
+          },
+          "agreementAccepted": {
+            "type": "boolean"
+          },
+          "canSubmit": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "documents",
+          "agreementAccepted",
+          "canSubmit"
+        ]
+      },
       "PortalVerificationResponse": {
         "type": "object",
         "properties": {
@@ -80756,12 +80836,14 @@
               "PENDING_REVIEW",
               "IN_VERIFICATION",
               "APPROVED",
-              "REJECTED"
+              "REJECTED",
+              "NOT_SUBMITTED"
             ]
           },
           "onboardingState": {
             "type": "string",
             "enum": [
+              "NOT_SUBMITTED",
               "SUBMITTED",
               "IN_VERIFICATION",
               "CORRECTION",
@@ -80775,13 +80857,23 @@
             "items": {
               "$ref": "#/components/schemas/PortalVerificationStep"
             }
+          },
+          "submission": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PortalSubmissionCheck"
+              }
+            ]
           }
         },
         "required": [
           "vendorType",
           "status",
           "onboardingState",
-          "steps"
+          "steps",
+          "submission"
         ]
       },
       "CreateVendorSeatDto": {
@@ -90841,6 +90933,7 @@
             "type": "string",
             "enum": [
               "DRAFT",
+              "NOT_SUBMITTED",
               "SUBMITTED",
               "IN_VERIFICATION",
               "CORRECTION",
@@ -90893,6 +90986,7 @@
             "type": "string",
             "enum": [
               "DRAFT",
+              "NOT_SUBMITTED",
               "SUBMITTED",
               "IN_VERIFICATION",
               "CORRECTION",
@@ -91016,6 +91110,7 @@
             "type": "string",
             "enum": [
               "DRAFT",
+              "NOT_SUBMITTED",
               "SUBMITTED",
               "IN_VERIFICATION",
               "CORRECTION",
@@ -91046,7 +91141,8 @@
           "submittedAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the vendor was added and its review opened."
+            "nullable": true,
+            "description": "When the review opened: the first Submitted log row, else when the vendor was added. Null while a self-registered vendor has not submitted for approval (T-2067, D-2290)."
           },
           "decidedAt": {
             "type": "string",

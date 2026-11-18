@@ -782,6 +782,8 @@ describe('Vendor onboarding and verification (e2e)', () => {
           { step: 'TAX', status: 'PENDING' },
           { step: 'BANK', status: 'FAILED' },
         ],
+        // Staff-added: in review from the start, nothing to submit (T-2067, D-2290).
+        submission: null,
       });
       expect(JSON.stringify(mine.body)).not.toContain('ACC-77');
       // A staff session is not a vendor session.
