@@ -396,6 +396,49 @@ describe('Data migration (e2e)', () => {
     ).toBe(6);
   });
 
+  it('maps the candidate source column: a label or a key is stored, blank leaves it unset, anything else fails the row (T-2084)', async () => {
+    const cookie = await owner();
+    const [a, b, c, d] = [phone(), phone(), phone(), phone()];
+    phones.push(a, b, c, d);
+    const csv = [
+      'Id,Name,Mobile,Lead Source',
+      `SRC-${tag}-1,Deepa Portal,${a},Job portal`,
+      `SRC-${tag}-2,Deepa Walk,${b},WALK_IN`,
+      `SRC-${tag}-3,Deepa Blank,${c},`,
+      `SRC-${tag}-4,Deepa Board,${d},Billboard`,
+    ].join('\n');
+    const preview = await post('/preview', cookie, csv, {
+      entity: 'CANDIDATE',
+    }).expect(200);
+    expect(preview.body.suggestedMapping).toMatchObject({
+      source: 'Lead Source',
+    });
+    const res = (
+      await post('/import', cookie, csv, {
+        entity: 'CANDIDATE',
+        mapping: mapping({
+          externalId: 'Id',
+          name: 'Name',
+          phone: 'Mobile',
+          source: 'Lead Source',
+        }),
+      })
+    ).body as Result;
+    expect([res.created, res.failed]).toEqual([3, 1]);
+    expect(res.rows[3].reason).toBe(
+      'Source must be job portal, referral, vendor, walk-in, website or other.',
+    );
+    const sources = await prisma.candidate.findMany({
+      where: { phone: { in: [a, b, c, d] } },
+      select: { phone: true, source: true },
+    });
+    const byPhone = new Map(sources.map((r) => [r.phone, r.source]));
+    expect(byPhone.get(a)).toBe('PORTAL');
+    expect(byPhone.get(b)).toBe('WALK_IN');
+    expect(byPhone.get(c)).toBeNull();
+    expect(byPhone.has(d)).toBe(false);
+  });
+
   it('writes a formula-looking cell of a failed row as text in the report', async () => {
     const cookie = await owner();
     const res = (
