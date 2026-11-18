@@ -245,6 +245,9 @@ describe('Vendor job visibility (e2e)', () => {
         'location',
         'myResponse',
         'prescreenQuestions',
+        'salaryBasis',
+        'salaryMaxPaise',
+        'salaryMinPaise',
         'title',
       ]);
       await get(cookie, `/vendor-portal/requirements/${r}/jd`).expect(200);
