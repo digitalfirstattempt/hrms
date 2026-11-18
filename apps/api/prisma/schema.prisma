@@ -99,13 +99,13 @@ model Agency {
   /// SHA-256 (lower-case hex) of the token in the agency's always-on public vendor registration page link (T-2049,
   /// D-2141; hashed at rest like shared links, T-2090, D-2200). The token itself is shown once, when the Owner makes the
   /// link; a new link replaces this hash. The Owner closes the page with the `vendors.publicRegistration` setting.
-  vendorRegistrationTokenHash String? @unique
+  vendorRegistrationTokenHash String?                 @unique
   /// SHA-256 of the public website inquiry form token (T-1692, D-2251), like the vendor page's. Shown once to the Owner;
   /// a new link replaces it. The Owner closes the form with the `clients.publicInquiries` setting.
-  clientInquiryTokenHash      String? @unique
+  clientInquiryTokenHash      String?                 @unique
+  onboardingOwnerChanges      OnboardingOwnerChange[]
 
   @@map("agencies")
-  onboardingOwnerChanges OnboardingOwnerChange[]
 }
 
 /// Matches AGENCY_REGISTRATION_STATUSES in @fa/shared (T-821, D-670).
@@ -911,6 +911,9 @@ model User {
   coversFrom                      RequirementCover[]                   @relation("CoverFromUser")
   coversTo                        RequirementCover[]                   @relation("CoverToUser")
   coversCreated                   RequirementCover[]                   @relation("CoverCreatedBy")
+  clientCoversFrom                ClientCover[]                        @relation("ClientCoverFromUser")
+  clientCoversTo                  ClientCover[]                        @relation("ClientCoverToUser")
+  clientCoversCreated             ClientCover[]                        @relation("ClientCoverCreatedBy")
   assignmentChangesMade           RequirementAssignmentChange[]        @relation("AssignmentChangeBy")
   requirementChangesMade          RequirementChange[]                  @relation("RequirementChangeBy")
   vendorPublicationChangesMade    RequirementVendorPublicationChange[] @relation("VendorPublicationChangeBy")
@@ -1551,6 +1554,8 @@ model Client {
   inquiryRoute             ClientInquiryRoute?
 
   onboardingOwnerChanges OnboardingOwnerChange[]
+  managerCovers          ClientCover[]
+
   @@index([managerId])
   @@index([onboardingOwnerId])
   @@index([createdById])
@@ -2339,6 +2344,36 @@ model RequirementChange {
   @@map("requirement_changes")
 }
 
+/// A temporary cover of a client's manager (T-1901, D-2301): `toUserId` runs the client (`clients.managerId`) from
+/// `startsOn` to `endsOn` (India days, both included) and `fromUserId`, the manager when the cover was set up, gets it
+/// back the day after. Status moves like `requirement_covers` (same enum, guarded updates under the client row lock);
+/// each swap writes a `client_changes` row. At most one PENDING or ACTIVE cover per client (the service checks it).
+model ClientCover {
+  id          String                 @id @default(uuid())
+  clientId    String
+  fromUserId  String
+  toUserId    String
+  startsOn    DateTime               @db.Date
+  endsOn      DateTime               @db.Date
+  status      RequirementCoverStatus @default(PENDING)
+  createdById String
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  client    Client @relation(fields: [clientId], references: [id])
+  fromUser  User   @relation("ClientCoverFromUser", fields: [fromUserId], references: [id])
+  toUser    User   @relation("ClientCoverToUser", fields: [toUserId], references: [id])
+  createdBy User   @relation("ClientCoverCreatedBy", fields: [createdById], references: [id])
+
+  @@index([clientId])
+  @@index([fromUserId])
+  @@index([toUserId])
+  @@index([createdById])
+  @@index([status, startsOn])
+  @@index([status, endsOn])
+  @@map("client_covers")
+}
+
 /// A TL or recruiter assigned to work on a requirement.
 model RequirementAssignment {
   id            String   @id @default(uuid())
@@ -2953,37 +2988,37 @@ model InterviewChange {
 
 /// Joining for a selected submission. Whether the candidate joined is the submission stage.
 model Joining {
-  id                  String    @id @default(uuid())
-  submissionId        String    @unique
-  joiningDate         DateTime  @db.Date
+  id                   String    @id @default(uuid())
+  submissionId         String    @unique
+  joiningDate          DateTime  @db.Date
   /// The offered annual CTC in integer paise (T-702, D-100); null until known. A vendor paid a
   /// percent of CTC needs it before the candidate can reach Joined. CHECK > 0 in the migration.
-  annualCtcPaise      Int?
+  annualCtcPaise       Int?
   /// The offered monthly take-home pay in integer paise (T-1797, D-2230); null until known. A client whose fee is a
   /// percent of take-home (`clients.feeCtcBasis` TAKE_HOME) is billed from it. CHECK > 0 in the migration.
   monthlyTakeHomePaise Int?
   /// The client's billing days when the joining was scheduled (T-802, D-137): a later edit of the
   /// client never moves a placement already made. Maturity date = joiningDate + billingDays, derived
   /// on every read, so a moved joining date moves it. CHECK >= 0 in the migration.
-  billingDays         Int       @default(0)
+  billingDays          Int       @default(0)
   /// The person's last day at the old employer (T-1649, FLOW-038); null until known. CHECK: not after the joining date.
-  lastWorkingDay      DateTime? @db.Date
+  lastWorkingDay       DateTime? @db.Date
   /// The day a manager confirmed the joiner is working (T-2061, D-2190): status Active. Set only at Joined; a move to
   /// any other stage clears it. CHECK: not before the joining date.
-  activeSince         DateTime? @db.Date
+  activeSince          DateTime? @db.Date
   /// The day the person dropped (T-2061, D-2190): set on every move to Dropped (the day given, else the India day of
   /// the move), cleared on a move out of it. A replacement case checks it against the replacement days (T-2062).
-  droppedOn           DateTime? @db.Date
+  droppedOn            DateTime? @db.Date
   /// Rate snapshot taken when the candidate is moved to Joined (T-1798, NEW-081): the approved JD's flat fee,
   /// percent and replacement days, so a later JD edit never moves the expected or raised amount. Null
   /// snapshot time = never at Joined (the live JD is read); a set time with null values = the JD had no approved commercial then.
-  rateSnapshotAt      DateTime?
-  rateFeePaise        Int?
-  rateFeePercentBp    Int?
-  rateReplacementDays Int?
-  createdById         String
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  rateSnapshotAt       DateTime?
+  rateFeePaise         Int?
+  rateFeePercentBp     Int?
+  rateReplacementDays  Int?
+  createdById          String
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   submission       Submission             @relation(fields: [submissionId], references: [id])
   createdBy        User                   @relation("JoiningCreatedBy", fields: [createdById], references: [id])
@@ -3002,7 +3037,8 @@ model Joining {
   replacementCases ReplacementCase[]      @relation("ReplacementOriginal")
   replacementFor   ReplacementCase?       @relation("ReplacementJoining")
 
-  activeChanges    JoiningActiveChange[]
+  activeChanges JoiningActiveChange[]
+
   @@index([joiningDate])
   @@index([createdById])
   @@map("joinings")
@@ -3599,6 +3635,8 @@ enum NotificationKind {
   VENDOR_PAYOUT_APPROVED
   VENDOR_PAYOUT_OVERDUE
   REPLACEMENT_OVERDUE
+  REQUIREMENT_COVER
+  CLIENT_COVER
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -3697,7 +3735,7 @@ model Notification {
   documentKey    String?
   /// The payment a `DISBURSEMENT_FAILED` or `DISBURSEMENT_REVERSED` notice is about; with `userId` and `kind` it is unique, so a person hears of each failure and each reversal once (T-1024, D-417). Null on every other kind.
   disbursementId String?
-  /// The client a `FEE_REVISION_ASKED` or `FEE_REVISION_DECIDED` notice is about, so it opens that client's sheet (T-1016, D-470). Null on every other kind.
+  /// The client a `FEE_REVISION_ASKED`, `FEE_REVISION_DECIDED` or `CLIENT_COVER` notice is about, so it opens that client's sheet (T-1016, D-470; T-1901). Null on every other kind.
   clientId       String?
   readAt         DateTime?
   createdAt      DateTime         @default(now())
@@ -8660,22 +8698,22 @@ model ClientGstCertificate {
 }
 
 model ClientBillingSite {
-  id           String           @id @default(uuid())
-  clientId     String
-  site         String
-  siteKey      String
-  costCentre   String?
-  gstin        String?
-  address      String?
-  taxTreatment SiteTaxTreatment @default(STANDARD)
+  id              String           @id @default(uuid())
+  clientId        String
+  site            String
+  siteKey         String
+  costCentre      String?
+  gstin           String?
+  address         String?
+  taxTreatment    SiteTaxTreatment @default(STANDARD)
   /// The site's own rate (T-2074, D-2231), overriding the contract price for this site on a staffing invoice: the monthly
   /// fee per head in paise (PER_HEAD) or the markup or margin in basis points 1 to 10000 (MARKUP, COST_PLUS). At most one
   /// set (CHECK); null = the contract price.
   ratePaise       Int?
   rateBasisPoints Int?
-  updatedById  String
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  updatedById     String
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 
   client    Client @relation(fields: [clientId], references: [id])
   updatedBy User   @relation("BillingSiteSetBy", fields: [updatedById], references: [id])
@@ -8687,26 +8725,26 @@ model ClientBillingSite {
 
 /// Audit log of site billing (T-910, D-405): one row per mode change and per site added, changed or removed.
 model ClientSiteBillingChange {
-  id               String            @id @default(uuid())
-  clientId         String
-  action           SiteBillingAction
-  fromMode         SiteBillingMode?
-  toMode           SiteBillingMode?
+  id                  String            @id @default(uuid())
+  clientId            String
+  action              SiteBillingAction
+  fromMode            SiteBillingMode?
+  toMode              SiteBillingMode?
   /// The site for a site step.
-  site             String?
-  fromCostCentre   String?
-  toCostCentre     String?
-  fromGstin        String?
-  toGstin          String?
-  fromTaxTreatment SiteTaxTreatment?
-  toTaxTreatment   SiteTaxTreatment?
+  site                String?
+  fromCostCentre      String?
+  toCostCentre        String?
+  fromGstin           String?
+  toGstin             String?
+  fromTaxTreatment    SiteTaxTreatment?
+  toTaxTreatment      SiteTaxTreatment?
   /// The site's own rate before and after (T-2074, D-2231).
   fromRatePaise       Int?
   toRatePaise         Int?
   fromRateBasisPoints Int?
   toRateBasisPoints   Int?
-  changedById      String
-  createdAt        DateTime          @default(now())
+  changedById         String
+  createdAt           DateTime          @default(now())
 
   client    Client @relation(fields: [clientId], references: [id])
   changedBy User   @relation("SiteBillingChangeBy", fields: [changedById], references: [id])

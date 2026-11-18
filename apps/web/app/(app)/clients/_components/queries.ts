@@ -208,3 +208,47 @@ export function useDecideApproval(id: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
   });
 }
+
+export type ClientCover = components["schemas"]["ClientCoverResponse"];
+
+/** One page of a client's manager covers, newest first (`GET /clients/:id/covers`, Owner and Manager, T-1901). */
+export function useClientCovers(clientId: string, page: number) {
+  return useQuery({
+    queryKey: [CLIENTS, "covers", clientId, page],
+    queryFn: () => unwrap(api.GET("/clients/{id}/covers", { params: { path: { id: clientId }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Active Owners and Managers, who may cover a client's manager (`GET /employees`, one page per role covers the agency). */
+export function useCoverManagers() {
+  const managers = useQuery({
+    queryKey: [CLIENTS, "managers"],
+    queryFn: () => unwrap(api.GET("/employees", { params: { query: { role: "MANAGER", pageSize: MAX_PAGE_SIZE } } })),
+  });
+  const owners = useQuery({
+    queryKey: [CLIENTS, "owners"],
+    queryFn: () => unwrap(api.GET("/employees", { params: { query: { role: "BOSS", pageSize: MAX_PAGE_SIZE } } })),
+  });
+  const people = managers.data && owners.data ? [...owners.data.items, ...managers.data.items] : undefined;
+  return { people, error: managers.error ?? owners.error };
+}
+
+/** Sets up a manager cover (`POST /clients/:id/covers`). A cover that starts today moves the client, so the module refreshes. */
+export function useCreateClientCover(clientId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: components["schemas"]["CreateClientCoverDto"]) =>
+      unwrap(api.POST("/clients/{id}/covers", { params: { path: { id: clientId } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+  });
+}
+
+/** Ends a manager cover now (`POST /clients/:id/covers/:coverId/cancel`). */
+export function useCancelClientCover(clientId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (coverId: string) => unwrap(api.POST("/clients/{id}/covers/{coverId}/cancel", { params: { path: { id: clientId, coverId } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+  });
+}

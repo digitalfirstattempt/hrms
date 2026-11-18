@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { notifyCover } from '../common/cover-notices.js';
 import { requirementScope } from '../common/data-scope.js';
 import {
   fromDbDate,
@@ -73,7 +74,8 @@ async function lockRequirement(tx: Tx, id: string): Promise<void> {
 /**
  * Temporary cover on a requirement (T-1644): one person stands in for another between two dates and the
  * original is put back the day after. Every swap writes `requirement_assignment_changes` rows (who is
- * `createdById`, the person who set the cover up), so the cover is audited at both ends.
+ * `createdById`, the person who set the cover up), so the cover is audited at both ends, and tells the two
+ * people (`REQUIREMENT_COVER`, T-1901) when it starts and when it ends.
  */
 @Injectable()
 export class RequirementCoversService {
@@ -264,7 +266,10 @@ export class RequirementCoversService {
         fromUserId: true,
         toUserId: true,
         createdById: true,
-        toUser: { select: { archivedAt: true } },
+        endsOn: true,
+        requirement: { select: { title: true } },
+        fromUser: { select: { id: true, name: true } },
+        toUser: { select: { id: true, name: true, archivedAt: true } },
       },
     });
     const [from, to] = await Promise.all([
@@ -311,6 +316,12 @@ export class RequirementCoversService {
         },
       ],
     });
+    await notifyCover(
+      tx,
+      { id, fromUser: cover.fromUser, toUser: cover.toUser, endsOn: cover.endsOn },
+      { kind: 'REQUIREMENT_COVER', title: cover.requirement.title },
+      'started',
+    );
   }
 
   /** ACTIVE to `final`: takes the cover off and puts the original back if they can still work on it. */
@@ -331,7 +342,10 @@ export class RequirementCoversService {
         fromUserId: true,
         toUserId: true,
         createdById: true,
-        fromUser: { select: { archivedAt: true } },
+        endsOn: true,
+        requirement: { select: { title: true } },
+        fromUser: { select: { id: true, name: true, archivedAt: true } },
+        toUser: { select: { id: true, name: true } },
       },
     });
     const removed = await tx.requirementAssignment.deleteMany({
@@ -368,6 +382,12 @@ export class RequirementCoversService {
         },
       });
     }
+    await notifyCover(
+      tx,
+      { id, fromUser: cover.fromUser, toUser: cover.toUser, endsOn: cover.endsOn },
+      { kind: 'REQUIREMENT_COVER', title: cover.requirement.title },
+      'ended',
+    );
   }
 
   private async one(id: string): Promise<RequirementCoverResponse> {

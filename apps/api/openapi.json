@@ -14696,6 +14696,164 @@
         ]
       }
     },
+    "/clients/{id}/covers": {
+      "get": {
+        "operationId": "ClientCoversController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientCoverPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner or a Manager."
+          },
+          "404": {
+            "description": "Not found or not yours."
+          }
+        },
+        "tags": [
+          "ClientCovers"
+        ]
+      },
+      "post": {
+        "operationId": "ClientCoversController_create",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateClientCoverDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientCoverResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dates or person not allowed."
+          },
+          "404": {
+            "description": "Not found or not a client you run."
+          },
+          "409": {
+            "description": "The client already has a cover."
+          }
+        },
+        "tags": [
+          "ClientCovers"
+        ]
+      }
+    },
+    "/clients/{id}/covers/{coverId}/cancel": {
+      "post": {
+        "operationId": "ClientCoversController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "coverId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientCoverResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not your cover."
+          },
+          "409": {
+            "description": "Already finished."
+          }
+        },
+        "tags": [
+          "ClientCovers"
+        ]
+      }
+    },
     "/onboarding-owner": {
       "get": {
         "operationId": "OnboardingOwnerController_getDefault",
@@ -20883,7 +21041,9 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "REQUIREMENT_COVER",
+                "CLIENT_COVER"
               ]
             }
           }
@@ -42766,7 +42926,9 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "REQUIREMENT_COVER",
+                "CLIENT_COVER"
               ],
               "type": "string"
             }
@@ -59380,6 +59542,105 @@
           }
         }
       },
+      "ClientCoverResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromUser": {
+            "$ref": "#/components/schemas/AssigneeSummary"
+          },
+          "toUser": {
+            "$ref": "#/components/schemas/AssigneeSummary"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACTIVE",
+              "ENDED",
+              "CANCELLED"
+            ]
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/AssigneeSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromUser",
+          "toUser",
+          "startsOn",
+          "endsOn",
+          "status",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "ClientCoverPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientCoverResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateClientCoverDto": {
+        "type": "object",
+        "properties": {
+          "toUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-20"
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-27"
+          }
+        },
+        "required": [
+          "toUserId",
+          "startsOn",
+          "endsOn"
+        ]
+      },
       "DefaultOnboardingOwnerResponse": {
         "type": "object",
         "properties": {
@@ -65363,7 +65624,9 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
-              "REPLACEMENT_OVERDUE"
+              "REPLACEMENT_OVERDUE",
+              "REQUIREMENT_COVER",
+              "CLIENT_COVER"
             ]
           },
           "message": {
@@ -65532,7 +65795,9 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "REQUIREMENT_COVER",
+                "CLIENT_COVER"
               ]
             }
           }
@@ -65613,7 +65878,9 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "REQUIREMENT_COVER",
+                "CLIENT_COVER"
               ]
             }
           }
@@ -90255,7 +90522,9 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
-              "REPLACEMENT_OVERDUE"
+              "REPLACEMENT_OVERDUE",
+              "REQUIREMENT_COVER",
+              "CLIENT_COVER"
             ]
           },
           "label": {
