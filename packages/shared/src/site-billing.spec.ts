@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { monthSettledBy, siteBillingError, siteKeyOf, taxStatementOf } from "./site-billing.js";
+import { monthSettledBy, siteBillingError, siteKeyOf, siteRateError, siteTerms, taxStatementOf } from "./site-billing.js";
 
 describe("siteKeyOf", () => {
   it("makes capitals, edges and inner spaces one site", () => {
@@ -51,5 +51,34 @@ describe("taxStatementOf", () => {
     expect(taxStatementOf("ZERO_RATED")).toContain("GST is charged at 0%");
     expect(taxStatementOf("SEZ")).toContain("Letter of Undertaking");
     expect(taxStatementOf("REVERSE_CHARGE")).toContain("Section 9(3)");
+  });
+});
+
+describe("site rates (T-2074, D-2231)", () => {
+  const terms = {
+    model: "PER_HEAD" as const,
+    feePaise: 1_000_000,
+    feeBasisPoints: null,
+    minFeePaise: null,
+    feeBase: null,
+    slabs: [],
+    milestones: [],
+  };
+  it("replaces the per-head fee or the percentage, and nothing else", () => {
+    expect(siteTerms(terms, { ratePaise: 1_200_000, rateBasisPoints: null }).feePaise).toBe(1_200_000);
+    const markup = { ...terms, model: "MARKUP" as const, feePaise: null, feeBasisPoints: 800, feeBase: "GROSS_PAY" as const };
+    expect(siteTerms(markup, { ratePaise: null, rateBasisPoints: 1000 })).toEqual({ ...markup, feeBasisPoints: 1000 });
+    expect(siteTerms(terms, null)).toBe(terms);
+  });
+  it("keeps the contract price when the rate does not fit the model", () => {
+    expect(siteTerms(terms, { ratePaise: null, rateBasisPoints: 1000 })).toBe(terms);
+    expect(siteTerms({ ...terms, model: "RETAINER" }, { ratePaise: 5, rateBasisPoints: null }).feePaise).toBe(1_000_000);
+  });
+  it("names the site when the rate does not fit", () => {
+    expect(siteRateError("PER_HEAD", "Pune", { ratePaise: null, rateBasisPoints: null })).toBeNull();
+    expect(siteRateError("PER_HEAD", "Pune", { ratePaise: 1, rateBasisPoints: 1 })).toMatch(/^Pune: .*not both/);
+    expect(siteRateError("RETAINER", "Pune", { ratePaise: 1, rateBasisPoints: null })).toMatch(/per-head, markup and cost-plus/);
+    expect(siteRateError("COST_PLUS", "Pune", { ratePaise: 1, rateBasisPoints: null })).toMatch(/percentage/);
+    expect(siteRateError("PER_HEAD", "Pune", { ratePaise: null, rateBasisPoints: 1 })).toMatch(/amount per head/);
   });
 });

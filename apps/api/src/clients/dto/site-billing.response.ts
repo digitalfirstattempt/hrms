@@ -25,6 +25,14 @@ export class BillingSiteResponse {
 
   @ApiProperty({ enum: SITE_TAX_TREATMENTS })
   taxTreatment: SiteTaxTreatment;
+
+  /** The site's own fee per head in paise, overriding the contract price on staffing invoices (T-2074); null = the contract's. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  ratePaise: number | null;
+
+  /** The site's own markup or margin in basis points (T-2074); null = the contract's. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  rateBasisPoints: number | null;
 }
 
 /** How a client's payroll staffing month is invoiced and what each site's invoice carries (T-910, D-405). */
@@ -79,6 +87,18 @@ export class SiteBillingChangeResponse {
 
   @ApiProperty({ enum: SITE_TAX_TREATMENTS, nullable: true })
   toTaxTreatment: SiteTaxTreatment | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  fromRatePaise: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  toRatePaise: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  fromRateBasisPoints: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  toRateBasisPoints: number | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;

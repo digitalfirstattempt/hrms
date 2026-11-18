@@ -273,6 +273,8 @@ describe('Multi-site payroll billing (e2e)', () => {
           gstin: null,
           address: null,
           taxTreatment: 'STANDARD',
+          ratePaise: null,
+          rateBasisPoints: null,
         },
         {
           site: 'Pune',
@@ -280,6 +282,8 @@ describe('Multi-site payroll billing (e2e)', () => {
           gstin: KARNATAKA_GSTIN,
           address: null,
           taxTreatment: 'STANDARD',
+          ratePaise: null,
+          rateBasisPoints: null,
         },
       ]);
 
@@ -832,6 +836,118 @@ describe('Multi-site payroll billing (e2e)', () => {
       expect(unknown.status).toBe(404);
     });
   });
+  describe('site rates (T-2074, D-2231)', () => {
+    type Line = { site: string | null; feePaise: number };
+
+    it('bills a site with its own rate at it and the others at the contract price, and never re-prices the invoice', async () => {
+      const client = await threeSites();
+      const set = await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'pune', ratePaise: 300_000 },
+      ]);
+      expect(set.status, JSON.stringify(set.body)).toBe(200);
+      expect(set.body.sites).toMatchObject([
+        { site: 'pune', ratePaise: 300_000, rateBasisPoints: null },
+      ]);
+      expect(set.body.warning).toBeNull();
+
+      const seen = await preview({ clientId: client.id, month: MONTH });
+      expect(seen.status, JSON.stringify(seen.body)).toBe(200);
+      // Pune: 2 people at its own ₹3,000; Nashik: 1 at the contract's ₹2,000.
+      expect(
+        seen.body.lines.map((l: { site: string; amountPaise: number }) => [
+          l.site,
+          l.amountPaise,
+        ]),
+      ).toEqual([
+        ['Nashik', 200_000],
+        ['Pune', 600_000],
+      ]);
+      expect(seen.body.basis.siteRates).toEqual([
+        { site: 'Pune', ratePaise: 300_000, rateBasisPoints: null },
+      ]);
+
+      const raised = await raise({ clientId: client.id, month: MONTH });
+      expect(raised.status, JSON.stringify(raised.body)).toBe(201);
+      expect(raised.body.subtotalPaise).toBe(800_000);
+
+      // A later rate change moves nothing on the raised invoice, and is logged.
+      await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'pune', ratePaise: 500_000 },
+      ]);
+      const again = await get(cookies.accounts, `/invoices/${raised.body.id}`);
+      expect(again.body.subtotalPaise).toBe(800_000);
+      expect(
+        (again.body.lines as Line[]).map((l) => [l.site, l.feePaise]),
+      ).toEqual([
+        ['Nashik', 200_000],
+        ['Pune', 600_000],
+      ]);
+      expect(again.body.staffingBasis.siteRates).toEqual([
+        { site: 'Pune', ratePaise: 300_000, rateBasisPoints: null },
+      ]);
+      const log = await get(
+        cookies.boss,
+        `/clients/${client.id}/site-billing/changes`,
+      );
+      expect(log.body.items[0]).toMatchObject({
+        action: 'SITE_SET',
+        fromRatePaise: 300_000,
+        toRatePaise: 500_000,
+      });
+    });
+
+    it("prices a site's own invoice at its rate when billed per site", async () => {
+      const client = await threeSites();
+      await setSites(client.id, 'PER_SITE', [
+        { site: 'Nashik', ratePaise: 260_000 },
+      ]);
+      const nashik = await raise({
+        clientId: client.id,
+        month: MONTH,
+        site: 'Nashik',
+      });
+      expect(nashik.status, JSON.stringify(nashik.body)).toBe(201);
+      expect(nashik.body.subtotalPaise).toBe(260_000);
+      const pune = await raise({
+        clientId: client.id,
+        month: MONTH,
+        site: 'Pune',
+      });
+      expect(pune.body.subtotalPaise).toBe(400_000);
+    });
+
+    it('refuses a rate that does not fit the fee model, or both kinds at once, naming the site', async () => {
+      const client = await makeClient();
+      const percent = await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'Pune', rateBasisPoints: 500 },
+      ]);
+      expect(percent.status).toBe(400);
+      expect(percent.body.message).toBe(
+        'Pune: this client is billed per head, so set the site rate as an amount per head.',
+      );
+      const both = await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'Pune', ratePaise: 1, rateBasisPoints: 1 },
+      ]);
+      expect(both.status).toBe(400);
+      expect(both.body.message).toContain('not both');
+      expect(
+        (
+          await setSites(client.id, 'CONSOLIDATED', [
+            { site: 'Pune', ratePaise: 0 },
+          ])
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await put(cookies.manager, `/clients/${client.id}/site-billing`, {
+            mode: 'CONSOLIDATED',
+            sites: [{ site: 'Pune', ratePaise: 300_000 }],
+          })
+        ).status,
+      ).toBe(403);
+    });
+  });
+
   describe('review fixes (D-406)', () => {
     const minimum = (clientId: string, figures: object) =>
       prisma.clientBillingMinimum.create({

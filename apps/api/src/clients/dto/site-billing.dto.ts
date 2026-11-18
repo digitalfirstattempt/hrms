@@ -14,11 +14,14 @@ import {
   ArrayMaxSize,
   IsArray,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { trim, trimOrNull } from '../../common/text.js';
@@ -95,6 +98,34 @@ export class BillingSiteDto {
     message: 'Choose how this site’s invoice is taxed.',
   })
   taxTreatment?: SiteTaxTreatment;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 1,
+    maximum: 2147483647,
+    description:
+      'The site’s own monthly fee per head in paise (T-2074), for a per-head client. It replaces the contract price for this site on staffing invoices. Empty = the contract’s.',
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the site rate in whole paise.' })
+  @Min(1, { message: 'Set a site rate above zero.' })
+  @Max(2147483647, { message: 'That site rate is too large.' })
+  ratePaise?: number | null;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 1,
+    maximum: 10000,
+    description:
+      'The site’s own markup or margin in basis points (T-2074), for a markup or cost-plus client. Empty = the contract’s.',
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the site percentage in basis points.' })
+  @Min(1, { message: 'Set a site percentage between 0.01% and 100%.' })
+  @Max(10000, { message: 'Set a site percentage between 0.01% and 100%.' })
+  rateBasisPoints?: number | null;
 }
 
 /** `PUT /clients/:clientId/site-billing`: the whole setting. Sites not listed are removed. */

@@ -557,3 +557,46 @@ describe('carriedNoteAmount (T-1073)', () => {
     ).toBe(-1);
   });
 });
+
+describe('planStaffingLines with site rates (T-2074, D-2231)', () => {
+  it('prices a site with its own per-head rate and the others at the contract price', () => {
+    const groups = [
+      { ...GROUPS[0]!, rate: { ratePaise: 250_000, rateBasisPoints: null } },
+      GROUPS[1]!,
+    ];
+    const plan = planStaffingLines(BASE, '2026-10', groups, []);
+    expect(plan?.lines.map((l) => [l.site, l.amountPaise])).toEqual([
+      ['Mumbai', 750_000],
+      ['Pune', 400_000],
+    ]);
+    expect(plan?.serviceFeePaise).toBe(1_150_000);
+    expect(plan?.lines[0]?.description).toBe(
+      'October 2026: service fee per head, 3 people, site rate',
+    );
+    expect(plan?.siteRates).toEqual([
+      { site: 'Mumbai', ratePaise: 250_000, rateBasisPoints: null },
+    ]);
+  });
+
+  it('takes a site percentage on a markup client, and ignores a rate of the wrong kind', () => {
+    const markup: CommercialTerms = {
+      ...BASE,
+      model: 'MARKUP',
+      feePaise: null,
+      feeBasisPoints: 1000,
+      feeBase: 'GROSS_PAY',
+    };
+    const plan = planStaffingLines(
+      markup,
+      '2026-10',
+      [
+        { ...GROUPS[0]!, rate: { ratePaise: null, rateBasisPoints: 500 } },
+        { ...GROUPS[1]!, rate: { ratePaise: 1, rateBasisPoints: null } },
+      ],
+      [],
+    );
+    // 5% of ₹90,000 and the contract's 10% of ₹50,000.
+    expect(plan?.lines.map((l) => l.amountPaise)).toEqual([450_000, 500_000]);
+    expect(plan?.siteRates.map((r) => r.site)).toEqual(['Mumbai']);
+  });
+});

@@ -8597,6 +8597,11 @@ model ClientBillingSite {
   gstin        String?
   address      String?
   taxTreatment SiteTaxTreatment @default(STANDARD)
+  /// The site's own rate (T-2074, D-2231), overriding the contract price for this site on a staffing invoice: the monthly
+  /// fee per head in paise (PER_HEAD) or the markup or margin in basis points 1 to 10000 (MARKUP, COST_PLUS). At most one
+  /// set (CHECK); null = the contract price.
+  ratePaise       Int?
+  rateBasisPoints Int?
   updatedById  String
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
@@ -8624,6 +8629,11 @@ model ClientSiteBillingChange {
   toGstin          String?
   fromTaxTreatment SiteTaxTreatment?
   toTaxTreatment   SiteTaxTreatment?
+  /// The site's own rate before and after (T-2074, D-2231).
+  fromRatePaise       Int?
+  toRatePaise         Int?
+  fromRateBasisPoints Int?
+  toRateBasisPoints   Int?
   changedById      String
   createdAt        DateTime          @default(now())
 

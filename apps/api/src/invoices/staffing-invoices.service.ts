@@ -20,6 +20,7 @@ import {
   taxStatementOf,
   type CommercialTerms,
   type SiteBillingMode,
+  type SiteRate,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { offsetAdvancesAgainstInvoice } from '../client-deposits/advance-offset.js';
@@ -171,6 +172,12 @@ function billedUserIdsOf(value: Prisma.JsonValue | null): string[] {
 const sameSiblings = (a: Sibling[], b: Sibling[]) =>
   JSON.stringify(a) === JSON.stringify(b);
 
+/** One comparable text for every saved site rate (T-2074), so a raise can tell that none moved since it was built. */
+const rateKey = (rates: Map<string, SiteRate>) =>
+  JSON.stringify(
+    [...rates.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+
 const sameDetails = (a: SiteDetails | null, b: SiteDetails | null) =>
   (a?.costCentre ?? null) === (b?.costCentre ?? null) &&
   (a?.gstin ?? null) === (b?.gstin ?? null) &&
@@ -263,6 +270,7 @@ export class StaffingInvoicesService {
       carriedNotes,
       split,
       supplementary,
+      siteRates,
     } = await this.build(caller, dto, now, true);
     if (preview.existingInvoice) throw this.alreadyBilled(preview);
     return this.invoices.issue(
@@ -295,6 +303,13 @@ export class StaffingInvoicesService {
           }
           await this.assertNotesCarryable(caller, client.id, carriedNotes, tx);
           await this.assertSplitUnchanged(client.id, dto.month, split, tx);
+          if (
+            rateKey(await this.siteRates(client.id, tx)) !== rateKey(siteRates)
+          ) {
+            throw new ConflictException(
+              'A site rate changed while the invoice was being raised. Refresh and try again.',
+            );
+          }
           if (quarter) {
             const again = await this.quarterBilled(client.id, dto.month, tx);
             if (
@@ -624,7 +639,14 @@ export class StaffingInvoicesService {
     const split = supplementary
       ? await this.supplementarySplit(client, monthFirst)
       : await this.splitFor(client, terms, dto, monthFirst, monthGroups, all);
-    const groups = split.groups;
+    // Each site's own rate, if it has one, replaces the contract price for its people (T-2074, D-2231).
+    const rates = supplementary
+      ? new Map<string, SiteRate>()
+      : await this.siteRates(client.id, this.prisma);
+    const groups = split.groups.map((g) => ({
+      ...g,
+      rate: rates.get(siteKeyOf(g.site)) ?? null,
+    }));
     const excludedHeadcount = split.siteKey
       ? (excluded.get(split.siteKey) ?? 0)
       : [...excluded.values()].reduce((n, v) => n + v, 0);
@@ -816,7 +838,24 @@ export class StaffingInvoicesService {
       carriedNotes,
       supplementary,
       split: split.context,
+      siteRates: rates,
     };
+  }
+
+  /** Every site of the client with its own rate, by site key (T-2074, D-2231). Unscoped, like `allDetails`. */
+  private async siteRates(
+    clientId: string,
+    db: Prisma.TransactionClient | PrismaService,
+  ): Promise<Map<string, SiteRate>> {
+    const all = await this.siteBilling.allDetails(clientId, db);
+    return new Map(
+      all
+        .filter((d) => d.ratePaise !== null || d.rateBasisPoints !== null)
+        .map((d) => [
+          d.siteKey,
+          { ratePaise: d.ratePaise, rateBasisPoints: d.rateBasisPoints },
+        ]),
+    );
   }
 
   /** Notes of a client that can still be carried (T-1073, D-1160): an unpaid debit note, or a credit note's held excess, on an issued invoice, with no live carrying line. */
@@ -1144,6 +1183,8 @@ export class StaffingInvoicesService {
       extrasCostPaise: plan.extrasCostPaise,
       extrasMarkupPaise: plan.extrasMarkupPaise,
       quarterTrueUpPaise: plan.quarterTrueUpPaise,
+      // The sites priced at their own rate, as they were when raised (T-2074, D-2231).
+      ...(plan.siteRates.length > 0 ? { siteRates: plan.siteRates } : {}),
       // A month split by a revision names every revision that priced a stretch of it (T-1017, D-1141).
       ...(parts.length > 1
         ? {

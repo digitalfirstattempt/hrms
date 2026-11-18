@@ -24,9 +24,41 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTimeWithYear } from "@/lib/datetime";
+import { basisPointsToPercentInput, formatPaise, paiseToRupeeInput, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
 import { useSetSiteBilling, useSiteBilling, useSiteBillingChanges, type SiteBilling, type SiteBillingChange } from "./site-billing-queries";
 
-type Row = { key: number; site: string; costCentre: string; gstin: string; address: string; taxTreatment: SiteTaxTreatment };
+/** A site's own rate (T-2074, D-2231): none (the contract price), a monthly fee per head or a percentage. */
+type RateKind = "CONTRACT" | "PER_HEAD" | "PERCENT";
+type Row = {
+  key: number;
+  site: string;
+  costCentre: string;
+  gstin: string;
+  address: string;
+  taxTreatment: SiteTaxTreatment;
+  rateKind: RateKind;
+  rate: string;
+};
+
+const RATE_KIND_LABEL: Record<RateKind, string> = {
+  CONTRACT: "Contract price",
+  PER_HEAD: "Own fee per head (₹ a month)",
+  PERCENT: "Own markup or margin (%)",
+};
+
+/** A saved site's rate as the form shows it. */
+function rateOf(s: { ratePaise: number | null; rateBasisPoints: number | null }): Pick<Row, "rateKind" | "rate"> {
+  if (s.ratePaise !== null) return { rateKind: "PER_HEAD", rate: paiseToRupeeInput(s.ratePaise) };
+  if (s.rateBasisPoints !== null) return { rateKind: "PERCENT", rate: basisPointsToPercentInput(s.rateBasisPoints) };
+  return { rateKind: "CONTRACT", rate: "" };
+}
+
+/** "₹3,000 per head", "12.5%", or null for the contract price. */
+function rateText(s: { ratePaise: number | null; rateBasisPoints: number | null }): string | null {
+  if (s.ratePaise !== null) return `${formatPaise(s.ratePaise)} per head`;
+  if (s.rateBasisPoints !== null) return `${basisPointsToPercentInput(s.rateBasisPoints)}%`;
+  return null;
+}
 
 const MODE_HINT: Record<SiteBillingMode, string> = {
   CONSOLIDATED: "One staffing invoice a month covers every site, with a line for each.",
@@ -37,25 +69,47 @@ function changeText(c: SiteBillingChange): string {
   if (c.action === "MODE_SET") return `Billing set to "${SITE_BILLING_MODE_LABEL[c.toMode ?? "CONSOLIDATED"].toLowerCase()}"`;
   if (c.action === "SITE_REMOVED") return `${c.site}: details removed`;
   const base = `${c.site}: cost centre ${c.fromCostCentre ?? "none"} to ${c.toCostCentre ?? "none"}, GSTIN ${c.fromGstin ?? "client's"} to ${c.toGstin ?? "client's"}`;
-  if (c.fromTaxTreatment === c.toTaxTreatment) return base;
   const label = (t: SiteTaxTreatment | null | undefined) => (t ? SITE_TAX_TREATMENT_LABEL[t] : SITE_TAX_TREATMENT_LABEL.STANDARD).toLowerCase();
-  return `${base}, tax treatment ${label(c.fromTaxTreatment)} to ${label(c.toTaxTreatment)}`;
+  const tax = c.fromTaxTreatment === c.toTaxTreatment ? "" : `, tax treatment ${label(c.fromTaxTreatment)} to ${label(c.toTaxTreatment)}`;
+  const from = rateText({ ratePaise: c.fromRatePaise, rateBasisPoints: c.fromRateBasisPoints }) ?? "contract price";
+  const to = rateText({ ratePaise: c.toRatePaise, rateBasisPoints: c.toRateBasisPoints }) ?? "contract price";
+  const rate = from === to ? "" : `, rate ${from} to ${to}`;
+  return `${base}${tax}${rate}`;
 }
 
 function SiteForm({ clientId, current, onDone }: { clientId: string; current: SiteBilling; onDone: () => void }) {
   const set = useSetSiteBilling(clientId);
   const [mode, setMode] = useState<SiteBillingMode>(current.mode);
-  const [rows, setRows] = useState<Row[]>(current.sites.map((s, i) => ({ key: i, site: s.site, costCentre: s.costCentre ?? "", gstin: s.gstin ?? "", address: s.address ?? "", taxTreatment: s.taxTreatment })));
+  const [rows, setRows] = useState<Row[]>(
+    current.sites.map((s, i) => ({ key: i, site: s.site, costCentre: s.costCentre ?? "", gstin: s.gstin ?? "", address: s.address ?? "", taxTreatment: s.taxTreatment, ...rateOf(s) })),
+  );
+  const [rateErrors, setRateErrors] = useState<Record<number, string>>({});
   const [nextKey, setNextKey] = useState(current.sites.length);
   const edit = (key: number, patch: Partial<Row>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // The rate in rupees or percent on screen, paise or basis points to the API; the API checks it fits the fee model.
+    const errors: Record<number, string> = {};
+    const sites = rows.map((r) => {
+      const paise = r.rateKind === "PER_HEAD" ? rupeeInputToPaise(r.rate) : null;
+      const basisPoints = r.rateKind === "PERCENT" ? percentInputToBasisPoints(r.rate) : null;
+      if (r.rateKind === "PER_HEAD" && (paise === null || paise === undefined)) errors[r.key] = "Enter the fee per head in rupees, such as 3,000.";
+      if (r.rateKind === "PERCENT" && basisPoints === null) errors[r.key] = "Enter the percentage, such as 8.5.";
+      return {
+        site: r.site,
+        costCentre: r.costCentre.trim() || null,
+        gstin: r.gstin.trim() || null,
+        address: r.address.trim() || null,
+        taxTreatment: mode === "PER_SITE" ? r.taxTreatment : "STANDARD",
+        ratePaise: paise ?? null,
+        rateBasisPoints: basisPoints,
+      };
+    });
+    setRateErrors(errors);
+    if (Object.keys(errors).length > 0) return;
     set.mutate(
-      {
-        mode,
-        sites: rows.map((r) => ({ site: r.site, costCentre: r.costCentre.trim() || null, gstin: r.gstin.trim() || null, address: r.address.trim() || null, taxTreatment: mode === "PER_SITE" ? r.taxTreatment : "STANDARD" })),
-      },
+      { mode, sites },
       {
         onSuccess: () => {
           toast.success("Site billing saved.");
@@ -120,6 +174,27 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
                 </Select>
               </Field>
             )}
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Field id={`rate-kind-${row.key}`} label="Rate" hint={row.rateKind === "CONTRACT" ? "This site is billed at the contract price." : "Replaces the contract price for this site on staffing invoices."}>
+                <Select value={row.rateKind} onValueChange={(v) => edit(row.key, { rateKind: v === "PER_HEAD" || v === "PERCENT" ? v : "CONTRACT", rate: "" })}>
+                  <SelectTrigger id={`rate-kind-${row.key}`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(RATE_KIND_LABEL) as RateKind[]).map((k) => (
+                      <SelectItem key={k} value={k}>
+                        {RATE_KIND_LABEL[k]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              {row.rateKind !== "CONTRACT" && (
+                <Field id={`rate-${row.key}`} name={row.rateKind === "PER_HEAD" ? `sites.${i}.ratePaise` : `sites.${i}.rateBasisPoints`} label={row.rateKind === "PER_HEAD" ? "Fee per head (₹)" : "Percentage (%)"} required error={rateErrors[row.key]}>
+                  <Input id={`rate-${row.key}`} className="tabular" inputMode="decimal" autoComplete="off" value={row.rate} onChange={(e) => edit(row.key, { rate: e.target.value })} />
+                </Field>
+              )}
+            </div>
             <Field id={`address-${row.key}`} name={`sites.${i}.address`} label="Billing address">
               <Input id={`address-${row.key}`} value={row.address} maxLength={SITE_ADDRESS_MAX} onChange={(e) => edit(row.key, { address: e.target.value })} />
             </Field>
@@ -132,7 +207,7 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
             size="sm"
             className="justify-self-start"
             onClick={() => {
-              setRows([...rows, { key: nextKey, site: "", costCentre: "", gstin: "", address: "", taxTreatment: "STANDARD" }]);
+              setRows([...rows, { key: nextKey, site: "", costCentre: "", gstin: "", address: "", taxTreatment: "STANDARD", rateKind: "CONTRACT", rate: "" }]);
               setNextKey(nextKey + 1);
             }}
           >
@@ -178,7 +253,7 @@ function Changes({ clientId }: { clientId: string }) {
 
 /**
  * How a payroll staffing client's month is invoiced and what each site's invoice carries (T-910, F-177, D-405 to D-407):
- * one invoice for every site or one per site, and per site a cost centre, a GSTIN and a billing address. The Owner writes
+ * one invoice for every site or one per site, and per site a cost centre, a GSTIN, a billing address and its own rate (T-2074). The Owner writes
  * (`isOwner`); Manager and Accounts read. The web decides nothing: the API picks the invoice and works out the tax.
  */
 export function SiteBillingSection({ clientId, isOwner }: { clientId: string; isOwner: boolean }) {
@@ -220,7 +295,8 @@ export function SiteBillingSection({ clientId, isOwner }: { clientId: string; is
                 <li key={s.site} className="grid gap-0.5 rounded-md border px-3 py-2 text-xs">
                   <span className="font-medium">{s.site}</span>
                   <span className="text-muted-foreground">
-                    Cost centre {s.costCentre ?? "none"} · GSTIN <span className="font-mono">{s.gstin ?? "client's"}</span> · {SITE_TAX_TREATMENT_LABEL[s.taxTreatment]}
+                    Cost centre {s.costCentre ?? "none"} · GSTIN <span className="font-mono">{s.gstin ?? "client's"}</span> · {SITE_TAX_TREATMENT_LABEL[s.taxTreatment]} · Rate{" "}
+                    <span className="tabular">{rateText(s) ?? "contract price"}</span>
                   </span>
                   {s.address && <span className="break-words text-muted-foreground">{s.address}</span>}
                 </li>

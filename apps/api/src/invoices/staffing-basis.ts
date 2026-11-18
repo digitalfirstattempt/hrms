@@ -69,6 +69,7 @@ export function toStaffingBasis(
   const minimum = toMinimumBasis(value.minimum);
   if (minimum === undefined) return null;
   const rateParts = toRateParts(value.rateParts);
+  const siteRates = toSiteRates(value.siteRates);
   return {
     month,
     model,
@@ -91,6 +92,7 @@ export function toStaffingBasis(
         ? value.quarterTrueUpPaise
         : 0,
     ...(rateParts ? { rateParts } : {}),
+    ...(siteRates ? { siteRates } : {}),
     minimum,
   };
 }
@@ -111,6 +113,31 @@ function toRateParts(value: Prisma.JsonValue | undefined) {
       return undefined;
     }
     out.push({ from, days, revisionId });
+  }
+  return out;
+}
+
+/** The sites billed at their own rate (T-2074); absent on an invoice with none or raised before it. */
+function toSiteRates(value: Prisma.JsonValue | undefined) {
+  if (!Array.isArray(value)) return undefined;
+  const out: {
+    site: string;
+    ratePaise: number | null;
+    rateBasisPoints: number | null;
+  }[] = [];
+  for (const r of value) {
+    if (typeof r !== 'object' || r === null || Array.isArray(r))
+      return undefined;
+    const ratePaise = nullableNumber(r.ratePaise);
+    const rateBasisPoints = nullableNumber(r.rateBasisPoints);
+    if (
+      typeof r.site !== 'string' ||
+      ratePaise === undefined ||
+      rateBasisPoints === undefined
+    ) {
+      return undefined;
+    }
+    out.push({ site: r.site, ratePaise, rateBasisPoints });
   }
   return out;
 }

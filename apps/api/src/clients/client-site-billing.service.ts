@@ -3,7 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { siteBillingError, siteKeyOf, type SiteBillingMode } from '@fa/shared';
+import {
+  siteBillingError,
+  siteKeyOf,
+  siteRateError,
+  type SiteBillingMode,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
 import { indiaDay } from '../common/date-only.js';
@@ -33,6 +38,8 @@ const SITE_SELECT = {
   gstin: true,
   address: true,
   taxTreatment: true,
+  ratePaise: true,
+  rateBasisPoints: true,
 } as const;
 
 /** What a site's invoice carries, found by `siteKeyOf` (D-405, D-407). */
@@ -78,12 +85,22 @@ export class ClientSiteBillingService {
     const mode: SiteBillingMode = row?.mode ?? 'CONSOLIDATED';
     // The fee model may have changed after PER_SITE was saved (to a retainer); say so rather than hide it (D-406).
     const terms = await this.revisions.inForce(clientId, indiaDay(now));
+    const model = terms?.terms.model ?? null;
+    // A site rate saved under another fee model is not used (the contract price is); say so (T-2074, D-2231).
+    const rateWarning =
+      sites
+        .map((s) => (model === null ? null : siteRateError(model, s.site, s)))
+        .find((e) => e !== null) ?? null;
     return {
       mode,
       sites: sites.map(({ siteKey: _key, ...rest }) => rest),
       updatedAt: row?.updatedAt.toISOString() ?? null,
       updatedBy: row?.updatedBy ?? null,
-      warning: terms ? siteBillingError(terms.terms.model, mode) : null,
+      warning: terms
+        ? (siteBillingError(model, mode) ??
+          (rateWarning &&
+            `${rateWarning} Until it is changed the site is billed at the contract price.`))
+        : null,
     };
   }
 
@@ -109,6 +126,14 @@ export class ClientSiteBillingService {
       const terms = await this.revisions.inForce(clientId, indiaDay(now), tx);
       const error = siteBillingError(terms?.terms.model ?? null, dto.mode);
       if (error) throw new BadRequestException(error);
+      // A site's own rate must be the kind the fee model in force reads (T-2074, D-2231).
+      for (const site of dto.sites) {
+        const rateError = siteRateError(terms?.terms.model ?? null, site.site, {
+          ratePaise: site.ratePaise ?? null,
+          rateBasisPoints: site.rateBasisPoints ?? null,
+        });
+        if (rateError) throw new BadRequestException(rateError);
+      }
       if (
         dto.mode === 'CONSOLIDATED' &&
         dto.sites.some((s) => (s.taxTreatment ?? 'STANDARD') !== 'STANDARD')
@@ -152,13 +177,17 @@ export class ClientSiteBillingService {
         const gstin = site.gstin ?? null;
         const address = site.address ?? null;
         const taxTreatment = site.taxTreatment ?? 'STANDARD';
+        const ratePaise = site.ratePaise ?? null;
+        const rateBasisPoints = site.rateBasisPoints ?? null;
         if (
           old &&
           old.site === site.site &&
           old.costCentre === costCentre &&
           old.gstin === gstin &&
           old.address === address &&
-          old.taxTreatment === taxTreatment
+          old.taxTreatment === taxTreatment &&
+          old.ratePaise === ratePaise &&
+          old.rateBasisPoints === rateBasisPoints
         ) {
           continue;
         }
@@ -172,6 +201,8 @@ export class ClientSiteBillingService {
             gstin,
             address,
             taxTreatment,
+            ratePaise,
+            rateBasisPoints,
             updatedById: caller.id,
           },
           update: {
@@ -180,6 +211,8 @@ export class ClientSiteBillingService {
             gstin,
             address,
             taxTreatment,
+            ratePaise,
+            rateBasisPoints,
             updatedById: caller.id,
           },
         });
@@ -194,6 +227,10 @@ export class ClientSiteBillingService {
             toGstin: gstin,
             fromTaxTreatment: old?.taxTreatment ?? null,
             toTaxTreatment: taxTreatment,
+            fromRatePaise: old?.ratePaise ?? null,
+            toRatePaise: ratePaise,
+            fromRateBasisPoints: old?.rateBasisPoints ?? null,
+            toRateBasisPoints: rateBasisPoints,
             changedById: caller.id,
           },
         });
@@ -213,6 +250,8 @@ export class ClientSiteBillingService {
             fromCostCentre: old.costCentre,
             fromGstin: old.gstin,
             fromTaxTreatment: old.taxTreatment,
+            fromRatePaise: old.ratePaise,
+            fromRateBasisPoints: old.rateBasisPoints,
             changedById: caller.id,
           },
         });
@@ -278,6 +317,10 @@ export class ClientSiteBillingService {
           toGstin: true,
           fromTaxTreatment: true,
           toTaxTreatment: true,
+          fromRatePaise: true,
+          toRatePaise: true,
+          fromRateBasisPoints: true,
+          toRateBasisPoints: true,
           createdAt: true,
           changedBy: WHO,
         },

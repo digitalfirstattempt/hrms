@@ -14,6 +14,8 @@ import {
   type StaffingExtraKind,
   type StaffingExtraTreatment,
   STAFFING_FEE_BASE_LABEL,
+  type SiteRate,
+  siteTerms,
 } from '@fa/shared';
 import {
   daysBetween,
@@ -29,6 +31,15 @@ export interface StaffingGroup {
   headcount: number;
   grossPaise: number;
   employerContributionsPaise: number;
+  /** The site's own rate (T-2074, D-2231), replacing the contract price for these people; absent or null = the contract's. */
+  rate?: SiteRate | null;
+}
+
+/** A site billed at its own rate on an invoice, as the basis records it (T-2074, D-2231). */
+export interface AppliedSiteRate {
+  site: string;
+  ratePaise: number | null;
+  rateBasisPoints: number | null;
 }
 
 /** An approved overtime, incentive or reimbursement to bill, with the treatment it was recorded under (D-387, D-388). */
@@ -140,6 +151,8 @@ export interface StaffingPlan {
   subtotalPaise: number;
   /** The part of `subtotalPaise` outside GST value: the pure-agent reimbursements (D-1135). */
   exemptPaise: number;
+  /** The sites priced at their own rate instead of the contract's (T-2074); empty when none. */
+  siteRates: AppliedSiteRate[];
 }
 
 /** 1250 basis points → "12.5%", 500 → "5%". */
@@ -234,7 +247,18 @@ export function planStaffingLines(
   const priceOf = (
     headcount: number,
     costs: { grossPaise: number; employerContributionsPaise: number },
-  ) => staffingFeeParts(parts, monthDays, headcount, costs);
+    rate: SiteRate | null = null,
+  ) =>
+    staffingFeeParts(
+      // A site's own rate replaces the contract price in every stretch of the month (T-2074, D-2231).
+      rate
+        ? parts.map((p) => ({ ...p, terms: siteTerms(p.terms, rate) }))
+        : parts,
+      monthDays,
+      headcount,
+      costs,
+    );
+  const siteRates: AppliedSiteRate[] = [];
   const lines: StaffingLine[] = [];
   let basePaise = 0;
   let serviceFeePaise = 0;
@@ -266,8 +290,17 @@ export function planStaffingLines(
     }
   } else {
     for (const g of groups) {
-      const quote = priceOf(g.headcount, g);
+      const rate = g.rate ?? null;
+      const own = siteTerms(terms, rate) !== terms;
+      const quote = priceOf(g.headcount, g, own ? rate : null);
       if (!quote) return null;
+      if (own && rate) {
+        siteRates.push({
+          site: g.site,
+          ratePaise: rate.ratePaise,
+          rateBasisPoints: rate.rateBasisPoints,
+        });
+      }
       basePaise += quote.basePaise;
       serviceFeePaise += quote.feePaise;
       passThroughPaise += quote.passThroughPaise;
@@ -285,7 +318,9 @@ export function planStaffingLines(
         lines.push({
           lineKind: 'STAFFING_FEE',
           title: g.site,
-          description: feeDescription(terms, month, g.headcount, parts),
+          description: own
+            ? `${feeText(siteTerms(terms, rate), month, g.headcount)}, site rate`
+            : feeDescription(terms, month, g.headcount, parts),
           site: g.site,
           headcount: g.headcount,
           amountPaise: quote.feePaise,
@@ -444,5 +479,6 @@ export function planStaffingLines(
         : 0,
     subtotalPaise,
     exemptPaise,
+    siteRates,
   };
 }
