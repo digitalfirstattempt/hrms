@@ -23,6 +23,7 @@ import { ClientCommercialTerms } from "./client-commercial-terms";
 import { ClientContacts } from "./client-contacts";
 import { ClientDeployments } from "./client-deployments";
 import { ClientEscalations } from "./client-escalations";
+import { ClientGstCertificate } from "./client-gst-certificate";
 import { ClientHistory } from "./client-history";
 import { ClientRateEscalations } from "./client-rate-escalations";
 import { ClientStatusBadge } from "./client-status-badge";
@@ -187,6 +188,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
         {RENEWAL_READ_ROLES.some((r) => r === me.role) && <ClientRateEscalations clientId={client.id} canWrite={canWrite} />}
         {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
         <ClientContacts clientId={client.id} canWrite={canWrite} />
+        {canReadClientAgreements(me.role) && <ClientGstCertificate clientId={client.id} canWrite={canWrite} />}
         {canReadClientAgreements(me.role) && <ClientAgreements clientId={client.id} canWrite={canWrite} />}
         {canReadDeployments(me.role) && <ClientDeployments clientId={client.id} canWrite={canWriteDeployments(me.role) && !archived} maySeeSettlement={canSeeSettlement(me.role)} />}
         <ClientHistory clientId={client.id} />

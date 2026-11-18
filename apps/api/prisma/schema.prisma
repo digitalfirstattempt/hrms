@@ -963,6 +963,7 @@ model User {
   contactsArchived                      ClientContact[]                       @relation("ClientContactArchivedBy")
   clientAgreementsArchived              ClientAgreement[]                     @relation("ClientAgreementArchivedBy")
   clientAgreementVersionsUploaded       ClientAgreementVersion[]              @relation("ClientAgreementVersionUploadedBy")
+  clientGstCertificatesUploaded         ClientGstCertificate[]                @relation("ClientGstCertificateUploadedBy")
   ownedCandidates                       Candidate[]                           @relation("CandidateOwner")
   ownedSubmissions                      Submission[]                          @relation("SubmissionOwner")
   stageChanges                          SubmissionStageChange[]               @relation("StageChangeBy")
@@ -1484,6 +1485,8 @@ model Client {
   billingSites             ClientBillingSite[]
   /// The cities the client hires for (T-2051, D-2130); the list and the city search read them.
   locations                ClientLocation[]
+  /// The GST certificate's files, versioned (T-1701, D-2131). The highest version is current.
+  gstCertificates          ClientGstCertificate[]
   siteBillingChanges       ClientSiteBillingChange[]
   staffingExtras           StaffingExtra[]
   extraDefaults            ClientExtraDefault[]
@@ -8463,6 +8466,27 @@ model ClientLocation {
   @@unique([clientId, city, state])
   @@index([city])
   @@map("client_locations")
+}
+
+/// One uploaded file of a client's GST certificate (T-1701, D-2131), versioned like agreement files: a new upload is the next version, older ones stay.
+model ClientGstCertificate {
+  id           String   @id @default(uuid())
+  clientId     String
+  version      Int
+  /// Storage key under `UPLOAD_DIR` (D-023). Never sent to the client.
+  fileKey      String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  uploadedAt   DateTime @default(now())
+
+  client     Client @relation(fields: [clientId], references: [id])
+  uploadedBy User   @relation("ClientGstCertificateUploadedBy", fields: [uploadedById], references: [id])
+
+  @@unique([clientId, version])
+  @@index([uploadedById])
+  @@map("client_gst_certificates")
 }
 
 model ClientBillingSite {

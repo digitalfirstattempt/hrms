@@ -32,6 +32,7 @@ vi.mock("./client-fee-edits", () => ({ ClientFeeEdits: () => null }));
 vi.mock("./client-commercial-edits", () => ({ ClientCommercialEdits: () => null }));
 vi.mock("./client-contacts", () => ({ ClientContacts: () => null }));
 vi.mock("./client-agreements", () => ({ ClientAgreements: () => null }));
+vi.mock("./client-gst-certificate", () => ({ ClientGstCertificate: () => null }));
 vi.mock("./client-history", () => ({ ClientHistory: () => null }));
 vi.mock("./client-deployments", () => ({ ClientDeployments: () => null }));
 

@@ -16229,6 +16229,178 @@
         ]
       }
     },
+    "/clients/{clientId}/gst-certificates": {
+      "get": {
+        "operationId": "ClientGstCertificatesController_list",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientGstCertificatePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Client not found or not yours."
+          }
+        },
+        "tags": [
+          "ClientGstCertificates"
+        ]
+      },
+      "post": {
+        "operationId": "ClientGstCertificatesController_upload",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A PDF, JPG or PNG, at most 2 MB. Becomes the next version.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientGstCertificateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF, JPG or PNG, or larger than 2 MB."
+          },
+          "404": {
+            "description": "Client not found, archived, or not yours."
+          }
+        },
+        "tags": [
+          "ClientGstCertificates"
+        ]
+      }
+    },
+    "/clients/{clientId}/gst-certificates/{version}/file": {
+      "get": {
+        "operationId": "ClientGstCertificatesController_download",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, not yours, or no such version."
+          }
+        },
+        "tags": [
+          "ClientGstCertificates"
+        ]
+      }
+    },
     "/clients/{clientId}/escalations": {
       "get": {
         "operationId": "ClientEscalationsController_list",
@@ -59662,6 +59834,75 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ClientAgreementVersionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ClientGstCertificateResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number",
+            "description": "Numbered from 1. The highest is current."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uploadedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "uploadedAt",
+          "uploadedBy"
+        ]
+      },
+      "ClientGstCertificatePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientGstCertificateResponse"
             }
           },
           "total": {
