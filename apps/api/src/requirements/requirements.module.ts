@@ -9,6 +9,7 @@ import { RequirementCoverRunner } from './requirement-cover-runner.js';
 import { RequirementCoversService } from './requirement-covers.service.js';
 import { RequirementPayoutTermsService } from './requirement-payout-terms.service.js';
 import { RequirementStatusRequestsService } from './requirement-status-requests.service.js';
+import { RequirementReplacementDaysService } from './requirement-replacement-days.service.js';
 import { RequirementsService } from './requirements.service.js';
 
 @Module({
@@ -17,6 +18,7 @@ import { RequirementsService } from './requirements.service.js';
   providers: [
     RequirementsService,
     RequirementStatusRequestsService,
+    RequirementReplacementDaysService,
     RequirementPipelineService,
     VacancyInventoryService,
     RequirementVendorResponsesService,

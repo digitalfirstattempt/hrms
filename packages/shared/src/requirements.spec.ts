@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_ROLES } from "./requirements.js";
+import { canAskReplacementDays, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_ROLES } from "./requirements.js";
 import { ROLES, type Role } from "./roles.js";
 
 describe("canSeeRequirementFee (D-022)", () => {
@@ -37,5 +37,19 @@ describe("requirement history and assign roles (T-1730)", () => {
 
   it("a Team Lead still assigns a requirement", () => {
     expect(REQUIREMENT_ASSIGN_ROLES).toContain("TL");
+  });
+});
+
+describe("replacement days override (T-1746, D-2360)", () => {
+  it.each<[Role, boolean, boolean, boolean]>([
+    ["BOSS", true, false, true],
+    ["MANAGER", true, false, true],
+    ["TL", true, true, false],
+    ["RECRUITER", false, false, false],
+    ["ACCOUNTS", true, false, false],
+  ])("%s: sees %s, asks %s, decides %s", (role, sees, asks, decides) => {
+    expect(canSeeReplacementDays(role)).toBe(sees);
+    expect(canAskReplacementDays(role)).toBe(asks);
+    expect(canDecideReplacementDays(role)).toBe(decides);
   });
 });

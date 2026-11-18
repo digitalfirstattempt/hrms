@@ -56,3 +56,16 @@ export function clauseRefusal(
   }
   return null;
 }
+
+/**
+ * The days a new case gets to find the replacement (T-1746, D-2360): the JD's live `replacementDays` when set (a Team
+ * Lead's change only lands once the client's Manager or the Owner approves it), else the client's deadline days.
+ */
+export function deadlineDays(requirement: {
+  replacementDays: number | null;
+  client: { replacementDeadlineDays: number | null };
+}): number | null {
+  return (
+    requirement.replacementDays ?? requirement.client.replacementDeadlineDays
+  );
+}

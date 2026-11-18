@@ -155,6 +155,34 @@ export function canSeeRequirementFee(role: Role): boolean {
   return REQUIREMENT_FEE_ROLES.some((r) => r === role);
 }
 
+/**
+ * JD replacement days override (T-1746, D-2360, Excel FLOW-043). Owner and Manager set `replacementDays` directly; a
+ * Team Lead asks, and the client's Manager or the Owner approves. So a Team Lead also reads the days (not a fee).
+ */
+export const REPLACEMENT_DAYS_ASK_ROLES = ["TL"] as const satisfies readonly Role[];
+
+export function canAskReplacementDays(role: Role): boolean {
+  return REPLACEMENT_DAYS_ASK_ROLES.some((r) => r === role);
+}
+
+export function canSeeReplacementDays(role: Role): boolean {
+  return canSeeRequirementFee(role) || canAskReplacementDays(role);
+}
+
+/** Who decides a Team Lead's replacement days request; the API narrows a Manager to the client's Manager. */
+export const REPLACEMENT_DAYS_DECIDE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+export function canDecideReplacementDays(role: Role): boolean {
+  return REPLACEMENT_DAYS_DECIDE_ROLES.some((r) => r === role);
+}
+
+export const REPLACEMENT_DAYS_REQUEST_LABEL: Record<RequirementStatusRequestStatus, string> = {
+  PENDING: "Waiting for the Manager",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  CANCELLED: "Withdrawn",
+};
+
 /** Roles that assign a requirement and read who was put on it (T-1730: was tied to the fee roles). */
 export const REQUIREMENT_ASSIGN_ROLES = ["BOSS", "MANAGER", "TL"] as const satisfies readonly Role[];
 

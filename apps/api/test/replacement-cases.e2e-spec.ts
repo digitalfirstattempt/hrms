@@ -292,9 +292,23 @@ describe('Replacement cases (e2e)', () => {
     }).expect(400);
     await drop(original.submissionId);
 
-    const opened = await post(c.manager, '/replacement-cases', {
-      joiningId: original.joiningId,
-    }).expect(201);
+    // The JD's live days would override the client's deadline (T-1746); with none, the client's 5 apply. The clause
+    // was copied onto the joining at Joined, so the drop is still inside it.
+    await prisma.requirement.update({
+      where: { id: requirementId },
+      data: { replacementDays: null },
+    });
+    let opened: request.Response;
+    try {
+      opened = await post(c.manager, '/replacement-cases', {
+        joiningId: original.joiningId,
+      }).expect(201);
+    } finally {
+      await prisma.requirement.update({
+        where: { id: requirementId },
+        data: { replacementDays: 3650 },
+      });
+    }
     const body = opened.body as CaseBody;
     expect(body.status).toBe('OPEN');
     expect(body.deadlineOn).toBe(addDays(TODAY, 5));
@@ -351,9 +365,13 @@ describe('Replacement cases (e2e)', () => {
     }).expect(201);
     const used = await placed('2026-12-02', false);
     const free = await placed('2026-12-03', false);
-    await post(c.manager, `/replacement-cases/${opened.body.id as string}/link`, {
-      replacementJoiningId: used.joiningId,
-    }).expect(200);
+    await post(
+      c.manager,
+      `/replacement-cases/${opened.body.id as string}/link`,
+      {
+        replacementJoiningId: used.joiningId,
+      },
+    ).expect(200);
     const ids = async (query: string) =>
       (
         (await get(c.manager, `/joinings?${query}&pageSize=100`).expect(200))
@@ -364,9 +382,9 @@ describe('Replacement cases (e2e)', () => {
     expect(choices).not.toContain(used.joiningId);
     expect(choices).not.toContain(original.joiningId);
     // Another client's joinings are not choices.
-    expect(await ids(`clientId=${randomUUID()}&replacementChoice=true`)).toEqual(
-      [],
-    );
+    expect(
+      await ids(`clientId=${randomUUID()}&replacementChoice=true`),
+    ).toEqual([]);
     await get(c.manager, '/joinings?clientId=nope').expect(400);
   });
 
@@ -632,7 +650,7 @@ describe('Replacement cases (e2e)', () => {
     );
   });
 
-  it('needs the client to have replacement deadline days', async () => {
+  it('needs the client to have replacement deadline days when the JD has none', async () => {
     await prisma.client.update({
       where: { id: clientId },
       data: { replacementDeadlineDays: null },
@@ -640,6 +658,10 @@ describe('Replacement cases (e2e)', () => {
     try {
       const original = await placed('2026-11-06', false);
       await drop(original.submissionId);
+      await prisma.requirement.update({
+        where: { id: requirementId },
+        data: { replacementDays: null },
+      });
       await post(c.manager, '/replacement-cases', {
         joiningId: original.joiningId,
       }).expect(400);
@@ -647,6 +669,31 @@ describe('Replacement cases (e2e)', () => {
       await prisma.client.update({
         where: { id: clientId },
         data: { replacementDeadlineDays: 5 },
+      });
+      await prisma.requirement.update({
+        where: { id: requirementId },
+        data: { replacementDays: 3650 },
+      });
+    }
+  });
+
+  // T-1746 (D-2360, FLOW-043): the JD's replacement days override the client's deadline.
+  it("gives a new case the JD's replacement days as its deadline when the JD has them", async () => {
+    await prisma.requirement.update({
+      where: { id: requirementId },
+      data: { replacementDays: 20 },
+    });
+    try {
+      const original = await placed('2026-11-08', false);
+      await drop(original.submissionId);
+      const res = await post(c.manager, '/replacement-cases', {
+        joiningId: original.joiningId,
+      }).expect(201);
+      expect((res.body as CaseBody).deadlineOn).toBe(addDays(TODAY, 20));
+    } finally {
+      await prisma.requirement.update({
+        where: { id: requirementId },
+        data: { replacementDays: 3650 },
       });
     }
   });
@@ -783,7 +830,10 @@ describe('Replacement cases (e2e)', () => {
       get(cookie, `/vendor-payouts?joiningId=${original.joiningId}`);
     const mine = await payouts(c.manager).expect(200);
     expect(mine.body.items).toHaveLength(1);
-    const payout = mine.body.items[0] as { id: string; adjustmentPaise: number };
+    const payout = mine.body.items[0] as {
+      id: string;
+      adjustmentPaise: number;
+    };
     expect((await payouts(c.recruiter)).status).toBe(403);
     await get(c.manager, '/vendor-payouts?joiningId=nope').expect(400);
 

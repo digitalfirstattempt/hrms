@@ -943,6 +943,8 @@ model User {
   requirementApprovalChangesMade  RequirementApprovalChange[]          @relation("RequirementApprovalChangeBy")
   requirementStatusAsked          RequirementStatusRequest[]           @relation("RequirementStatusRequestedBy")
   requirementStatusDecided        RequirementStatusRequest[]           @relation("RequirementStatusDecidedBy")
+  replacementDaysAsked            RequirementReplacementDaysRequest[]  @relation("ReplacementDaysRequestedBy")
+  replacementDaysDecided          RequirementReplacementDaysRequest[]  @relation("ReplacementDaysDecidedBy")
   clientsArchived                 Client[]                             @relation("ClientArchivedBy")
   clientsApprovalDecided          Client[]                             @relation("ClientApprovalDecidedBy")
   clientApprovalChangesMade       ClientApprovalChange[]               @relation("ClientApprovalChangeBy")
@@ -2323,6 +2325,7 @@ model Requirement {
   changes                  RequirementChange[]
   /// Hold and close requests with the Owner's decision (T-1734, D-1734).
   statusRequests           RequirementStatusRequest[]
+  replacementDaysRequests  RequirementReplacementDaysRequest[]
   /// Pre-screening questions a recruiter answers before putting a candidate forward (T-888, D-161).
   prescreenQuestions       PrescreenQuestion[]
   /// Forms sent through the public apply link (T-1645, D-1190).
@@ -2341,20 +2344,23 @@ model Requirement {
 /// pair is filled; a field that did not change is the same on both sides. No row on create: the first row's `from`
 /// side holds the values the requirement was added with.
 model RequirementChange {
-  id            String              @id @default(uuid())
-  requirementId String
-  fromStatus    RequirementStatus
-  toStatus      RequirementStatus
-  fromOpenings  Int
-  toOpenings    Int
-  fromPriority  RequirementPriority
-  toPriority    RequirementPriority
+  id                  String              @id @default(uuid())
+  requirementId       String
+  fromStatus          RequirementStatus
+  toStatus            RequirementStatus
+  fromOpenings        Int
+  toOpenings          Int
+  fromPriority        RequirementPriority
+  toPriority          RequirementPriority
   /// Null = the client's fee applies, as on `requirements.feePaise`.
-  fromFeePaise  Int?
-  toFeePaise    Int?
-  changedById   String
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
+  fromFeePaise        Int?
+  toFeePaise          Int?
+  /// Replacement days before and after (T-1746, D-2360). Null = none set; rows written before T-1746 have null on both sides.
+  fromReplacementDays Int?
+  toReplacementDays   Int?
+  changedById         String
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
   requirement Requirement @relation(fields: [requirementId], references: [id])
   changedBy   User        @relation("RequirementChangeBy", fields: [changedById], references: [id])
@@ -2580,6 +2586,37 @@ model RequirementStatusRequest {
   @@map("requirement_status_requests")
 }
 
+/// A Team Lead's change of a JD's replacement days, waiting for the client's Manager or the Owner (T-1746, D-2360,
+/// Excel FLOW-043). Approving sets `requirements.replacementDays` and writes a `requirement_changes` row. Rows are never
+/// edited or deleted (the history); one PENDING per requirement (partial unique index).
+model RequirementReplacementDaysRequest {
+  id            String                         @id @default(uuid())
+  requirementId String
+  /// The JD's days when asked, and the days asked for; null = none.
+  fromDays      Int?
+  toDays        Int?
+  reason        String
+  status        RequirementStatusRequestStatus @default(PENDING)
+  requestedById String
+  decidedById   String?
+  decidedAt     DateTime?
+  /// The reason given when rejecting; null otherwise.
+  decisionNote  String?
+  createdAt     DateTime                       @default(now())
+  updatedAt     DateTime                       @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  requestedBy User        @relation("ReplacementDaysRequestedBy", fields: [requestedById], references: [id])
+  decidedBy   User?       @relation("ReplacementDaysDecidedBy", fields: [decidedById], references: [id])
+
+  @@unique([requirementId], where: raw("\"status\" = 'PENDING'"))
+  @@index([requirementId])
+  @@index([requestedById])
+  @@index([decidedById])
+  @@index([createdAt])
+  @@map("requirement_replacement_days_requests")
+}
+
 /// One record per person. Phone and email are unique so duplicates are rejected.
 model Candidate {
   id       String  @id @default(uuid())
@@ -2796,20 +2833,20 @@ model CandidateContactReversal {
 
 /// A candidate put forward for one requirement. Holds the pipeline stage.
 model Submission {
-  id                String    @id @default(uuid())
+  id                String            @id @default(uuid())
   candidateId       String
   requirementId     String
   /// Recruiter working this submission. Recruiter data scope filters on it.
   ownerId           String
-  stage             Stage     @default(INTERESTED)
+  stage             Stage             @default(INTERESTED)
   /// The status within `stage` (T-1904, D-2280): one of the stage's `SUBMISSION_STATUS_STAGE` entries or null.
   /// Written only by `moveStage`, which clears it on every move that names none.
   status            SubmissionStatus?
   /// Why it was dropped, from the catalog (T-882, F-149); set only while `stage` is DROPPED (CHECK), never required.
   rejectionReasonId String?
   archivedAt        DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
   candidate        Candidate               @relation(fields: [candidateId], references: [id])
   requirement      Requirement             @relation(fields: [requirementId], references: [id])
@@ -2844,7 +2881,7 @@ model Submission {
 
 /// Audit log: one row per stage move.
 model SubmissionStageChange {
-  id           String   @id @default(uuid())
+  id           String            @id @default(uuid())
   submissionId String
   /// Null for the first stage, when the submission is created.
   fromStage    Stage?
@@ -2854,8 +2891,8 @@ model SubmissionStageChange {
   toStatus     SubmissionStatus?
   changedById  String
   note         String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
 
   submission Submission                      @relation(fields: [submissionId], references: [id])
   changedBy  User                            @relation("StageChangeBy", fields: [changedById], references: [id])
@@ -2950,17 +2987,17 @@ model StageRequestStatusChange {
 }
 
 model Interview {
-  id                  String          @id @default(uuid())
+  id                  String           @id @default(uuid())
   submissionId        String
-  round               Int             @default(1)
+  round               Int              @default(1)
   scheduledAt         DateTime
-  status              InterviewStatus @default(SCHEDULED)
+  status              InterviewStatus  @default(SCHEDULED)
   /// Room or video-call link (T-305, D-037).
   location            String?
   interviewerName     String?
   notes               String?
   /// How many times the interview was moved to another time (T-1648): 0 is a fresh line-up, above 0 a rescheduled one.
-  rescheduleCount     Int             @default(0)
+  rescheduleCount     Int              @default(0)
   /// The first time it was scheduled, never overwritten by a reschedule (T-1723). Null on rows older than the column, read as `scheduledAt`.
   originalScheduledAt DateTime?
   /// Who asked for the latest move (T-1751); null until the interview is moved. Shown as Candidate or Client rescheduled.
@@ -2968,8 +3005,8 @@ model Interview {
   /// The result recorded for the round (T-2059, D-2282); only while COMPLETED (CHECK), cleared when the status leaves it.
   result              InterviewResult?
   createdById         String
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   submission    Submission        @relation(fields: [submissionId], references: [id])
   createdBy     User              @relation("InterviewCreatedBy", fields: [createdById], references: [id])

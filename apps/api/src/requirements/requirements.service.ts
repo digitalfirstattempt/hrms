@@ -5,6 +5,7 @@ import {
   CLIENT_NOT_APPROVED_FOR_REQUIREMENT,
   canSeeRequirementFee,
   canSeeRequirementHistory,
+  canSeeReplacementDays,
   type RequirementApprovalStatus,
   isOwner,
   MANAGER_ASSIGNABLE_ROLES,
@@ -127,7 +128,8 @@ export function requirementSelect(caller: Pick<Caller, 'role'>) {
     ...REQUIREMENT_SELECT,
     feePaise: canSeeRequirementFee(caller.role),
     feePercentBp: canSeeRequirementFee(caller.role),
-    replacementDays: canSeeRequirementFee(caller.role),
+    // A Team Lead reads the days too: they ask to change them (T-1746, D-2360).
+    replacementDays: canSeeReplacementDays(caller.role),
   } satisfies Prisma.RequirementSelect;
 }
 
@@ -404,9 +406,10 @@ export class RequirementsService {
           openings: number;
           priority: RequirementPriority;
           feePaise: number | null;
+          replacementDays: number | null;
         }[]
       >`
-        SELECT "status", "openings", "priority", "feePaise" FROM "requirements"
+        SELECT "status", "openings", "priority", "feePaise", "replacementDays" FROM "requirements"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
@@ -455,14 +458,16 @@ export class RequirementsService {
           openings: true,
           priority: true,
           feePaise: true,
+          replacementDays: true,
         },
       });
-      // Only a different status, openings, priority or fee is a change worth a row (D-067).
+      // Only a different status, openings, priority, fee or replacement days is a change worth a row (D-067, D-2360).
       if (
         updated.status !== before.status ||
         updated.openings !== before.openings ||
         updated.priority !== before.priority ||
-        updated.feePaise !== before.feePaise
+        updated.feePaise !== before.feePaise ||
+        updated.replacementDays !== before.replacementDays
       ) {
         await tx.requirementChange.create({
           data: {
@@ -475,6 +480,8 @@ export class RequirementsService {
             toPriority: updated.priority,
             fromFeePaise: before.feePaise,
             toFeePaise: updated.feePaise,
+            fromReplacementDays: before.replacementDays,
+            toReplacementDays: updated.replacementDays,
             changedById: caller.id,
           },
         });
@@ -898,6 +905,8 @@ export class RequirementsService {
           toPriority: true,
           fromFeePaise: true,
           toFeePaise: true,
+          fromReplacementDays: true,
+          toReplacementDays: true,
           changedBy: STAFF_SELECT,
           createdAt: true,
         },

@@ -8968,6 +8968,277 @@
         ]
       }
     },
+    "/requirements/{id}/replacement-days-requests": {
+      "get": {
+        "operationId": "RequirementsController_replacementDaysRequests",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementDaysRequestPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A role that does not see the days."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      },
+      "post": {
+        "operationId": "RequirementsController_askReplacementDays",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReplacementDaysRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementDaysRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, or the caller sets the days directly."
+          },
+          "403": {
+            "description": "Not a Team Lead."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Already those days, or a request is already waiting."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/replacement-days-requests/{requestId}/approve": {
+      "post": {
+        "operationId": "RequirementsController_approveReplacementDays",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementDaysRequestResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the Owner or a Manager."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Not waiting for a decision."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/replacement-days-requests/{requestId}/reject": {
+      "post": {
+        "operationId": "RequirementsController_rejectReplacementDays",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRequirementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementDaysRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A reason is required."
+          },
+          "403": {
+            "description": "Not the Owner or a Manager."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Not waiting for a decision."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/replacement-days-requests/{requestId}/cancel": {
+      "post": {
+        "operationId": "RequirementsController_cancelReplacementDays",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementDaysRequestResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the person who asked."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Not waiting for a decision."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{id}/assignments": {
       "post": {
         "operationId": "RequirementsController_assign",
@@ -52994,6 +53265,16 @@
             "nullable": true,
             "description": "Fee in paise after the edit; null means the client's fee applies."
           },
+          "fromReplacementDays": {
+            "type": "number",
+            "nullable": true,
+            "description": "Replacement days before the edit (T-1746). Null = none set; a row that did not record them has null on both sides."
+          },
+          "toReplacementDays": {
+            "type": "number",
+            "nullable": true,
+            "description": "Replacement days after the edit (T-1746)."
+          },
           "changedBy": {
             "$ref": "#/components/schemas/AssigneeSummary"
           },
@@ -53012,6 +53293,8 @@
           "toPriority",
           "fromFeePaise",
           "toFeePaise",
+          "fromReplacementDays",
+          "toReplacementDays",
           "changedBy",
           "createdAt"
         ]
@@ -53543,6 +53826,119 @@
         },
         "required": [
           "status",
+          "reason"
+        ]
+      },
+      "ReplacementDaysRequestResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromDays": {
+            "type": "number",
+            "nullable": true,
+            "description": "The JD's replacement days when asked; null = none."
+          },
+          "toDays": {
+            "type": "number",
+            "nullable": true,
+            "description": "The days asked for; null = clear them."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "CANCELLED"
+            ]
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/AssigneeSummary"
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssigneeSummary"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true,
+            "description": "The reason given when it was rejected."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromDays",
+          "toDays",
+          "reason",
+          "status",
+          "requestedBy",
+          "decidedAt",
+          "decisionNote",
+          "createdAt"
+        ]
+      },
+      "ReplacementDaysRequestPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacementDaysRequestResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateReplacementDaysRequestDto": {
+        "type": "object",
+        "properties": {
+          "replacementDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 3650
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "replacementDays",
           "reason"
         ]
       },

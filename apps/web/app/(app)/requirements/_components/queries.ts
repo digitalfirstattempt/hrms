@@ -19,6 +19,8 @@ export type VendorResponseFilter = NonNullable<operations["RequirementsControlle
 export type StatusRequest = components["schemas"]["RequirementStatusRequestResponse"];
 export type StatusRequestBody = components["schemas"]["CreateRequirementStatusRequestDto"];
 export type RequirementChange = components["schemas"]["RequirementChangeResponse"];
+export type ReplacementDaysRequest = components["schemas"]["ReplacementDaysRequestResponse"];
+export type ReplacementDaysRequestBody = components["schemas"]["CreateReplacementDaysRequestDto"];
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open requirement. */
 const REQUIREMENTS = "requirements";
@@ -452,6 +454,39 @@ export function useDecideStatusRequest(requirementId: string) {
       if (step.action === "approve") return unwrap(api.POST("/requirements/{id}/status-requests/{requestId}/approve", params));
       if (step.action === "cancel") return unwrap(api.POST("/requirements/{id}/status-requests/{requestId}/cancel", params));
       return unwrap(api.POST("/requirements/{id}/status-requests/{requestId}/reject", { ...params, body: { reason: step.reason } }));
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
+/** One page of a Team Lead's replacement days requests, newest first (`GET /requirements/:id/replacement-days-requests`, T-1746). */
+export function useReplacementDaysRequests(id: string, page: number) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "replacement-days-requests", id, page],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/replacement-days-requests", { params: { path: { id }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** A Team Lead asks the client's Manager or the Owner to change the replacement days (`POST .../replacement-days-requests`). */
+export function useAskReplacementDays(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ReplacementDaysRequestBody) =>
+      unwrap(api.POST("/requirements/{id}/replacement-days-requests", { params: { path: { id: requirementId } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
+/** The client's Manager or the Owner approves or rejects a waiting request; the asker withdraws it. */
+export function useDecideReplacementDays(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ requestId, step }: { requestId: string; step: StatusRequestStep }) => {
+      const params = { params: { path: { id: requirementId, requestId } } };
+      if (step.action === "approve") return unwrap(api.POST("/requirements/{id}/replacement-days-requests/{requestId}/approve", params));
+      if (step.action === "cancel") return unwrap(api.POST("/requirements/{id}/replacement-days-requests/{requestId}/cancel", params));
+      return unwrap(api.POST("/requirements/{id}/replacement-days-requests/{requestId}/reject", { ...params, body: { reason: step.reason } }));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
   });

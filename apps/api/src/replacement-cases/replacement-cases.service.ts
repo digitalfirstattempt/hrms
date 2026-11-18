@@ -36,6 +36,7 @@ import type { ReplacementReminderAttemptPage } from './dto/replacement-reminder-
 import { commercialFor } from '../invoices/rate-snapshot.js';
 import {
   clauseRefusal,
+  deadlineDays,
   replacementDaysLeft,
   replacementWindowEnd,
 } from './replacement-window.js';
@@ -151,7 +152,7 @@ function toResponse(row: CaseRow, today: string): ReplacementCaseResponse {
 
 /**
  * Replacement cases (T-1650, FLOW-041 to FLOW-044, D-1181). A case is opened for a dropped placement with a deadline of
- * today plus the client's `replacementDeadlineDays`, and is closed by linking the replacement's joining (which starts its
+ * today plus the JD's `replacementDays` when set, else the client's `replacementDeadlineDays` (`deadlineDays`), and is closed by linking the replacement's joining (which starts its
  * own replacement period from its own joining date, see `replacementWindowEnd`) or cancelled with a reason. Cases
  * follow the original joining's scope. Reminders: `ReplacementNoticesService`. A missed deadline deducts nothing: the
  * vendor liability flow (T-851) is the manager's decision.
@@ -194,7 +195,7 @@ export class ReplacementCasesService {
   }
 
   /**
-   * Opens the case for a dropped placement; the deadline is today plus the client's replacement days. The drop day must
+   * Opens the case for a dropped placement; the deadline is today plus the JD's replacement days, else the client's. The drop day must
    * fall inside the placement's replacement days (T-2062, FLOW-041: the JD's clause, `clauseRefusal`), else 400.
    */
   async open(
@@ -263,7 +264,8 @@ export class ReplacementCasesService {
       jdApproved ? replacementDays : null,
     );
     if (refusal) throw new BadRequestException(refusal);
-    const days = joining.submission.requirement.client.replacementDeadlineDays;
+    // The JD's replacement days override the client's deadline when set (T-1746, D-2360, FLOW-043).
+    const days = deadlineDays(joining.submission.requirement);
     if (days === null) {
       throw new BadRequestException(
         "Set this client's replacement deadline days first.",

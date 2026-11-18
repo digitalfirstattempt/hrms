@@ -2692,6 +2692,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{id}/replacement-days-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequirementsController_replacementDaysRequests"];
+        put?: never;
+        post: operations["RequirementsController_askReplacementDays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{id}/replacement-days-requests/{requestId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RequirementsController_approveReplacementDays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{id}/replacement-days-requests/{requestId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RequirementsController_rejectReplacementDays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{id}/replacement-days-requests/{requestId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RequirementsController_cancelReplacementDays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}/assignments": {
         parameters: {
             query?: never;
@@ -14602,6 +14666,10 @@ export interface components {
             fromFeePaise: number | null;
             /** @description Fee in paise after the edit; null means the client's fee applies. */
             toFeePaise: number | null;
+            /** @description Replacement days before the edit (T-1746). Null = none set; a row that did not record them has null on both sides. */
+            fromReplacementDays: number | null;
+            /** @description Replacement days after the edit (T-1746). */
+            toReplacementDays: number | null;
             changedBy: components["schemas"]["AssigneeSummary"];
             /** Format: date-time */
             createdAt: string;
@@ -14755,6 +14823,35 @@ export interface components {
         CreateRequirementStatusRequestDto: {
             /** @enum {string} */
             status: "ON_HOLD" | "CLOSED";
+            reason: string;
+        };
+        ReplacementDaysRequestResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description The JD's replacement days when asked; null = none. */
+            fromDays: number | null;
+            /** @description The days asked for; null = clear them. */
+            toDays: number | null;
+            reason: string;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+            requestedBy: components["schemas"]["AssigneeSummary"];
+            decidedBy?: components["schemas"]["AssigneeSummary"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            /** @description The reason given when it was rejected. */
+            decisionNote: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ReplacementDaysRequestPage: {
+            items: components["schemas"]["ReplacementDaysRequestResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateReplacementDaysRequestDto: {
+            replacementDays: number | null;
             reason: string;
         };
         AssignRequirementDto: {
@@ -31742,6 +31839,239 @@ export interface operations {
                 content?: never;
             };
             /** @description Not waiting for the Owner. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_replacementDaysRequests: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementDaysRequestPage"];
+                };
+            };
+            /** @description A role that does not see the days. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_askReplacementDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReplacementDaysRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementDaysRequestResponse"];
+                };
+            };
+            /** @description Invalid input, or the caller sets the days directly. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a Team Lead. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already those days, or a request is already waiting. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_approveReplacementDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementDaysRequestResponse"];
+                };
+            };
+            /** @description Not the Owner or a Manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not waiting for a decision. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_rejectReplacementDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectRequirementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementDaysRequestResponse"];
+                };
+            };
+            /** @description A reason is required. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the Owner or a Manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not waiting for a decision. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_cancelReplacementDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementDaysRequestResponse"];
+                };
+            };
+            /** @description Not the person who asked. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not waiting for a decision. */
             409: {
                 headers: {
                     [name: string]: unknown;

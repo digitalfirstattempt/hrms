@@ -165,7 +165,7 @@ export class RequirementResponse {
   @ApiPropertyOptional({ type: 'integer', nullable: true })
   feePercentBp?: number | null;
 
-  /** Days a replacement is promised for. Fee roles only; absent for others. */
+  /** Days a replacement is promised for; also the deadline of a new replacement case (T-1746). Fee roles and Team Leads only; absent for others. */
   @ApiPropertyOptional({ type: 'integer', nullable: true })
   replacementDays?: number | null;
 

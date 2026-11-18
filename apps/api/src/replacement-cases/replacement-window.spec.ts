@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   clauseRefusal,
+  deadlineDays,
   replacementDaysLeft,
   replacementWindowEnd,
 } from './replacement-window.js';
@@ -38,9 +39,40 @@ describe('clauseRefusal (T-2062)', () => {
     expect(clauseRefusal('2026-01-10', '2026-01-09', 90)).toMatch(
       /before the joining date 10 Jan 2026/,
     );
-    expect(clauseRefusal('2026-01-01', null, 90)).toMatch(/drop date is not known/);
+    expect(clauseRefusal('2026-01-01', null, 90)).toMatch(
+      /drop date is not known/,
+    );
     expect(clauseRefusal('2026-01-01', '2026-01-05', null)).toMatch(
       /no approved replacement days/,
     );
+  });
+});
+
+describe('deadlineDays (T-1746)', () => {
+  it("uses the JD's days when set, else the client's", () => {
+    expect(
+      deadlineDays({
+        replacementDays: 20,
+        client: { replacementDeadlineDays: 10 },
+      }),
+    ).toBe(20);
+    expect(
+      deadlineDays({
+        replacementDays: 0,
+        client: { replacementDeadlineDays: 10 },
+      }),
+    ).toBe(0);
+    expect(
+      deadlineDays({
+        replacementDays: null,
+        client: { replacementDeadlineDays: 10 },
+      }),
+    ).toBe(10);
+    expect(
+      deadlineDays({
+        replacementDays: null,
+        client: { replacementDeadlineDays: null },
+      }),
+    ).toBeNull();
   });
 });
