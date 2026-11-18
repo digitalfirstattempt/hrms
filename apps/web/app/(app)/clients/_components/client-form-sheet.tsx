@@ -13,6 +13,7 @@ import { wholeOrNull } from "@/lib/number-input";
 import { useCurrentUser } from "@/lib/session";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { ClientLocationFields, clientLocationsBody, initialClientLocationRows } from "./client-location-fields";
 import { useCreateClient, useManagerOptions, useUpdateClient, type Client } from "./queries";
 
 /** Add client (`client` null) or edit client, in a right-hand sheet. Owner and Managers only. */
@@ -56,6 +57,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   // D-016: the Owner runs a client they leave unassigned, so "Me" is the default.
   const [managerId, setManagerId] = useState(client?.manager.id ?? me.id);
   const [feeError, setFeeError] = useState<string | null>(null);
+  const [locations, setLocations] = useState(() => initialClientLocationRows(client));
 
   // The current manager stays choosable even when they are no longer an active Manager.
   const managerOptions = managers.data?.items.map((m) => ({ id: m.id, name: m.name })) ?? [];
@@ -90,6 +92,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       city: text("city") || null,
       state: text("state") || null,
       address: text("address") || null,
+      locations: clientLocationsBody(locations),
       gstin: text("gstin") || null,
       feePaise,
       feeCtcBasis,
@@ -161,16 +164,17 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
           </Field>
         )}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="city" label="City">
+          <Field id="city" label="Billing city">
             <Input id="city" name="city" maxLength={80} defaultValue={client?.city ?? ""} placeholder="Pune" />
           </Field>
-          <Field id="state" label="State">
+          <Field id="state" label="Billing state" hint="Decides CGST and SGST or IGST on invoices.">
             <Input id="state" name="state" maxLength={80} defaultValue={client?.state ?? ""} placeholder="Maharashtra" />
           </Field>
         </div>
-        <Field id="address" label="Address">
+        <Field id="address" label="Billing address">
           <Textarea id="address" name="address" maxLength={500} defaultValue={client?.address ?? ""} placeholder="Street, area, PIN" />
         </Field>
+        <ClientLocationFields rows={locations} onChange={setLocations} />
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="serviceType" label="Service">
             <Select value={serviceType} onValueChange={(v) => setServiceType(CLIENT_SERVICE_TYPES.find((s) => s === v) ?? "RECRUITMENT")}>

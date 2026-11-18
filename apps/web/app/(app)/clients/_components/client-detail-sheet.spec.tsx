@@ -13,6 +13,7 @@ vi.mock("./queries", () => ({
     data: {
       id: "c1", code: 1, name: "Deepa Foods", status: "ACTIVE", approvalStatus: "PENDING", archivedAt: null, archivedBy: null,
       manager: { id: "u1", name: "Deepa" }, industry: null, city: null, state: null, address: null, gstin: null,
+      locations: [{ city: "Pune", state: "Maharashtra", address: "Hinjewadi" }, { city: "Nashik", state: null, address: null }],
       serviceType: "PERMANENT", feePaise: null, feeModel: "PERCENT", billingDays: null, creditDays: null, targetJoinings: null,
       contractStartsOn: null, contractEndsOn: null, contractEndsInDays: null, closingDate: null, createdAt: "2026-01-01T00:00:00.000Z",
       approvalDecidedBy: null, approvalDecidedAt: null, approvalReason: null,
@@ -68,5 +69,15 @@ describe("ClientDetailSheet permissions", () => {
     mocks.perms = { "clients.approve": false };
     show();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+});
+
+describe("ClientDetailSheet locations (T-2051)", () => {
+  it("lists every location with its state and address, and names the cities in the header", () => {
+    show();
+    expect(screen.getByText("Pune, Maharashtra")).toBeTruthy();
+    expect(screen.getByText("Hinjewadi")).toBeTruthy();
+    expect(screen.getByText("Nashik")).toBeTruthy();
+    expect(screen.getByText("Pune, Nashik")).toBeTruthy();
   });
 });

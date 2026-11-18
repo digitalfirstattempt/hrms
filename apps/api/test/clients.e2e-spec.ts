@@ -629,6 +629,69 @@ describe('Clients (e2e)', () => {
       );
     });
 
+    it('a client holds several locations; they list, search by city, replace and clear (T-2051)', async () => {
+      const { manager, otherManager } = await org();
+      const tag = randomUUID().slice(0, 8);
+      const city = `Nashik${tag}`;
+      const made = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        city: 'Pune',
+        state: 'Maharashtra',
+        locations: [
+          { city: 'Pune', state: 'Maharashtra', address: 'Hinjewadi Phase 1' },
+          { city, state: 'Maharashtra' },
+          { city: 'Bengaluru', state: 'Karnataka', address: null },
+          // The same city and state twice is kept once.
+          { city: 'pune', state: 'maharashtra' },
+        ],
+      }).then((r) => r.expect(201));
+      expect(made.body.city).toBe('Pune');
+      expect(made.body.locations).toEqual([
+        { city: 'Bengaluru', state: 'Karnataka', address: null },
+        { city, state: 'Maharashtra', address: null },
+        { city: 'Pune', state: 'Maharashtra', address: 'Hinjewadi Phase 1' },
+      ]);
+
+      // The city search finds the client by any location, and only in scope.
+      const found = await get(manager, `/clients?q=${city}`).then((r) =>
+        r.expect(200),
+      );
+      expect(found.body.items.map((c: { id: string }) => c.id)).toEqual([
+        made.body.id,
+      ]);
+      expect(found.body.items[0].locations).toHaveLength(3);
+      const other = await get(otherManager, `/clients?q=${city}`).then((r) =>
+        r.expect(200),
+      );
+      expect(other.body.total).toBe(0);
+
+      const path = `/clients/${made.body.id}`;
+      // An edit that leaves the list out keeps it; a list replaces it; an empty list clears it.
+      const kept = await send(manager, 'patch', path, {
+        industry: 'BFSI',
+      }).then((r) => r.expect(200));
+      expect(kept.body.locations).toHaveLength(3);
+      const replaced = await send(manager, 'patch', path, {
+        locations: [{ city: 'Mumbai' }],
+      }).then((r) => r.expect(200));
+      expect(replaced.body.locations).toEqual([
+        { city: 'Mumbai', state: null, address: null },
+      ]);
+      const none = await get(manager, `/clients?q=${city}`).then((r) =>
+        r.expect(200),
+      );
+      expect(none.body.total).toBe(0);
+      const cleared = await send(manager, 'patch', path, {
+        locations: [],
+      }).then((r) => r.expect(200));
+      expect(cleared.body.locations).toEqual([]);
+
+      const bad = await send(manager, 'patch', path, {
+        locations: [{ city: ' ' }],
+      }).then((r) => r.expect(400));
+      expect(bad.body.fields).toHaveProperty(['locations.0.city']);
+    });
+
     it('stores the CTC fee basis and the one-time sourcing fee apart from the fee (T-1642)', async () => {
       const { manager } = await org();
       const made = await send(manager, 'post', '/clients', {

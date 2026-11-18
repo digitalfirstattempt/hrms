@@ -56528,6 +56528,27 @@
           "assigneeId"
         ]
       },
+      "ClientLocationResponse": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "city",
+          "state",
+          "address"
+        ]
+      },
       "ClientManager": {
         "type": "object",
         "properties": {
@@ -56610,6 +56631,12 @@
           "state": {
             "type": "string",
             "nullable": true
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientLocationResponse"
+            }
           },
           "billingDays": {
             "type": "number",
@@ -56747,6 +56774,7 @@
           "address",
           "city",
           "state",
+          "locations",
           "billingDays",
           "creditDays",
           "replacementDeadlineDays",
@@ -57138,6 +57166,27 @@
           "decision"
         ]
       },
+      "ClientLocationDto": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "example": "Pune"
+          },
+          "state": {
+            "type": "string",
+            "nullable": true,
+            "example": "Maharashtra"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "city"
+        ]
+      },
       "CreateClientDto": {
         "type": "object",
         "properties": {
@@ -57190,6 +57239,13 @@
             "type": "string",
             "nullable": true,
             "example": "Maharashtra"
+          },
+          "locations": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientLocationDto"
+            }
           },
           "billingDays": {
             "type": "number",
@@ -57318,6 +57374,13 @@
             "type": "string",
             "nullable": true,
             "example": "Maharashtra"
+          },
+          "locations": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientLocationDto"
+            }
           },
           "billingDays": {
             "type": "number",

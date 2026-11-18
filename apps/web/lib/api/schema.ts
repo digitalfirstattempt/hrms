@@ -15584,6 +15584,11 @@ export interface components {
             /** Format: uuid */
             assigneeId: string;
         };
+        ClientLocationResponse: {
+            city: string;
+            state: string | null;
+            address: string | null;
+        };
         ClientManager: {
             /** Format: uuid */
             id: string;
@@ -15608,6 +15613,7 @@ export interface components {
             address: string | null;
             city: string | null;
             state: string | null;
+            locations: components["schemas"]["ClientLocationResponse"][];
             billingDays: number | null;
             creditDays: number | null;
             replacementDeadlineDays: number | null;
@@ -15741,6 +15747,13 @@ export interface components {
             /** @description Required when rejecting. */
             reason?: string;
         };
+        ClientLocationDto: {
+            /** @example Pune */
+            city: string;
+            /** @example Maharashtra */
+            state?: string | null;
+            address?: string | null;
+        };
         CreateClientDto: {
             /** @example Deepa Textiles Pvt Ltd */
             name: string;
@@ -15765,6 +15778,7 @@ export interface components {
             city?: string | null;
             /** @example Maharashtra */
             state?: string | null;
+            locations?: components["schemas"]["ClientLocationDto"][];
             billingDays?: number | null;
             creditDays?: number | null;
             replacementDeadlineDays?: number | null;
@@ -15818,6 +15832,7 @@ export interface components {
             city?: string | null;
             /** @example Maharashtra */
             state?: string | null;
+            locations?: components["schemas"]["ClientLocationDto"][];
             billingDays?: number | null;
             creditDays?: number | null;
             replacementDeadlineDays?: number | null;

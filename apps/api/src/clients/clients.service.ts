@@ -35,7 +35,10 @@ import type { ClientCommercialEditPage } from './dto/client-commercial-edit.resp
 import type { ClientFeeEditPage } from './dto/client-fee-edit.response.js';
 import type { ClientChangePage } from './dto/client-change.response.js';
 import type { ClientPage, ClientResponse } from './dto/client.response.js';
-import type { CreateClientDto } from './dto/create-client.dto.js';
+import type {
+  ClientLocationDto,
+  CreateClientDto,
+} from './dto/create-client.dto.js';
 import type { ClientSort, ListClientsQuery } from './dto/list-clients.query.js';
 import type { DecideClientApprovalDto } from './dto/decide-client-approval.dto.js';
 import type { UpdateClientDto } from './dto/update-client.dto.js';
@@ -55,6 +58,10 @@ const CLIENT_SELECT = {
   address: true,
   city: true,
   state: true,
+  locations: {
+    select: { city: true, state: true, address: true },
+    orderBy: [{ city: 'asc' }, { state: 'asc' }],
+  },
   billingDays: true,
   creditDays: true,
   replacementDeadlineDays: true,
@@ -140,6 +147,11 @@ export function managerIdFor(
   return caller.id;
 }
 
+/** A location as stored: an absent state or address is null. */
+function locationRow(l: ClientLocationDto) {
+  return { city: l.city, state: l.state ?? null, address: l.address ?? null };
+}
+
 function toResponse(
   row: ClientRow,
   today: string,
@@ -221,6 +233,8 @@ export class ClientsService {
         { name: contains },
         { industry: contains },
         { city: contains },
+        // A client is found by any city it hires in (T-2051, D-2130).
+        { locations: { some: { city: contains } } },
         { gstin: contains },
       ];
       const code = parseClientCode(query.q);
@@ -273,7 +287,13 @@ export class ClientsService {
   ): Promise<ClientResponse> {
     const managerId = managerIdFor(caller, dto.managerId);
     await this.assertActiveManager(caller, managerId);
-    const { closingDate, contractStartsOn, contractEndsOn, ...fields } = dto;
+    const {
+      closingDate,
+      contractStartsOn,
+      contractEndsOn,
+      locations,
+      ...fields
+    } = dto;
     assertContractOrder(contractStartsOn, contractEndsOn);
     await this.assertServiceTypeAllowed(caller, dto.serviceType, null);
     // The first change row (null -> manager and status) is written with the client (D-062).
@@ -287,6 +307,9 @@ export class ClientsService {
           closingDate: toDbDate(closingDate),
           contractStartsOn: toDbDate(contractStartsOn),
           contractEndsOn: toDbDate(contractEndsOn),
+          locations: locations?.length
+            ? { create: locations.map(locationRow) }
+            : undefined,
         },
         select: CLIENT_SELECT,
       });
@@ -329,6 +352,7 @@ export class ClientsService {
       contractEndsOn,
       feePaise: newFee,
       feeChangeReason,
+      locations,
       ...fields
     } = dto;
     const row = await this.prisma.$transaction(async (tx) => {
@@ -391,6 +415,13 @@ export class ClientsService {
         newFee !== before.feePaise;
       if (newFee !== undefined && !askForFee)
         await this.revisions.ensureBaseline(tx, id);
+      // The list is replaced as a whole (the pattern of a vendor's working locations, D-2011).
+      if (locations !== undefined) {
+        await tx.clientLocation.deleteMany({ where: { clientId: id } });
+        await tx.clientLocation.createMany({
+          data: locations.map((l) => ({ clientId: id, ...locationRow(l) })),
+        });
+      }
       const updated = await tx.client.update({
         where: { id },
         data: {

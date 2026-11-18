@@ -126,3 +126,6 @@ export const CLIENT_COMMERCIAL_FIELDS = Object.keys(CLIENT_COMMERCIAL_FIELD_LABE
 /** Why an unapproved client cannot be billed or activated (T-1914). */
 export const CLIENT_NOT_APPROVED_MESSAGE =
   "This client is not approved yet. A Manager or the Owner must approve it before it can be billed or set active.";
+
+/** Most locations one client holds (T-2051, D-2130). */
+export const CLIENT_MAX_LOCATIONS = 50;

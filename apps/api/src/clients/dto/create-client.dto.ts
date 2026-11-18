@@ -1,4 +1,5 @@
 import {
+  CLIENT_MAX_LOCATIONS,
   CLIENT_FEE_CTC_BASES,
   CLIENT_FEE_MODELS,
   CLIENT_SERVICE_TYPES,
@@ -9,8 +10,10 @@ import {
   type ClientStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsIn,
   IsInt,
   IsISO8601,
@@ -23,6 +26,7 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { OptionalDay } from '../../common/optional-day.js';
 import { trim, trimOrNull } from '../../common/text.js';
@@ -37,6 +41,45 @@ const INT_MAX = 2_147_483_647;
 const unlessUndefined = ValidateIf(
   (_: object, value: unknown) => value !== undefined,
 );
+
+/** One place the client hires for (T-2051, D-2130). */
+export class ClientLocationDto {
+  @ApiProperty({ example: 'Pune' })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Enter the city of each location.' })
+  @MaxLength(80, { message: 'Keep the city under 80 characters.' })
+  city: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Maharashtra' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(80, { message: 'Keep the state under 80 characters.' })
+  state?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(500, { message: 'Keep the address under 500 characters.' })
+  address?: string | null;
+}
+
+/** The locations without repeats: the same city and state (compared without case) is kept once, the first one. */
+export function distinctClientLocations(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  const seen = new Set<string>();
+  return value.filter((item: unknown) => {
+    if (typeof item !== 'object' || item === null) return true;
+    const { city, state } = item as { city?: unknown; state?: unknown };
+    if (typeof city !== 'string') return true;
+    const key = `${city.trim().toLowerCase()}|${typeof state === 'string' ? state.trim().toLowerCase() : ''}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 export class CreateClientDto {
   @ApiProperty({ example: 'Deepa Textiles Pvt Ltd' })
@@ -111,6 +154,21 @@ export class CreateClientDto {
   @IsString()
   @MaxLength(80)
   state?: string | null;
+
+  /** The places the client hires for (T-2051); replaces the list on an edit; an empty list clears it. */
+  @ApiPropertyOptional({
+    type: [ClientLocationDto],
+    maxItems: CLIENT_MAX_LOCATIONS,
+  })
+  @Transform(({ value }: { value: unknown }) => distinctClientLocations(value))
+  @unlessUndefined
+  @IsArray({ message: 'Enter the locations as a list.' })
+  @ArrayMaxSize(CLIENT_MAX_LOCATIONS, {
+    message: `Add at most ${CLIENT_MAX_LOCATIONS} locations.`,
+  })
+  @ValidateNested({ each: true })
+  @Type(() => ClientLocationDto)
+  locations?: ClientLocationDto[];
 
   /** Lock-in: days after a joining before the placement is billable (D-012). */
   @ApiPropertyOptional({

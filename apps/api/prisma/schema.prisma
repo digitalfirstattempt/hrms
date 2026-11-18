@@ -1403,7 +1403,7 @@ model Client {
   industry                String?
   /// GST number as given (15 characters). The API DTO checks the format (T-202).
   gstin                   String?
-  /// Billing address. `city` is the location shown in the client list.
+  /// Billing address (`address`, `city`, `state`). The places the client hires for are `locations` (T-2051).
   address                 String?
   city                    String?
   /// Decides intra-state (CGST + SGST) or inter-state (IGST) GST on invoices.
@@ -1482,6 +1482,8 @@ model Client {
   billingMinimumRequests   ClientBillingMinimumRequest[]
   siteBilling              ClientSiteBilling?
   billingSites             ClientBillingSite[]
+  /// The cities the client hires for (T-2051, D-2130); the list and the city search read them.
+  locations                ClientLocation[]
   siteBillingChanges       ClientSiteBillingChange[]
   staffingExtras           StaffingExtra[]
   extraDefaults            ClientExtraDefault[]
@@ -8447,6 +8449,22 @@ model ClientSiteBilling {
 
 /// What an invoice for one site of a client carries (T-910, D-405, D-407): the cost centre to print and, when the site is
 /// registered for GST in another state, its GSTIN (the place of supply) and billing address. `siteKey` is `siteKeyOf(site)`.
+/// One place a client hires for (T-2051, D-2130): city, state and an optional address. Replaced as a list on a client edit.
+model ClientLocation {
+  id        String   @id @default(uuid())
+  clientId  String
+  city      String
+  state     String?
+  address   String?
+  createdAt DateTime @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, city, state])
+  @@index([city])
+  @@map("client_locations")
+}
+
 model ClientBillingSite {
   id           String           @id @default(uuid())
   clientId     String

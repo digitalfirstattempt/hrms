@@ -13,6 +13,18 @@ import {
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
+/** One place a client hires for (T-2051, D-2130). */
+export class ClientLocationResponse {
+  @ApiProperty()
+  city: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  state: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  address: string | null;
+}
+
 /** The Manager who runs a client. */
 export class ClientManager {
   @ApiProperty({ format: 'uuid' })
@@ -66,6 +78,10 @@ export class ClientResponse {
 
   @ApiProperty({ type: String, nullable: true })
   state: string | null;
+
+  /** The places the client hires for (T-2051), by city. `city`, `state` and `address` above are the billing address. */
+  @ApiProperty({ type: [ClientLocationResponse] })
+  locations: ClientLocationResponse[];
 
   @ApiProperty({ type: Number, nullable: true })
   billingDays: number | null;
