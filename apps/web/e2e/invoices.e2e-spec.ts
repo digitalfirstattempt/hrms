@@ -83,8 +83,12 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   await signInAs(page, "BOSS");
   await setCompanyDetails(page);
   await page.goto("/invoices");
-  await page.getByRole("button", { name: "Company GST" }).click();
   const settings = page.getByRole("dialog", { name: "Company GST details" });
+  // Retried: before the page hydrates the button opens nothing.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Company GST" }).click();
+    await expect(settings).toBeVisible({ timeout: 1_000 });
+  }).toPass();
   await settings.getByLabel("GSTIN").fill(COMPANY_GSTIN);
   await settings.getByLabel("State").fill(COMPANY_STATE);
   await settings.getByRole("button", { name: "Save" }).click();
@@ -222,10 +226,14 @@ test("a selected candidate of a client billed per selection is invoiced once, be
   await signInAs(page, "BOSS");
   await setCompanyDetails(page);
   await page.goto("/invoices");
-  await page.getByRole("button", { name: "Raise invoice" }).click();
   const raise = page.getByRole("dialog", { name: "Raise invoice" });
-  await raise.getByRole("searchbox", { name: "Search candidates to bill" }).fill(candidateName);
   const pick = raise.getByRole("checkbox", { name: new RegExp(candidateName) });
+  // Retried: before the page hydrates the button opens nothing, and a search typed then is not sent.
+  await expect(async () => {
+    if (!(await raise.isVisible())) await page.getByRole("button", { name: "Raise invoice" }).click({ timeout: 2_000 });
+    await raise.getByRole("searchbox", { name: "Search candidates to bill" }).fill(candidateName, { timeout: 1_000 });
+    await expect(pick).toBeVisible({ timeout: 3_000 });
+  }).toPass();
   await expect(raise).toContainText("Selected");
   await pick.check();
   await expect(raise).toContainText(`1 candidate chosen · subtotal${rupees(FEE)}`);

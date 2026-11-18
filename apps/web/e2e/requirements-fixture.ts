@@ -1,5 +1,6 @@
 import { expect, request, type APIRequestContext, type Page } from "@playwright/test";
 import { API_URL, seedOwner, WRITE_HEADERS } from "./env";
+import { postLogin } from "./users";
 
 let owner: Promise<APIRequestContext> | undefined;
 
@@ -7,7 +8,7 @@ let owner: Promise<APIRequestContext> | undefined;
 export function ownerSession(): Promise<APIRequestContext> {
   owner ??= (async () => {
     const context = await request.newContext();
-    const response = await context.post(`${API_URL}/auth/login`, { data: seedOwner(), headers: WRITE_HEADERS });
+    const response = await postLogin(context, "/auth/login", seedOwner());
     expect(response.ok(), "sign-in as the Owner").toBe(true);
     return context;
   })();

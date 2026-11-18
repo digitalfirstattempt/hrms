@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, WEBHOOK_EVENTS, type WebhookEvent } from '@fa/shared';
@@ -15,6 +14,8 @@ import {
   sessionFor,
   userIds,
   acceptedAgreement,
+  deleteOwnAgency,
+  useOwnAgency,
 } from './helpers.js';
 
 const TODAY = indiaDay(new Date());
@@ -39,6 +40,7 @@ const ID_KEYS: Record<WebhookEvent, string> = {
 describe('Webhook events (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   let integrationId: string;
   let boss: TestUser;
   let manager: TestUser;
@@ -146,7 +148,7 @@ describe('Webhook events (e2e)', () => {
   async function submissionAt(stage: 'INTERESTED' | 'SELECTED' | 'JOINED') {
     const candidate = await prisma.candidate.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         phone: randomPhone(),
         ownerId: recruiter.id,
@@ -201,7 +203,10 @@ describe('Webhook events (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
-    await ensureCompanySettings(prisma);
+    // Its own agency (T-2134): payouts, vendor files and webhooks tell every Owner (and Accounts) of the agency, and in
+    // the shared agency that reached people another file was deleting, a foreign-key 409.
+    agencyId = await useOwnAgency();
+    await ensureCompanySettings(prisma, agencyId);
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
     tl = await createDeepa('TL', manager.id);
@@ -217,7 +222,7 @@ describe('Webhook events (e2e)', () => {
     client = await prisma.client.create({
       data: {
         approvalStatus: 'APPROVED',
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: '27BBBBB1111B1Z5',
         address: '7 Sample Lane, Pune, Maharashtra 411002',
@@ -248,7 +253,7 @@ describe('Webhook events (e2e)', () => {
       id: (
         await prisma.vendor.create({
           data: {
-            agencyId: BOOTSTRAP_AGENCY_ID,
+            agencyId,
             name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
             city: 'Pune',
             contactName: 'Deepa',
@@ -299,7 +304,7 @@ describe('Webhook events (e2e)', () => {
   });
 
   afterAll(async () => {
-    // Switch it off first: other files' events in the shared agency still reach an active integration.
+    // Switch it off first, so no late event of this file reaches an active integration.
     await prisma.integration.updateMany({
       where: { id: integrationId },
       data: { active: false },
@@ -372,6 +377,9 @@ describe('Webhook events (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await prisma.invoiceSeries.deleteMany({ where: { agencyId } });
+    await prisma.companySettings.deleteMany({ where: { agencyId } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
@@ -611,7 +619,7 @@ describe('Webhook events (e2e)', () => {
       const staffing = await prisma.client.create({
         data: {
           approvalStatus: 'APPROVED',
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
           serviceType: 'PAYROLL_STAFFING',
           gstin: '27BBBBB1111B1Z5',

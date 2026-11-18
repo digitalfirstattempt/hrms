@@ -1,6 +1,16 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { signInAs } from "./users";
+
+/** Opens the Add follow-up sheet; the click is retried because before the page hydrates it opens nothing. */
+async function openAddFollowUp(page: Page) {
+  const sheet = page.getByRole("dialog", { name: "Add follow-up" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Add follow-up" }).first().click();
+    await expect(sheet).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  return sheet;
+}
 
 test("a follow-up shows its candidate and links to them (T-410)", async ({ page }) => {
   const runId = Date.now().toString(36);
@@ -12,8 +22,7 @@ test("a follow-up shows its candidate and links to them (T-410)", async ({ page 
   expect(created.ok(), "create the candidate").toBe(true);
 
   await page.goto("/follow-ups");
-  await page.getByRole("button", { name: "Add follow-up" }).first().click();
-  const sheet = page.getByRole("dialog", { name: "Add follow-up" });
+  const sheet = await openAddFollowUp(page);
   await sheet.getByLabel("Who and why").fill(title);
   await sheet.getByRole("searchbox").fill(name);
   await sheet.getByRole("button", { name: new RegExp(name) }).click();
@@ -38,8 +47,7 @@ test("a follow-up without a candidate shows no candidate link", async ({ page })
   const title = `Remind about the CV ${Date.now().toString(36)}`;
   await signInAs(page, "RECRUITER");
   await page.goto("/follow-ups");
-  await page.getByRole("button", { name: "Add follow-up" }).first().click();
-  const sheet = page.getByRole("dialog", { name: "Add follow-up" });
+  const sheet = await openAddFollowUp(page);
   await sheet.getByLabel("Who and why").fill(title);
   await sheet.getByRole("button", { name: "Add follow-up" }).click();
   await expect(sheet).toBeHidden();
@@ -53,8 +61,7 @@ test("a page past the end jumps to the last page instead of an empty list (T-716
   const title = `Chase the notice period ${Date.now().toString(36)}`;
   await signInAs(page, "RECRUITER");
   await page.goto("/follow-ups");
-  await page.getByRole("button", { name: "Add follow-up" }).first().click();
-  const sheet = page.getByRole("dialog", { name: "Add follow-up" });
+  const sheet = await openAddFollowUp(page);
   await sheet.getByLabel("Who and why").fill(title);
   await sheet.getByRole("button", { name: "Add follow-up" }).click();
   await expect(sheet).toBeHidden();

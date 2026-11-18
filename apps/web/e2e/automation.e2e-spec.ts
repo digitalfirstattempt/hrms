@@ -16,12 +16,12 @@ test("Owner sees every event and a rule on an invoice issued in the list", async
   const section = page.getByRole("region", { name: "Workflow automation" });
   await expect(section).toBeVisible();
   const dialog = page.getByRole("dialog");
-  // Retried: before the page hydrates the button opens nothing.
+  // Retried: before the page hydrates the button opens nothing, and a dev-server refresh can close the dialog again
+  // before the first field is typed in.
   await expect(async () => {
-    await section.getByRole("button", { name: /Add rule/ }).click();
-    await expect(dialog).toBeVisible({ timeout: 1_000 });
+    if (!(await dialog.isVisible())) await section.getByRole("button", { name: /Add rule/ }).click({ timeout: 2_000 });
+    await dialog.getByLabel("Name").fill(name, { timeout: 1_000 });
   }).toPass();
-  await dialog.getByLabel("Name").fill(name);
   const options = await dialog.locator("#rule-event").locator("option").allTextContents();
   for (const event of AUTOMATION_EVENTS) expect(options).toContain(AUTOMATION_EVENT_LABEL[event]);
   await expect(dialog.getByLabel("Only when the new stage")).toBeVisible();

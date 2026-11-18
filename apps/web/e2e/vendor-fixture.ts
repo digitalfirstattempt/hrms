@@ -1,5 +1,6 @@
 import { expect, request, type Browser, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
+import { postLogin } from "./users";
 
 /** Valid, made-up identity and bank details for a staffing agency; the values pass the API's format checks. */
 export const AGENCY_IDENTITY = {
@@ -59,7 +60,7 @@ export async function giveVendorLoginAndAccept(page: Page, vendorId: string, ema
   expect(login.ok(), `give the vendor a login: ${await login.text()}`).toBe(true);
   const vendor = await request.newContext();
   try {
-    const signedIn = await vendor.post(`${API_URL}/vendor-portal/auth/login`, { data: { email, password: VENDOR_PASSWORD }, headers: WRITE_HEADERS });
+    const signedIn = await postLogin(vendor, "/vendor-portal/auth/login", { email, password: VENDOR_PASSWORD });
     expect(signedIn.ok(), "vendor sign-in").toBe(true);
     const state = (await (await vendor.get(`${API_URL}/vendor-portal/agreement`)).json()) as { currentVersion: number };
     const accepted = await vendor.post(`${API_URL}/vendor-portal/agreement`, { data: { version: state.currentVersion }, headers: WRITE_HEADERS });

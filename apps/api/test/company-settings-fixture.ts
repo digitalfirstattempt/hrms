@@ -64,17 +64,21 @@ async function fixtureUserId(prisma: PrismaService): Promise<string> {
   }
 }
 
-/** Makes sure the settings row exists. An existing row is left alone. */
+/**
+ * Makes sure the settings row exists. An existing row is left alone. `agencyId` is a spec's own agency
+ * (`useOwnAgency`, T-2134); that spec deletes its row before `deleteOwnAgency`.
+ */
 export async function ensureCompanySettings(
   prisma: PrismaService,
+  agencyId: string = BOOTSTRAP_AGENCY_ID,
 ): Promise<void> {
   const updatedById = await fixtureUserId(prisma);
   await prisma.companySettings.upsert({
     where: {
-      agencyId_singleton: { agencyId: BOOTSTRAP_AGENCY_ID, singleton: true },
+      agencyId_singleton: { agencyId, singleton: true },
     },
     create: {
-      agencyId: BOOTSTRAP_AGENCY_ID,
+      agencyId,
       singleton: true,
       gstin: COMPANY_GSTIN,
       state: COMPANY_STATE,

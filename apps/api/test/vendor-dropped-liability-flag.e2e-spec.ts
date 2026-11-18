@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -13,6 +12,8 @@ import {
   sessionFor,
   userIds,
   deleteHelperInvoices,
+  deleteOwnAgency,
+  useOwnAgency,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -33,6 +34,7 @@ const TODAY = indiaDay(new Date());
 describe('Vendor dropped-in-period liability flag (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   const run = randomUUID().slice(0, 8);
   const candidateIds: string[] = [];
   let vendorId: string;
@@ -57,7 +59,7 @@ describe('Vendor dropped-in-period liability flag (e2e)', () => {
   async function placed(): Promise<{ submissionId: string; payoutId: string }> {
     const candidate = await prisma.candidate.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${run} ${randomUUID().slice(0, 6)}`,
         phone: randomPhone(),
         ownerId: manager.id,
@@ -136,6 +138,9 @@ describe('Vendor dropped-in-period liability flag (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    // Its own agency (T-2134): payouts, vendor files and webhooks tell every Owner (and Accounts) of the agency, and in
+    // the shared agency that reached people another file was deleting, a foreign-key 409.
+    agencyId = await useOwnAgency();
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
     accounts = await createDeepa('ACCOUNTS', manager.id);
@@ -147,7 +152,7 @@ describe('Vendor dropped-in-period liability flag (e2e)', () => {
     clientId = (
       await prisma.client.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa ${run} Textiles`,
           managerId: manager.id,
           createdById: boss.id,
@@ -164,7 +169,7 @@ describe('Vendor dropped-in-period liability flag (e2e)', () => {
     vendorId = (
       await prisma.vendor.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa ${run} agency`,
           city: 'Pune',
           contactName: 'Deepa',
@@ -214,6 +219,7 @@ describe('Vendor dropped-in-period liability flag (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 

@@ -25,13 +25,16 @@ test("two people chat in the channel and directly; a third sees only the channel
   await ben.goto("/chat");
   await expect(ben.getByRole("heading", { name: "Company chat" })).toBeVisible();
   await anna.goto("/chat");
-  // Retried: text typed before the page hydrates is dropped and Send stays disabled.
+  // Retried: text typed before the page hydrates (or before a dev-server refresh remounts it) is dropped and Send stays
+  // disabled. Typing and sending again only while the message is not in the list yet, so it is sent once.
+  const annaMessages = anna.getByRole("list", { name: "Messages" });
   await expect(async () => {
-    await anna.getByLabel("Message to everyone").fill(channelText);
-    await expect(anna.getByRole("button", { name: "Send" })).toBeEnabled({ timeout: 1_000 });
+    if ((await annaMessages.getByText(channelText).count()) === 0) {
+      await anna.getByLabel("Message to everyone").fill(channelText);
+      await anna.getByRole("button", { name: "Send" }).click({ timeout: 1_000 });
+    }
+    await expect(annaMessages.getByText(channelText)).toBeVisible({ timeout: 3_000 });
   }).toPass();
-  await anna.getByRole("button", { name: "Send" }).click();
-  await expect(anna.getByRole("list", { name: "Messages" }).getByText(channelText)).toBeVisible();
   await expect(ben.getByRole("list", { name: "Messages" }).getByText(channelText)).toBeVisible({ timeout: 20_000 });
 
   // Ben writes to Anna directly, picking her by name.
