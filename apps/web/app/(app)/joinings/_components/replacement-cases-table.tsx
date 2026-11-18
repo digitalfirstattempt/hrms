@@ -68,7 +68,7 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
             <TableHead className="text-overline uppercase">Candidate</TableHead>
             <TableHead className="text-overline uppercase">Replace by</TableHead>
             <TableHead className="hidden text-overline uppercase md:table-cell">Last reminder</TableHead>
-            <TableHead className="w-12 sm:w-96">
+            <TableHead className="w-12 sm:w-80">
               <span className="sr-only">Actions</span>
             </TableHead>
           </TableRow>
@@ -95,8 +95,8 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
               <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
                 {row.lastReminder ? `${formatDateTime(row.lastReminder.at)} by ${row.lastReminder.by.name}` : "Not emailed"}
               </TableCell>
-              <TableCell className="text-right">
-                <div className="flex flex-wrap justify-end gap-2 lg:flex-nowrap">
+              <TableCell className="min-w-28 text-right">
+                <div className="flex flex-wrap justify-end gap-2">
                   <Button variant="ghost" size="sm" aria-label={`Email history for ${row.originalJoining.candidate.name}`} onClick={() => setHistory(row)}>
                     <History /> <span className="max-sm:sr-only">History</span>
                   </Button>
