@@ -1,3 +1,4 @@
+import { CLIENT_COMMERCIAL_READ_ROLES } from "./clients.js";
 import type { Role } from "./roles.js";
 
 /**
@@ -19,8 +20,8 @@ export const FEE_REVISION_STATUS_LABEL: Record<FeeRevisionStatus, string> = {
 /** Longest reason on a request and longest note on a decision. The API and the forms read this one number. */
 export const FEE_REVISION_NOTE_MAX = 1000;
 
-/** Roles that read revisions and the fee in force: the client's own roles (D-267). */
-export const FEE_REVISION_READ_ROLES = ["BOSS", "MANAGER", "TL", "ACCOUNTS"] as const satisfies readonly Role[];
+/** Roles that read revisions and the fee in force: management and finance, not a TL (T-1805, D-2170, Excel FLOW-016). */
+export const FEE_REVISION_READ_ROLES = CLIENT_COMMERCIAL_READ_ROLES;
 
 /** Roles that ask for a revision: the Owner and the client's Manager. */
 export const FEE_REVISION_REQUEST_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];

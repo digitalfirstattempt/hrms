@@ -62,6 +62,17 @@ export function canSeeClientFee(role: string): boolean {
 }
 
 /**
+ * Who reads a client's commercial terms, their versions, the try-it quote and the dated fee revisions
+ * (T-1805, D-2170, Excel FLOW-016 "no client rate leakage"): the same management and finance roles as the fee
+ * columns. A TL got these under D-267 and D-336; now a TL and a Recruiter get 403.
+ */
+export const CLIENT_COMMERCIAL_READ_ROLES = CLIENT_FEE_HISTORY_ROLES;
+
+export function canReadClientCommercial(role: string): boolean {
+  return canSeeClientFee(role);
+}
+
+/**
  * Onboarding approval of a client (T-831, F-098, D-222). The API's Prisma enum
  * `ClientApprovalStatus` uses this list. New clients start `PENDING`; the Owner or the client's
  * Manager decides `APPROVED` or `REJECTED` (a rejection needs a reason).

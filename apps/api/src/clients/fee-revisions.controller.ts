@@ -41,8 +41,8 @@ import {
 import { FeeRevisionsService } from './fee-revisions.service.js';
 
 /**
- * Dated fee revisions of one client (T-895, F-162, D-336 to D-338). Reads: the client's own roles
- * (Owner, Manager, TL, Accounts) under `clientScope`. Asking, cancelling and deciding: Owner and the
+ * Dated fee revisions of one client (T-895, F-162, D-336 to D-338). Reads: Owner, Manager and
+ * Accounts under `clientScope`, never a TL (T-1805, D-2170). Asking, cancelling and deciding: Owner and the
  * client's Manager, never deciding their own request (the Owner excepted). Out of scope = 404.
  */
 @Controller('clients/:clientId/fee-revisions')
