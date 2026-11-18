@@ -1,4 +1,10 @@
-import { CANDIDATE_GENDERS, type CandidateGender, type Page } from '@fa/shared';
+import {
+  CANDIDATE_GENDERS,
+  CANDIDATE_SOURCES,
+  type CandidateGender,
+  type CandidateSource,
+  type Page,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { CandidateResumeResponse } from './candidate-resume.response.js';
 
@@ -92,6 +98,10 @@ export class CandidateResponse {
 
   @ApiProperty({ type: String, nullable: true })
   sector: string | null;
+
+  /** Where the candidate came from (T-2056); null = not recorded. */
+  @ApiProperty({ enum: CANDIDATE_SOURCES, nullable: true })
+  source: CandidateSource | null;
 
   /** Who the CV was shared with; null = not shared. */
   @ApiProperty({ type: String, nullable: true })

@@ -30,6 +30,9 @@ describe('convertRow', () => {
         ownsTwoWheeler: 'Yes',
         notes: 'Good',
         consent: 'y',
+        dateOfBirth: '10/03/1995',
+        gender: 'F',
+        source: 'Walk-in',
       }),
     );
     if ('reason' in result) throw new Error(result.reason);
@@ -47,6 +50,26 @@ describe('convertRow', () => {
       education: 'B.Com',
       ownsTwoWheeler: true,
       notes: 'Good',
+      dateOfBirth: '1995-03-10',
+      gender: 'FEMALE',
+      source: 'WALK_IN',
+    });
+  });
+
+  it('reads an ISO birth date and a source by its label or key', async () => {
+    const result = await convertRow(
+      cells({
+        ...base,
+        dateOfBirth: '1995-3-9',
+        gender: 'male',
+        source: 'job portal',
+      }),
+    );
+    if ('reason' in result) throw new Error(result.reason);
+    expect(result.dto).toMatchObject({
+      dateOfBirth: '1995-03-09',
+      gender: 'MALE',
+      source: 'PORTAL',
     });
   });
 
@@ -69,6 +92,14 @@ describe('convertRow', () => {
     [{ ...base, noticePeriodDays: '400' }, 'INVALID', /at most 365/],
     [{ ...base, ownsTwoWheeler: 'maybe' }, 'INVALID', /yes or no/],
     [{ ...base, consent: 'maybe' }, 'INVALID', /Consent must be yes or no/],
+    [{ ...base, dateOfBirth: '31/02/1995' }, 'INVALID', /date of birth as/],
+    [
+      { ...base, dateOfBirth: '01/01/2999' },
+      'INVALID',
+      /cannot be in the future/,
+    ],
+    [{ ...base, gender: 'x' }, 'INVALID', /male, female or other/],
+    [{ ...base, source: 'newspaper' }, 'INVALID', /Source must be/],
   ] as const)('refuses %j with one sentence', async (given, code, reason) => {
     const result = await convertRow(cells(given));
     expect(result).toMatchObject({ code });

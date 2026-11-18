@@ -14495,6 +14495,8 @@ export interface components {
             /** @enum {string|null} */
             gender: "MALE" | "FEMALE" | "OTHER" | null;
             sector: string | null;
+            /** @enum {string|null} */
+            source: "PORTAL" | "REFERRAL" | "VENDOR" | "WALK_IN" | "WEBSITE" | "OTHER" | null;
             cvSharedWith: string | null;
             customFields: {
                 [key: string]: string | number | boolean;
@@ -14559,6 +14561,11 @@ export interface components {
              * @enum {string|null}
              */
             gender?: "MALE" | "FEMALE" | "OTHER" | null;
+            /**
+             * @example REFERRAL
+             * @enum {string|null}
+             */
+            source?: "PORTAL" | "REFERRAL" | "VENDOR" | "WALK_IN" | "WEBSITE" | "OTHER" | null;
             /** @example Retail */
             sector?: string | null;
             cvSharedWith?: string | null;
@@ -14594,6 +14601,11 @@ export interface components {
              * @enum {string|null}
              */
             gender?: "MALE" | "FEMALE" | "OTHER" | null;
+            /**
+             * @example REFERRAL
+             * @enum {string|null}
+             */
+            source?: "PORTAL" | "REFERRAL" | "VENDOR" | "WALK_IN" | "WEBSITE" | "OTHER" | null;
             /** @example Retail */
             sector?: string | null;
             cvSharedWith?: string | null;
@@ -31396,6 +31408,13 @@ export interface operations {
                 location?: string;
                 maxNoticePeriodDays?: number;
                 ownerId?: string;
+                stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+                clientId?: string;
+                vendorId?: string;
+                source?: "PORTAL" | "REFERRAL" | "VENDOR" | "WALK_IN" | "WEBSITE" | "OTHER";
+                gender?: "MALE" | "FEMALE" | "OTHER";
+                minAge?: number;
+                maxAge?: number;
                 customField?: string;
                 customValue?: string;
                 sortField?: string;

@@ -146,6 +146,7 @@ describe('Candidates (e2e)', () => {
         dateOfBirth: null,
         gender: null,
         sector: null,
+        source: null,
         cvSharedWith: null,
         customFields: {},
         vendor: null,

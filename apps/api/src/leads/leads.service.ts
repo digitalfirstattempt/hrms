@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { LEAD_SOURCE_LABEL, LEAD_SOURCES, type LeadSource } from '@fa/shared';
+import {
+  candidateSourceOfLead,
+  LEAD_SOURCE_LABEL,
+  LEAD_SOURCES,
+  type LeadSource,
+} from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -130,6 +135,7 @@ export function candidateFromLead(lead: {
   experienceMonths: number | null;
   location: string | null;
   notes: string | null;
+  source: LeadSource;
 }): CreateCandidateDto {
   const notes = [lead.skills && `Skills: ${lead.skills}`, lead.notes]
     .filter(Boolean)
@@ -141,6 +147,7 @@ export function candidateFromLead(lead: {
     experienceMonths: lead.experienceMonths,
     currentLocation: lead.location,
     notes: notes || null,
+    source: candidateSourceOfLead(lead.source),
   };
 }
 
@@ -512,6 +519,7 @@ export class LeadsService {
         experienceMonths: true,
         location: true,
         notes: true,
+        source: true,
       },
     });
     const candidate = await this.candidates.create(

@@ -1,12 +1,18 @@
 import {
+  CANDIDATE_SOURCE_LABEL,
+  CANDIDATE_SOURCES,
   IMPORT_NO,
   IMPORT_YES,
+  importHeaderKey,
+  type CandidateGender,
   type CandidateImportFieldKey,
+  type CandidateSource,
 } from '@fa/shared';
 import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
+import { indiaDay } from '../common/date-only.js';
 import { PHONE_MESSAGE } from '@fa/shared';
 import {
   normalizeCustomChanges,
@@ -60,6 +66,67 @@ function yesNo(text: string, message: string): boolean | undefined {
   throw new CellError(message);
 }
 
+const ISO_DAY = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
+const INDIAN_DAY = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/;
+
+/** A birth date typed as `1995-03-10` or the Indian `10/03/1995` (also with `-` or `.`) to `YYYY-MM-DD`; the DTO and service check the rest. */
+export function importDay(text: string, message: string): string | undefined {
+  if (text === '') return undefined;
+  const iso = ISO_DAY.exec(text);
+  const indian = INDIAN_DAY.exec(text);
+  const parts = iso
+    ? [iso[1], iso[2], iso[3]]
+    : indian
+      ? [indian[3], indian[2], indian[1]]
+      : null;
+  if (!parts) throw new CellError(message);
+  const [y, m, d] = parts;
+  const day = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const check = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== day)
+    throw new CellError(message);
+  if (day > indiaDay(new Date())) {
+    throw new CellError('The date of birth cannot be in the future.');
+  }
+  return day;
+}
+
+const GENDER_WORDS: Record<string, CandidateGender> = {
+  male: 'MALE',
+  m: 'MALE',
+  female: 'FEMALE',
+  f: 'FEMALE',
+  other: 'OTHER',
+  o: 'OTHER',
+};
+
+/** `Male`, `F`, `other`... to the stored gender. */
+export function importGender(
+  text: string,
+  message: string,
+): CandidateGender | undefined {
+  if (text === '') return undefined;
+  const gender = GENDER_WORDS[importHeaderKey(text)];
+  if (!gender) throw new CellError(message);
+  return gender;
+}
+
+/** A source typed as its label (`Job portal`, `Walk-in`) or its key (`PORTAL`, `WALK_IN`). */
+export function importSource(
+  text: string,
+  message: string,
+): CandidateSource | undefined {
+  if (text === '') return undefined;
+  const key = importHeaderKey(text);
+  const source = CANDIDATE_SOURCES.find(
+    (s) =>
+      importHeaderKey(s) === key ||
+      importHeaderKey(CANDIDATE_SOURCE_LABEL[s]) === key,
+  );
+  if (!source) throw new CellError(message);
+  return source;
+}
+
 /**
  * One row's cells through the same `CreateCandidateDto` rules as `POST /candidates` (D-025 phone, D-009 email, field
  * lengths and bounds). The first problem becomes the reason. `consent` is true only for a "yes" in the consent
@@ -97,6 +164,18 @@ export async function convertRow(cells: ImportCells): Promise<ConvertedRow> {
         'Two-wheeler must be yes or no.',
       ),
       notes: cells.notes,
+      dateOfBirth: importDay(
+        cells.dateOfBirth,
+        'Enter the date of birth as YYYY-MM-DD or DD/MM/YYYY.',
+      ),
+      gender: importGender(
+        cells.gender,
+        'Gender must be male, female or other.',
+      ),
+      source: importSource(
+        cells.source,
+        'Source must be job portal, referral, vendor, walk-in, website or other.',
+      ),
     };
     consent = yesNo(cells.consent, 'Consent must be yes or no.');
   } catch (error) {

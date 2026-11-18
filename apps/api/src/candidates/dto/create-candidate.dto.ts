@@ -20,9 +20,11 @@ import {
   CANDIDATE_CV_SHARED_WITH_MAX,
   CANDIDATE_GENDERS,
   CANDIDATE_SECTOR_MAX,
+  CANDIDATE_SOURCES,
   PHONE_MESSAGE,
   PHONE_PATTERN,
   type CandidateGender,
+  type CandidateSource,
 } from '@fa/shared';
 import { OptionalDay } from '../../common/optional-day.js';
 
@@ -179,6 +181,19 @@ export class CreateCandidateDto {
   @IsOptional()
   @IsIn(CANDIDATE_GENDERS, { message: 'Choose male, female or other.' })
   gender?: CandidateGender | null;
+
+  /** Where the candidate came from (T-2056); empty = not recorded. A vendor's candidate is always `VENDOR`. */
+  @ApiPropertyOptional({
+    enum: CANDIDATE_SOURCES,
+    nullable: true,
+    example: 'REFERRAL',
+  })
+  @IsOptional()
+  @IsIn(CANDIDATE_SOURCES, {
+    message:
+      'Choose job portal, referral, vendor, walk-in, website or other as the source.',
+  })
+  source?: CandidateSource | null;
 
   /** Industry or sector, free text (T-1647). */
   @ApiPropertyOptional({ type: String, nullable: true, example: 'Retail' })

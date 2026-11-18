@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Stage } from '@fa/shared';
 import request from 'supertest';
+import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
@@ -378,6 +379,69 @@ describe('Submissions (e2e)', () => {
       });
       expect(res.status).toBe(409);
       expect(res.body.message).toMatch(/already joined/);
+    });
+
+    it('releases the joined lock once the replacement days have passed, not before (T-2055)', async () => {
+      const b = await submitted();
+      const other = await secondJob(b);
+      await prisma.requirement.update({
+        where: { id: b.requirement.id },
+        data: { replacementDays: 30 },
+      });
+      await prisma.submission.update({
+        where: { id: b.submission.id },
+        data: { stage: 'JOINED' },
+      });
+      const joining = await prisma.joining.create({
+        data: {
+          submissionId: b.submission.id,
+          // Joined 30 days ago: today is the last day of the replacement period.
+          joiningDate: toDbDate(addDays(indiaDay(new Date()), -30)),
+          createdById: b.manager.id,
+        },
+        select: { id: true },
+      });
+      const check = (requirementId: string) =>
+        get(
+          b.recCookie,
+          `/submissions/duplicate-check?candidateId=${b.candidate.id}&requirementId=${requirementId}`,
+        ).expect(200);
+      expect((await check(other.id)).body.joined).toBe(true);
+      await post(b.recCookie, '/submissions', {
+        candidateId: b.candidate.id,
+        requirementId: other.id,
+      }).expect(409);
+
+      // One more day back: the period ended yesterday.
+      await prisma.joining.update({
+        where: { id: joining.id },
+        data: { joiningDate: toDbDate(addDays(indiaDay(new Date()), -31)) },
+      });
+      expect((await check(other.id)).body.joined).toBe(false);
+      await post(b.recCookie, '/submissions', {
+        candidateId: b.candidate.id,
+        requirementId: other.id,
+      }).expect(201);
+    });
+
+    it('keeps the joined lock when the job promises no replacement days (T-2055)', async () => {
+      const b = await submitted();
+      const other = await secondJob(b);
+      await prisma.submission.update({
+        where: { id: b.submission.id },
+        data: { stage: 'JOINED' },
+      });
+      await prisma.joining.create({
+        data: {
+          submissionId: b.submission.id,
+          joiningDate: toDbDate(addDays(indiaDay(new Date()), -400)),
+          createdById: b.manager.id,
+        },
+      });
+      await post(b.recCookie, '/submissions', {
+        candidateId: b.candidate.id,
+        requirementId: other.id,
+      }).expect(409);
     });
 
     it('is 400 for a candidate outside the caller’s scope and 403 for Accounts', async () => {
