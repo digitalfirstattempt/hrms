@@ -11,7 +11,7 @@ import {
 const ERROR_MAX = 500;
 
 /**
- * The confirmation a move to Joined emails (T-1639): recruiter and vendor, the recruiter's reporting manager in CC. Every attempt, sent or refused, is a `joining_emails` row (T-1728). Best effort and
+ * The confirmation a move to Joined emails (T-1639): recruiter, the vendor's mapped recruiter (T-2045) and vendor, the recruiter's reporting manager in CC. Every attempt, sent or refused, is a `joining_emails` row (T-1728). Best effort and
  * after the move has committed: mail not set up or a refused send is logged and never undoes or fails the
  * move. Call it once per move to Joined, from the controllers.
  */
@@ -39,7 +39,15 @@ export class JoiningConfirmationService {
           },
           joining: { select: { joiningDate: true } },
           candidate: {
-            select: { name: true, vendor: { select: { contactEmail: true } } },
+            select: {
+              name: true,
+              vendor: {
+                select: {
+                  contactEmail: true,
+                  recruiter: { select: { email: true, archivedAt: true } },
+                },
+              },
+            },
           },
           requirement: {
             select: {
@@ -67,6 +75,8 @@ export class JoiningConfirmationService {
       const reporting = s.owner.reportsTo;
       const manager =
         reporting && !reporting.archivedAt ? reporting : client.manager;
+      // The vendor's mapped recruiter now (T-2045, D-2113), not the one credited when the candidate was submitted.
+      const mapped = s.candidate.vendor?.recruiter ?? null;
       const message = joiningConfirmationMail({
         candidate: s.candidate.name,
         client: client.name,
@@ -74,6 +84,7 @@ export class JoiningConfirmationService {
         joiningDate: s.joining ? fromDbDate(s.joining.joiningDate) : null,
         recruiterEmail: s.owner.email,
         vendorEmail: s.candidate.vendor?.contactEmail ?? null,
+        mappedRecruiterEmail: mapped && !mapped.archivedAt ? mapped.email : null,
         managerEmail: manager.archivedAt ? null : manager.email,
       });
       try {

@@ -7,6 +7,7 @@ import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
 import { StatusBadge } from "@/components/patterns/status-badge";
+import { VendorJobResponseBadge } from "@/components/patterns/vendor-job-response-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api/errors";
@@ -17,7 +18,7 @@ import { useRequirementOptions, useShareRequirement, useUnshareRequirement, useV
 /**
  * The requirements shared with a vendor (T-705, D-051), in the vendor's detail sheet, for the Owner
  * and Managers. A vendor sees each shared job in its portal (title, location and job text, never the
- * client) and can download its JD. Staff pick from open requirements they can see; the API refuses any
+ * client) and can download its JD; each row shows the vendor's answer from its portal (T-1694). Staff pick from open requirements they can see; the API refuses any
  * other. Unsharing takes the job out of the portal at once.
  */
 export function VendorRequirements({ vendor, canWrite }: { vendor: Vendor; canWrite: boolean }) {
@@ -66,6 +67,7 @@ export function VendorRequirements({ vendor, canWrite }: { vendor: Vendor; canWr
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
+                  {r.response ? <VendorJobResponseBadge response={r.response} /> : <StatusBadge>No answer</StatusBadge>}
                   {r.status !== "OPEN" && <StatusBadge tone="warning">Not open</StatusBadge>}
                   {canWrite && (
                     <Button type="button" variant="ghost" size="icon-sm" aria-label={`Stop sharing ${r.title}`} disabled={unshare.isPending} onClick={() => onUnshare(r.id, r.title)}>

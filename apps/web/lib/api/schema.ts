@@ -20736,6 +20736,7 @@ export interface components {
             supplied: number;
             submitted: number;
             shortlisted: number;
+            selected: number;
             placed: number;
             successPercent: number | null;
             averageDaysToSubmit: number | null;
@@ -20746,11 +20747,15 @@ export interface components {
             /** @enum {string} */
             status: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
             owner: components["schemas"]["PersonSummary"];
+            recruiter: components["schemas"]["PersonSummary"] | null;
+            jobsShared: number;
+            jobsAccepted: number;
         };
         VendorPerformanceTotals: {
             supplied: number;
             submitted: number;
             shortlisted: number;
+            selected: number;
             placed: number;
             successPercent: number | null;
             averageDaysToSubmit: number | null;
@@ -20987,6 +20992,8 @@ export interface components {
             /** @enum {string} */
             status: "OPEN" | "ON_HOLD" | "CLOSED";
             client: components["schemas"]["VendorRequirementClient"];
+            /** @enum {string|null} */
+            response: "ACCEPTED" | "INTERESTED" | "DECLINED" | null;
             /** Format: date-time */
             assignedAt: string;
         };

@@ -9,6 +9,8 @@ export type JoiningConfirmation = {
   joiningDate: string | null;
   recruiterEmail: string;
   vendorEmail: string | null;
+  /** The vendor's mapped recruiter (`vendors.recruiterId`, T-2045); null for no vendor, no mapping or an archived one. */
+  mappedRecruiterEmail: string | null;
   managerEmail: string | null;
 };
 
@@ -17,20 +19,33 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+/** An address once, whatever its case: `Deepa@x.in` and `deepa@x.in` are the same mailbox. */
+function addOnce(list: string[], email: string | null): void {
+  if (!email) return;
+  const key = email.toLowerCase();
+  if (!list.some((e) => e.toLowerCase() === key)) list.push(email);
+}
+
 /**
- * The mail a confirmed joining sends (T-1639): one message to the recruiter and, when the candidate came
- * through a vendor with a contact email, the vendor, with the client's Manager in CC.
+ * The mail a confirmed joining sends (T-1639): one message to the recruiter, the vendor's mapped recruiter when the
+ * candidate came through a mapped vendor (T-2045) and the vendor's contact email, with the reporting manager in CC.
+ * Every address appears once, so a mapped recruiter who is also the submission owner gets one copy.
  */
 export function joiningConfirmationMail(c: JoiningConfirmation): MailMessage {
   const candidate = oneLine(c.candidate);
   const client = oneLine(c.client);
   const on = c.joiningDate ? ` on ${sentenceDay(c.joiningDate)}` : '';
-  const to = [c.recruiterEmail];
-  if (c.vendorEmail && c.vendorEmail !== c.recruiterEmail) {
-    to.push(c.vendorEmail);
+  const to: string[] = [];
+  addOnce(to, c.recruiterEmail);
+  addOnce(to, c.mappedRecruiterEmail);
+  addOnce(to, c.vendorEmail);
+  const cc: string[] = [];
+  if (
+    c.managerEmail &&
+    !to.some((e) => e.toLowerCase() === c.managerEmail?.toLowerCase())
+  ) {
+    cc.push(c.managerEmail);
   }
-  const cc =
-    c.managerEmail && !to.includes(c.managerEmail) ? [c.managerEmail] : [];
   return {
     to: to.join(', '),
     cc,

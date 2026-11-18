@@ -24,26 +24,35 @@ const NOT_ASSIGNED = 'This requirement is not shared with this vendor.';
 export const ALREADY_ASSIGNED =
   'This requirement is already shared with this vendor.';
 
-const ASSIGNMENT_SELECT = {
-  createdAt: true,
-  requirement: {
-    select: {
-      id: true,
-      code: true,
-      title: true,
-      location: true,
-      status: true,
-      client: { select: { id: true, name: true } },
+/** A shared requirement with this vendor's current answer on it (at most one row, T-1694). */
+function assignmentSelect(vendorId: string) {
+  return {
+    createdAt: true,
+    requirement: {
+      select: {
+        id: true,
+        code: true,
+        title: true,
+        location: true,
+        status: true,
+        client: { select: { id: true, name: true } },
+        vendorResponses: { where: { vendorId }, select: { response: true } },
+      },
     },
-  },
-} satisfies Prisma.VendorRequirementSelect;
+  } satisfies Prisma.VendorRequirementSelect;
+}
 
 type AssignmentRow = Prisma.VendorRequirementGetPayload<{
-  select: typeof ASSIGNMENT_SELECT;
+  select: ReturnType<typeof assignmentSelect>;
 }>;
 
 function toResponse(row: AssignmentRow): VendorRequirementResponse {
-  return { ...row.requirement, assignedAt: row.createdAt.toISOString() };
+  const { vendorResponses, ...requirement } = row.requirement;
+  return {
+    ...requirement,
+    response: vendorResponses[0]?.response ?? null,
+    assignedAt: row.createdAt.toISOString(),
+  };
 }
 
 /**
@@ -86,7 +95,7 @@ export class VendorRequirementsService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.vendorRequirement.findMany({
         where,
-        select: ASSIGNMENT_SELECT,
+        select: assignmentSelect(vendorId),
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         ...pageArgs(query),
       }),
@@ -127,7 +136,7 @@ export class VendorRequirementsService {
     try {
       const row = await this.prisma.vendorRequirement.create({
         data: { vendorId, requirementId, assignedById: caller.id },
-        select: ASSIGNMENT_SELECT,
+        select: assignmentSelect(vendorId),
       });
       return toResponse(row);
     } catch (error) {
@@ -150,7 +159,7 @@ export class VendorRequirementsService {
         requirementId,
         requirement: { AND: [requirementScope(caller), { archivedAt: null }] },
       },
-      select: { id: true, ...ASSIGNMENT_SELECT },
+      select: { id: true, ...assignmentSelect(vendorId) },
     });
     if (!row) throw new NotFoundException(NOT_ASSIGNED);
     // `deleteMany` so a second click (already gone) is a 404 above, never a Prisma error here.

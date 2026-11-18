@@ -37,10 +37,10 @@ describe("MyVendors", () => {
     expect(screen.getByText("Joinings 1")).toBeTruthy();
   });
 
-  it("says so when no vendor is shared", async () => {
+  it("says so when no vendor is mapped", async () => {
     mocks.get.mockResolvedValue({ response: { ok: true }, data: { items: [], truncated: false } });
     show();
-    expect(await screen.findByText("No vendors are shared on your jobs yet.")).toBeTruthy();
+    expect(await screen.findByText("No vendors are mapped to you yet.")).toBeTruthy();
   });
 
   it("renders and asks for nothing for other roles", () => {

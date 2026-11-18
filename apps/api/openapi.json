@@ -75965,6 +75965,9 @@
           "shortlisted": {
             "type": "integer"
           },
+          "selected": {
+            "type": "integer"
+          },
           "placed": {
             "type": "integer"
           },
@@ -75997,12 +76000,28 @@
           },
           "owner": {
             "$ref": "#/components/schemas/PersonSummary"
+          },
+          "recruiter": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "jobsShared": {
+            "type": "integer"
+          },
+          "jobsAccepted": {
+            "type": "integer"
           }
         },
         "required": [
           "supplied",
           "submitted",
           "shortlisted",
+          "selected",
           "placed",
           "successPercent",
           "averageDaysToSubmit",
@@ -76010,7 +76029,10 @@
           "code",
           "name",
           "status",
-          "owner"
+          "owner",
+          "recruiter",
+          "jobsShared",
+          "jobsAccepted"
         ]
       },
       "VendorPerformanceTotals": {
@@ -76023,6 +76045,9 @@
             "type": "integer"
           },
           "shortlisted": {
+            "type": "integer"
+          },
+          "selected": {
             "type": "integer"
           },
           "placed": {
@@ -76041,6 +76066,7 @@
           "supplied",
           "submitted",
           "shortlisted",
+          "selected",
           "placed",
           "successPercent",
           "averageDaysToSubmit"
@@ -76836,6 +76862,15 @@
           "client": {
             "$ref": "#/components/schemas/VendorRequirementClient"
           },
+          "response": {
+            "type": "string",
+            "enum": [
+              "ACCEPTED",
+              "INTERESTED",
+              "DECLINED"
+            ],
+            "nullable": true
+          },
           "assignedAt": {
             "type": "string",
             "format": "date-time"
@@ -76848,6 +76883,7 @@
           "location",
           "status",
           "client",
+          "response",
           "assignedAt"
         ]
       },

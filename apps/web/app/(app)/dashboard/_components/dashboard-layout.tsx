@@ -16,6 +16,7 @@ import { PartnerSummary } from "./partner-summary";
 import { PipelineStrip } from "./pipeline-strip";
 import { PendingPayments } from "./pending-payments";
 import { QuickActions } from "./quick-actions";
+import { RecruiterVendorCounts } from "./recruiter-vendor-counts";
 import { RevenueChart } from "./revenue-chart";
 import { TargetProgress } from "./target-progress";
 import { TeamPerformers } from "./team-performers";
@@ -24,6 +25,7 @@ import { TodaysInterviews } from "./todays-interviews";
 import { TodaysTasks } from "./todays-tasks";
 import { TopPerformers } from "./top-performers";
 import { TrendChart } from "./trend-chart";
+import { VendorFunnel } from "./vendor-funnel";
 
 /**
  * The card grid of each role's Figma dashboard (T-1654). Every widget still decides for itself whether the role gets it
@@ -89,6 +91,14 @@ function ManagementGrid() {
         </Cell>
       </Row>
       <PartnerSummary />
+      <Row>
+        <Cell wide>
+          <VendorFunnel />
+        </Cell>
+        <Cell>
+          <RecruiterVendorCounts />
+        </Cell>
+      </Row>
       <TrendChart />
     </>
   );

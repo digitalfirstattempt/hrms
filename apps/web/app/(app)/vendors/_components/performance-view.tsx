@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canOverrideVendorVisibility, findNavItem, isOwner } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canOverrideVendorVisibility, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
 import { ArrowDown, ArrowUp, ArrowUpDown, Lock, TrendingUp } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -25,7 +25,7 @@ import {
   type PerformanceSort,
   type PerformanceSortKey,
 } from "./format";
-import { useManagerOptions, useVendorPerformance } from "./queries";
+import { useManagerOptions, useVendorPerformance, useVendorRecruiterOptions } from "./queries";
 import { VendorStatusBadge } from "./vendor-status-badge";
 import { VisibilityRankingSheet } from "./visibility-ranking-sheet";
 import { VendorsViewSwitch } from "./view-switch";
@@ -33,13 +33,21 @@ import { VendorsViewSwitch } from "./view-switch";
 const ALL = "all";
 
 /** The metric definitions, the same sentences as D-049, so a number on the page is never a guess. */
+/** Shown with the two job columns only (T-1694). */
+const JOB_DEFINITIONS = [
+  ["Jobs shared", "Requirements you can see that are shared with the vendor, the same list as the vendor's Assigned requirements."],
+  ["Accepted", "Of the jobs shared, those the vendor marked Accepted in its portal."],
+] as const;
+
 const DEFINITIONS = [
   ["Supplied", "Candidates the vendor sent that are not archived."],
   ["Submitted", "Supplied candidates put forward for at least one requirement."],
   ["Shortlisted", "Submitted candidates that reached Interview scheduled or later, even if they dropped out afterwards."],
+  ["Selected", "Submitted candidates that reached Selected or Joined, even if they dropped out afterwards."],
   ["Placed", "Submitted candidates who joined (stage Joined)."],
   ["Success rate", "Placed divided by supplied."],
   ["Time to submit", "Average days from a candidate being supplied to their first submission."],
+  ["Recruiter", "The recruiter the vendor is mapped to today. Every number is the vendor's, whichever recruiter handled it."],
 ] as const;
 
 /**
@@ -63,19 +71,25 @@ export function PerformanceView() {
 function PerformanceTable() {
   const me = useCurrentUser();
   const meIsOwner = isOwner(me.role);
+  // Owner and Managers share jobs (the sheet's Assigned requirements) and map recruiters; Accounts sees no requirements.
+  const canWrite = canWriteVendors(me.role);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const status = VENDOR_STATUSES.find((s) => s === searchParams.get("status"));
   const ownerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
+  // The recruiter filter (T-2047) is offered to the roles that map vendors, as on the vendor list (D-2010).
+  const recruiterId = canWrite ? (searchParams.get("recruiter") ?? undefined) : undefined;
   const sort = parsePerformanceSort(searchParams.get("sort"));
   const from = searchParams.get("from") ?? "";
   const to = searchParams.get("to") ?? "";
 
   const managers = useManagerOptions(meIsOwner);
+  const recruiters = useVendorRecruiterOptions(canWrite);
   const { data, isPending, error, isFetching } = useVendorPerformance({
     q: q || undefined,
     status,
     ownerId,
+    recruiterId,
     sort,
     from: from || undefined,
     to: to || undefined,
@@ -91,13 +105,13 @@ function PerformanceTable() {
     setParams({ sort: next === DEFAULT_PERFORMANCE_SORT ? null : next, page: null });
   };
 
-  const filtered = Boolean(q || status || ownerId);
+  const filtered = Boolean(q || status || ownerId || recruiterId);
 
   return (
     <>
       <PageHeader
         title="Vendor performance"
-        description="How many candidates each partner agency supplied, how many were shortlisted and placed, and how fast they were put forward."
+        description="How many candidates each partner agency supplied, how many were shortlisted, selected and placed, how fast they were put forward, and which recruiter it is mapped to."
         actions={
           <>
             {canOverrideVendorVisibility(me.role) && <VisibilityRankingSheet />}
@@ -137,6 +151,22 @@ function PerformanceTable() {
               </SelectContent>
             </Select>
           )}
+          {canWrite && (
+            <Select value={recruiterId ?? ALL} onValueChange={(v) => setParams({ recruiter: v === ALL ? null : v, page: null })}>
+              <SelectTrigger className="w-full sm:w-48" aria-label="Filter by recruiter">
+                <SelectValue placeholder="All recruiters" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All recruiters</SelectItem>
+                {recruiterId && !recruiters.data?.items.some((o) => o.recruiter.id === recruiterId) && <SelectItem value={recruiterId}>Selected recruiter</SelectItem>}
+                {recruiters.data?.items.map((o) => (
+                  <SelectItem key={o.recruiter.id} value={o.recruiter.id}>
+                    {o.recruiter.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <DateRangeFilter label="Supplied" fromLabel="Supplied from" toLabel="Supplied to" from={from} to={to} onFrom={(value) => setParams({ from: value, page: null })} onTo={(value) => setParams({ to: value, page: null })} />
         </div>
 
@@ -152,7 +182,7 @@ function PerformanceTable() {
           <EmptyState
             icon={TrendingUp}
             title={filtered ? "No vendors match these filters" : "No vendors yet"}
-            hint={filtered ? "Try another status, manager or search." : "Performance shows here once the Owner or a manager adds a vendor."}
+            hint={filtered ? "Try another status, manager, recruiter or search." : "Performance shows here once the Owner or a manager adds a vendor."}
           />
         ) : (
           <div className="rounded-xl border bg-card">
@@ -161,9 +191,13 @@ function PerformanceTable() {
                 <TableRow>
                   <SortHead label="Vendor" column="name" sort={sort} onSort={onSort} />
                   <TableHead className="text-overline uppercase">Manager</TableHead>
+                  <TableHead className="text-overline uppercase">Recruiter</TableHead>
+                  {canWrite && <TableHead className="text-overline text-right uppercase">Jobs shared</TableHead>}
+                  {canWrite && <TableHead className="text-overline text-right uppercase">Accepted</TableHead>}
                   <SortHead label="Supplied" column="supplied" sort={sort} onSort={onSort} numeric />
                   <TableHead className="text-overline text-right uppercase">Submitted</TableHead>
                   <TableHead className="text-overline text-right uppercase">Shortlisted</TableHead>
+                  <TableHead className="text-overline text-right uppercase">Selected</TableHead>
                   <SortHead label="Placed" column="placed" sort={sort} onSort={onSort} numeric />
                   <SortHead label="Success rate" column="successPercent" sort={sort} onSort={onSort} numeric />
                   <TableHead className="text-overline text-right uppercase">Time to submit</TableHead>
@@ -180,9 +214,13 @@ function PerformanceTable() {
                       </span>
                     </TableCell>
                     <TableCell>{row.owner.id === me.id ? `${row.owner.name} (you)` : row.owner.name}</TableCell>
+                    <TableCell className={cn(!row.recruiter && "text-muted-foreground")}>{row.recruiter?.name ?? "Not mapped"}</TableCell>
+                    {canWrite && <TableCell className="tabular text-right">{row.jobsShared}</TableCell>}
+                    {canWrite && <TableCell className="tabular text-right">{row.jobsAccepted}</TableCell>}
                     <TableCell className="tabular text-right">{row.supplied}</TableCell>
                     <TableCell className="tabular text-right">{row.submitted}</TableCell>
                     <TableCell className="tabular text-right">{row.shortlisted}</TableCell>
+                    <TableCell className="tabular text-right">{row.selected}</TableCell>
                     <TableCell className="tabular text-right">{row.placed}</TableCell>
                     <TableCell className="tabular text-right">{formatPercent(row.successPercent)}</TableCell>
                     <TableCell className="tabular text-right">{formatDays(row.averageDaysToSubmit)}</TableCell>
@@ -198,9 +236,13 @@ function PerformanceTable() {
                     </span>
                   </TableCell>
                   <TableCell />
+                  <TableCell />
+                  {canWrite && <TableCell />}
+                  {canWrite && <TableCell />}
                   <TableCell className="tabular text-right font-semibold">{data.totals.supplied}</TableCell>
                   <TableCell className="tabular text-right font-semibold">{data.totals.submitted}</TableCell>
                   <TableCell className="tabular text-right font-semibold">{data.totals.shortlisted}</TableCell>
+                  <TableCell className="tabular text-right font-semibold">{data.totals.selected}</TableCell>
                   <TableCell className="tabular text-right font-semibold">{data.totals.placed}</TableCell>
                   <TableCell className="tabular text-right font-semibold">{formatPercent(data.totals.successPercent)}</TableCell>
                   <TableCell className="tabular text-right font-semibold">{formatDays(data.totals.averageDaysToSubmit)}</TableCell>
@@ -216,7 +258,7 @@ function PerformanceTable() {
         <details className="rounded-xl border bg-card px-4 py-3 text-sm">
           <summary className="cursor-pointer font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">How these numbers are counted</summary>
           <dl className="mt-3 grid gap-2 sm:grid-cols-[auto_1fr] sm:gap-x-4">
-            {DEFINITIONS.map(([term, meaning]) => (
+            {[...(canWrite ? JOB_DEFINITIONS : []), ...DEFINITIONS].map(([term, meaning]) => (
               <div key={term} className="contents">
                 <dt className="font-medium">{term}</dt>
                 <dd className="text-muted-foreground">{meaning}</dd>

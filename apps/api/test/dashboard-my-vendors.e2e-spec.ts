@@ -15,10 +15,10 @@ import {
 } from './helpers.js';
 
 /**
- * The Recruiter dashboard's partner card (T-1795, Excel ORG-009): vendors a Recruiter works with and their own
- * vendor-wise submissions, interviews, selections and joinings. Every number is own scope only.
+ * The Recruiter dashboard's partner card (T-1795, Excel ORG-009): the vendors mapped to a Recruiter (`vendors.recruiterId`,
+ * T-2046) and their own vendor-wise submissions, interviews, selections and joinings. Every number is own scope only.
  */
-describe('Dashboard my vendors (e2e, T-1795)', () => {
+describe('Dashboard my vendors (e2e, T-1795, T-2046)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const run = randomUUID().slice(0, 8);
@@ -31,6 +31,8 @@ describe('Dashboard my vendors (e2e, T-1795)', () => {
   let clientId: string;
   let requirementId: string;
   let sharedOnlyId: string;
+  let mappedIdleId: string;
+  let archivedMappedId: string;
   let vendorId: string;
 
   async function get(user: TestUser) {
@@ -39,9 +41,13 @@ describe('Dashboard my vendors (e2e, T-1795)', () => {
       .set('Cookie', await sessionFor(user));
   }
 
-  async function vendor(label: string) {
+  async function vendor(
+    label: string,
+    extra: { recruiterId?: string; archivedAt?: Date } = {},
+  ) {
     const v = await prisma.vendor.create({
       data: {
+        ...extra,
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         city: 'Pune',
@@ -138,8 +144,13 @@ describe('Dashboard my vendors (e2e, T-1795)', () => {
       select: { id: true },
     });
     requirementId = requirement.id;
-    vendorId = await vendor('Sourcing');
+    vendorId = await vendor('Sourcing', { recruiterId: me.id });
     sharedOnlyId = await vendor('Shared only');
+    mappedIdleId = await vendor('Mapped idle', { recruiterId: me.id });
+    archivedMappedId = await vendor('Archived', {
+      recruiterId: me.id,
+      archivedAt: new Date(),
+    });
     await prisma.requirementAssignment.create({
       data: { requirementId, userId: me.id, assignedById: manager.id },
     });
@@ -183,35 +194,65 @@ describe('Dashboard my vendors (e2e, T-1795)', () => {
     await app.close();
   });
 
-  it('lists the assigned and sourcing vendors with own vendor-wise counts', async () => {
+  it('lists the vendors mapped to the recruiter with own vendor-wise counts', async () => {
     const res = await get(me);
     expect(res.status).toBe(200);
     const body = res.body as MyVendorsResponse;
     expect(body.truncated).toBe(false);
-    const sourcing = body.items.find((i) => i.vendorId === vendorId);
-    expect(sourcing).toMatchObject({
+    const ours = body.items.filter((i) => vendorIds.includes(i.vendorId));
+    expect(ours.map((i) => i.vendorId).sort()).toEqual(
+      [vendorId, mappedIdleId].sort(),
+    );
+    expect(ours.find((i) => i.vendorId === vendorId)).toMatchObject({
       submissions: 3,
       interviews: 3,
       selections: 2,
       joinings: 1,
     });
-    // Shared on a job the recruiter is assigned to, but nothing submitted: still listed, zero.
-    expect(body.items.find((i) => i.vendorId === sharedOnlyId)).toMatchObject({
+    // Mapped but nothing submitted: still listed, zero.
+    expect(ours.find((i) => i.vendorId === mappedIdleId)).toMatchObject({
       submissions: 0,
       interviews: 0,
       selections: 0,
       joinings: 0,
     });
+    // Shared on the recruiter's job but not mapped, and mapped but archived: not listed.
+    expect(ours.find((i) => i.vendorId === sharedOnlyId)).toBeUndefined();
+    expect(ours.find((i) => i.vendorId === archivedMappedId)).toBeUndefined();
   });
 
-  it("does not show another recruiter's figures or an unrelated vendor", async () => {
+  it('counts equal the candidate list filtered to that vendor, own records only', async () => {
+    const body = (await get(me)).body as MyVendorsResponse;
+    const row = body.items.find((i) => i.vendorId === vendorId)!;
+    const own = await prisma.submission.count({
+      where: {
+        ownerId: me.id,
+        archivedAt: null,
+        candidate: { vendorId, archivedAt: null },
+        requirement: { archivedAt: null },
+      },
+    });
+    expect(row.submissions).toBe(own);
+  });
+
+  it('does not show a vendor mapped to someone else, even with own submissions of its candidates', async () => {
     const res = await get(other);
     expect(res.status).toBe(200);
     const body = res.body as MyVendorsResponse;
-    const row = body.items.find((i) => i.vendorId === vendorId);
-    // The other recruiter submitted one of this vendor's candidates; only that one counts for them.
-    expect(row).toMatchObject({ submissions: 1, interviews: 1, joinings: 1 });
-    expect(body.items.find((i) => i.vendorId === sharedOnlyId)).toBeUndefined();
+    expect(body.items.filter((i) => vendorIds.includes(i.vendorId))).toEqual(
+      [],
+    );
+  });
+
+  it('follows a re-mapping at once', async () => {
+    await prisma.vendor.update({
+      where: { id: mappedIdleId },
+      data: { recruiterId: other.id },
+    });
+    const mine = (await get(me)).body as MyVendorsResponse;
+    const theirs = (await get(other)).body as MyVendorsResponse;
+    expect(mine.items.some((i) => i.vendorId === mappedIdleId)).toBe(false);
+    expect(theirs.items.some((i) => i.vendorId === mappedIdleId)).toBe(true);
   });
 
   it('is refused to every role but a Recruiter', async () => {

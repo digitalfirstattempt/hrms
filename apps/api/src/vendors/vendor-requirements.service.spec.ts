@@ -32,10 +32,13 @@ const assignment = {
     location: 'Pune',
     status: 'OPEN' as const,
     client: { id: 'c1', name: 'Deepa Industries' },
+    vendorResponses: [{ response: 'ACCEPTED' as const }],
   },
 };
+const { vendorResponses: _answers, ...shared } = assignment.requirement;
 const response = {
-  ...assignment.requirement,
+  ...shared,
+  response: 'ACCEPTED',
   assignedAt: '2026-10-05T04:30:00.000Z',
 };
 
