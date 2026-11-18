@@ -1,8 +1,9 @@
-import type { BreakCategory } from "@fa/shared";
+import { attendanceExportFileName, type BreakCategory } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { saveBlob } from "@/lib/save-blob";
 
 export { useTodayAttendance, type TodayAttendance } from "@/lib/attendance";
 export type AttendanceDay = components["schemas"]["AttendanceResponse"];
@@ -20,6 +21,22 @@ export type PresenceParams = NonNullable<operations["AttendanceController_presen
 export type LeaveListParams = NonNullable<operations["LeavesController_list"]["parameters"]["query"]>;
 export type Shortfall = components["schemas"]["ShortfallResponse"];
 export type ShortfallListParams = NonNullable<operations["ShortfallsController_list"]["parameters"]["query"]>;
+
+/**
+ * Downloads the attendance CSV (T-2043): one row per person for a day (`GET /attendance/export/day`) or the month's
+ * totals per person (`GET /attendance/export/month`). Owner and Manager; the API applies the scope.
+ */
+export function useExportAttendance() {
+  return useMutation({
+    mutationFn: async (target: { date: string } | { month: string }) => {
+      const blob =
+        "date" in target
+          ? await unwrap(api.GET("/attendance/export/day", { params: { query: { date: target.date } }, parseAs: "blob" }))
+          : await unwrap(api.GET("/attendance/export/month", { params: { query: { month: target.month } }, parseAs: "blob" }));
+      saveBlob(blob, attendanceExportFileName("date" in target ? target.date : target.month));
+    },
+  });
+}
 
 /** One page of active-hours shortfalls in the caller's scope (`GET /attendance/shortfalls`, T-1634). Leads only. */
 export function useShortfalls(params: ShortfallListParams) {

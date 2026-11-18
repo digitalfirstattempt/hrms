@@ -5,6 +5,7 @@ import {
   HttpCode,
   Post,
   Query,
+  StreamableFile,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -16,8 +17,10 @@ import {
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
 } from '@nestjs/swagger';
 import {
+  ATTENDANCE_EXPORT_ROLES,
   ATTENDANCE_IMPORT_MAX_ROWS,
   ATTENDANCE_IMPORT_ROLES,
   ATTENDANCE_LEAD_ROLES,
@@ -36,6 +39,15 @@ import {
   type UploadedCsv,
 } from './attendance-import.service.js';
 import { AttendanceImportResponse } from './dto/attendance-import.response.js';
+import {
+  AttendanceExportService,
+  type AttendanceCsv,
+} from './attendance-export.service.js';
+import {
+  DayAttendanceExportQuery,
+  MonthAttendanceExportQuery,
+} from './dto/export-attendance.query.js';
+import { attachmentDisposition } from '../common/content-disposition.js';
 import { AttendanceService } from './attendance.service.js';
 import {
   AttendanceMonthResponse,
@@ -51,6 +63,16 @@ import {
   TeamAttendanceQuery,
 } from './dto/list-attendance.query.js';
 
+/** A CSV export as a download. */
+function csvFile(file: AttendanceCsv): StreamableFile {
+  const bytes = Buffer.from(file.csv, 'utf8');
+  return new StreamableFile(bytes, {
+    type: 'text/csv; charset=utf-8',
+    length: bytes.length,
+    disposition: attachmentDisposition(file.fileName),
+  });
+}
+
 /**
  * Attendance (T-402, D-033). Every role checks itself in and out and reads its own days (the
  * `attendance` NavItem is open to all); leads (`ATTENDANCE_LEAD_ROLES`) also see their people's.
@@ -61,6 +83,7 @@ export class AttendanceController {
   constructor(
     private readonly attendance: AttendanceService,
     private readonly imports: AttendanceImportService,
+    private readonly exports: AttendanceExportService,
     private readonly presence: PresenceService,
   ) {}
 
@@ -99,6 +122,47 @@ export class AttendanceController {
     @UploadedFile() file: UploadedCsv | undefined,
   ): Promise<AttendanceImportResponse> {
     return this.imports.run(user, file);
+  }
+
+  /**
+   * The daily attendance CSV (T-2043, D-2162): one row per active person in the caller's attendance scope on `date`,
+   * with check-in and check-out (India time), status, late, logged-in and worked minutes and breaks per category.
+   */
+  @Get('export/day')
+  @Roles(...ATTENDANCE_EXPORT_ROLES)
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description: 'The day as a CSV attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiBadRequestResponse({
+    description: 'The date is not valid, or too many people are in scope.',
+  })
+  @ApiForbiddenResponse({ description: 'Your role cannot export attendance.' })
+  async exportDay(
+    @CurrentUser() user: SessionUser,
+    @Query() query: DayAttendanceExportQuery,
+  ): Promise<StreamableFile> {
+    return csvFile(await this.exports.day(user, query.date));
+  }
+
+  /** The monthly attendance CSV (T-2043, D-2162): one row of the month's totals per person in scope. */
+  @Get('export/month')
+  @Roles(...ATTENDANCE_EXPORT_ROLES)
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description: 'The month as a CSV attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiBadRequestResponse({
+    description: 'The month is not valid, or too many people are in scope.',
+  })
+  @ApiForbiddenResponse({ description: 'Your role cannot export attendance.' })
+  async exportMonth(
+    @CurrentUser() user: SessionUser,
+    @Query() query: MonthAttendanceExportQuery,
+  ): Promise<StreamableFile> {
+    return csvFile(await this.exports.month(user, query.month));
   }
 
   @Post('check-in')

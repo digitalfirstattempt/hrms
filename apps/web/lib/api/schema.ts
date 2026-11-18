@@ -1060,6 +1060,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/attendance/export/day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AttendanceController_exportDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/export/month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AttendanceController_exportMonth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/attendance/check-in": {
         parameters: {
             query?: never;
@@ -12478,6 +12510,11 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        BreakMinutesResponse: {
+            BREAK: number;
+            LUNCH: number;
+            TEA: number;
+        };
         AttendanceMonthDay: {
             /** Format: date */
             day: string;
@@ -12491,6 +12528,8 @@ export interface components {
             /** Format: date-time */
             checkOutAt: string | null;
             workedMinutes: number | null;
+            loggedInMinutes: number | null;
+            breakMinutes: components["schemas"]["BreakMinutesResponse"];
             onLeave: boolean;
             leaveHalf: boolean;
             holiday: string | null;
@@ -12504,6 +12543,8 @@ export interface components {
             daysOnLeave: number;
             openDays: number;
             workedMinutes: number;
+            loggedInMinutes: number;
+            breakMinutes: components["schemas"]["BreakMinutesResponse"];
             shortfallHalfDays: number;
         };
         AttendanceMonthResponse: {
@@ -26627,6 +26668,78 @@ export interface operations {
             };
             /** @description No file, an unreadable file, a missing column or too many rows. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceController_exportDay: {
+        parameters: {
+            query: {
+                date: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The day as a CSV attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description The date is not valid, or too many people are in scope. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role cannot export attendance. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceController_exportMonth: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month as a CSV attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description The month is not valid, or too many people are in scope. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role cannot export attendance. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

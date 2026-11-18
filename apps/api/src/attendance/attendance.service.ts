@@ -74,6 +74,14 @@ export function shortfallRaisedMessage(
 const ALREADY_IN = 'You have already checked in today.';
 const ALREADY_ON_BREAK = 'You are already on a break.';
 
+/** What the month view and the exports read of a break (T-2043). */
+const MONTH_BREAK_SELECT = {
+  startedAt: true,
+  endedAt: true,
+  category: true,
+  signedOut: true,
+} satisfies Prisma.AttendanceBreakSelect;
+
 /** The fields of `AttendanceRecord`. */
 const RECORD_SELECT = {
   id: true,
@@ -94,6 +102,12 @@ type RecordRow = Prisma.AttendanceDayGetPayload<{
 /** How many India days before today the shift-end sweep looks at (T-2042): covers overnight shifts and downtime. */
 export const SWEEP_DAYS_BACK = 2;
 const SWEEP_BATCH = 500;
+
+/**
+ * A session used within this long keeps the day open when another device signs out (T-2043, D-2160). A session's
+ * `lastSeenAt` moves at most every 5 minutes on an active request, so 15 minutes is "in use now".
+ */
+export const SIGN_OUT_ACTIVE_MS = 15 * 60_000;
 
 /** What the shortfall check needs of a day: its hours, the person's shift and agency, and their manager. */
 const SHORTFALL_DAY_SELECT = {
@@ -319,7 +333,10 @@ export class AttendanceService {
     }
   }
 
-  /** Writes the check-in for the business day of `now`; false when the day already has a row. */
+  /**
+   * Writes the check-in for the business day of `now`; false when the day already has a row. A row closed by a
+   * sign-out (T-2043, D-2160) is opened again instead, and true is returned.
+   */
   private async writeCheckIn(
     caller: Caller,
     shift: Shift,
@@ -328,9 +345,14 @@ export class AttendanceService {
     const date = toDbDate(attendanceDay(shift, now));
     const existing = await this.prisma.attendanceDay.findFirst({
       where: { userId: caller.id, day: date },
-      select: { id: true },
+      select: {
+        id: true,
+        checkOutAt: true,
+        checkOutBySignOut: true,
+        shortfall: { select: { id: true } },
+      },
     });
-    if (existing) return false;
+    if (existing) return this.reopenAfterSignOut(existing, now);
     try {
       await this.prisma.attendanceDay.create({
         data: {
@@ -345,6 +367,93 @@ export class AttendanceService {
       throw error;
     }
     return true;
+  }
+
+  /**
+   * Opens a day again that a sign-out closed (T-2043, D-2160): clears the check-out and records the time away as a
+   * `signedOut` break, so it counts as neither worked nor logged in. A day with a manual check-out, or one that
+   * already has a shortfall (its hours were judged), stays closed. The update is guarded on the check-out it read,
+   * so two sign-ins at once open it once.
+   */
+  private async reopenAfterSignOut(
+    day: {
+      id: string;
+      checkOutAt: Date | null;
+      checkOutBySignOut: boolean;
+      shortfall: { id: string } | null;
+    },
+    now: Date,
+  ): Promise<boolean> {
+    const away = day.checkOutAt;
+    if (!away || !day.checkOutBySignOut || day.shortfall) return false;
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.attendanceDay.updateMany({
+        where: {
+          id: day.id,
+          checkOutAt: away,
+          checkOutBySignOut: true,
+          shortfall: null,
+        },
+        data: { checkOutAt: null, checkOutBySignOut: false },
+      });
+      if (count === 0) return false;
+      await tx.attendanceBreak.create({
+        data: {
+          attendanceDayId: day.id,
+          startedAt: away,
+          endedAt: now > away ? now : away,
+          auto: true,
+          signedOut: true,
+        },
+        select: { id: true },
+      });
+      return true;
+    });
+  }
+
+  /**
+   * Signing out records the check-out (T-2043, NEW-014, ORG-059, D-2160): when `userId` has no other session in use
+   * (live and active in the last `SIGN_OUT_ACTIVE_MS`; a forgotten tab or a replaced cookie does not count), their open day (today's, or the previous one still open, like `checkOut`) is closed at `now` and any open
+   * break ends with it. No shortfall is raised here: the person may sign in again the same day, and the shift-end
+   * sweep judges the hours. Never throws: a failure is logged and the sign-out goes on.
+   */
+  async closeOnSignOut(userId: string, now = new Date()): Promise<void> {
+    try {
+      const live = await this.prisma.userSession.count({
+        where: {
+          userId,
+          revokedAt: null,
+          expiresAt: { gt: now },
+          lastSeenAt: { gt: new Date(now.getTime() - SIGN_OUT_ACTIVE_MS) },
+        },
+      });
+      if (live > 0) return;
+      const shift = await this.shiftOf({ id: userId });
+      const record = await this.prisma.attendanceDay.findFirst({
+        where: {
+          ...rowWhere(userId, attendanceDay(shift, now), true),
+          checkOutAt: null,
+        },
+        orderBy: { day: 'desc' },
+        select: { id: true, checkInAt: true },
+      });
+      if (!record || record.checkInAt > now) return;
+      await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.attendanceDay.updateMany({
+          where: { id: record.id, checkOutAt: null },
+          data: { checkOutAt: now, checkOutBySignOut: true },
+        });
+        if (count === 0) return;
+        await tx.attendanceBreak.updateMany({
+          where: { attendanceDayId: record.id, endedAt: null },
+          data: { endedAt: now },
+        });
+      });
+    } catch (error) {
+      this.logger.error(
+        `Sign-out check-out failed: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+    }
   }
 
   /**
@@ -777,7 +886,7 @@ export class AttendanceService {
           checkInAt: true,
           checkOutAt: true,
           lateMinutes: true,
-          breaks: { select: { startedAt: true, endedAt: true } },
+          breaks: { select: MONTH_BREAK_SELECT },
           shortfall: { select: { status: true } },
         },
         orderBy: { day: 'asc' },
@@ -826,7 +935,7 @@ export class AttendanceService {
   }
 
   /** The caller's shift from their row (the session user doesn't carry it). */
-  private async shiftOf(caller: Caller) {
+  private async shiftOf(caller: Pick<Caller, 'id'>) {
     const user = await this.prisma.user.findFirst({
       where: { id: caller.id, archivedAt: null },
       select: SHIFT_SELECT,

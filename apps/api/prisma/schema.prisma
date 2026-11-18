@@ -4289,6 +4289,9 @@ model AttendanceDay {
   lateMinutes Int?
   /// Who loaded this day from a CSV file (T-1911, D-1911); null for a day the person checked in themselves.
   importedById String?
+  /// True when signing out of the last open session wrote `checkOutAt` (T-2043, D-2160); the next sign-in that
+  /// business day opens the day again and records the time away as a `signedOut` break. A check-out is final.
+  checkOutBySignOut Boolean @default(false)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -4316,6 +4319,9 @@ model AttendanceBreak {
   auto            Boolean       @default(false)
   /// What the person called it: a plain break, lunch or tea (T-1634). Automatic breaks are always BREAK.
   category        BreakCategory @default(BREAK)
+  /// The time between a sign-out that closed the day and the next sign-in (T-2043, D-2160): not worked and not
+  /// logged in, and left out of the per-category break totals.
+  signedOut       Boolean       @default(false)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 

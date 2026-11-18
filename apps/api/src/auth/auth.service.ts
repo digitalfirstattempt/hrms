@@ -440,10 +440,13 @@ export class AuthService {
     ) {
       return;
     }
-    await this.prisma.userSession.updateMany({
+    const now = new Date();
+    const { count } = await this.prisma.userSession.updateMany({
       where: { id: payload.sid, userId: payload.sub, revokedAt: null },
-      data: { revokedAt: new Date() },
+      data: { revokedAt: now },
     });
+    // Signing out is the check-out (T-2043, D-2160), only for the sign-out that ended a live session.
+    if (count > 0) await this.attendance.closeOnSignOut(payload.sub, now);
   }
 
   /** Appends one login record (D-175). The typed email is cut so a huge one cannot bloat the table. */

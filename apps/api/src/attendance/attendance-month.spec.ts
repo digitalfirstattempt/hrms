@@ -43,6 +43,8 @@ describe('foldMonth', () => {
       daysOnLeave: 0,
       openDays: 0,
       workedMinutes: 0,
+      loggedInMinutes: 0,
+      breakMinutes: { BREAK: 0, LUNCH: 0, TEA: 0 },
       shortfallHalfDays: 0,
     });
   });
@@ -101,6 +103,8 @@ describe('foldMonth', () => {
       daysOnLeave: 0,
       openDays: 1,
       workedMinutes: 990,
+      loggedInMinutes: 990,
+      breakMinutes: { BREAK: 0, LUNCH: 0, TEA: 0 },
       shortfallHalfDays: 0,
     });
   });
@@ -276,6 +280,8 @@ describe('foldMonth: breaks (T-818, D-156)', () => {
             {
               startedAt: t('2026-10-05T06:00:00Z'),
               endedAt: t('2026-10-05T06:45:00Z'),
+              category: 'BREAK',
+              signedOut: false,
             },
           ],
         },
@@ -285,6 +291,71 @@ describe('foldMonth: breaks (T-818, D-156)', () => {
     );
     expect(days[4]?.workedMinutes).toBe(8 * 60 - 45);
     expect(summary.workedMinutes).toBe(8 * 60 - 45);
+  });
+
+  it('totals breaks per category and logged-in time, leaving the time signed out out (T-2043)', () => {
+    const { days, summary } = foldMonth(
+      monthRange('2026-10'),
+      [
+        {
+          day: d('2026-10-05'),
+          checkInAt: t('2026-10-05T04:00:00Z'),
+          checkOutAt: t('2026-10-05T12:00:00Z'),
+          lateMinutes: 0,
+          breaks: [
+            {
+              startedAt: t('2026-10-05T07:00:00Z'),
+              endedAt: t('2026-10-05T07:30:00Z'),
+              category: 'LUNCH',
+              signedOut: false,
+            },
+            {
+              startedAt: t('2026-10-05T09:00:00Z'),
+              endedAt: t('2026-10-05T09:10:00Z'),
+              category: 'TEA',
+              signedOut: false,
+            },
+            {
+              startedAt: t('2026-10-05T10:00:00Z'),
+              endedAt: t('2026-10-05T11:00:00Z'),
+              category: 'BREAK',
+              signedOut: true,
+            },
+          ],
+        },
+        {
+          day: d('2026-10-06'),
+          checkInAt: t('2026-10-06T04:00:00Z'),
+          checkOutAt: null,
+          lateMinutes: 0,
+          breaks: [
+            {
+              startedAt: t('2026-10-06T05:00:00Z'),
+              endedAt: t('2026-10-06T05:20:00Z'),
+              category: 'LUNCH',
+              signedOut: false,
+            },
+            {
+              startedAt: t('2026-10-06T06:00:00Z'),
+              endedAt: null,
+              category: 'TEA',
+              signedOut: false,
+            },
+          ],
+        },
+      ],
+      [],
+      '2026-10-10',
+    );
+    expect(days[4]?.breakMinutes).toEqual({ BREAK: 0, LUNCH: 30, TEA: 10 });
+    expect(days[4]?.loggedInMinutes).toBe(8 * 60 - 60);
+    expect(days[4]?.workedMinutes).toBe(8 * 60 - 100);
+    // An open day: the ended lunch counts, the open tea does not yet, and no logged-in time.
+    expect(days[5]?.breakMinutes).toEqual({ BREAK: 0, LUNCH: 20, TEA: 0 });
+    expect(days[5]?.loggedInMinutes).toBeNull();
+    expect(days[6]?.breakMinutes).toEqual({ BREAK: 0, LUNCH: 0, TEA: 0 });
+    expect(summary.breakMinutes).toEqual({ BREAK: 0, LUNCH: 50, TEA: 10 });
+    expect(summary.loggedInMinutes).toBe(8 * 60 - 60);
   });
 
   it('counts a half day only for an approved shortfall (T-1726)', () => {
