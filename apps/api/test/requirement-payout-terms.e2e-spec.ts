@@ -281,6 +281,19 @@ describe('Requirement payout terms (e2e, T-1733)', () => {
         assignedById: s.manager.id,
       },
     });
+    // Shared with no term yet: the Manager's read lists the vendor for a first term; a recruiter's never (T-2124).
+    const before = await get(
+      s.managerCookie,
+      url(s.requirementId, '/payout-terms'),
+    ).expect(200);
+    expect(before.body.unsetVendors).toEqual([
+      { id: vendor.id, name: 'Deepa Staffing' },
+    ]);
+    const recBefore = await get(
+      s.rec1Cookie,
+      url(s.requirementId, '/payout-terms'),
+    ).expect(200);
+    expect(recBefore.body.unsetVendors).toEqual([]);
     await send('put', s.managerCookie, path, {
       kind: 'FLAT_PER_JOINING',
       amountPaise: 300000,
@@ -295,6 +308,7 @@ describe('Requirement payout terms (e2e, T-1733)', () => {
         (i: { vendor: { id: string } | null }) => i.vendor?.id === vendor.id,
       ),
     ).toBe(true);
+    expect(m.body.unsetVendors).toEqual([]);
     const r = await get(
       s.rec1Cookie,
       url(s.requirementId, '/payout-terms'),

@@ -447,6 +447,8 @@ describe('Requirements (e2e)', () => {
         toPriority: 'HIGH',
         fromFeePaise: 1_500_000,
         toFeePaise: null,
+        fromReplacementDays: null,
+        toReplacementDays: null,
         changedBy: { id: boss.id, name: 'Deepa', role: 'BOSS' },
         createdAt: expect.any(String),
       });
@@ -996,14 +998,16 @@ describe('Requirements (e2e)', () => {
         expect(list.body.items[0].feePaise).toBe(2_000_000);
       }
 
-      // A Team Lead reads the requirement but no fee field (Excel FLOW-016).
+      // A Team Lead reads the requirement but no fee field (Excel FLOW-016). The replacement days are not a fee: a
+      // Team Lead reads them to ask for a change (T-1746, D-2360).
       const tlOne = await http()
         .get(`/api/v1/requirements/${id}`)
         .set('Cookie', tlCookie)
         .expect(200);
-      for (const key of ['feePaise', 'feePercentBp', 'replacementDays']) {
+      for (const key of ['feePaise', 'feePercentBp']) {
         expect(tlOne.body).not.toHaveProperty(key);
       }
+      expect(tlOne.body).toHaveProperty('replacementDays');
       const tlList = await http()
         .get('/api/v1/requirements')
         .set('Cookie', tlCookie)

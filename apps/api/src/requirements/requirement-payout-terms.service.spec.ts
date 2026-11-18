@@ -102,7 +102,14 @@ describe('RequirementPayoutTermsService', () => {
       requirementAssignment: {
         findFirst: vi.fn().mockResolvedValue({ id: 'a1' }),
       },
-      vendorRequirement: { findFirst: vi.fn().mockResolvedValue({ id: 'v1' }) },
+      vendorRequirement: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'v1' }),
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { vendor: { id: 'v2', name: 'Deepa Staffing' } },
+          ]),
+      },
       requirementPayoutTerm: {
         findMany: vi.fn().mockResolvedValue([]),
         count: vi.fn().mockResolvedValue(0),
@@ -237,6 +244,25 @@ describe('RequirementPayoutTermsService', () => {
     expect(prisma.requirementPayoutTerm.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { requirementId: 'r1', userId: 'me' } }),
     );
+  });
+
+  it('list names the shared vendors with no term for a Manager only (T-2124)', async () => {
+    const { prisma, svc } = setup();
+    const page = { page: 1, pageSize: 10 } as never;
+    const m = await svc.list(caller('MANAGER'), 'r1', page);
+    expect(m.unsetVendors).toEqual([{ id: 'v2', name: 'Deepa Staffing' }]);
+    expect(prisma.vendorRequirement.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          requirementId: 'r1',
+          vendor: { requirementPayoutTerms: { none: { requirementId: 'r1' } } },
+        },
+      }),
+    );
+    prisma.vendorRequirement.findMany.mockClear();
+    const r = await svc.list(caller('RECRUITER', 'me'), 'r1', page);
+    expect(r.unsetVendors).toEqual([]);
+    expect(prisma.vendorRequirement.findMany).not.toHaveBeenCalled();
   });
 
   it('clearing a missing term is a 404', async () => {

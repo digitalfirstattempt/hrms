@@ -9,6 +9,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useRequirementChanges, type RequirementChange } from "./queries";
+import { replacementDaysText } from "./requirement-replacement-days";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
 
@@ -47,6 +48,14 @@ function ChangeLines({ change }: { change: RequirementChange }) {
           <RequirementPriorityBadge priority={change.toPriority} />
         </span>
       )}
+      {change.fromReplacementDays !== change.toReplacementDays && (
+        <span>
+          <span className="font-medium">Replacement days</span>{" "}
+          <span className="tabular">
+            {replacementDaysText(change.fromReplacementDays)} → {replacementDaysText(change.toReplacementDays)}
+          </span>
+        </span>
+      )}
       {change.fromFeePaise !== change.toFeePaise && (
         <span>
           <span className="font-medium">Fee</span>{" "}
@@ -76,7 +85,7 @@ export function RequirementChanges({ requirementId }: { requirementId: string })
         <Skeleton className="h-16" />
       ) : data.items.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          No changes recorded. A change of status, openings, priority or fee will show here.
+          No changes recorded. A change of status, openings, priority, fee or replacement days will show here.
         </p>
       ) : (
         <>

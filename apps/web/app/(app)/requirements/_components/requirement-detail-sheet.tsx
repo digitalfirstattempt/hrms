@@ -4,6 +4,8 @@ import {
   canBroadcastToVendors,
   canManage,
   canManageJobApplications,
+  canAskReplacementDays,
+  canSeeReplacementDays,
   canSeeRequirementFee,
   canSeeRequirementHistory,
   REQUIREMENT_GENDER_LABEL,
@@ -35,6 +37,7 @@ import { PrescreenQuestions } from "./prescreen-questions";
 import { RequirementApplyLink } from "./requirement-apply-link";
 import { RequirementApproval } from "./requirement-approval";
 import { RequirementStatusRequests } from "./requirement-status-requests";
+import { RequirementReplacementDays, replacementDaysText } from "./requirement-replacement-days";
 import { RequirementApprovalBadge } from "./requirement-approval-badge";
 import { RequirementPayoutTerms } from "./requirement-payout-terms";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
@@ -150,8 +153,11 @@ function RequirementDetail({
   if (canSeeRequirementFee(me.role)) {
     fields.push(
       ["Fee percent", req.feePercentBp == null ? null : <span className="tabular">{percentText(req.feePercentBp)} of CTC</span>],
-      ["Replacement", req.replacementDays == null ? null : <span className="tabular">{req.replacementDays} days</span>],
     );
+  }
+  // A Team Lead reads the replacement days too: they ask to change them (T-1746, D-2360).
+  if (canSeeReplacementDays(me.role)) {
+    fields.push(["Replacement", req.replacementDays == null ? null : <span className="tabular">{replacementDaysText(req.replacementDays)}</span>]);
   }
   fields.push(["Added", `${formatDateTime(req.createdAt)} (${formatAge(ageInDays(req.createdAt)).toLowerCase()})`]);
 
@@ -218,6 +224,7 @@ function RequirementDetail({
         {canSeeRequirementHistory(me.role) && <RequirementChanges requirementId={req.id} />}
         <RequirementApproval requirement={req} canSubmit={canWrite} archived={archived} />
         {canWrite && <RequirementStatusRequests requirement={req} archived={archived} />}
+        {(canWrite || canAskReplacementDays(me.role)) && <RequirementReplacementDays requirement={req} archived={archived} />}
         <RequirementVendorVisibility requirement={req} canEdit={canWrite} />
         {canWrite && req.publishedToVendors && <RequirementVisibilityAccess requirementId={req.id} />}
         {canManageJobApplications(me.role) && <RequirementApplyLink requirementId={req.id} canEdit={!archived} />}

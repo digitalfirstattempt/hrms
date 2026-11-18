@@ -26,6 +26,7 @@ import { PaginationQuery } from '../common/pagination.query.js';
 import { AssignmentChangePage } from './dto/assignment-change.response.js';
 import {
   CreateRequirementCoverDto,
+  ListRequirementCoversQuery,
   RequirementCoverPage,
   RequirementCoverResponse,
 } from './dto/requirement-cover.dto.js';
@@ -68,6 +69,12 @@ import {
   RequirementStatusRequestResponse,
 } from './dto/requirement-status-request.dto.js';
 import { RequirementStatusRequestsService } from './requirement-status-requests.service.js';
+import {
+  CreateReplacementDaysRequestDto,
+  ReplacementDaysRequestPage,
+  ReplacementDaysRequestResponse,
+} from './dto/replacement-days-request.dto.js';
+import { RequirementReplacementDaysService } from './requirement-replacement-days.service.js';
 import { RequirementsService } from './requirements.service.js';
 import { VacancyInventoryService } from './vacancy-inventory.service.js';
 import { RequirePermission } from '../permissions/require-permission.decorator.js';
@@ -89,6 +96,7 @@ export class RequirementsController {
     private readonly inventory: VacancyInventoryService,
     private readonly vendorResponses: RequirementVendorResponsesService,
     private readonly statusRequestsService: RequirementStatusRequestsService,
+    private readonly replacementDays: RequirementReplacementDaysService,
   ) {}
 
   @Get()
@@ -366,6 +374,90 @@ export class RequirementsController {
     return this.statusRequestsService.cancel(user, id, requestId);
   }
 
+  /** A Team Lead's replacement days requests of one requirement with their decisions (T-1746, D-2360). */
+  @Get(':id/replacement-days-requests')
+  @RequirePermission('requirements', 'view')
+  @ApiOkResponse({ type: ReplacementDaysRequestPage })
+  @ApiForbiddenResponse({ description: 'A role that does not see the days.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  replacementDaysRequests(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<ReplacementDaysRequestPage> {
+    return this.replacementDays.list(user, id, query);
+  }
+
+  /** A Team Lead asks the client's Manager or the Owner to change the replacement days, with a reason (T-1746). */
+  @Post(':id/replacement-days-requests')
+  @RequirePermission('requirements', 'view')
+  @ApiCreatedResponse({ type: ReplacementDaysRequestResponse })
+  @ApiBadRequestResponse({
+    description: 'Invalid input, or the caller sets the days directly.',
+  })
+  @ApiForbiddenResponse({ description: 'Not a Team Lead.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({
+    description: 'Already those days, or a request is already waiting.',
+  })
+  askReplacementDays(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: CreateReplacementDaysRequestDto,
+  ): Promise<ReplacementDaysRequestResponse> {
+    return this.replacementDays.create(user, id, body);
+  }
+
+  /** The client's Manager or the Owner approves: the days change now (T-1746). */
+  @Post(':id/replacement-days-requests/:requestId/approve')
+  @RequirePermission('requirements', 'approve')
+  @HttpCode(200)
+  @ApiOkResponse({ type: ReplacementDaysRequestResponse })
+  @ApiForbiddenResponse({ description: 'Not the Owner or a Manager.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Not waiting for a decision.' })
+  approveReplacementDays(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+  ): Promise<ReplacementDaysRequestResponse> {
+    return this.replacementDays.approve(user, id, requestId);
+  }
+
+  /** The client's Manager or the Owner rejects with a reason; the days stay (T-1746). */
+  @Post(':id/replacement-days-requests/:requestId/reject')
+  @RequirePermission('requirements', 'approve')
+  @HttpCode(200)
+  @ApiOkResponse({ type: ReplacementDaysRequestResponse })
+  @ApiBadRequestResponse({ description: 'A reason is required.' })
+  @ApiForbiddenResponse({ description: 'Not the Owner or a Manager.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Not waiting for a decision.' })
+  rejectReplacementDays(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @Body() body: RejectRequirementDto,
+  ): Promise<ReplacementDaysRequestResponse> {
+    return this.replacementDays.reject(user, id, requestId, body);
+  }
+
+  /** The Team Lead who asked withdraws a waiting request (T-1746). */
+  @Post(':id/replacement-days-requests/:requestId/cancel')
+  @RequirePermission('requirements', 'view')
+  @HttpCode(200)
+  @ApiOkResponse({ type: ReplacementDaysRequestResponse })
+  @ApiForbiddenResponse({ description: 'Not the person who asked.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Not waiting for a decision.' })
+  cancelReplacementDays(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+  ): Promise<ReplacementDaysRequestResponse> {
+    return this.replacementDays.cancel(user, id, requestId);
+  }
+
   @Post(':id/assignments')
   @RequirePermission('requirements', 'assign')
   @ApiCreatedResponse({ type: RequirementResponse })
@@ -399,7 +491,7 @@ export class RequirementsController {
   listCovers(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
-    @Query() query: PaginationQuery,
+    @Query() query: ListRequirementCoversQuery,
   ): Promise<RequirementCoverPage> {
     return this.covers.list(user, id, query);
   }

@@ -943,6 +943,8 @@ model User {
   requirementApprovalChangesMade  RequirementApprovalChange[]          @relation("RequirementApprovalChangeBy")
   requirementStatusAsked          RequirementStatusRequest[]           @relation("RequirementStatusRequestedBy")
   requirementStatusDecided        RequirementStatusRequest[]           @relation("RequirementStatusDecidedBy")
+  replacementDaysAsked            RequirementReplacementDaysRequest[]  @relation("ReplacementDaysRequestedBy")
+  replacementDaysDecided          RequirementReplacementDaysRequest[]  @relation("ReplacementDaysDecidedBy")
   clientsArchived                 Client[]                             @relation("ClientArchivedBy")
   clientsApprovalDecided          Client[]                             @relation("ClientApprovalDecidedBy")
   clientApprovalChangesMade       ClientApprovalChange[]               @relation("ClientApprovalChangeBy")
@@ -2326,6 +2328,7 @@ model Requirement {
   changes                  RequirementChange[]
   /// Hold and close requests with the Owner's decision (T-1734, D-1734).
   statusRequests           RequirementStatusRequest[]
+  replacementDaysRequests  RequirementReplacementDaysRequest[]
   /// Pre-screening questions a recruiter answers before putting a candidate forward (T-888, D-161).
   prescreenQuestions       PrescreenQuestion[]
   /// Forms sent through the public apply link (T-1645, D-1190).
@@ -2344,20 +2347,23 @@ model Requirement {
 /// pair is filled; a field that did not change is the same on both sides. No row on create: the first row's `from`
 /// side holds the values the requirement was added with.
 model RequirementChange {
-  id            String              @id @default(uuid())
-  requirementId String
-  fromStatus    RequirementStatus
-  toStatus      RequirementStatus
-  fromOpenings  Int
-  toOpenings    Int
-  fromPriority  RequirementPriority
-  toPriority    RequirementPriority
+  id                  String              @id @default(uuid())
+  requirementId       String
+  fromStatus          RequirementStatus
+  toStatus            RequirementStatus
+  fromOpenings        Int
+  toOpenings          Int
+  fromPriority        RequirementPriority
+  toPriority          RequirementPriority
   /// Null = the client's fee applies, as on `requirements.feePaise`.
-  fromFeePaise  Int?
-  toFeePaise    Int?
-  changedById   String
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
+  fromFeePaise        Int?
+  toFeePaise          Int?
+  /// Replacement days before and after (T-1746, D-2360). Null = none set; rows written before T-1746 have null on both sides.
+  fromReplacementDays Int?
+  toReplacementDays   Int?
+  changedById         String
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
   requirement Requirement @relation(fields: [requirementId], references: [id])
   changedBy   User        @relation("RequirementChangeBy", fields: [changedById], references: [id])
@@ -2581,6 +2587,37 @@ model RequirementStatusRequest {
   @@index([decidedById])
   @@index([createdAt])
   @@map("requirement_status_requests")
+}
+
+/// A Team Lead's change of a JD's replacement days, waiting for the client's Manager or the Owner (T-1746, D-2360,
+/// Excel FLOW-043). Approving sets `requirements.replacementDays` and writes a `requirement_changes` row. Rows are never
+/// edited or deleted (the history); one PENDING per requirement (partial unique index).
+model RequirementReplacementDaysRequest {
+  id            String                         @id @default(uuid())
+  requirementId String
+  /// The JD's days when asked, and the days asked for; null = none.
+  fromDays      Int?
+  toDays        Int?
+  reason        String
+  status        RequirementStatusRequestStatus @default(PENDING)
+  requestedById String
+  decidedById   String?
+  decidedAt     DateTime?
+  /// The reason given when rejecting; null otherwise.
+  decisionNote  String?
+  createdAt     DateTime                       @default(now())
+  updatedAt     DateTime                       @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  requestedBy User        @relation("ReplacementDaysRequestedBy", fields: [requestedById], references: [id])
+  decidedBy   User?       @relation("ReplacementDaysDecidedBy", fields: [decidedById], references: [id])
+
+  @@unique([requirementId], where: raw("\"status\" = 'PENDING'"))
+  @@index([requirementId])
+  @@index([requestedById])
+  @@index([decidedById])
+  @@index([createdAt])
+  @@map("requirement_replacement_days_requests")
 }
 
 /// One record per person. Phone and email are unique so duplicates are rejected.

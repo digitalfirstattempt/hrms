@@ -11,7 +11,7 @@ import {
   MAIL_TRANSPORT_FACTORY,
   type MailTransportFactory,
 } from './../src/mail/mail.service.js';
-import { addDays, indiaDay } from './../src/common/date-only.js';
+import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RequirementCoversService } from './../src/requirements/requirement-covers.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
@@ -155,6 +155,41 @@ describe('Requirement covers (e2e)', () => {
     expect(res.body).toMatchObject({ status: 'ACTIVE' });
     expect(await assignedIds(s.requirementId)).toEqual([s.rec2.id]);
 
+    // The assignee list reads the active covers on their own (T-2131), past any page of older ones.
+    for (let i = 0; i < 3; i += 1) {
+      await prisma.requirementCover.create({
+        data: {
+          requirementId: s.requirementId,
+          fromUserId: s.rec1.id,
+          toUserId: s.rec2.id,
+          startsOn: toDbDate(addDays(today(), 10 + i)),
+          endsOn: toDbDate(addDays(today(), 11 + i)),
+          status: 'CANCELLED',
+          createdById: s.manager.id,
+        },
+      });
+    }
+    const firstPage = await http()
+      .get(`/api/v1/requirements/${s.requirementId}/covers?pageSize=1`)
+      .set('Cookie', s.cookie)
+      .expect(200);
+    expect(firstPage.body.items[0].status).toBe('CANCELLED');
+    const active = await http()
+      .get(
+        `/api/v1/requirements/${s.requirementId}/covers?status=ACTIVE&pageSize=1`,
+      )
+      .set('Cookie', s.cookie)
+      .expect(200);
+    expect(active.body).toMatchObject({ total: 1 });
+    expect(active.body.items[0]).toMatchObject({ id: res.body.id });
+    await http()
+      .get(`/api/v1/requirements/${s.requirementId}/covers?status=SOON`)
+      .set('Cookie', s.cookie)
+      .expect(400);
+    await prisma.requirementCover.deleteMany({
+      where: { requirementId: s.requirementId, status: 'CANCELLED' },
+    });
+
     // Still covering on the end date itself.
     await covers.processDue(new Date(Date.now() + 2 * 86_400_000));
     expect(await assignedIds(s.requirementId)).toEqual([s.rec2.id]);
@@ -183,7 +218,10 @@ describe('Requirement covers (e2e)', () => {
 
     // Both people are told when it starts and when it ends (T-1901).
     const notices = await prisma.notification.findMany({
-      where: { kind: 'REQUIREMENT_COVER', documentKey: { startsWith: `requirement-cover:${cover.id}:` } },
+      where: {
+        kind: 'REQUIREMENT_COVER',
+        documentKey: { startsWith: `requirement-cover:${cover.id}:` },
+      },
       select: { userId: true, documentKey: true, message: true },
     });
     expect(notices.map((n) => `${n.documentKey}=${n.userId}`).sort()).toEqual(
@@ -196,12 +234,16 @@ describe('Requirement covers (e2e)', () => {
     );
     expect(
       notices.find((n) => n.documentKey?.endsWith(':started:to'))?.message,
-    ).toMatch(/^You cover .+ on the job Telecaller until \d{1,2} \w{3} \d{4}\.$/);
+    ).toMatch(
+      /^You cover .+ on the job Telecaller until \d{1,2} \w{3} \d{4}\.$/,
+    );
     // A second tick tells nobody again.
     await covers.processDue(new Date(Date.now() + 3 * 86_400_000));
     expect(
       await prisma.notification.count({
-        where: { documentKey: { startsWith: `requirement-cover:${cover.id}:` } },
+        where: {
+          documentKey: { startsWith: `requirement-cover:${cover.id}:` },
+        },
       }),
     ).toBe(4);
   });
