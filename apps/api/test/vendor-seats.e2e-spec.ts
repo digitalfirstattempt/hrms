@@ -37,7 +37,7 @@ describe('Vendor sub-recruiter seats (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: boss.id,
         createdById: boss.id,
-        agreementAcceptances: acceptedAgreement(boss.id),
+        agreementAcceptances: await acceptedAgreement(prisma, boss.id),
         logins: {
           create: {
             email,

@@ -29947,6 +29947,62 @@
         ]
       }
     },
+    "/vendor-agreement-terms/versions": {
+      "get": {
+        "operationId": "VendorAgreementTermsController_versions",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorAgreementTermsVersionPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform admin."
+          }
+        },
+        "tags": [
+          "VendorAgreementTerms"
+        ]
+      }
+    },
     "/vendor-agreement-terms/current/pdf": {
       "get": {
         "operationId": "VendorAgreementTermsController_currentPdf",
@@ -77303,6 +77359,71 @@
           "body",
           "publishedAt",
           "pdf"
+        ]
+      },
+      "VendorAgreementTermsVersionResponse": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "example": 2
+          },
+          "body": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "pdf": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorAgreementPdfResponse"
+              }
+            ]
+          },
+          "acceptedCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "version",
+          "body",
+          "publishedAt",
+          "publishedBy",
+          "pdf",
+          "acceptedCount"
+        ]
+      },
+      "VendorAgreementTermsVersionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorAgreementTermsVersionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "VendorDraftLocation": {

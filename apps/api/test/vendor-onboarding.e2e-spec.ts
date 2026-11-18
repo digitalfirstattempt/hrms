@@ -74,7 +74,7 @@ describe('Vendor onboarding tracker (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: owner.id,
         createdById: boss.id,
-        agreementAcceptances: acceptedAgreement(boss.id),
+        agreementAcceptances: await acceptedAgreement(prisma, boss.id),
         verificationStatus,
       },
       select: { id: true },

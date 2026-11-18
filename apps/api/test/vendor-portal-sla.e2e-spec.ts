@@ -43,7 +43,7 @@ describe('Vendor SLA view (e2e)', () => {
         contactPhone: phone(),
         ownerId: manager.id,
         createdById: manager.id,
-        agreementAcceptances: acceptedAgreement(manager.id),
+        agreementAcceptances: await acceptedAgreement(prisma, manager.id),
         logins: {
           create: {
             email,

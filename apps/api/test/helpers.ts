@@ -2,7 +2,11 @@ import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { APP_SETTINGS, type Role } from '@fa/shared';
+import {
+  APP_SETTINGS,
+  VENDOR_AGREEMENT_DEFAULT_VERSION,
+  type Role,
+} from '@fa/shared';
 import request from 'supertest';
 import {
   APP_SETTING_DEFINITIONS,
@@ -500,12 +504,20 @@ export async function deleteAgencySubscriptions(
 /**
  * A vendor made straight through Prisma has no agreement acceptance, so the portal refuses its candidates (T-1717,
  * D-1710). Pass this as `agreementAcceptances` of `prisma.vendor.create` for a vendor that adds candidates; delete the
- * `vendorAgreementAcceptance` rows before the vendors.
+ * `vendorAgreementAcceptance` rows before the vendors. It accepts the version in force when it is called (T-2106), so a
+ * spec that runs while another publishes a version still gets an accepted vendor.
  */
-export function acceptedAgreement(acceptedById: string) {
+export async function acceptedAgreement(
+  db: PrismaService,
+  acceptedById: string,
+) {
+  const term = await db.vendorAgreementTerm.findFirst({
+    orderBy: { version: 'desc' },
+    select: { version: true },
+  });
   return {
     create: {
-      version: 1,
+      version: term?.version ?? VENDOR_AGREEMENT_DEFAULT_VERSION,
       bodySnapshot: 'Deepa test agreement',
       acceptanceMethod: 'STAFF_RECORDED' as const,
       acceptedById,

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
@@ -45,3 +45,16 @@ export function useDownloadVendorAgreementPdf() {
     mutationFn: () => unwrap(api.GET("/vendor-agreement-terms/current/pdf", { parseAs: "blob" })),
   });
 }
+
+export type VendorAgreementTermsVersion = components["schemas"]["VendorAgreementTermsVersionResponse"];
+
+/** One page of published versions, newest first (`GET /vendor-agreement-terms/versions`, platform admin only, T-2106). */
+export function useVendorAgreementVersions(page: number) {
+  return useQuery({
+    queryKey: [KEY, "versions", page],
+    queryFn: () => unwrap(api.GET("/vendor-agreement-terms/versions", { params: { query: { page, pageSize: VERSIONS_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export const VERSIONS_PAGE_SIZE = 10;

@@ -64,7 +64,7 @@ describe('Vendor submission caps (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: manager.id,
         createdById: boss.id,
-        agreementAcceptances: acceptedAgreement(boss.id),
+        agreementAcceptances: await acceptedAgreement(prisma, boss.id),
         ...caps,
       },
       select: { id: true },

@@ -8052,6 +8052,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-agreement-terms/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorAgreementTermsController_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-agreement-terms/current/pdf": {
         parameters: {
             query?: never;
@@ -21073,6 +21089,22 @@ export interface components {
             /** Format: date-time */
             publishedAt: string | null;
             pdf: components["schemas"]["VendorAgreementPdfResponse"] | null;
+        };
+        VendorAgreementTermsVersionResponse: {
+            /** @example 2 */
+            version: number;
+            body: string;
+            /** Format: date-time */
+            publishedAt: string;
+            publishedBy: components["schemas"]["PersonSummary"];
+            pdf: components["schemas"]["VendorAgreementPdfResponse"] | null;
+            acceptedCount: number;
+        };
+        VendorAgreementTermsVersionPage: {
+            items: components["schemas"]["VendorAgreementTermsVersionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         VendorDraftLocation: {
             /** @example Pune */
@@ -46361,6 +46393,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VendorAgreementTermsResponse"];
                 };
+            };
+        };
+    };
+    VendorAgreementTermsController_versions: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAgreementTermsVersionPage"];
+                };
+            };
+            /** @description Not a platform admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

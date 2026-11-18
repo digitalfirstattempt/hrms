@@ -64,7 +64,7 @@ describe('Vendor job visibility (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId,
         createdById: boss.id,
-        agreementAcceptances: acceptedAgreement(boss.id),
+        agreementAcceptances: await acceptedAgreement(prisma, boss.id),
       },
       select: { id: true },
     });

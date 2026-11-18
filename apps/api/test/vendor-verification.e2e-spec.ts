@@ -992,7 +992,7 @@ describe('Vendor onboarding and verification (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: managerId,
         createdById: bossId,
-        agreementAcceptances: acceptedAgreement(bossId),
+        agreementAcceptances: await acceptedAgreement(prisma, bossId),
       },
       select: { id: true, verificationStatus: true, vendorType: true },
     });
