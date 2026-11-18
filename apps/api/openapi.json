@@ -21865,7 +21865,9 @@
               "enum": [
                 "RECRUITER",
                 "CLIENT",
-                "JOB"
+                "JOB",
+                "DAY",
+                "WEEK"
               ]
             }
           }
@@ -65465,8 +65467,7 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "format": "uuid"
+            "type": "string"
           },
           "label": {
             "type": "string"
@@ -65497,7 +65498,9 @@
             "enum": [
               "RECRUITER",
               "CLIENT",
-              "JOB"
+              "JOB",
+              "DAY",
+              "WEEK"
             ]
           },
           "items": {

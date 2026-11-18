@@ -9,6 +9,10 @@ import {
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  LINEUP_BREAKDOWN_BY,
+  type LineupBreakdownBy,
+} from './list-interviews.query.js';
+import {
   SubmissionCandidateSummary,
   SubmissionPerson,
   SubmissionRequirementSummary,
@@ -146,9 +150,13 @@ export class InterviewChangePage implements Page<InterviewChangeResponse> {
   pageSize: number;
 }
 
-/** One row of the line-up breakdown (T-1752): a recruiter, client or job and its counts. */
+/**
+ * One row of the line-up breakdown (T-1752): a recruiter, client or job and its counts. For the day
+ * and week report (T-2060) `id` and `label` are the India day or the week's Monday, `YYYY-MM-DD`.
+ */
 export class InterviewLineupBreakdownRow {
-  @ApiProperty({ format: 'uuid' })
+  /** The recruiter, client or job id, or the `YYYY-MM-DD` day or Monday. */
+  @ApiProperty()
   id: string;
 
   @ApiProperty()
@@ -166,8 +174,8 @@ export class InterviewLineupBreakdownRow {
 
 /** The line-up counts grouped by recruiter, client or job; the rows add up to the flat counts. */
 export class InterviewLineupBreakdownResponse {
-  @ApiProperty({ enum: ['RECRUITER', 'CLIENT', 'JOB'] })
-  by: 'RECRUITER' | 'CLIENT' | 'JOB';
+  @ApiProperty({ enum: LINEUP_BREAKDOWN_BY })
+  by: LineupBreakdownBy;
 
   @ApiProperty({ type: [InterviewLineupBreakdownRow] })
   items: InterviewLineupBreakdownRow[];

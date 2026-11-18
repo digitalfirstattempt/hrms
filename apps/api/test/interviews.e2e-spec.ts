@@ -538,7 +538,80 @@ describe('Interviews (e2e)', () => {
       ).expect(200);
       expect(other.body.items).toEqual([]);
       await get(b.recCookie, '/interviews/lineup/breakdown').expect(400);
-      await get(b.recCookie, '/interviews/lineup/breakdown?by=DAY').expect(400);
+      await get(b.recCookie, '/interviews/lineup/breakdown?by=MONTH').expect(
+        400,
+      );
+    });
+
+    it('the daily and weekly line-up report matches the raw sheet rows, in scope (T-2060)', async () => {
+      const b = await scheduled();
+      const range = `submissionId=${b.submissionId}`;
+      // Move it: Fresh stays on the first day, Rescheduled lands on the new day.
+      await patch(b.recCookie, `/interviews/${b.interview.id}`, {
+        scheduledAt: iso(9 * DAY_MS),
+        note: 'Client asked',
+        rescheduleSide: 'CLIENT',
+      }).expect(200);
+      const firstDay = indiaDay(new Date(b.interview.scheduledAt));
+      const newDay = indiaDay(new Date(iso(9 * DAY_MS)));
+      const daily = await get(
+        b.managerCookie,
+        `/interviews/lineup/breakdown?by=DAY&${range}`,
+      ).expect(200);
+      expect(daily.body).toEqual({
+        by: 'DAY',
+        items: [
+          { id: firstDay, label: firstDay, fresh: 1, rescheduled: 0, total: 1 },
+          { id: newDay, label: newDay, fresh: 0, rescheduled: 1, total: 1 },
+        ],
+        fresh: 1,
+        rescheduled: 1,
+        total: 2,
+      });
+      // Each day's counts equal that day's sheet rows.
+      for (const row of daily.body.items as {
+        id: string;
+        fresh: number;
+        rescheduled: number;
+      }[]) {
+        const day = `${range}&from=${row.id}&to=${row.id}`;
+        const fresh = await get(
+          b.managerCookie,
+          `/interviews?lineup=FRESH&${day}`,
+        ).expect(200);
+        const moved = await get(
+          b.managerCookie,
+          `/interviews?lineup=RESCHEDULED&${day}`,
+        ).expect(200);
+        expect([fresh.body.total, moved.body.total]).toEqual([
+          row.fresh,
+          row.rescheduled,
+        ]);
+      }
+      const flat = (
+        await get(b.managerCookie, `/interviews/lineup?${range}`).expect(200)
+      ).body;
+      const weekly = await get(
+        b.managerCookie,
+        `/interviews/lineup/breakdown?by=WEEK&${range}`,
+      ).expect(200);
+      expect(weekly.body).toMatchObject(flat);
+      for (const row of weekly.body.items as { id: string }[]) {
+        expect(new Date(`${row.id}T00:00:00Z`).getUTCDay()).toBe(1);
+      }
+      // A day filter narrows it like the sheet; a recruiter outside the branch sees nothing.
+      const oneDay = await get(
+        b.recCookie,
+        `/interviews/lineup/breakdown?by=DAY&${range}&from=${newDay}&to=${newDay}`,
+      ).expect(200);
+      expect(oneDay.body.items).toEqual([
+        { id: newDay, label: newDay, fresh: 0, rescheduled: 1, total: 1 },
+      ]);
+      const other = await get(
+        b.otherCookie,
+        `/interviews/lineup/breakdown?by=DAY&${range}`,
+      ).expect(200);
+      expect(other.body).toMatchObject({ items: [], total: 0 });
     });
 
     it('a completed interview leaves the line-up and a no-show stays, at the database (T-1724)', async () => {

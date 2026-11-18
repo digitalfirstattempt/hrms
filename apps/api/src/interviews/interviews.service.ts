@@ -19,6 +19,7 @@ import {
   submissionWriteScope,
 } from '../common/data-scope.js';
 import { indiaDay, indiaDayRange, indiaDayStart } from '../common/date-only.js';
+import { weekStartOf } from '../dashboard/periods.js';
 import { interviewOutcomeWhere } from '../common/interview-outcome.js';
 import {
   LIVE_SUBMISSION,
@@ -68,6 +69,8 @@ export const BREAKDOWN_TOO_BIG =
   'Too many line-ups for one breakdown. Narrow the dates.';
 /** Most submissions one breakdown reads; more is a 422 (the filtered range is too wide). */
 export const BREAKDOWN_MAX_SUBMISSIONS = 5000;
+/** Most interviews one day or week report reads (T-2060); more is the same 422. */
+export const BREAKDOWN_MAX_INTERVIEWS = 5000;
 export const roundTaken = (round: number) =>
   `Round ${round} already exists for this candidate. Reschedule it instead.`;
 
@@ -236,9 +239,30 @@ export function lineupWhere(
 
 type Dimension = { id: string; label: string };
 
+/** The groupings that read the submission (who, which client, which job); DAY and WEEK read the interview's date. */
+type PeopleBy = Exclude<LineupBreakdownBy, 'DAY' | 'WEEK'>;
+
+/**
+ * The India day (DAY) or the week's Monday (WEEK) a line-up counts on (T-2060), as `YYYY-MM-DD`. A
+ * Fresh line-up counts on the day it was first scheduled, a Rescheduled one on the day it sits now,
+ * the same days `lineupWhere` reads, so the rows add up to the flat counts.
+ */
+export function lineupDayOf(
+  by: 'DAY' | 'WEEK',
+  kind: 'FRESH' | 'RESCHEDULED',
+  interview: { scheduledAt: Date; originalScheduledAt: Date | null },
+): string {
+  const at =
+    kind === 'FRESH'
+      ? (interview.originalScheduledAt ?? interview.scheduledAt)
+      : interview.scheduledAt;
+  const day = indiaDay(at);
+  return by === 'WEEK' ? weekStartOf(day) : day;
+}
+
 /** The recruiter, client or job a submission falls under in the breakdown. */
 export function dimensionOf(
-  by: LineupBreakdownBy,
+  by: PeopleBy,
   submission: {
     owner: { id: string; name: string };
     requirement: {
@@ -269,6 +293,7 @@ export function tallyBreakdown(
     fresh: number;
     rescheduled: number;
   }[],
+  order: 'TOTAL' | 'DATE' = 'TOTAL',
 ): InterviewLineupBreakdownRow[] {
   const rows = new Map<string, InterviewLineupBreakdownRow>();
   for (const entry of entries) {
@@ -284,9 +309,21 @@ export function tallyBreakdown(
     row.total = row.fresh + row.rescheduled;
     rows.set(row.id, row);
   }
-  return [...rows.values()].sort(
-    (a, b) => b.total - a.total || a.label.localeCompare(b.label),
+  return [...rows.values()].sort((a, b) =>
+    order === 'DATE'
+      ? a.id.localeCompare(b.id)
+      : b.total - a.total || a.label.localeCompare(b.label),
   );
+}
+
+/** The breakdown body: its rows and their sums, which equal the flat counts for the same filters. */
+function breakdownResponse(
+  by: LineupBreakdownBy,
+  items: InterviewLineupBreakdownRow[],
+): InterviewLineupBreakdownResponse {
+  const fresh = items.reduce((n, r) => n + r.fresh, 0);
+  const rescheduled = items.reduce((n, r) => n + r.rescheduled, 0);
+  return { by, items, fresh, rescheduled, total: fresh + rescheduled };
 }
 
 /** The `scheduledAt` filter and sort for `when`, `from` and `to`. */
@@ -394,6 +431,9 @@ export class InterviewsService {
     caller: Caller,
     query: LineupBreakdownQuery,
   ): Promise<InterviewLineupBreakdownResponse> {
+    const by = query.by;
+    if (by === 'DAY' || by === 'WEEK')
+      return this.lineupByDate(caller, query, by);
     const countsOf = async (kind: 'FRESH' | 'RESCHEDULED') => {
       const { filters } = await this.filters(caller, query, kind);
       const groups = await this.prisma.interview.groupBy({
@@ -433,23 +473,51 @@ export class InterviewsService {
       if (!submission) return [];
       return [
         {
-          dimension: dimensionOf(query.by, submission),
+          dimension: dimensionOf(by, submission),
           fresh: fresh.find((g) => g.submissionId === id)?._count._all ?? 0,
           rescheduled:
             rescheduled.find((g) => g.submissionId === id)?._count._all ?? 0,
         },
       ];
     });
-    const items = tallyBreakdown(entries);
-    const freshTotal = items.reduce((n, r) => n + r.fresh, 0);
-    const rescheduledTotal = items.reduce((n, r) => n + r.rescheduled, 0);
-    return {
-      by: query.by,
-      items,
-      fresh: freshTotal,
-      rescheduled: rescheduledTotal,
-      total: freshTotal + rescheduledTotal,
-    };
+    return breakdownResponse(by, tallyBreakdown(entries));
+  }
+
+  /**
+   * The daily and weekly line-up report (T-2060, Excel FLOW-035): the same filters, scope and
+   * `lineupWhere` as `lineup`, counted per India day or week by `lineupDayOf`, oldest first. Reads
+   * only the two dates of each interview; more than `BREAKDOWN_MAX_INTERVIEWS` of a kind is a 422.
+   */
+  private async lineupByDate(
+    caller: Caller,
+    query: LineupBreakdownQuery,
+    by: 'DAY' | 'WEEK',
+  ): Promise<InterviewLineupBreakdownResponse> {
+    const entries: Parameters<typeof tallyBreakdown>[0] = [];
+    for (const kind of ['FRESH', 'RESCHEDULED'] as const) {
+      const { filters } = await this.filters(caller, query, kind);
+      const rows = await this.prisma.interview.findMany({
+        where: { AND: filters },
+        select: { scheduledAt: true, originalScheduledAt: true },
+        orderBy: { id: 'asc' },
+        take: BREAKDOWN_MAX_INTERVIEWS + 1,
+      });
+      if (rows.length > BREAKDOWN_MAX_INTERVIEWS) {
+        this.logger.warn(
+          `Line-up report refused: over ${BREAKDOWN_MAX_INTERVIEWS} interviews.`,
+        );
+        throw new UnprocessableEntityException(BREAKDOWN_TOO_BIG);
+      }
+      for (const row of rows) {
+        const day = lineupDayOf(by, kind, row);
+        entries.push({
+          dimension: { id: day, label: day },
+          fresh: kind === 'FRESH' ? 1 : 0,
+          rescheduled: kind === 'RESCHEDULED' ? 1 : 0,
+        });
+      }
+    }
+    return breakdownResponse(by, tallyBreakdown(entries, 'DATE'));
   }
 
   private async filters(

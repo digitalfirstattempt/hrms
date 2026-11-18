@@ -55,7 +55,7 @@ export function InterviewsView() {
   const { data, isPending, error, isFetching } = useInterviews(when, page, DEFAULT_PAGE_SIZE, allowed && list, outcome);
 
   const go = (nextView: View, nextPage = 1, extra: ParamChanges = {}) =>
-    setParams({ when: nextView === "UPCOMING" ? null : nextView, page: nextPage > 1 ? String(nextPage) : null, week: null, from: null, to: null, lineup: null, ...extra });
+    setParams({ when: nextView === "UPCOMING" ? null : nextView, page: nextPage > 1 ? String(nextPage) : null, week: null, from: null, to: null, lineup: null, by: null, ...extra });
   const goWeek = (monday: string) => setParams({ week: monday === thisWeek ? null : monday });
 
   const lineup = useLineupCounts({ when }, allowed && list);

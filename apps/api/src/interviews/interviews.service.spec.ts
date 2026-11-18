@@ -21,6 +21,7 @@ import {
   SIDE_REQUIRED,
   SIDE_WITHOUT_MOVE,
   dimensionOf,
+  lineupDayOf,
   tallyBreakdown,
   DEFAULT_LINEUP_RULE,
   lineupWhere,
@@ -1008,6 +1009,129 @@ describe('lineup breakdown (T-1752)', () => {
 
   it('is empty for no line-ups', () => {
     expect(tallyBreakdown([])).toEqual([]);
+  });
+
+  it('orders day and week rows oldest first (T-2060)', () => {
+    const rows = tallyBreakdown(
+      [
+        {
+          dimension: { id: '2026-11-20', label: '2026-11-20' },
+          fresh: 5,
+          rescheduled: 0,
+        },
+        {
+          dimension: { id: '2026-11-18', label: '2026-11-18' },
+          fresh: 1,
+          rescheduled: 0,
+        },
+      ],
+      'DATE',
+    );
+    expect(rows.map((r) => r.id)).toEqual(['2026-11-18', '2026-11-20']);
+  });
+});
+
+describe('lineupDayOf (T-2060)', () => {
+  // 2026-11-18 20:00 UTC is 19 Nov 01:30 in India (a Thursday); 2026-11-23 is a Monday.
+  const original = new Date('2026-11-18T20:00:00Z');
+  const moved = new Date('2026-11-23T05:00:00Z');
+  it('counts Fresh on the first day (India) and Rescheduled on the day it sits now', () => {
+    const row = { scheduledAt: moved, originalScheduledAt: original };
+    expect(lineupDayOf('DAY', 'FRESH', row)).toBe('2026-11-19');
+    expect(lineupDayOf('DAY', 'RESCHEDULED', row)).toBe('2026-11-23');
+  });
+  it('reads a row without the first time as scheduled where it is', () => {
+    expect(
+      lineupDayOf('DAY', 'FRESH', {
+        scheduledAt: moved,
+        originalScheduledAt: null,
+      }),
+    ).toBe('2026-11-23');
+  });
+  it('folds a day into the Monday of its week', () => {
+    const row = { scheduledAt: moved, originalScheduledAt: original };
+    expect(lineupDayOf('WEEK', 'FRESH', row)).toBe('2026-11-16');
+    expect(lineupDayOf('WEEK', 'RESCHEDULED', row)).toBe('2026-11-23');
+  });
+});
+
+describe('InterviewsService.lineupBreakdown by day and week (T-2060)', () => {
+  const caller = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    role: 'RECRUITER' as Role,
+  };
+  const query = (by: 'DAY' | 'WEEK') =>
+    ({ by, page: 1, pageSize: 20 }) as Parameters<
+      InterviewsService['lineupBreakdown']
+    >[1];
+
+  it('counts each line-up on its day under the scoped line-up filters; rows add up', async () => {
+    const findMany = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          scheduledAt: new Date('2026-11-20T05:00:00Z'),
+          originalScheduledAt: new Date('2026-11-18T05:00:00Z'),
+        },
+        {
+          scheduledAt: new Date('2026-11-18T06:00:00Z'),
+          originalScheduledAt: null,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          scheduledAt: new Date('2026-11-20T05:00:00Z'),
+          originalScheduledAt: new Date('2026-11-18T05:00:00Z'),
+        },
+      ]);
+    const out = await service({ interview: { findMany } }).lineupBreakdown(
+      caller,
+      query('DAY'),
+    );
+    expect(out).toEqual({
+      by: 'DAY',
+      items: [
+        {
+          id: '2026-11-18',
+          label: '2026-11-18',
+          fresh: 2,
+          rescheduled: 0,
+          total: 2,
+        },
+        {
+          id: '2026-11-20',
+          label: '2026-11-20',
+          fresh: 0,
+          rescheduled: 1,
+          total: 1,
+        },
+      ],
+      fresh: 2,
+      rescheduled: 1,
+      total: 3,
+    });
+    const where = JSON.stringify(findMany.mock.calls[0]?.[0].where);
+    expect(where).toContain(JSON.stringify(interviewScope(caller)));
+    expect(where).toContain('NO_SHOW');
+    expect(JSON.stringify(findMany.mock.calls[1]?.[0].where)).toContain(
+      'rescheduleCount',
+    );
+  });
+
+  it('refuses a range with too many interviews', async () => {
+    const findMany = vi.fn().mockResolvedValue(
+      Array.from({ length: 5001 }, () => ({
+        scheduledAt: new Date(),
+        originalScheduledAt: null,
+      })),
+    );
+    await expect(
+      service({ interview: { findMany } }).lineupBreakdown(
+        caller,
+        query('WEEK'),
+      ),
+    ).rejects.toThrow(BREAKDOWN_TOO_BIG);
   });
 });
 

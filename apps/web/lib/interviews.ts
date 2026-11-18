@@ -46,3 +46,16 @@ export function useLineupSheet(lineup: Lineup, from: string, to: string, page: n
     enabled,
   });
 }
+
+/** What the line-up breakdown groups by (T-1752, T-2060): recruiter, client, job, India day or week. */
+export type LineupBreakdownBy = operations["InterviewsController_lineupBreakdown"]["parameters"]["query"]["by"];
+
+/** The line-up counts grouped by `by` for an India day range (`GET /interviews/lineup/breakdown`, T-2060); the rows add up to `useLineupCounts`. */
+export function useLineupBreakdown(by: LineupBreakdownBy, from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: [INTERVIEWS, "lineup", "breakdown", { by, from, to }],
+    queryFn: () => unwrap(api.GET("/interviews/lineup/breakdown", { params: { query: { by, from, to } } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
