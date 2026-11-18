@@ -343,6 +343,33 @@ describe('Replacement cases (e2e)', () => {
     }).expect(409);
   });
 
+  it('the Link picker lists only Joined placements of the client not already used as replacements (T-2102)', async () => {
+    const original = await placed('2026-11-04', false);
+    await drop(original.submissionId);
+    const opened = await post(c.manager, '/replacement-cases', {
+      joiningId: original.joiningId,
+    }).expect(201);
+    const used = await placed('2026-12-02', false);
+    const free = await placed('2026-12-03', false);
+    await post(c.manager, `/replacement-cases/${opened.body.id as string}/link`, {
+      replacementJoiningId: used.joiningId,
+    }).expect(200);
+    const ids = async (query: string) =>
+      (
+        (await get(c.manager, `/joinings?${query}&pageSize=100`).expect(200))
+          .body.items as { id: string }[]
+      ).map((j) => j.id);
+    const choices = await ids(`clientId=${clientId}&replacementChoice=true`);
+    expect(choices).toContain(free.joiningId);
+    expect(choices).not.toContain(used.joiningId);
+    expect(choices).not.toContain(original.joiningId);
+    // Another client's joinings are not choices.
+    expect(await ids(`clientId=${randomUUID()}&replacementChoice=true`)).toEqual(
+      [],
+    );
+    await get(c.manager, '/joinings?clientId=nope').expect(400);
+  });
+
   it('a drop holds the vendor payout, a manual hold is kept, and the replacement joining releases it (T-1720)', async () => {
     const held = async (joiningId: string) =>
       prisma.vendorPayout.findFirstOrThrow({

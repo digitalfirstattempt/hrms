@@ -28,6 +28,7 @@ import {
   SUBMISSION_BRIEF_SELECT,
   submissionSearch,
 } from '../common/live-submission.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -229,6 +230,15 @@ export class JoiningsService {
       });
     }
     if (query.status) filters.push(statusFilter(query.status));
+    if (query.clientId) {
+      filters.push({
+        submission: { requirement: { clientId: query.clientId } },
+      });
+    }
+    // The same rule `ReplacementCasesService.link` checks: Joined now, and not yet the replacement of any case.
+    if (query.replacementChoice) {
+      filters.push(JOINED_JOINING, { replacementFor: null });
+    }
     if (query.q) {
       filters.push({ submission: submissionSearch(query.q) });
     }

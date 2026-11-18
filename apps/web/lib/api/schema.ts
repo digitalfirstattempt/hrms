@@ -40506,6 +40506,8 @@ export interface operations {
                 submissionId?: string;
                 candidateId?: string;
                 droppedAfterJoining?: boolean;
+                clientId?: string;
+                replacementChoice?: boolean;
                 status?: "SCHEDULED" | "JOINED" | "ACTIVE" | "DROPPED";
             };
             header?: never;

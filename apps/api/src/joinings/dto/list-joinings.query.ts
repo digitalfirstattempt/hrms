@@ -56,6 +56,24 @@ export class ListJoiningsQuery extends PaginationQuery {
   @IsBoolean()
   droppedAfterJoining?: boolean;
 
+  /** Only joinings at one client (T-2102). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid client.' })
+  clientId?: string;
+
+  /**
+   * Only placements that can replace a dropped one (T-2102): Joined now (Active included) and not already linked as
+   * the replacement of a case.
+   */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(
+    ({ value }: { value: unknown }) => value === true || value === 'true',
+  )
+  @IsBoolean()
+  replacementChoice?: boolean;
+
   /** Only joinings at one status (T-2061, D-2190). */
   @ApiPropertyOptional({ enum: JOINING_STATUSES })
   @IsOptional()

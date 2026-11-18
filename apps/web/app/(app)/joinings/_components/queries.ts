@@ -146,16 +146,15 @@ export function useCancelReplacementCase() {
   });
 }
 
-/** Joined placements matching `q`, the choices for a replacement (`GET /joinings?status=JOINED|ACTIVE`). */
-export function useJoinedSearch(q: string, enabled: boolean) {
+/**
+ * Placements matching `q` that can replace a dropped one at `clientId` (T-2102): Joined now and not already a replacement
+ * (`GET /joinings?clientId=&replacementChoice=true`). The API checks the same again on Link.
+ */
+export function useReplacementChoices(clientId: string, q: string, enabled: boolean) {
   return useQuery({
-    queryKey: [JOININGS, "joined-search", q],
-    queryFn: async () => {
-      const page = (status: "JOINED" | "ACTIVE") =>
-        unwrap(api.GET("/joinings", { params: { query: { status, q: q || undefined, page: 1, pageSize: 10 } } }));
-      const [joined, active] = await Promise.all([page("JOINED"), page("ACTIVE")]);
-      return [...joined.items, ...active.items];
-    },
+    queryKey: [JOININGS, "replacement-choices", clientId, q],
+    queryFn: async () =>
+      (await unwrap(api.GET("/joinings", { params: { query: { clientId, replacementChoice: true, q: q || undefined, page: 1, pageSize: 20 } } }))).items,
     enabled,
   });
 }
