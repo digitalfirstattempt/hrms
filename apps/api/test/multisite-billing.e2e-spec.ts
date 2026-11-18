@@ -203,6 +203,7 @@ describe('Multi-site payroll billing (e2e)', () => {
     await prisma.invoiceLine.deleteMany({ where: { invoice: mine } });
     await prisma.invoice.deleteMany({ where: mine });
     await prisma.clientSiteBillingChange.deleteMany({ where: mine });
+    await prisma.clientSiteRate.deleteMany({ where: mine });
     await prisma.clientBillingSite.deleteMany({ where: mine });
     await prisma.clientSiteBilling.deleteMany({ where: mine });
     await prisma.clientBillingMinimumChange.deleteMany({ where: mine });
@@ -275,6 +276,8 @@ describe('Multi-site payroll billing (e2e)', () => {
           taxTreatment: 'STANDARD',
           ratePaise: null,
           rateBasisPoints: null,
+          rateFrom: null,
+          earlierRates: [],
         },
         {
           site: 'Pune',
@@ -284,6 +287,8 @@ describe('Multi-site payroll billing (e2e)', () => {
           taxTreatment: 'STANDARD',
           ratePaise: null,
           rateBasisPoints: null,
+          rateFrom: null,
+          earlierRates: [],
         },
       ]);
 
@@ -945,6 +950,137 @@ describe('Multi-site payroll billing (e2e)', () => {
           })
         ).status,
       ).toBe(403);
+    });
+  });
+
+  describe('dated site rates (T-2111, D-2381)', () => {
+    const puneFee = async (clientId: string) => {
+      const seen = await preview({ clientId, month: MONTH });
+      expect(seen.status, JSON.stringify(seen.body)).toBe(200);
+      return (seen.body.lines as { site: string; amountPaise: number }[]).find(
+        (l) => l.site === 'Pune',
+      )?.amountPaise;
+    };
+
+    it('keeps the old rate for the months before a dated change, and bills the month at the rate in force', async () => {
+      const client = await threeSites();
+      await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'Pune', ratePaise: 300_000 },
+      ]);
+      // From September Pune costs ₹5,000 a head; August, not yet invoiced, keeps ₹3,000.
+      const dated = await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'Pune', ratePaise: 500_000, rateFrom: '2026-09' },
+      ]);
+      expect(dated.status, JSON.stringify(dated.body)).toBe(200);
+      expect(dated.body.sites[0]).toMatchObject({
+        ratePaise: 500_000,
+        rateFrom: '2026-09',
+        earlierRates: [
+          { fromMonth: null, ratePaise: 300_000, rateBasisPoints: null },
+        ],
+      });
+      expect(await puneFee(client.id)).toBe(600_000);
+      const log = await get(
+        cookies.boss,
+        `/clients/${client.id}/site-billing/changes`,
+      );
+      expect(log.body.items[0]).toMatchObject({
+        fromRatePaise: 300_000,
+        toRatePaise: 500_000,
+        fromRateFrom: null,
+        toRateFrom: '2026-09',
+      });
+
+      // A change from August replaces the dated rate in place: August is now ₹4,000, the start rate kept.
+      const back = await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'Pune', ratePaise: 400_000, rateFrom: '2026-08' },
+      ]);
+      expect(back.body.sites[0]).toMatchObject({
+        rateFrom: '2026-08',
+        earlierRates: [{ fromMonth: null, ratePaise: 300_000 }],
+      });
+      expect(await puneFee(client.id)).toBe(800_000);
+      const raised = await raise({ clientId: client.id, month: MONTH });
+      expect(raised.status, JSON.stringify(raised.body)).toBe(201);
+      expect(raised.body.staffingBasis.siteRates).toEqual([
+        { site: 'Pune', ratePaise: 400_000, rateBasisPoints: null },
+      ]);
+    });
+
+    it('bills the contract price before the first dated rate of a site that had none', async () => {
+      const client = await threeSites();
+      await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'Pune', ratePaise: 300_000, rateFrom: '2026-09' },
+      ]);
+      // Two Pune people at the contract's ₹2,000 in August.
+      expect(await puneFee(client.id)).toBe(400_000);
+    });
+
+    it('refuses a start not after an earlier rate, and drops the earlier rates with the site', async () => {
+      const client = await threeSites();
+      await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'Pune', ratePaise: 300_000, rateFrom: '2026-07' },
+      ]);
+      await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'Pune', ratePaise: 350_000, rateFrom: '2026-10' },
+      ]);
+      expect(await puneFee(client.id)).toBe(600_000);
+      const early = await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'Pune', ratePaise: 450_000, rateFrom: '2026-07' },
+      ]);
+      expect(early.status).toBe(400);
+      expect(early.body.message).toBe(
+        'Pune: an earlier rate began in July 2026, so the rate must start in a later month.',
+      );
+      const badMonth = await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'Pune', ratePaise: 450_000, rateFrom: '2026-13' },
+      ]);
+      expect(badMonth.status).toBe(400);
+      expect(
+        await prisma.clientSiteRate.count({ where: { clientId: client.id } }),
+      ).toBe(1);
+      expect((await setSites(client.id, 'CONSOLIDATED', [])).status).toBe(200);
+      expect(
+        await prisma.clientSiteRate.count({ where: { clientId: client.id } }),
+      ).toBe(0);
+    });
+  });
+
+  describe('the staffing quote reads site rates like the invoice (T-2111, D-2382)', () => {
+    const quote = (clientId: string) =>
+      get(
+        cookies.accounts,
+        `/clients/${clientId}/commercial-terms/staffing-quote?month=${MONTH}`,
+      );
+
+    it('prices a site with its own rate in force for the month at it, and the rest at the contract price', async () => {
+      const client = await threeSites();
+      // Everyone deployed counts in the quote: three at Pune (one without an approved timesheet), one at Nashik.
+      const plain = await quote(client.id);
+      expect(plain.status, JSON.stringify(plain.body)).toBe(200);
+      expect(plain.body).toMatchObject({ feePaise: 800_000, siteRates: [] });
+
+      await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'pune', ratePaise: 300_000 },
+      ]);
+      const own = await quote(client.id);
+      expect(own.body).toMatchObject({
+        headcount: 4,
+        feePaise: 1_100_000,
+        totalPaise: 1_100_000,
+        siteRates: [
+          { site: 'Pune', ratePaise: 300_000, rateBasisPoints: null },
+        ],
+      });
+
+      // Moving the rate's start after the month leaves the month at the contract price.
+      await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'pune', ratePaise: 300_000, rateFrom: '2026-09' },
+      ]);
+      expect((await quote(client.id)).body).toMatchObject({
+        feePaise: 800_000,
+        siteRates: [],
+      });
     });
   });
 

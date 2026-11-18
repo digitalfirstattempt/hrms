@@ -10,6 +10,8 @@ export type SetCommercialBody = components["schemas"]["SetClientCommercialDto"];
 
 /** Under the clients slug, so one invalidation refreshes everything about a client (queries.ts). */
 const KEY = ["clients", "commercial"] as const;
+/** Every month of a client's staffing quote; a site rate change refreshes it (T-2111). */
+export const staffingQuoteKey = (clientId: string) => [...KEY, clientId, "staffing-quote"] as const;
 
 /** One client's commercial terms (`GET /clients/:clientId/commercial-terms`, T-893). */
 export function useClientCommercial(clientId: string) {
@@ -32,7 +34,7 @@ export function useCommercialHistory(clientId: string, page: number, enabled: bo
 /** What the saved staffing terms charge for one month (`GET .../staffing-quote`, T-894); loads only for a staffing model. */
 export function useStaffingQuote(clientId: string, month: string, enabled: boolean) {
   return useQuery({
-    queryKey: [...KEY, clientId, "staffing-quote", month],
+    queryKey: [...staffingQuoteKey(clientId), month],
     queryFn: () => unwrap(api.GET("/clients/{clientId}/commercial-terms/staffing-quote", { params: { path: { clientId }, query: { month } } })),
     enabled,
   });

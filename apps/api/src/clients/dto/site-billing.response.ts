@@ -10,6 +10,20 @@ import {
 import { ApiProperty } from '@nestjs/swagger';
 import { ClientManager } from './client.response.js';
 
+/** A rate a site had before its current one (T-2111, D-2381). */
+export class EarlierSiteRateResponse {
+  /** The month it applied from, YYYY-MM; null = from the start. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-08' })
+  fromMonth: string | null;
+
+  /** Fee per head in paise; both null = the contract price then. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  ratePaise: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  rateBasisPoints: number | null;
+}
+
 export class BillingSiteResponse {
   @ApiProperty()
   site: string;
@@ -33,6 +47,14 @@ export class BillingSiteResponse {
   /** The site's own markup or margin in basis points (T-2074); null = the contract's. */
   @ApiProperty({ type: 'integer', nullable: true })
   rateBasisPoints: number | null;
+
+  /** The month the rate above applies from, YYYY-MM (T-2111, D-2381); null = every month. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-10' })
+  rateFrom: string | null;
+
+  /** The rates before `rateFrom`, oldest first; months before the first take the contract price. */
+  @ApiProperty({ type: [EarlierSiteRateResponse] })
+  earlierRates: EarlierSiteRateResponse[];
 }
 
 /** How a client's payroll staffing month is invoiced and what each site's invoice carries (T-910, D-405). */
@@ -99,6 +121,13 @@ export class SiteBillingChangeResponse {
 
   @ApiProperty({ type: 'integer', nullable: true })
   toRateBasisPoints: number | null;
+
+  /** The month the site's rate applied from before and after, YYYY-MM (T-2111, D-2381). */
+  @ApiProperty({ type: String, nullable: true })
+  fromRateFrom: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  toRateFrom: string | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;

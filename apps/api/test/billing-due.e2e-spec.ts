@@ -433,6 +433,91 @@ describe('Billing due (e2e)', () => {
       expect(raised.body.lines[0].feePaise).toBe(5_000_000);
     });
 
+    it('a move to Joined copies the fee basis and take-home, so a later client or joining edit moves nothing (T-2111, D-2380)', async () => {
+      const client = await makeClient({ billingDays: 10 });
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { feeCtcBasis: 'TAKE_HOME' },
+      });
+      const s = await selected(client);
+      const made = await send('post', cookies.manager, '/joinings', {
+        submissionId: s.submissionId,
+        joiningDate: addDays(TODAY, -12),
+        monthlyTakeHomePaise: 4_000_000,
+      });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      const p = { ...s, joining: made.body as { id: string } };
+      await commercial(p, { feePercentBp: 1000 }, 60_000_000);
+      const moved = await send(
+        'post',
+        cookies.manager,
+        `/submissions/${s.submissionId}/move`,
+        { stage: 'JOINED' },
+      );
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+      // 10% of the ₹40,000 take-home.
+      expect(await expectedOf(client.id)).toMatchObject({
+        amountPaise: 400_000,
+        basis: 'JD_PERCENT',
+      });
+      // After Joined the client moves to the annual CTC and the take-home is edited: the copy holds.
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { feeCtcBasis: null },
+      });
+      const edited = await http()
+        .patch(`/api/v1/joinings/${p.joining.id}`)
+        .set('Cookie', cookies.manager)
+        .set('X-Requested-With', 'fetch')
+        .send({
+          joiningDate: addDays(TODAY, -12),
+          monthlyTakeHomePaise: 9_000_000,
+        });
+      expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+      expect(await expectedOf(client.id)).toMatchObject({
+        amountPaise: 400_000,
+      });
+      const raised = await send('post', cookies.accounts, '/invoices', {
+        clientId: client.id,
+        joiningIds: [p.joining.id],
+      });
+      expect(raised.status, JSON.stringify(raised.body)).toBe(201);
+      expect(raised.body.lines[0].feePaise).toBe(400_000);
+    });
+
+    it('a take-home entered after Joined still prices the joining, on the basis copied at Joined (T-2111, D-2380)', async () => {
+      const client = await makeClient({ billingDays: 10 });
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { feeCtcBasis: 'TAKE_HOME' },
+      });
+      const s = await selected(client);
+      const made = await send('post', cookies.manager, '/joinings', {
+        submissionId: s.submissionId,
+        joiningDate: addDays(TODAY, -12),
+      });
+      const p = { ...s, joining: made.body as { id: string } };
+      await commercial(p, { feePercentBp: 1000 }, 60_000_000);
+      await send(
+        'post',
+        cookies.manager,
+        `/submissions/${s.submissionId}/move`,
+        { stage: 'JOINED' },
+      ).expect(200);
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { feeCtcBasis: 'MONTHLY_CTC' },
+      });
+      await prisma.joining.update({
+        where: { id: p.joining.id },
+        data: { monthlyTakeHomePaise: 3_000_000 },
+      });
+      expect(await expectedOf(client.id)).toMatchObject({
+        amountPaise: 300_000,
+        basis: 'JD_PERCENT',
+      });
+    });
+
     it('a JD that was not approved at Joined snapshots no commercial: the client fee holds (T-1798)', async () => {
       const client = await makeClient({ billingDays: 10 });
       const s = await selected(client);

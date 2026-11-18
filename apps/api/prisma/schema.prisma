@@ -999,6 +999,7 @@ model User {
   billingMinimumRequestsDecided         ClientBillingMinimumRequest[]         @relation("BillingMinimumRequestDecidedBy")
   siteBillingSet                        ClientSiteBilling[]                   @relation("SiteBillingSetBy")
   billingSitesSet                       ClientBillingSite[]                   @relation("BillingSiteSetBy")
+  siteRatesSet                          ClientSiteRate[]                      @relation("SiteRateSetBy")
   siteBillingChangesMade                ClientSiteBillingChange[]             @relation("SiteBillingChangeBy")
   staffingExtrasRecorded                StaffingExtra[]                       @relation("StaffingExtraCreatedBy")
   staffingExtrasApproved                StaffingExtra[]                       @relation("StaffingExtraApprovedBy")
@@ -1556,6 +1557,8 @@ model Client {
   billingMinimumRequests   ClientBillingMinimumRequest[]
   siteBilling              ClientSiteBilling?
   billingSites             ClientBillingSite[]
+  /// Earlier rates of the client's billing sites (T-2111, D-2381).
+  siteRates                ClientSiteRate[]
   /// The cities the client hires for (T-2051, D-2130); the list and the city search read them.
   locations                ClientLocation[]
   /// The GST certificate's files, versioned (T-1701, D-2131). The highest version is current.
@@ -2796,20 +2799,20 @@ model CandidateContactReversal {
 
 /// A candidate put forward for one requirement. Holds the pipeline stage.
 model Submission {
-  id                String    @id @default(uuid())
+  id                String            @id @default(uuid())
   candidateId       String
   requirementId     String
   /// Recruiter working this submission. Recruiter data scope filters on it.
   ownerId           String
-  stage             Stage     @default(INTERESTED)
+  stage             Stage             @default(INTERESTED)
   /// The status within `stage` (T-1904, D-2280): one of the stage's `SUBMISSION_STATUS_STAGE` entries or null.
   /// Written only by `moveStage`, which clears it on every move that names none.
   status            SubmissionStatus?
   /// Why it was dropped, from the catalog (T-882, F-149); set only while `stage` is DROPPED (CHECK), never required.
   rejectionReasonId String?
   archivedAt        DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
   candidate        Candidate               @relation(fields: [candidateId], references: [id])
   requirement      Requirement             @relation(fields: [requirementId], references: [id])
@@ -2844,7 +2847,7 @@ model Submission {
 
 /// Audit log: one row per stage move.
 model SubmissionStageChange {
-  id           String   @id @default(uuid())
+  id           String            @id @default(uuid())
   submissionId String
   /// Null for the first stage, when the submission is created.
   fromStage    Stage?
@@ -2854,8 +2857,8 @@ model SubmissionStageChange {
   toStatus     SubmissionStatus?
   changedById  String
   note         String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
 
   submission Submission                      @relation(fields: [submissionId], references: [id])
   changedBy  User                            @relation("StageChangeBy", fields: [changedById], references: [id])
@@ -2950,17 +2953,17 @@ model StageRequestStatusChange {
 }
 
 model Interview {
-  id                  String          @id @default(uuid())
+  id                  String           @id @default(uuid())
   submissionId        String
-  round               Int             @default(1)
+  round               Int              @default(1)
   scheduledAt         DateTime
-  status              InterviewStatus @default(SCHEDULED)
+  status              InterviewStatus  @default(SCHEDULED)
   /// Room or video-call link (T-305, D-037).
   location            String?
   interviewerName     String?
   notes               String?
   /// How many times the interview was moved to another time (T-1648): 0 is a fresh line-up, above 0 a rescheduled one.
-  rescheduleCount     Int             @default(0)
+  rescheduleCount     Int              @default(0)
   /// The first time it was scheduled, never overwritten by a reschedule (T-1723). Null on rows older than the column, read as `scheduledAt`.
   originalScheduledAt DateTime?
   /// Who asked for the latest move (T-1751); null until the interview is moved. Shown as Candidate or Client rescheduled.
@@ -2968,8 +2971,8 @@ model Interview {
   /// The result recorded for the round (T-2059, D-2282); only while COMPLETED (CHECK), cleared when the status leaves it.
   result              InterviewResult?
   createdById         String
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   submission    Submission        @relation(fields: [submissionId], references: [id])
   createdBy     User              @relation("InterviewCreatedBy", fields: [createdById], references: [id])
@@ -3020,37 +3023,42 @@ model InterviewChange {
 
 /// Joining for a selected submission. Whether the candidate joined is the submission stage.
 model Joining {
-  id                   String    @id @default(uuid())
-  submissionId         String    @unique
-  joiningDate          DateTime  @db.Date
+  id                       String             @id @default(uuid())
+  submissionId             String             @unique
+  joiningDate              DateTime           @db.Date
   /// The offered annual CTC in integer paise (T-702, D-100); null until known. A vendor paid a
   /// percent of CTC needs it before the candidate can reach Joined. CHECK > 0 in the migration.
-  annualCtcPaise       Int?
+  annualCtcPaise           Int?
   /// The offered monthly take-home pay in integer paise (T-1797, D-2230); null until known. A client whose fee is a
   /// percent of take-home (`clients.feeCtcBasis` TAKE_HOME) is billed from it. CHECK > 0 in the migration.
-  monthlyTakeHomePaise Int?
+  monthlyTakeHomePaise     Int?
   /// The client's billing days when the joining was scheduled (T-802, D-137): a later edit of the
   /// client never moves a placement already made. Maturity date = joiningDate + billingDays, derived
   /// on every read, so a moved joining date moves it. CHECK >= 0 in the migration.
-  billingDays          Int       @default(0)
+  billingDays              Int                @default(0)
   /// The person's last day at the old employer (T-1649, FLOW-038); null until known. CHECK: not after the joining date.
-  lastWorkingDay       DateTime? @db.Date
+  lastWorkingDay           DateTime?          @db.Date
   /// The day a manager confirmed the joiner is working (T-2061, D-2190): status Active. Set only at Joined; a move to
   /// any other stage clears it. CHECK: not before the joining date.
-  activeSince          DateTime? @db.Date
+  activeSince              DateTime?          @db.Date
   /// The day the person dropped (T-2061, D-2190): set on every move to Dropped (the day given, else the India day of
   /// the move), cleared on a move out of it. A replacement case checks it against the replacement days (T-2062).
-  droppedOn            DateTime? @db.Date
+  droppedOn                DateTime?          @db.Date
   /// Rate snapshot taken when the candidate is moved to Joined (T-1798, NEW-081): the approved JD's flat fee,
   /// percent and replacement days, so a later JD edit never moves the expected or raised amount. Null
   /// snapshot time = never at Joined (the live JD is read); a set time with null values = the JD had no approved commercial then.
-  rateSnapshotAt       DateTime?
-  rateFeePaise         Int?
-  rateFeePercentBp     Int?
-  rateReplacementDays  Int?
-  createdById          String
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
+  rateSnapshotAt           DateTime?
+  rateFeePaise             Int?
+  rateFeePercentBp         Int?
+  rateReplacementDays      Int?
+  /// Copied at Joined with the rate snapshot (T-2111, D-2380): the client's fee basis then (null = annual CTC) and the
+  /// offered monthly take-home then (CHECK > 0), so a later client or joining edit never moves an unbilled amount. The
+  /// basis is read whenever `rateSnapshotAt` is set; a null take-home falls back to `monthlyTakeHomePaise`.
+  rateFeeCtcBasis          ClientFeeCtcBasis?
+  rateMonthlyTakeHomePaise Int?
+  createdById              String
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
 
   submission       Submission             @relation(fields: [submissionId], references: [id])
   createdBy        User                   @relation("JoiningCreatedBy", fields: [createdById], references: [id])
@@ -8747,6 +8755,9 @@ model ClientBillingSite {
   /// set (CHECK); null = the contract price.
   ratePaise       Int?
   rateBasisPoints Int?
+  /// The first day of the month the rate above applies from (T-2111, D-2381); null = every month. Earlier months take the
+  /// site's `client_site_rates` row in force then, else the contract price.
+  rateFrom        DateTime?        @db.Date
   updatedById     String
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
@@ -8757,6 +8768,28 @@ model ClientBillingSite {
   @@unique([clientId, siteKey])
   @@index([updatedById])
   @@map("client_billing_sites")
+}
+
+/// A rate a billing site had before its current one (T-2111, D-2381): it applies from `fromMonth` (the first day of a
+/// month; null = from the start) until the next earlier rate or the site's `rateFrom`. Written only by the site billing
+/// `PUT` when a rate changes from a later month; removed with the site. Both rates null = the contract price then.
+model ClientSiteRate {
+  id              String    @id @default(uuid())
+  clientId        String
+  siteKey         String
+  fromMonth       DateTime? @db.Date
+  ratePaise       Int?
+  rateBasisPoints Int?
+  createdById     String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  client    Client @relation(fields: [clientId], references: [id])
+  createdBy User   @relation("SiteRateSetBy", fields: [createdById], references: [id])
+
+  @@unique([clientId, siteKey, fromMonth])
+  @@index([createdById])
+  @@map("client_site_rates")
 }
 
 /// Audit log of site billing (T-910, D-405): one row per mode change and per site added, changed or removed.
@@ -8779,6 +8812,9 @@ model ClientSiteBillingChange {
   toRatePaise         Int?
   fromRateBasisPoints Int?
   toRateBasisPoints   Int?
+  /// The month the site's rate applies from, before and after (T-2111, D-2381).
+  fromRateFrom        DateTime?         @db.Date
+  toRateFrom          DateTime?         @db.Date
   changedById         String
   createdAt           DateTime          @default(now())
 

@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDateTimeWithYear } from "@/lib/datetime";
+import { formatDateTimeWithYear, formatMonth } from "@/lib/datetime";
 import { basisPointsToPercentInput, formatPaise, paiseToRupeeInput, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
 import { useSetSiteBilling, useSiteBilling, useSiteBillingChanges, type SiteBilling, type SiteBillingChange } from "./site-billing-queries";
 
@@ -38,6 +38,8 @@ type Row = {
   taxTreatment: SiteTaxTreatment;
   rateKind: RateKind;
   rate: string;
+  /** YYYY-MM the rate applies from (T-2111, D-2381); empty = the saved start (none = every month). */
+  rateFrom: string;
 };
 
 const RATE_KIND_LABEL: Record<RateKind, string> = {
@@ -65,6 +67,9 @@ const MODE_HINT: Record<SiteBillingMode, string> = {
   PER_SITE: "Each site gets its own staffing invoice for the month, with its own cost centre and tax place. The sites add up to the one invoice's total.",
 };
 
+/** "from October 2026", or "" for a rate that applies to every month. */
+const fromText = (month: string | null | undefined) => (month ? ` from ${formatMonth(month)}` : "");
+
 function changeText(c: SiteBillingChange): string {
   if (c.action === "MODE_SET") return `Billing set to "${SITE_BILLING_MODE_LABEL[c.toMode ?? "CONSOLIDATED"].toLowerCase()}"`;
   if (c.action === "SITE_REMOVED") return `${c.site}: details removed`;
@@ -73,7 +78,7 @@ function changeText(c: SiteBillingChange): string {
   const tax = c.fromTaxTreatment === c.toTaxTreatment ? "" : `, tax treatment ${label(c.fromTaxTreatment)} to ${label(c.toTaxTreatment)}`;
   const from = rateText({ ratePaise: c.fromRatePaise, rateBasisPoints: c.fromRateBasisPoints }) ?? "contract price";
   const to = rateText({ ratePaise: c.toRatePaise, rateBasisPoints: c.toRateBasisPoints }) ?? "contract price";
-  const rate = from === to ? "" : `, rate ${from} to ${to}`;
+  const rate = from === to && c.fromRateFrom === c.toRateFrom ? "" : `, rate ${from}${fromText(c.fromRateFrom)} to ${to}${fromText(c.toRateFrom)}`;
   return `${base}${tax}${rate}`;
 }
 
@@ -81,7 +86,7 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
   const set = useSetSiteBilling(clientId);
   const [mode, setMode] = useState<SiteBillingMode>(current.mode);
   const [rows, setRows] = useState<Row[]>(
-    current.sites.map((s, i) => ({ key: i, site: s.site, costCentre: s.costCentre ?? "", gstin: s.gstin ?? "", address: s.address ?? "", taxTreatment: s.taxTreatment, ...rateOf(s) })),
+    current.sites.map((s, i) => ({ key: i, site: s.site, costCentre: s.costCentre ?? "", gstin: s.gstin ?? "", address: s.address ?? "", taxTreatment: s.taxTreatment, ...rateOf(s), rateFrom: s.rateFrom ?? "" })),
   );
   const [rateErrors, setRateErrors] = useState<Record<number, string>>({});
   const [nextKey, setNextKey] = useState(current.sites.length);
@@ -104,6 +109,7 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
         taxTreatment: mode === "PER_SITE" ? r.taxTreatment : "STANDARD",
         ratePaise: paise ?? null,
         rateBasisPoints: basisPoints,
+        ...(r.rateFrom ? { rateFrom: r.rateFrom } : {}),
       };
     });
     setRateErrors(errors);
@@ -194,6 +200,14 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
                   <Input id={`rate-${row.key}`} className="tabular" inputMode="decimal" autoComplete="off" value={row.rate} onChange={(e) => edit(row.key, { rate: e.target.value })} />
                 </Field>
               )}
+              <Field
+                id={`rate-from-${row.key}`}
+                name={`sites.${i}.rateFrom`}
+                label="Rate applies from"
+                hint="A later month keeps the old rate for the months before it. Empty keeps the saved start (every month when none)."
+              >
+                <Input id={`rate-from-${row.key}`} type="month" value={row.rateFrom} onChange={(e) => edit(row.key, { rateFrom: e.target.value })} />
+              </Field>
             </div>
             <Field id={`address-${row.key}`} name={`sites.${i}.address`} label="Billing address">
               <Input id={`address-${row.key}`} value={row.address} maxLength={SITE_ADDRESS_MAX} onChange={(e) => edit(row.key, { address: e.target.value })} />
@@ -207,7 +221,7 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
             size="sm"
             className="justify-self-start"
             onClick={() => {
-              setRows([...rows, { key: nextKey, site: "", costCentre: "", gstin: "", address: "", taxTreatment: "STANDARD", rateKind: "CONTRACT", rate: "" }]);
+              setRows([...rows, { key: nextKey, site: "", costCentre: "", gstin: "", address: "", taxTreatment: "STANDARD", rateKind: "CONTRACT", rate: "", rateFrom: "" }]);
               setNextKey(nextKey + 1);
             }}
           >
@@ -297,7 +311,20 @@ export function SiteBillingSection({ clientId, isOwner }: { clientId: string; is
                   <span className="text-muted-foreground">
                     Cost centre {s.costCentre ?? "none"} · GSTIN <span className="font-mono">{s.gstin ?? "client's"}</span> · {SITE_TAX_TREATMENT_LABEL[s.taxTreatment]} · Rate{" "}
                     <span className="tabular">{rateText(s) ?? "contract price"}</span>
+                    {fromText(s.rateFrom)}
                   </span>
+                  {s.earlierRates.length > 0 && (
+                    <span className="text-muted-foreground">
+                      Earlier:{" "}
+                      {s.earlierRates.map((e, k) => (
+                        <span key={e.fromMonth ?? "start"}>
+                          {k > 0 && " · "}
+                          <span className="tabular">{rateText(e) ?? "contract price"}</span>
+                          {e.fromMonth ? fromText(e.fromMonth) : " at first"}
+                        </span>
+                      ))}
+                    </span>
+                  )}
                   {s.address && <span className="break-words text-muted-foreground">{s.address}</span>}
                 </li>
               ))}

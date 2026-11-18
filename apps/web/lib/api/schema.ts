@@ -16625,6 +16625,11 @@ export interface components {
             feePaise: number;
             instalments: components["schemas"]["FeeInstalmentBody"][];
         };
+        StaffingSiteRateResponse: {
+            site: string;
+            ratePaise: number | null;
+            rateBasisPoints: number | null;
+        };
         ClientStaffingQuoteResponse: {
             /** @example 2026-10 */
             month: string;
@@ -16648,6 +16653,7 @@ export interface components {
             minimumTopUpPaise: number;
             retainerPaise: number;
             totalPaise: number;
+            siteRates: components["schemas"]["StaffingSiteRateResponse"][];
         };
         ScheduledMinimum: {
             /** Format: date */
@@ -16785,6 +16791,12 @@ export interface components {
         RejectMinimumRequestDto: {
             reason: string;
         };
+        EarlierSiteRateResponse: {
+            /** @example 2026-08 */
+            fromMonth: string | null;
+            ratePaise: number | null;
+            rateBasisPoints: number | null;
+        };
         BillingSiteResponse: {
             site: string;
             costCentre: string | null;
@@ -16794,6 +16806,9 @@ export interface components {
             taxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE";
             ratePaise: number | null;
             rateBasisPoints: number | null;
+            /** @example 2026-10 */
+            rateFrom: string | null;
+            earlierRates: components["schemas"]["EarlierSiteRateResponse"][];
         };
         SiteBillingResponse: {
             /** @enum {string} */
@@ -16825,6 +16840,11 @@ export interface components {
             ratePaise?: number | null;
             /** @description The site’s own markup or margin in basis points (T-2074), for a markup or cost-plus client. Empty = the contract’s. */
             rateBasisPoints?: number | null;
+            /**
+             * @description The month the site rate applies from (T-2111, D-2381), YYYY-MM. Left out = the start the saved rate already has (none = every month). Given with a changed rate, the old rate is kept for the months before it; it must be after every earlier rate’s month.
+             * @example 2026-10
+             */
+            rateFrom?: string;
         };
         SetSiteBillingDto: {
             /** @enum {string} */
@@ -16853,6 +16873,8 @@ export interface components {
             toRatePaise: number | null;
             fromRateBasisPoints: number | null;
             toRateBasisPoints: number | null;
+            fromRateFrom: string | null;
+            toRateFrom: string | null;
             /** Format: date-time */
             createdAt: string;
             changedBy: components["schemas"]["ClientManager"];
@@ -19841,11 +19863,6 @@ export interface components {
             from: string;
             days: number;
             revisionId: string | null;
-        };
-        StaffingSiteRateResponse: {
-            site: string;
-            ratePaise: number | null;
-            rateBasisPoints: number | null;
         };
         StaffingMinimumBasisResponse: {
             minMonthlyPaise: number | null;

@@ -60549,6 +60549,27 @@
           "instalments"
         ]
       },
+      "StaffingSiteRateResponse": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "string"
+          },
+          "ratePaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "rateBasisPoints": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "site",
+          "ratePaise",
+          "rateBasisPoints"
+        ]
+      },
       "ClientStaffingQuoteResponse": {
         "type": "object",
         "properties": {
@@ -60617,6 +60638,12 @@
           },
           "totalPaise": {
             "type": "number"
+          },
+          "siteRates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingSiteRateResponse"
+            }
           }
         },
         "required": [
@@ -60638,7 +60665,8 @@
           "commitmentPaise",
           "minimumTopUpPaise",
           "retainerPaise",
-          "totalPaise"
+          "totalPaise",
+          "siteRates"
         ]
       },
       "ScheduledMinimum": {
@@ -61170,6 +61198,29 @@
           "reason"
         ]
       },
+      "EarlierSiteRateResponse": {
+        "type": "object",
+        "properties": {
+          "fromMonth": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-08"
+          },
+          "ratePaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "rateBasisPoints": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "fromMonth",
+          "ratePaise",
+          "rateBasisPoints"
+        ]
+      },
       "BillingSiteResponse": {
         "type": "object",
         "properties": {
@@ -61205,6 +61256,17 @@
           "rateBasisPoints": {
             "type": "integer",
             "nullable": true
+          },
+          "rateFrom": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-10"
+          },
+          "earlierRates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EarlierSiteRateResponse"
+            }
           }
         },
         "required": [
@@ -61214,7 +61276,9 @@
           "address",
           "taxTreatment",
           "ratePaise",
-          "rateBasisPoints"
+          "rateBasisPoints",
+          "rateFrom",
+          "earlierRates"
         ]
       },
       "SiteBillingResponse": {
@@ -61310,6 +61374,11 @@
             "minimum": 1,
             "maximum": 10000,
             "description": "The site’s own markup or margin in basis points (T-2074), for a markup or cost-plus client. Empty = the contract’s."
+          },
+          "rateFrom": {
+            "type": "string",
+            "example": "2026-10",
+            "description": "The month the site rate applies from (T-2111, D-2381), YYYY-MM. Left out = the start the saved rate already has (none = every month). Given with a changed rate, the old rate is kept for the months before it; it must be after every earlier rate’s month."
           }
         },
         "required": [
@@ -61428,6 +61497,14 @@
             "type": "integer",
             "nullable": true
           },
+          "fromRateFrom": {
+            "type": "string",
+            "nullable": true
+          },
+          "toRateFrom": {
+            "type": "string",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -61452,6 +61529,8 @@
           "toRatePaise",
           "fromRateBasisPoints",
           "toRateBasisPoints",
+          "fromRateFrom",
+          "toRateFrom",
           "createdAt",
           "changedBy"
         ]
@@ -72594,27 +72673,6 @@
           "from",
           "days",
           "revisionId"
-        ]
-      },
-      "StaffingSiteRateResponse": {
-        "type": "object",
-        "properties": {
-          "site": {
-            "type": "string"
-          },
-          "ratePaise": {
-            "type": "integer",
-            "nullable": true
-          },
-          "rateBasisPoints": {
-            "type": "integer",
-            "nullable": true
-          }
-        },
-        "required": [
-          "site",
-          "ratePaise",
-          "rateBasisPoints"
         ]
       },
       "StaffingMinimumBasisResponse": {

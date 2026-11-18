@@ -13,8 +13,12 @@ import {
   ignoredMinimumNote,
   isStaffingFeeModel,
   quoteFee,
+  siteKeyOf,
+  siteTerms,
   staffingFeeParts,
   type CommercialTerms,
+  type SiteRate,
+  type StaffingFeeQuote,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
@@ -40,6 +44,7 @@ import type {
 } from './dto/client-commercial.response.js';
 import type { SetClientCommercialDto } from './dto/set-client-commercial.dto.js';
 import { ClientBillingMinimumService } from './client-billing-minimum.service.js';
+import { ClientSiteBillingService } from './client-site-billing.service.js';
 import {
   FeeRevisionsService,
   MODEL_CHANGE_IN_MONTH,
@@ -82,6 +87,7 @@ export class ClientCommercialService {
     private readonly prisma: PrismaService,
     private readonly revisions: FeeRevisionsService,
     private readonly minimums: ClientBillingMinimumService,
+    private readonly siteBilling: ClientSiteBillingService,
   ) {}
 
   async get(
@@ -269,6 +275,13 @@ export class ClientCommercialService {
     let grossPaise = 0;
     let employerContributionsPaise = 0;
     const payslipUsers = new Set<string>();
+    // Per person, so each site with its own rate is priced on its own people (T-2111, D-2382).
+    const costOf = new Map<
+      string,
+      { grossPaise: number; employerContributionsPaise: number }
+    >();
+    const partDaysOf = new Map<string, number[]>();
+    const siteOf = new Map<string, { site: string; days: number }>();
     let cursor = '';
     for (;;) {
       const people = await this.prisma.employeeDeployment.findMany({
@@ -286,6 +299,7 @@ export class ClientCommercialService {
         select: {
           userId: true,
           clientId: true,
+          site: true,
           startsOn: true,
           endsOn: true,
           status: true,
@@ -317,7 +331,26 @@ export class ClientCommercialService {
           const inPart = personShares(inputs, clientId, range.from, range.to);
           partPersonDays[i] =
             (partPersonDays[i] ?? 0) + inPart.reduce((n, x) => n + x.days, 0);
+          for (const x of inPart) {
+            const days = partDaysOf.get(x.userId) ?? priced.parts.map(() => 0);
+            days[i] = (days[i] ?? 0) + x.days;
+            partDaysOf.set(x.userId, days);
+          }
         }
+      }
+      // A person's site is that of their deployment here with the most days in the month (the cost sheet's rule).
+      for (const r of rows) {
+        if (r.clientId !== clientId) continue;
+        const from =
+          fromDbDate(r.startsOn) > monthFirst
+            ? fromDbDate(r.startsOn)
+            : monthFirst;
+        const end = fromDbDate(r.endsOn);
+        const to = end !== null && end < monthLast ? end : monthLast;
+        const days = to < from ? 0 : daysBetween(from, to) + 1;
+        const site = r.site.trim() || 'No site';
+        const held = siteOf.get(r.userId);
+        if (!held || days >= held.days) siteOf.set(r.userId, { site, days });
       }
       shares.push(...pageShares);
       // Monthly and weekly payslips both count; each lands on this client by its days, whole paise per payslip.
@@ -342,13 +375,21 @@ export class ClientCommercialService {
         const s = dayOf.get(p.userId);
         if (!s) continue;
         payslipUsers.add(p.userId);
-        grossPaise += Math.round(
+        const gross = Math.round(
           ((p.grossPaise + p.earningsPaise - p.unpaidLeavePaise) * s.days) /
             s.totalDays,
         );
-        employerContributionsPaise += Math.round(
+        const employer = Math.round(
           (p.employerContributionsPaise * s.days) / s.totalDays,
         );
+        grossPaise += gross;
+        employerContributionsPaise += employer;
+        const had = costOf.get(p.userId);
+        costOf.set(p.userId, {
+          grossPaise: (had?.grossPaise ?? 0) + gross,
+          employerContributionsPaise:
+            (had?.employerContributionsPaise ?? 0) + employer,
+        });
       }
     }
     const monthDays = daysBetween(monthFirst, monthLast) + 1;
@@ -361,30 +402,114 @@ export class ClientCommercialService {
     // PER_HEAD prices the days: one head at the rate pro-rated, so a whole month is a whole head. A revision inside the
     // month prices each stretch on its own terms, and each on the person-days that fall in that stretch (T-1017, D-1141).
     const perHead = terms.model === 'PER_HEAD';
-    const quote = staffingFeeParts(
-      priced.parts.map((p, i) => ({
-        ...p,
-        terms:
-          perHead && p.terms.feePaise !== null
-            ? {
-                ...p.terms,
-                feePaise: Math.round(
-                  (p.terms.feePaise *
-                    (priced.parts.length > 1
-                      ? (partPersonDays[i] ?? 0)
-                      : personDays)) /
-                    p.days,
-                ),
-              }
-            : p.terms,
-      })),
-      monthDays,
-      perHead ? 1 : deployed.length,
-      costs,
-    );
-    if (!quote) {
+    const priceOf = (
+      rate: SiteRate | null,
+      people: number,
+      days: number,
+      partDays: number[],
+      groupCosts: typeof costs,
+    ) =>
+      staffingFeeParts(
+        priced.parts.map((p, i) => {
+          // A site's own rate replaces the contract price in every stretch of the month, as on the invoice (D-2231).
+          const t = siteTerms(p.terms, rate);
+          return {
+            ...p,
+            terms:
+              perHead && t.feePaise !== null
+                ? {
+                    ...t,
+                    feePaise: Math.round(
+                      (t.feePaise *
+                        (priced.parts.length > 1 ? (partDays[i] ?? 0) : days)) /
+                        p.days,
+                    ),
+                  }
+                : t,
+          };
+        }),
+        monthDays,
+        perHead ? 1 : people,
+        groupCosts,
+      );
+    // The sites with their own rate in force this month (T-2111, D-2382), read like the staffing invoice reads them.
+    const rates = await this.siteBilling.ratesForMonth(clientId, month);
+    const own = new Map<
+      string,
+      { site: string; rate: SiteRate; userIds: string[] }
+    >();
+    const contractIds: string[] = [];
+    for (const s of deployed) {
+      const site = siteOf.get(s.userId)?.site ?? 'No site';
+      const key = siteKeyOf(site);
+      const rate = rates.get(key) ?? null;
+      if (rate && siteTerms(terms, rate) !== terms) {
+        const group = own.get(key) ?? { site, rate, userIds: [] };
+        if (site < group.site) group.site = site;
+        group.userIds.push(s.userId);
+        own.set(key, group);
+      } else {
+        contractIds.push(s.userId);
+      }
+    }
+    const daysOf = new Map(deployed.map((s) => [s.userId, s.days]));
+    const groupQuote = (rate: SiteRate | null, userIds: string[]) => {
+      const groupCosts = { grossPaise: 0, employerContributionsPaise: 0 };
+      const partDays = priced.parts.map(() => 0);
+      let days = 0;
+      for (const id of userIds) {
+        days += daysOf.get(id) ?? 0;
+        const c = costOf.get(id);
+        groupCosts.grossPaise += c?.grossPaise ?? 0;
+        groupCosts.employerContributionsPaise +=
+          c?.employerContributionsPaise ?? 0;
+        (partDaysOf.get(id) ?? []).forEach((d, i) => {
+          partDays[i] = (partDays[i] ?? 0) + d;
+        });
+      }
+      return priceOf(rate, userIds.length, days, partDays, groupCosts);
+    };
+    // With no site rate the whole month is one group, priced exactly as before.
+    const groups: StaffingFeeQuote[] = [];
+    let unpriced = false;
+    if (own.size === 0) {
+      const whole = priceOf(
+        null,
+        deployed.length,
+        personDays,
+        partPersonDays,
+        costs,
+      );
+      if (whole) groups.push(whole);
+      else unpriced = true;
+    } else {
+      for (const g of [
+        ...(contractIds.length > 0
+          ? [{ rate: null, userIds: contractIds }]
+          : []),
+        ...own.values(),
+      ]) {
+        const q = groupQuote(g.rate, g.userIds);
+        if (q) groups.push(q);
+        else unpriced = true;
+      }
+    }
+    if (unpriced || groups.length === 0) {
       throw new BadRequestException('These terms cannot price this month.');
     }
+    const quote = groups.reduce((sum, q) => ({
+      basePaise: sum.basePaise + q.basePaise,
+      feePaise: sum.feePaise + q.feePaise,
+      passThroughPaise: sum.passThroughPaise + q.passThroughPaise,
+      totalPaise: sum.totalPaise + q.totalPaise,
+    }));
+    const siteRates = [...own.values()]
+      .map((g) => ({
+        site: g.site,
+        ratePaise: g.rate.ratePaise,
+        rateBasisPoints: g.rate.rateBasisPoints,
+      }))
+      .sort((a, b) => (a.site.toLowerCase() < b.site.toLowerCase() ? -1 : 1));
     // The month's minimum billing applies to the whole client (D-372), so the quote adds it to the total.
     const { standing, effective } = await this.minimums.forMonth(
       clientId,
@@ -417,6 +542,7 @@ export class ClientCommercialService {
       minimumWarning: ignoredMinimumNote(terms.model, standing),
       totalPaise:
         quote.totalPaise + applied.commitmentPaise + applied.topUpPaise,
+      siteRates,
     };
   }
 
