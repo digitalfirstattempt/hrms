@@ -336,7 +336,7 @@ function ConvertSection({ row }: { row: JobApplication }) {
   if (!canCreate) return null;
   return (
     <div className="mt-3 grid max-w-xl gap-2">
-      <div>
+      <div className="flex flex-wrap gap-2">
         <Button
           type="button"
           size="sm"
@@ -345,7 +345,7 @@ function ConvertSection({ row }: { row: JobApplication }) {
         >
           {convert.isPending ? "Making candidate…" : "Make candidate"}
         </Button>
-        <Button type="button" size="sm" variant="outline" className="ml-2" disabled={convert.isPending} onClick={() => setPutting(true)}>
+        <Button type="button" size="sm" variant="outline" disabled={convert.isPending} onClick={() => setPutting(true)}>
           Make candidate and add to job
         </Button>
       </div>
