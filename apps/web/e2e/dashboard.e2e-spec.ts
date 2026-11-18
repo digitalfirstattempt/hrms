@@ -17,7 +17,13 @@ for (const role of ROLES) {
     // Six headline tiles show; the rest sit behind "Show N more numbers".
     const more = page.getByRole("button", { name: /more numbers/i });
     await expect(page.getByText("Loading", { exact: true })).toHaveCount(0);
-    if ((await more.count()) > 0) await more.click();
+    // Retried: a click before the page hydrates opens nothing, and the button keeps saying "Show".
+    if ((await more.count()) > 0) {
+      await expect(async () => {
+        if (/^Show/.test((await more.textContent()) ?? "")) await more.click();
+        await expect(more).toHaveText(/^Hide/, { timeout: 1_000 });
+      }).toPass();
+    }
     const pipeline = page.getByRole("heading", { name: "Pipeline by stage" });
     if (role === "ACCOUNTS") {
       await expect(page.getByText("Pending expenses", { exact: true })).toBeVisible();
