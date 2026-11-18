@@ -199,6 +199,17 @@ describe('Candidate merge undo (e2e)', () => {
         description: 'Where is this candidate?',
       },
     });
+    // A public job form converted into the duplicate (T-1712); the merge moves it too (T-2096).
+    const application = await prisma.jobApplication.create({
+      data: {
+        requirementId: t.jobs[2].id,
+        name: 'Deepa Duplicate',
+        phone: randomPhone(),
+        candidateId: dupe.id,
+        convertedAt: new Date(),
+        convertedById: t.rec.id,
+      },
+    });
     const before = {
       keep: await snapshot(keep.id),
       dupe: await snapshot(dupe.id),
@@ -226,6 +237,7 @@ describe('Candidate merge undo (e2e)', () => {
         consent,
         task,
         ticket,
+        application,
       },
     };
   }
@@ -261,6 +273,7 @@ describe('Candidate merge undo (e2e)', () => {
       where: { submission: mine },
     });
     await prisma.submission.deleteMany({ where: mine });
+    await prisma.jobApplication.deleteMany({ where: mine });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.vendorUser.deleteMany({
       where: { vendorId: { in: vendorIds } },
@@ -288,6 +301,13 @@ describe('Candidate merge undo (e2e)', () => {
     });
     expect(merged.vendorId).not.toBeNull();
     expect(merged.customFields).toMatchObject({ extra: 'only on duplicate' });
+    const appOwner = async () =>
+      (
+        await prisma.jobApplication.findUniqueOrThrow({
+          where: { id: rows.application.id },
+        })
+      ).candidateId;
+    expect(await appOwner()).toBe(keep.id);
 
     // A note added to the survivor after the merge are the survivor's own: they stay.
     const later = await prisma.candidateNote.create({
@@ -335,6 +355,7 @@ describe('Candidate merge undo (e2e)', () => {
     expect(await owner('candidateConsentEvent', rows.consent.id)).toBe(dupe.id);
     expect(await owner('task', rows.task.id)).toBe(dupe.id);
     expect(await owner('vendorTicket', rows.ticket.id)).toBe(dupe.id);
+    expect(await appOwner()).toBe(dupe.id);
     // The survivor's own rows, and what it gained after the merge, stay with it.
     expect(await owner('submission', rows.keptSubmission.id)).toBe(keep.id);
     expect(await owner('candidateNote', later.id)).toBe(keep.id);
@@ -493,6 +514,19 @@ describe('Candidate merge undo (e2e)', () => {
       await expectRefused(
         pair,
         /Vendor tickets moved by the merge changed afterwards/,
+      );
+    });
+
+    it('a moved job application was handed to a third record (T-2096)', async () => {
+      const pair = await mergedPair();
+      const third = await candidate(pair.t.rec.id);
+      await prisma.jobApplication.update({
+        where: { id: pair.rows.application.id },
+        data: { candidateId: third.id },
+      });
+      await expectRefused(
+        pair,
+        /Job applications moved by the merge changed afterwards/,
       );
     });
 

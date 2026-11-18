@@ -14993,6 +14993,7 @@ export interface components {
             tasks: number;
             vendorTickets: number;
             leads: number;
+            jobApplications: number;
         };
         MergePreviewResponse: {
             survivor: components["schemas"]["MergeCandidateBrief"];

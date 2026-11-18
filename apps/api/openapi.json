@@ -54323,6 +54323,9 @@
           },
           "leads": {
             "type": "number"
+          },
+          "jobApplications": {
+            "type": "number"
           }
         },
         "required": [
@@ -54333,7 +54336,8 @@
           "privacyRequests",
           "tasks",
           "vendorTickets",
-          "leads"
+          "leads",
+          "jobApplications"
         ]
       },
       "MergePreviewResponse": {

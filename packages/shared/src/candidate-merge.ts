@@ -33,6 +33,7 @@ export const CANDIDATE_MERGE_KINDS = [
   "tasks",
   "vendorTickets",
   "leads",
+  "jobApplications",
 ] as const;
 export type CandidateMergeKind = (typeof CANDIDATE_MERGE_KINDS)[number];
 
@@ -45,4 +46,5 @@ export const CANDIDATE_MERGE_KIND_LABEL: Record<CandidateMergeKind, string> = {
   tasks: "Follow-ups",
   vendorTickets: "Vendor tickets",
   leads: "Converted lead",
+  jobApplications: "Job applications",
 };

@@ -139,6 +139,7 @@ describe('Candidate merge (e2e)', () => {
       where: { submission: mine },
     });
     await prisma.submission.deleteMany({ where: mine });
+    await prisma.jobApplication.deleteMany({ where: mine });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.vendorUser.deleteMany({
       where: { vendorId: { in: vendorIds } },
@@ -200,6 +201,17 @@ describe('Candidate merge (e2e)', () => {
         candidateId: dupe.id,
       },
     });
+    // A public job form converted into the duplicate (T-1712, T-2096).
+    const application = await prisma.jobApplication.create({
+      data: {
+        requirementId: t.jobs[1].id,
+        name: 'Deepa Duplicate',
+        phone: randomPhone(),
+        candidateId: dupe.id,
+        convertedAt: new Date(),
+        convertedById: t.rec.id,
+      },
+    });
 
     const preview = await get(
       t.cookie.manager,
@@ -213,6 +225,7 @@ describe('Candidate merge (e2e)', () => {
       contacts: 1,
       consentEvents: 1,
       tasks: 1,
+      jobApplications: 1,
     });
 
     const res = await post(t.cookie.manager, `/candidates/${keep.id}/merge`, {
@@ -233,7 +246,13 @@ describe('Candidate merge (e2e)', () => {
       contacts: 1,
       consentEvents: 1,
       tasks: 1,
+      jobApplications: 1,
     });
+    expect(
+      await prisma.jobApplication.findUniqueOrThrow({
+        where: { id: application.id },
+      }),
+    ).toMatchObject({ candidateId: keep.id });
 
     expect(
       await prisma.submission.findUniqueOrThrow({ where: { id: moving.id } }),

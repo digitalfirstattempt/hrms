@@ -166,6 +166,10 @@ export class CandidateMergeService {
             where: { id: { in: moved.leads } },
             data: repoint,
           }),
+          tx.jobApplication.updateMany({
+            where: { id: { in: moved.jobApplications } },
+            data: repoint,
+          }),
         ]);
         const expected = [
           moved.submissions,
@@ -176,6 +180,7 @@ export class CandidateMergeService {
           moved.tasks,
           moved.vendorTickets,
           moved.leads,
+          moved.jobApplications,
         ];
         if (counts.some((c, i) => c.count !== expected[i].length))
           throw new ConflictException(TRY_AGAIN);

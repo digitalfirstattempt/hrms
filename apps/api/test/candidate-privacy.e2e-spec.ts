@@ -76,7 +76,15 @@ describe('Candidate consent and privacy (e2e)', () => {
     await prisma.candidateContact.deleteMany({
       where: { contactedById: by },
     });
+    await prisma.jobApplicationRemarkChange.deleteMany({
+      where: { changedById: by },
+    });
+    await prisma.jobApplication.deleteMany({
+      where: { requirement: { createdById: by } },
+    });
     await prisma.candidate.deleteMany({ where: { ownerId: by } });
+    await prisma.requirement.deleteMany({ where: { createdById: by } });
+    await prisma.client.deleteMany({ where: { createdById: by } });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: by, role, reportsToId: { not: null } },
@@ -402,6 +410,84 @@ describe('Candidate consent and privacy (e2e)', () => {
         (r: { id: string }) => r.id === made.body.id,
       );
       expect(mine.candidate.erased).toBe(true);
+    });
+  });
+
+  describe('erasure of job applications (T-2096)', () => {
+    it('clears what the applicant typed on applications converted into the person, and leaves others alone', async () => {
+      const t = await team();
+      const client = await prisma.client.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: `Deepa Textiles ${randomInt(1e9)}`,
+          managerId: t.boss.id,
+          createdById: t.boss.id,
+        },
+      });
+      const job = await prisma.requirement.create({
+        data: { clientId: client.id, title: 'Telecaller', createdById: t.boss.id },
+      });
+      const typed = {
+        requirementId: job.id,
+        name: 'Deepa',
+        phone: randomPhone(),
+        email: 'deepa.applicant@example.com',
+        skills: 'Tally',
+        note: 'Can join next week',
+        experienceYears: 3,
+        remark: 'Spoke on the phone',
+        remarkedAt: new Date(),
+        remarkedById: t.rec.id,
+      };
+      const converted = await prisma.jobApplication.create({
+        data: {
+          ...typed,
+          candidateId: t.candidate.id,
+          convertedAt: new Date(),
+          convertedById: t.rec.id,
+          remarkChanges: {
+            create: {
+              toRemark: 'Spoke on the phone',
+              changedById: t.rec.id,
+            },
+          },
+        },
+      });
+      const other = await prisma.jobApplication.create({ data: typed });
+      const made = await post(
+        t.cookie.rec,
+        `/candidates/${t.candidate.id}/privacy-requests`,
+        { kind: 'ERASURE' },
+      ).expect(201);
+      await post(t.cookie.boss, `/privacy/requests/${made.body.id}/complete`, {
+        note: 'Confirmed by phone',
+      }).expect(200);
+
+      const erased = await prisma.jobApplication.findUniqueOrThrow({
+        where: { id: converted.id },
+        include: { remarkChanges: true },
+      });
+      expect(erased).toMatchObject({
+        name: ERASED_CANDIDATE_NAME,
+        phone: `erased-${t.candidate.id}`,
+        email: null,
+        skills: null,
+        note: null,
+        experienceYears: null,
+        remark: null,
+        // The record of the conversion stays.
+        candidateId: t.candidate.id,
+        requirementId: job.id,
+      });
+      expect(erased.remarkChanges[0]).toMatchObject({
+        fromRemark: null,
+        toRemark: null,
+      });
+      // An application never linked to the person is not theirs to erase here.
+      const untouched = await prisma.jobApplication.findUniqueOrThrow({
+        where: { id: other.id },
+      });
+      expect(untouched).toMatchObject({ name: 'Deepa', skills: 'Tally' });
     });
   });
 
