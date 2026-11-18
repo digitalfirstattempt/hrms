@@ -40,7 +40,7 @@ function uniqueName(): string {
   return `Deepa ${randomUUID().slice(0, 8)}`;
 }
 
-// T-1904 (D-2280): a status within a stage.
+// T-1904 (D-2280): a status within a stage; T-2058 (D-2281): Proceed for interview books the round.
 describe('Submission statuses (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -123,6 +123,10 @@ describe('Submission statuses (e2e)', () => {
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
     });
+    await prisma.interviewChange.deleteMany({
+      where: { interview: { submission: mine } },
+    });
+    await prisma.interview.deleteMany({ where: { submission: mine } });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: mine },
     });
@@ -148,7 +152,7 @@ describe('Submission statuses (e2e)', () => {
   });
 
   describe('status within a stage (T-1904)', () => {
-    it.each(SUBMISSION_STATUSES)(
+    it.each(SUBMISSION_STATUSES.filter((s) => s !== 'PROCEED_FOR_INTERVIEW'))(
       'reaches %s through a move to its stage, logged',
       async (status) => {
         const s = await submitted();
@@ -276,6 +280,101 @@ describe('Submission statuses (e2e)', () => {
         (people.body.items as { id: string }[]).map((c) => c.id),
       ).toContain(s.submission.candidate.id);
       await get(s.managerCookie, '/submissions?status=NOPE').expect(400);
+    });
+  });
+
+  describe('Proceed for interview books the round (T-2058)', () => {
+    const at = '2031-03-04T11:00:00+05:30';
+
+    it('refuses Proceed for interview without the interview time, and a time with any other status', async () => {
+      const s = await submitted();
+      const none = await move(s.recCookie, s.submission.id, {
+        stage: 'INTERVIEW_SCHEDULED',
+        status: 'PROCEED_FOR_INTERVIEW',
+      });
+      expect(none.status).toBe(400);
+      expect(none.body.message).toMatch(/interview date and time/);
+      const stray = await move(s.recCookie, s.submission.id, {
+        stage: 'INTERVIEW_SCHEDULED',
+        status: 'FIRST_ROUND',
+        interviewAt: at,
+      });
+      expect(stray.status).toBe(400);
+      await move(s.recCookie, s.submission.id, {
+        stage: 'INTERVIEW_SCHEDULED',
+        status: 'PROCEED_FOR_INTERVIEW',
+        interviewAt: '2031-03-04T11:00:00',
+      }).expect(400);
+      expect(
+        await prisma.interview.count({
+          where: { submissionId: s.submission.id },
+        }),
+      ).toBe(0);
+      const row = await prisma.submission.findUniqueOrThrow({
+        where: { id: s.submission.id },
+        select: { stage: true, status: true },
+      });
+      expect(row).toEqual({ stage: 'INTERESTED', status: null });
+    });
+
+    it('creates exactly one interview with the move, at the given time, with one stage-log row', async () => {
+      const s = await submitted();
+      const res = await move(s.recCookie, s.submission.id, {
+        stage: 'INTERVIEW_SCHEDULED',
+        status: 'PROCEED_FOR_INTERVIEW',
+        interviewAt: at,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body).toMatchObject({
+        stage: 'INTERVIEW_SCHEDULED',
+        status: 'PROCEED_FOR_INTERVIEW',
+      });
+      const interviews = await prisma.interview.findMany({
+        where: { submissionId: s.submission.id },
+        select: {
+          round: true,
+          scheduledAt: true,
+          status: true,
+          _count: { select: { changes: true } },
+        },
+      });
+      expect(interviews).toEqual([
+        {
+          round: 1,
+          scheduledAt: new Date(at),
+          status: 'SCHEDULED',
+          _count: { changes: 1 },
+        },
+      ]);
+      expect(
+        await prisma.submissionStageChange.count({
+          where: { submissionId: s.submission.id },
+        }),
+      ).toBe(2);
+    });
+
+    it('books the next round when the candidate is already in an interview stage', async () => {
+      const s = await submitted();
+      await move(s.recCookie, s.submission.id, {
+        stage: 'INTERVIEW_SCHEDULED',
+        status: 'PROCEED_FOR_INTERVIEW',
+        interviewAt: at,
+      }).expect(200);
+      await move(s.recCookie, s.submission.id, {
+        stage: 'INTERVIEW_SCHEDULED',
+        status: 'FIRST_ROUND',
+      }).expect(200);
+      await move(s.recCookie, s.submission.id, {
+        stage: 'INTERVIEW_SCHEDULED',
+        status: 'PROCEED_FOR_INTERVIEW',
+        interviewAt: '2031-03-08T11:00:00+05:30',
+      }).expect(200);
+      const rounds = await prisma.interview.findMany({
+        where: { submissionId: s.submission.id },
+        select: { round: true },
+        orderBy: { round: 'asc' },
+      });
+      expect(rounds.map((r) => r.round)).toEqual([1, 2]);
     });
   });
 });

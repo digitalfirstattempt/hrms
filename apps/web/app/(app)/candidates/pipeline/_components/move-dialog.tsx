@@ -2,6 +2,7 @@
 
 import {
   APPROVAL_STAGES,
+  INTERVIEW_STATUS_TRIGGER,
   MAX_PAGE_SIZE,
   needsStageApproval,
   PIPELINE_CHECK_LABEL,
@@ -14,11 +15,13 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
+import { kolkataLocalToIso, todayInIndia } from "@/lib/datetime";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { usePipelineConfig, useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
@@ -41,7 +44,7 @@ export type MoveRequest = { submission: Submission; to: Stage };
  * Confirms a stage move with an optional note. The API writes the move to the stage log. A Recruiter's move to
  * Selected, Joined or Dropped is a request instead (T-800, D-133): it asks the Team Lead or Manager and the stage
  * stays until they approve. A stage with statuses (T-1904) offers them; picking the current stage changes only the
- * status.
+ * status, and Proceed for interview asks for the interview time and books the round with the move (T-2058).
  */
 export function MoveDialog({ request, onOpenChange }: { request: MoveRequest | null; onOpenChange: (open: boolean) => void }) {
   return (
@@ -64,6 +67,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const [picked, setPicked] = useState<Stage>(request.to);
   const [reasonId, setReasonId] = useState(NO_REASON);
   const [statusPick, setStatusPick] = useState<string>(NO_STATUS);
+  const [interviewAt, setInterviewAt] = useState(`${todayInIndia()}T10:00`);
   const config = usePipelineConfig().data?.items;
   /** Stages this candidate can move to under the agency's rules; the API checks again. Its own stage only to change the status. */
   const reachable = STAGES.filter((s) => {
@@ -84,7 +88,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   // A request carries no status; a status-only change needs one other than the current.
   const statusChoices = asking ? [] : statusesForStage(to).filter((s) => !sameStage || s !== submission.status);
   const status = statusChoices.find((s) => s === statusPick) ?? (sameStage ? statusChoices[0] : undefined) ?? null;
-
+  const booking = status === INTERVIEW_STATUS_TRIGGER;
   const waiting = asking ? submission.pendingRequest : null;
   const pending = move.isPending || ask.isPending;
 
@@ -107,7 +111,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
     move.mutate(
       {
         id: submission.id,
-        body: { stage: to, status, note: note || null, rejectionReasonId },
+        body: { stage: to, status, note: note || null, rejectionReasonId, ...(booking ? { interviewAt: kolkataLocalToIso(interviewAt) } : {}) },
       },
       {
         onSuccess: (saved) => {
@@ -161,6 +165,11 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
               ))}
             </SelectContent>
           </Select>
+        </Field>
+      )}
+      {booking && (
+        <Field id="move-interview" label="Interview date and time (India)" required hint="The next interview round is booked with this move.">
+          <Input id="move-interview" type="datetime-local" required value={interviewAt} onChange={(event) => setInterviewAt(event.target.value)} />
         </Field>
       )}
       {dropping && (

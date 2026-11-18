@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  INTERVIEW_STATUS_TRIGGER,
   STAGE_LABEL,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
@@ -17,6 +18,8 @@ import { indiaDay } from '../common/date-only.js';
 import {
   DROP_DATE_IN_FUTURE,
   DROP_DATE_NOT_DROPPED,
+  INTERVIEW_TIME_NOT_ALLOWED,
+  INTERVIEW_TIME_REQUIRED,
   NO_JOINING_DATE,
   NO_REJECTION_REASON,
   statusNotInStage,
@@ -38,15 +41,26 @@ export async function assertJoiningSet(
   if (!joining) throw new BadRequestException(NO_JOINING_DATE);
 }
 
-/** A status goes only with the stage it belongs to (T-1904, D-2280); otherwise 400. */
+/**
+ * A status goes only with the stage it belongs to (T-1904, D-2280), and the interview time goes exactly with
+ * Proceed for interview (T-2058, D-2281). Both are 400.
+ */
 export function assertStatusFits(
   to: Stage,
   status: SubmissionStatus | null | undefined,
+  interviewAt?: string,
 ): void {
   if (status && SUBMISSION_STATUS_STAGE[status] !== to) {
     throw new BadRequestException(
       statusNotInStage(SUBMISSION_STATUS_LABEL[status], STAGE_LABEL[to]),
     );
+  }
+  const books = status === INTERVIEW_STATUS_TRIGGER;
+  if (books && !interviewAt) {
+    throw new BadRequestException(INTERVIEW_TIME_REQUIRED);
+  }
+  if (!books && interviewAt) {
+    throw new BadRequestException(INTERVIEW_TIME_NOT_ALLOWED);
   }
 }
 

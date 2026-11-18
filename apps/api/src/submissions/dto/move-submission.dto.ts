@@ -9,6 +9,7 @@ import { Transform } from 'class-transformer';
 import {
   IsDateString,
   IsIn,
+  IsISO8601,
   IsOptional,
   IsString,
   IsUUID,
@@ -16,6 +17,9 @@ import {
   MaxLength,
 } from 'class-validator';
 import { trimOrNull } from '../../common/text.js';
+
+/** An ISO date-time must end in `Z` or an offset, so it never depends on the server's time zone. */
+const WITH_OFFSET = /(Z|[+-]\d{2}:?\d{2})$/;
 
 /**
  * `POST /submissions/:id/move`: the new stage, and an optional note for the stage log. `status` is the status within
@@ -31,6 +35,21 @@ export class MoveSubmissionDto {
   @IsOptional()
   @IsIn(SUBMISSION_STATUSES, { message: 'Choose a valid status.' })
   status?: SubmissionStatus | null;
+
+  /**
+   * When the interview is, ISO 8601 with an offset. Required with status Proceed for interview, refused otherwise: the
+   * move books the next round in the same transaction (T-2058, D-2281).
+   */
+  @ApiPropertyOptional({ type: String, format: 'date-time' })
+  @IsOptional()
+  @IsISO8601(
+    { strict: true },
+    { message: 'Enter when the interview is as a date and time.' },
+  )
+  @Matches(WITH_OFFSET, {
+    message: 'Give the interview time with a time zone offset.',
+  })
+  interviewAt?: string;
 
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
   @Transform(trimOrNull)

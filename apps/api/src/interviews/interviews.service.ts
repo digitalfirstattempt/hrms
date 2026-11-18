@@ -32,6 +32,9 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { advanceStage } from '../submissions/stage-move.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
+import { DROPPED, scheduleRound } from './schedule-round.js';
+
+export { DROPPED, nextRound, roundTaken } from './schedule-round.js';
 import type { CreateInterviewDto } from './dto/create-interview.dto.js';
 import type {
   LineupBreakdownBy,
@@ -51,8 +54,6 @@ import type { UpdateInterviewDto } from './dto/update-interview.dto.js';
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This interview was not found.';
-export const DROPPED =
-  'This candidate is dropped, so no interview can be scheduled.';
 export const DROPPED_UPDATE =
   'This candidate is dropped, so this interview cannot be rescheduled or set to scheduled or completed. You can still cancel it or mark a no show.';
 export const COMPLETED_FIRST =
@@ -74,8 +75,6 @@ export const BREAKDOWN_TOO_BIG =
 export const BREAKDOWN_MAX_SUBMISSIONS = 5000;
 /** Most interviews one day or week report reads (T-2060); more is the same 422. */
 export const BREAKDOWN_MAX_INTERVIEWS = 5000;
-export const roundTaken = (round: number) =>
-  `Round ${round} already exists for this candidate. Reschedule it instead.`;
 
 const PERSON = { select: { id: true, name: true } } as const;
 
@@ -205,11 +204,6 @@ export function detailChangeData(
     fromNotes: notes.from,
     toNotes: notes.to,
   };
-}
-
-/** The round a new interview gets: one after the candidate's last round (1 for the first). */
-export function nextRound(lastRound: number | null): number {
-  return (lastRound ?? 0) + 1;
 }
 
 /**
@@ -634,56 +628,17 @@ export class InterviewsService {
     if (submission.stage === 'DROPPED') throw new BadRequestException(DROPPED);
     const scheduledAt = new Date(dto.scheduledAt);
 
-    const id = await this.prisma.$transaction(async (tx) => {
-      // Row lock: two schedules at once would otherwise both read the same last round.
-      await tx.$queryRaw`
-        SELECT "id" FROM "submissions" WHERE "id" = ${submission.id} FOR UPDATE`;
-      // A drop that committed after the read above is seen here.
-      const locked = await tx.submission.findUniqueOrThrow({
-        where: { id: submission.id },
-        select: { stage: true },
-      });
-      if (locked.stage === 'DROPPED') throw new BadRequestException(DROPPED);
-      const last = await tx.interview.aggregate({
-        where: { submissionId: submission.id },
-        _max: { round: true },
-      });
-      const round = dto.round ?? nextRound(last._max.round);
-      if (dto.round !== undefined) {
-        const taken = await tx.interview.findFirst({
-          where: { submissionId: submission.id, round },
-          select: { id: true },
-        });
-        if (taken) throw new ConflictException(roundTaken(round));
-      }
-      const created = await tx.interview.create({
-        data: {
-          submissionId: submission.id,
-          round,
-          scheduledAt,
-          originalScheduledAt: scheduledAt,
-          location: dto.location,
-          interviewerName: dto.interviewerName,
-          notes: dto.notes,
-          createdById: caller.id,
-          changes: {
-            create: {
-              fromScheduledAt: null,
-              toScheduledAt: scheduledAt,
-              fromStatus: null,
-              toStatus: 'SCHEDULED',
-              changedById: caller.id,
-            },
-          },
-        },
-        select: { id: true },
-      });
-      const move = stageForStatus('SCHEDULED', round);
-      if (move) {
-        await advanceStage(tx, submission.id, move.stage, caller.id, move.note);
-      }
-      return created.id;
-    });
+    const id = await this.prisma.$transaction((tx) =>
+      scheduleRound(tx, {
+        submissionId: submission.id,
+        scheduledAt,
+        round: dto.round,
+        location: dto.location,
+        interviewerName: dto.interviewerName,
+        notes: dto.notes,
+        createdById: caller.id,
+      }),
+    );
     return this.findOne(caller, id);
   }
 

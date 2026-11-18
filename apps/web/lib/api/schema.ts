@@ -15569,6 +15569,8 @@ export interface components {
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             /** @enum {string|null} */
             status?: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | null;
+            /** Format: date-time */
+            interviewAt?: string;
             note?: string | null;
             /** Format: uuid */
             rejectionReasonId?: string | null;

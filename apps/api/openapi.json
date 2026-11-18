@@ -56566,6 +56566,10 @@
             ],
             "nullable": true
           },
+          "interviewAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "note": {
             "type": "string",
             "nullable": true,

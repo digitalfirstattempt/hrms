@@ -41,6 +41,7 @@ import {
   assertStatusFits,
   changeStage,
 } from './change-stage.js';
+import { scheduleRound } from '../interviews/schedule-round.js';
 import { MOVED_MEANWHILE } from './stage-move.js';
 import { earlierPipelines, notifyReuse, reuseLogNote } from './reuse-notice.js';
 import {
@@ -544,7 +545,7 @@ export class SubmissionsService {
           : `This candidate is already at ${STAGE_LABEL[dto.stage]}.`,
       );
     }
-    assertStatusFits(dto.stage, status);
+    assertStatusFits(dto.stage, status, dto.interviewAt);
     if (!sameStage && needsStageApproval(caller.role, dto.stage)) {
       throw new ForbiddenException(needsApprovalMessage(dto.stage));
     }
@@ -564,8 +565,9 @@ export class SubmissionsService {
       dto.rejectionReasonId,
     );
     assertDroppedOn(dto.stage, dto.droppedOn);
-    await this.prisma.$transaction((tx) =>
-      changeStage(tx, {
+    const interviewAt = dto.interviewAt;
+    await this.prisma.$transaction(async (tx) => {
+      await changeStage(tx, {
         submissionId: id,
         from: current.stage,
         to: dto.stage,
@@ -574,8 +576,16 @@ export class SubmissionsService {
         rejectionReasonId: dto.rejectionReasonId,
         droppedOn: dto.droppedOn,
         status,
-      }),
-    );
+      });
+      // Proceed for interview books the next round with the move, or neither happens (T-2058, D-2281).
+      if (interviewAt) {
+        await scheduleRound(tx, {
+          submissionId: id,
+          scheduledAt: new Date(interviewAt),
+          createdById: caller.id,
+        });
+      }
+    });
     return this.findOne(caller, id);
   }
 
