@@ -67097,6 +67097,16 @@
             ],
             "nullable": true
           },
+          "result": {
+            "type": "string",
+            "enum": [
+              "SELECTED",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "HOLD"
+            ],
+            "nullable": true
+          },
           "submission": {
             "$ref": "#/components/schemas/InterviewSubmissionSummary"
           },
@@ -67119,6 +67129,7 @@
           "rescheduleCount",
           "originalScheduledAt",
           "rescheduleSide",
+          "result",
           "submission",
           "createdBy",
           "createdAt"
@@ -67280,6 +67291,16 @@
             ],
             "nullable": true
           },
+          "result": {
+            "type": "string",
+            "enum": [
+              "SELECTED",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "HOLD"
+            ],
+            "nullable": true
+          },
           "changedDetails": {
             "type": "array",
             "items": {
@@ -67331,6 +67352,7 @@
           "toStatus",
           "note",
           "rescheduleSide",
+          "result",
           "changedDetails",
           "fromLocation",
           "toLocation",
@@ -67440,6 +67462,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "SELECTED",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "HOLD"
+            ]
           },
           "rescheduleSide": {
             "type": "string",

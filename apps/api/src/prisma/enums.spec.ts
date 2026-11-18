@@ -127,6 +127,7 @@ import {
   ROLES,
   LEAVE_POLICY_SUBJECTS,
   STAGES,
+  INTERVIEW_RESULTS,
   SUBMISSION_STATUSES,
   TASK_KINDS,
   TASK_STATUSES,
@@ -271,6 +272,7 @@ import {
   RequirementStatus,
   Role,
   Stage,
+  InterviewResult,
   SubmissionStatus,
   PipelineCheck,
   TaskKind,
@@ -298,6 +300,7 @@ describe('Prisma enums match @fa/shared', () => {
   it.each([
     ['Role', Role, ROLES],
     ['Stage', Stage, STAGES],
+    ['InterviewResult', InterviewResult, INTERVIEW_RESULTS],
     ['SubmissionStatus', SubmissionStatus, SUBMISSION_STATUSES],
     ['JoiningDocumentType', JoiningDocumentType, JOINING_DOCUMENT_TYPES],
     ['JoiningDocumentStatus', JoiningDocumentStatus, JOINING_DOCUMENT_STATUSES],

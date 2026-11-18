@@ -1,9 +1,11 @@
 import {
   INTERVIEW_DETAILS,
+  INTERVIEW_RESULTS,
   INTERVIEW_STATUSES,
   RESCHEDULE_SIDES,
   STAGES,
   type InterviewDetail,
+  type InterviewResult,
   type InterviewStatus,
   type Page,
   type RescheduleSide,
@@ -70,6 +72,10 @@ export class InterviewResponse {
   @ApiProperty({ enum: RESCHEDULE_SIDES, nullable: true })
   rescheduleSide: RescheduleSide | null;
 
+  /** The result recorded for the round (T-2059); null until one is, and once the status leaves Completed. */
+  @ApiProperty({ enum: INTERVIEW_RESULTS, nullable: true })
+  result: InterviewResult | null;
+
   @ApiProperty({ type: InterviewSubmissionSummary })
   submission: InterviewSubmissionSummary;
 
@@ -130,6 +136,10 @@ export class InterviewChangeResponse {
   /** Who asked, on a move to another time (T-1751); null on other rows. */
   @ApiProperty({ enum: RESCHEDULE_SIDES, nullable: true })
   rescheduleSide: RescheduleSide | null;
+
+  /** The result this row recorded (T-2059); null on other rows. */
+  @ApiProperty({ enum: INTERVIEW_RESULTS, nullable: true })
+  result: InterviewResult | null;
 
   /** The tracking details this row edited (T-1710), each with its before and after below; empty when only the time or status changed. */
   @ApiProperty({ enum: INTERVIEW_DETAILS, isArray: true })

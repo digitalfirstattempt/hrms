@@ -1,14 +1,21 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
+  INTERVIEW_RESULT_LABEL,
+  INTERVIEW_RESULT_MOVE,
   LINEUP_STATUS_SETS,
+  interviewResultNeedsReason,
+  needsApprovalMessage,
+  needsStageApproval,
   type InterviewDetail,
+  type InterviewResult,
   type InterviewStatus,
   type Stage,
 } from '@fa/shared';
@@ -30,6 +37,8 @@ import {
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
+import { changeStage } from '../submissions/change-stage.js';
 import { advanceStage } from '../submissions/stage-move.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import { DROPPED, scheduleRound } from './schedule-round.js';
@@ -67,6 +76,12 @@ export const DETAILS_REASON_REQUIRED =
   'Give the reason for changing the place, interviewer or notes.';
 export const SIDE_REQUIRED =
   'Say who asked for the new time: the candidate or the client.';
+export const RESULT_WITH_MOVE =
+  'Record the result without moving the interview to another time.';
+export const RESULT_NEEDS_COMPLETED =
+  'A result completes the interview: leave the status out or set it to Completed.';
+export const RESULT_REASON_REQUIRED =
+  'Give the reason for this result. Only Selected needs none.';
 export const SIDE_WITHOUT_MOVE =
   'Say who asked only when the interview moves to another time.';
 export const BREAKDOWN_TOO_BIG =
@@ -89,6 +104,7 @@ const INTERVIEW_SELECT = {
   rescheduleCount: true,
   originalScheduledAt: true,
   rescheduleSide: true,
+  result: true,
   submission: { select: SUBMISSION_BRIEF_SELECT },
   createdBy: PERSON,
   createdAt: true,
@@ -668,7 +684,19 @@ export class InterviewsService {
     } else if (dto.rescheduleSide) {
       throw new BadRequestException(SIDE_WITHOUT_MOVE);
     }
-    let status = dto.status ?? current.status;
+    const result = dto.result;
+    if (result) {
+      if (moved) throw new BadRequestException(RESULT_WITH_MOVE);
+      if (dto.status && dto.status !== 'COMPLETED') {
+        throw new BadRequestException(RESULT_NEEDS_COMPLETED);
+      }
+      if (interviewResultNeedsReason(result) && !dto.note?.trim()) {
+        throw new BadRequestException(RESULT_REASON_REQUIRED);
+      }
+    }
+    let status: InterviewStatus = result
+      ? 'COMPLETED'
+      : (dto.status ?? current.status);
     if (moved && current.status === 'COMPLETED' && status === 'COMPLETED') {
       throw new BadRequestException(COMPLETED_FIRST);
     }
@@ -676,13 +704,24 @@ export class InterviewsService {
       status = 'SCHEDULED';
     }
     const statusChanged = status !== current.status;
-    if (outcomeNeedsReason(statusChanged, status) && !dto.note?.trim()) {
+    // A Selected result needs no reason (T-2059, D-2282); every other outcome keeps D-2180's rule.
+    if (
+      result !== 'SELECTED' &&
+      outcomeNeedsReason(statusChanged, status) &&
+      !dto.note?.trim()
+    ) {
       throw new BadRequestException(OUTCOME_REASON_REQUIRED);
     }
     const edited = editedDetails(current, dto);
     if (edited.length > 0 && !dto.note?.trim()) {
       throw new BadRequestException(DETAILS_REASON_REQUIRED);
     }
+    const resultChanged = result !== undefined && result !== current.result;
+    const nextResult =
+      result ?? (status === 'COMPLETED' ? current.result : null);
+    const resultMove = result
+      ? await this.resultMove(caller, current, result, dto.note)
+      : null;
 
     await this.prisma.$transaction(async (tx) => {
       if (revivesInterview(moved, statusChanged, status)) {
@@ -704,6 +743,7 @@ export class InterviewsService {
         data: {
           scheduledAt,
           status,
+          result: nextResult,
           // The first time is kept: a row from before the column existed gets it now.
           ...(moved
             ? {
@@ -719,7 +759,9 @@ export class InterviewsService {
         },
       });
       if (count === 0) throw new ConflictException(CHANGED_MEANWHILE);
-      if (!moved && !statusChanged && edited.length === 0) return;
+      if (!moved && !statusChanged && edited.length === 0 && !resultChanged) {
+        return;
+      }
       await tx.interviewChange.create({
         data: {
           interviewId: id,
@@ -730,10 +772,16 @@ export class InterviewsService {
           changedById: caller.id,
           note: dto.note ?? null,
           rescheduleSide: moved ? dto.rescheduleSide : null,
+          result: resultChanged ? result : null,
           ...detailChangeData(edited, current, dto),
         },
       });
-      if (!moved && !statusChanged) return;
+      if (resultMove) {
+        // A result is a person's move (T-2059): the same `changeStage` as `POST /submissions/:id/move`.
+        await changeStage(tx, { ...resultMove, changedById: caller.id });
+        return;
+      }
+      if (result || (!moved && !statusChanged)) return;
       const move = stageForStatus(status, current.round);
       if (move) {
         await advanceStage(
@@ -746,6 +794,49 @@ export class InterviewsService {
       }
     });
     return this.findOne(caller, id);
+  }
+
+  /**
+   * Where a result puts the candidate (T-2059, D-2282), checked like a person's move before the transaction: a
+   * Recruiter's result that would move to Selected or Dropped is 403 (it goes through a stage-change request, D-136),
+   * and the agency's pipeline rules apply (D-662). Null when the candidate is already at that stage and status.
+   */
+  private async resultMove(
+    caller: Caller,
+    current: InterviewRow,
+    result: InterviewResult,
+    note: string | null | undefined,
+  ) {
+    const target = INTERVIEW_RESULT_MOVE[result];
+    const submission = await this.prisma.submission.findUniqueOrThrow({
+      where: { id: current.submission.id },
+      select: { stage: true, status: true },
+    });
+    if (
+      submission.stage === target.stage &&
+      submission.status === target.status
+    ) {
+      return null;
+    }
+    if (submission.stage !== target.stage) {
+      if (needsStageApproval(caller.role, target.stage)) {
+        throw new ForbiddenException(needsApprovalMessage(target.stage));
+      }
+      await assertMoveAllowed(this.prisma, {
+        submissionId: current.submission.id,
+        from: submission.stage,
+        to: target.stage,
+        note,
+      });
+    }
+    const reason = note?.trim();
+    return {
+      submissionId: current.submission.id,
+      from: submission.stage,
+      to: target.stage,
+      status: target.status,
+      note: `Round ${current.round}: ${INTERVIEW_RESULT_LABEL[result]}${reason ? `. ${reason}` : ''}`,
+    };
   }
 
   /** The change log of one interview, newest first, paginated. */
@@ -767,6 +858,7 @@ export class InterviewsService {
           toStatus: true,
           note: true,
           rescheduleSide: true,
+          result: true,
           changedDetails: true,
           fromLocation: true,
           toLocation: true,

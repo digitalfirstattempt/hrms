@@ -720,6 +720,14 @@ enum InterviewStatus {
   CANCELLED
 }
 
+/// The result of a completed interview round (T-2059, D-2282). Matches `INTERVIEW_RESULTS` in @fa/shared.
+enum InterviewResult {
+  SELECTED
+  REJECTED
+  NOT_INTERESTED
+  HOLD
+}
+
 /// Who asked for a new interview time (T-1751, Excel FLOW-033: Candidate Rescheduled, Client Rescheduled).
 enum RescheduleSide {
   CANDIDATE
@@ -2914,6 +2922,8 @@ model Interview {
   originalScheduledAt DateTime?
   /// Who asked for the latest move (T-1751); null until the interview is moved. Shown as Candidate or Client rescheduled.
   rescheduleSide      RescheduleSide?
+  /// The result recorded for the round (T-2059, D-2282); only while COMPLETED (CHECK), cleared when the status leaves it.
+  result              InterviewResult?
   createdById         String
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
@@ -2945,6 +2955,8 @@ model InterviewChange {
   rescheduleSide      RescheduleSide?
   /// The tracking details this change edited (T-1710, FLOW-051), each with its before and after below; the `note` is then the required reason. Empty when only the time or status changed.
   changedDetails      InterviewDetail[] @default([])
+  /// The result this change recorded (T-2059); null when it recorded none.
+  result              InterviewResult?
   fromLocation        String?
   toLocation          String?
   fromInterviewerName String?

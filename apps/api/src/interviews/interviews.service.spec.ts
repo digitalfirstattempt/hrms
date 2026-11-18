@@ -641,6 +641,7 @@ describe('InterviewsService.update: a new time', () => {
         changedById: ME,
         note: 'Candidate asked',
         rescheduleSide: 'CANDIDATE',
+        result: null,
         ...NO_DETAILS,
       },
     });

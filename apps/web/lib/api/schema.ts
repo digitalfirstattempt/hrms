@@ -18401,6 +18401,8 @@ export interface components {
             originalScheduledAt: string;
             /** @enum {string|null} */
             rescheduleSide: "CANDIDATE" | "CLIENT" | null;
+            /** @enum {string|null} */
+            result: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | null;
             submission: components["schemas"]["InterviewSubmissionSummary"];
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -18446,6 +18448,8 @@ export interface components {
             note: string | null;
             /** @enum {string|null} */
             rescheduleSide: "CANDIDATE" | "CLIENT" | null;
+            /** @enum {string|null} */
+            result: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | null;
             changedDetails: ("LOCATION" | "INTERVIEWER" | "NOTES")[];
             fromLocation: string | null;
             toLocation: string | null;
@@ -18482,6 +18486,8 @@ export interface components {
             /** @enum {string} */
             status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
             note?: string | null;
+            /** @enum {string} */
+            result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD";
             /** @enum {string} */
             rescheduleSide?: "CANDIDATE" | "CLIENT";
         };

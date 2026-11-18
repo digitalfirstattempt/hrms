@@ -2,10 +2,14 @@
 
 import {
   INTERVIEW_DETAIL_LABEL,
+  INTERVIEW_RESULTS,
+  INTERVIEW_RESULT_LABEL,
   INTERVIEW_STATUSES,
   INTERVIEW_STATUS_LABEL,
   RESCHEDULE_SIDES,
   RESCHEDULE_SIDE_LABEL,
+  interviewResultNeedsReason,
+  type InterviewResult,
   type InterviewStatus,
   type RescheduleSide,
 } from "@fa/shared";
@@ -64,7 +68,11 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   const differs = (typed: string, stored: string | null | undefined) => (typed.trim() || null) !== (stored ?? null);
   const detailsEdited =
     interview !== undefined && (differs(location, interview.location) || differs(interviewerName, interview.interviewerName) || differs(notes, interview.notes));
-  const reasonRequired = moved || outcome || detailsEdited;
+  // A result (T-2059, D-2282) completes the round and moves the candidate; all but Selected need the reason.
+  const [result, setResult] = useState<InterviewResult | "">(interview?.result ?? "");
+  const newResult = interview !== undefined && status === "COMPLETED" && result !== "" && result !== interview.result ? result : undefined;
+  const resultReason = newResult !== undefined && interviewResultNeedsReason(newResult);
+  const reasonRequired = moved || (outcome && newResult !== "SELECTED") || resultReason || detailsEdited;
   const mutation = interview ? update : schedule;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -79,7 +87,17 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
         return;
       }
       update.mutate(
-        { id: interview.id, body: { ...(moved ? { scheduledAt } : {}), status, ...details, note: text("note") || null, ...(moved && side ? { rescheduleSide: side } : {}) } },
+        {
+          id: interview.id,
+          body: {
+            ...(moved ? { scheduledAt } : {}),
+            status,
+            ...details,
+            note: text("note") || null,
+            ...(moved && side ? { rescheduleSide: side } : {}),
+            ...(newResult ? { result: newResult } : {}),
+          },
+        },
         {
           onSuccess: () => {
             toast.success("Interview updated.");
@@ -151,6 +169,23 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
             <Input id="round" name="round" type="number" min={1} max={20} placeholder="Next round" />
           </Field>
         )}
+        {interview && status === "COMPLETED" && (
+          <Field id="result" label="Result" hint="Moves the candidate: Selected, Rejected or Not interested (Dropped), Hold (Selected hold).">
+            <Select value={result || "none"} onValueChange={(v) => setResult(INTERVIEW_RESULTS.find((r) => r === v) ?? "")}>
+              <SelectTrigger id="result" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {!interview.result && <SelectItem value="none">No result yet</SelectItem>}
+                {INTERVIEW_RESULTS.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {INTERVIEW_RESULT_LABEL[r]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
         <Field id="location" label="Place or link">
           <Input
             id="location"
@@ -191,7 +226,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
           </Field>
         )}
         {interview && (
-          <Field id="note" label={moved ? "Reason for the new time" : outcome ? "Reason for this status" : detailsEdited ? "Reason for the edit" : "Reason for the change"} required={reasonRequired}>
+          <Field id="note" label={moved ? "Reason for the new time" : newResult ? "Reason for this result" : outcome ? "Reason for this status" : detailsEdited ? "Reason for the edit" : "Reason for the change"} required={reasonRequired}>
             <Input
               id="note"
               name="note"
@@ -230,6 +265,7 @@ function InterviewHistory({ id }: { id: string }) {
           </span>
           {change.fromScheduledAt && change.fromScheduledAt !== change.toScheduledAt && <span className="text-muted-foreground">Was {formatDateTime(change.fromScheduledAt)}</span>}
           {change.rescheduleSide && <span className="text-muted-foreground">{RESCHEDULE_SIDE_LABEL[change.rescheduleSide]}</span>}
+          {change.result && <span className="text-muted-foreground">Result: {INTERVIEW_RESULT_LABEL[change.result]}</span>}
           {change.changedDetails.map((detail) => {
             const [from, to] =
               detail === "LOCATION"
