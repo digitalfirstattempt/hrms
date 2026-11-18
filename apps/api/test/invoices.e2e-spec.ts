@@ -1207,12 +1207,17 @@ describe('Invoices (e2e)', () => {
       });
       const p = await placement(client);
       const listed = await billableOf(client.id);
+      // The sentence names the missing CTC, not "No fee is agreed" (T-2087).
       expect(listed.find((b) => b.joiningId === p.joiningId)).toMatchObject({
         feePaise: null,
+        blockedReason:
+          'The fee is worked out from the offered CTC, which is not on the joining. Enter it on the joining first.',
       });
-      expect(
-        (await raise(cookies.accounts, client.id, [p.joiningId])).status,
-      ).toBe(400);
+      const res = await raise(cookies.accounts, client.id, [p.joiningId]);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe(
+        `The fee for ${p.name} is worked out from the offered CTC, which is not on the joining. Enter it on the joining first.`,
+      );
     });
 
     it('a Recruitment client keeps its own fee; an approved JD fee still wins over the sourcing fee', async () => {
