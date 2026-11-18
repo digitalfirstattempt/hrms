@@ -46,10 +46,34 @@ describe("permissions", () => {
     expect(isGrantablePermission("TL", "accounting", "export")).toBe(true);
   });
 
+  it("T-2071: interviews, joinings, leads, expenses and tasks hold exactly their old @Roles, and a grant never goes wider", () => {
+    const expected: [Parameters<typeof defaultPermission>[1], Parameters<typeof defaultPermission>[2], string[]][] = [
+      ["interviews", "view", ["BOSS", "MANAGER", "TL", "RECRUITER"]],
+      ["interviews", "edit", ["BOSS", "MANAGER", "TL", "RECRUITER"]],
+      ["joinings", "view", ["BOSS", "MANAGER", "TL", "ACCOUNTS"]],
+      ["joinings", "create", ["BOSS", "MANAGER", "TL"]],
+      ["joinings", "edit", ["BOSS", "MANAGER", "TL"]],
+      ["joining_billing", "edit", ["BOSS", "ACCOUNTS"]],
+      ["leads", "view", ["BOSS", "MANAGER", "TL"]],
+      ["leads", "assign", ["BOSS", "MANAGER", "TL"]],
+      ["expenses", "view", ["BOSS", "MANAGER", "ACCOUNTS"]],
+      ["expenses", "create", ["BOSS", "MANAGER", "ACCOUNTS"]],
+      ["expenses", "approve", ["BOSS", "MANAGER"]],
+      ["tasks", "view", ["BOSS", "MANAGER", "TL", "RECRUITER"]],
+      ["tasks", "delete", ["BOSS", "MANAGER", "TL", "RECRUITER"]],
+    ];
+    for (const [module, action, roles] of expected) {
+      expect(ROLES.filter((r) => defaultPermission(r, module, action))).toEqual(roles);
+      expect(ROLES.filter((r) => isGrantablePermission(r, module, action))).toEqual(roles);
+    }
+    expect(permissionActionsOf("joining_billing")).toEqual(["edit"]);
+    expect(permissionActionsOf("expenses")).toEqual(["view", "create", "approve"]);
+  });
+
   it("lists only enforced actions", () => {
     expect(permissionActionsOf("accounting")).toEqual(["export"]);
     expect(isEnforcedPermission("clients", "export")).toBe(false);
     expect(isPermissionModule("nope")).toBe(false);
-    expect(PERMISSION_MODULE_KEYS).toEqual(["clients", "requirements", "candidates", "requirement_history", "vendors", "invoices", "payments", "payroll", "payroll_disbursements", "reports", "report_builder", "accounting"]);
+    expect(PERMISSION_MODULE_KEYS).toEqual(["clients", "requirements", "candidates", "requirement_history", "vendors", "invoices", "payments", "payroll", "payroll_disbursements", "reports", "report_builder", "interviews", "joinings", "joining_billing", "leads", "expenses", "tasks", "accounting"]);
   });
 });

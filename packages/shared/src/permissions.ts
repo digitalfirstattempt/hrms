@@ -2,6 +2,7 @@ import { LEADERSHIP_TL_ACCOUNTS, type Role } from "./roles.js";
 import { ACCOUNTING_EXPORT_ROLES } from "./accounting-export.js";
 import { SALARY_ROLES } from "./employees.js";
 import { INVOICE_WRITE_ROLES } from "./invoices.js";
+import { JOINING_READ_ROLES, JOINING_WRITE_ROLES } from "./joinings.js";
 import { DISBURSEMENT_ROLES } from "./payroll-disbursement.js";
 import { BUILDER_ROLES } from "./report-builder.js";
 import { REQUIREMENT_APPROVE_ROLES, REQUIREMENT_ASSIGN_ROLES } from "./requirements.js";
@@ -43,6 +44,22 @@ export const PERMISSION_EFFECT_LABEL: Record<PermissionEffect, string> = {
   GRANT: "Allowed",
   DENY: "Blocked",
 };
+
+/** The roles of the Interviews and Tasks `NavItem`s (Owner, Manager, TL, Recruiter). */
+const PIPELINE_ROLES = ["BOSS", "MANAGER", "TL", "RECRUITER"] as const satisfies readonly Role[];
+/** The roles of the Leads `NavItem` (Owner, Manager, TL). */
+const LEAD_ROLES = ["BOSS", "MANAGER", "TL"] as const satisfies readonly Role[];
+/** The roles of the Expenses `NavItem` (Owner, Manager, Accounts); only the Owner and a Manager decide. */
+const EXPENSE_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satisfies readonly Role[];
+const EXPENSE_DECIDE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+/** Every action of `actions` held (and grantable) by `roles` alone: the module's old `@Roles`, nothing wider (T-2071, D-2330). */
+function sameRoles<A extends PermissionAction, R extends readonly Role[]>(
+  roles: R,
+  ...actions: A[]
+): Record<A, R> {
+  return Object.fromEntries(actions.map((action) => [action, roles])) as Record<A, R>;
+}
 
 /** The roles of the Reports `NavItem` (Owner, Manager, TL, Accounts). */
 const REPORT_AREA_ROLES = LEADERSHIP_TL_ACCOUNTS;
@@ -225,6 +242,44 @@ export const PERMISSION_MODULES = {
       view: BUILDER_ROLES,
       export: BUILDER_ROLES,
     },
+  },
+  // T-2071 part A (D-2330): defaults are the controllers' old `@Roles` and a GRANT never reaches a role outside them
+  // (the services' scopes return nothing, or the wrong rows, for those roles), so on these modules the builder blocks.
+  interviews: {
+    label: "Interviews",
+    defaults: sameRoles(PIPELINE_ROLES, "view", "create", "edit"),
+    grantable: sameRoles(PIPELINE_ROLES, "view", "create", "edit"),
+  },
+  joinings: {
+    label: "Joinings",
+    defaults: {
+      ...sameRoles(JOINING_READ_ROLES, "view"),
+      ...sameRoles(JOINING_WRITE_ROLES, "create", "edit"),
+    },
+    grantable: {
+      ...sameRoles(JOINING_READ_ROLES, "view"),
+      ...sameRoles(JOINING_WRITE_ROLES, "create", "edit"),
+    },
+  },
+  joining_billing: {
+    label: "Joining billing days",
+    defaults: sameRoles(INVOICE_WRITE_ROLES, "edit"),
+    grantable: sameRoles(INVOICE_WRITE_ROLES, "edit"),
+  },
+  leads: {
+    label: "Leads",
+    defaults: sameRoles(LEAD_ROLES, "view", "create", "edit", "delete", "assign"),
+    grantable: sameRoles(LEAD_ROLES, "view", "create", "edit", "delete", "assign"),
+  },
+  expenses: {
+    label: "Expenses",
+    defaults: { ...sameRoles(EXPENSE_ROLES, "view", "create"), ...sameRoles(EXPENSE_DECIDE_ROLES, "approve") },
+    grantable: { ...sameRoles(EXPENSE_ROLES, "view", "create"), ...sameRoles(EXPENSE_DECIDE_ROLES, "approve") },
+  },
+  tasks: {
+    label: "Tasks",
+    defaults: sameRoles(PIPELINE_ROLES, "view", "create", "edit", "delete"),
+    grantable: sameRoles(PIPELINE_ROLES, "view", "create", "edit", "delete"),
   },
   accounting: {
     label: "Accounting export",
