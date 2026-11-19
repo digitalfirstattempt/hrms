@@ -123,6 +123,7 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
       },
       user: { findMany: vi.fn().mockResolvedValue([]) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
     };
     const service = new VendorPayoutNoticesService(
       prisma as unknown as PrismaService,

@@ -67,6 +67,7 @@ describe('PoliciesService rules', () => {
       user: { findMany: txUserFindMany },
       notification: { createMany: txNotifyMany },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       policyChange: { create: changeCreate },
     };
     const prisma = {

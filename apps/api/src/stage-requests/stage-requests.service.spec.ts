@@ -363,6 +363,7 @@ describe('StageRequestsService', () => {
         user: { findMany: fn().mockResolvedValue([]) },
         notification: { createMany: fn().mockResolvedValue({ count: 1 }) },
         platformNotificationEvent: { findMany: fn().mockResolvedValue([]) },
+        notificationEventSetting: { findMany: fn().mockResolvedValue([]) },
       });
       await service.decide(as('TL'), REQUEST, 'REJECTED', 'No.');
       expect(assertMoveAllowed).not.toHaveBeenCalled();

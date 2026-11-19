@@ -88,6 +88,7 @@ describe('lapsed notice window uses the platform lengths (T-1591)', () => {
       },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
     } as unknown as PrismaService;
     const service = new SubscriptionNoticesService(
       prisma,

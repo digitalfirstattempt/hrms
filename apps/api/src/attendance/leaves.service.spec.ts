@@ -353,6 +353,7 @@ describe('LeavesService flows', () => {
       leaveStatusChange: { create: vi.fn() },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
     };
     const prisma = {
       leaveRequest: {

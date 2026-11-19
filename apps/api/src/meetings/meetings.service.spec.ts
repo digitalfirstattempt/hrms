@@ -103,6 +103,7 @@ describe('MeetingsService', () => {
     meetingAttendee: { deleteMany: ReturnType<typeof vi.fn> };
     notification: { createMany: ReturnType<typeof vi.fn> };
     platformNotificationEvent: { findMany: ReturnType<typeof vi.fn> };
+    notificationEventSetting: { findMany: ReturnType<typeof vi.fn> };
     user: { findMany: ReturnType<typeof vi.fn> };
   };
   let service: MeetingsService;
@@ -130,6 +131,7 @@ describe('MeetingsService', () => {
       meetingAttendee: { deleteMany: vi.fn() },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       user: { findMany: vi.fn().mockResolvedValue([]) },
     };
     prisma = {

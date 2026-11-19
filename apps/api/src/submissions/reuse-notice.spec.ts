@@ -22,6 +22,7 @@ function db(liveIds: string[]) {
     createMany,
     db: {
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       user: {
         findMany: vi.fn((args: { where: { id?: { in: string[] } } }) =>
           Promise.resolve(

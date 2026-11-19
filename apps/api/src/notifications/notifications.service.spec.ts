@@ -85,7 +85,7 @@ describe('NotificationsService', () => {
   describe('list', () => {
     it("pages only the caller's own notifications, newest first", async () => {
       const page = await service.list(ME, { page: 2, pageSize: 10 });
-      const where = { userId: ME.id };
+      const where = { userId: ME.id, hidden: false };
       expect(notification.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where,
@@ -122,11 +122,11 @@ describe('NotificationsService', () => {
     it('filters unread and read', async () => {
       await service.list(ME, { page: 1, pageSize: 10, unread: true });
       expect(notification.count).toHaveBeenLastCalledWith({
-        where: { userId: ME.id, readAt: null },
+        where: { userId: ME.id, hidden: false, readAt: null },
       });
       await service.list(ME, { page: 1, pageSize: 10, unread: false });
       expect(notification.count).toHaveBeenLastCalledWith({
-        where: { userId: ME.id, readAt: { not: null } },
+        where: { userId: ME.id, hidden: false, readAt: { not: null } },
       });
     });
 
@@ -151,7 +151,12 @@ describe('NotificationsService', () => {
         kind: 'INTERVIEW_REMINDER',
       });
       expect(notification.count).toHaveBeenLastCalledWith({
-        where: { userId: ME.id, kind: 'INTERVIEW_REMINDER', readAt: null },
+        where: {
+          userId: ME.id,
+          hidden: false,
+          kind: 'INTERVIEW_REMINDER',
+          readAt: null,
+        },
       });
     });
 
@@ -174,7 +179,7 @@ describe('NotificationsService', () => {
     notification.count.mockResolvedValueOnce(3);
     await expect(service.unreadCount(ME)).resolves.toEqual({ count: 3 });
     expect(notification.count).toHaveBeenCalledWith({
-      where: { userId: ME.id, readAt: null },
+      where: { userId: ME.id, hidden: false, readAt: null },
     });
   });
 
@@ -193,7 +198,9 @@ describe('NotificationsService', () => {
         new NotFoundException('This notification was not found.'),
       );
       expect(notification.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: id(20), userId: ME.id } }),
+        expect.objectContaining({
+          where: { id: id(20), userId: ME.id, hidden: false },
+        }),
       );
       expect(notification.update).not.toHaveBeenCalled();
     });
@@ -226,7 +233,7 @@ describe('NotificationsService', () => {
     notification.updateMany.mockResolvedValueOnce({ count: 4 });
     await expect(service.markAllRead(ME)).resolves.toEqual({ count: 4 });
     expect(notification.updateMany).toHaveBeenCalledWith({
-      where: { userId: ME.id, readAt: null },
+      where: { userId: ME.id, hidden: false, readAt: null },
       data: { readAt: NOW },
     });
   });

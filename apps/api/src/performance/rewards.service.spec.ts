@@ -47,6 +47,7 @@ describe('RewardsService.grant', () => {
     performanceReward: { create: ReturnType<typeof vi.fn> };
     notification: { createMany: ReturnType<typeof vi.fn> };
     platformNotificationEvent: { findMany: ReturnType<typeof vi.fn> };
+    notificationEventSetting: { findMany: ReturnType<typeof vi.fn> };
     user: { findMany: ReturnType<typeof vi.fn> };
   };
   let prisma: {
@@ -79,6 +80,7 @@ describe('RewardsService.grant', () => {
       },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       user: { findMany: vi.fn().mockResolvedValue([]) },
     };
     prisma = {
@@ -179,6 +181,7 @@ describe('RewardsService.grant (refusals)', () => {
       performanceReward: { create: vi.fn().mockResolvedValue(rewardRow) },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       user: { findMany: vi.fn().mockResolvedValue([]) },
     };
     const prisma = {
@@ -476,6 +479,7 @@ describe('RewardsService.claim and handOver (T-815)', () => {
       performanceRewardStatusChange: { create: vi.fn() },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       user: { findMany: vi.fn().mockResolvedValue([]) },
     };
     const prisma = {

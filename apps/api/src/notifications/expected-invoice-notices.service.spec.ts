@@ -40,6 +40,7 @@ function build(rows: unknown[]) {
     notification: { createMany },
     user: { findMany: vi.fn().mockResolvedValue([]) },
     platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+    notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
   } as unknown as PrismaService;
   const settings = {
     get: vi.fn().mockResolvedValue(30),

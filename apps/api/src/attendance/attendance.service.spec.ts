@@ -481,6 +481,7 @@ describe('AttendanceService.checkOut: active-hours shortfall (T-1634, T-1726)', 
       attendanceShortfall: { create },
       notification: { createMany },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
     });
     prisma.user.findMany.mockResolvedValue([
       { id: MANAGER, mutedNotificationKinds: [] },

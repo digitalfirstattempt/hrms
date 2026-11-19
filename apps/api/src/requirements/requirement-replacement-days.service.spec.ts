@@ -66,6 +66,7 @@ function mockPrisma() {
     user: { findMany: vi.fn().mockResolvedValue([{ id: id(9) }]) },
     notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
     platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+    notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
     $queryRaw: vi.fn().mockResolvedValue([{ replacementDays: 15 }]),
     $transaction: (arg: unknown): unknown =>
       Array.isArray(arg)

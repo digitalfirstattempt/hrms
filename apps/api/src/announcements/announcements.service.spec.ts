@@ -144,6 +144,7 @@ describe('AnnouncementsService rules', () => {
       user: { findMany: userFindMany },
       notification: { createMany: notificationCreateMany },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       $transaction: vi.fn((run: (client: unknown) => Promise<unknown>) =>
         run(prisma),
       ),

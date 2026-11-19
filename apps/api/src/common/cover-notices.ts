@@ -1,5 +1,8 @@
 import type { Prisma } from '../generated/prisma/client.js';
-import { createNotifications } from './create-notifications.js';
+import {
+  createNotifications,
+  type NotificationDb,
+} from './create-notifications.js';
 import { fromDbDate, sentenceDay } from './date-only.js';
 
 type Person = { id: string; name: string };
@@ -74,10 +77,7 @@ export function coverNoticeRows(
 
 /** Writes the notices of one cover moment with the caller's transaction client. */
 export function notifyCover(
-  tx: Pick<
-    Prisma.TransactionClient,
-    'user' | 'notification' | 'platformNotificationEvent'
-  >,
+  tx: NotificationDb,
   cover: CoverNotice,
   subject: CoverSubject,
   moment: 'started' | 'ended',
