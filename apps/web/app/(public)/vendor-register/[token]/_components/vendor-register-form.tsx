@@ -202,11 +202,13 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
           setSaved({ token: result.token, expiresAt: result.expiresAt });
           const url = resumeLink(window.location.origin, window.location.pathname, result.token);
           setSavedLink(url);
+          // The draft behind the old link was no longer open, so this save made a new one: the old link stops working.
+          const lead = result.renewed ? "Your earlier saved form had expired, so this is saved as a new one with a new link." : "Form saved.";
           try {
             await navigator.clipboard.writeText(url);
-            toast.success("Form saved. The link to finish it is copied.");
+            toast.success(`${lead} The link to finish it is copied.`);
           } catch {
-            toast.success("Form saved. Copy the link to finish it from the box.");
+            toast.success(`${lead} Copy the link to finish it from the box.`);
           }
         },
       },

@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
-import type { RegistrationDraftData } from "./registration-draft";
+import { saveRegistrationDraftWith, type RegistrationDraftData } from "./registration-draft";
 
 export type RegisterVendorBody = components["schemas"]["RegisterVendorDto"];
 /** The vendor agreement in force, read and ticked on the form (T-1702, D-2201). */
@@ -61,16 +61,18 @@ export type SavedRegistration = components["schemas"]["PublicVendorRegistrationD
 
 /**
  * Saves the form so far on a shared link: the first save makes the draft and answers its resume token once; a later save
- * names the draft by that token (in the body, never the address). No session.
+ * names the draft by that token (in the body, never the address). A draft that is no longer open is replaced by a new
+ * one (`renewed`). No session.
  */
 export function useSaveRegistrationDraft(token: string) {
   return useMutation({
     gcTime: 0,
-    mutationFn: async ({ data, resumeToken }: { data: RegistrationDraftData; resumeToken: string | null }): Promise<SavedRegistration & { token: string }> => {
+    mutationFn: ({ data, resumeToken }: { data: RegistrationDraftData; resumeToken: string | null }) => {
       const params = { path: { token } };
-      if (resumeToken === null) return unwrap(api.POST("/vendor-registration/public/{token}/drafts", { params, body: { data } }));
-      const saved = await unwrap(api.PUT("/vendor-registration/public/{token}/drafts", { params, body: { data, token: resumeToken } }));
-      return { ...saved, token: resumeToken };
+      return saveRegistrationDraftWith(resumeToken, {
+        create: () => unwrap(api.POST("/vendor-registration/public/{token}/drafts", { params, body: { data } })),
+        update: (resume) => unwrap(api.PUT("/vendor-registration/public/{token}/drafts", { params, body: { data, token: resume } })),
+      });
     },
   });
 }

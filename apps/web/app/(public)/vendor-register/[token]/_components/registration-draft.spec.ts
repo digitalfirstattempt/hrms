@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { registrationDraftFrom, resumeLink, resumeTokenFromHash } from "./registration-draft";
+import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
+import { registrationDraftFrom, resumeLink, resumeTokenFromHash, saveRegistrationDraftWith } from "./registration-draft";
 
 describe("registrationDraftFrom", () => {
   it("keeps typed text as typed, drops empty inputs and empty working rows", () => {
@@ -24,6 +25,45 @@ describe("registrationDraftFrom", () => {
   it("keeps the base state when one is picked and never sends a file or the agreement tick", () => {
     const data = registrationDraftFrom(() => "", { vendorType: "AGENCY", baseState: "Maharashtra", locations: [] });
     expect(data).toEqual({ vendorType: "AGENCY", baseState: "Maharashtra" });
+  });
+});
+
+describe("saveRegistrationDraftWith", () => {
+  const saved = { expiresAt: "2026-11-27T00:00:00.000Z" };
+  const calls = () => ({
+    create: vi.fn(async () => ({ ...saved, token: "new" })),
+    update: vi.fn(async () => saved),
+  });
+
+  it("creates on the first save and updates by the token after", async () => {
+    const first = calls();
+    expect(await saveRegistrationDraftWith(null, first)).toEqual({ ...saved, token: "new", renewed: false });
+    expect(first.update).not.toHaveBeenCalled();
+    const later = calls();
+    expect(await saveRegistrationDraftWith("old", later)).toEqual({ ...saved, token: "old", renewed: false });
+    expect(later.update).toHaveBeenCalledWith("old");
+    expect(later.create).not.toHaveBeenCalled();
+  });
+
+  it("makes a new draft and link when the saved one is no longer open", async () => {
+    const c = calls();
+    c.update.mockRejectedValueOnce(new ApiError(404, ["Not found"]));
+    expect(await saveRegistrationDraftWith("old", c)).toEqual({ ...saved, token: "new", renewed: true });
+    expect(c.create).toHaveBeenCalledOnce();
+  });
+
+  it("shows the create's error when the shared link itself is not valid", async () => {
+    const c = calls();
+    c.update.mockRejectedValueOnce(new ApiError(404, ["Not found"]));
+    c.create.mockRejectedValueOnce(new ApiError(404, ["This link is not valid."]));
+    await expect(saveRegistrationDraftWith("old", c)).rejects.toThrow("This link is not valid.");
+  });
+
+  it("never makes a new draft for any other failure", async () => {
+    const c = calls();
+    c.update.mockRejectedValueOnce(new ApiError(400, ["Too long"]));
+    await expect(saveRegistrationDraftWith("old", c)).rejects.toThrow("Too long");
+    expect(c.create).not.toHaveBeenCalled();
   });
 });
 

@@ -1,4 +1,5 @@
 import type { VendorType } from "@fa/shared";
+import { ApiError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 
 export type RegistrationDraftData = components["schemas"]["VendorRegistrationDraftData"];
@@ -22,6 +23,30 @@ export function registrationDraftFrom(
     ...(choices.baseState ? { baseState: choices.baseState } : {}),
     ...(workingLocations.length > 0 ? { workingLocations } : {}),
   };
+}
+
+/** What a save answers: the draft's token and expiry, and whether a new draft replaced one that was no longer open. */
+export type DraftSaveResult<T> = T & { token: string; renewed: boolean };
+
+/**
+ * One save of the form so far (T-2150, D-2430). The first save creates a draft; a later one updates it by its token.
+ * The draft this page writes to can stop being open while the page stays open (its 7 days ran out, it sat idle, or
+ * the cleaner removed it), and the update then answers 404. Make a new draft and link then, so the vendor can still
+ * save. A shared link that is itself no longer valid answers 404 on the create too, and that error is what shows.
+ */
+export async function saveRegistrationDraftWith<T extends { expiresAt: string }>(
+  resumeToken: string | null,
+  calls: { create: () => Promise<T & { token: string }>; update: (token: string) => Promise<T> },
+): Promise<DraftSaveResult<T>> {
+  if (resumeToken !== null) {
+    try {
+      return { ...(await calls.update(resumeToken)), token: resumeToken, renewed: false };
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 404)) throw error;
+      return { ...(await calls.create()), renewed: true };
+    }
+  }
+  return { ...(await calls.create()), renewed: false };
 }
 
 /** The resume token in a `#resume=<token>` fragment, or null. A fragment never reaches a server. */
