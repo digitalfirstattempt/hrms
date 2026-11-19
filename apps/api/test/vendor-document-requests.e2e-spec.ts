@@ -626,6 +626,11 @@ describe('Vendor document requests (e2e)', () => {
         await get(cookie, `/vendors/${a.id}/document-requests/history`).expect(
           403,
         );
+        // KYC files themselves (NEW-029, T-2152): the role is refused before any lookup.
+        await get(
+          cookie,
+          `/vendors/${a.id}/document-requests/${id}/files/${randomUUID()}`,
+        ).expect(403);
       }
       const read = await get(
         c.accounts,

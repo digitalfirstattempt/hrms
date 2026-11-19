@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { Stage } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import {
+  PLACED_STAGE,
+  SELECTED_STAGES,
+  SHORTLISTED_STAGES,
+} from '../common/conversion-stages.js';
 import { requirementScope } from '../common/data-scope.js';
 import { addDays, indiaDayStart } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -20,20 +24,6 @@ import type {
 import { vendorListSql } from './vendors.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
-
-/** Stages that count as shortlisted: the client picked the CV for an interview, or went beyond. */
-export const SHORTLISTED_STAGES: readonly Stage[] = [
-  'INTERVIEW_SCHEDULED',
-  'INTERVIEW_COMPLETED',
-  'SELECTED',
-  'JOINED',
-];
-
-/** Stages that count as selected (T-2047): the client selected the candidate, or they joined. */
-export const SELECTED_STAGES: readonly Stage[] = ['SELECTED', 'JOINED'];
-
-/** The stage that counts as placed. */
-export const PLACED_STAGE: Stage = 'JOINED';
 
 /** `placed / supplied` as a percentage with one decimal; `null` when nothing was supplied. */
 export function successPercent(placed: number, supplied: number) {
@@ -155,8 +145,8 @@ export class VendorPerformanceService {
   ): Promise<VendorPerformancePage> {
     const base = cohort(vendorListSql(caller, query), query);
     const { skip, take } = pageArgs(query);
-    const { rows, totals, vendors, jobs, jobTotals } = await this.prisma.$transaction(
-      async (db) => {
+    const { rows, totals, vendors, jobs, jobTotals } =
+      await this.prisma.$transaction(async (db) => {
         // One connection runs the transaction: queries go one after the other.
         const rows = await db.$queryRaw<PageRow[]>`
           ${base}, "m" AS (
@@ -201,9 +191,7 @@ export class VendorPerformanceService {
           },
         });
         return { rows, totals, vendors, jobs, jobTotals };
-      },
-      READ_TRANSACTION,
-    );
+      }, READ_TRANSACTION);
     // Read in the same snapshot as `rows`, so every row has its vendor.
     const byId = new Map(vendors.map((vendor) => [vendor.id, vendor]));
     const items: VendorPerformanceRow[] = rows.flatMap((row) => {
