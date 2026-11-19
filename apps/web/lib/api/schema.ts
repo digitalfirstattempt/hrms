@@ -6164,6 +6164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard/recruiter-conversion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RecruiterConversionController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboard/trends": {
         parameters: {
             query?: never;
@@ -18673,6 +18689,19 @@ export interface components {
         };
         MyVendorsResponse: {
             items: components["schemas"]["MyVendorRow"][];
+            truncated: boolean;
+        };
+        RecruiterConversionRow: {
+            /** Format: uuid */
+            recruiterId: string;
+            name: string;
+            submitted: number;
+            shortlisted: number;
+            selected: number;
+            joined: number;
+        };
+        RecruiterConversionResponse: {
+            items: components["schemas"]["RecruiterConversionRow"][];
             truncated: boolean;
         };
         TrendMonth: {
@@ -41433,6 +41462,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyVendorsResponse"];
+                };
+            };
+        };
+    };
+    RecruiterConversionController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterConversionResponse"];
                 };
             };
         };

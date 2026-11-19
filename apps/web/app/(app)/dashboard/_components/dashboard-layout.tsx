@@ -17,6 +17,7 @@ import { PipelineStrip } from "./pipeline-strip";
 import { PendingPayments } from "./pending-payments";
 import { QuickActions } from "./quick-actions";
 import { ReceivablePayable } from "./receivable-payable";
+import { RecruiterConversion } from "./recruiter-conversion";
 import { RecruiterVendorCounts } from "./recruiter-vendor-counts";
 import { RevenueChart } from "./revenue-chart";
 import { TargetProgress } from "./target-progress";
@@ -101,6 +102,7 @@ function ManagementGrid() {
           <RecruiterVendorCounts />
         </Cell>
       </Row>
+      <RecruiterConversion />
       <TrendChart />
     </>
   );
