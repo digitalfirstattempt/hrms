@@ -109,6 +109,11 @@ describe('RequirementsService rules', () => {
       'create' | 'findFirst',
       ReturnType<typeof vi.fn>
     >;
+    requirementCommercialChange: Record<
+      'create' | 'findFirst',
+      ReturnType<typeof vi.fn>
+    >;
+    platformNotificationEvent: Record<'findMany', ReturnType<typeof vi.fn>>;
     requirement: Record<
       | 'findFirst'
       | 'findFirstOrThrow'
@@ -160,8 +165,11 @@ describe('RequirementsService rules', () => {
     prisma = {
       client: { findFirst: vi.fn() },
       user: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
-      notification: { createMany: vi.fn() },
+      notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       requirementApprovalChange: { create: vi.fn(), findFirst: vi.fn() },
+      requirementCommercialChange: { create: vi.fn(), findFirst: vi.fn() },
+      // No platform switch turns a notice kind off (T-1633).
+      platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
       requirement: {
         findFirst: vi.fn(),
         findFirstOrThrow: vi.fn().mockResolvedValue(row),
@@ -217,11 +225,22 @@ describe('RequirementsService rules', () => {
     );
     expect(prisma.requirement.create).not.toHaveBeenCalled();
 
-    prisma.client.findFirst.mockResolvedValueOnce({ id: id(30), approvalStatus: 'APPROVED' });
+    prisma.client.findFirst.mockResolvedValueOnce({
+      id: id(30),
+      approvalStatus: 'APPROVED',
+    });
     await service.create(caller('MANAGER'), dto);
     expect(prisma.requirement.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { ...dto, approvalStatus: 'NOT_SUBMITTED', createdById: id(1) },
+        data: {
+          ...dto,
+          feeCtcBasis: null,
+          feeSlabs: Prisma.DbNull,
+          paymentTermsDays: null,
+          commercialStatus: 'APPROVED',
+          approvalStatus: 'NOT_SUBMITTED',
+          createdById: id(1),
+        },
       }),
     );
   });
@@ -237,7 +256,9 @@ describe('RequirementsService rules', () => {
         title: 'Deepa',
         openings: 1,
       }),
-    ).rejects.toThrow(new ConflictException(CLIENT_NOT_APPROVED_FOR_REQUIREMENT));
+    ).rejects.toThrow(
+      new ConflictException(CLIENT_NOT_APPROVED_FOR_REQUIREMENT),
+    );
     expect(prisma.requirement.create).not.toHaveBeenCalled();
   });
 
@@ -247,7 +268,10 @@ describe('RequirementsService rules', () => {
     it.each(['ON_HOLD', 'CLOSED'] as const)(
       'a Manager creating it %s is 403 and nothing is written',
       async (status) => {
-        prisma.client.findFirst.mockResolvedValueOnce({ id: id(30), approvalStatus: 'APPROVED' });
+        prisma.client.findFirst.mockResolvedValueOnce({
+          id: id(30),
+          approvalStatus: 'APPROVED',
+        });
         await expect(
           service.create(caller('MANAGER'), { ...base, status }),
         ).rejects.toThrow(ForbiddenException);
@@ -256,7 +280,10 @@ describe('RequirementsService rules', () => {
     );
 
     it('a Manager may create it Open, and the Owner may create it On hold', async () => {
-      prisma.client.findFirst.mockResolvedValue({ id: id(30), approvalStatus: 'APPROVED' });
+      prisma.client.findFirst.mockResolvedValue({
+        id: id(30),
+        approvalStatus: 'APPROVED',
+      });
       await service.create(caller('MANAGER'), { ...base, status: 'OPEN' });
       await service.create(caller('BOSS'), { ...base, status: 'ON_HOLD' });
       expect(prisma.requirement.create).toHaveBeenCalledTimes(2);
@@ -267,7 +294,10 @@ describe('RequirementsService rules', () => {
     const base = { clientId: id(30), title: 'Deepa', openings: 1 };
 
     it('Yes on create stores a new apply token and the response carries the link for a Manager', async () => {
-      prisma.client.findFirst.mockResolvedValueOnce({ id: id(30), approvalStatus: 'APPROVED' });
+      prisma.client.findFirst.mockResolvedValueOnce({
+        id: id(30),
+        approvalStatus: 'APPROVED',
+      });
       prisma.requirement.create.mockResolvedValueOnce({
         ...row,
         applyToken: 'tok',
@@ -284,7 +314,10 @@ describe('RequirementsService rules', () => {
     });
 
     it('No or left out on create stores no token', async () => {
-      prisma.client.findFirst.mockResolvedValue({ id: id(30), approvalStatus: 'APPROVED' });
+      prisma.client.findFirst.mockResolvedValue({
+        id: id(30),
+        approvalStatus: 'APPROVED',
+      });
       await service.create(caller('BOSS'), {
         ...base,
         publishOnWebsite: false,
@@ -296,7 +329,10 @@ describe('RequirementsService rules', () => {
     });
 
     it('a role that cannot manage apply links gets 403 and nothing is written', async () => {
-      prisma.client.findFirst.mockResolvedValue({ id: id(30), approvalStatus: 'APPROVED' });
+      prisma.client.findFirst.mockResolvedValue({
+        id: id(30),
+        approvalStatus: 'APPROVED',
+      });
       await expect(
         service.create(caller('TL'), { ...base, publishOnWebsite: true }),
       ).rejects.toThrow(ForbiddenException);
@@ -374,7 +410,10 @@ describe('RequirementsService rules', () => {
   });
 
   it('creates with the details, picking each field instead of spreading the body', async () => {
-    prisma.client.findFirst.mockResolvedValueOnce({ id: id(30), approvalStatus: 'APPROVED' });
+    prisma.client.findFirst.mockResolvedValueOnce({
+      id: id(30),
+      approvalStatus: 'APPROVED',
+    });
     const dto = {
       clientId: id(30),
       title: 'Deepa',
@@ -412,9 +451,248 @@ describe('RequirementsService rules', () => {
       industry: undefined,
       feePercentBp: undefined,
       replacementDays: undefined,
+      feeCtcBasis: null,
+      feeSlabs: Prisma.DbNull,
+      paymentTermsDays: null,
+      // The Owner's own fee is approved at once, and its first trail row says so (T-2151, D-2451).
+      commercialStatus: 'APPROVED',
       approvalStatus: 'NOT_SUBMITTED',
       applyToken: undefined,
       createdById: id(1),
+    });
+    expect(prisma.requirementCommercialChange.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fromStatus: null,
+        toStatus: 'APPROVED',
+        feePaise: 1_500_000,
+        changedById: id(1),
+      }),
+    });
+  });
+
+  describe('JD fee override approval (T-2151, D-2451)', () => {
+    const base = { clientId: id(30), title: 'Deepa', openings: 1 };
+    const stored = {
+      commercialStatus: 'APPROVED',
+      feePaise: null,
+      feePercentBp: null,
+      feeCtcBasis: null,
+      feeSlabs: null,
+      paymentTermsDays: null,
+    };
+
+    it("a Manager's new JD with its own fee terms waits for approval and tells the Owners and the client's Manager", async () => {
+      prisma.client.findFirst.mockResolvedValueOnce({
+        id: id(30),
+        approvalStatus: 'APPROVED',
+      });
+      prisma.requirement.findUniqueOrThrow.mockResolvedValueOnce({
+        title: 'Deepa',
+        client: { name: 'Deepa Traders', managerId: id(1) },
+      });
+      prisma.$queryRaw.mockResolvedValueOnce([{ id: id(1) }, { id: id(7) }]);
+      await service.create(caller('MANAGER'), {
+        ...base,
+        paymentTermsDays: 45,
+        feeCtcBasis: 'MONTHLY_CTC',
+      });
+      expect(
+        prisma.requirement.create.mock.calls[0][0].data.commercialStatus,
+      ).toBe('PENDING');
+      expect(prisma.requirementCommercialChange.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          fromStatus: null,
+          toStatus: 'PENDING',
+          paymentTermsDays: 45,
+          feeCtcBasis: 'MONTHLY_CTC',
+        }),
+      });
+      // The proposer is never told about their own proposal.
+      const notices = prisma.notification.createMany.mock.calls[0][0].data;
+      expect(notices.map((n: { userId: string }) => n.userId)).toEqual([id(7)]);
+    });
+
+    it('a JD made without fee terms needs no approval and writes no trail row', async () => {
+      prisma.client.findFirst.mockResolvedValueOnce({
+        id: id(30),
+        approvalStatus: 'APPROVED',
+      });
+      await service.create(caller('MANAGER'), base);
+      expect(
+        prisma.requirement.create.mock.calls[0][0].data.commercialStatus,
+      ).toBe('APPROVED');
+      expect(prisma.requirementCommercialChange.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses slabs that cannot price a fee, before anything is written', async () => {
+      prisma.client.findFirst.mockResolvedValueOnce({
+        id: id(30),
+        approvalStatus: 'APPROVED',
+      });
+      await expect(
+        service.create(caller('BOSS'), {
+          ...base,
+          feeSlabs: [
+            { upToCtcPaise: 50_000_000, flatPaise: 100_000, basisPoints: 500 },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.requirement.create).not.toHaveBeenCalled();
+    });
+
+    it("a Manager's edit of the fee sends it back to waiting; an edit of anything else leaves it", async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.$queryRaw.mockResolvedValueOnce([{ status: 'OPEN' }]);
+      prisma.requirement.findUniqueOrThrow.mockResolvedValueOnce(stored);
+      prisma.requirement.update.mockResolvedValueOnce({ status: 'OPEN' });
+      prisma.requirement.findUniqueOrThrow.mockResolvedValueOnce({
+        title: 'Deepa',
+        client: { name: 'Deepa Traders', managerId: id(1) },
+      });
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+      await service.update(caller('MANAGER'), id(20), { feePercentBp: 1200 });
+      expect(prisma.requirement.update.mock.calls[0][0].data).toMatchObject({
+        feePercentBp: 1200,
+        commercialStatus: 'PENDING',
+        commercialNote: null,
+      });
+      expect(prisma.requirementCommercialChange.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          fromStatus: 'APPROVED',
+          toStatus: 'PENDING',
+          feePercentBp: 1200,
+        }),
+      });
+
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.$queryRaw.mockResolvedValueOnce([{ status: 'OPEN' }]);
+      prisma.requirement.findUniqueOrThrow.mockResolvedValueOnce({
+        ...stored,
+        commercialStatus: 'PENDING',
+        feePercentBp: 1200,
+      });
+      prisma.requirement.update.mockResolvedValueOnce({ status: 'OPEN' });
+      await service.update(caller('MANAGER'), id(20), {
+        title: 'Deepa',
+        feePercentBp: 1200,
+      });
+      expect(
+        prisma.requirement.update.mock.calls[1][0].data,
+      ).not.toHaveProperty('commercialStatus');
+      expect(prisma.requirementCommercialChange.create).toHaveBeenCalledTimes(
+        1,
+      );
+    });
+
+    it("the Owner's edit of the fee is approved at once", async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.$queryRaw.mockResolvedValueOnce([{ status: 'OPEN' }]);
+      prisma.requirement.findUniqueOrThrow.mockResolvedValueOnce({
+        ...stored,
+        commercialStatus: 'PENDING',
+      });
+      prisma.requirement.update.mockResolvedValueOnce({ status: 'OPEN' });
+      await service.update(caller('BOSS'), id(20), {
+        feeSlabs: [
+          { upToCtcPaise: 50_000_000, flatPaise: 100_000, basisPoints: null },
+          { upToCtcPaise: null, flatPaise: null, basisPoints: 800 },
+        ],
+      });
+      expect(prisma.requirement.update.mock.calls[0][0].data).toMatchObject({
+        commercialStatus: 'APPROVED',
+        feeSlabs: [
+          { upToCtcPaise: 50_000_000, flatPaise: 100_000, basisPoints: null },
+          { upToCtcPaise: null, flatPaise: null, basisPoints: 800 },
+        ],
+      });
+      expect(prisma.notification.createMany).not.toHaveBeenCalled();
+    });
+
+    it('a Team Lead may not send fee terms (403)', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      await expect(
+        service.update(caller('TL'), id(20), { paymentTermsDays: 30 }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    describe('decideCommercial', () => {
+      const pending = {
+        title: 'Deepa',
+        ...stored,
+        commercialStatus: 'PENDING',
+        feePaise: 900_000,
+        client: { name: 'Deepa Traders' },
+      };
+      const named = (role: Role) => ({ ...caller(role), name: 'Deepa' });
+
+      it('is 403 for a role that does not decide, before any query', async () => {
+        await expect(
+          service.decideCommercial(named('ACCOUNTS'), id(20), 'APPROVED', null),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.requirement.findFirst).not.toHaveBeenCalled();
+      });
+
+      it('is 409 when nothing waits', async () => {
+        prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+        prisma.requirement.findUniqueOrThrow.mockResolvedValueOnce({
+          ...pending,
+          commercialStatus: 'APPROVED',
+        });
+        await expect(
+          service.decideCommercial(named('BOSS'), id(20), 'APPROVED', null),
+        ).rejects.toThrow(ConflictException);
+      });
+
+      it('a Manager may not approve terms they set; the Owner may', async () => {
+        prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+        prisma.requirement.findUniqueOrThrow.mockResolvedValueOnce(pending);
+        prisma.requirementCommercialChange.findFirst.mockResolvedValueOnce({
+          changedById: id(1),
+        });
+        await expect(
+          service.decideCommercial(named('MANAGER'), id(20), 'APPROVED', null),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.requirement.updateMany).not.toHaveBeenCalled();
+
+        prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+        prisma.requirement.findUniqueOrThrow.mockResolvedValueOnce(pending);
+        prisma.requirementCommercialChange.findFirst.mockResolvedValueOnce({
+          changedById: id(1),
+        });
+        await service.decideCommercial(named('BOSS'), id(20), 'APPROVED', null);
+        expect(prisma.requirement.updateMany).toHaveBeenCalledWith({
+          where: { id: id(20), archivedAt: null, commercialStatus: 'PENDING' },
+          data: { commercialStatus: 'APPROVED', commercialNote: null },
+        });
+        expect(prisma.requirementCommercialChange.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            fromStatus: 'PENDING',
+            toStatus: 'APPROVED',
+            feePaise: 900_000,
+          }),
+        });
+      });
+
+      it('a rejection keeps the reason and tells the proposer', async () => {
+        prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+        prisma.requirement.findUniqueOrThrow.mockResolvedValueOnce(pending);
+        prisma.requirementCommercialChange.findFirst.mockResolvedValueOnce({
+          changedById: id(7),
+        });
+        prisma.user.findFirst.mockResolvedValueOnce({ id: id(7) });
+        await service.decideCommercial(
+          named('MANAGER'),
+          id(20),
+          'REJECTED',
+          'Too high',
+        );
+        expect(prisma.requirement.updateMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: { commercialStatus: 'REJECTED', commercialNote: 'Too high' },
+          }),
+        );
+        expect(prisma.notification.createMany).toHaveBeenCalled();
+      });
     });
   });
 

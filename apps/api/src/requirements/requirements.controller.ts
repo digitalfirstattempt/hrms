@@ -10,9 +10,15 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
+  ApiConsumes,
+  ApiProduces,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiNoContentResponse,
@@ -23,6 +29,14 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { PaginationQuery } from '../common/pagination.query.js';
+import { storedFileDownload } from '../common/stored-file-download.js';
+import {
+  RESUME_MIME_TYPES,
+  type UploadedResume,
+} from '../candidates/resume-file.js';
+import { RequirementCommercialChangePage } from './dto/requirement-commercial-change.response.js';
+import { JdFileUploadInterceptor } from './jd-file-upload.interceptor.js';
+import { RequirementJdFileService } from './requirement-jd-file.service.js';
 import { AssignmentChangePage } from './dto/assignment-change.response.js';
 import {
   CreateRequirementCoverDto,
@@ -38,6 +52,7 @@ import { RejectRequirementDto } from './dto/reject-requirement.dto.js';
 import { RequirementPipelineQuery } from './dto/requirement-pipeline.query.js';
 import { RequirementPipelinePage } from './dto/requirement-pipeline.response.js';
 import {
+  RequirementJdFileResponse,
   RequirementPage,
   RequirementResponse,
 } from './dto/requirement.response.js';
@@ -97,7 +112,105 @@ export class RequirementsController {
     private readonly vendorResponses: RequirementVendorResponsesService,
     private readonly statusRequestsService: RequirementStatusRequestsService,
     private readonly replacementDays: RequirementReplacementDaysService,
+    private readonly jdFiles: RequirementJdFileService,
   ) {}
+
+  /** Adds or replaces the JD file (T-2151, FLOW-012). */
+  @Put(':id/jd-file')
+  @RequirePermission('requirements', 'edit')
+  @UseInterceptors(JdFileUploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description:
+      'PDF, DOC or DOCX, at most 2 MB. Replaces the current JD file.',
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOkResponse({ type: RequirementJdFileResponse })
+  @ApiBadRequestResponse({
+    description: 'No file, not a PDF/DOC/DOCX, or larger than 2 MB.',
+  })
+  @ApiNotFoundResponse({
+    description: 'Not found, archived or outside your scope.',
+  })
+  uploadJdFile(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: UploadedResume | undefined,
+  ): Promise<RequirementJdFileResponse> {
+    return this.jdFiles.upload(user, id, file);
+  }
+
+  @Get(':id/jd-file')
+  @RequirePermission('requirements', 'view')
+  @ApiProduces(...RESUME_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The JD file, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({
+    description: 'Not found, outside your scope, or no JD file.',
+  })
+  async downloadJdFile(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(await this.jdFiles.download(user, id));
+  }
+
+  /** The fee override's proposals and decisions (T-2151, D-2452); fee roles only, checked in the service. */
+  @Get(':id/commercial-changes')
+  @RequirePermission('requirements', 'view')
+  @ApiOkResponse({ type: RequirementCommercialChangePage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiForbiddenResponse({ description: 'Your role does not see the fee.' })
+  commercialChanges(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<RequirementCommercialChangePage> {
+    return this.requirements.commercialChanges(user, id, query);
+  }
+
+  /** Approve the JD's fee override: the Owner or the client's Manager, not the person who set it (D-2451). */
+  @Post(':id/commercial/approve')
+  @RequirePermission('requirements', 'approve')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RequirementResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiForbiddenResponse({ description: 'You set these fee terms.' })
+  @ApiConflictResponse({ description: 'Not waiting for approval.' })
+  approveCommercial(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RequirementResponse> {
+    return this.requirements.decideCommercial(user, id, 'APPROVED', null);
+  }
+
+  /** Reject the JD's fee override with a reason; the client's terms keep applying (D-2451). */
+  @Post(':id/commercial/reject')
+  @RequirePermission('requirements', 'approve')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RequirementResponse })
+  @ApiBadRequestResponse({ description: 'A reason is required.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiForbiddenResponse({ description: 'You set these fee terms.' })
+  @ApiConflictResponse({ description: 'Not waiting for approval.' })
+  rejectCommercial(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: RejectRequirementDto,
+  ): Promise<RequirementResponse> {
+    return this.requirements.decideCommercial(
+      user,
+      id,
+      'REJECTED',
+      body.reason,
+    );
+  }
 
   @Get()
   @RequirePermission('requirements', 'view')

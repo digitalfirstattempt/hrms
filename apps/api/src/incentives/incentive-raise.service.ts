@@ -41,6 +41,7 @@ const JOINING_SELECT = {
       requirement: {
         select: {
           feePaise: true,
+          commercialStatus: true,
           client: { select: { id: true, feePaise: true, billingDays: true } },
         },
       },
@@ -204,7 +205,11 @@ export class IncentiveRaiseService {
       let amountPaise: number | null;
       let feePaise: number | null = null;
       if (rule.kind === 'PERCENT_OF_FEE') {
-        feePaise = requirement.feePaise ?? requirement.client.feePaise;
+        // The JD's own fee counts only while its fee override is approved (T-2151, D-2451).
+        feePaise =
+          (requirement.commercialStatus === 'APPROVED'
+            ? requirement.feePaise
+            : null) ?? requirement.client.feePaise;
         if (!feePaise || feePaise < 1 || rule.basisPoints === null) {
           noFee += 1;
           continue;

@@ -2,6 +2,7 @@ import type { CommercialTerms } from '@fa/shared';
 import { describe, expect, it } from 'vitest';
 import {
   clientSourcing,
+  creditDaysFor,
   expectedAmount,
   expectedInvoice,
   missingFeeInputMessage,
@@ -417,5 +418,68 @@ describe('fee bases (T-1797, D-2230)', () => {
     expect(missingFeeInputMessage('OFFERED_CTC', 'Deepa')).toBe(
       'The fee for Deepa is worked out from the offered CTC, which is not on the joining. Enter it on the joining first.',
     );
+  });
+});
+
+describe('JD salary slabs and payment terms (T-2151, D-2451)', () => {
+  const slabs = [
+    { upToCtcPaise: 50_000_000, flatPaise: 2_500_000, basisPoints: null },
+    { upToCtcPaise: null, flatPaise: null, basisPoints: 800 },
+  ];
+  const fee = {
+    jdFeePaise: 4_200_000 as number | null,
+    clientFeePaise: 3_600_000 as number | null,
+    jdApproved: true,
+    feePercentBp: null as number | null,
+    jdSlabs: slabs,
+    annualCtcPaise: 40_000_000 as number | null,
+  };
+
+  it('prices the band the annual CTC falls in, ahead of the JD flat fee', () => {
+    expect(expectedAmount(fee)).toEqual({
+      amountPaise: 2_500_000,
+      basis: 'JD_SLAB',
+      missing: null,
+    });
+    expect(expectedAmount({ ...fee, annualCtcPaise: 100_000_000 })).toEqual({
+      amountPaise: 8_000_000,
+      basis: 'JD_SLAB',
+      missing: null,
+    });
+  });
+
+  it('comes after the JD percent', () => {
+    expect(expectedAmount({ ...fee, feePercentBp: 1000 }).basis).toBe(
+      'JD_PERCENT',
+    );
+  });
+
+  it('without a CTC falls back to the JD flat fee', () => {
+    expect(expectedAmount({ ...fee, annualCtcPaise: null })).toEqual({
+      amountPaise: 4_200_000,
+      basis: 'JD_FLAT',
+      missing: null,
+    });
+  });
+
+  it('without a CTC or a flat fee names the CTC when nothing else prices it', () => {
+    expect(
+      expectedAmount({
+        ...fee,
+        jdFeePaise: null,
+        clientFeePaise: null,
+        annualCtcPaise: null,
+      }),
+    ).toEqual({ amountPaise: null, basis: null, missing: 'OFFERED_CTC' });
+  });
+
+  it('an unreleased JD prices nothing of its own', () => {
+    expect(expectedAmount({ ...fee, jdApproved: false }).basis).toBe('CLIENT');
+  });
+
+  it('the JD payment terms come before the client credit days and the default', () => {
+    expect(creditDaysFor(15, 45, 30)).toBe(15);
+    expect(creditDaysFor(null, 45, 30)).toBe(45);
+    expect(creditDaysFor(null, null, 30)).toBe(30);
   });
 });

@@ -1,4 +1,10 @@
-import { commercialFor, feeBaseFor, snapshotRate } from './rate-snapshot.js';
+import { Prisma } from '../generated/prisma/client.js';
+import {
+  commercialFor,
+  feeBaseFor,
+  overrideFor,
+  snapshotRate,
+} from './rate-snapshot.js';
 
 const NONE = {
   rateSnapshotAt: null,
@@ -54,8 +60,68 @@ describe('commercialFor', () => {
   });
 });
 
+describe('the JD fee override (T-2151, D-2451)', () => {
+  const jd = {
+    approvalStatus: 'APPROVED',
+    commercialStatus: 'APPROVED',
+    feeCtcBasis: null,
+    feeSlabs: [{ upToCtcPaise: null, flatPaise: 50_000, basisPoints: null }],
+    paymentTermsDays: 15,
+  };
+  const none = {
+    rateSnapshotAt: null,
+    rateFeeSlabs: null,
+    ratePaymentTermsDays: null,
+  };
+
+  it('commercialFor drops the live fee and percent while the override waits', () => {
+    expect(
+      commercialFor(NONE, { ...LIVE, commercialStatus: 'PENDING' }),
+    ).toEqual({
+      jdFeePaise: null,
+      feePercentBp: null,
+      replacementDays: 90,
+      jdApproved: true,
+    });
+  });
+
+  it('overrideFor reads the live approved slabs and terms, and none while waiting or rejected', () => {
+    expect(overrideFor(none, jd)).toEqual({
+      jdSlabs: jd.feeSlabs,
+      paymentTermsDays: 15,
+    });
+    for (const commercialStatus of ['PENDING', 'REJECTED']) {
+      expect(overrideFor(none, { ...jd, commercialStatus })).toEqual({
+        jdSlabs: null,
+        paymentTermsDays: null,
+      });
+    }
+  });
+
+  it('overrideFor reads the copy taken at Joined over a later JD edit', () => {
+    expect(
+      overrideFor(
+        {
+          rateSnapshotAt: new Date(),
+          rateFeeSlabs: null,
+          ratePaymentTermsDays: 30,
+        },
+        jd,
+      ),
+    ).toEqual({ jdSlabs: null, paymentTermsDays: 30 });
+  });
+});
+
 describe('snapshotRate', () => {
-  function tx(approvalStatus: string) {
+  const SLABS = [
+    { upToCtcPaise: 50_000_000, flatPaise: 100_000, basisPoints: null },
+    { upToCtcPaise: null, flatPaise: null, basisPoints: 800 },
+  ];
+  function tx(
+    approvalStatus: string,
+    over: Record<string, unknown> = {},
+    commercialStatus = 'APPROVED',
+  ) {
     const update = vi.fn();
     const findUnique = vi.fn().mockResolvedValue({
       id: 'j1',
@@ -63,10 +129,15 @@ describe('snapshotRate', () => {
       submission: {
         requirement: {
           approvalStatus,
+          commercialStatus,
           feePaise: 4_200_000,
           feePercentBp: 1000,
           replacementDays: 90,
+          feeCtcBasis: null,
+          feeSlabs: null,
+          paymentTermsDays: null,
           client: { feeCtcBasis: 'TAKE_HOME' },
+          ...over,
         },
       },
     });
@@ -94,6 +165,8 @@ describe('snapshotRate', () => {
         rateReplacementDays: 90,
         rateFeeCtcBasis: 'TAKE_HOME',
         rateMonthlyTakeHomePaise: 5_000_000,
+        rateFeeSlabs: Prisma.DbNull,
+        ratePaymentTermsDays: null,
       },
     });
   });
@@ -112,6 +185,50 @@ describe('snapshotRate', () => {
       rateReplacementDays: null,
       rateFeeCtcBasis: 'TAKE_HOME',
       rateMonthlyTakeHomePaise: 5_000_000,
+      rateFeeSlabs: Prisma.DbNull,
+      ratePaymentTermsDays: null,
+    });
+  });
+
+  it("copies the approved override's slabs, payment terms and own basis (T-2151, D-2453)", async () => {
+    const t = tx('APPROVED', {
+      feeCtcBasis: 'MONTHLY_CTC',
+      feeSlabs: SLABS,
+      paymentTermsDays: 45,
+    });
+    await snapshotRate(
+      t.db,
+      { submissionId: 's1', from: 'SELECTED', to: 'JOINED' },
+      now,
+    );
+    expect(t.update.mock.calls[0][0].data).toMatchObject({
+      rateFeePaise: 4_200_000,
+      rateFeeCtcBasis: 'MONTHLY_CTC',
+      rateFeeSlabs: SLABS,
+      ratePaymentTermsDays: 45,
+    });
+  });
+
+  it('an override waiting for approval copies only the replacement days and the client basis (T-2151, D-2453)', async () => {
+    const t = tx(
+      'APPROVED',
+      { feeCtcBasis: 'MONTHLY_CTC', feeSlabs: SLABS, paymentTermsDays: 45 },
+      'PENDING',
+    );
+    await snapshotRate(
+      t.db,
+      { submissionId: 's1', from: 'SELECTED', to: 'JOINED' },
+      now,
+    );
+    expect(t.update.mock.calls[0][0].data).toEqual({
+      rateSnapshotAt: now,
+      rateFeePaise: null,
+      rateFeePercentBp: null,
+      rateReplacementDays: 90,
+      rateFeeCtcBasis: 'TAKE_HOME',
+      rateMonthlyTakeHomePaise: 5_000_000,
+      rateFeeSlabs: Prisma.DbNull,
+      ratePaymentTermsDays: null,
     });
   });
 

@@ -16,6 +16,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   billableFrom,
   feeFor,
+  invoicePaymentTerms,
   InvoicesService,
   selectedOn,
   selectionBillableFrom,
@@ -55,6 +56,7 @@ function joining(
         id: 'r',
         title: 'Telecaller',
         feePaise: over.requirementFee ?? null,
+        commercialStatus: 'APPROVED',
         clientId: CLIENT,
         client: {
           id: CLIENT,
@@ -94,6 +96,34 @@ describe('feeFor', () => {
 
   it('is null when neither has one', () => {
     expect(feeFor(joining())).toBeNull();
+  });
+
+  it("ignores the requirement's own fee while its fee override waits (T-2151, D-2451)", () => {
+    const row = joining({ requirementFee: 4_200_000, clientFee: 3_600_000 });
+    const waiting = {
+      ...row,
+      submission: {
+        ...row.submission,
+        requirement: {
+          ...row.submission.requirement,
+          commercialStatus: 'PENDING',
+        },
+      },
+    } as typeof row;
+    expect(feeFor(waiting)).toBe(3_600_000);
+  });
+});
+
+describe('invoicePaymentTerms (T-2151, D-2451)', () => {
+  it('takes the JD terms when every line names the same', () => {
+    expect(invoicePaymentTerms([15, 15], 45)).toBe(15);
+  });
+
+  it("takes the client's credit days when lines differ or one has none", () => {
+    expect(invoicePaymentTerms([15, 30], 45)).toBe(45);
+    expect(invoicePaymentTerms([15, null], 45)).toBe(45);
+    expect(invoicePaymentTerms([null], null)).toBeNull();
+    expect(invoicePaymentTerms([], 45)).toBe(45);
   });
 });
 
@@ -291,6 +321,7 @@ function billableJoining(
         id: id(n + 3000),
         title: 'Telecaller',
         approvalStatus: 'APPROVED',
+        commercialStatus: 'APPROVED',
         feePaise: over.fee === undefined ? 1_000_000 : over.fee,
         clientId: over.clientId ?? CLIENT,
         client: {
@@ -325,6 +356,7 @@ function selectedSubmission(
       id: id(n + 3000),
       title: 'Telecaller',
       feePaise: (over.fee ?? 800_000) as number | null,
+      commercialStatus: 'APPROVED',
       clientId: CLIENT,
       client: {
         id: CLIENT,
@@ -1792,6 +1824,7 @@ describe('InvoicesService.billable', () => {
           id: id(2),
           title: 'Dev',
           approvalStatus: 'APPROVED',
+          commercialStatus: 'APPROVED',
           feePaise: 500_000,
           client: {
             id: CLIENT,
@@ -1875,6 +1908,7 @@ describe('InvoicesService.billable', () => {
           id: id(32),
           title: 'Dev',
           approvalStatus: 'APPROVED',
+          commercialStatus: 'APPROVED',
           feePaise: null,
           client: {
             id: CLIENT,
@@ -1899,6 +1933,7 @@ describe('InvoicesService.billable', () => {
           id: id(42),
           title: 'Dev',
           approvalStatus: 'APPROVED',
+          commercialStatus: 'APPROVED',
           feePaise: 0,
           client: {
             id: CLIENT,
@@ -1923,6 +1958,7 @@ describe('InvoicesService.billable', () => {
           id: id(52),
           title: 'Dev',
           approvalStatus: 'APPROVED',
+          commercialStatus: 'APPROVED',
           feePaise: 100_000,
           client: {
             id: CLIENT,

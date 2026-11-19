@@ -1,9 +1,13 @@
-import { quoteFee, type CommercialTerms } from '@fa/shared';
+import { quoteFee, type CommercialTerms, type FeeSlab } from '@fa/shared';
 import { addDays, daysBetween } from '../common/date-only.js';
 import {
   commercialFor,
   feeBaseFor,
+  liveFeeCtcBasis,
+  overrideFor,
   type FeeBaseSnapshot,
+  type JdOverride,
+  type OverrideSnapshot,
   type RateSnapshot,
 } from './rate-snapshot.js';
 
@@ -26,6 +30,7 @@ export type ExpectedInvoice = {
  */
 export const FEE_BASES = [
   'JD_PERCENT',
+  'JD_SLAB',
   'JD_FLAT',
   'SOURCING',
   'CLIENT_PERCENT',
@@ -54,6 +59,8 @@ export type ExpectedFeeInput = {
   clientFeePaise: number | null;
   jdApproved: boolean;
   feePercentBp: number | null;
+  /** The approved JD's salary slabs on the annual CTC (T-2151, D-2451); left out or null = none. */
+  jdSlabs?: FeeSlab[] | null;
   annualCtcPaise: number | null;
   /**
    * The client's one-time sourcing fee when it bills joinings by it (a Payroll Staffing client, T-2053, D-2132), else
@@ -189,9 +196,23 @@ function clientTermsAmount(input: ExpectedFeeInput): FeeAmount | null {
   return null;
 }
 
+/** A JD's salary slabs as SLAB terms, so `quoteFee` prices them like a client's (T-2151, D-2451). */
+export function jdSlabTerms(slabs: FeeSlab[]): CommercialTerms {
+  return {
+    model: 'SLAB',
+    feePaise: null,
+    feeBasisPoints: null,
+    minFeePaise: null,
+    feeBase: null,
+    slabs,
+    milestones: [],
+  };
+}
+
 /**
  * The amount before GST, where it came from and, when there is none for lack of a joining value, which one (T-1797,
- * D-2230). The approved JD's percent of the fee base, else the client's sourcing fee when it bills joinings by it
+ * D-2230). The approved JD's percent of the fee base, else the approved JD's salary slab on the annual CTC (T-2151,
+ * D-2451), else the client's sourcing fee when it bills joinings by it
  * (D-2132), else the JD's own flat fee, else the client's commercial terms (percent of the fee base, CTC slab or the
  * milestone total), else the client's flat fee. One rule for the billing-due list and the raise (T-1796). An unapproved
  * JD has no commercial yet, so its fee and percent are ignored (NEW-081). A JD percent without its base falls back to
@@ -211,6 +232,19 @@ export function expectedAmount(input: ExpectedFeeInput): FeeAmount {
       };
     }
     missing = base.missing;
+  }
+  const jdSlabs = input.jdApproved ? (input.jdSlabs ?? null) : null;
+  if (jdSlabs !== null && jdSlabs.length > 0) {
+    // Like the client's slabs, the bands and a band's percentage read the annual CTC whatever the fee basis (D-2451).
+    const ctc = input.annualCtcPaise;
+    if (ctc !== null && ctc > 0) {
+      const fee = quoteFee(jdSlabTerms(jdSlabs), ctc)?.feePaise ?? null;
+      if (fee !== null) {
+        return { amountPaise: fee, basis: 'JD_SLAB', missing: null };
+      }
+    } else {
+      missing ??= 'OFFERED_CTC';
+    }
   }
   const { sourcing } = input;
   if (
@@ -252,16 +286,30 @@ export const JOINING_FEE_SELECT = {
   rateReplacementDays: true,
   rateFeeCtcBasis: true,
   rateMonthlyTakeHomePaise: true,
+  rateFeeSlabs: true,
+  ratePaymentTermsDays: true,
+} as const;
+
+/** The requirement columns `joiningFeeInput` reads besides its client (T-2151: the fee override and its approval). */
+export const REQUIREMENT_FEE_SELECT = {
+  approvalStatus: true,
+  commercialStatus: true,
+  feePaise: true,
+  feePercentBp: true,
+  replacementDays: true,
+  feeCtcBasis: true,
+  feeSlabs: true,
+  paymentTermsDays: true,
 } as const;
 
 /** A joining with its JD and client, as `joiningFeeInput` reads it (the raise's and the reminder's selects). */
 export type JoiningFeeRow = RateSnapshot &
-  FeeBaseSnapshot & {
+  FeeBaseSnapshot &
+  OverrideSnapshot & {
     annualCtcPaise: number | null;
     monthlyTakeHomePaise: number | null;
     submission: {
-      requirement: {
-        approvalStatus: string;
+      requirement: JdOverride & {
         feePaise: number | null;
         feePercentBp: number | null;
         replacementDays: number | null;
@@ -290,15 +338,28 @@ export function joiningFeeInput(
   const { requirement } = row.submission;
   return {
     ...commercialFor(row, requirement),
+    ...overrideFor(row, requirement),
     clientFeePaise: requirement.client.feePaise,
     sourcing: clientSourcing(requirement.client),
     clientTerms: terms,
     ...feeBaseFor(row, {
-      feeCtcBasis: requirement.client.feeCtcBasis,
+      feeCtcBasis: liveFeeCtcBasis(requirement, requirement.client.feeCtcBasis),
       monthlyTakeHomePaise: row.monthlyTakeHomePaise,
     }),
     annualCtcPaise: row.annualCtcPaise,
   };
+}
+
+/**
+ * The credit days a joining's invoice is due after (T-2151, D-2451): the approved JD's payment terms (copied at
+ * Joined), else the client's credit days, else the agency's default due days.
+ */
+export function creditDaysFor(
+  paymentTermsDays: number | null,
+  clientCreditDays: number | null,
+  defaultDueDays: number,
+): number {
+  return paymentTermsDays ?? clientCreditDays ?? defaultDueDays;
 }
 
 /**

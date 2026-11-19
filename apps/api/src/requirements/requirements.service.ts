@@ -6,7 +6,9 @@ import {
   canSeeRequirementFee,
   canSeeRequirementHistory,
   canSeeReplacementDays,
+  canDecideRequirementCommercial,
   type RequirementApprovalStatus,
+  type RequirementCommercialStatus,
   isOwner,
   MANAGER_ASSIGNABLE_ROLES,
   needsStatusApproval,
@@ -47,8 +49,38 @@ import type {
 import type { RejectRequirementDto } from './dto/reject-requirement.dto.js';
 import type { SetVendorPublicationDto } from './dto/set-vendor-publication.dto.js';
 import type { UpdateRequirementDto } from './dto/update-requirement.dto.js';
+import type { RequirementCommercialChangePage } from './dto/requirement-commercial-change.response.js';
+import { slabsOf } from '../invoices/rate-snapshot.js';
+import {
+  askOverrideApproval,
+  cleanSlabs,
+  FEE_OVERRIDE_SELECT,
+  type FeeOverride,
+  hasOverride,
+  overrideOf,
+  recordOverrideStep,
+  sameOverride,
+  slabsError,
+  slabsJson,
+  statusAfterEdit,
+} from './requirement-commercial.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
+/** `name` words the approval notice; a caller without one (a job) is named "Someone". */
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'> & {
+  name?: string;
+};
+
+function proposer(caller: Caller) {
+  return {
+    id: caller.id,
+    name: caller.name ?? 'Someone',
+    agencyId: caller.agencyId,
+  };
+}
+
+const OVERRIDE_NOT_PENDING =
+  'The fee terms of this requirement are not waiting for approval.';
+const OWN_OVERRIDE = 'Someone else must approve fee terms you set.';
 
 /**
  * Most people on one requirement (D-015). Assigning past it is refused, so the nested
@@ -107,6 +139,11 @@ const REQUIREMENT_SELECT = {
   ageMax: true,
   gender: true,
   industry: true,
+  // The JD file's details (T-2151, FLOW-012); never the storage key.
+  jdFileName: true,
+  jdFileMimeType: true,
+  jdFileSizeBytes: true,
+  jdFileUploadedAt: true,
   createdAt: true,
   archivedAt: true,
   archivedBy: STAFF_SELECT,
@@ -124,10 +161,17 @@ const REQUIREMENT_SELECT = {
  * response. Every requirement response uses it.
  */
 export function requirementSelect(caller: Pick<Caller, 'role'>) {
+  const fee = canSeeRequirementFee(caller.role);
   return {
     ...REQUIREMENT_SELECT,
-    feePaise: canSeeRequirementFee(caller.role),
-    feePercentBp: canSeeRequirementFee(caller.role),
+    feePaise: fee,
+    feePercentBp: fee,
+    // The rest of the fee override and its approval (T-2151, D-2451): fee roles only, like the fee.
+    feeCtcBasis: fee,
+    feeSlabs: fee,
+    paymentTermsDays: fee,
+    commercialStatus: fee,
+    commercialNote: fee,
     // A Team Lead reads the days too: they ask to change them (T-1746, D-2360).
     replacementDays: canSeeReplacementDays(caller.role),
   } satisfies Prisma.RequirementSelect;
@@ -148,10 +192,26 @@ function toResponse(
     archivedAt,
     autoStatusAt,
     _count,
+    feeSlabs,
+    jdFileName,
+    jdFileMimeType,
+    jdFileSizeBytes,
+    jdFileUploadedAt,
     ...fields
   } = row;
   return {
     ...fields,
+    // Absent for roles that do not read the fee (the key is not selected), like `feePaise`.
+    ...(feeSlabs === undefined ? {} : { feeSlabs: slabsOf(feeSlabs) }),
+    jdFile:
+      jdFileName && jdFileMimeType && jdFileSizeBytes && jdFileUploadedAt
+        ? {
+            fileName: jdFileName,
+            mimeType: jdFileMimeType,
+            sizeBytes: jdFileSizeBytes,
+            uploadedAt: jdFileUploadedAt.toISOString(),
+          }
+        : null,
     publishedOnWebsite: applyToken !== null,
     applyPath:
       applyToken !== null && canManageJobApplications(caller.role)
@@ -209,17 +269,30 @@ function assertMayPublish(
   }
 }
 
-/** Commercials of a JD are for the fee roles only, like the fee (T-1643, D-022). */
+/** Commercials of a JD are for the fee roles only, like the fee (T-1643, D-022; the override fields of T-2151 too). */
 function assertCommercialsAllowed(
   caller: Pick<Caller, 'role'>,
-  dto: { feePercentBp?: number | null; replacementDays?: number | null },
+  dto: Pick<
+    CreateRequirementDto,
+    | 'feePercentBp'
+    | 'replacementDays'
+    | 'feeCtcBasis'
+    | 'feeSlabs'
+    | 'paymentTermsDays'
+  >,
 ): void {
   if (
     !canSeeRequirementFee(caller.role) &&
-    (dto.feePercentBp !== undefined || dto.replacementDays !== undefined)
+    (dto.feePercentBp !== undefined ||
+      dto.replacementDays !== undefined ||
+      dto.feeCtcBasis !== undefined ||
+      dto.feeSlabs !== undefined ||
+      dto.paymentTermsDays !== undefined)
   ) {
     throw new ForbiddenException('You do not have permission to do this.');
   }
+  const error = slabsError(cleanSlabs(dto.feeSlabs));
+  if (error) throw new BadRequestException(error);
 }
 
 /**
@@ -354,9 +427,60 @@ export class RequirementsService {
     ) {
       throw new ForbiddenException(NEEDS_OWNER_APPROVAL);
     }
-    const row = await db.requirement.create({
+    const override: FeeOverride = {
+      feePaise: dto.feePaise ?? null,
+      feePercentBp: dto.feePercentBp ?? null,
+      feeCtcBasis: dto.feeCtcBasis ?? null,
+      feeSlabs: cleanSlabs(dto.feeSlabs) ?? null,
+      paymentTermsDays: dto.paymentTermsDays ?? null,
+    };
+    // A JD made with its own fee terms starts with them waiting for approval unless the Owner made it (T-2151, D-2451).
+    const commercialStatus = statusAfterEdit(caller.role, override);
+    const write = async (tx: Prisma.TransactionClient) => {
+      const row = await this.insert(tx, caller, client.id, dto, {
+        override,
+        commercialStatus,
+      });
+      if (hasOverride(override)) {
+        await recordOverrideStep(tx, {
+          requirementId: row.id,
+          from: null,
+          to: commercialStatus,
+          note: null,
+          override,
+          changedById: caller.id,
+        });
+        if (commercialStatus === 'PENDING') {
+          await askOverrideApproval(tx, proposer(caller), row.id);
+        }
+      }
+      return row;
+    };
+    const row = hasOverride(override)
+      ? db === this.prisma
+        ? await this.prisma.$transaction(write)
+        : await write(db)
+      : await this.insert(db, caller, client.id, dto, {
+          override,
+          commercialStatus,
+        });
+    return toResponse(row, caller);
+  }
+
+  /** The requirement row of `create`. */
+  private insert(
+    db: Prisma.TransactionClient,
+    caller: Caller,
+    clientId: string,
+    dto: CreateRequirementDto,
+    commercial: {
+      override: FeeOverride;
+      commercialStatus: RequirementCommercialStatus;
+    },
+  ) {
+    return db.requirement.create({
       data: {
-        clientId: client.id,
+        clientId,
         title: dto.title,
         openings: dto.openings,
         status: dto.status,
@@ -379,13 +503,16 @@ export class RequirementsService {
         industry: dto.industry,
         feePercentBp: dto.feePercentBp,
         replacementDays: dto.replacementDays,
+        feeCtcBasis: commercial.override.feeCtcBasis,
+        feeSlabs: slabsJson(commercial.override.feeSlabs),
+        paymentTermsDays: commercial.override.paymentTermsDays,
+        commercialStatus: commercial.commercialStatus,
         approvalStatus: 'NOT_SUBMITTED',
         applyToken: dto.publishOnWebsite ? newApplyToken() : undefined,
         createdById: caller.id,
       },
       select: requirementSelect(caller),
     });
-    return toResponse(row, caller);
   }
 
   async update(
@@ -396,7 +523,8 @@ export class RequirementsService {
     await this.editable(caller, id);
     assertCommercialsAllowed(caller, dto);
     assertMayPublish(caller, dto);
-    const { publishOnWebsite, ...fields } = dto;
+    const { publishOnWebsite, feeSlabs: sentSlabs, ...fields } = dto;
+    const slabs = cleanSlabs(sentSlabs);
     await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise both log
       // the same `from` (the pattern of `ClientsService.update`).
@@ -432,14 +560,43 @@ export class RequirementsService {
           ageMin: true,
           ageMax: true,
           applyToken: true,
+          commercialStatus: true,
+          ...FEE_OVERRIDE_SELECT,
         },
       });
       assertJdRanges({ ...stored, ...fields });
+      // The fee override after this edit; a change of it is approved at once only for the Owner (T-2151, D-2451).
+      const overrideBefore = overrideOf(stored);
+      const overrideAfter: FeeOverride = {
+        feePaise:
+          fields.feePaise === undefined
+            ? overrideBefore.feePaise
+            : fields.feePaise,
+        feePercentBp:
+          fields.feePercentBp === undefined
+            ? overrideBefore.feePercentBp
+            : fields.feePercentBp,
+        feeCtcBasis:
+          fields.feeCtcBasis === undefined
+            ? overrideBefore.feeCtcBasis
+            : fields.feeCtcBasis,
+        feeSlabs: slabs === undefined ? overrideBefore.feeSlabs : slabs,
+        paymentTermsDays:
+          fields.paymentTermsDays === undefined
+            ? overrideBefore.paymentTermsDays
+            : fields.paymentTermsDays,
+      };
+      const overrideMoved = !sameOverride(overrideBefore, overrideAfter);
+      const commercialStatus = overrideMoved
+        ? statusAfterEdit(caller.role, overrideAfter)
+        : stored.commercialStatus;
       const updated = await tx.requirement.update({
         where: { id },
         // A person's own status edit is theirs: the rule no longer owns it, so it never reopens it (D-162).
         data: {
           ...fields,
+          ...(slabs === undefined ? {} : { feeSlabs: slabsJson(slabs) }),
+          ...(overrideMoved ? { commercialStatus, commercialNote: null } : {}),
           // Yes keeps the link there is, or makes one; No takes it down (T-1739). Left out changes nothing.
           ...(publishOnWebsite === undefined
             ? {}
@@ -485,6 +642,19 @@ export class RequirementsService {
             changedById: caller.id,
           },
         });
+      }
+      if (overrideMoved) {
+        await recordOverrideStep(tx, {
+          requirementId: id,
+          from: stored.commercialStatus,
+          to: commercialStatus,
+          note: null,
+          override: overrideAfter,
+          changedById: caller.id,
+        });
+        if (commercialStatus === 'PENDING') {
+          await askOverrideApproval(tx, proposer(caller), id);
+        }
       }
       // An edit of the openings or of the rule runs the rule again; any other edit leaves a job a person reopened
       // alone. A status set by hand in this same edit wins.
@@ -668,6 +838,135 @@ export class RequirementsService {
       }
     });
     return this.read(caller, id);
+  }
+
+  /**
+   * Approves or rejects a JD's fee override waiting for it (T-2151, D-2451): the Owner, or the client's Manager
+   * (`requirementScope`) who did not propose it. A guarded `updateMany` on PENDING under the row lock, the trail row
+   * (with the override decided) and a notice to the proposer, in one transaction.
+   */
+  async decideCommercial(
+    caller: Caller & { name: string },
+    id: string,
+    to: 'APPROVED' | 'REJECTED',
+    reason: string | null,
+  ): Promise<RequirementResponse> {
+    if (!canDecideRequirementCommercial(caller.role)) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
+    await this.editable(caller, id);
+    await this.prisma.$transaction(async (tx) => {
+      await this.lock(tx, id);
+      const row = await tx.requirement.findUniqueOrThrow({
+        where: { id },
+        select: {
+          title: true,
+          commercialStatus: true,
+          ...FEE_OVERRIDE_SELECT,
+          client: { select: { name: true } },
+        },
+      });
+      if (row.commercialStatus !== 'PENDING') {
+        throw new ConflictException(OVERRIDE_NOT_PENDING);
+      }
+      const asked = await tx.requirementCommercialChange.findFirst({
+        where: { requirementId: id, toStatus: 'PENDING' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { changedById: true },
+      });
+      if (!isOwner(caller.role) && asked?.changedById === caller.id) {
+        throw new ForbiddenException(OWN_OVERRIDE);
+      }
+      const { count } = await tx.requirement.updateMany({
+        where: { id, archivedAt: null, commercialStatus: 'PENDING' },
+        data: {
+          commercialStatus: to,
+          commercialNote: to === 'REJECTED' ? reason : null,
+        },
+      });
+      if (count === 0) throw new ConflictException(OVERRIDE_NOT_PENDING);
+      await recordOverrideStep(tx, {
+        requirementId: id,
+        from: 'PENDING',
+        to,
+        note: reason,
+        override: overrideOf(row),
+        changedById: caller.id,
+      });
+      if (asked && asked.changedById !== caller.id) {
+        const person = await tx.user.findFirst({
+          where: {
+            AND: [
+              { id: asked.changedById, archivedAt: null },
+              inAgency(caller),
+            ],
+          },
+          select: { id: true },
+        });
+        if (person) {
+          await createNotifications(tx, [
+            {
+              userId: person.id,
+              kind: 'REQUIREMENT_APPROVAL_DECIDED',
+              message:
+                to === 'APPROVED'
+                  ? `${caller.name} approved the fee terms of ${row.title} (${row.client.name}).`
+                  : `${caller.name} rejected the fee terms of ${row.title} (${row.client.name}): ${reason}`,
+            },
+          ]);
+        }
+      }
+    });
+    return this.read(caller, id);
+  }
+
+  /**
+   * The fee override's trail of one requirement in scope, newest first (D-2452). It carries the fee, so only the fee
+   * roles read it (403 for the rest, checked here because `@RequirePermission` ignores `@Roles`).
+   */
+  async commercialChanges(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<RequirementCommercialChangePage> {
+    if (!canSeeRequirementFee(caller.role)) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
+    const requirement = await this.prisma.requirement.findFirst({
+      where: { AND: [{ id }, requirementScope(caller)] },
+      select: { id: true },
+    });
+    if (!requirement) throw new NotFoundException(NOT_FOUND);
+    const where: Prisma.RequirementCommercialChangeWhereInput = {
+      requirementId: id,
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.requirementCommercialChange.findMany({
+        where,
+        select: {
+          id: true,
+          fromStatus: true,
+          toStatus: true,
+          note: true,
+          ...FEE_OVERRIDE_SELECT,
+          changedBy: STAFF_SELECT,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.requirementCommercialChange.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ createdAt, feeSlabs, ...row }) => ({
+        ...row,
+        feeSlabs: slabsOf(feeSlabs),
+        createdAt: createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   /** Row lock: Prisma can't express FOR UPDATE. Two approval steps at once then run one after the other. */

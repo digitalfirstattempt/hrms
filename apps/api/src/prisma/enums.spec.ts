@@ -118,6 +118,7 @@ import {
   PAYOUT_TERM_KINDS,
   REWARD_STATUSES,
   REQUIREMENT_APPROVAL_STATUSES,
+  REQUIREMENT_COMMERCIAL_STATUSES,
   REQUIREMENT_STATUS_REQUEST_STATUSES,
   REQUIREMENT_GENDERS,
   REQUIREMENT_SALARY_BASES,
@@ -265,6 +266,7 @@ import {
   RequirementCoverStatus,
   PayoutTermKind,
   RequirementApprovalStatus,
+  RequirementCommercialStatus,
   RequirementStatusRequestStatus,
   RequirementPriority,
   RequirementGender,
@@ -466,6 +468,11 @@ describe('Prisma enums match @fa/shared', () => {
       'RequirementApprovalStatus',
       RequirementApprovalStatus,
       REQUIREMENT_APPROVAL_STATUSES,
+    ],
+    [
+      'RequirementCommercialStatus',
+      RequirementCommercialStatus,
+      REQUIREMENT_COMMERCIAL_STATUSES,
     ],
     [
       'RequirementAssignmentAction',
