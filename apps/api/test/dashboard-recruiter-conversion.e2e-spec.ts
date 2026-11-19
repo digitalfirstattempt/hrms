@@ -179,13 +179,13 @@ describe('Dashboard recruiter conversion (e2e, T-2152)', () => {
     await app.close();
   });
 
-  it("a Manager sees their recruiters and only their clients' submissions", async () => {
+  it("a Manager sees every recruiter working their clients, their own idle ones, and only their clients' submissions", async () => {
     const res = await get(managerA);
     expect(res.status).toBe(200);
     const body = res.body as RecruiterConversionResponse;
     expect(body.truncated).toBe(false);
     expect(body.items.map((i) => i.recruiterId).sort()).toEqual(
-      [recruiterA.id, recruiterTeam.id, idle.id].sort(),
+      [recruiterA.id, recruiterTeam.id, idle.id, recruiterB.id].sort(),
     );
     // Shortlisted and selected count the dropped one; the archived one and the other manager's client never count.
     expect(counts(rowOf(body, recruiterA))).toEqual({
@@ -206,17 +206,46 @@ describe('Dashboard recruiter conversion (e2e, T-2152)', () => {
       selected: 0,
       joined: 0,
     });
+    // Manager B's recruiter counts on Manager A's client, so the card adds up like the vendor funnel; not clientB.
+    expect(counts(rowOf(body, recruiterB))).toEqual({
+      submitted: 1,
+      shortlisted: 1,
+      selected: 1,
+      joined: 1,
+    });
   });
 
-  it('the other Manager sees their own recruiter on their own client only', async () => {
+  it("the other Manager sees each recruiter's submissions on their own client only", async () => {
     const body = (await get(managerB)).body as RecruiterConversionResponse;
-    expect(body.items.map((i) => i.recruiterId)).toEqual([recruiterB.id]);
+    expect(body.items.map((i) => i.recruiterId).sort()).toEqual(
+      [recruiterA.id, recruiterB.id].sort(),
+    );
     expect(counts(rowOf(body, recruiterB))).toEqual({
       submitted: 1,
       shortlisted: 0,
       selected: 0,
       joined: 0,
     });
+    expect(counts(rowOf(body, recruiterA))).toEqual({
+      submitted: 1,
+      shortlisted: 1,
+      selected: 1,
+      joined: 0,
+    });
+  });
+
+  it("a Manager's rows add up to the live submissions on their clients", async () => {
+    const body = (await get(managerA)).body as RecruiterConversionResponse;
+    const total = body.items.reduce((sum, i) => sum + i.submitted, 0);
+    const direct = await prisma.submission.count({
+      where: {
+        archivedAt: null,
+        candidate: { archivedAt: null },
+        owner: { role: 'RECRUITER', archivedAt: null },
+        requirement: { archivedAt: null, client: { managerId: managerA.id } },
+      },
+    });
+    expect(total).toBe(direct);
   });
 
   it("the Owner sees every active recruiter of the agency and every client's submissions", async () => {

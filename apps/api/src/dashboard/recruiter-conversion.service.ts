@@ -22,11 +22,11 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 export const RECRUITER_CONVERSION_MAX = 25;
 
 /**
- * Recruiter-wise conversion (T-2152, D-2452, Excel ORG-007): the active recruiters in the caller's `peopleScope`, each
- * with the live submissions they work (`ownerId`) inside the caller's `submissionScope`, then how many reached a
- * shortlist and a selection (`reachedStage`, the vendor performance rule) and how many are at Joined now
- * (`JOINED_SUBMISSION`). All time, like the vendor card. A Manager sees their own recruiters and only the submissions
- * their scope reaches.
+ * Recruiter-wise conversion (T-2152, D-2452, Excel ORG-007): conversion on the caller's clients, like the vendor card.
+ * The rows are the active recruiters who own a live submission inside the caller's `submissionScope` (whoever they
+ * report to) plus the caller's own idle recruiters (`peopleScope`), each with those submissions (`ownerId`), how many
+ * reached a shortlist and a selection (`reachedStage`, the vendor performance rule) and how many are at Joined now
+ * (`JOINED_SUBMISSION`). All time. So a Manager's rows add up to the vendor funnel's total for the same clients.
  */
 @Injectable()
 export class RecruiterConversionService {
@@ -34,9 +34,20 @@ export class RecruiterConversionService {
 
   async get(user: Caller): Promise<RecruiterConversionResponse> {
     return this.prisma.$transaction(async (db) => {
+      const inScope: Prisma.SubmissionWhereInput = {
+        AND: [submissionScope(user), LIVE_SUBMISSION],
+      };
       const people = await db.user.findMany({
         where: {
-          AND: [peopleScope(user), { role: 'RECRUITER', archivedAt: null }],
+          AND: [
+            { role: 'RECRUITER', archivedAt: null },
+            {
+              OR: [
+                peopleScope(user),
+                { ownedSubmissions: { some: inScope } },
+              ],
+            },
+          ],
         },
         select: { id: true, name: true },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -45,11 +56,7 @@ export class RecruiterConversionService {
       const shown = people.slice(0, RECRUITER_CONVERSION_MAX);
       if (shown.length === 0) return { items: [], truncated: false };
       const base: Prisma.SubmissionWhereInput = {
-        AND: [
-          submissionScope(user),
-          LIVE_SUBMISSION,
-          { ownerId: { in: shown.map((p) => p.id) } },
-        ],
+        AND: [inScope, { ownerId: { in: shown.map((p) => p.id) } }],
       };
       const countBy = async (
         step: Prisma.SubmissionWhereInput,

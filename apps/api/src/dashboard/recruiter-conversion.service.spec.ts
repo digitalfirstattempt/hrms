@@ -52,7 +52,7 @@ describe('RecruiterConversionService (T-2152)', () => {
     expect(db.submission.groupBy).not.toHaveBeenCalled();
   });
 
-  it('reads active recruiters in the people scope, by name, one past the cap', async () => {
+  it('reads active recruiters in the people scope or working the scope, by name, one past the cap', async () => {
     const { service, db } = setup([], []);
     await service.get(manager);
     const args = db.user.findMany.mock.calls[0][0];
@@ -62,6 +62,10 @@ describe('RecruiterConversionService (T-2152)', () => {
       archivedAt: null,
     });
     expect(JSON.stringify(args.where)).toContain(ME);
+    // Recruiters under someone else count when they own a live submission on the caller's clients (D-2452).
+    const [, { OR }] = args.where.AND;
+    expect(OR).toHaveLength(2);
+    expect(OR[1].ownedSubmissions.some.AND).toContainEqual(LIVE_SUBMISSION);
   });
 
   it('counts submitted, shortlisted, selected and joined per recruiter, zero when absent', async () => {
@@ -96,7 +100,7 @@ describe('RecruiterConversionService (T-2152)', () => {
     });
     const steps = db.submission.groupBy.mock.calls.map((c) => c[0].where.AND);
     for (const [base] of steps) {
-      expect(base.AND).toContainEqual(LIVE_SUBMISSION);
+      expect(base.AND[0].AND).toContainEqual(LIVE_SUBMISSION);
       expect(base.AND).toContainEqual({ ownerId: { in: ['r1', 'r2'] } });
       // The manager's own submission scope is part of every count.
       expect(JSON.stringify(base)).toContain(ME);
