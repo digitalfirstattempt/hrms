@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jdBodyOfText, percentText, rangeText, yearsRange, yearsText, type JdText } from "./jd-fields";
+import { jdBodyOfText, percentText, rangeText, slabRowsOf, slabsOfRows, slabText, yearsRange, yearsText, type JdText } from "./jd-fields";
 
 const empty: JdText = {
   experienceMinYears: "",
@@ -12,6 +12,7 @@ const empty: JdText = {
   industry: "",
   feePercentBp: "",
   replacementDays: "",
+  paymentTermsDays: "",
 };
 
 describe("JD fields", () => {
@@ -76,5 +77,39 @@ describe("JD fields", () => {
     expect(yearsRange(2, 5)).toBe("2 to 5 years");
     expect(yearsRange(1, null)).toBe("From 1 year");
     expect(yearsRange(null, null)).toBeNull();
+  });
+});
+
+describe("JD fee terms (T-2151)", () => {
+  it("sends the payment terms for a fee role and refuses days past the limit", () => {
+    expect(jdBodyOfText({ ...empty, paymentTermsDays: "45" }, true)).toEqual({ body: expect.objectContaining({ paymentTermsDays: 45 }) });
+    expect(jdBodyOfText({ ...empty, paymentTermsDays: "" }, true)).toEqual({ body: expect.objectContaining({ paymentTermsDays: null }) });
+    expect(jdBodyOfText({ ...empty, paymentTermsDays: "181" }, true)).toEqual({ errors: { paymentTermsDays: expect.any(String) } });
+  });
+
+  it("turns slab rows into bands, the last with no limit, and back", () => {
+    const slabs = slabsOfRows([
+      { upTo: "500000", kind: "FLAT", value: "25000" },
+      { upTo: "", kind: "PERCENT", value: "8" },
+    ]);
+    expect(slabs).toEqual([
+      { upToCtcPaise: 50_000_000, flatPaise: 2_500_000, basisPoints: null },
+      { upToCtcPaise: null, flatPaise: null, basisPoints: 800 },
+    ]);
+    expect(slabRowsOf(slabs as never)).toEqual([
+      { upTo: "500000", kind: "FLAT", value: "25000" },
+      { upTo: "", kind: "PERCENT", value: "8" },
+    ]);
+    expect(slabsOfRows([])).toBeNull();
+  });
+
+  it("refuses a row without a limit or a fee", () => {
+    expect(typeof slabsOfRows([{ upTo: "", kind: "FLAT", value: "1000" }, { upTo: "", kind: "FLAT", value: "2000" }])).toBe("string");
+    expect(typeof slabsOfRows([{ upTo: "", kind: "PERCENT", value: "abc" }])).toBe("string");
+  });
+
+  it("words a slab", () => {
+    expect(slabText({ upToCtcPaise: null, flatPaise: null, basisPoints: 800 })).toBe("Above that: 8% of CTC");
+    expect(slabText({ upToCtcPaise: 50_000_000, flatPaise: 2_500_000, basisPoints: null })).toMatch(/^Up to ₹.*CTC: ₹/);
   });
 });

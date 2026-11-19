@@ -3,7 +3,9 @@
 import {
   canManageJobApplications,
   canSeeRequirementFee,
+  isOwner,
   MAX_JOB_DESCRIPTION,
+  REQUIREMENT_PAYMENT_TERMS_MAX_DAYS,
   REQUIREMENT_GENDER_LABEL,
   REQUIREMENT_GENDERS,
   REQUIREMENT_FILLED_RULE_LABEL,
@@ -35,7 +37,8 @@ import { useCurrentUser } from "@/lib/session";
 import { ClientPicker } from "./client-picker";
 import { JobDescriptionWriter } from "./job-description-writer";
 import { statusChoices, statusNeedsRequest } from "./format";
-import { jdBodyOfText, type JdErrors, type JdText } from "./jd-fields";
+import { JdFeeSlabs } from "./jd-fee-slabs";
+import { jdBodyOfText, slabRowsOf, slabsOfRows, type JdErrors, type JdText, type SlabRow } from "./jd-fields";
 import { useAskStatus, useCreateRequirement, useUpdateRequirement, type Requirement } from "./queries";
 
 /** Largest openings the API takes (`MAX_OPENINGS` in the requirement DTO). */
@@ -106,6 +109,10 @@ function RequirementForm({
   // T-2054: what the salary range means, and whether vendors and the public page see the client's name.
   const [salaryBasis, setSalaryBasis] = useState<RequirementSalaryBasis>(requirement?.salaryBasis ?? "MONTHLY_CTC");
   const [showClientName, setShowClientName] = useState(requirement?.showClientName ?? false);
+  // T-2151 (FLOW-013): the JD's own fee basis (empty = the client's) and salary slabs, fee roles only.
+  const [feeCtcBasis, setFeeCtcBasis] = useState<RequirementSalaryBasis | null>(requirement?.feeCtcBasis ?? null);
+  const [slabRows, setSlabRows] = useState<SlabRow[]>(slabRowsOf(requirement?.feeSlabs));
+  const [slabsError, setSlabsError] = useState<string | null>(null);
   // The description is controlled so "Write with AI" can fill it; `before` is what it held, for Undo.
   const [description, setDescription] = useState(requirement?.description ?? "");
   const [before, setBefore] = useState<string | null>(null);
@@ -132,10 +139,13 @@ function RequirementForm({
       industry: text("industry"),
       feePercentBp: text("feePercent"),
       replacementDays: text("replacementDays"),
+      paymentTermsDays: text("paymentTermsDays"),
     };
     const jd = jdBodyOfText(jdText, withCommercials);
     setJdErrors("errors" in jd ? jd.errors : {});
-    if (missingClient || feePaise === undefined || missingReason || "errors" in jd) return;
+    const slabs = withCommercials ? slabsOfRows(slabRows) : null;
+    setSlabsError(typeof slabs === "string" ? slabs : null);
+    if (missingClient || feePaise === undefined || missingReason || "errors" in jd || typeof slabs === "string") return;
 
     const fields = {
       title: text("title"),
@@ -148,6 +158,7 @@ function RequirementForm({
       description: description.trim() || null,
       feePaise,
       ...jd.body,
+      ...(withCommercials && { feeCtcBasis, feeSlabs: slabs }),
       gender,
       salaryBasis,
       showClientName,
@@ -384,6 +395,39 @@ function RequirementForm({
                 <Input id="replacementDays" name="replacementDays" type="number" min={0} max={3650} step={1} defaultValue={requirement?.replacementDays ?? ""} className="tabular" />
               </Field>
             </div>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+              <Field id="feeCtcBasis" label="Fee basis" hint="What the percent and slab percents are taken of.">
+                <Select value={feeCtcBasis ?? "CLIENT"} onValueChange={(v) => setFeeCtcBasis(REQUIREMENT_SALARY_BASES.find((b) => b === v) ?? null)}>
+                  <SelectTrigger id="feeCtcBasis" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="CLIENT">Client&apos;s basis</SelectItem>
+                    {REQUIREMENT_SALARY_BASES.map((b) => (
+                      <SelectItem key={b} value={b}>
+                        {REQUIREMENT_SALARY_BASIS_LABEL[b]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field id="paymentTermsDays" label="Payment terms (days)" error={jdErrors.paymentTermsDays} hint="Empty uses the client's credit days.">
+                <Input id="paymentTermsDays" name="paymentTermsDays" type="number" min={0} max={REQUIREMENT_PAYMENT_TERMS_MAX_DAYS} step={1} defaultValue={requirement?.paymentTermsDays ?? ""} className="tabular" />
+              </Field>
+            </div>
+            <JdFeeSlabs
+              rows={slabRows}
+              onChange={(rows) => {
+                setSlabRows(rows);
+                setSlabsError(null);
+              }}
+              error={slabsError}
+            />
+            <p className="text-xs text-muted-foreground">
+              {isOwner(role)
+                ? "Your changes to the fee, percent, basis, slabs or payment terms apply at once."
+                : "A change to the fee, percent, basis, slabs or payment terms waits for approval; invoices use the client's terms until then."}
+            </p>
           </fieldset>
         )}
         <Field id="description" label="Job description">

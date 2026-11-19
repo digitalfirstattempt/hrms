@@ -30,6 +30,7 @@ const ALL = "all";
 
 const BASIS_LABEL = {
   JD_PERCENT: "JD percent",
+  JD_SLAB: "JD salary slab",
   JD_FLAT: "JD fee",
   SOURCING: "Sourcing fee",
   CLIENT_PERCENT: "Client percent",

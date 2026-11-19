@@ -1,4 +1,5 @@
-import { basisPointsToPercentInput, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
+import { REQUIREMENT_PAYMENT_TERMS_MAX_DAYS, type FeeSlab } from "@fa/shared";
+import { basisPointsToPercentInput, formatPaise, paiseToRupeeInput, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
 
 /** The JD fields of a requirement body (T-1643, T-1697). The commercials are sent only by a fee role. */
 export type JdBody = {
@@ -12,6 +13,7 @@ export type JdBody = {
   industry: string | null;
   feePercentBp?: number | null;
   replacementDays?: number | null;
+  paymentTermsDays?: number | null;
 };
 
 /** The form's text for the JD fields, keyed by the API property the field shows errors for. */
@@ -26,6 +28,7 @@ export type JdText = {
   industry: string;
   feePercentBp: string;
   replacementDays: string;
+  paymentTermsDays: string;
 };
 
 export type JdErrors = Partial<Record<keyof JdText, string>>;
@@ -87,6 +90,9 @@ export function jdBodyOfText(t: JdText, withCommercials: boolean): { body: JdBod
     const days = whole(t.replacementDays, 0, 3650);
     if (days === undefined) errors.replacementDays = "Enter whole days from 0 to 3650.";
     body.replacementDays = days ?? null;
+    const terms = whole(t.paymentTermsDays, 0, REQUIREMENT_PAYMENT_TERMS_MAX_DAYS);
+    if (terms === undefined) errors.paymentTermsDays = `Enter whole days from 0 to ${REQUIREMENT_PAYMENT_TERMS_MAX_DAYS}.`;
+    body.paymentTermsDays = terms ?? null;
   }
   return Object.keys(errors).length > 0 ? { errors } : { body };
 }
@@ -107,3 +113,40 @@ export function yearsRange(min: number | null, max: number | null): string | nul
   return rangeText(min, max, yearsText);
 }
 export const percentText = (bp: number) => `${basisPointsToPercentInput(bp)}%`;
+
+/** One salary slab of a JD while typing (T-2151): the upper CTC limit in rupees (empty on the last), a flat fee or a percent. */
+export type SlabRow = { upTo: string; kind: "FLAT" | "PERCENT"; value: string };
+
+/** The rows a JD's stored slabs start the form with; none gives no rows. */
+export function slabRowsOf(slabs: readonly FeeSlab[] | null | undefined): SlabRow[] {
+  return (slabs ?? []).map((s) => ({
+    upTo: s.upToCtcPaise === null ? "" : paiseToRupeeInput(s.upToCtcPaise),
+    kind: s.flatPaise === null ? "PERCENT" : "FLAT",
+    value: s.flatPaise === null ? (s.basisPoints === null ? "" : basisPointsToPercentInput(s.basisPoints)) : paiseToRupeeInput(s.flatPaise),
+  }));
+}
+
+/**
+ * The typed rows as the body's `feeSlabs` (no rows = `null`, the JD has none), or the first thing that is not a number.
+ * The last row has no upper limit. The API checks the bands again (`commercialTermsError`).
+ */
+export function slabsOfRows(rows: readonly SlabRow[]): FeeSlab[] | null | string {
+  if (rows.length === 0) return null;
+  const slabs: FeeSlab[] = [];
+  for (const [i, row] of rows.entries()) {
+    const last = i === rows.length - 1;
+    const upTo = last ? null : rupeeInputToPaise(row.upTo);
+    const value = row.kind === "FLAT" ? rupeeInputToPaise(row.value) : percentInputToBasisPoints(row.value);
+    if ((!last && (upTo === undefined || upTo === null)) || value === undefined || value === null) {
+      return "Fill every slab with a limit in rupees and a fee or percentage; the last slab has no limit.";
+    }
+    slabs.push({ upToCtcPaise: upTo ?? null, flatPaise: row.kind === "FLAT" ? value : null, basisPoints: row.kind === "PERCENT" ? value : null });
+  }
+  return slabs;
+}
+
+/** One slab in words: "Up to ₹5,00,000: ₹25,000", "Above that: 8% of CTC". */
+export function slabText(slab: FeeSlab): string {
+  const fee = slab.flatPaise !== null ? formatPaise(slab.flatPaise) : `${percentText(slab.basisPoints ?? 0)} of CTC`;
+  return slab.upToCtcPaise === null ? `Above that: ${fee}` : `Up to ${formatPaise(slab.upToCtcPaise)} CTC: ${fee}`;
+}

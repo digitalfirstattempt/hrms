@@ -2436,6 +2436,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{id}/jd-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequirementsController_downloadJdFile"];
+        put: operations["RequirementsController_uploadJdFile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{id}/commercial-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequirementsController_commercialChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{id}/commercial/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RequirementsController_approveCommercial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{id}/commercial/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RequirementsController_rejectCommercial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements": {
         parameters: {
             query?: never;
@@ -14473,12 +14537,18 @@ export interface components {
              */
             returnedOn?: string;
         };
-        Object: Record<string, never>;
-        RequirementClientSummary: {
-            /** Format: uuid */
-            id: string;
-            code: number;
-            name: string;
+        RequirementJdFileResponse: {
+            fileName: string;
+            /** @enum {string} */
+            mimeType: "application/pdf" | "application/msword" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+        };
+        FeeSlabBody: {
+            upToCtcPaise: number | null;
+            flatPaise: number | null;
+            basisPoints: number | null;
         };
         AssigneeSummary: {
             /** Format: uuid */
@@ -14486,6 +14556,36 @@ export interface components {
             name: string;
             /** @enum {string} */
             role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        RequirementCommercialChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            fromStatus: "PENDING" | "APPROVED" | "REJECTED" | null;
+            /** @enum {string} */
+            toStatus: "PENDING" | "APPROVED" | "REJECTED";
+            note: string | null;
+            feePaise: number | null;
+            feePercentBp: number | null;
+            /** @enum {string|null} */
+            feeCtcBasis: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME" | null;
+            feeSlabs: components["schemas"]["FeeSlabBody"][] | null;
+            paymentTermsDays: number | null;
+            changedBy: components["schemas"]["AssigneeSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RequirementCommercialChangePage: {
+            items: components["schemas"]["RequirementCommercialChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RequirementClientSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
         };
         RequirementAssignmentResponse: {
             user: components["schemas"]["AssigneeSummary"];
@@ -14534,6 +14634,14 @@ export interface components {
             industry: string | null;
             feePercentBp?: number | null;
             replacementDays?: number | null;
+            /** @enum {string|null} */
+            feeCtcBasis?: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME" | null;
+            feeSlabs?: components["schemas"]["FeeSlabBody"][] | null;
+            paymentTermsDays?: number | null;
+            /** @enum {string} */
+            commercialStatus?: "PENDING" | "APPROVED" | "REJECTED";
+            commercialNote?: string | null;
+            jdFile: components["schemas"]["RequirementJdFileResponse"] | null;
             client: components["schemas"]["RequirementClientSummary"];
             assignments: components["schemas"]["RequirementAssignmentResponse"][];
             /** Format: date-time */
@@ -14543,6 +14651,10 @@ export interface components {
             /** @description Who archived it (T-461). Null while active, and for requirements archived before it was recorded. */
             archivedBy: components["schemas"]["AssigneeSummary"] | null;
         };
+        RejectRequirementDto: {
+            reason: string;
+        };
+        Object: Record<string, never>;
         RequirementPage: {
             items: components["schemas"]["RequirementResponse"][];
             total: number;
@@ -14680,6 +14792,11 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        FeeSlabDto: {
+            upToCtcPaise: number | null;
+            flatPaise: number | null;
+            basisPoints: number | null;
+        };
         CreateRequirementDto: {
             /** Format: uuid */
             clientId: string;
@@ -14722,6 +14839,10 @@ export interface components {
             /** @example Telecom */
             industry?: string | null;
             feePercentBp?: number | null;
+            /** @enum {string|null} */
+            feeCtcBasis?: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME" | null;
+            feeSlabs?: components["schemas"]["FeeSlabDto"][] | null;
+            paymentTermsDays?: number | null;
             replacementDays?: number | null;
             publishOnWebsite?: boolean;
         };
@@ -14765,6 +14886,10 @@ export interface components {
             /** @example Telecom */
             industry?: string | null;
             feePercentBp?: number | null;
+            /** @enum {string|null} */
+            feeCtcBasis?: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME" | null;
+            feeSlabs?: components["schemas"]["FeeSlabDto"][] | null;
+            paymentTermsDays?: number | null;
             replacementDays?: number | null;
             publishOnWebsite?: boolean;
         };
@@ -14793,9 +14918,6 @@ export interface components {
         };
         SetVendorPublicationDto: {
             published: boolean;
-        };
-        RejectRequirementDto: {
-            reason: string;
         };
         RequirementStatusRequestResponse: {
             /** Format: uuid */
@@ -16652,11 +16774,6 @@ export interface components {
             page: number;
             pageSize: number;
         };
-        FeeSlabBody: {
-            upToCtcPaise: number | null;
-            flatPaise: number | null;
-            basisPoints: number | null;
-        };
         FeeMilestoneBody: {
             label: string;
             afterDays: number;
@@ -16673,11 +16790,6 @@ export interface components {
             slabs: components["schemas"]["FeeSlabBody"][];
             milestones: components["schemas"]["FeeMilestoneBody"][];
             version: number;
-        };
-        FeeSlabDto: {
-            upToCtcPaise: number | null;
-            flatPaise: number | null;
-            basisPoints: number | null;
         };
         FeeMilestoneDto: {
             label: string;
@@ -19890,7 +20002,7 @@ export interface components {
         ExpectedInvoiceResponse: {
             amountPaise: number | null;
             /** @enum {string|null} */
-            basis: "JD_PERCENT" | "JD_FLAT" | "SOURCING" | "CLIENT_PERCENT" | "CLIENT_SLAB" | "CLIENT_MILESTONE" | "CLIENT" | null;
+            basis: "JD_PERCENT" | "JD_SLAB" | "JD_FLAT" | "SOURCING" | "CLIENT_PERCENT" | "CLIENT_SLAB" | "CLIENT_MILESTONE" | "CLIENT" | null;
             /** @enum {string|null} */
             missing: "OFFERED_CTC" | "MONTHLY_TAKE_HOME" | null;
             /** Format: date */
@@ -31201,6 +31313,215 @@ export interface operations {
                 content?: never;
             };
             /** @description The asset was already taken back. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_downloadJdFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The JD file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "application/msword": string;
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+                };
+            };
+            /** @description Not found, outside your scope, or no JD file. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_uploadJdFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description PDF, DOC or DOCX, at most 2 MB. Replaces the current JD file. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementJdFileResponse"];
+                };
+            };
+            /** @description No file, not a PDF/DOC/DOCX, or larger than 2 MB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, archived or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_commercialChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementCommercialChangePage"];
+                };
+            };
+            /** @description Your role does not see the fee. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_approveCommercial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementResponse"];
+                };
+            };
+            /** @description You set these fee terms. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not waiting for approval. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_rejectCommercial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectRequirementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementResponse"];
+                };
+            };
+            /** @description A reason is required. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You set these fee terms. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not waiting for approval. */
             409: {
                 headers: {
                     [name: string]: unknown;
