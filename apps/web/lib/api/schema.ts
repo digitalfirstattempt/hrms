@@ -11604,6 +11604,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-registration/public/{token}/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["VendorRegistrationPublicController_updateDraft"];
+        post: operations["VendorRegistrationPublicController_saveDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-registration/public/{token}/drafts/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorRegistrationPublicController_resumeDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-registration/public-page": {
         parameters: {
             query?: never;
@@ -24618,9 +24650,59 @@ export interface components {
             basePin: string;
             /** @example 1 */
             acceptedAgreementVersion: number;
+            /** @description The token from the resume link. */
+            resumeToken?: string;
         };
         PublicVendorRegistrationReceiptResponse: {
             reference: string;
+        };
+        VendorRegistrationDraftData: {
+            /** @enum {string} */
+            vendorType?: "FREELANCER" | "AGENCY";
+            /** @example Deepa Staffing Services */
+            name?: string;
+            /** @example Pune */
+            city?: string;
+            /** @example Deepa */
+            contactName?: string;
+            /** @example +91 98765 43210 */
+            contactPhone?: string;
+            /** @example contact@agency.example */
+            contactEmail?: string;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string;
+            /** @example +91 98765 43211 */
+            alternatePhone?: string;
+            /** @example 12 MG Road, Pune */
+            registeredAddress?: string;
+            /** @example Maharashtra */
+            baseState?: string;
+            /** @example 411001 */
+            basePin?: string;
+            workingLocations?: components["schemas"]["VendorDraftLocation"][];
+        };
+        SaveVendorRegistrationDraftDto: {
+            data: components["schemas"]["VendorRegistrationDraftData"];
+        };
+        CreatedVendorRegistrationDraftResponse: {
+            data: components["schemas"]["VendorRegistrationDraftData"];
+            /** Format: date-time */
+            expiresAt: string;
+            token: string;
+        };
+        UpdateVendorRegistrationDraftDto: {
+            data: components["schemas"]["VendorRegistrationDraftData"];
+            /** @description The token from the resume link. */
+            token: string;
+        };
+        PublicVendorRegistrationDraftResponse: {
+            data: components["schemas"]["VendorRegistrationDraftData"];
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        ResumeVendorRegistrationDraftDto: {
+            /** @description The token from the resume link. */
+            token: string;
         };
         VendorPublicRegistrationPageResponse: {
             enabled: boolean;
@@ -56096,6 +56178,137 @@ export interface operations {
                 };
             };
             /** @description The link is not valid, or the version has no PDF. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorRegistrationPublicController_updateDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVendorRegistrationDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicVendorRegistrationDraftResponse"];
+                };
+            };
+            /** @description The link or the saved form is not valid. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorRegistrationPublicController_saveDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveVendorRegistrationDraftDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedVendorRegistrationDraftResponse"];
+                };
+            };
+            /** @description A field is too long or unknown. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The link is not valid. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The link holds too many saved forms. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorRegistrationPublicController_resumeDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeVendorRegistrationDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicVendorRegistrationDraftResponse"];
+                };
+            };
+            /** @description The link or the saved form is not valid. */
             404: {
                 headers: {
                     [name: string]: unknown;

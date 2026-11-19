@@ -1,8 +1,10 @@
 "use client";
 
 import { INDIAN_STATE_NAMES, registrationDocumentsFor, VENDOR_MAX_WORKING_LOCATIONS, VENDOR_TYPES, VENDOR_TYPE_LABEL, type VendorRegistrationDocumentField, type VendorType } from "@fa/shared";
-import { CheckCircle2, FileText, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { CheckCircle2, Copy, FileText, Plus, Save, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
@@ -12,12 +14,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
+import { formatDateTimeWithYear } from "@/lib/datetime";
 import { DOCUMENT_ACCEPT, documentProblem } from "@/lib/document-file";
 import { formatFileSize } from "@/lib/file-size";
 import { saveBlob } from "@/lib/save-blob";
-import { useDownloadRegistrationAgreementPdf, useRegisterVendor, useRegistrationLink, type RegisterVendorBody, type RegistrationAgreement, type RegistrationForm, type RegistrationKind } from "./queries";
+import { useDownloadRegistrationAgreementPdf, useRegisterVendor, useRegistrationLink, useResumeRegistrationDraft, useSaveRegistrationDraft, type RegisterVendorBody, type RegistrationAgreement, type RegistrationForm, type RegistrationKind, type SavedRegistration } from "./queries";
+import { registrationDraftFrom, resumeLink, resumeTokenFromHash } from "./registration-draft";
 
 type Row = { key: number; city: string; state: string };
+
+/** A saved form the vendor came back to (T-2150, D-2430): its text, when the resume link stops and its token. */
+type Resumed = SavedRegistration & { token: string };
+
+type CardProps = { kind: RegistrationKind; token: string; agencyName: string; agreement: RegistrationAgreement; onAgreementChanged: () => void };
 
 /**
  * What a vendor opens from a registration link (T-1905, D-1930): who it is, where it is based and which cities and
@@ -48,31 +57,53 @@ export function VendorRegisterForm({ kind = "link", token }: { kind?: Registrati
       </Card>
     );
   }
-  return <RegisterCard kind={kind} token={token} agencyName={link.data.agencyName} agreement={link.data.agreement} onAgreementChanged={() => link.refetch()} />;
+  const card: CardProps = { kind, token, agencyName: link.data.agencyName, agreement: link.data.agreement, onAgreementChanged: () => link.refetch() };
+  // Saved forms are kept on shared links only (T-2150, D-2430); the agency's public page has none.
+  return kind === "link" ? <ResumeLoader {...card} /> : <RegisterCard {...card} resumed={null} resumeProblem={null} />;
 }
 
-function RegisterCard({
-  kind,
-  token,
-  agencyName,
-  agreement,
-  onAgreementChanged,
-}: {
-  kind: RegistrationKind;
-  token: string;
-  agencyName: string;
-  agreement: RegistrationAgreement;
-  onAgreementChanged: () => void;
-}) {
+/**
+ * Opens a saved form when the page was opened from its resume link, `#resume=<token>` (T-2150, D-2430). The fragment is
+ * never sent to a server; it is read once and removed from the address bar at once. Rendered only in the browser (after
+ * the link has loaded), so it may read `window`. A saved form that cannot be opened leaves a blank form with one sentence.
+ */
+function ResumeLoader(props: CardProps) {
+  const [resumeToken] = useState(() => resumeTokenFromHash(window.location.hash));
+  const resume = useResumeRegistrationDraft(props.token);
+  const redeem = resume.mutate;
+  useEffect(() => {
+    if (resumeToken === null) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    redeem(resumeToken);
+  }, [resumeToken, redeem]);
+
+  if (resumeToken === null) return <RegisterCard {...props} resumed={null} resumeProblem={null} />;
+  if (resume.isIdle || resume.isPending) return <Skeleton className="h-64 w-full max-w-xl" />;
+  if (resume.isError) {
+    const gone = resume.error instanceof ApiError && resume.error.status === 404;
+    return <RegisterCard {...props} resumed={null} resumeProblem={gone ? "Your saved form could not be opened. It may have expired or already been sent. Please fill the form in again." : errorMessage(resume.error)} />;
+  }
+  return <RegisterCard {...props} resumed={{ ...resume.data, token: resumeToken }} resumeProblem={null} />;
+}
+
+function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, resumed, resumeProblem }: CardProps & { resumed: Resumed | null; resumeProblem: string | null }) {
   const register = useRegisterVendor(kind, token);
+  const saveDraft = useSaveRegistrationDraft(token);
+  const typed = resumed?.data ?? {};
+  // The saved form this page writes to: its token names it on the next save and ends it on Register.
+  const [saved, setSaved] = useState<{ token: string; expiresAt: string } | null>(resumed ? { token: resumed.token, expiresAt: resumed.expiresAt } : null);
+  const [savedLink, setSavedLink] = useState<string | null>(null);
   const downloadPdf = useDownloadRegistrationAgreementPdf(kind, token);
   // Unchecked by default and never remembered (Excel Vendor Agreement step 4): the vendor ticks it for this version.
   const [agreed, setAgreed] = useState(false);
   const [agreementProblem, setAgreementProblem] = useState<string | null>(null);
-  const [type, setType] = useState<VendorType>("AGENCY");
-  const [baseState, setBaseState] = useState("");
-  const [rows, setRows] = useState<Row[]>([{ key: 0, city: "", state: "" }]);
-  const [nextKey, setNextKey] = useState(1);
+  const [type, setType] = useState<VendorType>(typed.vendorType ?? "AGENCY");
+  const [baseState, setBaseState] = useState(typed.baseState ?? "");
+  const [rows, setRows] = useState<Row[]>(() => {
+    const start = (typed.workingLocations ?? []).map((l, key) => ({ key, city: l.city ?? "", state: l.state ?? "" }));
+    return start.length > 0 ? start : [{ key: 0, city: "", state: "" }];
+  });
+  const [nextKey, setNextKey] = useState(() => Math.max(1, typed.workingLocations?.length ?? 0));
   const [reference, setReference] = useState<string | null>(null);
   // A document the browser can already tell is wrong (type, size), by field; the API checks every file again.
   const [fileProblems, setFileProblems] = useState<Partial<Record<VendorRegistrationDocumentField, string>>>({});
@@ -135,6 +166,7 @@ function RegisterCard({
         basePin: text("basePin"),
         gstin: optional("gstin"),
         workingLocations: rows.filter((r) => r.city.trim() || r.state).map((r) => ({ city: r.city.trim(), state: r.state as RegisterVendorBody["baseState"] })),
+        ...(saved ? { resumeToken: saved.token } : {}),
         },
       },
       {
@@ -144,6 +176,37 @@ function RegisterCard({
           if (error instanceof ApiError && error.status === 409) {
             setAgreed(false);
             onAgreementChanged();
+          }
+        },
+      },
+    );
+  };
+
+  // Keeps the text typed so far on the server and shows the link to come back (T-2150, D-2430). Files and the agreement
+  // tick are not kept: they are chosen again before Register.
+  const onSaveDraft = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const form = event.currentTarget.form;
+    if (!form) return;
+    const values = new FormData(form);
+    const data = registrationDraftFrom(
+      (name) => {
+        const value = values.get(name);
+        return typeof value === "string" ? value : "";
+      },
+      { vendorType: type, baseState, locations: rows },
+    );
+    saveDraft.mutate(
+      { data, resumeToken: saved?.token ?? null },
+      {
+        onSuccess: async (result) => {
+          setSaved({ token: result.token, expiresAt: result.expiresAt });
+          const url = resumeLink(window.location.origin, window.location.pathname, result.token);
+          setSavedLink(url);
+          try {
+            await navigator.clipboard.writeText(url);
+            toast.success("Form saved. The link to finish it is copied.");
+          } catch {
+            toast.success("Form saved. Copy the link to finish it from the box.");
           }
         },
       },
@@ -160,6 +223,12 @@ function RegisterCard({
         <CardDescription>Tell us who you are and where you work, and upload your KYC documents. Fields marked * are needed. Bank account details come later, after we have reviewed this.</CardDescription>
       </CardHeader>
       <CardContent>
+        {resumeProblem && (
+          <ErrorNote tone="warning" className="mb-4">
+            {resumeProblem}
+          </ErrorNote>
+        )}
+        {resumed && <p className="mb-4 rounded-md border bg-muted/40 p-3 text-sm">Welcome back. Your saved details are filled in. Choose your documents and tick the agreement before you register.</p>}
         <Form error={register.error} onSubmit={onSubmit} aria-label="Vendor registration" className="grid gap-4">
           <Field id="vendorType" label="I am a" required>
             <Select value={type} onValueChange={(v) => setType(v as VendorType)}>
@@ -176,41 +245,41 @@ function RegisterCard({
             </Select>
           </Field>
           <Field id="name" label={nameLabel} required>
-            <Input id="name" name="name" required maxLength={160} autoComplete="organization" />
+            <Input id="name" name="name" defaultValue={typed.name} required maxLength={160} autoComplete="organization" />
           </Field>
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field id="contactName" label="Contact person" required>
-              <Input id="contactName" name="contactName" required maxLength={120} autoComplete="name" />
+              <Input id="contactName" name="contactName" defaultValue={typed.contactName} required maxLength={120} autoComplete="name" />
             </Field>
             <Field id="contactEmail" label="Email" required>
-              <Input id="contactEmail" name="contactEmail" type="email" required maxLength={254} autoComplete="email" />
+              <Input id="contactEmail" name="contactEmail" defaultValue={typed.contactEmail} type="email" required maxLength={254} autoComplete="email" />
             </Field>
           </div>
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field id="contactPhone" label="Mobile" required hint="10-digit Indian mobile number.">
-              <Input id="contactPhone" name="contactPhone" type="tel" required maxLength={20} autoComplete="tel" />
+              <Input id="contactPhone" name="contactPhone" defaultValue={typed.contactPhone} type="tel" required maxLength={20} autoComplete="tel" />
             </Field>
             <Field id="alternatePhone" label="Alternate mobile">
-              <Input id="alternatePhone" name="alternatePhone" type="tel" maxLength={20} />
+              <Input id="alternatePhone" name="alternatePhone" defaultValue={typed.alternatePhone} type="tel" maxLength={20} />
             </Field>
           </div>
           {type === "AGENCY" && (
             <Field id="gstin" label="GSTIN" hint="15 characters, if you have one.">
-              <Input id="gstin" name="gstin" maxLength={15} className="font-mono uppercase" autoComplete="off" />
+              <Input id="gstin" name="gstin" defaultValue={typed.gstin} maxLength={15} className="font-mono uppercase" autoComplete="off" />
             </Field>
           )}
           <Field id="registeredAddress" label="Registered address" required>
-            <Textarea id="registeredAddress" name="registeredAddress" rows={2} required maxLength={400} autoComplete="street-address" />
+            <Textarea id="registeredAddress" name="registeredAddress" defaultValue={typed.registeredAddress} rows={2} required maxLength={400} autoComplete="street-address" />
           </Field>
           <div className="grid items-start gap-4 sm:grid-cols-3">
             <Field id="city" label="Base city" required>
-              <Input id="city" name="city" required maxLength={80} autoComplete="address-level2" />
+              <Input id="city" name="city" defaultValue={typed.city} required maxLength={80} autoComplete="address-level2" />
             </Field>
             <Field id="baseState" label="Base state" required>
               <StateSelect id="baseState" value={baseState} onChange={setBaseState} />
             </Field>
             <Field id="basePin" label="PIN code" required>
-              <Input id="basePin" name="basePin" required inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" autoComplete="postal-code" />
+              <Input id="basePin" name="basePin" defaultValue={typed.basePin} required inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" autoComplete="postal-code" />
             </Field>
           </div>
 
@@ -314,6 +383,45 @@ function RegisterCard({
             </div>
           </fieldset>
           <FormErrorNote />
+          {kind === "link" && (
+            <div className="grid gap-2 rounded-md border bg-muted/40 p-3 text-sm" role="group" aria-label="Save and finish later">
+              <p className="text-muted-foreground">
+                {saved
+                  ? `Saved. Your link to finish works until ${formatDateTimeWithYear(saved.expiresAt)}; saving again extends it. Documents and the agreement tick are not saved.`
+                  : "Not ready yet? Save what you have typed and get a link to finish later. Documents and the agreement tick are not saved."}
+              </p>
+              <Button type="button" variant="outline" className="w-fit" disabled={saveDraft.isPending} onClick={onSaveDraft}>
+                <Save aria-hidden /> {saveDraft.isPending ? "Saving…" : saved ? "Save again" : "Save and finish later"}
+              </Button>
+              {saveDraft.error && (
+                <ErrorNote variant="plain" size="xs">
+                  {errorMessage(saveDraft.error)}
+                </ErrorNote>
+              )}
+              {savedLink && (
+                <>
+                  <div className="flex gap-2">
+                    <Input readOnly aria-label="Link to finish your registration" value={savedLink} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Copy the link"
+                      onClick={() =>
+                        navigator.clipboard.writeText(savedLink).then(
+                          () => toast.success("Link copied."),
+                          () => toast.message("Copy the link from the box."),
+                        )
+                      }
+                    >
+                      <Copy />
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Keep this link private: anyone who has it can see what you typed.</p>
+                </>
+              )}
+            </div>
+          )}
           <Button type="submit" disabled={register.isPending}>
             {register.isPending ? "Sending…" : "Register"}
           </Button>

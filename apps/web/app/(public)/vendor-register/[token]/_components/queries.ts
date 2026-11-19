@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
+import type { RegistrationDraftData } from "./registration-draft";
 
 export type RegisterVendorBody = components["schemas"]["RegisterVendorDto"];
 /** The vendor agreement in force, read and ticked on the form (T-1702, D-2201). */
@@ -52,6 +53,33 @@ export function useRegisterVendor(kind: RegistrationKind, token: string) {
         ? unwrap(api.POST("/vendor-registration/public/{token}", { params, body, bodySerializer }))
         : unwrap(api.POST("/vendor-registration/agency/{token}", { params, body, bodySerializer }));
     },
+  });
+}
+
+/** A saved registration as the API answers it (T-2150, D-2430): the typed text and when the resume link stops. */
+export type SavedRegistration = components["schemas"]["PublicVendorRegistrationDraftResponse"];
+
+/**
+ * Saves the form so far on a shared link: the first save makes the draft and answers its resume token once; a later save
+ * names the draft by that token (in the body, never the address). No session.
+ */
+export function useSaveRegistrationDraft(token: string) {
+  return useMutation({
+    gcTime: 0,
+    mutationFn: async ({ data, resumeToken }: { data: RegistrationDraftData; resumeToken: string | null }): Promise<SavedRegistration & { token: string }> => {
+      const params = { path: { token } };
+      if (resumeToken === null) return unwrap(api.POST("/vendor-registration/public/{token}/drafts", { params, body: { data } }));
+      const saved = await unwrap(api.PUT("/vendor-registration/public/{token}/drafts", { params, body: { data, token: resumeToken } }));
+      return { ...saved, token: resumeToken };
+    },
+  });
+}
+
+/** Opens a saved form from its resume link. A mutation, so the token is never in a query key or the cache. */
+export function useResumeRegistrationDraft(token: string) {
+  return useMutation({
+    gcTime: 0,
+    mutationFn: (resumeToken: string) => unwrap(api.POST("/vendor-registration/public/{token}/drafts/resume", { params: { path: { token } }, body: { token: resumeToken } })),
   });
 }
 
