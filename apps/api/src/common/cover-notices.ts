@@ -28,7 +28,9 @@ function what(subject: CoverSubject): string {
 /**
  * The two notices of a cover moment (T-1901, D-2302): when it starts, the person who covers and the person covered are
  * told who has the work until when; when it ends (on its date or cancelled while running), both are told it is back.
- * Required kinds, keyed `<kind>:<cover id>:<moment>` so a moment is told once. Written in the caller's transaction.
+ * Required kinds, keyed `<kind>:<cover id>:<moment>` (unique with the person) so a moment is told once; both rows share
+ * the key, so a delivery rule copies the moment once, not once per side (T-2148, D-2148). Written in the caller's
+ * transaction.
  */
 export function coverNoticeRows(
   cover: CoverNotice,
@@ -41,20 +43,19 @@ export function coverNoticeRows(
     kind: subject.kind,
     clientId: subject.kind === 'CLIENT_COVER' ? subject.clientId : null,
   };
-  const key = (who: 'from' | 'to') =>
-    `${subject.kind === 'CLIENT_COVER' ? 'client-cover' : 'requirement-cover'}:${cover.id}:${moment}:${who}`;
+  const documentKey = `${subject.kind === 'CLIENT_COVER' ? 'client-cover' : 'requirement-cover'}:${cover.id}:${moment}`;
   if (moment === 'started') {
     return [
       {
         ...base,
         userId: cover.toUser.id,
-        documentKey: key('to'),
+        documentKey,
         message: `You cover ${cover.fromUser.name} on ${thing} until ${until}.`,
       },
       {
         ...base,
         userId: cover.fromUser.id,
-        documentKey: key('from'),
+        documentKey,
         message: `${cover.toUser.name} covers ${thing} for you until ${until}.`,
       },
     ];
@@ -63,13 +64,13 @@ export function coverNoticeRows(
     {
       ...base,
       userId: cover.fromUser.id,
-      documentKey: key('from'),
+      documentKey,
       message: `The cover by ${cover.toUser.name} on ${thing} has ended. It is back with you.`,
     },
     {
       ...base,
       userId: cover.toUser.id,
-      documentKey: key('to'),
+      documentKey,
       message: `Your cover of ${cover.fromUser.name} on ${thing} has ended.`,
     },
   ];

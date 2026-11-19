@@ -2,6 +2,7 @@ import {
   NOTIFICATION_KIND_LABEL,
   hideMoneyAmounts,
   isRequiredNotificationKind,
+  mayReceiveNotificationCopy,
   seesNotificationMoney,
   type NotificationKind,
   type Role,
@@ -37,6 +38,7 @@ type Rule = Prisma.NotificationEventSettingGetPayload<{
 type Person = {
   id: string;
   agencyId: string;
+  name: string;
   role: Role;
   archivedAt: Date | null;
   mutedNotificationKinds: NotificationKind[];
@@ -56,6 +58,20 @@ export function notificationEmailText(message: string, cc: string[]): string {
   return cc.length > 0 ? hideMoneyAmounts(message) : message;
 }
 
+/** A copied notice names whom it was written to, since its sentence speaks to that person (T-2148, D-2148). */
+export function copyMessage(toName: string, message: string): string {
+  return `Copy of a notice to ${toName}: ${message}`;
+}
+
+/** What makes rows one event: every field but the person and the sentence, in a fixed order. */
+function eventKey(row: Row): string {
+  return JSON.stringify(
+    Object.entries(row)
+      .filter(([field]) => field !== 'userId' && field !== 'message')
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+}
+
 /**
  * The one way to write bell notifications (T-788, D-124). A person's muted kinds (`users.mutedNotificationKinds`)
  * are applied here: a muted kind writes no row for that person. A required kind is never dropped, even if a mute
@@ -63,7 +79,8 @@ export function notificationEmailText(message: string, cc: string[]): string {
  * stay one unit. Returns how many bell rows were written.
  *
  * The agency's delivery rule for the kind (T-2148, D-2148), when it has one, is applied here too: extra recipients
- * get the same notice (amounts hidden from roles outside `NOTIFICATION_MONEY_ROLES`), in-app off writes a hidden row,
+ * get one copy per event, never one already told in the call (amounts hidden from roles outside
+ * `NOTIFICATION_MONEY_ROLES`, finance and pay kinds copied only to those roles), in-app off writes a hidden row,
  * email on queues one `notification_emails` row per written notice; `NotificationEmailRunner` sends it after commit.
  */
 export async function createNotifications(
@@ -137,6 +154,7 @@ async function withRules(
     },
     select: {
       id: true,
+      name: true,
       agencyId: true,
       role: true,
       archivedAt: true,
@@ -149,21 +167,25 @@ async function withRules(
     return agencyId ? ruleOf.get(`${agencyId}:${row.kind}`) : undefined;
   };
 
-  // One event is the rows that differ only in who they are for; each extra recipient gets one copy of it.
-  const events = new Map<string, { row: Row; rule: Rule; told: Set<string> }>();
+  // Everyone this call already tells, per agency and kind: an extra recipient is never one of them (D-2148).
+  const told = new Map<string, Set<string>>();
+  // One event is the rows that differ only in who they are for and how the sentence speaks to them (a cover tells both
+  // people in their own words); each extra recipient gets one copy of it, whichever of its rows comes first.
+  const events = new Map<string, { row: Row; rule: Rule }>();
   for (const row of open) {
     const r = rule(row);
     if (!r) continue;
-    const { userId, ...rest } = row;
-    const key = `${r.agencyId}:${JSON.stringify(rest)}`;
-    const event = events.get(key) ?? { row, rule: r, told: new Set() };
-    event.told.add(userId);
-    events.set(key, event);
+    const at = `${r.agencyId}:${row.kind}`;
+    told.set(at, (told.get(at) ?? new Set()).add(row.userId));
+    const key = `${r.agencyId}:${eventKey(row)}`;
+    if (!events.has(key)) events.set(key, { row, rule: r });
   }
   const copies: Row[] = [];
-  for (const { row, rule: r, told } of events.values()) {
+  for (const { row, rule: r } of events.values()) {
+    const original = told.get(`${r.agencyId}:${row.kind}`);
+    const to = personOf.get(row.userId)?.name ?? 'someone';
     for (const p of people) {
-      if (told.has(p.id) || p.agencyId !== r.agencyId || p.archivedAt) {
+      if (original?.has(p.id) || p.agencyId !== r.agencyId || p.archivedAt) {
         continue;
       }
       if (
@@ -172,13 +194,15 @@ async function withRules(
       ) {
         continue;
       }
-      told.add(p.id);
+      // A finance or pay notice reaches only the roles that read finance, whatever the rule says (NEW-012).
+      if (!mayReceiveNotificationCopy(row.kind, p.role)) continue;
+      const message = seesNotificationMoney(p.role)
+        ? row.message
+        : hideMoneyAmounts(row.message);
       copies.push({
         ...row,
         userId: p.id,
-        message: seesNotificationMoney(p.role)
-          ? row.message
-          : hideMoneyAmounts(row.message),
+        message: copyMessage(to, message),
       });
     }
   }

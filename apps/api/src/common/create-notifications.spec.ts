@@ -123,6 +123,7 @@ describe('createNotifications (T-788, D-124)', () => {
     });
     const person = (id: string, role: string, over: object = {}) => ({
       id,
+      name: `Deepa ${id.slice(-1)}`,
       agencyId: AGENCY,
       role,
       archivedAt: null,
@@ -156,9 +157,13 @@ describe('createNotifications (T-788, D-124)', () => {
             ...row,
             userId: B,
             message:
-              'Deepa logged an expense for your approval: Taxi, ₹ (hidden).',
+              'Copy of a notice to Deepa 1: Deepa logged an expense for your approval: Taxi, ₹ (hidden).',
           },
-          { ...row, userId: C },
+          {
+            ...row,
+            userId: C,
+            message: `Copy of a notice to Deepa 1: ${row.message}`,
+          },
         ],
         select: expect.any(Object),
         skipDuplicates: true,
@@ -179,6 +184,79 @@ describe('createNotifications (T-788, D-124)', () => {
         { userId: A, kind: 'TASK_ASSIGNED', message: 'm' },
       ]);
       expect(createManyAndReturn).toHaveBeenCalledTimes(1);
+    });
+
+    it('copies one event once to an extra recipient, whatever each told person reads (cover, reuse)', async () => {
+      rules.mockResolvedValueOnce([
+        rule({ kind: 'CLIENT_COVER', recipientRoles: ['RECRUITER'] }),
+      ]);
+      findMany.mockResolvedValueOnce([
+        person(A, 'RECRUITER'),
+        person(B, 'RECRUITER'),
+        person(C, 'RECRUITER'),
+      ]);
+      const moment = {
+        kind: 'CLIENT_COVER' as const,
+        documentKey: 'client-cover:1:started',
+      };
+      await expect(
+        createNotifications(db, [
+          { ...moment, userId: A, message: 'You cover Deepa 2.' },
+          { ...moment, userId: B, message: 'Deepa 1 covers for you.' },
+        ]),
+      ).resolves.toBe(3);
+      // A and B are each told once in their own words; only C gets a copy, and one.
+      expect(createManyAndReturn).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          data: [
+            {
+              ...moment,
+              userId: C,
+              message: 'Copy of a notice to Deepa 1: You cover Deepa 2.',
+            },
+          ],
+        }),
+      );
+    });
+
+    it('copies each distinct event of one call, and keeps a finance kind to Owner and Accounts', async () => {
+      rules.mockResolvedValueOnce([
+        rule({
+          kind: 'VENDOR_PAYOUT_DUE',
+          recipientRoles: ['RECRUITER', 'ACCOUNTS'],
+        }),
+      ]);
+      const D = '00000000-0000-4000-8000-000000000004';
+      findMany.mockResolvedValueOnce([
+        person(A, 'MANAGER'),
+        person(B, 'RECRUITER'),
+        person(D, 'ACCOUNTS'),
+      ]);
+      const due = (key: string) => ({
+        userId: A,
+        kind: 'VENDOR_PAYOUT_DUE' as const,
+        documentKey: key,
+        message: `Payout ${key} is due.`,
+      });
+      await createNotifications(db, [due('p1'), due('p2')]);
+      expect(createManyAndReturn).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          data: [
+            {
+              ...due('p1'),
+              userId: D,
+              message: 'Copy of a notice to Deepa 1: Payout p1 is due.',
+            },
+            {
+              ...due('p2'),
+              userId: D,
+              message: 'Copy of a notice to Deepa 1: Payout p2 is due.',
+            },
+          ],
+        }),
+      );
     });
 
     it('queues an email per written notice, CC with amounts hidden', async () => {

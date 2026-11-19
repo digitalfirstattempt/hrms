@@ -3,6 +3,7 @@ import {
   NOTIFICATION_KIND_LABEL,
   NOTIFICATION_KINDS,
   isRequiredNotificationKind,
+  mayReceiveNotificationCopy,
   type NotificationKind,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -105,6 +106,17 @@ export class NotificationEventsService {
     if (people.size !== dto.recipientUserIds.length) {
       throw new BadRequestException(
         'Choose active people of your agency as recipients.',
+      );
+    }
+    // A finance or pay notice names records and pay only Owners and Accounts may read (NEW-012, D-2148).
+    if (
+      dto.recipientRoles.some((r) => !mayReceiveNotificationCopy(kind, r)) ||
+      [...people.values()].some(
+        (p) => !mayReceiveNotificationCopy(kind, p.role),
+      )
+    ) {
+      throw new BadRequestException(
+        'This notice is about finance or pay, so only Owners and Accounts can get a copy.',
       );
     }
     const data = {

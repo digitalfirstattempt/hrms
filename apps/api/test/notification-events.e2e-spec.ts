@@ -2,13 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { HIDDEN_AMOUNT, ROLES, type NotificationKind } from '@fa/shared';
 import {
+  copyMessage,
+  createNotifications,
+} from './../src/common/create-notifications.js';
+import {
   createTransport,
   type SendMailOptions,
   type Transporter,
 } from 'nodemailer';
 import request from 'supertest';
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
-import { createNotifications } from './../src/common/create-notifications.js';
 import {
   MAIL_NOT_SET_UP,
   MAIL_TRANSPORT_FACTORY,
@@ -227,11 +230,14 @@ describe('Notification event rules (e2e)', () => {
       { message, hidden: false },
     ]);
     expect(await bell(accounts.id, 'EXPENSE_ASKED')).toEqual([
-      { message, hidden: false },
+      { message: copyMessage('Deepa', message), hidden: false },
     ]);
     expect(await bell(tl.id, 'EXPENSE_ASKED')).toEqual([
       {
-        message: `Deepa logged an expense for your approval: Taxi, ${HIDDEN_AMOUNT}.`,
+        message: copyMessage(
+          'Deepa',
+          `Deepa logged an expense for your approval: Taxi, ${HIDDEN_AMOUNT}.`,
+        ),
         hidden: false,
       },
     ]);
@@ -259,6 +265,78 @@ describe('Notification event rules (e2e)', () => {
     expect(String(toManager?.text)).toContain(
       'http://localhost/expenses?status=PENDING',
     );
+  });
+
+  it('copies a finance or pay notice only to Owners and Accounts', async () => {
+    // The rule cannot name another role or person (NEW-012).
+    expect(
+      (
+        await put(
+          boss,
+          'PAYSLIP_READY',
+          rule({ recipientRoles: ['RECRUITER'] }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await put(
+          boss,
+          'PAYSLIP_READY',
+          rule({ recipientUserIds: [recruiter.id] }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (await put(boss, 'PAYSLIP_READY', rule({ recipientRoles: ['ACCOUNTS'] })))
+        .status,
+    ).toBe(200);
+    // A rule stored with a Recruiter on it (saved before, or a person whose role changed) still copies to nobody else.
+    await prisma.notificationEventSetting.update({
+      where: {
+        agencyId_kind: { agencyId: boss.agencyId, kind: 'PAYSLIP_READY' },
+      },
+      data: { recipientRoles: ['ACCOUNTS', 'RECRUITER', 'TL'] },
+    });
+    const message = 'Your payslip for October 2026 is ready: ₹45,000.';
+    await createNotifications(prisma, [
+      { userId: manager.id, kind: 'PAYSLIP_READY', message },
+    ]);
+    expect(await bell(recruiter.id, 'PAYSLIP_READY')).toEqual([]);
+    expect(await bell(tl.id, 'PAYSLIP_READY')).toEqual([]);
+    expect(await bell(accounts.id, 'PAYSLIP_READY')).toEqual([
+      { message: copyMessage('Deepa', message), hidden: false },
+    ]);
+  });
+
+  it('tells each party of a cover once and an extra recipient one copy', async () => {
+    expect(
+      (await put(boss, 'CLIENT_COVER', rule({ recipientRoles: ['RECRUITER'] })))
+        .status,
+    ).toBe(200);
+    const other = await createDeepa('RECRUITER', tl.id);
+    const third = await createDeepa('RECRUITER', tl.id);
+    const moment = {
+      kind: 'CLIENT_COVER' as const,
+      documentKey: `client-cover:${randomUUID()}:started`,
+    };
+    await createNotifications(
+      prisma,
+      [
+        { ...moment, userId: recruiter.id, message: 'You cover Deepa.' },
+        { ...moment, userId: other.id, message: 'Deepa covers for you.' },
+      ],
+      { skipDuplicates: true },
+    );
+    expect(await bell(recruiter.id, 'CLIENT_COVER')).toEqual([
+      { message: 'You cover Deepa.', hidden: false },
+    ]);
+    expect(await bell(other.id, 'CLIENT_COVER')).toEqual([
+      { message: 'Deepa covers for you.', hidden: false },
+    ]);
+    expect(await bell(third.id, 'CLIENT_COVER')).toEqual([
+      { message: copyMessage('Deepa', 'You cover Deepa.'), hidden: false },
+    ]);
   });
 
   it('in-app off still emails, and the bell never shows the hidden row', async () => {

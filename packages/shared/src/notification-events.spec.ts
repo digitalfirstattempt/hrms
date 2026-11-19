@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { HIDDEN_AMOUNT, canManageNotificationEvents, hideMoneyAmounts, seesNotificationMoney } from "./notification-events.js";
+import {
+  HIDDEN_AMOUNT,
+  NOTIFICATION_FINANCE_KINDS,
+  canManageNotificationEvents,
+  hideMoneyAmounts,
+  mayReceiveNotificationCopy,
+  seesNotificationMoney,
+} from "./notification-events.js";
 import { ROLES } from "./roles.js";
+import { NOTIFICATION_KINDS } from "./tasks.js";
 
 describe("hideMoneyAmounts", () => {
   it("replaces every rupee amount the API writes", () => {
@@ -20,5 +28,12 @@ describe("notification event roles", () => {
   it("only the Owner sets the rules; Owner and Accounts read amounts", () => {
     expect(ROLES.filter(canManageNotificationEvents)).toEqual(["BOSS"]);
     expect(ROLES.filter(seesNotificationMoney).sort()).toEqual(["ACCOUNTS", "BOSS"]);
+  });
+
+  it("copies a finance or pay notice only to Owner and Accounts, any other notice to anyone", () => {
+    expect(NOTIFICATION_FINANCE_KINDS.every((k) => NOTIFICATION_KINDS.includes(k))).toBe(true);
+    expect(ROLES.filter((r) => mayReceiveNotificationCopy("INVOICE_OVERDUE", r)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
+    expect(ROLES.filter((r) => mayReceiveNotificationCopy("PAYSLIP_READY", r)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
+    expect(ROLES.filter((r) => mayReceiveNotificationCopy("TASK_ASSIGNED", r))).toEqual([...ROLES]);
   });
 });

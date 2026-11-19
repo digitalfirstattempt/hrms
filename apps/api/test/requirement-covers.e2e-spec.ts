@@ -226,14 +226,16 @@ describe('Requirement covers (e2e)', () => {
     });
     expect(notices.map((n) => `${n.documentKey}=${n.userId}`).sort()).toEqual(
       [
-        `requirement-cover:${cover.id}:started:to=${s.rec2.id}`,
-        `requirement-cover:${cover.id}:started:from=${s.rec1.id}`,
-        `requirement-cover:${cover.id}:ended:to=${s.rec2.id}`,
-        `requirement-cover:${cover.id}:ended:from=${s.rec1.id}`,
+        `requirement-cover:${cover.id}:started=${s.rec2.id}`,
+        `requirement-cover:${cover.id}:started=${s.rec1.id}`,
+        `requirement-cover:${cover.id}:ended=${s.rec2.id}`,
+        `requirement-cover:${cover.id}:ended=${s.rec1.id}`,
       ].sort(),
     );
     expect(
-      notices.find((n) => n.documentKey?.endsWith(':started:to'))?.message,
+      notices.find(
+        (n) => n.documentKey?.endsWith(':started') && n.userId === s.rec2.id,
+      )?.message,
     ).toMatch(
       /^You cover .+ on the job Telecaller until \d{1,2} \w{3} \d{4}\.$/,
     );

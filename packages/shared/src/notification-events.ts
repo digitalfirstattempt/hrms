@@ -1,4 +1,5 @@
 import type { Role } from "./roles.js";
+import type { NotificationKind } from "./tasks.js";
 
 /**
  * Who sets the delivery rules per notification kind (T-2148, D-2148): in-app on or off, email on or off, extra
@@ -20,6 +21,45 @@ export const NOTIFICATION_MONEY_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies 
 
 export function seesNotificationMoney(role: Role): boolean {
   return NOTIFICATION_MONEY_ROLES.some((r) => r === role);
+}
+
+/**
+ * Kinds about finance records (invoices, collections, write-offs, disputes, fees, vendor payouts) or someone's pay
+ * (payslips, incentives, salary payments). A copy of one carries invoice numbers, client names and people's pay events,
+ * not just amounts, so a delivery rule may copy it only to `NOTIFICATION_MONEY_ROLES` (T-2148, D-2148, NEW-012):
+ * the API refuses any other role or person on the rule (400) and never writes a copy to one.
+ */
+export const NOTIFICATION_FINANCE_KINDS = [
+  "INCENTIVE_APPROVED",
+  "PAYSLIP_READY",
+  "COLLECTION_ESCALATED",
+  "INVOICE_OVERDUE",
+  "WRITE_OFF_ASKED",
+  "WRITE_OFF_DECIDED",
+  "DISPUTE_ASKED",
+  "DISPUTE_DECIDED",
+  "INVOICE_APPROVAL_ASKED",
+  "INVOICE_APPROVAL_DECIDED",
+  "DISBURSEMENT_FAILED",
+  "DISBURSEMENT_REVERSED",
+  "FEE_REVISION_ASKED",
+  "FEE_REVISION_DECIDED",
+  "RATE_ESCALATION_DUE",
+  "PLATFORM_INVOICE_ISSUED",
+  "PLATFORM_INVOICE_OVERDUE",
+  "INVOICE_EXPECTED_DUE",
+  "VENDOR_PAYOUT_DUE",
+  "VENDOR_PAYOUT_APPROVED",
+  "VENDOR_PAYOUT_OVERDUE",
+] as const satisfies readonly NotificationKind[];
+
+export function isFinanceNotificationKind(kind: NotificationKind): boolean {
+  return NOTIFICATION_FINANCE_KINDS.some((k) => k === kind);
+}
+
+/** Whether a delivery rule may copy a notice of this kind to someone of this role. */
+export function mayReceiveNotificationCopy(kind: NotificationKind, role: Role): boolean {
+  return !isFinanceNotificationKind(kind) || seesNotificationMoney(role);
 }
 
 /** What a hidden amount reads as. */
