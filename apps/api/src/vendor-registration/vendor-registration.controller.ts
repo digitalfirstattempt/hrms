@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   StreamableFile,
   UploadedFiles,
@@ -44,10 +45,15 @@ import {
   RegisterVendorDto,
   RegisterVendorFormDto,
   registrationFrom,
+  ResumeVendorRegistrationDraftDto,
+  SaveVendorRegistrationDraftDto,
+  UpdateVendorRegistrationDraftDto,
 } from './dto/vendor-registration.dto.js';
 import {
   CreatedVendorPublicRegistrationPageResponse,
+  CreatedVendorRegistrationDraftResponse,
   CreatedVendorRegistrationLinkResponse,
+  PublicVendorRegistrationDraftResponse,
   PublicVendorRegistrationAgencyResponse,
   VendorPublicRegistrationPageResponse,
   PublicVendorRegistrationLinkResponse,
@@ -61,6 +67,7 @@ import {
   OpenRegistrationLinkGuard,
 } from './registration-token.guard.js';
 import { RegistrationUploadInterceptor } from './registration-upload.interceptor.js';
+import { VendorRegistrationDraftsService } from './vendor-registration-drafts.service.js';
 import { VendorRegistrationLinksService } from './vendor-registration-links.service.js';
 import { VendorRegistrationPublicService } from './vendor-registration-public.service.js';
 
@@ -141,7 +148,10 @@ export class VendorRegistrationController {
 @UseGuards(IntakeThrottleGuard)
 @Controller('vendor-registration/public/:token')
 export class VendorRegistrationPublicController {
-  constructor(private readonly registration: VendorRegistrationPublicService) {}
+  constructor(
+    private readonly registration: VendorRegistrationPublicService,
+    private readonly drafts: VendorRegistrationDraftsService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: PublicVendorRegistrationLinkResponse })
@@ -190,6 +200,52 @@ export class VendorRegistrationPublicController {
       await registrationFrom(form),
       files,
     );
+  }
+
+  /**
+   * Saves a half-filled form (T-2150, D-2430) and answers its resume token once. Raw text only: no files, no agreement
+   * tick, nothing checked as a vendor.
+   */
+  @Post('drafts')
+  @ApiCreatedResponse({ type: CreatedVendorRegistrationDraftResponse })
+  @ApiBadRequestResponse({ description: 'A field is too long or unknown.' })
+  @ApiNotFoundResponse({ description: 'The link is not valid.' })
+  @ApiConflictResponse({ description: 'The link holds too many saved forms.' })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  saveDraft(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+    @Body() body: SaveVendorRegistrationDraftDto,
+  ): Promise<CreatedVendorRegistrationDraftResponse> {
+    return this.drafts.create(token, body);
+  }
+
+  /** Saves the form again under the resume token in the body; the token stays the same. */
+  @Put('drafts')
+  @ApiOkResponse({ type: PublicVendorRegistrationDraftResponse })
+  @ApiNotFoundResponse({
+    description: 'The link or the saved form is not valid.',
+  })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  updateDraft(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+    @Body() body: UpdateVendorRegistrationDraftDto,
+  ): Promise<PublicVendorRegistrationDraftResponse> {
+    return this.drafts.save(token, body);
+  }
+
+  /** Opens a saved form from its resume link; every refusal is the one 404. */
+  @Post('drafts/resume')
+  @HttpCode(200)
+  @ApiOkResponse({ type: PublicVendorRegistrationDraftResponse })
+  @ApiNotFoundResponse({
+    description: 'The link or the saved form is not valid.',
+  })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  resumeDraft(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+    @Body() body: ResumeVendorRegistrationDraftDto,
+  ): Promise<PublicVendorRegistrationDraftResponse> {
+    return this.drafts.resume(token, body.token);
   }
 }
 

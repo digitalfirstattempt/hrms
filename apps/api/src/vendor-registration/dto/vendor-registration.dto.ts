@@ -21,6 +21,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { toEmailOrNull } from '../../candidates/dto/create-candidate.dto.js';
 import { PaginationQuery } from '../../common/pagination.query.js';
@@ -30,6 +31,10 @@ import {
   CreateVendorDto,
   toState,
 } from '../../vendors/dto/create-vendor.dto.js';
+import {
+  ResumeVendorDraftDto,
+  VendorDraftData,
+} from '../../vendors/dto/vendor-draft.dto.js';
 
 export class CreateVendorRegistrationLinkDto {
   @ApiPropertyOptional({
@@ -121,7 +126,58 @@ export class RegisterVendorDto extends PickType(CreateVendorDto, [
   @IsInt({ message: 'Read the vendor agreement and tick that you agree.' })
   @Min(1, { message: 'Read the vendor agreement and tick that you agree.' })
   acceptedAgreementVersion: number;
+
+  /**
+   * The token of the vendor's saved form on this link (T-2150, D-2430), so the registration also ends the draft. A
+   * draft that has ended or expired since is left alone; the registration still goes through. Shared links only.
+   */
+  @ApiPropertyOptional({ description: 'The token from the resume link.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  resumeToken?: string;
 }
+
+/**
+ * What a vendor's saved registration holds (T-2150, D-2430): the raw text of the registration form's inputs, the staff
+ * draft's rules (D-384: nothing checked as a vendor, 500 characters a field, unknown keys refused). Never the commercial
+ * terms, caps or status, and never the KYC files or the agreement tick: those are sent with the registration.
+ */
+export class VendorRegistrationDraftData extends PickType(VendorDraftData, [
+  'vendorType',
+  'name',
+  'city',
+  'contactName',
+  'contactPhone',
+  'contactEmail',
+  'gstin',
+  'alternatePhone',
+  'registeredAddress',
+  'baseState',
+  'basePin',
+  'workingLocations',
+] as const) {}
+
+export class SaveVendorRegistrationDraftDto {
+  @ApiProperty({ type: VendorRegistrationDraftData })
+  @Type(() => VendorRegistrationDraftData)
+  @ValidateNested()
+  data: VendorRegistrationDraftData;
+}
+
+/** A later save of the same draft: the resume token names it (in the body, never the address). */
+export class UpdateVendorRegistrationDraftDto extends SaveVendorRegistrationDraftDto {
+  @ApiProperty({ description: 'The token from the resume link.' })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(200)
+  token: string;
+}
+
+/** Opens a saved registration from its resume link (T-2150). Same shape as the staff resume (D-385). */
+export class ResumeVendorRegistrationDraftDto extends ResumeVendorDraftDto {}
 
 /**
  * The text part of a registration form (T-2065, D-2142): `data` is the JSON of `RegisterVendorDto`; the documents travel

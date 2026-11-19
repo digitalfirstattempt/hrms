@@ -6,6 +6,7 @@ import {
 import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
 import { VendorAgreementTermsResponse } from '../../vendors/dto/vendor-agreement-terms.dto.js';
+import { VendorRegistrationDraftData } from './vendor-registration.dto.js';
 
 /** A registration link as staff see it. The token is never here after creation (only a hash is stored). */
 export class VendorRegistrationLinkResponse {
@@ -110,4 +111,21 @@ export class PublicVendorRegistrationAgencyResponse {
 
   @ApiProperty({ type: VendorAgreementTermsResponse })
   agreement: VendorAgreementTermsResponse;
+}
+
+/** A vendor's saved registration as the vendor reads it back (T-2150, D-2430): the typed text and when the link stops. */
+export class PublicVendorRegistrationDraftResponse {
+  @ApiProperty({ type: VendorRegistrationDraftData })
+  data: VendorRegistrationDraftData;
+
+  /** When the resume link stops working; each save moves it on (7 days, never past the draft or the shared link). */
+  @ApiProperty({ format: 'date-time' })
+  expiresAt: string;
+}
+
+/** The first save: the resume token, shown only in this answer. Only its SHA-256 is stored. */
+export class CreatedVendorRegistrationDraftResponse extends PublicVendorRegistrationDraftResponse {
+  /** 43 base64url characters; the web puts it in the link's fragment, `#resume=<token>`. */
+  @ApiProperty()
+  token: string;
 }

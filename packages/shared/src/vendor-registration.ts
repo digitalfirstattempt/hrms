@@ -20,6 +20,13 @@ export const VENDOR_PUBLIC_REGISTRATION_PATH = "/vendor-join";
 export const VENDOR_REGISTRATION_LINK_DAYS = 30;
 export const VENDOR_REGISTRATION_LINK_MAX_DAYS = 90;
 
+/**
+ * Most open saved registrations one shared link may hold at once (T-2150, D-2430). A link is shared with many vendors and
+ * the save is public, so this bounds what one link can store; a vendor's own draft idles out like a staff draft
+ * (`VENDOR_DRAFT_IDLE_DAYS`) and its resume link follows `VENDOR_DRAFT_LINK_DAYS`.
+ */
+export const MAX_OPEN_REGISTRATION_DRAFTS_PER_LINK = 200;
+
 /** Most working city and state pairs one vendor may list. */
 export const VENDOR_MAX_WORKING_LOCATIONS = 20;
 

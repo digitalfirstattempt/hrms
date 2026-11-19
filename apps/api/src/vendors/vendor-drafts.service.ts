@@ -45,7 +45,7 @@ const NOT_OPEN: Record<Exclude<VendorDraftState, 'OPEN'>, string> = {
 };
 const NO_LONGER_OPEN = 'This draft is no longer open.';
 const TOO_MANY = `You already have ${MAX_OPEN_VENDOR_DRAFTS} open drafts. Submit or discard one first.`;
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 const DRAFT_SELECT = {
   id: true,
@@ -66,13 +66,18 @@ type DraftRow = Prisma.VendorOnboardingDraftGetPayload<{
   select: typeof DRAFT_SELECT;
 }>;
 
-/** The Owner reaches every draft, a Manager their own; anyone else's is a 404. */
+/**
+ * The Owner reaches every staff draft, a Manager their own; anyone else's is a 404. A draft a vendor saved on a
+ * registration link (T-2150, D-2430) is never a staff draft.
+ */
 function draftScope(caller: Caller): Prisma.VendorOnboardingDraftWhereInput {
-  return isOwner(caller.role) ? {} : { ownerId: caller.id };
+  return isOwner(caller.role)
+    ? { registrationLinkId: null }
+    : { ownerId: caller.id, registrationLinkId: null };
 }
 
 /** Not submitted, not discarded and not idle past its expiry. */
-function openWhere(now: Date): Prisma.VendorOnboardingDraftWhereInput {
+export function openWhere(now: Date): Prisma.VendorOnboardingDraftWhereInput {
   return {
     submittedAt: null,
     discardedAt: null,
@@ -106,11 +111,11 @@ function stateWhere(
   }
 }
 
-const idleExpiry = (now: Date) =>
+export const idleExpiry = (now: Date) =>
   new Date(now.getTime() + VENDOR_DRAFT_IDLE_DAYS * DAY_MS);
 
 /** Only the keys that were sent; JSON has no `undefined`. */
-function toJson(data: VendorDraftData): Prisma.InputJsonObject {
+export function toJson(data: VendorDraftData): Prisma.InputJsonObject {
   return Object.fromEntries(
     Object.entries(data).filter(([, value]) => value !== undefined),
   );
@@ -139,6 +144,21 @@ function toResponse(row: DraftRow, now: Date): VendorDraftResponse {
 }
 
 /**
+ * Drops the typed text and the link of every draft that idled out, staff and vendor drafts alike (D-384, D-2430).
+ * Only rows that still hold something are touched.
+ */
+export async function clearExpiredDrafts(
+  prisma: PrismaService,
+  now: Date,
+): Promise<void> {
+  await prisma.$executeRaw`
+    UPDATE "vendor_onboarding_drafts"
+    SET "data" = '{}'::jsonb, "linkTokenHash" = NULL, "linkExpiresAt" = NULL
+    WHERE "submittedAt" IS NULL AND "discardedAt" IS NULL AND "expiresAt" <= ${now}
+      AND ("data" <> '{}'::jsonb OR "linkTokenHash" IS NOT NULL)`;
+}
+
+/**
  * Save and resume of the add-vendor wizard (T-875, F-142, D-384 to D-386). A draft holds what a staff member
  * typed; no vendor exists until `submit`. The resume link is a random token whose SHA-256 is stored; it opens
  * only for a signed-in person who may reach the draft, and stops when it expires, is revoked, or the draft ends.
@@ -160,7 +180,11 @@ export class VendorDraftsService {
       // Serialise one person's creates so two tabs cannot pass the cap together.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'vendor-draft:' + caller.id}))`;
       const open = await tx.vendorOnboardingDraft.count({
-        where: { ownerId: caller.id, ...openWhere(now) },
+        where: {
+          ownerId: caller.id,
+          registrationLinkId: null,
+          ...openWhere(now),
+        },
       });
       if (open >= MAX_OPEN_VENDOR_DRAFTS) throw new ConflictException(TOO_MANY);
       return tx.vendorOnboardingDraft.create({
@@ -332,11 +356,7 @@ export class VendorDraftsService {
    * emptied rows after 90 days (T-1190, D-520).
    */
   private async clearExpired(now: Date): Promise<void> {
-    await this.prisma.$executeRaw`
-      UPDATE "vendor_onboarding_drafts"
-      SET "data" = '{}'::jsonb, "linkTokenHash" = NULL, "linkExpiresAt" = NULL
-      WHERE "submittedAt" IS NULL AND "discardedAt" IS NULL AND "expiresAt" <= ${now}
-        AND ("data" <> '{}'::jsonb OR "linkTokenHash" IS NOT NULL)`;
+    await clearExpiredDrafts(this.prisma, now);
   }
 
   private async inScope(caller: Caller, id: string): Promise<DraftRow> {

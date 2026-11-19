@@ -12,6 +12,7 @@ import {
   VendorRegistrationPublicPageController,
   VendorPublicRegistrationController,
 } from './vendor-registration.controller.js';
+import { VendorRegistrationDraftsService } from './vendor-registration-drafts.service.js';
 import { VendorRegistrationLinksService } from './vendor-registration-links.service.js';
 import { VendorRegistrationPublicService } from './vendor-registration-public.service.js';
 
@@ -27,6 +28,7 @@ import { VendorRegistrationPublicService } from './vendor-registration-public.se
   providers: [
     VendorRegistrationLinksService,
     VendorRegistrationPublicService,
+    VendorRegistrationDraftsService,
     IntakeThrottle,
     IntakeThrottleGuard,
     Clock,

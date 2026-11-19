@@ -42693,6 +42693,148 @@
         ]
       }
     },
+    "/vendor-registration/public/{token}/drafts": {
+      "post": {
+        "operationId": "VendorRegistrationPublicController_saveDraft",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveVendorRegistrationDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedVendorRegistrationDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is too long or unknown."
+          },
+          "404": {
+            "description": "The link is not valid."
+          },
+          "409": {
+            "description": "The link holds too many saved forms."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorRegistrationPublic"
+        ]
+      },
+      "put": {
+        "operationId": "VendorRegistrationPublicController_updateDraft",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVendorRegistrationDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVendorRegistrationDraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link or the saved form is not valid."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorRegistrationPublic"
+        ]
+      }
+    },
+    "/vendor-registration/public/{token}/drafts/resume": {
+      "post": {
+        "operationId": "VendorRegistrationPublicController_resumeDraft",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeVendorRegistrationDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVendorRegistrationDraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link or the saved form is not valid."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorRegistrationPublic"
+        ]
+      }
+    },
     "/vendor-registration/public-page": {
       "get": {
         "operationId": "VendorRegistrationPublicPageController_page",
@@ -90929,6 +91071,10 @@
           "acceptedAgreementVersion": {
             "type": "number",
             "example": 1
+          },
+          "resumeToken": {
+            "type": "string",
+            "description": "The token from the resume link."
           }
         },
         "required": [
@@ -90952,6 +91098,149 @@
         },
         "required": [
           "reference"
+        ]
+      },
+      "VendorRegistrationDraftData": {
+        "type": "object",
+        "properties": {
+          "vendorType": {
+            "type": "string",
+            "enum": [
+              "FREELANCER",
+              "AGENCY"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "example": "Deepa Staffing Services",
+            "maxLength": 500
+          },
+          "city": {
+            "type": "string",
+            "example": "Pune",
+            "maxLength": 500
+          },
+          "contactName": {
+            "type": "string",
+            "example": "Deepa",
+            "maxLength": 500
+          },
+          "contactPhone": {
+            "type": "string",
+            "example": "+91 98765 43210",
+            "maxLength": 500
+          },
+          "contactEmail": {
+            "type": "string",
+            "example": "contact@agency.example",
+            "maxLength": 500
+          },
+          "gstin": {
+            "type": "string",
+            "example": "27AAPFU0939F1ZV",
+            "maxLength": 500
+          },
+          "alternatePhone": {
+            "type": "string",
+            "example": "+91 98765 43211",
+            "maxLength": 500
+          },
+          "registeredAddress": {
+            "type": "string",
+            "example": "12 MG Road, Pune",
+            "maxLength": 500
+          },
+          "baseState": {
+            "type": "string",
+            "example": "Maharashtra",
+            "maxLength": 500
+          },
+          "basePin": {
+            "type": "string",
+            "example": "411001",
+            "maxLength": 500
+          },
+          "workingLocations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorDraftLocation"
+            }
+          }
+        }
+      },
+      "SaveVendorRegistrationDraftDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VendorRegistrationDraftData"
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "CreatedVendorRegistrationDraftResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VendorRegistrationDraftData"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "expiresAt",
+          "token"
+        ]
+      },
+      "UpdateVendorRegistrationDraftDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VendorRegistrationDraftData"
+          },
+          "token": {
+            "type": "string",
+            "description": "The token from the resume link."
+          }
+        },
+        "required": [
+          "data",
+          "token"
+        ]
+      },
+      "PublicVendorRegistrationDraftResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VendorRegistrationDraftData"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "data",
+          "expiresAt"
+        ]
+      },
+      "ResumeVendorRegistrationDraftDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The token from the resume link."
+          }
+        },
+        "required": [
+          "token"
         ]
       },
       "VendorPublicRegistrationPageResponse": {
