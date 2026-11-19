@@ -11876,6 +11876,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notification-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NotificationEventsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notification-events/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["NotificationEventsController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/usage-analytics": {
         parameters: {
             query?: never;
@@ -24841,6 +24873,44 @@ export interface components {
         SetPlatformNotificationEventDto: {
             /** @description false stops this kind for every agency. */
             enabled: boolean;
+        };
+        NotificationEventRecipient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        NotificationEventResponse: {
+            /** @enum {string} */
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED" | "REQUIREMENT_COVER" | "CLIENT_COVER" | "VENDOR_REGISTERED" | "VENDOR_APPROVAL_ASKED";
+            label: string;
+            /** @description A required kind cannot lose its in-app notice. */
+            required: boolean;
+            /** @description false = the platform switched this kind off for every agency. */
+            platformEnabled: boolean;
+            inApp: boolean;
+            email: boolean;
+            recipientRoles: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
+            recipients: components["schemas"]["NotificationEventRecipient"][];
+            ccEmails: string[];
+            reminderAfterHours: number | null;
+        };
+        NotificationEventListResponse: {
+            items: components["schemas"]["NotificationEventResponse"][];
+            /** @description false = SMTP is not set up, so emails are skipped and logged. */
+            emailSetUp: boolean;
+        };
+        SetNotificationEventDto: {
+            /** @description false = no bell notice. A required kind stays on. */
+            inApp: boolean;
+            /** @description true = every recipient is also emailed. */
+            email: boolean;
+            recipientRoles: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
+            recipientUserIds: string[];
+            ccEmails: string[];
+            /** @description Hours before an unread notice is emailed again; null = no reminder. */
+            reminderAfterHours: number | null;
         };
         UsageMonthResponse: {
             /** @example 2026-11 */
@@ -56733,6 +56803,71 @@ export interface operations {
                 content?: never;
             };
             /** @description Only a platform admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationEventsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationEventListResponse"];
+                };
+            };
+            /** @description Only the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationEventsController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED" | "REQUIREMENT_COVER" | "CLIENT_COVER" | "VENDOR_REGISTERED" | "VENDOR_APPROVAL_ASKED";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetNotificationEventDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationEventResponse"];
+                };
+            };
+            /** @description Invalid rule: a required kind off in-app, a reminder without email, or a person outside the agency. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner. */
             403: {
                 headers: {
                     [name: string]: unknown;
