@@ -12,6 +12,12 @@ export const PAYROLL_CYCLE_START_DAY_MAX = 28;
 
 export const PAYROLL_CYCLE_REASON_MAX = 200;
 
+/**
+ * The most versions one agency may hold, of every scope together (T-2149, D-2149). Versions are append-only, so this caps
+ * every read of them (the run, the list's in-force flags, the month lookup) at a known size.
+ */
+export const PAYROLL_CYCLE_VERSIONS_MAX = 500;
+
 /** Overtime pay as basis points of the normal hourly rate (T-1911, D-1911): 10000 is 1 times, 30000 is 3 times. */
 export const OVERTIME_MULTIPLIER_MIN_BP = 10_000;
 export const OVERTIME_MULTIPLIER_MAX_BP = 30_000;

@@ -3,10 +3,12 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   DEFAULT_CYCLE_START_DAY,
   OVERTIME_STANDARD_MINUTES_DEFAULT,
+  PAYROLL_CYCLE_VERSIONS_MAX,
   cycleDates,
   inForcePerScope,
   isEmployeeType,
@@ -124,6 +126,8 @@ export class PayrollCyclePolicyService {
           effectiveFrom: true,
           cycleStartDay: true,
         },
+        // `create` caps an agency's versions, so this reads them all.
+        take: PAYROLL_CYCLE_VERSIONS_MAX,
       }),
     ]);
     const current = new Set(
@@ -163,6 +167,7 @@ export class PayrollCyclePolicyService {
         ...(subject ? {} : { scopeKind: 'AGENCY' as const }),
       },
       select: CYCLE_VERSION_SELECT,
+      take: PAYROLL_CYCLE_VERSIONS_MAX,
     });
     const version = scopedCyclePolicyForCycle(
       rows.map((r) => ({ ...r, effectiveFrom: fromDbDate(r.effectiveFrom) })),
@@ -199,6 +204,16 @@ export class PayrollCyclePolicyService {
     }
     try {
       const row = await this.prisma.$transaction(async (tx) => {
+        // Lock the agency so two saves cannot both pass the cap.
+        await tx.$queryRaw`SELECT "id" FROM "agencies" WHERE "id" = ${caller.agencyId} FOR UPDATE`;
+        const count = await tx.payrollCyclePolicy.count({
+          where: { agencyId: caller.agencyId },
+        });
+        if (count >= PAYROLL_CYCLE_VERSIONS_MAX) {
+          throw new UnprocessableEntityException(
+            `An agency can hold at most ${PAYROLL_CYCLE_VERSIONS_MAX} payroll cycle versions. Ask support to clear old ones.`,
+          );
+        }
         const scope = await storedScope(tx, caller, dto);
         const latest = await tx.payrollCyclePolicy.aggregate({
           where: { agencyId: caller.agencyId },

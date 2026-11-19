@@ -1,5 +1,5 @@
 import { INestApplication } from '@nestjs/common';
-import { ROLES } from '@fa/shared';
+import { PAYROLL_CYCLE_VERSIONS_MAX, ROLES } from '@fa/shared';
 import request from 'supertest';
 import { kolkataMinuteOfDay } from './../src/auth/shift.js';
 import { toDbDate } from './../src/common/date-only.js';
@@ -439,6 +439,35 @@ describe('Scoped attendance and payroll policies (e2e, T-2149)', () => {
         byUser.get(plain.id)?.earnings.some((e) => e.name === 'Overtime'),
       ).toBe(false);
       expect(res.body.created).toBe(2);
+    });
+
+    it('an agency holds at most PAYROLL_CYCLE_VERSIONS_MAX versions (422), so every read of them is bounded', async () => {
+      await prisma.payrollCyclePolicy.deleteMany({ where: { agencyId } });
+      const person = await createDeepa('RECRUITER', manager.id);
+      // Fill the cap with one person's daily versions in 2050.
+      await prisma.payrollCyclePolicy.createMany({
+        data: Array.from({ length: PAYROLL_CYCLE_VERSIONS_MAX }, (_, i) => ({
+          agencyId,
+          version: i + 1,
+          scopeKind: 'EMPLOYEE' as const,
+          scopeValue: person.id,
+          scopeUserId: person.id,
+          effectiveFrom: new Date(Date.UTC(2050, 0, 1 + i)),
+          cycleStartDay: 1,
+          reason: 'e2e cap',
+          createdById: boss.id,
+        })),
+      });
+      const res = await post(boss, '/payroll-cycle-policies', {
+        effectiveFrom: '2049-01-01',
+        cycleStartDay: 1,
+        reason: 'One too many',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(422);
+      expect(
+        await prisma.payrollCyclePolicy.count({ where: { agencyId } }),
+      ).toBe(PAYROLL_CYCLE_VERSIONS_MAX);
+      await prisma.payrollCyclePolicy.deleteMany({ where: { agencyId } });
     });
   });
 });

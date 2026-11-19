@@ -23,6 +23,7 @@ import {
   type StatutoryLayout,
   DEFAULT_CYCLE_START_DAY,
   OVERTIME_STANDARD_MINUTES_DEFAULT,
+  PAYROLL_CYCLE_VERSIONS_MAX,
   cycleDates,
   scopedCyclePolicyForCycle,
 } from '@fa/shared';
@@ -719,6 +720,8 @@ export class PayrollService {
       await this.prisma.payrollCyclePolicy.findMany({
         where: { agencyId: caller.agencyId },
         select: CYCLE_VERSION_SELECT,
+        // `PayrollCyclePolicyService.create` caps an agency's versions, so this reads them all.
+        take: PAYROLL_CYCLE_VERSIONS_MAX,
       })
     ).map((v) => ({ ...v, effectiveFrom: fromDbDate(v.effectiveFrom) }));
     const periodOf = (
