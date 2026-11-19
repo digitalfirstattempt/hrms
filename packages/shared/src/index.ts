@@ -111,6 +111,7 @@ export * from "./platform-billing.js";
 export * from "./usage-analytics.js";
 export * from "./payroll-funding.js";
 export * from "./payroll-cycle-policy.js";
+export * from "./policy-scope.js";
 export * from "./replacement-cases.js";
 export * from "./job-applications.js";
 export * from "./vendor-agreement.js";

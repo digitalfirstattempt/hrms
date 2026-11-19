@@ -558,7 +558,16 @@ describe('PayrollService', () => {
     });
 
     describe('cycle policy (T-1691)', () => {
-      const version = (effectiveFrom: string, cycleStartDay: number) => ({
+      const version = (
+        effectiveFrom: string,
+        cycleStartDay: number,
+        scope: { scopeKind: string; scopeValue: string } = {
+          scopeKind: 'AGENCY',
+          scopeValue: '',
+        },
+      ) => ({
+        version: cycleStartDay,
+        ...scope,
         effectiveFrom: new Date(`${effectiveFrom}T00:00:00.000Z`),
         cycleStartDay,
       });
@@ -607,6 +616,64 @@ describe('PayrollService', () => {
           '2026-10-01',
           '2026-10-31',
         );
+      });
+
+      it('runs each person on the most specific scoped version, one run per group (T-2149)', async () => {
+        prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+          version('2026-01-01', 1),
+          version('2026-01-01', 26, {
+            scopeKind: 'EMPLOYEE',
+            scopeValue: 'b',
+          }),
+        ]);
+        // The first read groups the monthly people; then one read per group, by the ids it names.
+        prisma.user.findMany
+          .mockResolvedValueOnce([
+            { id: 'a', department: null, employeeType: 'FULL_TIME' },
+            { id: 'b', department: null, employeeType: 'FULL_TIME' },
+          ])
+          .mockImplementation((arg: { where: { id?: { in: string[] } } }) =>
+            Promise.resolve(
+              [person('a', 3_500_000), person('b', 2_000_000)].filter(
+                (p) => arg.where.id?.in.includes(p.id) ?? false,
+              ),
+            ),
+          );
+        prisma.payslip.createManyAndReturn
+          .mockResolvedValueOnce(created('a'))
+          .mockResolvedValueOnce(created('b'));
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        // The people reads of the runs (they name the pay frequency), not the later lookups.
+        const reads = prisma.user.findMany.mock.calls
+          .slice(1)
+          .map(
+            (call: unknown[]) =>
+              call[0] as {
+                where: { paymentFrequency?: string; id?: { in: string[] } };
+              },
+          )
+          .filter((arg: { where: { paymentFrequency?: string } }) =>
+            Boolean(arg.where.paymentFrequency),
+          )
+          .map((arg: { where: { id?: { in: string[] } } }) => arg.where.id);
+        expect(reads).toEqual([{ in: ['a'] }, { in: ['b'] }]);
+        // a runs the agency's calendar month, b their own 26th-to-25th cycle.
+        expect(rules).toHaveBeenNthCalledWith(
+          1,
+          as('BOSS').agencyId,
+          '2026-10-01',
+          '2026-10-31',
+        );
+        expect(rules).toHaveBeenNthCalledWith(
+          2,
+          as('BOSS').agencyId,
+          '2026-09-26',
+          '2026-10-25',
+        );
+        expect(result).toMatchObject({
+          created: 2,
+          grossPaise: 5_500_000,
+        });
       });
 
       it('files the payslip under the cycle month', async () => {

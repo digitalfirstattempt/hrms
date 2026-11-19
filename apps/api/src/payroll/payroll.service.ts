@@ -24,7 +24,7 @@ import {
   DEFAULT_CYCLE_START_DAY,
   OVERTIME_STANDARD_MINUTES_DEFAULT,
   cycleDates,
-  cyclePolicyForCycle,
+  scopedCyclePolicyForCycle,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -41,6 +41,8 @@ import {
 import { createNotifications } from '../common/create-notifications.js';
 import { ownPayslipScope, payslipScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
+import { POLICY_SUBJECT_SELECT } from '../common/policy-scope.js';
+import { CYCLE_VERSION_SELECT } from '../payroll-cycle-policy/payroll-cycle-policy.service.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { employerCostInForce } from '../employer-contribution-components/in-force.js';
@@ -106,6 +108,8 @@ interface RunPeriod {
   share: MonthShare;
   /** Overtime and leave treatment of the policy version in force (T-1911, D-1911). */
   pay: PayRules;
+  /** Only these people (a scoped cycle policy, T-2149); absent = everyone the run pays. */
+  userIds?: string[];
 }
 
 /** What the payroll policy decides about overtime and unpaid leave (T-1911, D-1911). */
@@ -243,6 +247,39 @@ const NO_COST = {
 };
 
 const NOT_FOUND = 'This payslip was not found.';
+
+/** A subject no scoped version reaches: picks the agency-wide version alone. */
+const NOBODY = { id: '', department: null, employeeType: 'FULL_TIME' as const };
+
+/** One run's answer from the runs of each scoped-policy group (T-2149): counts and money add, names join up to the cap. */
+function mergeRuns(
+  a: PayrollRunResponse,
+  b: PayrollRunResponse,
+): PayrollRunResponse {
+  return {
+    month: a.month,
+    weekStart: a.weekStart,
+    created: a.created + b.created,
+    alreadyGenerated: a.alreadyGenerated + b.alreadyGenerated,
+    missingSalary: a.missingSalary + b.missingSalary,
+    negativeNet: a.negativeNet + b.negativeNet,
+    negativeNetPeople: [...a.negativeNetPeople, ...b.negativeNetPeople].slice(
+      0,
+      NEGATIVE_NET_NAMES_MAX,
+    ),
+    settled: a.settled + b.settled,
+    settledPeople: [...a.settledPeople, ...b.settledPeople].slice(
+      0,
+      NEGATIVE_NET_NAMES_MAX,
+    ),
+    grossPaise: a.grossPaise + b.grossPaise,
+    earningsPaise: a.earningsPaise + b.earningsPaise,
+    unpaidLeavePaise: a.unpaidLeavePaise + b.unpaidLeavePaise,
+    employerContributionsPaise:
+      a.employerContributionsPaise + b.employerContributionsPaise,
+    agencyCostPaise: a.agencyCostPaise + b.agencyCostPaise,
+  };
+}
 
 /** `YYYY-MM` as the `@db.Date` values of its first and last day. */
 export function monthBounds(month: string): { first: Date; last: Date } {
@@ -677,32 +714,20 @@ export class PayrollService {
       );
     }
     // The cycle's own dates from the version in force on its first day (T-1691, T-1722); no version is the calendar month.
-    const versions = await this.prisma.payrollCyclePolicy.findMany({
-      where: { agencyId: caller.agencyId },
-      select: {
-        effectiveFrom: true,
-        cycleStartDay: true,
-        overtimeMultiplierBp: true,
-        overtimeStandardMinutes: true,
-        unpaidLeaveDeducts: true,
-      },
-    });
-    const version = cyclePolicyForCycle(
-      versions.map((v) => ({
-        ...v,
-        effectiveFrom: fromDbDate(v.effectiveFrom),
-      })),
-      month,
-    );
-    const { first, last } = cycleDates(
-      month,
-      version?.cycleStartDay ?? DEFAULT_CYCLE_START_DAY,
-    );
-    return this.generate(caller, {
+    // Versions may be scoped (T-2149, D-2149): each person runs on the most specific scope with a version for the cycle.
+    const versions = (
+      await this.prisma.payrollCyclePolicy.findMany({
+        where: { agencyId: caller.agencyId },
+        select: CYCLE_VERSION_SELECT,
+      })
+    ).map((v) => ({ ...v, effectiveFrom: fromDbDate(v.effectiveFrom) }));
+    const periodOf = (
+      version: (typeof versions)[number] | null,
+      userIds?: string[],
+    ): RunPeriod => ({
       month,
       weekStart: null,
-      first,
-      last,
+      ...cycleDates(month, version?.cycleStartDay ?? DEFAULT_CYCLE_START_DAY),
       share: WHOLE_MONTH,
       pay: version
         ? {
@@ -713,7 +738,52 @@ export class PayrollService {
             unpaidLeaveDeducts: version.unpaidLeaveDeducts ?? true,
           }
         : DEFAULT_PAY_RULES,
+      ...(userIds && { userIds }),
     });
+    const agencyOnly = versions.filter((v) => v.scopeKind === 'AGENCY');
+    const agencyVersion = scopedCyclePolicyForCycle(agencyOnly, month, NOBODY);
+    if (agencyOnly.length === versions.length) {
+      return this.generate(caller, periodOf(agencyVersion));
+    }
+    // Some versions are scoped: group the monthly people by the version they run on, one run per group.
+    const people = await this.prisma.user.findMany({
+      where: {
+        ...inAgency(caller),
+        archivedAt: null,
+        paymentFrequency: 'MONTHLY',
+      },
+      select: POLICY_SUBJECT_SELECT,
+      orderBy: { id: 'asc' },
+      take: PAYROLL_RUN_MAX + 1,
+    });
+    if (people.length > PAYROLL_RUN_MAX) {
+      this.logger.warn(
+        `Payroll run refused: more than ${PAYROLL_RUN_MAX} people (read ${people.length}).`,
+      );
+      throw new UnprocessableEntityException(
+        'Too many people to run payroll at once.',
+      );
+    }
+    const groups = new Map<
+      string,
+      { version: (typeof versions)[number] | null; ids: string[] }
+    >();
+    for (const person of people) {
+      const version = scopedCyclePolicyForCycle(versions, month, person);
+      const key = version ? `${version.version}` : '';
+      const group = groups.get(key) ?? { version, ids: [] };
+      group.ids.push(person.id);
+      groups.set(key, group);
+    }
+    let total: PayrollRunResponse | null = null;
+    for (const group of groups.values()) {
+      const result = await this.generate(
+        caller,
+        periodOf(group.version, group.ids),
+      );
+      total = total ? mergeRuns(total, result) : result;
+    }
+    return total ?? this.generate(caller, periodOf(agencyVersion));
   }
 
   /**
@@ -810,6 +880,7 @@ export class PayrollService {
         ...inAgency(caller),
         archivedAt: null,
         paymentFrequency: weekStart ? 'WEEKLY' : 'MONTHLY',
+        ...(period.userIds && { id: { in: period.userIds } }),
         OR: [
           { joiningDate: null },
           { joiningDate: { lte: toDbDate(period.last) } },

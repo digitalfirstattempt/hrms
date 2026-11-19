@@ -1,5 +1,12 @@
-import { type Page } from '@fa/shared';
+import {
+  EMPLOYEE_TYPES,
+  POLICY_SCOPE_KINDS,
+  type EmployeeType,
+  type Page,
+  type PolicyScopeKind,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { PolicyScopePerson } from '../../common/policy-scope.js';
 
 /** One dated version of the payroll cycle rules (T-1636, D-1161). */
 export class PayrollCyclePolicyResponse {
@@ -8,6 +15,20 @@ export class PayrollCyclePolicyResponse {
 
   @ApiProperty()
   version: number;
+
+  /** Who the version applies to (T-2149, D-2149). */
+  @ApiProperty({ enum: POLICY_SCOPE_KINDS })
+  scopeKind: PolicyScopeKind;
+
+  /** The department as the Owner typed it; null for other scopes. */
+  @ApiProperty({ type: String, nullable: true })
+  department: string | null;
+
+  @ApiProperty({ enum: EMPLOYEE_TYPES, nullable: true })
+  employeeType: EmployeeType | null;
+
+  @ApiProperty({ type: PolicyScopePerson, nullable: true })
+  person: PolicyScopePerson | null;
 
   @ApiProperty({ example: '2026-12-01' })
   effectiveFrom: string;
@@ -36,7 +57,7 @@ export class PayrollCyclePolicyResponse {
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
 
-  /** True for the version in force today. */
+  /** True for the version in force today for its scope. */
   @ApiProperty()
   inForce: boolean;
 }
@@ -82,4 +103,8 @@ export class PayrollCycleForMonthResponse {
   /** The version number that applies; null when none is set (the calendar month). */
   @ApiProperty({ type: Number, nullable: true })
   version: number | null;
+
+  /** The scope of that version (T-2149); AGENCY also when no version applies. */
+  @ApiProperty({ enum: POLICY_SCOPE_KINDS })
+  scopeKind: PolicyScopeKind;
 }

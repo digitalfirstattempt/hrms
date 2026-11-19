@@ -19,6 +19,7 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 import { LimitsModule } from './limits/limits.module.js';
 import { AppSettingsModule } from './app-settings/app-settings.module.js';
 import { AttendanceModule } from './attendance/attendance.module.js';
+import { AttendanceRulesModule } from './attendance-rules/attendance-rules.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CandidateImportModule } from './candidate-import/candidate-import.module.js';
 import { CandidatePrivacyModule } from './candidate-privacy/candidate-privacy.module.js';
@@ -136,6 +137,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     ReplacementCasesModule,
     JobApplicationsModule,
     AttendanceModule,
+    AttendanceRulesModule,
     DashboardModule,
     InterviewsModule,
     JoiningsModule,

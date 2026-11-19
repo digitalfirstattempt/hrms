@@ -40,19 +40,22 @@ export function canCheckInNow(
 }
 
 /**
- * Minutes after the shift start at a check-in at `now`; 0 means on time (D-033: no grace yet).
+ * Minutes after the shift start at a check-in at `now`; 0 means on time. A check-in within `graceMinutes` of the start
+ * (the person's late mark grace, T-2149, NEW-018; 0 = none, as D-033) is on time; a later one keeps all its minutes.
  * Null when no shift applies: none set, the Owner (never held to a shift, D-028), or `now` outside
  * the shift (only the Owner can be signed in then).
  */
 export function lateMinutes(
   user: ShiftMinutes & { role: Role },
   now: Date,
+  graceMinutes = 0,
 ): number | null {
   const { shiftStartMinute: start, shiftEndMinute: end } = user;
   if (start === null || end === null || isShiftExempt(user.role)) return null;
   const minute = kolkataMinuteOfDay(now);
   if (!isWithinShift(start, end, minute)) return null;
-  return (minute - start + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  const late = (minute - start + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  return late <= graceMinutes ? 0 : late;
 }
 
 /** A break inside a day; `endedAt` is null while it is open. */

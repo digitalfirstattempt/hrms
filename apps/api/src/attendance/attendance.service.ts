@@ -40,6 +40,11 @@ import {
   workedMinutes,
 } from './attendance-day.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import {
+  AttendanceRulesService,
+  type AttendanceRules,
+} from '../attendance-rules/attendance-rules.service.js';
+import { POLICY_SUBJECT_SELECT } from '../common/policy-scope.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import { foldMonth, monthRange } from './attendance-month.js';
 import { SHORTFALL_SELECT, toShortfallResponse } from './shortfalls.service.js';
@@ -119,6 +124,7 @@ const SHORTFALL_DAY_SELECT = {
   breaks: { select: { startedAt: true, endedAt: true } },
   user: {
     select: {
+      ...POLICY_SUBJECT_SELECT,
       name: true,
       agencyId: true,
       shiftStartMinute: true,
@@ -159,6 +165,19 @@ function rowWhere(
       { day: toDbDate(addDays(day, -1)), checkOutAt: null },
     ],
   };
+}
+
+/** A person's lunch and tea allowances (T-2041, scoped by T-2149), for the excess on a day. */
+function allowancesOf(rules: AttendanceRules | undefined): BreakAllowances {
+  return {
+    LUNCH: rules?.lunchAllowanceMinutes.value ?? 0,
+    TEA: rules?.teaAllowanceMinutes.value ?? 0,
+  };
+}
+
+/** One entry per id, first seen kept. */
+function uniqueById<T extends { id: string }>(items: readonly T[]): T[] {
+  return [...new Map(items.map((item) => [item.id, item])).values()];
 }
 
 function toRecord(
@@ -229,6 +248,7 @@ export class AttendanceService {
     private readonly prisma: PrismaService,
     private readonly policy: LeavePolicyService,
     private readonly settings: AppSettingsService,
+    private readonly rules: AttendanceRulesService,
   ) {}
 
   /**
@@ -285,7 +305,11 @@ export class AttendanceService {
       status: attendanceStatus(record, onFullLeave(leave, date)),
       leaveHalf: leave !== null && isHalfOn(leave, date),
       record: record
-        ? toRecord(record, now, await this.allowances(caller.agencyId))
+        ? toRecord(
+            record,
+            now,
+            allowancesOf(await this.rules.rulesOf(caller.agencyId, caller.id)),
+          )
         : null,
       breakStartedAt: onBreak?.startedAt.toISOString() ?? null,
       breakAuto: onBreak?.auto ?? false,
@@ -355,13 +379,16 @@ export class AttendanceService {
       },
     });
     if (existing) return this.reopenAfterSignOut(existing, now);
+    // The late mark is frozen at check-in with the person's grace in force then (T-2149, NEW-018).
+    const grace = (await this.rules.rulesOf(caller.agencyId, caller.id))
+      .lateGraceMinutes.value;
     try {
       await this.prisma.attendanceDay.create({
         data: {
           userId: caller.id,
           day: date,
           checkInAt: now,
-          lateMinutes: lateMinutes({ ...shift, role: caller.role }, now),
+          lateMinutes: lateMinutes({ ...shift, role: caller.role }, now, grace),
         },
       });
     } catch (error) {
@@ -520,10 +547,9 @@ export class AttendanceService {
     now: Date,
   ): Promise<void> {
     try {
-      const target = await this.settings.get(
-        'attendance.activeHoursTargetMinutes',
-        caller.agencyId,
-      );
+      // The person's own target: their employee, group or department rule, else the agency's (T-2149).
+      const target = (await this.rules.rulesOf(caller.agencyId, caller.id))
+        .activeHoursTargetMinutes.value;
       if (target <= 0) return;
       const day = await this.prisma.attendanceDay.findFirst({
         where: { id: dayId },
@@ -558,7 +584,6 @@ export class AttendanceService {
       shortfall: null,
       user: { archivedAt: null },
     };
-    const targets = new Map<string, number>();
     let raised = 0;
     let cursor: string | undefined;
     for (;;) {
@@ -569,19 +594,13 @@ export class AttendanceService {
         take: SWEEP_BATCH,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
+      const targets = await this.targetsOf(rows.map((row) => row.user));
       for (const row of rows) {
         const end = shiftEndAt(fromDbDate(row.day), row.user);
         // Not over yet, or checked in after the shift end and still in: check-out decides.
         if (now < end || (!row.checkOutAt && row.checkInAt >= end)) continue;
         try {
-          const agency = row.user.agencyId;
-          const target =
-            targets.get(agency) ??
-            (await this.settings.get(
-              'attendance.activeHoursTargetMinutes',
-              agency,
-            ));
-          targets.set(agency, target);
+          const target = targets.get(row.user.id) ?? 0;
           if (target <= 0) continue;
           const until = row.checkOutAt ?? end;
           const worked = workedMinutes(
@@ -773,17 +792,23 @@ export class AttendanceService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.attendanceDay.findMany({
         where,
-        select: { ...RECORD_SELECT, user: { select: PERSON_SELECT } },
+        select: {
+          ...RECORD_SELECT,
+          user: { select: { ...PERSON_SELECT, ...POLICY_SUBJECT_SELECT } },
+        },
         orderBy: [{ day: 'desc' }, { checkInAt: 'desc' }, { id: 'asc' }],
         ...pageArgs(query),
       }),
       this.prisma.attendanceDay.count({ where }),
     ]);
-    const allowances = await this.allowances(caller.agencyId);
+    const rules = await this.rules.rulesFor(
+      caller.agencyId,
+      uniqueById(rows.map((row) => row.user)),
+    );
     return {
       items: rows.map(({ user, ...row }): AttendanceResponse => ({
-        ...toRecord(row, now, allowances),
-        person: user,
+        ...toRecord(row, now, allowancesOf(rules.get(user.id))),
+        person: { id: user.id, name: user.name, role: user.role },
       })),
       total,
       page: query.page,
@@ -815,6 +840,7 @@ export class AttendanceService {
         select: {
           ...PERSON_SELECT,
           ...SHIFT_SELECT,
+          ...POLICY_SUBJECT_SELECT,
           // At most one of each: (user, day) is unique, and one approved leave is enough.
           attendanceDays: {
             where: { day: date },
@@ -834,9 +860,10 @@ export class AttendanceService {
       }),
       this.prisma.user.count({ where }),
     ]);
-    const allowances = await this.allowances(caller.agencyId);
+    const rules = await this.rules.rulesFor(caller.agencyId, people);
     return {
       items: people.map((person) => {
+        const allowances = allowancesOf(rules.get(person.id));
         const record = person.attendanceDays[0] ?? null;
         const leave = person.leaveRequests[0] ?? null;
         return {
@@ -928,13 +955,23 @@ export class AttendanceService {
     return { month: query.month, person, days, summary };
   }
 
-  /** The agency's lunch and tea allowances (T-2041), for the excess on a day. */
-  private async allowances(agencyId: string): Promise<BreakAllowances> {
-    const [lunch, tea] = await Promise.all([
-      this.settings.get('attendance.lunchAllowanceMinutes', agencyId),
-      this.settings.get('attendance.teaAllowanceMinutes', agencyId),
-    ]);
-    return { LUNCH: lunch, TEA: tea };
+  /** Each person's active-hours target (T-2149), read once per agency for a batch of the sweep. */
+  private async targetsOf(
+    people: ReadonlyArray<ShortfallDay['user']>,
+  ): Promise<Map<string, number>> {
+    const byAgency = new Map<string, ShortfallDay['user'][]>();
+    for (const person of uniqueById(people)) {
+      const list = byAgency.get(person.agencyId) ?? [];
+      list.push(person);
+      byAgency.set(person.agencyId, list);
+    }
+    const out = new Map<string, number>();
+    for (const [agencyId, list] of byAgency) {
+      const rules = await this.rules.rulesFor(agencyId, list);
+      for (const [id, r] of rules)
+        out.set(id, r.activeHoursTargetMinutes.value);
+    }
+    return out;
   }
 
   /** The caller's shift from their row (the session user doesn't carry it). */

@@ -2,15 +2,20 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import {
   DEFAULT_CYCLE_START_DAY,
   OVERTIME_STANDARD_MINUTES_DEFAULT,
   cycleDates,
-  cyclePolicyForCycle,
-  cyclePolicyInForce,
+  inForcePerScope,
+  isEmployeeType,
+  scopedCyclePolicyForCycle,
+  type PolicySubject,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { inAgency } from '../common/agency.js';
+import { POLICY_SUBJECT_SELECT, storedScope } from '../common/policy-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
@@ -29,6 +34,10 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 const SELECT = {
   id: true,
   version: true,
+  scopeKind: true,
+  scopeValue: true,
+  scopeLabel: true,
+  scopeUser: { select: { id: true, name: true } },
   effectiveFrom: true,
   cycleStartDay: true,
   overtimeMultiplierBp: true,
@@ -41,15 +50,35 @@ const SELECT = {
 
 type Row = Prisma.PayrollCyclePolicyGetPayload<{ select: typeof SELECT }>;
 
-const TAKEN = 'A version already starts on that day. Pick another date.';
+/** The scope and rule columns every lookup of the version in force reads. */
+export const CYCLE_VERSION_SELECT = {
+  version: true,
+  scopeKind: true,
+  scopeValue: true,
+  effectiveFrom: true,
+  cycleStartDay: true,
+  overtimeMultiplierBp: true,
+  overtimeStandardMinutes: true,
+  unpaidLeaveDeducts: true,
+} satisfies Prisma.PayrollCyclePolicySelect;
+
+const TAKEN =
+  'A version for these people already starts on that day. Pick another date.';
 
 function toResponse(
   row: Row,
-  inForceId: string | null,
+  inForceIds: ReadonlySet<string>,
 ): PayrollCyclePolicyResponse {
   return {
     id: row.id,
     version: row.version,
+    scopeKind: row.scopeKind,
+    department: row.scopeKind === 'DEPARTMENT' ? row.scopeLabel : null,
+    employeeType:
+      row.scopeKind === 'EMPLOYEE_TYPE' && isEmployeeType(row.scopeValue)
+        ? row.scopeValue
+        : null,
+    person: row.scopeUser,
     effectiveFrom: fromDbDate(row.effectiveFrom),
     cycleStartDay: row.cycleStartDay,
     overtimeMultiplierBp: row.overtimeMultiplierBp,
@@ -58,14 +87,15 @@ function toResponse(
     reason: row.reason,
     createdByName: row.createdBy.name,
     createdAt: row.createdAt.toISOString(),
-    inForce: row.id === inForceId,
+    inForce: inForceIds.has(row.id),
   };
 }
 
 /**
  * Dated, versioned payroll cycle rules (T-1636, D-1161). Versions are append-only: a change is a new version with an effective
  * date today or later, so a past cycle keeps the version it ran with. The version in force on a day is the latest one whose
- * date is on or before it (`cyclePolicyInForce`). No version means the calendar month.
+ * date is on or before it (`cyclePolicyInForce`). No version means the calendar month. A version may be scoped to a
+ * department, employee group or employee (T-2149, D-2149); for a person the most specific scope with a version wins.
  */
 @Injectable()
 export class PayrollCyclePolicyService {
@@ -87,40 +117,58 @@ export class PayrollCyclePolicyService {
       this.prisma.payrollCyclePolicy.count({ where }),
       this.prisma.payrollCyclePolicy.findMany({
         where,
-        select: { id: true, effectiveFrom: true, cycleStartDay: true },
+        select: {
+          id: true,
+          scopeKind: true,
+          scopeValue: true,
+          effectiveFrom: true,
+          cycleStartDay: true,
+        },
       }),
     ]);
-    const current = cyclePolicyInForce(
-      all.map((r) => ({ ...r, effectiveFrom: fromDbDate(r.effectiveFrom) })),
-      indiaDay(now),
+    const current = new Set(
+      inForcePerScope(
+        all.map((r) => ({ ...r, effectiveFrom: fromDbDate(r.effectiveFrom) })),
+        indiaDay(now),
+      ).map((v) => v.id),
     );
     return {
-      items: rows.map((r) => toResponse(r, current?.id ?? null)),
+      items: rows.map((r) => toResponse(r, current)),
       total,
       page: query.page,
       pageSize: query.pageSize,
     };
   }
 
-  /** The cycle a month runs with, from the version in force on the cycle's own first day (T-1722). */
+  /**
+   * The cycle a month runs with, from the version in force on the cycle's own first day (T-1722). With `userId`, the
+   * cycle of that person (T-2149): the most specific scope with a version for the cycle; without, the agency's.
+   */
   async forMonth(
     caller: Caller,
     month: string,
+    userId?: string,
   ): Promise<PayrollCycleForMonthResponse> {
+    let subject: PolicySubject | null = null;
+    if (userId) {
+      subject = await this.prisma.user.findFirst({
+        where: { id: userId, ...inAgency(caller), archivedAt: null },
+        select: POLICY_SUBJECT_SELECT,
+      });
+      if (!subject) throw new NotFoundException('This person was not found.');
+    }
     const rows = await this.prisma.payrollCyclePolicy.findMany({
-      where: { agencyId: caller.agencyId },
-      select: {
-        version: true,
-        effectiveFrom: true,
-        cycleStartDay: true,
-        overtimeMultiplierBp: true,
-        overtimeStandardMinutes: true,
-        unpaidLeaveDeducts: true,
+      where: {
+        agencyId: caller.agencyId,
+        ...(subject ? {} : { scopeKind: 'AGENCY' as const }),
       },
+      select: CYCLE_VERSION_SELECT,
     });
-    const version = cyclePolicyForCycle(
+    const version = scopedCyclePolicyForCycle(
       rows.map((r) => ({ ...r, effectiveFrom: fromDbDate(r.effectiveFrom) })),
       month,
+      // No person: only agency versions were read, and they reach anyone, so any subject picks the same one.
+      subject ?? { id: '', department: null, employeeType: 'FULL_TIME' },
     );
     const cycleStartDay = version?.cycleStartDay ?? DEFAULT_CYCLE_START_DAY;
     return {
@@ -132,6 +180,7 @@ export class PayrollCyclePolicyService {
       unpaidLeaveDeducts: version?.unpaidLeaveDeducts ?? true,
       ...cycleDates(month, cycleStartDay),
       version: version?.version ?? null,
+      scopeKind: version?.scopeKind ?? 'AGENCY',
     };
   }
 
@@ -150,6 +199,7 @@ export class PayrollCyclePolicyService {
     }
     try {
       const row = await this.prisma.$transaction(async (tx) => {
+        const scope = await storedScope(tx, caller, dto);
         const latest = await tx.payrollCyclePolicy.aggregate({
           where: { agencyId: caller.agencyId },
           _max: { version: true },
@@ -158,6 +208,7 @@ export class PayrollCyclePolicyService {
           data: {
             agencyId: caller.agencyId,
             version: (latest._max.version ?? 0) + 1,
+            ...scope,
             effectiveFrom: toDbDate(dto.effectiveFrom),
             cycleStartDay: dto.cycleStartDay,
             overtimeMultiplierBp: dto.overtimeMultiplierBp ?? null,
@@ -170,7 +221,7 @@ export class PayrollCyclePolicyService {
           select: SELECT,
         });
       });
-      return toResponse(row, null);
+      return toResponse(row, new Set());
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException(TAKEN);
       throw error;

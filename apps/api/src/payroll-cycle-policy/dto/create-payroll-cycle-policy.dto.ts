@@ -20,10 +20,14 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { PolicyScopeDto } from '../../common/policy-scope.js';
 import { trim } from '../../common/text.js';
 
-/** `POST /payroll-cycle-policies` (T-1636, D-1161). Owner only. Adds a dated version; nothing is edited. */
-export class CreatePayrollCyclePolicyDto {
+/**
+ * `POST /payroll-cycle-policies` (T-1636, D-1161). Owner only. Adds a dated version; nothing is edited. The scope fields
+ * (T-2149, D-2149) make it a version for one department, employee group or employee; left out, it is the agency's.
+ */
+export class CreatePayrollCyclePolicyDto extends PolicyScopeDto {
   @ApiProperty({
     example: '2026-12-01',
     description: 'First day the rules apply (YYYY-MM-DD, today or later).',
