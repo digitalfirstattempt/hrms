@@ -238,3 +238,137 @@ describe('IncentiveRaiseService fee', () => {
     });
   });
 });
+
+describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-2222)', () => {
+  const rule = {
+    id: 'rule',
+    name: 'Deepa on receipts',
+    roleScope: 'RECRUITER',
+    kind: 'PERCENT_OF_FEE',
+    amountPaise: null,
+    basisPoints: 1000,
+    onReceipts: true,
+    clientId: null,
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    activeFrom: new Date('2026-01-01T00:00:00.000Z'),
+    createdBy: { id: 'boss', role: 'BOSS', archivedAt: null },
+    slabs: [],
+  };
+  type Invoice = {
+    totalPaise: number;
+    settledPaise: number;
+    offsetPaise: number;
+  };
+  const owed: Invoice = {
+    totalPaise: 1_180_000,
+    settledPaise: 590_000,
+    offsetPaise: 0,
+  };
+  const line = (invoice: Invoice, payments: { receivedOn: Date }[] = []) => ({
+    feePaise: 1_000_000,
+    invoice: { ...invoice, payments },
+  });
+  const joining = (
+    id: string,
+    over: {
+      owner?: unknown;
+      invoice?: Invoice;
+      selection?: boolean;
+      payments?: { receivedOn: Date }[];
+    } = {},
+  ) => ({
+    id,
+    invoiceLines: over.selection
+      ? []
+      : [line(over.invoice ?? owed, over.payments)],
+    submission: {
+      owner: over.owner ?? { ...recruiter(), reportsTo: tl },
+      invoiceLines: over.selection
+        ? [line(over.invoice ?? owed, over.payments)]
+        : [],
+    },
+  });
+
+  async function forecast(
+    joinings: unknown[],
+    person = { id: 'rec', agencyId: rule.agencyId },
+  ) {
+    const findJoinings = vi.fn().mockResolvedValue(joinings);
+    const prisma = {
+      incentiveRule: { findMany: vi.fn().mockResolvedValue([rule]) },
+      joining: { findMany: findJoinings },
+      invoice: { fields: { totalPaise: 'totalPaise' } },
+    };
+    const buckets = {
+      expectedPaise: 0,
+      duePaise: 0,
+      overduePaise: 0,
+      heldPaise: 0,
+      receivedPaise: 0,
+    };
+    await new IncentiveRaiseService(
+      prisma as unknown as PrismaService,
+      {} as FeeRevisionsService,
+    ).forecastOnReceipts(person, '2026-11-20', buckets);
+    return { total: buckets.expectedPaise, buckets, findJoinings };
+  }
+
+  it("adds the rule's share of each invoiced, unpaid line the person would earn", async () => {
+    const { total, findJoinings } = await forecast([
+      joining('a'),
+      joining('b', { selection: true }),
+    ]);
+    expect(total).toBe(200_000);
+    // A joining with a live incentive of the rule is left out by the query, so a raised one is never counted twice.
+    expect(JSON.stringify(findJoinings.mock.calls[0]?.[0])).toContain(
+      '"none":{"ruleId":"rule","status":{"not":"LAPSED"}}',
+    );
+  });
+
+  it('counts nothing on a cleared invoice, or for a joining someone else earns', async () => {
+    const { total, buckets } = await forecast([
+      joining('cleared', {
+        invoice: { totalPaise: 100, settledPaise: 100, offsetPaise: 100 },
+      }),
+      joining('other', {
+        owner: { ...recruiter(), id: 'someone-else', reportsTo: tl },
+      }),
+    ]);
+    expect(total).toBe(0);
+    expect(buckets.duePaise + buckets.overduePaise).toBe(0);
+    // A Team Lead does not earn on a Recruiter rule.
+    const asTl = await forecast([joining('a')], {
+      id: 'tl',
+      agencyId: rule.agencyId,
+    });
+    expect(asTl.total).toBe(0);
+  });
+
+  it('counts a paid joining not raised yet as the raise will: due, or overdue once the receipt day plus 7 passed', async () => {
+    const full = {
+      totalPaise: 1_180_000,
+      settledPaise: 1_180_000,
+      offsetPaise: 0,
+    };
+    const { findJoinings, buckets } = await forecast([
+      joining('recent', {
+        invoice: full,
+        payments: [{ receivedOn: new Date('2026-11-18T00:00:00.000Z') }],
+      }),
+      joining('old', {
+        invoice: { ...full, offsetPaise: 590_000 },
+        payments: [{ receivedOn: new Date('2026-11-01T00:00:00.000Z') }],
+      }),
+    ]);
+    expect(buckets).toMatchObject({
+      expectedPaise: 0,
+      duePaise: 100_000,
+      // Half the invoice was a credit note: the share of the fee received in cash.
+      overduePaise: 50_000,
+    });
+    // Paid lines are matched too: only a line its credits cleared is left out.
+    const where = JSON.stringify(findJoinings.mock.calls[0]?.[0]?.where);
+    expect(where).toContain('"offsetPaise":{"lt":"totalPaise"}');
+    expect(where).not.toContain('settledPaise');
+  });
+});

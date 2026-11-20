@@ -1,4 +1,5 @@
 import type { EarningsBuckets } from '../vendor-payouts/payout-earnings.js';
+import { percentOfFeePaise } from './incentive-amount.js';
 
 /** One incentive as the buckets read it (T-2155). `clientPaid` is null for a slab row, which has no one joining. */
 export type IncentiveForEarnings = {
@@ -45,4 +46,20 @@ export function invoicePaid(invoice: {
     invoice.settledPaise >= invoice.totalPaise &&
     invoice.offsetPaise < invoice.totalPaise
   );
+}
+
+/**
+ * What a receipts-basis rule will pay on a joining it has not raised yet (T-2222, D-2222): the rule's share of the
+ * invoice line's fee while the invoice is still owed, so it shows as expected before the client pays. A paid invoice
+ * gives 0 (`forecastOnReceipts` counts it as due, at the share received, until the sweep raises it), and so does one
+ * its credit notes and write-offs cleared, since nothing more will be received on it.
+ */
+export function receiptsForecastPaise(
+  linePaise: number,
+  invoice: { totalPaise: number; settledPaise: number; offsetPaise: number },
+  basisPoints: number,
+): number {
+  if (linePaise < 1 || invoice.settledPaise >= invoice.totalPaise) return 0;
+  if (invoice.offsetPaise >= invoice.totalPaise) return 0;
+  return percentOfFeePaise(linePaise, basisPoints);
 }
