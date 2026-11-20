@@ -160,7 +160,13 @@ describe('returnLeadsFromCover (T-2156)', () => {
     expect(await returnLeadsFromCover(db, cover, true)).toBe(1);
     expect(tx.clientProspect.updateManyAndReturn).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: { in: ['p1', 'p2'] }, ownerId: 'cover' },
+        where: {
+          id: { in: ['p1', 'p2'] },
+          ownerId: 'cover',
+          archivedAt: null,
+          clientId: null,
+          stage: { notIn: ['WON', 'LOST'] },
+        },
         data: { ownerId: 'away' },
       }),
     );

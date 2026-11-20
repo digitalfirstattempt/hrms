@@ -129,8 +129,9 @@ export async function moveLeadsToCover(
 
 /**
  * Hands back what the cover moved when it ends (on its date or cancelled while running): each prospect (and its inquiry)
- * still with the covering person goes back to the covered person, with a `back` move row. A prospect someone moved on,
- * or a covered person who has left the agency, keeps it where it is. Runs in the cover's end transaction. Returns how
+ * still with the covering person and still open (live, not won or lost, not yet a client) goes back to the covered
+ * person, with a `back` move row. A prospect someone moved on, one the covering person won, lost, converted or archived
+ * during the cover (the outcome is theirs), or a covered person who has left the agency, keeps it where it is. Runs in the cover's end transaction. Returns how
  * many prospects went back.
  */
 export async function returnLeadsFromCover(
@@ -148,6 +149,9 @@ export async function returnLeadsFromCover(
     where: {
       id: { in: moves.map((m) => m.prospectId) },
       ownerId: cover.toUser.id,
+      archivedAt: null,
+      clientId: null,
+      stage: { notIn: ['WON', 'LOST'] },
     },
     data: { ownerId: cover.fromUser.id },
     select: { id: true },
@@ -195,13 +199,16 @@ function notifyLeads(
 /** A running cover a new inquiry routed to its covered person goes to instead (T-2156, D-22156). */
 export type RoutingCover = {
   id: string;
+  fromUserId: string;
   toUserId: string;
   createdById: string;
 };
 
 /**
  * The running cover of `assigneeId` a new inquiry follows: for an inquiry about a client, a cover of that client only;
- * for a source-routed one, the cover that started first. The covering person must still be active. The cover row is
+ * for a source-routed one, the cover that started first. An inquiry about a covered client routes to its manager, which
+ * the cover has already swapped to the covering person, so a running cover of that client *to* `assigneeId` while they
+ * are its manager counts too: the inquiry stays with them and is handed back to the cover's `fromUserId` at the end. The covering person must still be active. The cover row is
  * locked `FOR UPDATE` and its status read again, so a cover ending at the same moment either hands this inquiry back
  * too or is seen as ended. Runs in the inquiry's transaction; `null` = no cover, route as usual.
  */
@@ -211,16 +218,24 @@ export async function routingCover(
   assigneeId: string,
   clientId: string | null,
 ): Promise<RoutingCover | null> {
+  const away: Prisma.ClientCoverWhereInput = { fromUserId: assigneeId };
   const found = await tx.clientCover.findFirst({
     where: {
-      fromUserId: assigneeId,
       status: 'ACTIVE',
       client: { agencyId },
       toUser: { archivedAt: null },
-      ...(clientId ? { clientId } : {}),
+      ...(clientId
+        ? {
+            clientId,
+            OR: [
+              away,
+              { toUserId: assigneeId, client: { managerId: assigneeId } },
+            ],
+          }
+        : away),
     },
     orderBy: [{ startsOn: 'asc' }, { id: 'asc' }],
-    select: { id: true, toUserId: true, createdById: true },
+    select: { id: true, fromUserId: true, toUserId: true, createdById: true },
   });
   if (!found) return null;
   const [locked] = await tx.$queryRaw<{ status: string }[]>`
@@ -232,12 +247,13 @@ export async function routingCover(
 export async function recordRoutedMove(
   tx: Tx,
   cover: RoutingCover,
-  move: { prospectId: string; inquiryId: string; fromUserId: string },
+  move: { prospectId: string; inquiryId: string },
 ): Promise<void> {
   await tx.clientLeadCoverMove.create({
     data: {
       coverId: cover.id,
       ...move,
+      fromUserId: cover.fromUserId,
       toUserId: cover.toUserId,
       changedById: cover.createdById,
     },

@@ -272,6 +272,58 @@ describe('Client cover carries prospects and inquiries (e2e, T-2156)', () => {
     );
   });
 
+  it('hands back an inquiry about the covered client logged during the cover, but not a prospect the cover won or archived', async () => {
+    const s = await setup();
+    const res = await send('post', s.cookie, `/clients/${s.clientId}/covers`, {
+      toUserId: s.other.id,
+      startsOn: today(),
+      endsOn: addDays(today(), 2),
+    }).expect(201);
+    const coverId: string = res.body.id;
+
+    // The client's manager is now the covering Manager, so the inquiry about it goes to them.
+    const bossCookie = await sessionFor(s.boss);
+    const aboutClient = await send('post', bossCookie, '/client-inquiries', {
+      source: 'REFERRAL',
+      name: 'Deepa',
+      company: 'Deepa Looms Branch',
+      message: 'More staff, please.',
+      clientId: s.clientId,
+    }).expect(201);
+    expect(aboutClient.body.assignee.id).toBe(s.other.id);
+    const aboutProspectId: string = aboutClient.body.prospectId;
+
+    // The covering Manager wins one moved prospect and archives another during the cover.
+    await prisma.clientProspect.update({
+      where: { id: s.p.manual.id },
+      data: { stage: 'WON' },
+    });
+    await prisma.clientProspect.update({
+      where: { id: s.p.routed.id },
+      data: { archivedAt: new Date() },
+    });
+
+    await covers.processDue(day(3));
+    expect(await ownerOf(aboutProspectId)).toBe(s.manager.id);
+    expect(await assigneeOf(aboutClient.body.id)).toBe(s.manager.id);
+    expect(await ownerOf(s.p.manual.id)).toBe(s.other.id);
+    expect(await ownerOf(s.p.routed.id)).toBe(s.other.id);
+    expect(await assigneeOf(s.routedInquiryId)).toBe(s.other.id);
+
+    const back = await prisma.clientLeadCoverMove.findMany({
+      where: { coverId, back: true },
+      select: { prospectId: true, inquiryId: true },
+    });
+    expect(back).toEqual([
+      { prospectId: aboutProspectId, inquiryId: aboutClient.body.id },
+    ]);
+    const out = await prisma.clientLeadCoverMove.findFirstOrThrow({
+      where: { coverId, prospectId: aboutProspectId, back: false },
+      select: { fromUserId: true, toUserId: true },
+    });
+    expect(out).toEqual({ fromUserId: s.manager.id, toUserId: s.other.id });
+  });
+
   it('a cancelled running cover hands back at once, but not a prospect someone moved on meanwhile', async () => {
     const s = await setup();
     const res = await send('post', s.cookie, `/clients/${s.clientId}/covers`, {

@@ -236,7 +236,6 @@ export class ClientInquiriesService {
         await recordRoutedMove(tx, cover, {
           prospectId: prospect.id,
           inquiryId: inquiry.id,
-          fromUserId: routedId,
         });
       }
       const saved = await tx.clientInquiry.findUniqueOrThrow({
