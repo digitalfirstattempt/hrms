@@ -372,3 +372,111 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
     expect(where).not.toContain('settledPaise');
   });
 });
+
+describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
+  const agencyId = '00000000-0000-4000-8000-000000000001';
+  const rule = {
+    id: 'rule',
+    name: 'Deepa on receipts',
+    roleScope: 'RECRUITER',
+    kind: 'PERCENT_OF_FEE',
+    amountPaise: null,
+    basisPoints: 1000,
+    onReceipts: true,
+    clientId: null,
+    agencyId,
+    activeFrom: new Date('2026-01-01T00:00:00.000Z'),
+    createdBy: { id: 'boss', role: 'BOSS', archivedAt: null },
+    slabs: [],
+  };
+  const paid = {
+    feePaise: 1_000_000,
+    invoice: {
+      totalPaise: 1_180_000,
+      settledPaise: 1_180_000,
+      offsetPaise: 0,
+      payments: [{ receivedOn: new Date('2026-11-18T00:00:00.000Z') }],
+    },
+  };
+
+  function raiser(joinings: unknown[] | Error) {
+    const findRules = vi.fn().mockResolvedValue([rule]);
+    const findJoinings =
+      joinings instanceof Error
+        ? vi.fn().mockRejectedValue(joinings)
+        : vi.fn().mockResolvedValue(joinings);
+    const created = vi.fn().mockResolvedValue([{ id: 'inc' }]);
+    const events = vi.fn();
+    const prisma = {
+      incentiveRule: { findMany: findRules },
+      joining: { findMany: findJoinings },
+      invoice: { fields: { totalPaise: 'totalPaise' } },
+      $transaction: (fn: (tx: unknown) => unknown) =>
+        fn({
+          incentive: { createManyAndReturn: created },
+          incentiveEvent: { createMany: events },
+        }),
+    };
+    const service = new IncentiveRaiseService(
+      prisma as unknown as PrismaService,
+      {} as FeeRevisionsService,
+    );
+    return { service, findRules, findJoinings, created, events };
+  }
+
+  it("raises the receipts rules' incentives on the paid invoice's lines only, with a RAISED event", async () => {
+    const { service, findRules, findJoinings, created, events } = raiser([
+      {
+        id: 'joining',
+        joiningDate: new Date('2026-11-03T00:00:00.000Z'),
+        invoiceLines: [paid],
+        submission: { owner: recruiter(), invoiceLines: [] },
+      },
+    ]);
+    const result = await service.raiseOnPayment(
+      agencyId,
+      ['invoice'],
+      new Date('2026-11-20T06:00:00.000Z'),
+    );
+    expect(result).toEqual({ raised: 1, noFee: 0 });
+    expect(findRules.mock.calls[0]?.[0].where).toMatchObject({
+      agencyId,
+      onReceipts: true,
+      kind: 'PERCENT_OF_FEE',
+    });
+    const where = JSON.stringify(findJoinings.mock.calls[0]?.[0]?.where);
+    expect(where).toContain('"invoiceId":{"in":["invoice"]}');
+    expect(where).toContain(
+      '"none":{"ruleId":"rule","status":{"not":"LAPSED"}}',
+    );
+    expect(created.mock.calls[0]?.[0]).toMatchObject({
+      skipDuplicates: true,
+      data: [
+        {
+          ruleId: 'rule',
+          recipientId: 'rec',
+          joiningId: 'joining',
+          feePaise: 1_000_000,
+          amountPaise: 100_000,
+          dueOn: new Date('2026-11-25T00:00:00.000Z'),
+        },
+      ],
+    });
+    expect(events).toHaveBeenCalledOnce();
+  });
+
+  it('reads nothing for no invoice, and never fails the payment: an error leaves it to the next sweep', async () => {
+    const none = raiser([]);
+    expect(await none.service.raiseOnPayment(agencyId, [])).toEqual({
+      raised: 0,
+      noFee: 0,
+    });
+    expect(none.findRules).not.toHaveBeenCalled();
+
+    const failing = raiser(new Error('connection lost'));
+    expect(await failing.service.raiseOnPayment(agencyId, ['invoice'])).toEqual(
+      { raised: 0, noFee: 0 },
+    );
+    expect(failing.created).not.toHaveBeenCalled();
+  });
+});

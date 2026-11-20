@@ -10,6 +10,7 @@ import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { IncentiveRaiseService } from '../incentives/incentive-raise.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AllocateReceiptDto } from './dto/allocate-receipt.dto.js';
 import type { CreateReceiptDto } from './dto/create-receipt.dto.js';
@@ -89,11 +90,15 @@ function asInputs(
  * Receipts: money a client paid, allocated to that client's invoices through `payments` (T-859,
  * F-126, D-243). The Owner and Accounts record, allocate and void; a Manager reads their own
  * clients' (`receiptScope`). Allocating and voiding lock the receipt row first (`allocateReceipt`),
- * so two requests at once can never allocate more than the receipt holds.
+ * so two requests at once can never allocate more than the receipt holds. Once an allocation
+ * commits, the receipts-basis incentives it earned are raised (`raiseOnPayment`, T-2222a).
  */
 @Injectable()
 export class ReceiptsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly incentives: IncentiveRaiseService,
+  ) {}
 
   async list(caller: Caller, query: ListReceiptsQuery): Promise<ReceiptPage> {
     const filters: Prisma.ReceiptWhereInput[] = [receiptScope(caller)];
@@ -208,6 +213,13 @@ export class ReceiptsService {
       }
       return receipt.id;
     });
+    if (dto.allocations?.length) {
+      await this.incentives.raiseOnPayment(
+        caller.agencyId,
+        dto.allocations.map((item) => item.invoiceId),
+        now,
+      );
+    }
     return this.findOne(caller, id);
   }
 
@@ -240,6 +252,10 @@ export class ReceiptsService {
         { ...receipt, receivedOn: fromDbDate(receipt.receivedOn) as string },
         asInputs(dto.allocations),
       ),
+    );
+    await this.incentives.raiseOnPayment(
+      caller.agencyId,
+      dto.allocations.map((item) => item.invoiceId),
     );
     return this.findOne(caller, id);
   }

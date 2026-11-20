@@ -203,6 +203,7 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     c.manager = await sessionFor(manager);
     c.recruiter = await sessionFor(recruiter);
     c.otherRecruiter = await sessionFor(otherRecruiter);
+    c.accounts = await sessionFor(accounts);
     clientId = (
       await prisma.client.create({
         data: {
@@ -732,5 +733,104 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
       heldPaise: 0,
       receivedPaise: 0,
     });
+  });
+
+  it('the payment that settles the invoice raises the receipts-basis incentive once; a later payment or Incentives read adds nothing (T-2222a)', async () => {
+    const rule = await post(c.boss, '/incentive-rules', {
+      name: `Raised on payment ${run}`,
+      roleScope: 'RECRUITER',
+      kind: 'PERCENT_OF_FEE',
+      basisPoints: 500,
+      onReceipts: true,
+    }).expect(201);
+    const job = await requirement('Raise on payment');
+    const ofJoining = (joiningId: string) =>
+      prisma.incentive.findMany({
+        where: { joiningId, ruleId: rule.body.id },
+        select: {
+          recipientId: true,
+          amountPaise: true,
+          feePaise: true,
+          events: { select: { kind: true } },
+        },
+      });
+
+    // Part paid through the quick form, then settled by allocating a receipt: raised on the settling allocation.
+    const first = await join(job, {
+      ownerId: recruiter.id,
+      joiningDate: TODAY,
+    });
+    const firstInvoice = await invoiceJoining(prisma, {
+      clientId,
+      joiningId: first,
+      createdById: boss.id,
+      paid: false,
+      agencyId,
+    });
+    invoiceIds.push(firstInvoice);
+    await post(c.accounts, '/payments', {
+      invoiceId: firstInvoice,
+      amountPaise: 590_000,
+      receivedOn: TODAY,
+      method: 'BANK_TRANSFER',
+    }).expect(201);
+    expect(await ofJoining(first)).toEqual([]);
+    const receipt = await post(c.accounts, '/receipts', {
+      clientId,
+      amountPaise: 590_000,
+      receivedOn: TODAY,
+      method: 'BANK_TRANSFER',
+    }).expect(201);
+    expect(await ofJoining(first)).toEqual([]);
+    await post(c.accounts, `/receipts/${receipt.body.id}/allocate`, {
+      allocations: [{ invoiceId: firstInvoice, amountPaise: 590_000 }],
+    }).expect(200);
+    const raised = [
+      {
+        recipientId: recruiter.id,
+        amountPaise: 50_000,
+        feePaise: 1_000_000,
+        events: [{ kind: 'RAISED' }],
+      },
+    ];
+    expect(await ofJoining(first)).toEqual(raised);
+
+    // Paid in one go with a new receipt and its allocation: raised at once, nobody opened Incentives.
+    const second = await join(job, {
+      ownerId: recruiter.id,
+      joiningDate: TODAY,
+    });
+    const secondInvoice = await invoiceJoining(prisma, {
+      clientId,
+      joiningId: second,
+      createdById: boss.id,
+      paid: false,
+      agencyId,
+    });
+    invoiceIds.push(secondInvoice);
+    await post(c.accounts, '/receipts', {
+      clientId,
+      amountPaise: 1_180_000,
+      receivedOn: TODAY,
+      method: 'BANK_TRANSFER',
+      allocations: [{ invoiceId: secondInvoice, amountPaise: 1_180_000 }],
+    }).expect(201);
+    expect(await ofJoining(second)).toEqual(raised);
+
+    // A further payment on the settled invoice is refused and raises nothing; the sweep adds no second row.
+    await post(c.accounts, '/payments', {
+      invoiceId: firstInvoice,
+      amountPaise: 1_000,
+      receivedOn: TODAY,
+      method: 'BANK_TRANSFER',
+    }).expect(400);
+    await get(c.boss, '/incentives').expect(200);
+    await post(c.boss, '/incentives/refresh').expect(200);
+    expect(await ofJoining(first)).toEqual(raised);
+    expect(await ofJoining(second)).toEqual(raised);
+    expect(
+      (await get(c.recruiter, '/incentives/earnings').expect(200)).body
+        .duePaise,
+    ).toBeGreaterThanOrEqual(100_000);
   });
 });
