@@ -1,4 +1,9 @@
+import type { Page } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import {
+  COMPANY_SETTINGS_TRAIL_FIELD_KEYS,
+  type CompanySettingsTrailField,
+} from '../company-settings-trail.js';
 
 /** First Attempt's own GST details and the statutory values printed on invoices. Null until the Owner sets them; invoicing waits for them. */
 export class CompanySettingsResponse {
@@ -78,4 +83,67 @@ export class CompanySettingsResponse {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   updatedAt: string | null;
+}
+
+/** Who made a company settings change. */
+export class CompanySettingsChangedBy {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+/** One field a company settings change touched, with its value before and after (T-2210, D-22210). */
+export class CompanySettingsFieldChangeResponse {
+  @ApiProperty({ enum: COMPANY_SETTINGS_TRAIL_FIELD_KEYS })
+  field: CompanySettingsTrailField;
+
+  @ApiProperty({ example: 'Bank account number' })
+  label: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The value before; null when it was empty. The bank account number is masked to its last four digits.',
+  })
+  from: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The value after; null when it was cleared. The bank account number is masked to its last four digits.',
+  })
+  to: string | null;
+}
+
+/** One write of the company settings that changed something (T-2210, NEW-013, D-22210). */
+export class CompanySettingsChangeResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ type: [CompanySettingsFieldChangeResponse] })
+  changes: CompanySettingsFieldChangeResponse[];
+
+  @ApiProperty({ type: CompanySettingsChangedBy })
+  changedBy: CompanySettingsChangedBy;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class CompanySettingsChangePage implements Page<CompanySettingsChangeResponse> {
+  @ApiProperty({ type: [CompanySettingsChangeResponse] })
+  items: CompanySettingsChangeResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
 }

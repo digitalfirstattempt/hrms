@@ -6,8 +6,17 @@ import { indiaDay } from '../common/date-only.js';
 import { financialYearOf, invoiceNumber } from '../invoices/invoice-number.js';
 import { missingCompanyDetails } from '../invoices/statutory.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { CompanySettingsResponse } from './dto/company-settings.response.js';
+import {
+  COMPANY_SETTINGS_TRAIL_FIELDS,
+  companySettingsChanges,
+  parseCompanySettingsChanges,
+} from './company-settings-trail.js';
+import type {
+  CompanySettingsChangePage,
+  CompanySettingsResponse,
+} from './dto/company-settings.response.js';
 import type { UpdateCompanySettingsDto } from './dto/update-company-settings.dto.js';
 
 type Stored = {
@@ -137,15 +146,75 @@ export class CompanySettingsService {
       signatoryTitle: dto.signatoryTitle,
       updatedById: caller.id,
     };
-    const row = await this.prisma.companySettings.upsert({
-      where: {
+    // One change row per write that changed a field, in the write's transaction (T-2210, D-22210). The per-agency lock
+    // keeps two writes at once in a clean before/after chain.
+    const row = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`company_settings:${caller.agencyId}`}))`;
+      const where = {
         agencyId_singleton: { agencyId: caller.agencyId, singleton: true },
-      },
-      create: { agencyId: caller.agencyId, singleton: true, ...values },
-      update: values,
-      select: SELECT,
+      };
+      const before = await tx.companySettings.findUnique({
+        where,
+        select: SELECT,
+      });
+      const saved = await tx.companySettings.upsert({
+        where,
+        create: { agencyId: caller.agencyId, singleton: true, ...values },
+        update: values,
+        select: SELECT,
+      });
+      const changes = companySettingsChanges(before, values);
+      if (changes.length > 0) {
+        await tx.companySettingsChange.create({
+          data: {
+            agencyId: caller.agencyId,
+            changes,
+            changedById: caller.id,
+          },
+        });
+      }
+      return saved;
     });
     return this.toResponse(caller.agencyId, row, now);
+  }
+
+  /**
+   * The caller's agency's company settings changes, newest first, each with the fields it changed and their values
+   * before and after; the bank account number masked to its last four digits (T-2210, NEW-013, D-22210).
+   */
+  async changes(
+    caller: Pick<Caller, 'agencyId'>,
+    query: PaginationQuery,
+  ): Promise<CompanySettingsChangePage> {
+    const where = { agencyId: caller.agencyId };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.companySettingsChange.findMany({
+        where,
+        select: {
+          id: true,
+          changes: true,
+          createdAt: true,
+          changedBy: { select: { id: true, name: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.companySettingsChange.count({ where }),
+    ]);
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        changes: parseCompanySettingsChanges(r.changes).map((c) => ({
+          ...c,
+          label: COMPANY_SETTINGS_TRAIL_FIELDS[c.field],
+        })),
+        changedBy: r.changedBy,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   /** The stored values plus what the API works out from them: the state code, the PAN, the rate, the prefix, the next number and what is missing. */

@@ -24501,6 +24501,62 @@
         ]
       }
     },
+    "/company-settings/changes": {
+      "get": {
+        "operationId": "CompanySettingsController_changes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySettingsChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Accounts read them."
+          }
+        },
+        "tags": [
+          "CompanySettings"
+        ]
+      }
+    },
     "/deduction-components": {
       "get": {
         "operationId": "DeductionComponentsController_list",
@@ -71587,6 +71643,119 @@
           "nextInvoiceNumber",
           "missing",
           "updatedAt"
+        ]
+      },
+      "CompanySettingsFieldChangeResponse": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "gstin",
+              "state",
+              "legalName",
+              "address",
+              "bankHolder",
+              "bankName",
+              "bankBranch",
+              "bankAccountNumber",
+              "bankIfsc",
+              "sacCode",
+              "terms",
+              "signatoryName",
+              "signatoryTitle"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "example": "Bank account number"
+          },
+          "from": {
+            "type": "string",
+            "nullable": true,
+            "description": "The value before; null when it was empty. The bank account number is masked to its last four digits."
+          },
+          "to": {
+            "type": "string",
+            "nullable": true,
+            "description": "The value after; null when it was cleared. The bank account number is masked to its last four digits."
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "from",
+          "to"
+        ]
+      },
+      "CompanySettingsChangedBy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "CompanySettingsChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanySettingsFieldChangeResponse"
+            }
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/CompanySettingsChangedBy"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "changes",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "CompanySettingsChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompanySettingsChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "UpdateCompanySettingsDto": {

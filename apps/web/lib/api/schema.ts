@@ -6596,6 +6596,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/company-settings/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CompanySettingsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deduction-components": {
         parameters: {
             query?: never;
@@ -19495,6 +19511,35 @@ export interface components {
             missing: string[];
             /** Format: date-time */
             updatedAt: string | null;
+        };
+        CompanySettingsFieldChangeResponse: {
+            /** @enum {string} */
+            field: "gstin" | "state" | "legalName" | "address" | "bankHolder" | "bankName" | "bankBranch" | "bankAccountNumber" | "bankIfsc" | "sacCode" | "terms" | "signatoryName" | "signatoryTitle";
+            /** @example Bank account number */
+            label: string;
+            /** @description The value before; null when it was empty. The bank account number is masked to its last four digits. */
+            from: string | null;
+            /** @description The value after; null when it was cleared. The bank account number is masked to its last four digits. */
+            to: string | null;
+        };
+        CompanySettingsChangedBy: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        CompanySettingsChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            changes: components["schemas"]["CompanySettingsFieldChangeResponse"][];
+            changedBy: components["schemas"]["CompanySettingsChangedBy"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CompanySettingsChangePage: {
+            items: components["schemas"]["CompanySettingsChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         UpdateCompanySettingsDto: {
             /** @example 27AAPFU0939F1ZV */
@@ -43388,6 +43433,37 @@ export interface operations {
                 content?: never;
             };
             /** @description Only the Owner sets them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CompanySettingsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySettingsChangePage"];
+                };
+            };
+            /** @description Only the Owner and Accounts read them. */
             403: {
                 headers: {
                     [name: string]: unknown;

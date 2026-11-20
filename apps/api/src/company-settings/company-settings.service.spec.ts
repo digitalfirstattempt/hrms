@@ -6,17 +6,30 @@ const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const AGENCY = { agencyId: '00000000-0000-4000-8000-000000000001' };
 const NOW = new Date('2026-11-03T06:00:00Z');
 
-function service(prisma: object, prefix = 'FA', rate = '18') {
+function service(
+  prisma: { companySettings?: object; [key: string]: unknown },
+  prefix = 'FA',
+  rate = '18',
+) {
   const settings = {
     get: vi.fn((key: string) =>
       Promise.resolve(key === 'invoices.gstRatePercent' ? rate : prefix),
     ),
   };
+  // `update` runs in a transaction: the mock hands the same delegates to its callback.
+  const db: Record<string, unknown> = {
+    invoiceSeries: { findUnique: vi.fn().mockResolvedValue(null) },
+    companySettingsChange: { create: vi.fn() },
+    $executeRaw: vi.fn(),
+    ...prisma,
+    companySettings: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      ...prisma.companySettings,
+    },
+  };
+  db.$transaction = vi.fn((fn: (tx: unknown) => unknown) => fn(db));
   return new CompanySettingsService(
-    {
-      invoiceSeries: { findUnique: vi.fn().mockResolvedValue(null) },
-      ...prisma,
-    } as unknown as PrismaService,
+    db as unknown as PrismaService,
     settings as unknown as AppSettingsService,
   );
 }
@@ -173,6 +186,58 @@ describe('CompanySettingsService', () => {
       update: Record<string, unknown>;
     };
     expect(args.update.state).toBe('Maharashtra');
+  });
+
+  it('writes one change row with the changed fields before and after, the account number masked (T-2210, D-22210)', async () => {
+    const upsert = vi.fn().mockResolvedValue(STORED);
+    const create = vi.fn();
+    const findUnique = vi
+      .fn()
+      .mockResolvedValue({ ...STORED, bankAccountNumber: '000123456789' });
+    await service({
+      companySettings: { upsert, findUnique },
+      companySettingsChange: { create },
+    }).update(
+      { ...AGENCY, id: ME, role: 'BOSS' },
+      {
+        gstin: '27AAPFU0939F1ZV',
+        state: 'Maharashtra',
+        legalName: 'Deepa Staffing Private Limited',
+        bankAccountNumber: '000987654321',
+      },
+      NOW,
+    );
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        agencyId: AGENCY.agencyId,
+        changedById: ME,
+        changes: [
+          {
+            field: 'legalName',
+            from: null,
+            to: 'Deepa Staffing Private Limited',
+          },
+          { field: 'bankAccountNumber', from: '****6789', to: '****4321' },
+        ],
+      },
+    });
+  });
+
+  it('writes no change row when nothing changed', async () => {
+    const create = vi.fn();
+    await service({
+      companySettings: {
+        upsert: vi.fn().mockResolvedValue(STORED),
+        findUnique: vi.fn().mockResolvedValue(STORED),
+      },
+      companySettingsChange: { create },
+    }).update(
+      { ...AGENCY, id: ME, role: 'BOSS' },
+      { gstin: '27AAPFU0939F1ZV', state: 'Maharashtra', terms: null },
+      NOW,
+    );
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('refuses a state the GSTIN does not name, on the state field (D-203)', async () => {

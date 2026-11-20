@@ -5,6 +5,7 @@ import {
   SENSITIVE_READ_LABEL,
   type AuditArea,
 } from '@fa/shared';
+import { COMPANY_SETTINGS_TRAIL_FIELDS } from '../company-settings/company-settings-trail.js';
 import { Prisma } from '../generated/prisma/client.js';
 
 /**
@@ -87,6 +88,17 @@ const ACTOR = '"changedById"';
 /** A sign-in window's days and reason (T-2044): `2026-11-18 to 2026-11-20: Month-end close`. */
 const LOGIN_WINDOW_DETAIL = `to_char("startDate", 'YYYY-MM-DD') || ' to ' || to_char("endDate", 'YYYY-MM-DD') || ': ' || "reason"`;
 const ACTOR_CREATED = '"createdById"';
+/**
+ * The fields a company settings change touched, by label, in form order (T-2210, D-22210): `GSTIN, Bank account number`.
+ * The values stay on the trail itself (`GET /company-settings/changes`), as for app settings (D-22154c).
+ */
+const COMPANY_SETTINGS_DETAIL = `(SELECT string_agg(CASE e->>'field' ${Object.entries(
+  COMPANY_SETTINGS_TRAIL_FIELDS,
+)
+  .map(([field, label]) => `WHEN '${field}' THEN '${label}'`)
+  .join(
+    ' ',
+  )} ELSE e->>'field' END, ', ' ORDER BY n) FROM jsonb_array_elements(t."changes") WITH ORDINALITY AS x(e, n))`;
 
 /**
  * Every table that records who changed, approved or accessed what. A new log table adds one entry
@@ -930,6 +942,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     action: `'Setting changed'`,
     subject: null,
     detail: '"settingKey"',
+  },
+  {
+    key: 'company-settings',
+    table: 'company_settings_changes',
+    area: 'SETTINGS',
+    actor: ACTOR,
+    action: `'Company settings changed'`,
+    subject: null,
+    detail: COMPANY_SETTINGS_DETAIL,
   },
   {
     key: 'policy',
