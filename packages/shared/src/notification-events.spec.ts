@@ -52,6 +52,11 @@ describe("a Manager and their own clients (T-2168a, D-22168a)", () => {
     }
   });
 
+  it("holds only kinds whose writers name the client, so a rule naming Managers reaches someone (T-2168aa adds the rest)", () => {
+    expect([...NOTIFICATION_CLIENT_FINANCE_KINDS].sort()).toEqual(["FEE_REVISION_ASKED", "FEE_REVISION_DECIDED", "INVOICE_OVERDUE"]);
+    expect(ROLES.filter((r) => mayReceiveNotificationCopy("WRITE_OFF_ASKED", r)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
+  });
+
   it("reads amounts only in a copy about a client they manage", () => {
     expect(seesCopiedNotificationMoney("MANAGER", true)).toBe(true);
     expect(seesCopiedNotificationMoney("MANAGER", false)).toBe(false);

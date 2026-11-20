@@ -332,6 +332,16 @@ describe('Notification event rules (e2e)', () => {
       (await put(boss, 'PAYSLIP_READY', rule({ recipientRoles: ['MANAGER'] })))
         .status,
     ).toBe(400);
+    // A client billing notice whose writer does not name the client yet would reach no Manager (T-2168aa).
+    expect(
+      (
+        await put(
+          boss,
+          'WRITE_OFF_ASKED',
+          rule({ recipientRoles: ['MANAGER'] }),
+        )
+      ).status,
+    ).toBe(400);
     expect(
       (
         await put(

@@ -63,20 +63,15 @@ export function isFinanceNotificationKind(kind: NotificationKind): boolean {
  * may also copy these to Managers: each Manager gets the copy, amounts shown, only of a notice that names a client
  * they manage (`notifications.clientId`, or the client of `invoiceId`). Pay and vendor payout kinds stay with
  * `NOTIFICATION_MONEY_ROLES`.
+ *
+ * Only kinds whose writers stamp `clientId` or `invoiceId` belong here, or a rule naming Managers would save and reach
+ * nobody. T-2168aa stamps the other client billing writers (collections, write-offs, disputes, invoice approvals, rate
+ * escalation and expected-invoice notices) and adds their kinds.
  */
 export const NOTIFICATION_CLIENT_FINANCE_KINDS = [
-  "COLLECTION_ESCALATED",
   "INVOICE_OVERDUE",
-  "WRITE_OFF_ASKED",
-  "WRITE_OFF_DECIDED",
-  "DISPUTE_ASKED",
-  "DISPUTE_DECIDED",
-  "INVOICE_APPROVAL_ASKED",
-  "INVOICE_APPROVAL_DECIDED",
   "FEE_REVISION_ASKED",
   "FEE_REVISION_DECIDED",
-  "RATE_ESCALATION_DUE",
-  "INVOICE_EXPECTED_DUE",
 ] as const satisfies readonly (typeof NOTIFICATION_FINANCE_KINDS)[number][];
 
 export function isClientFinanceNotificationKind(kind: NotificationKind): boolean {
