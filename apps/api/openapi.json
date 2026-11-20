@@ -21905,7 +21905,8 @@
                 "VENDOR_CORRECTION_ASKED",
                 "VENDOR_APPROVED",
                 "VENDOR_REJECTED",
-                "VENDOR_REPLACEMENT_DEADLINE"
+                "VENDOR_REPLACEMENT_DEADLINE",
+                "JOINING_HANDOFF"
               ]
             }
           }
@@ -23830,6 +23831,7 @@
                 "SCHEDULED",
                 "JOINED",
                 "ACTIVE",
+                "NOT_JOINED",
                 "DROPPED"
               ]
             }
@@ -44428,7 +44430,8 @@
                 "VENDOR_CORRECTION_ASKED",
                 "VENDOR_APPROVED",
                 "VENDOR_REJECTED",
-                "VENDOR_REPLACEMENT_DEADLINE"
+                "VENDOR_REPLACEMENT_DEADLINE",
+                "JOINING_HANDOFF"
               ],
               "type": "string"
             }
@@ -44574,7 +44577,8 @@
                 "VENDOR_CORRECTION_ASKED",
                 "VENDOR_APPROVED",
                 "VENDOR_REJECTED",
-                "VENDOR_REPLACEMENT_DEADLINE"
+                "VENDOR_REPLACEMENT_DEADLINE",
+                "JOINING_HANDOFF"
               ],
               "type": "string"
             }
@@ -59254,7 +59258,16 @@
           },
           "interviewAt": {
             "type": "string",
-            "format": "date-time"
+            "description": "A day `YYYY-MM-DD`, or a date-time with an offset."
+          },
+          "interviewMode": {
+            "type": "string",
+            "enum": [
+              "IN_PERSON",
+              "VIDEO",
+              "PHONE"
+            ],
+            "nullable": true
           },
           "interviewLocation": {
             "type": "string",
@@ -68335,7 +68348,8 @@
               "VENDOR_CORRECTION_ASKED",
               "VENDOR_APPROVED",
               "VENDOR_REJECTED",
-              "VENDOR_REPLACEMENT_DEADLINE"
+              "VENDOR_REPLACEMENT_DEADLINE",
+              "JOINING_HANDOFF"
             ]
           },
           "message": {
@@ -68513,7 +68527,8 @@
                 "VENDOR_CORRECTION_ASKED",
                 "VENDOR_APPROVED",
                 "VENDOR_REJECTED",
-                "VENDOR_REPLACEMENT_DEADLINE"
+                "VENDOR_REPLACEMENT_DEADLINE",
+                "JOINING_HANDOFF"
               ]
             }
           }
@@ -68603,7 +68618,8 @@
                 "VENDOR_CORRECTION_ASKED",
                 "VENDOR_APPROVED",
                 "VENDOR_REJECTED",
-                "VENDOR_REPLACEMENT_DEADLINE"
+                "VENDOR_REPLACEMENT_DEADLINE",
+                "JOINING_HANDOFF"
               ]
             }
           }
@@ -70098,6 +70114,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "timeSet": {
+            "type": "boolean"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -70109,6 +70128,15 @@
           },
           "location": {
             "type": "string",
+            "nullable": true
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "IN_PERSON",
+              "VIDEO",
+              "PHONE"
+            ],
             "nullable": true
           },
           "interviewerName": {
@@ -70158,8 +70186,10 @@
           "id",
           "round",
           "scheduledAt",
+          "timeSet",
           "status",
           "location",
+          "mode",
           "interviewerName",
           "notes",
           "rescheduleCount",
@@ -70344,7 +70374,8 @@
               "enum": [
                 "LOCATION",
                 "INTERVIEWER",
-                "NOTES"
+                "NOTES",
+                "MODE"
               ]
             }
           },
@@ -70372,6 +70403,24 @@
             "type": "string",
             "nullable": true
           },
+          "fromMode": {
+            "type": "string",
+            "enum": [
+              "IN_PERSON",
+              "VIDEO",
+              "PHONE"
+            ],
+            "nullable": true
+          },
+          "toMode": {
+            "type": "string",
+            "enum": [
+              "IN_PERSON",
+              "VIDEO",
+              "PHONE"
+            ],
+            "nullable": true
+          },
           "changedBy": {
             "$ref": "#/components/schemas/SubmissionPerson"
           },
@@ -70396,6 +70445,8 @@
           "toInterviewerName",
           "fromNotes",
           "toNotes",
+          "fromMode",
+          "toMode",
           "changedBy",
           "createdAt"
         ]
@@ -70435,7 +70486,8 @@
           },
           "scheduledAt": {
             "type": "string",
-            "format": "date-time"
+            "description": "A day `YYYY-MM-DD`, or a date-time with an offset.",
+            "example": "2026-10-12T15:00:00+05:30"
           },
           "round": {
             "type": "number",
@@ -70446,6 +70498,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "IN_PERSON",
+              "VIDEO",
+              "PHONE"
+            ],
+            "nullable": true
           },
           "interviewerName": {
             "type": "string",
@@ -70468,12 +70529,22 @@
         "properties": {
           "scheduledAt": {
             "type": "string",
-            "format": "date-time"
+            "description": "A day `YYYY-MM-DD`, or a date-time with an offset.",
+            "example": "2026-10-12T15:00:00+05:30"
           },
           "location": {
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "IN_PERSON",
+              "VIDEO",
+              "PHONE"
+            ],
+            "nullable": true
           },
           "interviewerName": {
             "type": "string",
@@ -70601,6 +70672,7 @@
               "SCHEDULED",
               "JOINED",
               "ACTIVE",
+              "NOT_JOINED",
               "DROPPED"
             ]
           },
@@ -70648,6 +70720,33 @@
           "droppedAfterJoining": {
             "type": "boolean"
           },
+          "preliminaryRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "preliminaryRemarkChangeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "finalRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "finalRemarkBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
+          "finalRemarkAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
           "createdBy": {
             "$ref": "#/components/schemas/SubmissionPerson"
           },
@@ -70673,6 +70772,11 @@
           "recruiter",
           "vendor",
           "droppedAfterJoining",
+          "preliminaryRemark",
+          "preliminaryRemarkChangeId",
+          "finalRemark",
+          "finalRemarkBy",
+          "finalRemarkAt",
           "createdBy",
           "createdAt"
         ]
@@ -70842,6 +70946,11 @@
             "type": "string",
             "nullable": true,
             "example": "2026-11-20"
+          },
+          "finalRemark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
           }
         },
         "required": [
@@ -84492,7 +84601,8 @@
               "VENDOR_CORRECTION_ASKED",
               "VENDOR_APPROVED",
               "VENDOR_REJECTED",
-              "VENDOR_REPLACEMENT_DEADLINE"
+              "VENDOR_REPLACEMENT_DEADLINE",
+              "JOINING_HANDOFF"
             ]
           },
           "label": {
@@ -94022,7 +94132,8 @@
               "VENDOR_CORRECTION_ASKED",
               "VENDOR_APPROVED",
               "VENDOR_REJECTED",
-              "VENDOR_REPLACEMENT_DEADLINE"
+              "VENDOR_REPLACEMENT_DEADLINE",
+              "JOINING_HANDOFF"
             ]
           },
           "label": {
@@ -94175,7 +94286,8 @@
               "VENDOR_CORRECTION_ASKED",
               "VENDOR_APPROVED",
               "VENDOR_REJECTED",
-              "VENDOR_REPLACEMENT_DEADLINE"
+              "VENDOR_REPLACEMENT_DEADLINE",
+              "JOINING_HANDOFF"
             ]
           },
           "label": {
