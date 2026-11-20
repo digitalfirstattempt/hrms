@@ -1504,14 +1504,18 @@ enum SensitiveReadKind {
   VENDOR_DOCUMENT
   AUDIT_EXPORT
   APPLICATION_RESUME
+  VENDOR_AGREEMENT
+  CLIENT_AGREEMENT
+  OFFER_LETTER
 }
 
 /// One read of personal or pay data (T-2154, NEW-058, D-22154b): who opened whose candidate profile, resume, salary,
-/// payslip, KYC document, or exported the audit log. Append-only (DB trigger). The ids carry no foreign keys on purpose:
+/// payslip, KYC document, or exported the audit log; since T-2211f (D-22211f) also a vendor agreement, client agreement
+/// or offer letter file downloaded. Append-only (DB trigger). The ids carry no foreign keys on purpose:
 /// a read log must never block archiving or test cleanup of what was read, and it keeps the ids after either goes.
-/// Exactly one of `candidateId`, `employeeId`, `vendorId` is set, except for AUDIT_EXPORT and APPLICATION_RESUME, which
-/// have none; APPLICATION_RESUME keeps the job application's id in `recordId` (CHECK). Deleted by age only by the retention
-/// job's SENSITIVE_READS class (T-2154).
+/// Exactly one of `candidateId`, `employeeId`, `vendorId`, `clientId` is set, except for AUDIT_EXPORT and APPLICATION_RESUME,
+/// which have none; APPLICATION_RESUME keeps the job application's id in `recordId` (CHECK). Deleted by age only by the
+/// retention job's SENSITIVE_READS class (T-2154).
 model SensitiveRead {
   id          String            @id @default(uuid())
   kind        SensitiveReadKind
@@ -1519,6 +1523,8 @@ model SensitiveRead {
   candidateId String?
   employeeId  String?
   vendorId    String?
+  /// The client whose agreement file was downloaded (CLIENT_AGREEMENT, T-2211f).
+  clientId    String?
   /// The document, payslip or file read, when the read is of one row of a child table.
   recordId    String?
   /// Rows in an AUDIT_EXPORT file.
@@ -1531,6 +1537,7 @@ model SensitiveRead {
   @@index([candidateId])
   @@index([employeeId])
   @@index([vendorId])
+  @@index([clientId])
   @@map("sensitive_reads")
 }
 

@@ -13,6 +13,7 @@ import {
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { pageArgs } from '../common/pagination.query.js';
+import { recordSensitiveRead } from '../common/sensitive-read.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
@@ -118,6 +119,26 @@ export class OfferLettersService {
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     return toResponse(row);
+  }
+
+  /**
+   * The letter for its PDF download (T-2211f, D-22211f): `findOne`'s scope, then one OFFER_LETTER read row naming the
+   * candidate, with the letter's id in `recordId`. Opening the letter on screen is not logged; the file is.
+   */
+  async forPdf(caller: Caller, id: string): Promise<OfferLetterResponse> {
+    const letter = await this.findOne(caller, id);
+    const { candidateId } = await this.prisma.submission.findUniqueOrThrow({
+      where: { id: letter.submissionId },
+      select: { candidateId: true },
+    });
+    await recordSensitiveRead(
+      this.prisma,
+      caller.id,
+      'OFFER_LETTER',
+      { candidateId },
+      letter.id,
+    );
+    return letter;
   }
 
   /**

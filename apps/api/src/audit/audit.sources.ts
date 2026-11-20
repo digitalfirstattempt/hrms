@@ -1135,15 +1135,23 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
-    // A read of personal or pay data (T-2154, NEW-058, D-22154b): whose, never the value read.
+    // A read of personal or pay data (T-2154, NEW-058, D-22154b) or a file download (T-2211f, D-22211f): whose, never the
+    // value read.
     key: 'sensitive-read',
     table: 'sensitive_reads',
     area: 'ACCESS',
     actor: '"actorId"',
     action: SENSITIVE_READ_ACTION,
-    // A job applicant's resume (no candidate yet) shows the application code, kept in `recordId`.
-    subject: `coalesce((SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."candidateId"), ${person('employeeId')}, ${lookup('vendors', 'vendorId')}, (SELECT 'APP-' || lpad(a."code"::text, 4, '0') FROM "job_applications" a WHERE t."kind" = 'APPLICATION_RESUME' AND a."id" = t."recordId"))`,
-    detail: `CASE WHEN "rowCount" IS NOT NULL THEN "rowCount" || ' rows' END`,
+    // A job applicant's resume (no candidate yet) shows the application code, kept in `recordId`; a client agreement the
+    // client's name.
+    subject: `coalesce((SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."candidateId"), ${person('employeeId')}, ${lookup('vendors', 'vendorId')}, ${lookup('clients', 'clientId')}, (SELECT 'APP-' || lpad(a."code"::text, 4, '0') FROM "job_applications" a WHERE t."kind" = 'APPLICATION_RESUME' AND a."id" = t."recordId"))`,
+    // Which file a download was (T-2211f): the agreement's title and version, or the letter's version.
+    detail: `CASE
+      WHEN "rowCount" IS NOT NULL THEN "rowCount" || ' rows'
+      WHEN t."kind" = 'CLIENT_AGREEMENT' THEN (SELECT g."title" || ', version ' || v."version" FROM "client_agreement_versions" v JOIN "client_agreements" g ON g."id" = v."agreementId" WHERE v."id" = t."recordId")
+      WHEN t."kind" = 'VENDOR_AGREEMENT' THEN coalesce((SELECT 'Version ' || v."version" FROM "vendor_commercial_agreements" v WHERE v."id" = t."recordId"), 'Signed agreement')
+      WHEN t."kind" = 'OFFER_LETTER' THEN (SELECT 'Version ' || o."version" FROM "offer_letters" o WHERE o."id" = t."recordId")
+    END`,
   },
 ];
 
