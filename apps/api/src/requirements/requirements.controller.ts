@@ -161,7 +161,7 @@ export class RequirementsController {
     return storedFileDownload(await this.jdFiles.download(user, id));
   }
 
-  /** The fee override's proposals and decisions (T-2151, D-2452); fee roles only, checked in the service. */
+  /** The fee override's proposals and decisions (T-2151, D-2456); fee roles only, checked in the service. */
   @Get(':id/commercial-changes')
   @RequirePermission('requirements', 'view')
   @ApiOkResponse({ type: RequirementCommercialChangePage })

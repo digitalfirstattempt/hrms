@@ -921,7 +921,7 @@ export class RequirementsService {
   }
 
   /**
-   * The fee override's trail of one requirement in scope, newest first (D-2452). It carries the fee, so only the fee
+   * The fee override's trail of one requirement in scope, newest first (D-2456). It carries the fee, so only the fee
    * roles read it (403 for the rest, checked here because `@RequirePermission` ignores `@Roles`).
    */
   async commercialChanges(

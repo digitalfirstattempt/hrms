@@ -125,7 +125,7 @@ export function statusAfterEdit(
   return isOwner(role) || !hasOverride(after) ? 'APPROVED' : 'PENDING';
 }
 
-/** One trail row of the override (D-2452), with the override as it stands at the step. */
+/** One trail row of the override (D-2456), with the override as it stands at the step. */
 export async function recordOverrideStep(
   tx: Prisma.TransactionClient,
   step: {

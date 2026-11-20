@@ -2366,7 +2366,7 @@ model Requirement {
   visibilityChanges        VendorVisibilityChange[]
   /// Submit, approve and reject steps (T-837, D-236).
   approvalChanges          RequirementApprovalChange[]
-  /// Fee override proposals and decisions (T-2151, D-2452).
+  /// Fee override proposals and decisions (T-2151, D-2456).
   commercialChanges        RequirementCommercialChange[]
   /// Status, openings, priority and fee edits (T-460, D-067).
   changes                  RequirementChange[]
@@ -2604,7 +2604,7 @@ model RequirementApprovalChange {
   @@map("requirement_approval_changes")
 }
 
-/// One step of a JD's fee override (T-2151, D-2452): proposed (to PENDING), approved, rejected, or set by the Owner
+/// One step of a JD's fee override (T-2151, D-2456): proposed (to PENDING), approved, rejected, or set by the Owner
 /// (straight to APPROVED). Carries the override as it stood at that step, so the trail shows what was approved. Written
 /// only by `RequirementsService` in the step's transaction; never updated or deleted.
 model RequirementCommercialChange {

@@ -10,7 +10,7 @@ import { FeeSlabBody } from '../../clients/dto/client-commercial.response.js';
 import { AssigneeSummary } from './requirement.response.js';
 
 /**
- * One step of a JD's fee override (T-2151, D-2452): proposed, approved, rejected or set by the Owner, with the override
+ * One step of a JD's fee override (T-2151, D-2456): proposed, approved, rejected or set by the Owner, with the override
  * as it stood at that step. Fee roles only.
  */
 export class RequirementCommercialChangeResponse {
