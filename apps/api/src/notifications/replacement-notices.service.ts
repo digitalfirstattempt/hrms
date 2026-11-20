@@ -116,8 +116,8 @@ export class ReplacementNoticesService {
    * candidate the vendor submitted gets one `VENDOR_REPLACEMENT_DEADLINE` portal notice per level (and its email by the
    * agency's rule for that kind), keyed
    * `replacement:<case id>:<level>` like the staff one. The sentence names the candidate the vendor entered and the job's
-   * title only when the job is shared with that vendor (assigned to it or published to vendors, `sharedJobs`), the title it
-   * already sees in its portal (T-2200, D-22200); never the client or a person (D-041). `vendorIds` narrows the sweep to
+   * title only when the job is shared with that vendor (assigned to it, or published to vendors and not held back from it,
+   * `sharedJobs`), the title it already sees in its portal (T-2200, D-22200); never the client or a person (D-041). `vendorIds` narrows the sweep to
    * those vendors (a spec over its own). Returns notices written.
    */
   async raiseVendors(
@@ -181,11 +181,9 @@ export class ReplacementNoticesService {
         );
         const { candidate, requirement } = row.originalJoining.submission;
         if (level === null || !candidate.vendorId) return [];
-        const job =
-          requirement.publishedToVendors ||
-          shared.has(`${candidate.vendorId}:${requirement.id}`)
-            ? requirement.title
-            : null;
+        const job = shared.has(`${candidate.vendorId}:${requirement.id}`)
+          ? requirement.title
+          : null;
         return [
           {
             vendorId: candidate.vendorId,
@@ -203,8 +201,10 @@ export class ReplacementNoticesService {
   }
 
   /**
-   * The `vendorId:requirementId` pairs, of one page, where the job is assigned to that vendor by name (D-051); a job
-   * published to vendors is shared with every vendor of its agency and needs no read. At most one row per pair.
+   * The `vendorId:requirementId` pairs, of one page, whose job the vendor sees in its portal: assigned to it by name
+   * (D-051), or published to vendors and not held back from it by the portal's override rule (`visibleTo`, D-361): this
+   * vendor's own override first (show now / hold), then the job-wide one. Two bounded reads, at most one row per pair and
+   * one job-wide override per job (the override's unique keys).
    */
   private async sharedJobs(
     pairs: readonly {
@@ -213,17 +213,59 @@ export class ReplacementNoticesService {
     }[],
   ): Promise<Set<string>> {
     const ask = pairs.flatMap(({ candidate, requirement }) =>
-      candidate.vendorId && !requirement.publishedToVendors
-        ? [{ vendorId: candidate.vendorId, requirementId: requirement.id }]
+      candidate.vendorId
+        ? [
+            {
+              vendorId: candidate.vendorId,
+              requirementId: requirement.id,
+              published: requirement.publishedToVendors,
+            },
+          ]
         : [],
     );
     if (ask.length === 0) return new Set();
-    const rows = await this.prisma.vendorRequirement.findMany({
-      where: { OR: ask },
-      select: { vendorId: true, requirementId: true },
-      take: ask.length,
-    });
-    return new Set(rows.map((r) => `${r.vendorId}:${r.requirementId}`));
+    const published = ask.filter((pair) => pair.published);
+    const publishedJobs = [...new Set(published.map((p) => p.requirementId))];
+    const [assigned, overrides] = await Promise.all([
+      this.prisma.vendorRequirement.findMany({
+        where: {
+          OR: ask.map(({ vendorId, requirementId }) => ({
+            vendorId,
+            requirementId,
+          })),
+        },
+        select: { vendorId: true, requirementId: true },
+        take: ask.length,
+      }),
+      published.length === 0
+        ? Promise.resolve([])
+        : this.prisma.vendorVisibilityOverride.findMany({
+            where: {
+              OR: [
+                ...published.map(({ vendorId, requirementId }) => ({
+                  vendorId,
+                  requirementId,
+                })),
+                { vendorId: null, requirementId: { in: publishedJobs } },
+              ],
+            },
+            select: { vendorId: true, requirementId: true, mode: true },
+            take: published.length + publishedJobs.length,
+          }),
+    ]);
+    const mode = new Map(
+      overrides.map((o) => [`${o.vendorId ?? ''}:${o.requirementId}`, o.mode]),
+    );
+    const shown = new Set(
+      assigned.map((r) => `${r.vendorId}:${r.requirementId}`),
+    );
+    for (const { vendorId, requirementId } of published) {
+      const decided =
+        mode.get(`${vendorId}:${requirementId}`) ??
+        mode.get(`:${requirementId}`);
+      if (decided !== 'HOLD') shown.add(`${vendorId}:${requirementId}`);
+    }
+    return shown;
   }
 
   /** One person's reminders, every page of their open cases at a level. Returns notices written. */

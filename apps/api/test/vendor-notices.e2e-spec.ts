@@ -417,8 +417,20 @@ describe('Vendor notices (e2e)', () => {
         clientId,
         title: `Telecaller ${run}`,
         createdById: manager.id,
+        publishedToVendors: true,
+        publishedAt: new Date(),
       },
       select: { id: true },
+    });
+    // Published, but held back from this vendor (D-361): the portal never shows it the job, so neither does the reminder.
+    await prisma.vendorVisibilityOverride.create({
+      data: {
+        requirementId: requirement.id,
+        vendorId: v.id,
+        mode: 'HOLD',
+        reason: 'Held for the e2e',
+        createdById: manager.id,
+      },
     });
     const candidate = await prisma.candidate.create({
       data: {
@@ -494,7 +506,8 @@ describe('Vendor notices (e2e)', () => {
     expect(JSON.stringify(listed.body)).not.toContain('Telecaller');
     expect(await vendorNotices(other.id)).toEqual([]);
 
-    // T-2200 (D-22200): once the job is shared with the vendor, the next level names its title, never the client.
+    // T-2200 (D-22200): once the job is assigned to the vendor (shown despite the hold), the next level names its title,
+    // never the client.
     await prisma.vendorRequirement.create({
       data: {
         vendorId: v.id,
@@ -514,6 +527,9 @@ describe('Vendor notices (e2e)', () => {
     });
     expect(named[1]?.message).not.toContain('Textiles');
     await prisma.vendorRequirement.deleteMany({
+      where: { requirementId: requirement.id },
+    });
+    await prisma.vendorVisibilityOverride.deleteMany({
       where: { requirementId: requirement.id },
     });
   });

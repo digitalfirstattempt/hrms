@@ -16,6 +16,7 @@ function make(overrides: Record<string, unknown> = {}) {
     },
     user: { findMany: vi.fn().mockResolvedValue([]) },
     vendorRequirement: { findMany: vi.fn().mockResolvedValue([]) },
+    vendorVisibilityOverride: { findMany: vi.fn().mockResolvedValue([]) },
     platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
     notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
     notification: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
@@ -206,6 +207,11 @@ describe('ReplacementNoticesService vendor reminders (T-2153, D-22153)', () => {
 
   function vendorSweep(
     assigned: { vendorId: string; requirementId: string }[],
+    overrides: {
+      vendorId: string | null;
+      requirementId: string;
+      mode: 'HOLD' | 'FORCE_VISIBLE';
+    }[] = [],
   ) {
     const createManyAndReturn = vi.fn(({ data }: { data: object[] }) =>
       Promise.resolve(data),
@@ -219,6 +225,9 @@ describe('ReplacementNoticesService vendor reminders (T-2153, D-22153)', () => {
           ]),
       },
       vendorRequirement: { findMany: vi.fn().mockResolvedValue(assigned) },
+      vendorVisibilityOverride: {
+        findMany: vi.fn().mockResolvedValue(overrides),
+      },
       vendorNotification: { createManyAndReturn },
       notificationEmail: { createMany: vi.fn() },
     });
@@ -277,21 +286,58 @@ describe('ReplacementNoticesService vendor reminders (T-2153, D-22153)', () => {
       vendorCase('case-3', 'r3'),
     ]);
     expect(await service.raiseVendors(NOW, ['v1'])).toBe(3);
-    // A published job needs no assignment read; only the unpublished pairs are asked.
     expect(prisma.vendorRequirement.findMany).toHaveBeenCalledWith({
       where: {
         OR: [
           { vendorId: 'v1', requirementId: 'r1' },
+          { vendorId: 'v1', requirementId: 'r2' },
           { vendorId: 'v1', requirementId: 'r3' },
         ],
       },
       select: { vendorId: true, requirementId: true },
+      take: 3,
+    });
+    // Only the published pairs are checked for an override, bounded by the override's unique keys.
+    expect(prisma.vendorVisibilityOverride.findMany).toHaveBeenCalledWith({
+      where: {
+        OR: [
+          { vendorId: 'v1', requirementId: 'r2' },
+          { vendorId: null, requirementId: { in: ['r2'] } },
+        ],
+      },
+      select: { vendorId: true, requirementId: true, mode: true },
       take: 2,
     });
     expect(messages(createManyAndReturn)).toEqual([
       'A replacement for Deepa, who left the Telecaller r1 placement, is due today or overdue.',
       'A replacement for Deepa, who left the Telecaller r2 placement, is due today or overdue.',
       'A replacement for Deepa, who left a placement, is due today or overdue.',
+    ]);
+  });
+
+  it('leaves out a published job the portal holds back from the vendor, unless it is assigned to it or shown now (T-2200)', async () => {
+    const { prisma, service, createManyAndReturn } = vendorSweep(
+      [{ vendorId: 'v1', requirementId: 'r4' }],
+      [
+        { vendorId: 'v1', requirementId: 'r1', mode: 'HOLD' },
+        { vendorId: null, requirementId: 'r2', mode: 'HOLD' },
+        { vendorId: null, requirementId: 'r3', mode: 'HOLD' },
+        { vendorId: 'v1', requirementId: 'r3', mode: 'FORCE_VISIBLE' },
+        { vendorId: 'v1', requirementId: 'r4', mode: 'HOLD' },
+      ],
+    );
+    prisma.replacementCase.findMany.mockResolvedValue([
+      vendorCase('case-1', 'r1', true),
+      vendorCase('case-2', 'r2', true),
+      vendorCase('case-3', 'r3', true),
+      vendorCase('case-4', 'r4', true),
+    ]);
+    expect(await service.raiseVendors(NOW, ['v1'])).toBe(4);
+    expect(messages(createManyAndReturn)).toEqual([
+      'A replacement for Deepa, who left a placement, is due today or overdue.',
+      'A replacement for Deepa, who left a placement, is due today or overdue.',
+      'A replacement for Deepa, who left the Telecaller r3 placement, is due today or overdue.',
+      'A replacement for Deepa, who left the Telecaller r4 placement, is due today or overdue.',
     ]);
   });
 
