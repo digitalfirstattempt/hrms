@@ -12164,6 +12164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notification-events/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NotificationEventsController_emails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notification-events/{kind}": {
         parameters: {
             query?: never;
@@ -25480,6 +25496,40 @@ export interface components {
             items: components["schemas"]["NotificationEventResponse"][];
             /** @description false = SMTP is not set up, so emails are skipped and logged. */
             emailSetUp: boolean;
+        };
+        NotificationEmailLogItem: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED" | "REQUIREMENT_COVER" | "CLIENT_COVER" | "VENDOR_REGISTERED" | "VENDOR_APPROVAL_ASKED" | "VENDOR_CORRECTION_ASKED" | "VENDOR_APPROVED" | "VENDOR_REJECTED" | "VENDOR_REPLACEMENT_DEADLINE" | "JOINING_HANDOFF";
+            label: string;
+            /** @description true = the reminder for an unread notice. */
+            reminder: boolean;
+            subject: string;
+            /** @description The staff member's or the vendor's name. */
+            recipientName: string;
+            recipientEmail: string;
+            /** @description true = a vendor's main login (T-2153). */
+            toVendor: boolean;
+            /** @description How many addresses were copied. */
+            ccCount: number;
+            /** @enum {string} */
+            status: "PENDING" | "SENT" | "SKIPPED" | "FAILED";
+            /** @description Why it was skipped or failed. */
+            error: string | null;
+            /**
+             * Format: date-time
+             * @description Queued at.
+             */
+            createdAt: string;
+            /** Format: date-time */
+            sentAt: string | null;
+        };
+        NotificationEmailLogPage: {
+            items: components["schemas"]["NotificationEmailLogItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         SetNotificationEventDto: {
             /** @description false = no bell notice. A required kind stays on. */
@@ -58174,6 +58224,48 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NotificationEventListResponse"];
                 };
+            };
+            /** @description Only the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    NotificationEventsController_emails: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED" | "REQUIREMENT_COVER" | "CLIENT_COVER" | "VENDOR_REGISTERED" | "VENDOR_APPROVAL_ASKED" | "VENDOR_CORRECTION_ASKED" | "VENDOR_APPROVED" | "VENDOR_REJECTED" | "VENDOR_REPLACEMENT_DEADLINE" | "JOINING_HANDOFF";
+                status?: "PENDING" | "SENT" | "SKIPPED" | "FAILED";
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationEmailLogPage"];
+                };
+            };
+            /** @description Invalid filter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Only the Owner. */
             403: {

@@ -44494,6 +44494,182 @@
         ]
       }
     },
+    "/notification-events/emails": {
+      "get": {
+        "operationId": "NotificationEventsController_emails",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TASK_ASSIGNED",
+                "FOLLOW_UP_ASSIGNED",
+                "MEETING_INVITED",
+                "MEETING_RESCHEDULED",
+                "MEETING_CANCELLED",
+                "LEAVE_ASKED",
+                "LEAVE_DECIDED",
+                "LEAVE_CANCELLED",
+                "REWARD_GIVEN",
+                "INTERVIEW_REMINDER",
+                "INCENTIVE_APPROVED",
+                "PAYSLIP_READY",
+                "EXPENSE_ASKED",
+                "EXPENSE_DECIDED",
+                "POLICY_PUBLISHED",
+                "ANNOUNCEMENT_POSTED",
+                "STAGE_CHANGE_ASKED",
+                "STAGE_CHANGE_DECIDED",
+                "REWARD_CLAIMED",
+                "CANDIDATE_JOINED",
+                "REQUIREMENT_AUTO_STATUS",
+                "COLLECTION_ESCALATED",
+                "VENDOR_TICKET_RAISED",
+                "SLA_BREACHED",
+                "INVOICE_OVERDUE",
+                "WRITE_OFF_ASKED",
+                "WRITE_OFF_DECIDED",
+                "DISPUTE_ASKED",
+                "DISPUTE_DECIDED",
+                "REQUIREMENT_APPROVAL_ASKED",
+                "REQUIREMENT_APPROVAL_DECIDED",
+                "VENDOR_DOCUMENT_DUE",
+                "REPLACEMENT_DEADLINE",
+                "INVOICE_APPROVAL_ASKED",
+                "INVOICE_APPROVAL_DECIDED",
+                "AUTOMATION_NOTICE",
+                "AUTOMATION_APPROVAL_ASKED",
+                "AUTOMATION_APPROVAL_DECIDED",
+                "DISBURSEMENT_FAILED",
+                "DISBURSEMENT_REVERSED",
+                "FEE_REVISION_ASKED",
+                "FEE_REVISION_DECIDED",
+                "VENDOR_FILE_SUBMITTED",
+                "RATE_ESCALATION_DUE",
+                "AGREEMENT_RENEWAL_DUE",
+                "PLAN_LIMIT_NOTICE",
+                "SUBSCRIPTION_EXPIRY",
+                "SUBSCRIPTION_EXPIRY_INFO",
+                "PLATFORM_INVOICE_ISSUED",
+                "AGENCY_REQUEST_PENDING",
+                "PLATFORM_INVOICE_OVERDUE",
+                "SUPPORT_REQUEST_RAISED",
+                "SUPPORT_REQUEST_UPDATED",
+                "HEADCOUNT_UNDER_COMMITMENT",
+                "CANDIDATE_SELECTED",
+                "INVOICE_EXPECTED_DUE",
+                "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+                "SHORTFALL_RAISED",
+                "CANDIDATE_REUSED",
+                "SHORTFALL_DECIDED",
+                "JOB_APPLICATION_RECEIVED",
+                "VENDOR_PAYOUT_DUE",
+                "VENDOR_PAYOUT_APPROVED",
+                "VENDOR_PAYOUT_OVERDUE",
+                "REPLACEMENT_OVERDUE",
+                "CLIENT_INQUIRY_ROUTED",
+                "REQUIREMENT_COVER",
+                "CLIENT_COVER",
+                "VENDOR_REGISTERED",
+                "VENDOR_APPROVAL_ASKED",
+                "VENDOR_CORRECTION_ASKED",
+                "VENDOR_APPROVED",
+                "VENDOR_REJECTED",
+                "VENDOR_REPLACEMENT_DEADLINE",
+                "JOINING_HANDOFF"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "SENT",
+                "SKIPPED",
+                "FAILED"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationEmailLogPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter."
+          },
+          "403": {
+            "description": "Only the Owner."
+          }
+        },
+        "tags": [
+          "NotificationEvents"
+        ]
+      }
+    },
     "/notification-events/{kind}": {
       "put": {
         "operationId": "NotificationEventsController_set",
@@ -94367,6 +94543,185 @@
         "required": [
           "items",
           "emailSetUp"
+        ]
+      },
+      "NotificationEmailLogItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "TASK_ASSIGNED",
+              "FOLLOW_UP_ASSIGNED",
+              "MEETING_INVITED",
+              "MEETING_RESCHEDULED",
+              "MEETING_CANCELLED",
+              "LEAVE_ASKED",
+              "LEAVE_DECIDED",
+              "LEAVE_CANCELLED",
+              "REWARD_GIVEN",
+              "INTERVIEW_REMINDER",
+              "INCENTIVE_APPROVED",
+              "PAYSLIP_READY",
+              "EXPENSE_ASKED",
+              "EXPENSE_DECIDED",
+              "POLICY_PUBLISHED",
+              "ANNOUNCEMENT_POSTED",
+              "STAGE_CHANGE_ASKED",
+              "STAGE_CHANGE_DECIDED",
+              "REWARD_CLAIMED",
+              "CANDIDATE_JOINED",
+              "REQUIREMENT_AUTO_STATUS",
+              "COLLECTION_ESCALATED",
+              "VENDOR_TICKET_RAISED",
+              "SLA_BREACHED",
+              "INVOICE_OVERDUE",
+              "WRITE_OFF_ASKED",
+              "WRITE_OFF_DECIDED",
+              "DISPUTE_ASKED",
+              "DISPUTE_DECIDED",
+              "REQUIREMENT_APPROVAL_ASKED",
+              "REQUIREMENT_APPROVAL_DECIDED",
+              "VENDOR_DOCUMENT_DUE",
+              "REPLACEMENT_DEADLINE",
+              "INVOICE_APPROVAL_ASKED",
+              "INVOICE_APPROVAL_DECIDED",
+              "AUTOMATION_NOTICE",
+              "AUTOMATION_APPROVAL_ASKED",
+              "AUTOMATION_APPROVAL_DECIDED",
+              "DISBURSEMENT_FAILED",
+              "DISBURSEMENT_REVERSED",
+              "FEE_REVISION_ASKED",
+              "FEE_REVISION_DECIDED",
+              "VENDOR_FILE_SUBMITTED",
+              "RATE_ESCALATION_DUE",
+              "AGREEMENT_RENEWAL_DUE",
+              "PLAN_LIMIT_NOTICE",
+              "SUBSCRIPTION_EXPIRY",
+              "SUBSCRIPTION_EXPIRY_INFO",
+              "PLATFORM_INVOICE_ISSUED",
+              "AGENCY_REQUEST_PENDING",
+              "PLATFORM_INVOICE_OVERDUE",
+              "SUPPORT_REQUEST_RAISED",
+              "SUPPORT_REQUEST_UPDATED",
+              "HEADCOUNT_UNDER_COMMITMENT",
+              "CANDIDATE_SELECTED",
+              "INVOICE_EXPECTED_DUE",
+              "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+              "SHORTFALL_RAISED",
+              "CANDIDATE_REUSED",
+              "SHORTFALL_DECIDED",
+              "JOB_APPLICATION_RECEIVED",
+              "VENDOR_PAYOUT_DUE",
+              "VENDOR_PAYOUT_APPROVED",
+              "VENDOR_PAYOUT_OVERDUE",
+              "REPLACEMENT_OVERDUE",
+              "CLIENT_INQUIRY_ROUTED",
+              "REQUIREMENT_COVER",
+              "CLIENT_COVER",
+              "VENDOR_REGISTERED",
+              "VENDOR_APPROVAL_ASKED",
+              "VENDOR_CORRECTION_ASKED",
+              "VENDOR_APPROVED",
+              "VENDOR_REJECTED",
+              "VENDOR_REPLACEMENT_DEADLINE",
+              "JOINING_HANDOFF"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "reminder": {
+            "type": "boolean",
+            "description": "true = the reminder for an unread notice."
+          },
+          "subject": {
+            "type": "string"
+          },
+          "recipientName": {
+            "type": "string",
+            "description": "The staff member's or the vendor's name."
+          },
+          "recipientEmail": {
+            "type": "string"
+          },
+          "toVendor": {
+            "type": "boolean",
+            "description": "true = a vendor's main login (T-2153)."
+          },
+          "ccCount": {
+            "type": "number",
+            "description": "How many addresses were copied."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "SENT",
+              "SKIPPED",
+              "FAILED"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why it was skipped or failed."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Queued at."
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "reminder",
+          "subject",
+          "recipientName",
+          "recipientEmail",
+          "toVendor",
+          "ccCount",
+          "status",
+          "error",
+          "createdAt",
+          "sentAt"
+        ]
+      },
+      "NotificationEmailLogPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationEmailLogItem"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "SetNotificationEventDto": {

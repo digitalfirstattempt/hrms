@@ -5,6 +5,7 @@ import {
   Param,
   ParseEnumPipe,
   Put,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -16,6 +17,10 @@ import { NOTIFICATION_KINDS, type NotificationKind } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import {
+  ListNotificationEmailsQuery,
+  NotificationEmailLogPage,
+} from './dto/notification-email-log.dto.js';
 import {
   NotificationEventListResponse,
   NotificationEventResponse,
@@ -38,6 +43,18 @@ export class NotificationEventsController {
     @CurrentUser() user: SessionUser,
   ): Promise<NotificationEventListResponse> {
     return this.events.list(user);
+  }
+
+  /** The send log of the agency's notification emails (T-2168, D-2168). */
+  @Get('emails')
+  @ApiOkResponse({ type: NotificationEmailLogPage })
+  @ApiForbiddenResponse({ description: 'Only the Owner.' })
+  @ApiBadRequestResponse({ description: 'Invalid filter.' })
+  emails(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListNotificationEmailsQuery,
+  ): Promise<NotificationEmailLogPage> {
+    return this.events.emails(user, query);
   }
 
   @Put(':kind')
