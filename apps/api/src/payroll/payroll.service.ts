@@ -606,6 +606,39 @@ export class PayrollService {
           rows.map((r) => r.userId),
         )
       : new Map<string, { uan: string | null; esicNumber: string | null }>();
+    // Build the file first: the portal layouts refuse with 400 when a member lacks a UAN or ESIC
+    // number, and a refused export writes no read row (T-2211, D-22211).
+    let file: { fileName: string; csv: string; contentType: string };
+    if (layout !== 'SUMMARY') {
+      // Portal upload layouts (T-1340, D-1123).
+      const people: StatutoryLayoutRow[] = rows.map((r) => ({
+        ...r,
+        uan: ids.get(r.userId)?.uan ?? null,
+        esicNumber: ids.get(r.userId)?.esicNumber ?? null,
+      }));
+      file =
+        layout === 'EPFO_ECR'
+          ? {
+              fileName: `ecr-${month}.txt`,
+              csv: epfoEcrFile(month, people),
+              contentType: 'text/plain; charset=utf-8',
+            }
+          : {
+              fileName: `esic-contribution-${month}.csv`,
+              csv: esicContributionSheet(month, people),
+              contentType: 'text/csv; charset=utf-8',
+            };
+    } else {
+      file = {
+        fileName: `statutory-returns-${month}.csv`,
+        contentType: 'text/csv; charset=utf-8',
+        csv: statutoryReturnCsv(
+          month,
+          rows.map(({ userId, ...row }) => ({ ...row, ...ids.get(userId) })),
+          withIds,
+        ),
+      };
+    }
     // One read of the month's pay for these people, whichever layout (T-2211, D-22211).
     await recordSensitiveListRead(
       this.prisma,
@@ -614,34 +647,7 @@ export class PayrollService {
       rows.length,
       { month, layout },
     );
-    if (layout !== 'SUMMARY') {
-      // Portal upload layouts (T-1340, D-1123).
-      const people: StatutoryLayoutRow[] = rows.map((r) => ({
-        ...r,
-        uan: ids.get(r.userId)?.uan ?? null,
-        esicNumber: ids.get(r.userId)?.esicNumber ?? null,
-      }));
-      return layout === 'EPFO_ECR'
-        ? {
-            fileName: `ecr-${month}.txt`,
-            csv: epfoEcrFile(month, people),
-            contentType: 'text/plain; charset=utf-8',
-          }
-        : {
-            fileName: `esic-contribution-${month}.csv`,
-            csv: esicContributionSheet(month, people),
-            contentType: 'text/csv; charset=utf-8',
-          };
-    }
-    return {
-      fileName: `statutory-returns-${month}.csv`,
-      contentType: 'text/csv; charset=utf-8',
-      csv: statutoryReturnCsv(
-        month,
-        rows.map(({ userId, ...row }) => ({ ...row, ...ids.get(userId) })),
-        withIds,
-      ),
-    };
+    return file;
   }
 
   /**

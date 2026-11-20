@@ -273,5 +273,15 @@ describe('Sensitive list and export reads (e2e)', () => {
       expect(await readsOf(manager)).toEqual([]);
       expect(await readsOf(accounts)).toEqual([]);
     });
+
+    it('a portal layout refused for a member with no UAN (400) leaves none', async () => {
+      const res = await get(
+        accounts,
+        `/payslips/cost-report/statutory-export?month=${MONTH}&layout=EPFO_ECR`,
+      );
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain('no UAN');
+      expect(await readsOf(accounts)).toEqual([]);
+    });
   });
 });
