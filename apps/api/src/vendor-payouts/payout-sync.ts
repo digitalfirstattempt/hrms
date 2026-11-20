@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { Stage } from '@fa/shared';
+import type { PayoutTermKind, Stage, VendorPayoutKind } from '@fa/shared';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import {
   addDays,
@@ -15,6 +15,11 @@ import {
   LIVE_AGREEMENTS_SELECT,
 } from '../vendors/commercial-terms.js';
 import { payoutAmountPaise, payoutDueOn } from './payout-amount.js';
+import {
+  jdTermAmountPaise,
+  jdTermFor,
+  slabJoiningsInMonth,
+} from './jd-payout-term.js';
 
 /** Why a payout is cancelled when its candidate is moved out of Joined (kept on the row and in the audit log). */
 export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
@@ -100,19 +105,67 @@ async function flagDropInPeriod(
  * due day, and writes the CREATED audit row. Nothing is raised when no vendor sent the candidate,
  * the vendor has no terms, or a live payout already exists for the joining (a paid one stays when
  * a candidate is moved back to Joined). A percent payout with no CTC is a 400 naming the candidate.
+ * The job's own payout term for the vendor (T-1733) prices the row instead when one is set (T-2155, D-22155).
  */
 async function raisePayout(
   tx: Prisma.TransactionClient,
   move: StageMove,
 ): Promise<void> {
+  await raiseForJoining(
+    tx,
+    { AND: [{ submissionId: move.submissionId }, JOINED_JOINING] },
+    move.userId,
+  );
+}
+
+/** The fee of the live invoice line that bills a placement: its joining line, else its selection line (T-513). */
+async function revenueLineOf(
+  tx: Prisma.TransactionClient,
+  joining: { id: string; submissionId: string },
+): Promise<number | null> {
+  const line = await tx.invoiceLine.findFirst({
+    where: {
+      archivedAt: null,
+      invoice: { status: 'ISSUED' },
+      OR: [{ joiningId: joining.id }, { submissionId: joining.submissionId }],
+    },
+    select: { feePaise: true },
+    orderBy: { createdAt: 'desc' },
+  });
+  return line?.feePaise ?? null;
+}
+
+/** The CREATED event's note on a row the job's term priced (T-2155). */
+const JD_TERM_NOTE: Record<PayoutTermKind, string> = {
+  FLAT_PER_JOINING:
+    "Priced by the job's payout term: a flat amount per joining.",
+  CLOSURE_SLAB:
+    "Priced by the job's payout term: the closure slab tier this month's joinings reach.",
+  PERCENT_OF_REVENUE:
+    "Priced by the job's payout term: a percent of the fee invoiced for this placement, released as the client pays.",
+};
+
+/**
+ * The one writer of a new payout (T-702, D-100; T-2155): `raisePayout` on a move to Joined, and `priceRevenuePayouts` when
+ * the invoice a percent-of-revenue job term needs is raised. `revenuePaise` is that invoice line's fee; without it a
+ * percent-of-revenue term looks the line up and raises nothing while there is none yet.
+ */
+async function raiseForJoining(
+  tx: Prisma.TransactionClient,
+  where: Prisma.JoiningWhereInput,
+  userId: string,
+  revenuePaise: number | null = null,
+): Promise<void> {
   const joining = await tx.joining.findFirst({
-    where: { AND: [{ submissionId: move.submissionId }, JOINED_JOINING] },
+    where,
     select: {
       id: true,
+      submissionId: true,
       joiningDate: true,
       annualCtcPaise: true,
       submission: {
         select: {
+          requirementId: true,
           candidate: {
             select: {
               name: true,
@@ -143,20 +196,17 @@ async function raisePayout(
     where: { vendorId: vendor.id, ...LIVE_AGREEMENTS_SELECT.where },
     select: LIVE_AGREEMENTS_SELECT.select,
   });
+  const joiningDay = fromDbDate(joining.joiningDate);
   // The terms in force on the joining day: a commercial agreement version, else the vendor's standard terms (T-847, D-330).
-  const terms = effectiveTerms(
-    vendor,
-    versions,
-    fromDbDate(joining.joiningDate),
+  const terms = effectiveTerms(vendor, versions, joiningDay);
+  // The job's own term for this vendor, when one is set (T-1733): it decides the amount (T-2155, D-22155).
+  const jdTerm = await jdTermFor(
+    tx,
+    joining.submission.requirementId,
+    vendor.id,
   );
-  if (terms.payoutKind === null) return;
-  const {
-    payoutKind: kind,
-    payoutBasisPoints,
-    payoutFlatPaise,
-    payoutDays,
-  } = terms;
-  if (payoutDays === null) {
+  if (!jdTerm && terms.payoutKind === null) return;
+  if (terms.payoutKind !== null && terms.payoutDays === null) {
     // CHECK vendors_payout_terms and vendor_commercial_agreements_terms keep the columns together.
     throw new Error(`Vendor ${vendor.id} has a payout kind and no days.`);
   }
@@ -178,54 +228,151 @@ async function raisePayout(
     select: { id: true },
   });
   if (covered) return;
-  const amountPaise = payoutAmountPaise(
-    { kind, basisPoints: payoutBasisPoints, flatPaise: payoutFlatPaise },
-    joining.annualCtcPaise,
-  );
-  if (amountPaise === null) {
-    throw new BadRequestException(
-      `Enter ${candidate.name}'s offered CTC on the joining first: ${vendor.name} is paid a percentage of CTC, so the payout cannot be worked out without it.`,
+  let rate: {
+    kind: VendorPayoutKind;
+    basisPoints: number | null;
+    flatPaise: number | null;
+    amountPaise: number;
+  };
+  if (jdTerm) {
+    let revenue = revenuePaise;
+    if (jdTerm.kind === 'PERCENT_OF_REVENUE' && revenue === null) {
+      revenue = await revenueLineOf(tx, joining);
+      // Not invoiced yet: the invoice raise prices it (`priceRevenuePayouts`).
+      if (revenue === null) return;
+    }
+    const joiningsInMonth =
+      jdTerm.kind === 'CLOSURE_SLAB'
+        ? await slabJoiningsInMonth(
+            tx,
+            joining.submission.requirementId,
+            vendor.id,
+            joiningDay,
+          )
+        : 1;
+    const amount = jdTermAmountPaise(jdTerm, {
+      joiningsInMonth,
+      revenuePaise: revenue ?? 0,
+    });
+    // Below a slab's first tier, or no revenue: nothing is owed, so no row (D-22155).
+    if (amount < 1) return;
+    rate = {
+      kind: 'FLAT',
+      basisPoints: null,
+      flatPaise: amount,
+      amountPaise: amount,
+    };
+  } else {
+    const kind = terms.payoutKind as VendorPayoutKind;
+    const amountPaise = payoutAmountPaise(
+      {
+        kind,
+        basisPoints: terms.payoutBasisPoints,
+        flatPaise: terms.payoutFlatPaise,
+      },
+      joining.annualCtcPaise,
     );
+    if (amountPaise === null) {
+      throw new BadRequestException(
+        `Enter ${candidate.name}'s offered CTC on the joining first: ${vendor.name} is paid a percentage of CTC, so the payout cannot be worked out without it.`,
+      );
+    }
+    rate = {
+      kind,
+      basisPoints: terms.payoutBasisPoints,
+      flatPaise: terms.payoutFlatPaise,
+      amountPaise,
+    };
   }
+  // A job term with no vendor terms: due on the joining day, no replacement period or seat minimum; the client's receipts
+  // still cap what is paid (T-1711, D-22155).
+  const vendorTerms = terms.payoutKind !== null;
   await tx.vendorPayout.create({
     data: {
       vendorId: vendor.id,
       joiningId: joining.id,
       agreementId: terms.agreementId,
-      kind,
-      basisPoints: payoutBasisPoints,
-      flatPaise: payoutFlatPaise,
+      ...rate,
+      jdTermKind: jdTerm?.kind ?? null,
       ctcPaise: joining.annualCtcPaise,
-      amountPaise,
       dueOn: new Date(
-        `${payoutDueOn(fromDbDate(joining.joiningDate), payoutDays)}T00:00:00.000Z`,
+        `${payoutDueOn(joiningDay, vendorTerms ? (terms.payoutDays ?? 0) : 0)}T00:00:00.000Z`,
       ),
       // The period the terms in force guard the placement for (T-995, D-390); none agreed means none.
       replacementEndsOn:
-        terms.replacementDays === null
+        !vendorTerms || terms.replacementDays === null
           ? null
-          : toDbDate(
-              addDays(fromDbDate(joining.joiningDate), terms.replacementDays),
-            ),
+          : toDbDate(addDays(joiningDay, terms.replacementDays)),
       // The conditions of the terms in force (T-1004, D-970), copied so a later version never moves them.
-      needsClientPaid: terms.requireClientPaid,
+      needsClientPaid: vendorTerms ? terms.requireClientPaid : true,
       seatEligibleOn:
-        terms.minSeatDays === null
+        !vendorTerms || terms.minSeatDays === null
           ? null
-          : toDbDate(
-              addDays(fromDbDate(joining.joiningDate), terms.minSeatDays),
-            ),
+          : toDbDate(addDays(joiningDay, terms.minSeatDays)),
       events: {
         create: {
           kind: 'CREATED',
           fromStatus: null,
           toStatus: 'DUE',
-          byId: move.userId,
+          ...(jdTerm ? { note: JD_TERM_NOTE[jdTerm.kind] } : {}),
+          byId: userId,
         },
       },
     },
     select: { id: true },
   });
+}
+
+/**
+ * Raises the payouts a percent-of-revenue job term waited for (T-2155, D-22155), in the invoice raise's transaction
+ * (`InvoicesService.issue`): for each placement line of the new invoice whose candidate is at Joined and whose vendor has
+ * such a term on the job, the payout is the term's share of the line's fee (before GST). A placement that already has a
+ * live payout keeps it (a raise after a void does not reprice it). Any other line does nothing here.
+ */
+export async function priceRevenuePayouts(
+  tx: Prisma.TransactionClient,
+  invoiceId: string,
+  userId: string,
+): Promise<void> {
+  const lines = await tx.invoiceLine.findMany({
+    where: {
+      invoiceId,
+      archivedAt: null,
+      OR: [{ joiningId: { not: null } }, { submissionId: { not: null } }],
+    },
+    select: { joiningId: true, submissionId: true, feePaise: true },
+    // An invoice is capped at ₹2.14 crore: far fewer placement lines than this.
+    take: 1000,
+  });
+  for (const line of lines) {
+    const placement: Prisma.JoiningWhereInput = line.joiningId
+      ? { id: line.joiningId }
+      : { submissionId: line.submissionId ?? undefined };
+    const priced = await tx.joining.findFirst({
+      where: {
+        AND: [
+          placement,
+          JOINED_JOINING,
+          {
+            submission: {
+              candidate: { vendorId: { not: null } },
+              requirement: {
+                payoutTerms: {
+                  some: {
+                    kind: 'PERCENT_OF_REVENUE',
+                    vendorId: { not: null },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!priced) continue;
+    await raiseForJoining(tx, { id: priced.id }, userId, line.feePaise);
+  }
 }
 
 /**

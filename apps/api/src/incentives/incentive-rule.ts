@@ -14,6 +14,8 @@ export type RuleValues = {
   amountPaise: number | null;
   basisPoints: number | null;
   slabs: SlabTier[];
+  /** A percent rule paid on the fee the client actually paid (T-2155, D-22155b); false or absent = the fee billed. */
+  onReceipts?: boolean;
 };
 
 /**
@@ -24,6 +26,9 @@ export type RuleValues = {
 export function ruleValuesError(values: RuleValues): string | null {
   if (!INCENTIVE_RULE_KINDS.includes(values.kind)) return 'Choose a rule type.';
   const { kind, amountPaise, basisPoints, slabs } = values;
+  if (values.onReceipts && kind !== 'PERCENT_OF_FEE') {
+    return 'Only a percent rule can be paid on the fee received.';
+  }
   if (kind === 'PER_JOINING') {
     if (basisPoints !== null || slabs.length > 0) {
       return 'A flat rule has an amount per joining and nothing else.';

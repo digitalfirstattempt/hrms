@@ -36506,6 +36506,30 @@
         ]
       }
     },
+    "/vendor-portal/payouts/earnings": {
+      "get": {
+        "operationId": "VendorPortalPayoutsController_earnings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EarningsSummaryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortalPayouts"
+        ]
+      }
+    },
     "/vendor-portal/payouts/{id}/agreement": {
       "get": {
         "operationId": "VendorPortalPayoutsController_agreement",
@@ -38294,6 +38318,27 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IncentivePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Incentives"
+        ]
+      }
+    },
+    "/incentives/earnings": {
+      "get": {
+        "operationId": "IncentivesController_earnings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EarningsSummaryResponse"
                 }
               }
             }
@@ -85803,6 +85848,43 @@
           "totals"
         ]
       },
+      "EarningsSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "expectedPaise": {
+            "type": "number",
+            "description": "Owed, waiting on the client paying."
+          },
+          "receivedPaise": {
+            "type": "number",
+            "description": "Already paid out."
+          },
+          "duePaise": {
+            "type": "number",
+            "description": "The client paid; due and not yet late."
+          },
+          "overduePaise": {
+            "type": "number",
+            "description": "The client paid; the due day has passed."
+          },
+          "heldPaise": {
+            "type": "number",
+            "description": "On hold and not paid."
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "expectedPaise",
+          "receivedPaise",
+          "duePaise",
+          "overduePaise",
+          "heldPaise",
+          "asOf"
+        ]
+      },
       "VendorStatementLine": {
         "type": "object",
         "properties": {
@@ -86944,6 +87026,9 @@
             "type": "number",
             "nullable": true
           },
+          "onReceipts": {
+            "type": "boolean"
+          },
           "slabs": {
             "type": "array",
             "items": {
@@ -86984,6 +87069,7 @@
           "kind",
           "amountPaise",
           "basisPoints",
+          "onReceipts",
           "slabs",
           "client",
           "activeFrom",
@@ -87080,6 +87166,9 @@
               "$ref": "#/components/schemas/IncentiveSlabDto"
             }
           },
+          "onReceipts": {
+            "type": "boolean"
+          },
           "clientId": {
             "type": "string",
             "format": "uuid",
@@ -87122,6 +87211,9 @@
             "items": {
               "$ref": "#/components/schemas/IncentiveSlabDto"
             }
+          },
+          "onReceipts": {
+            "type": "boolean"
           },
           "clientId": {
             "type": "string",

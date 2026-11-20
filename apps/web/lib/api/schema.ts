@@ -9860,6 +9860,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/payouts/earnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalPayoutsController_earnings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/payouts/{id}/agreement": {
         parameters: {
             query?: never;
@@ -10348,6 +10364,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["IncentivesController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incentives/earnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncentivesController_earnings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -23219,6 +23251,20 @@ export interface components {
             pageSize: number;
             totals: components["schemas"]["VendorPayoutTotals"];
         };
+        EarningsSummaryResponse: {
+            /** @description Owed, waiting on the client paying. */
+            expectedPaise: number;
+            /** @description Already paid out. */
+            receivedPaise: number;
+            /** @description The client paid; due and not yet late. */
+            duePaise: number;
+            /** @description The client paid; the due day has passed. */
+            overduePaise: number;
+            /** @description On hold and not paid. */
+            heldPaise: number;
+            /** Format: date */
+            asOf: string;
+        };
         VendorStatementLine: {
             key: string;
             /** @example 2026-11-03 */
@@ -23507,6 +23553,7 @@ export interface components {
             kind: "PER_JOINING" | "PERCENT_OF_FEE" | "SLAB";
             amountPaise: number | null;
             basisPoints: number | null;
+            onReceipts: boolean;
             slabs: components["schemas"]["IncentiveSlabResponse"][];
             client: components["schemas"]["IncentiveRuleClient"] | null;
             /**
@@ -23539,6 +23586,7 @@ export interface components {
             amountPaise?: number | null;
             basisPoints?: number | null;
             slabs?: components["schemas"]["IncentiveSlabDto"][];
+            onReceipts?: boolean;
             /** Format: uuid */
             clientId?: string | null;
             /** @example 2026-11 */
@@ -23550,6 +23598,7 @@ export interface components {
             amountPaise?: number | null;
             basisPoints?: number | null;
             slabs?: components["schemas"]["IncentiveSlabDto"][];
+            onReceipts?: boolean;
             /** Format: uuid */
             clientId?: string | null;
             active?: boolean;
@@ -52111,6 +52160,32 @@ export interface operations {
             };
         };
     };
+    VendorPortalPayoutsController_earnings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarningsSummaryResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorPortalPayoutsController_agreement: {
         parameters: {
             query?: never;
@@ -53312,6 +53387,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IncentivePage"];
+                };
+            };
+        };
+    };
+    IncentivesController_earnings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarningsSummaryResponse"];
                 };
             };
         };

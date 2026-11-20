@@ -44,6 +44,7 @@ const RULE_SELECT = {
   kind: true,
   amountPaise: true,
   basisPoints: true,
+  onReceipts: true,
   clientId: true,
   client: { select: { id: true, name: true } },
   activeFrom: true,
@@ -66,6 +67,7 @@ type Fields = {
   amountPaise: number | null;
   basisPoints: number | null;
   slabs: SlabTier[];
+  onReceipts: boolean;
   clientId: string | null;
   active: boolean;
   activeFrom: string;
@@ -79,6 +81,7 @@ function fieldsOf(row: RuleRow): Fields {
     amountPaise: row.amountPaise,
     basisPoints: row.basisPoints,
     slabs: row.slabs,
+    onReceipts: row.onReceipts,
     clientId: row.clientId,
     active: row.active,
     activeFrom: fromDbDate(row.activeFrom),
@@ -152,6 +155,7 @@ export class IncentiveRulesService {
       amountPaise: dto.amountPaise ?? null,
       basisPoints: dto.basisPoints ?? null,
       slabs: sortedTiers(dto.slabs ?? []),
+      onReceipts: dto.onReceipts ?? false,
     };
     const message = ruleValuesError(values);
     if (message) throw new BadRequestException(message);
@@ -181,6 +185,7 @@ export class IncentiveRulesService {
           kind: dto.kind,
           amountPaise: values.amountPaise,
           basisPoints: values.basisPoints,
+          onReceipts: values.onReceipts,
           clientId: dto.clientId ?? null,
           activeFrom: toDbDate(`${activeFrom}-01`),
           createdById: caller.id,
@@ -222,6 +227,7 @@ export class IncentiveRulesService {
         basisPoints:
           dto.basisPoints === undefined ? from.basisPoints : dto.basisPoints,
         slabs: dto.slabs === undefined ? from.slabs : sortedTiers(dto.slabs),
+        onReceipts: dto.onReceipts ?? from.onReceipts,
         clientId: dto.clientId === undefined ? from.clientId : dto.clientId,
         active: dto.active ?? from.active,
       };
@@ -234,6 +240,7 @@ export class IncentiveRulesService {
           name: next.name,
           amountPaise: next.amountPaise,
           basisPoints: next.basisPoints,
+          onReceipts: next.onReceipts,
           clientId: next.clientId,
           active: next.active,
         },

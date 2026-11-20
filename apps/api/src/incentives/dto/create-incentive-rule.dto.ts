@@ -26,6 +26,7 @@ import {
   MaxLength,
   Min,
   ValidateNested,
+  IsBoolean,
 } from 'class-validator';
 import { trim } from '../../common/text.js';
 
@@ -112,6 +113,15 @@ export class CreateIncentiveRuleDto {
   @ValidateNested({ each: true })
   @Type(() => IncentiveSlabDto)
   slabs?: IncentiveSlabDto[];
+
+  /**
+   * A percent rule only (T-2155, D-22155b): pay the share of the fee the client has actually paid, raised once the
+   * joining's invoice has nothing outstanding. Default false: the share of the fee billed, raised when the joining matures.
+   */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @IsBoolean({ message: 'Paid on receipts must be true or false.' })
+  onReceipts?: boolean;
 
   /** Only this client's joinings count; leave out for every client. */
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })

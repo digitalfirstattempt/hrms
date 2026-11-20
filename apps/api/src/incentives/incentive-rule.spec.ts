@@ -99,3 +99,26 @@ describe('sortedTiers', () => {
     ]);
   });
 });
+
+describe('ruleValuesError: paid on receipts (T-2155, D-22155b)', () => {
+  it('takes receipts only on a percent rule', () => {
+    expect(
+      ruleValuesError({
+        kind: 'PERCENT_OF_FEE',
+        amountPaise: null,
+        basisPoints: 500,
+        slabs: [],
+        onReceipts: true,
+      }),
+    ).toBeNull();
+    expect(
+      ruleValuesError({
+        kind: 'PER_JOINING',
+        amountPaise: 500,
+        basisPoints: null,
+        slabs: [],
+        onReceipts: true,
+      }),
+    ).toBe('Only a percent rule can be paid on the fee received.');
+  });
+});

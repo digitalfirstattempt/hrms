@@ -23,6 +23,7 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { EarningsSummaryResponse } from '../common/earnings.response.js';
 import { IncentiveReasonDto } from './dto/incentive-reason.dto.js';
 import {
   IncentivePage,
@@ -51,6 +52,13 @@ export class IncentivesController {
     @Query() query: ListIncentivesQuery,
   ): Promise<IncentivePage> {
     return this.incentives.list(user, query);
+  }
+
+  /** The caller's own incentives as expected, received, due, overdue and held, tied to the client's receipts (T-2155, FLOW-049). */
+  @Get('earnings')
+  @ApiOkResponse({ type: EarningsSummaryResponse })
+  earnings(@CurrentUser() user: SessionUser): Promise<EarningsSummaryResponse> {
+    return this.incentives.earnings(user);
   }
 
   @Post('refresh')

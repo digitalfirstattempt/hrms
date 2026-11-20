@@ -7,6 +7,7 @@ import type { PortalPayout } from "./queries";
 vi.mock("./queries", () => ({
   useDownloadPayoutAgreement: () => ({ isPending: false, mutate: vi.fn() }),
   usePortalPayouts: vi.fn(),
+  usePortalPayoutEarnings: vi.fn(),
 }));
 
 const payout = (over: Partial<PortalPayout>): PortalPayout => ({

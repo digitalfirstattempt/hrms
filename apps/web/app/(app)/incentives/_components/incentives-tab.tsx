@@ -1,9 +1,10 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, INCENTIVE_STATUSES, INCENTIVE_STATUS_LABEL, PAYMENT_METHOD_LABEL, canApproveIncentives, canPayIncentives, canSeeRequirementFee, type Role } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, INCENTIVE_STATUSES, INCENTIVE_STATUS_LABEL, PAYMENT_METHOD_LABEL, canApproveIncentives, canPayIncentives, canSeeRequirementFee, isRecruiter, isTeamLead, type Role } from "@fa/shared";
 import { Ban, Check, Coins, HandCoins, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { EarningsTiles } from "@/components/patterns/earnings-tiles";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
@@ -25,7 +26,7 @@ import { describeIncentive } from "./format";
 import { IncentiveStatusBadge } from "@/components/patterns/incentive-status-badge";
 import { PaySheet } from "./pay-sheet";
 import { ReasonDialog, type ReasonRequest } from "./reason-dialog";
-import { useApproveIncentive, useIncentives, type Incentive } from "./queries";
+import { useApproveIncentive, useIncentives, useMyIncentiveEarnings, type Incentive } from "./queries";
 
 const ALL = "all";
 
@@ -50,6 +51,9 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
   const showFee = canSeeRequirementFee(role);
   const showActions = mayDecide || mayPay;
   const totals = data?.totals;
+  // Recruiters and Team Leads earn incentives; their own money against the client's payments (T-2155, FLOW-049).
+  const earns = isRecruiter(role) || isTeamLead(role);
+  const earnings = useMyIncentiveEarnings(earns);
 
   const onApprove = (incentive: Incentive) =>
     approve.mutate(incentive.id, {
@@ -59,6 +63,15 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      {earns && (
+        <section className="grid gap-2" aria-labelledby="my-incentive-earnings">
+          <h2 id="my-incentive-earnings" className="text-sm font-medium">
+            Your incentives against the client&apos;s payments
+          </h2>
+          <p className="text-xs text-muted-foreground">Expected: the client has not paid the invoice yet. Due and overdue: the client paid; overdue once the due day has passed.</p>
+          <EarningsTiles summary={earnings.data} error={Boolean(earnings.error)} />
+        </section>
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard label={totals ? `Pending approval (${totals.pendingCount})` : "Pending approval"} value={totals && formatPaise(totals.pendingPaise)} error={Boolean(error)} />
         <StatCard label={totals ? `Approved, to pay (${totals.approvedCount})` : "Approved, to pay"} value={totals && formatPaise(totals.approvedPaise)} error={Boolean(error)} />

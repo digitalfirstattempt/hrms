@@ -19,10 +19,13 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   incentiveDueOn,
   percentOfFeePaise,
+  receivedFeePaise,
   slabAmountPaise,
   slabRatePaise,
 } from './incentive-amount.js';
 import { coveredByOriginal } from './incentive-sync.js';
+import { paidLineWhere } from '../vendor-payouts/commission-engine.js';
+import { receiptDueOn } from '../vendor-payouts/payout-release.js';
 
 /** Joinings one rule reads in one sweep. A sweep that reaches it carries on at the next one (oldest first). */
 const RAISE_BATCH = 2000;
@@ -83,6 +86,7 @@ const RULE_SELECT = {
   kind: true,
   amountPaise: true,
   basisPoints: true,
+  onReceipts: true,
   clientId: true,
   agencyId: true,
   activeFrom: true,
@@ -91,6 +95,28 @@ const RULE_SELECT = {
 } satisfies Prisma.IncentiveRuleSelect;
 
 type RuleRow = Prisma.IncentiveRuleGetPayload<{ select: typeof RULE_SELECT }>;
+
+/** The placement's live invoice line with what its invoice collected and its last receipt (T-2155). */
+const RECEIPT_LINE = {
+  where: { archivedAt: null, invoice: { status: 'ISSUED' } },
+  select: {
+    feePaise: true,
+    invoice: {
+      select: {
+        totalPaise: true,
+        settledPaise: true,
+        offsetPaise: true,
+        payments: {
+          where: { archivedAt: null },
+          orderBy: { receivedOn: 'desc' },
+          select: { receivedOn: true },
+          take: 1,
+        },
+      },
+    },
+  },
+  take: 1,
+} as const satisfies Prisma.Joining$invoiceLinesArgs;
 
 /** What a sweep did. */
 export type RaiseResult = { raised: number; noFee: number };
@@ -165,7 +191,9 @@ export class IncentiveRaiseService {
       const one =
         rule.kind === 'SLAB'
           ? await this.raiseSlab(rule, today)
-          : await this.raisePerJoining(rule, today);
+          : rule.onReceipts
+            ? await this.raiseOnReceipts(rule, today)
+            : await this.raisePerJoining(rule, today);
       result.raised += one.raised;
       result.noFee += one.noFee;
     }
@@ -249,6 +277,93 @@ export class IncentiveRaiseService {
         feePaise,
         amountPaise,
         dueOn: toDbDate(dueOn),
+      });
+    }
+    return { raised: await this.insert(data), noFee };
+  }
+
+  /**
+   * A percent rule paid on receipts (T-2155, D-22155b): one `PENDING` incentive per joining whose client invoice line is
+   * on an invoice with nothing outstanding (`paidLineWhere`, the vendor payout's "client has paid"), for the share of the
+   * line's fee the client paid in cash and TDS (`receivedFeePaise`: credit notes and write-offs are not money), due seven
+   * days after the last receipt (FLOW-047). Partial receipts raise nothing yet; the maturity of the joining is not needed.
+   */
+  private async raiseOnReceipts(
+    rule: RuleRow,
+    today: string,
+  ): Promise<RaiseResult> {
+    const paidLine = paidLineWhere(today, this.prisma.invoice.fields);
+    const joinings = await this.prisma.joining.findMany({
+      where: {
+        AND: [
+          JOINED_JOINING,
+          { joiningDate: { gte: rule.activeFrom, lte: toDbDate(today) } },
+          {
+            submission: {
+              requirement: { client: { agencyId: rule.agencyId } },
+            },
+          },
+          ...(rule.clientId
+            ? [{ submission: { requirement: { clientId: rule.clientId } } }]
+            : []),
+          {
+            OR: [
+              { invoiceLines: { some: paidLine } },
+              { submission: { invoiceLines: { some: paidLine } } },
+            ],
+          },
+          {
+            incentives: {
+              none: { ruleId: rule.id, status: { not: 'LAPSED' } },
+            },
+          },
+          coveredByOriginal(rule.id),
+        ],
+      },
+      select: {
+        id: true,
+        joiningDate: true,
+        invoiceLines: RECEIPT_LINE,
+        submission: {
+          select: {
+            owner: { select: PERSON_CHAIN },
+            invoiceLines: RECEIPT_LINE,
+          },
+        },
+      },
+      orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
+      take: RAISE_BATCH,
+    });
+    let noFee = 0;
+    const data: Prisma.IncentiveCreateManyInput[] = [];
+    for (const joining of joinings) {
+      const recipient = recipientOf(rule.roleScope, joining.submission.owner);
+      if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
+      const line =
+        joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
+      if (!line || rule.basisPoints === null) continue;
+      const feePaise = receivedFeePaise(line.feePaise, line.invoice);
+      const amountPaise = percentOfFeePaise(feePaise, rule.basisPoints);
+      if (feePaise < 1 || amountPaise < 1) {
+        noFee += 1;
+        continue;
+      }
+      const lastReceipt = line.invoice.payments[0];
+      data.push({
+        ruleId: rule.id,
+        recipientId: recipient.id,
+        joiningId: joining.id,
+        month: toDbDate(monthStartOf(fromDbDate(joining.joiningDate))),
+        ruleName: rule.name,
+        kind: 'PERCENT_OF_FEE',
+        basisPoints: rule.basisPoints,
+        feePaise,
+        amountPaise,
+        dueOn: toDbDate(
+          lastReceipt
+            ? receiptDueOn(fromDbDate(lastReceipt.receivedOn))
+            : today,
+        ),
       });
     }
     return { raised: await this.insert(data), noFee };
