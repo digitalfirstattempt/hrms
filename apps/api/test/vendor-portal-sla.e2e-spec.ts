@@ -4,6 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { hashPassword } from './../src/auth/password.js';
+import { addDays, indiaDay, indiaDayStart } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   acceptedAgreement,
@@ -17,8 +18,7 @@ import {
 const HOUR_MS = 60 * 60 * 1000;
 const VENDOR_PASSWORD = 'vendor-correct-horse';
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR_MS);
-const phone = () =>
-  `6${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
+const phone = () => `6${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 
 // T-1906 (D-1931): a vendor reads the turnaround of its own submissions only; staff-only figures stay hidden.
 describe('Vendor SLA view (e2e)', () => {
@@ -187,7 +187,9 @@ describe('Vendor SLA view (e2e)', () => {
     const shortlist = await vget(mine.cookie, 'clock=SHORTLIST').expect(200);
     expect(shortlist.body.total).toBe(2);
     expect(
-      shortlist.body.items.map((r: { candidate: { name: string } }) => r.candidate.name),
+      shortlist.body.items.map(
+        (r: { candidate: { name: string } }) => r.candidate.name,
+      ),
     ).toEqual(['Deepa Late', 'Deepa Fresh']);
     expect(shortlist.body.items.map((r: { state: string }) => r.state)).toEqual(
       ['BREACHED', 'ON_TRACK'],
@@ -202,8 +204,10 @@ describe('Vendor SLA view (e2e)', () => {
       'candidate',
       'clock',
       'elapsedHours',
+      'interviewAt',
       'startedAt',
       'state',
+      'timeSet',
     ]);
     expect(Object.keys(shortlist.body.counts[0]).sort()).toEqual([
       'clock',
@@ -225,20 +229,73 @@ describe('Vendor SLA view (e2e)', () => {
       expect(text).not.toContain(hidden);
     }
 
+    expect(shortlist.body.items[0]).toMatchObject({
+      interviewAt: null,
+      timeSet: true,
+    });
+
     const joining = await vget(mine.cookie, 'clock=JOINING').expect(200);
-    expect(joining.body.items.map((r: { candidate: { name: string } }) => r.candidate.name)).toEqual(['Deepa Selected']);
+    expect(
+      joining.body.items.map(
+        (r: { candidate: { name: string } }) => r.candidate.name,
+      ),
+    ).toEqual(['Deepa Selected']);
 
     const feedback = await vget(mine.cookie, 'clock=FEEDBACK').expect(200);
     expect(feedback.body.total).toBe(1);
     expect(feedback.body.items[0].candidate.name).toBe('Deepa Late');
     expect(JSON.stringify(feedback.body)).not.toContain('interviewId');
 
-    const breached = await vget(mine.cookie, 'clock=SHORTLIST&state=BREACHED').expect(200);
+    const breached = await vget(
+      mine.cookie,
+      'clock=SHORTLIST&state=BREACHED',
+    ).expect(200);
     expect(breached.body.total).toBe(1);
 
     // The other vendor sees its own only.
     const theirs = await vget(other.cookie, 'clock=SHORTLIST').expect(200);
-    expect(theirs.body.items.map((r: { candidate: { name: string } }) => r.candidate.name)).toEqual(['Other Vendor Candidate']);
+    expect(
+      theirs.body.items.map(
+        (r: { candidate: { name: string } }) => r.candidate.name,
+      ),
+    ).toEqual(['Other Vendor Candidate']);
+  });
+
+  it('says a day-only interview has no time: its day, not the end of the day the clock starts at (T-2241)', async () => {
+    const mine = await vendor();
+    const dayOnly = await submission(mine.id, 'CV_SUBMITTED', 5, 'Deepa Day');
+    const timed = await submission(mine.id, 'CV_SUBMITTED', 5, 'Deepa Timed');
+    const day = addDays(indiaDay(new Date()), -3);
+    await prisma.interview.create({
+      data: {
+        submissionId: dayOnly.submissionId,
+        scheduledAt: indiaDayStart(day),
+        timeSet: false,
+        status: 'SCHEDULED',
+        createdById: manager.id,
+      },
+    });
+    await prisma.interview.create({
+      data: {
+        submissionId: timed.submissionId,
+        scheduledAt: ago(30),
+        status: 'SCHEDULED',
+        createdById: manager.id,
+      },
+    });
+    const feedback = await vget(mine.cookie, 'clock=FEEDBACK').expect(200);
+    const byName = new Map(
+      feedback.body.items.map((r: { candidate: { name: string } }) => [
+        r.candidate.name,
+        r,
+      ]),
+    );
+    expect(byName.get('Deepa Day')).toMatchObject({
+      interviewAt: indiaDayStart(day).toISOString(),
+      timeSet: false,
+      startedAt: indiaDayStart(addDays(day, 1)).toISOString(),
+    });
+    expect(byName.get('Deepa Timed')).toMatchObject({ timeSet: true });
   });
 
   it('is closed to staff sessions and to no session, validates the clock and pages', async () => {
@@ -251,8 +308,15 @@ describe('Vendor SLA view (e2e)', () => {
     await http().get('/api/v1/vendor-portal/sla?clock=SHORTLIST').expect(401);
     await vget(v.cookie, 'clock=NOPE').expect(400);
     await vget(v.cookie, '').expect(400);
-    const empty = await vget(v.cookie, 'clock=SHORTLIST&pageSize=5').expect(200);
-    expect(empty.body).toMatchObject({ items: [], total: 0, page: 1, pageSize: 5 });
+    const empty = await vget(v.cookie, 'clock=SHORTLIST&pageSize=5').expect(
+      200,
+    );
+    expect(empty.body).toMatchObject({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 5,
+    });
     // The staff tracker rejects a vendor session.
     await http()
       .get('/api/v1/sla?clock=SHORTLIST')

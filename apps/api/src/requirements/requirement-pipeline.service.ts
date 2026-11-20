@@ -32,7 +32,13 @@ const PIPELINE_SELECT = {
   },
   owner: { select: { id: true, name: true } },
   interviews: {
-    select: { id: true, round: true, scheduledAt: true, status: true },
+    select: {
+      id: true,
+      round: true,
+      scheduledAt: true,
+      timeSet: true,
+      status: true,
+    },
     orderBy: [{ round: 'asc' }, { id: 'asc' }],
     take: MAX_PIPELINE_INTERVIEWS,
   },

@@ -121,6 +121,8 @@ export class SlaService {
               {
                 interviewId: row.id,
                 round: row.round,
+                interviewAt: row.scheduledAt.toISOString(),
+                timeSet: row.timeSet,
               },
             ),
           ),
@@ -153,7 +155,12 @@ export class SlaService {
             row.stageChanges[0].createdAt,
             targets,
             now,
-            { interviewId: null, round: null },
+            {
+              interviewId: null,
+              round: null,
+              interviewAt: null,
+              timeSet: true,
+            },
           ),
         ),
       };
@@ -212,7 +219,7 @@ export class SlaService {
     startedAt: Date,
     targets: SlaTargets,
     now: Date,
-    ids: { interviewId: string | null; round: number | null },
+    ids: Pick<SlaRow, 'interviewId' | 'round' | 'interviewAt' | 'timeSet'>,
   ): SlaRow {
     const dueAt = new Date(startedAt.getTime() + targets[clock]);
     const state: SlaState = dueAt <= now ? 'BREACHED' : 'ON_TRACK';

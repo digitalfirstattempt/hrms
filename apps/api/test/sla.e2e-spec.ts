@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
+import { addDays, indiaDay, indiaDayStart } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   bootApp,
@@ -19,6 +20,9 @@ type Row = {
   clock: string;
   submissionId: string;
   interviewId: string | null;
+  interviewAt: string | null;
+  timeSet: boolean;
+  startedAt: string;
   state: string;
   overdueHours: number;
   elapsedHours: number;
@@ -266,6 +270,38 @@ describe('Recruitment SLA (e2e)', () => {
     expect(joining.counts.find((c) => c.clock === 'JOINING')?.targetHours).toBe(
       720,
     );
+  });
+
+  it('carries the interview time and whether it was set, so a day-only round prints no midnight (T-2241)', async () => {
+    const o = await org();
+    const s = await submission(o, 'CV_SUBMITTED', 5);
+    const day = addDays(indiaDay(new Date()), -3);
+    const dayOnly = await prisma.interview.create({
+      data: {
+        submissionId: s,
+        scheduledAt: indiaDayStart(day),
+        timeSet: false,
+        status: 'SCHEDULED',
+        createdById: o.manager.id,
+      },
+      select: { id: true },
+    });
+    const timed = await interview(s, o, 2);
+    const feedback = await list(o.recruiter, 'clock=FEEDBACK');
+    const byId = new Map(feedback.items.map((r) => [r.interviewId, r]));
+    expect(byId.get(dayOnly.id)).toMatchObject({
+      interviewAt: indiaDayStart(day).toISOString(),
+      timeSet: false,
+      // The clock starts when the day is over (D-22157a), never shown as a time.
+      startedAt: indiaDayStart(addDays(day, 1)).toISOString(),
+    });
+    expect(byId.get(timed)).toMatchObject({ timeSet: true });
+    expect(byId.get(timed)?.interviewAt).toBe(byId.get(timed)?.startedAt);
+    const shortlist = await list(o.recruiter, 'clock=SHORTLIST');
+    expect(shortlist.items[0]).toMatchObject({
+      interviewAt: null,
+      timeSet: true,
+    });
   });
 
   it('follows data scope per role and refuses Accounts and bad queries', async () => {

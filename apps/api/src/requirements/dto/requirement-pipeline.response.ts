@@ -28,8 +28,12 @@ export class PipelineInterview {
   @ApiProperty()
   round: number;
 
+  /** When it is. With `timeSet` false only the day is known and this is the start of that India day (T-2157, T-2241). */
   @ApiProperty({ type: String, format: 'date-time' })
   scheduledAt: string;
+
+  @ApiProperty()
+  timeSet: boolean;
 
   @ApiProperty({ enum: INTERVIEW_STATUSES })
   status: InterviewStatus;

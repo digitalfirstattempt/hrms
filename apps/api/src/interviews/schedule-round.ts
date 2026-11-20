@@ -127,6 +127,7 @@ export async function scheduleRound(
         create: {
           fromScheduledAt: null,
           toScheduledAt: input.scheduledAt,
+          toTimeSet: input.timeSet ?? true,
           fromStatus: null,
           toStatus: 'SCHEDULED',
           changedById: input.createdById,

@@ -86,6 +86,10 @@ export class VendorPortalSlaService {
               interviewStart(row),
               targets,
               now,
+              {
+                interviewAt: row.scheduledAt.toISOString(),
+                timeSet: row.timeSet,
+              },
             ),
           ),
         };
@@ -119,6 +123,7 @@ export class VendorPortalSlaService {
             row.stageChanges[0].createdAt,
             targets,
             now,
+            { interviewAt: null, timeSet: true },
           ),
         ),
       };
@@ -175,12 +180,14 @@ export class VendorPortalSlaService {
     startedAt: Date,
     targets: SlaTargets,
     now: Date,
+    interview: Pick<VendorSlaRow, 'interviewAt' | 'timeSet'>,
   ): VendorSlaRow {
     const dueAt = startedAt.getTime() + targets[clock];
     const state: SlaState = dueAt <= now.getTime() ? 'BREACHED' : 'ON_TRACK';
     return {
       clock,
       candidate,
+      ...interview,
       startedAt: startedAt.toISOString(),
       elapsedHours: Math.max(
         0,
