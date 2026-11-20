@@ -70333,6 +70333,9 @@
           "originalScheduledAt": {
             "type": "string"
           },
+          "originalTimeSet": {
+            "type": "boolean"
+          },
           "rescheduleSide": {
             "type": "string",
             "enum": [
@@ -70374,6 +70377,7 @@
           "notes",
           "rescheduleCount",
           "originalScheduledAt",
+          "originalTimeSet",
           "rescheduleSide",
           "result",
           "submission",

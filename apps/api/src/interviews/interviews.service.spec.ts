@@ -29,6 +29,7 @@ import {
   DEFAULT_LINEUP_RULE,
   lineupWhere,
   nextRound,
+  originalTimeSetOf,
   outcomeNeedsReason,
   revivesInterview,
   roundTaken,
@@ -43,6 +44,56 @@ import {
   type StartBound,
 } from './schedule-round.js';
 import type { Prisma } from '../generated/prisma/client.js';
+
+describe('originalTimeSetOf (T-2241b)', () => {
+  const day = new Date('2026-12-06T18:30:00Z');
+  const row = (
+    over: Partial<Parameters<typeof originalTimeSetOf>[0]> = {},
+  ): Parameters<typeof originalTimeSetOf>[0] => ({
+    timeSet: true,
+    originalScheduledAt: day,
+    changes: [],
+    ...over,
+  });
+  it('reads the booking row: a day alone stays a day alone after the round moves with a time', () => {
+    expect(
+      originalTimeSetOf(
+        row({
+          changes: [
+            { fromScheduledAt: null, fromTimeSet: true, toTimeSet: false },
+          ],
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      originalTimeSetOf(
+        row({
+          timeSet: false,
+          changes: [
+            { fromScheduledAt: null, fromTimeSet: true, toTimeSet: true },
+          ],
+        }),
+      ),
+    ).toBe(true);
+  });
+  it('reads the before side when the first row is a move (no booking row)', () => {
+    expect(
+      originalTimeSetOf(
+        row({
+          changes: [
+            { fromScheduledAt: day, fromTimeSet: false, toTimeSet: true },
+          ],
+        }),
+      ),
+    ).toBe(false);
+  });
+  it('uses the round itself with no first time kept, and a time with no change row', () => {
+    expect(
+      originalTimeSetOf(row({ originalScheduledAt: null, timeSet: false })),
+    ).toBe(false);
+    expect(originalTimeSetOf(row())).toBe(true);
+  });
+});
 
 describe('editedDetails and detailChangeData (T-1710)', () => {
   const current = {
@@ -440,6 +491,7 @@ const interviewRow = (
   mode: null,
   interviewerName: null,
   notes: over.notes ?? null,
+  changes: [],
   submission: { id: SUBMISSION },
   createdBy: { id: ME, name: 'Deepa' },
   createdAt: new Date('2026-10-01T05:00:00.000Z'),

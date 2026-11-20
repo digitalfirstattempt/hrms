@@ -164,6 +164,7 @@ describe('Joining flow (e2e)', () => {
         // The start of 3 Dec in India.
         scheduledAt: '2026-12-02T18:30:00.000Z',
         timeSet: false,
+        originalTimeSet: false,
         mode: 'VIDEO',
         location: null,
         rescheduleCount: 0,
@@ -180,6 +181,8 @@ describe('Joining flow (e2e)', () => {
         timeSet: true,
         rescheduleCount: 0,
         originalScheduledAt: '2026-12-02T18:30:00.000Z',
+        // The time added later does not change how the round was first booked (T-2241b).
+        originalTimeSet: false,
       });
       const log = await get(tlCookie, `/interviews/${id}/changes`).expect(200);
       expect(log.body.items[0]).toMatchObject({
@@ -219,6 +222,48 @@ describe('Joining flow (e2e)', () => {
         changedDetails: ['MODE'],
         fromMode: 'VIDEO',
         toMode: 'PHONE',
+      });
+    });
+
+    it('a moved round says whether its first booking had a time (T-2241b)', async () => {
+      const { tlCookie, submissionId } = await pipeline();
+      const dayOnly = await post(tlCookie, '/interviews', {
+        submissionId,
+        scheduledAt: '2026-12-07',
+      }).expect(201);
+      const moved = await patch(tlCookie, `/interviews/${dayOnly.body.id}`, {
+        scheduledAt: '2026-12-09T11:00:00+05:30',
+        note: 'Candidate travelling',
+        rescheduleSide: 'CANDIDATE',
+      });
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+      expect(moved.body).toMatchObject({
+        rescheduleCount: 1,
+        timeSet: true,
+        originalScheduledAt: '2026-12-06T18:30:00.000Z',
+        originalTimeSet: false,
+      });
+      const listed = await get(
+        tlCookie,
+        `/interviews?candidateId=${dayOnly.body.submission.candidate.id}`,
+      ).expect(200);
+      expect(
+        listed.body.items.find((i: { id: string }) => i.id === dayOnly.body.id),
+      ).toMatchObject({ originalTimeSet: false, timeSet: true });
+
+      const timed = await post(tlCookie, '/interviews', {
+        submissionId,
+        scheduledAt: '2026-12-08T10:00:00+05:30',
+      }).expect(201);
+      const movedDay = await patch(tlCookie, `/interviews/${timed.body.id}`, {
+        scheduledAt: '2026-12-10',
+        note: 'Client asked for another day',
+        rescheduleSide: 'CLIENT',
+      }).expect(200);
+      expect(movedDay.body).toMatchObject({
+        timeSet: false,
+        originalScheduledAt: '2026-12-08T04:30:00.000Z',
+        originalTimeSet: true,
       });
     });
 
