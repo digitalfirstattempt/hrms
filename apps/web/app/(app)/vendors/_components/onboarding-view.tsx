@@ -113,7 +113,7 @@ function OnboardingList() {
                     <TableCell className="min-w-32 max-w-72 whitespace-normal">
                       <span className="block font-medium">{item.name}</span>
                       <span className="block text-xs text-muted-foreground">
-                        {item.code !== null ? <span className="font-mono">{vendorCode(item.code)}</span> : "Not a vendor yet"}
+                        {item.code !== null ? <span className="font-mono">{vendorCode(item.code)}</span> : item.savedByVendor ? "Saved by the vendor on your public page" : "Not a vendor yet"}
                         {item.city ? ` · ${item.city}` : ""}
                       </span>
                     </TableCell>
@@ -136,6 +136,9 @@ function OnboardingList() {
                         <Button type="button" variant="outline" size="sm" onClick={() => setParams({ open: item.id })} aria-label={`Open onboarding of ${item.name}`}>
                           Open
                         </Button>
+                      ) : item.savedByVendor ? (
+                        // The vendor finishes it from the link it was emailed (T-2150a, D-22150a); staff cannot open it.
+                        <span className="text-xs text-muted-foreground">With the vendor</span>
                       ) : (
                         <Button type="button" size="sm" disabled={resume.isPending} onClick={() => openDraft(item.id)} aria-label={`Resume the draft of ${item.name}`}>
                           Resume

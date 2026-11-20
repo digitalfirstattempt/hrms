@@ -60,28 +60,48 @@ export function useRegisterVendor(kind: RegistrationKind, token: string) {
 export type SavedRegistration = components["schemas"]["PublicVendorRegistrationDraftResponse"];
 
 /**
- * Saves the form so far on a shared link: the first save makes the draft and answers its resume token once; a later save
- * names the draft by that token (in the body, never the address). A draft that is no longer open is replaced by a new
- * one (`renewed`). No session.
+ * What a save answers on this page: on the agency's public page the first save also says whether the link to finish
+ * went to the email typed (T-2150a, D-22150a); `emailed` is absent on a shared link and on a later save.
  */
-export function useSaveRegistrationDraft(token: string) {
+export type SavedRegistrationDraft = SavedRegistration & { emailed?: boolean };
+
+/**
+ * Saves the form so far on a shared link or the agency's public page: the first save makes the draft and answers its
+ * resume token once (on the page it is also mailed); a later save names the draft by that token (in the body, never the
+ * address). A draft that is no longer open is replaced by a new one (`renewed`). No session.
+ */
+export function useSaveRegistrationDraft(kind: RegistrationKind, token: string) {
   return useMutation({
     gcTime: 0,
     mutationFn: ({ data, resumeToken }: { data: RegistrationDraftData; resumeToken: string | null }) => {
       const params = { path: { token } };
-      return saveRegistrationDraftWith(resumeToken, {
-        create: () => unwrap(api.POST("/vendor-registration/public/{token}/drafts", { params, body: { data } })),
-        update: (resume) => unwrap(api.PUT("/vendor-registration/public/{token}/drafts", { params, body: { data, token: resume } })),
-      });
+      return saveRegistrationDraftWith<SavedRegistrationDraft>(
+        resumeToken,
+        kind === "link"
+          ? {
+              create: () => unwrap(api.POST("/vendor-registration/public/{token}/drafts", { params, body: { data } })),
+              update: (resume) => unwrap(api.PUT("/vendor-registration/public/{token}/drafts", { params, body: { data, token: resume } })),
+            }
+          : {
+              create: () => unwrap(api.POST("/vendor-registration/agency/{token}/drafts", { params, body: { data } })),
+              update: (resume) => unwrap(api.PUT("/vendor-registration/agency/{token}/drafts", { params, body: { data, token: resume } })),
+            },
+      );
     },
   });
 }
 
 /** Opens a saved form from its resume link. A mutation, so the token is never in a query key or the cache. */
-export function useResumeRegistrationDraft(token: string) {
+export function useResumeRegistrationDraft(kind: RegistrationKind, token: string) {
   return useMutation({
     gcTime: 0,
-    mutationFn: (resumeToken: string) => unwrap(api.POST("/vendor-registration/public/{token}/drafts/resume", { params: { path: { token } }, body: { token: resumeToken } })),
+    mutationFn: (resumeToken: string) => {
+      const params = { path: { token } };
+      const body = { token: resumeToken };
+      return kind === "link"
+        ? unwrap(api.POST("/vendor-registration/public/{token}/drafts/resume", { params, body }))
+        : unwrap(api.POST("/vendor-registration/agency/{token}/drafts/resume", { params, body }));
+    },
   });
 }
 
