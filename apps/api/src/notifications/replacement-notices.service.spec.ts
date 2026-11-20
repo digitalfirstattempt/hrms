@@ -4,6 +4,7 @@ import { joiningScope } from '../common/data-scope.js';
 import {
   ReplacementNoticesService,
   replacementMessage,
+  vendorReplacementMessage,
 } from './replacement-notices.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
@@ -14,6 +15,7 @@ function make(overrides: Record<string, unknown> = {}) {
       findMany: vi.fn().mockResolvedValue([]),
     },
     user: { findMany: vi.fn().mockResolvedValue([]) },
+    vendorRequirement: { findMany: vi.fn().mockResolvedValue([]) },
     platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
     notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
     notification: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
@@ -202,11 +204,13 @@ describe('ReplacementNoticesService vendor reminders (T-2153, D-22153)', () => {
   const NOW = new Date('2026-11-15T06:00:00Z');
   const TODAY = indiaDay(NOW);
 
-  it('tells the vendor of the dropped candidate per level, in words without client or job', async () => {
+  function vendorSweep(
+    assigned: { vendorId: string; requirementId: string }[],
+  ) {
     const createManyAndReturn = vi.fn(({ data }: { data: object[] }) =>
       Promise.resolve(data),
     );
-    const { prisma, service } = make({
+    const made = make({
       vendor: {
         findMany: vi
           .fn()
@@ -214,17 +218,39 @@ describe('ReplacementNoticesService vendor reminders (T-2153, D-22153)', () => {
             { id: 'v1', agencyId: 'a', archivedAt: null, logins: [] },
           ]),
       },
+      vendorRequirement: { findMany: vi.fn().mockResolvedValue(assigned) },
       vendorNotification: { createManyAndReturn },
       notificationEmail: { createMany: vi.fn() },
     });
-    prisma.replacementCase.findMany.mockResolvedValue([
-      {
-        id: 'case-1',
-        deadlineOn: toDbDate(addDays(TODAY, 0)),
-        originalJoining: {
-          submission: { candidate: { name: 'Deepa', vendorId: 'v1' } },
+    return { ...made, createManyAndReturn };
+  }
+  const vendorCase = (
+    id: string,
+    requirementId: string,
+    published = false,
+  ) => ({
+    id,
+    deadlineOn: toDbDate(addDays(TODAY, 0)),
+    originalJoining: {
+      submission: {
+        candidate: { name: 'Deepa', vendorId: 'v1' },
+        requirement: {
+          id: requirementId,
+          title: `Telecaller ${requirementId}`,
+          publishedToVendors: published,
         },
       },
+    },
+  });
+  const messages = (fn: ReturnType<typeof vi.fn>) =>
+    (fn.mock.calls[0]![0] as { data: { message: string }[] }).data.map(
+      (n) => n.message,
+    );
+
+  it('tells the vendor of the dropped candidate per level, without the job when it was never shared with it', async () => {
+    const { prisma, service, createManyAndReturn } = vendorSweep([]);
+    prisma.replacementCase.findMany.mockResolvedValue([
+      vendorCase('case-1', 'r1'),
     ]);
     expect(await service.raiseVendors(NOW, ['v1'])).toBe(1);
     const where = prisma.replacementCase.findMany.mock.calls[0]![0].where;
@@ -239,5 +265,42 @@ describe('ReplacementNoticesService vendor reminders (T-2153, D-22153)', () => {
         hidden: false,
       },
     ]);
+  });
+
+  it('names the job title the vendor sees in its portal (assigned or published), never the client (T-2200, D-22200)', async () => {
+    const { prisma, service, createManyAndReturn } = vendorSweep([
+      { vendorId: 'v1', requirementId: 'r1' },
+    ]);
+    prisma.replacementCase.findMany.mockResolvedValue([
+      vendorCase('case-1', 'r1'),
+      vendorCase('case-2', 'r2', true),
+      vendorCase('case-3', 'r3'),
+    ]);
+    expect(await service.raiseVendors(NOW, ['v1'])).toBe(3);
+    // A published job needs no assignment read; only the unpublished pairs are asked.
+    expect(prisma.vendorRequirement.findMany).toHaveBeenCalledWith({
+      where: {
+        OR: [
+          { vendorId: 'v1', requirementId: 'r1' },
+          { vendorId: 'v1', requirementId: 'r3' },
+        ],
+      },
+      select: { vendorId: true, requirementId: true },
+      take: 2,
+    });
+    expect(messages(createManyAndReturn)).toEqual([
+      'A replacement for Deepa, who left the Telecaller r1 placement, is due today or overdue.',
+      'A replacement for Deepa, who left the Telecaller r2 placement, is due today or overdue.',
+      'A replacement for Deepa, who left a placement, is due today or overdue.',
+    ]);
+  });
+
+  it('words each vendor level with and without the job', () => {
+    expect(vendorReplacementMessage('Deepa', 'Telecaller', 1)).toBe(
+      'A replacement for Deepa, who left the Telecaller placement, is due in 1 day.',
+    );
+    expect(vendorReplacementMessage('Deepa', null, 3)).toBe(
+      'A replacement for Deepa, who left a placement, is due in 3 days or less.',
+    );
   });
 });

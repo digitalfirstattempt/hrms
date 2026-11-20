@@ -58,7 +58,8 @@ export function recipientOf(
  * only, so no test app sends mail by itself; specs call `tick()`. While SMTP is not set up every queued email is
  * marked SKIPPED and the bell notice is untouched. One API instance (D-020); a failed tick is logged and the next
  * one tries again. A vendor email (T-2153, D-22153: `vendorUserId` set) goes to the vendor's main login and links
- * to the portal; it gets no unread reminder.
+ * to the portal. An unread vendor notice gets the same reminder under the same rule (T-2200, D-22200), to the main
+ * login and never with the rule's CC (D-041).
  */
 @Injectable()
 export class NotificationEmailRunner implements OnModuleDestroy {
@@ -104,7 +105,7 @@ export class NotificationEmailRunner implements OnModuleDestroy {
     }
   }
 
-  /** Queues one reminder per unread notice older than its rule's hours, raised after the rule was saved. */
+  /** Queues one reminder per unread notice (staff or vendor) older than its rule's hours, raised after the rule was saved. */
   private async queueReminders(now: Date): Promise<void> {
     const rules = await this.prisma.notificationEventSetting.findMany({
       where: { reminderAfterHours: { not: null }, inApp: true, email: true },
@@ -118,16 +119,18 @@ export class NotificationEmailRunner implements OnModuleDestroy {
     });
     for (const rule of rules) {
       const hours = rule.reminderAfterHours ?? 0;
+      const createdAt = {
+        gte: rule.updatedAt,
+        lte: new Date(now.getTime() - hours * HOUR_MS),
+      };
+      await this.queueVendorReminders(rule, createdAt, now);
       const due = await this.prisma.notification.findMany({
         where: {
           kind: rule.kind,
           readAt: null,
           hidden: false,
           remindedAt: null,
-          createdAt: {
-            gte: rule.updatedAt,
-            lte: new Date(now.getTime() - hours * HOUR_MS),
-          },
+          createdAt,
           user: { agencyId: rule.agencyId, archivedAt: null },
         },
         select: { id: true, userId: true, message: true },
@@ -158,6 +161,69 @@ export class NotificationEmailRunner implements OnModuleDestroy {
         });
       });
     }
+  }
+
+  /**
+   * The vendor side of `queueReminders` (T-2200, D-22200): one reminder per unread, shown vendor notice of the rule's
+   * kind, to the vendor's main login while it is on and the vendor not archived. No CC: the rule's CC is internal
+   * (D-041); the text is the notice's own sentence.
+   */
+  private async queueVendorReminders(
+    rule: { agencyId: string; kind: NotificationKind },
+    createdAt: { gte: Date; lte: Date },
+    now: Date,
+  ): Promise<void> {
+    const due = await this.prisma.vendorNotification.findMany({
+      where: {
+        kind: rule.kind,
+        readAt: null,
+        hidden: false,
+        remindedAt: null,
+        createdAt,
+        vendor: { agencyId: rule.agencyId, archivedAt: null },
+      },
+      select: {
+        id: true,
+        message: true,
+        vendor: {
+          select: {
+            logins: {
+              where: { isMain: true, disabledAt: null },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: NOTIFICATION_REMINDER_BATCH,
+    });
+    if (due.length === 0) return;
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.vendorNotification.updateManyAndReturn({
+        where: { id: { in: due.map((n) => n.id) }, remindedAt: null },
+        data: { remindedAt: now },
+        select: { id: true },
+      });
+      const ids = new Set(claimed.map((c) => c.id));
+      const data = due.flatMap((n) => {
+        const login = n.vendor.logins[0];
+        if (!ids.has(n.id) || !login) return [];
+        return [
+          {
+            agencyId: rule.agencyId,
+            vendorUserId: login.id,
+            kind: rule.kind,
+            notificationId: n.id,
+            reminder: true,
+            subject: notificationEmailSubject(rule.kind, true),
+            text: n.message,
+            cc: [],
+          },
+        ];
+      });
+      if (data.length > 0) await tx.notificationEmail.createMany({ data });
+    });
   }
 
   private async sendPending(): Promise<number> {

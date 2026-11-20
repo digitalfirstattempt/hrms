@@ -6328,6 +6328,8 @@ model VendorNotification {
   message     String
   readAt      DateTime?
   hidden      Boolean          @default(false)
+  /// When its unread reminder email was queued (T-2200, D-22200), as `notifications.remindedAt`.
+  remindedAt  DateTime?
   createdAt   DateTime         @default(now())
 
   /// Cascade: a notice is disposable and must not block a spec's vendor delete.
@@ -9835,7 +9837,7 @@ model NotificationEmail {
   /// The vendor main login it goes to (T-2153, D-22153); null on a staff email.
   vendorUserId   String?
   kind           NotificationKind
-  /// The bell notice a reminder is about; null on a first email.
+  /// The notice a reminder is about: the bell notice, or the vendor notice when `vendorUserId` is set (T-2200); null on a first email.
   notificationId String?
   reminder       Boolean                 @default(false)
   subject        String

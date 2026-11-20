@@ -39,11 +39,11 @@ describe('vendor review notices (T-2153, D-22153)', () => {
     ).toBe('A correction was asked of Deepa Agency (VEN-0007) on Bank proof.');
   });
 
-  it('a vendor replacement reminder names only its candidate', () => {
-    expect(vendorReplacementMessage('Deepa', 3)).toBe(
+  it('a vendor replacement reminder of a job not shared with it names only its candidate', () => {
+    expect(vendorReplacementMessage('Deepa', null, 3)).toBe(
       'A replacement for Deepa, who left a placement, is due in 3 days or less.',
     );
-    expect(vendorReplacementMessage('Deepa', 0)).toBe(
+    expect(vendorReplacementMessage('Deepa', null, 0)).toBe(
       'A replacement for Deepa, who left a placement, is due today or overdue.',
     );
   });

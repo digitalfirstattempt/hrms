@@ -39,12 +39,18 @@ export function replacementMessage(
   return `${who} is due in 3 days or less.`;
 }
 
-/** The vendor's sentence for one level (T-2153, D-22153): its own candidate only, no client or job. */
+/**
+ * The vendor's sentence for one level (T-2153, D-22153; T-2200, D-22200): its own candidate and, when the job was shared
+ * with the vendor in its portal, the job's title. Never the client or a person (D-041).
+ */
 export function vendorReplacementMessage(
   candidate: string,
+  job: string | null,
   level: number,
 ): string {
-  const who = `A replacement for ${candidate}, who left a placement`;
+  const who = job
+    ? `A replacement for ${candidate}, who left the ${job} placement`
+    : `A replacement for ${candidate}, who left a placement`;
   if (level === 0) return `${who}, is due today or overdue.`;
   if (level === 1) return `${who}, is due in 1 day.`;
   return `${who}, is due in 3 days or less.`;
@@ -109,9 +115,10 @@ export class ReplacementNoticesService {
    * The vendor's own reminders (T-2153, FLOW-043, D-22153): every open case at a level whose dropped placement is a
    * candidate the vendor submitted gets one `VENDOR_REPLACEMENT_DEADLINE` portal notice per level (and its email by the
    * agency's rule for that kind), keyed
-   * `replacement:<case id>:<level>` like the staff one. The sentence names only the candidate the vendor entered, never
-   * the client, the job or a person (D-041). `vendorIds` narrows the sweep to those vendors (a spec over its own). Returns
-   * notices written.
+   * `replacement:<case id>:<level>` like the staff one. The sentence names the candidate the vendor entered and the job's
+   * title only when the job is shared with that vendor (assigned to it or published to vendors, `sharedJobs`), the title it
+   * already sees in its portal (T-2200, D-22200); never the client or a person (D-041). `vendorIds` narrows the sweep to
+   * those vendors (a spec over its own). Returns notices written.
    */
   async raiseVendors(
     now: Date = new Date(),
@@ -149,6 +156,13 @@ export class ReplacementNoticesService {
               submission: {
                 select: {
                   candidate: { select: { name: true, vendorId: true } },
+                  requirement: {
+                    select: {
+                      id: true,
+                      title: true,
+                      publishedToVendors: true,
+                    },
+                  },
                 },
               },
             },
@@ -158,18 +172,26 @@ export class ReplacementNoticesService {
         take: PAGE,
         ...(after ? { cursor: { id: after }, skip: 1 } : {}),
       });
+      const shared = await this.sharedJobs(
+        rows.map((row) => row.originalJoining.submission),
+      );
       const notices = rows.flatMap((row) => {
         const level = replacementAlertLevel(
           replacementDaysLeft(fromDbDate(row.deadlineOn), today),
         );
-        const { candidate } = row.originalJoining.submission;
+        const { candidate, requirement } = row.originalJoining.submission;
         if (level === null || !candidate.vendorId) return [];
+        const job =
+          requirement.publishedToVendors ||
+          shared.has(`${candidate.vendorId}:${requirement.id}`)
+            ? requirement.title
+            : null;
         return [
           {
             vendorId: candidate.vendorId,
             kind: 'VENDOR_REPLACEMENT_DEADLINE' as const,
             documentKey: `replacement:${row.id}:${level}`,
-            message: vendorReplacementMessage(candidate.name, level),
+            message: vendorReplacementMessage(candidate.name, job, level),
           },
         ];
       });
@@ -178,6 +200,30 @@ export class ReplacementNoticesService {
       after = rows[rows.length - 1]?.id;
     }
     return written;
+  }
+
+  /**
+   * The `vendorId:requirementId` pairs, of one page, where the job is assigned to that vendor by name (D-051); a job
+   * published to vendors is shared with every vendor of its agency and needs no read. At most one row per pair.
+   */
+  private async sharedJobs(
+    pairs: readonly {
+      candidate: { vendorId: string | null };
+      requirement: { id: string; publishedToVendors: boolean };
+    }[],
+  ): Promise<Set<string>> {
+    const ask = pairs.flatMap(({ candidate, requirement }) =>
+      candidate.vendorId && !requirement.publishedToVendors
+        ? [{ vendorId: candidate.vendorId, requirementId: requirement.id }]
+        : [],
+    );
+    if (ask.length === 0) return new Set();
+    const rows = await this.prisma.vendorRequirement.findMany({
+      where: { OR: ask },
+      select: { vendorId: true, requirementId: true },
+      take: ask.length,
+    });
+    return new Set(rows.map((r) => `${r.vendorId}:${r.requirementId}`));
   }
 
   /** One person's reminders, every page of their open cases at a level. Returns notices written. */
