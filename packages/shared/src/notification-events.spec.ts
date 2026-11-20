@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   HIDDEN_AMOUNT,
+  NOTIFICATION_CLIENT_FINANCE_KINDS,
   NOTIFICATION_FINANCE_KINDS,
   canManageNotificationEvents,
   hideMoneyAmounts,
   mayReceiveNotificationCopy,
+  mayReceiveNotificationCopyOf,
+  seesCopiedNotificationMoney,
   seesNotificationMoney,
 } from "./notification-events.js";
 import { ROLES } from "./roles.js";
@@ -30,10 +33,45 @@ describe("notification event roles", () => {
     expect(ROLES.filter(seesNotificationMoney).sort()).toEqual(["ACCOUNTS", "BOSS"]);
   });
 
-  it("copies a finance or pay notice only to Owner and Accounts, any other notice to anyone", () => {
+  it("lets a rule copy pay notices only to Owner and Accounts, client finance notices also to Managers, others to anyone", () => {
     expect(NOTIFICATION_FINANCE_KINDS.every((k) => NOTIFICATION_KINDS.includes(k))).toBe(true);
-    expect(ROLES.filter((r) => mayReceiveNotificationCopy("INVOICE_OVERDUE", r)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
+    expect(ROLES.filter((r) => mayReceiveNotificationCopy("INVOICE_OVERDUE", r)).sort()).toEqual(["ACCOUNTS", "BOSS", "MANAGER"]);
+    expect(ROLES.filter((r) => mayReceiveNotificationCopy("VENDOR_PAYOUT_DUE", r)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
     expect(ROLES.filter((r) => mayReceiveNotificationCopy("PAYSLIP_READY", r)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
     expect(ROLES.filter((r) => mayReceiveNotificationCopy("TASK_ASSIGNED", r))).toEqual([...ROLES]);
+  });
+});
+
+describe("a Manager and their own clients (T-2168a, D-22168a)", () => {
+  it("client finance kinds are finance kinds and leave out pay and vendor payouts", () => {
+    const finance: readonly string[] = NOTIFICATION_FINANCE_KINDS;
+    const client: readonly string[] = NOTIFICATION_CLIENT_FINANCE_KINDS;
+    expect(client.every((k) => finance.includes(k))).toBe(true);
+    for (const k of ["PAYSLIP_READY", "INCENTIVE_APPROVED", "DISBURSEMENT_FAILED", "VENDOR_PAYOUT_DUE", "PLATFORM_INVOICE_ISSUED"]) {
+      expect(client.includes(k)).toBe(false);
+    }
+  });
+
+  it("holds only kinds whose writers name the client, so a rule naming Managers reaches someone (T-2168aa adds the rest)", () => {
+    expect([...NOTIFICATION_CLIENT_FINANCE_KINDS].sort()).toEqual(["FEE_REVISION_ASKED", "FEE_REVISION_DECIDED", "INVOICE_OVERDUE"]);
+    expect(ROLES.filter((r) => mayReceiveNotificationCopy("WRITE_OFF_ASKED", r)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
+  });
+
+  it("reads amounts only in a copy about a client they manage", () => {
+    expect(seesCopiedNotificationMoney("MANAGER", true)).toBe(true);
+    expect(seesCopiedNotificationMoney("MANAGER", false)).toBe(false);
+    expect(seesCopiedNotificationMoney("TL", true)).toBe(false);
+    expect(seesCopiedNotificationMoney("RECRUITER", true)).toBe(false);
+    expect(seesCopiedNotificationMoney("ACCOUNTS", false)).toBe(true);
+    expect(seesCopiedNotificationMoney("BOSS", false)).toBe(true);
+  });
+
+  it("gets a client finance copy only about their own client, never a pay copy", () => {
+    expect(mayReceiveNotificationCopyOf("INVOICE_OVERDUE", "MANAGER", true)).toBe(true);
+    expect(mayReceiveNotificationCopyOf("INVOICE_OVERDUE", "MANAGER", false)).toBe(false);
+    expect(mayReceiveNotificationCopyOf("PAYSLIP_READY", "MANAGER", true)).toBe(false);
+    expect(mayReceiveNotificationCopyOf("INVOICE_OVERDUE", "TL", true)).toBe(false);
+    expect(mayReceiveNotificationCopyOf("INVOICE_OVERDUE", "ACCOUNTS", false)).toBe(true);
+    expect(mayReceiveNotificationCopyOf("TASK_ASSIGNED", "RECRUITER", false)).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import type { Role } from "./roles.js";
+import { isManager, type Role } from "./roles.js";
 import type { NotificationKind } from "./tasks.js";
 
 /**
@@ -57,9 +57,52 @@ export function isFinanceNotificationKind(kind: NotificationKind): boolean {
   return NOTIFICATION_FINANCE_KINDS.some((k) => k === kind);
 }
 
-/** Whether a delivery rule may copy a notice of this kind to someone of this role. */
+/**
+ * The finance kinds about one client's billing and commercials (T-2168a, D-22168a, recommended, Owner may revise). A
+ * Manager reads those clients' commercials (`CLIENT_COMMERCIAL_READ_ROLES`, through `clientScope`), so a delivery rule
+ * may also copy these to Managers: each Manager gets the copy, amounts shown, only of a notice that names a client
+ * they manage (`notifications.clientId`, or the client of `invoiceId`). Pay and vendor payout kinds stay with
+ * `NOTIFICATION_MONEY_ROLES`.
+ *
+ * Only kinds whose writers stamp `clientId` or `invoiceId` belong here, or a rule naming Managers would save and reach
+ * nobody. T-2168aa stamps the other client billing writers (collections, write-offs, disputes, invoice approvals, rate
+ * escalation and expected-invoice notices) and adds their kinds.
+ */
+export const NOTIFICATION_CLIENT_FINANCE_KINDS = [
+  "INVOICE_OVERDUE",
+  "FEE_REVISION_ASKED",
+  "FEE_REVISION_DECIDED",
+] as const satisfies readonly (typeof NOTIFICATION_FINANCE_KINDS)[number][];
+
+export function isClientFinanceNotificationKind(kind: NotificationKind): boolean {
+  return NOTIFICATION_CLIENT_FINANCE_KINDS.some((k) => k === kind);
+}
+
+/**
+ * Whether a delivery rule may name this role for a copy of this kind (the rule's 400 check). A Manager passes for a
+ * client finance kind; the writer then copies to them only the notices about their own clients
+ * (`mayReceiveNotificationCopyOf`).
+ */
 export function mayReceiveNotificationCopy(kind: NotificationKind, role: Role): boolean {
-  return !isFinanceNotificationKind(kind) || seesNotificationMoney(role);
+  return (
+    !isFinanceNotificationKind(kind) ||
+    seesNotificationMoney(role) ||
+    (isManager(role) && isClientFinanceNotificationKind(kind))
+  );
+}
+
+/**
+ * Whether one copied notice reads its amounts as written: the money roles always, a Manager when the notice names a
+ * client they manage (T-2168a, D-22168a). Everyone else reads `HIDDEN_AMOUNT`.
+ */
+export function seesCopiedNotificationMoney(role: Role, managesClient: boolean): boolean {
+  return seesNotificationMoney(role) || (isManager(role) && managesClient);
+}
+
+/** Whether the writer copies this one notice to this person: a finance kind needs its money read, as above. */
+export function mayReceiveNotificationCopyOf(kind: NotificationKind, role: Role, managesClient: boolean): boolean {
+  if (!isFinanceNotificationKind(kind) || seesNotificationMoney(role)) return true;
+  return isManager(role) && managesClient && isClientFinanceNotificationKind(kind);
 }
 
 /** What a hidden amount reads as. */

@@ -1,9 +1,10 @@
 import {
   NOTIFICATION_KIND_LABEL,
   hideMoneyAmounts,
+  isManager,
   isRequiredNotificationKind,
-  mayReceiveNotificationCopy,
-  seesNotificationMoney,
+  mayReceiveNotificationCopyOf,
+  seesCopiedNotificationMoney,
   type NotificationKind,
   type Role,
 } from '@fa/shared';
@@ -13,6 +14,8 @@ import type { Prisma } from '../generated/prisma/client.js';
 export type NotificationDb = Pick<
   Prisma.TransactionClient,
   | 'user'
+  | 'client'
+  | 'invoice'
   | 'notification'
   | 'platformNotificationEvent'
   | 'notificationEventSetting'
@@ -80,7 +83,8 @@ function eventKey(row: Row): string {
  *
  * The agency's delivery rule for the kind (T-2148, D-2148), when it has one, is applied here too: extra recipients
  * get one copy per event, never one already told in the call (amounts hidden from roles outside
- * `NOTIFICATION_MONEY_ROLES`, finance and pay kinds copied only to those roles), in-app off writes a hidden row,
+ * `NOTIFICATION_MONEY_ROLES`, finance and pay kinds copied only to those roles; a Manager also reads, and gets the
+ * client finance kinds of, notices about a client they manage, T-2168a), in-app off writes a hidden row,
  * email on queues one `notification_emails` row per written notice; `NotificationEmailRunner` sends it after commit.
  */
 export async function createNotifications(
@@ -180,6 +184,11 @@ async function withRules(
     const key = `${r.agencyId}:${eventKey(row)}`;
     if (!events.has(key)) events.set(key, { row, rule: r });
   }
+  const managerOf = await clientManagers(
+    db,
+    [...events.values()],
+    people.some((p) => isManager(p.role) && !p.archivedAt),
+  );
   const copies: Row[] = [];
   for (const { row, rule: r } of events.values()) {
     const original = told.get(`${r.agencyId}:${row.kind}`);
@@ -194,9 +203,13 @@ async function withRules(
       ) {
         continue;
       }
-      // A finance or pay notice reaches only the roles that read finance, whatever the rule says (NEW-012).
-      if (!mayReceiveNotificationCopy(row.kind, p.role)) continue;
-      const message = seesNotificationMoney(p.role)
+      // A Manager reads money in a copy only about a client they manage (T-2168a, D-22168a).
+      const managesClient = managerOf(row, r.agencyId) === p.id;
+      // A finance or pay notice reaches only the people who read that money, whatever the rule says (NEW-012).
+      if (!mayReceiveNotificationCopyOf(row.kind, p.role, managesClient)) {
+        continue;
+      }
+      const message = seesCopiedNotificationMoney(p.role, managesClient)
         ? row.message
         : hideMoneyAmounts(row.message);
       copies.push({
@@ -243,6 +256,58 @@ async function withRules(
   if (emails.length > 0)
     await db.notificationEmail.createMany({ data: emails });
   return written.length;
+}
+
+/**
+ * The manager of the client each event names (`clientId`, else the client of `invoiceId`), bound to the rule's
+ * agency (T-2168a, D-22168a). Read only when a Manager may get a copy, so most calls add no query.
+ */
+async function clientManagers(
+  db: NotificationDb,
+  events: readonly { row: Row; rule: Rule }[],
+  anyManager: boolean,
+): Promise<(row: Row, agencyId: string) => string | null> {
+  const none = () => null;
+  if (!anyManager) return none;
+  const agencyIds = [...new Set(events.map((e) => e.rule.agencyId))];
+  const clientIds = [
+    ...new Set(events.flatMap((e) => (e.row.clientId ? [e.row.clientId] : []))),
+  ];
+  const invoiceIds = [
+    ...new Set(
+      events.flatMap((e) => (e.row.invoiceId ? [e.row.invoiceId] : [])),
+    ),
+  ];
+  if (clientIds.length === 0 && invoiceIds.length === 0) return none;
+  const select = { id: true, agencyId: true, managerId: true } as const;
+  // One after the other: `db` is usually the caller's interactive transaction.
+  const clients =
+    clientIds.length === 0
+      ? []
+      : await db.client.findMany({
+          where: { id: { in: clientIds }, agencyId: { in: agencyIds } },
+          select,
+        });
+  const invoices =
+    invoiceIds.length === 0
+      ? []
+      : await db.invoice.findMany({
+          where: {
+            id: { in: invoiceIds },
+            client: { agencyId: { in: agencyIds } },
+          },
+          select: { id: true, client: { select } },
+        });
+  const byClient = new Map(clients.map((c) => [c.id, c]));
+  const byInvoice = new Map(invoices.map((i) => [i.id, i.client]));
+  return (row, agencyId) => {
+    const client = row.clientId
+      ? byClient.get(row.clientId)
+      : row.invoiceId
+        ? byInvoice.get(row.invoiceId)
+        : undefined;
+    return client?.agencyId === agencyId ? client.managerId : null;
+  };
 }
 
 async function insert(

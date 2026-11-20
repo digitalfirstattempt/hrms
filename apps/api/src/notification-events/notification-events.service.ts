@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   NOTIFICATION_KIND_LABEL,
   NOTIFICATION_KINDS,
+  isClientFinanceNotificationKind,
   isRequiredNotificationKind,
   mayReceiveNotificationCopy,
   type NotificationKind,
@@ -136,7 +137,8 @@ export class NotificationEventsService {
         'Choose active people of your agency as recipients.',
       );
     }
-    // A finance or pay notice names records and pay only Owners and Accounts may read (NEW-012, D-2148).
+    // A finance or pay notice names records and pay only Owners and Accounts may read (NEW-012, D-2148); a client
+    // finance notice may also go to Managers, each only for their own clients (T-2168a, D-22168a).
     if (
       dto.recipientRoles.some((r) => !mayReceiveNotificationCopy(kind, r)) ||
       [...people.values()].some(
@@ -144,7 +146,9 @@ export class NotificationEventsService {
       )
     ) {
       throw new BadRequestException(
-        'This notice is about finance or pay, so only Owners and Accounts can get a copy.',
+        isClientFinanceNotificationKind(kind)
+          ? "This notice is about a client's billing, so only Owners, Accounts and Managers (for their own clients) can get a copy."
+          : 'This notice is about finance or pay, so only Owners and Accounts can get a copy.',
       );
     }
     const data = {
