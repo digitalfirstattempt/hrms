@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_LEAVE_NAME_LENGTH } from "@fa/shared";
+import { HOLIDAY_DEPARTMENTS_MAX, MAX_LEAVE_NAME_LENGTH } from "@fa/shared";
 import { CalendarDays, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -19,6 +19,19 @@ import { useAddHoliday, useDeleteHoliday, useHolidays, type Holiday } from "./le
 
 const PAGE_SIZE = 10;
 
+/** "Sales, Field Ops" typed in the form, as the list the API takes; blank = everyone (T-2190). */
+export function parseDepartments(text: string): string[] {
+  return text
+    .split(",")
+    .map((d) => d.trim())
+    .filter((d) => d !== "");
+}
+
+/** Who a holiday is for, in the table. */
+export function holidayAudience(holiday: Pick<Holiday, "departments">): string {
+  return holiday.departments.length === 0 ? "Everyone" : holiday.departments.join(", ");
+}
+
 /** The company holidays, a year at a time. Leave counts skip them; deleting one does not touch leave already counted. */
 export function HolidaysCard() {
   const [year, setYear] = useState(() => Number(todayInIndia().slice(0, 4)));
@@ -34,7 +47,7 @@ export function HolidaysCard() {
     const values = new FormData(form);
     const date = String(values.get("date") ?? "");
     add.mutate(
-      { date, name: String(values.get("name") ?? "").trim() },
+      { date, name: String(values.get("name") ?? "").trim(), departments: parseDepartments(String(values.get("departments") ?? "")) },
       {
         onSuccess: () => {
           toast.success("Holiday added.");
@@ -53,15 +66,20 @@ export function HolidaysCard() {
   return (
     <div className="rounded-xl border bg-card p-4">
       <h3 className="text-base font-semibold">Holidays</h3>
-      <p className="mt-1 text-sm text-muted-foreground">A holiday is not counted as leave. One holiday per date.</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        A holiday is not counted as leave. One holiday per date. Name departments to make it a holiday for them only. Work on a holiday earns comp-off leave.
+      </p>
 
       <Form error={add.error} onSubmit={onSubmit} className="mt-3 grid gap-3">
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[11rem_minmax(0,1fr)_auto] sm:items-end">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
           <Field id="holiday-date" name="date" label="Date" required>
             <Input id="holiday-date" name="date" type="date" required />
           </Field>
           <Field id="holiday-name" name="name" label="Name" required>
             <Input id="holiday-name" name="name" required maxLength={MAX_LEAVE_NAME_LENGTH} placeholder="Diwali" />
+          </Field>
+          <Field id="holiday-departments" name="departments" label="Departments" hint={`Comma separated, up to ${HOLIDAY_DEPARTMENTS_MAX}. Blank for everyone.`}>
+            <Input id="holiday-departments" name="departments" placeholder="Everyone" />
           </Field>
           <Button type="submit" disabled={add.isPending}>
             {add.isPending ? "Adding…" : "Add holiday"}
@@ -107,6 +125,7 @@ export function HolidaysCard() {
                   <TableRow>
                     <TableHead className="text-overline uppercase">Date</TableHead>
                     <TableHead className="text-overline uppercase">Name</TableHead>
+                    <TableHead className="text-overline uppercase">For</TableHead>
                     <TableHead className="text-overline text-right uppercase">
                       <span className="sr-only">Actions</span>
                     </TableHead>
@@ -117,6 +136,7 @@ export function HolidaysCard() {
                     <TableRow key={holiday.id}>
                       <TableCell className="whitespace-nowrap">{formatBusinessDay(holiday.date)}</TableCell>
                       <TableCell className="font-medium">{holiday.name}</TableCell>
+                      <TableCell className="text-muted-foreground">{holidayAudience(holiday)}</TableCell>
                       <TableCell className="text-right">
                         <Button variant="outline" size="sm" onClick={() => setRemoving(holiday)} aria-label={`Delete ${holiday.name}`}>
                           <Trash2 /> Delete

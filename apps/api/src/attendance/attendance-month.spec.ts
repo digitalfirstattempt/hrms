@@ -46,6 +46,9 @@ describe('foldMonth', () => {
       loggedInMinutes: 0,
       breakMinutes: { BREAK: 0, LUNCH: 0, TEA: 0 },
       shortfallHalfDays: 0,
+      shortDayHalfDays: 0,
+      halfDays: 0,
+      compOffDays: 0,
     });
   });
 
@@ -106,6 +109,9 @@ describe('foldMonth', () => {
       loggedInMinutes: 990,
       breakMinutes: { BREAK: 0, LUNCH: 0, TEA: 0 },
       shortfallHalfDays: 0,
+      shortDayHalfDays: 0,
+      halfDays: 0,
+      compOffDays: 0,
     });
   });
 
@@ -387,5 +393,90 @@ describe('foldMonth: breaks (T-818, D-156)', () => {
     ]);
     expect(summary.shortfallHalfDays).toBe(1);
     expect(summary.daysPresent).toBe(4);
+  });
+});
+
+describe('foldMonth: half days only on working days (T-2190, D-22190)', () => {
+  const range = monthRange('2026-10');
+  const today = '2026-10-31';
+  // 18 Oct 2026 is a Sunday (the weekly off), 20 Oct a holiday.
+  const rules = {
+    weeklyOffs: [0],
+    holidays: new Map([['2026-10-20', 'Deepa day']]),
+  };
+  const rec = (
+    day: string,
+    hours: number,
+    shortfallStatus: 'APPROVED' | null = null,
+  ) => {
+    const checkInAt = t(`${day}T04:00:00Z`);
+    return {
+      day: d(day),
+      checkInAt,
+      checkOutAt: new Date(checkInAt.getTime() + hours * 3_600_000),
+      lateMinutes: 0,
+      shortfallStatus,
+    };
+  };
+  const leave = (day: string, half: boolean) => ({
+    startDate: d(day),
+    endDate: d(day),
+    startHalf: half,
+    endHalf: half,
+  });
+  const fold = (
+    records: ReturnType<typeof rec>[],
+    day = '2026-10-22',
+    half = true,
+  ) => foldMonth(range, records, [leave(day, half)], today, rules, 4 * 60);
+
+  it('counts a short working day as a half day', () => {
+    const { days, summary } = fold([rec('2026-10-21', 3)]);
+    expect(days[20]).toMatchObject({ shortDayHalfDay: true, halfDay: true });
+    expect(summary).toMatchObject({ shortDayHalfDays: 1, halfDays: 1 });
+  });
+
+  it('never counts short work on a holiday or a weekly off, even with an approved shortfall', () => {
+    const { days, summary } = fold([
+      rec('2026-10-20', 2, 'APPROVED'),
+      rec('2026-10-18', 2, 'APPROVED'),
+    ]);
+    expect(days[19]).toMatchObject({
+      holiday: 'Deepa day',
+      shortDayHalfDay: false,
+      halfDay: false,
+    });
+    expect(days[17]).toMatchObject({
+      weeklyOff: true,
+      shortDayHalfDay: false,
+      halfDay: false,
+    });
+    expect(summary).toMatchObject({ shortDayHalfDays: 0, halfDays: 0 });
+  });
+
+  it('judges a half-day leave day against half the threshold, never against a whole-day shortfall', () => {
+    const worked = fold([rec('2026-10-22', 3, 'APPROVED')]);
+    expect(worked.days[21]).toMatchObject({
+      leaveHalf: true,
+      shortDayHalfDay: false,
+      halfDay: false,
+    });
+    expect(worked.summary).toMatchObject({ halfDays: 0, daysOnLeave: 0.5 });
+    const short = fold([rec('2026-10-22', 1)]);
+    expect(short.days[21]).toMatchObject({
+      shortDayHalfDay: true,
+      halfDay: true,
+    });
+    expect(short.summary.halfDays).toBe(1);
+  });
+
+  it('never counts a whole leave day as a half day', () => {
+    const { days, summary } = fold([rec('2026-10-23', 2)], '2026-10-23', false);
+    expect(days[22]).toMatchObject({
+      onLeave: true,
+      shortDayHalfDay: false,
+      halfDay: false,
+    });
+    expect(summary.halfDays).toBe(0);
   });
 });

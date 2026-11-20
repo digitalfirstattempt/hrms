@@ -44,6 +44,7 @@ const EMPTY_VALUES: Record<AttendanceRuleField, string> = {
   lunchAllowanceMinutes: "",
   teaAllowanceMinutes: "",
   lateGraceMinutes: "",
+  halfDayThresholdMinutes: "",
 };
 
 /** A rule set's values in a line: only what it sets. */

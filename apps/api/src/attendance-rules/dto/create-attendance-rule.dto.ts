@@ -92,6 +92,27 @@ export class CreateAttendanceRuleDto extends PolicyScopeDto {
   })
   lateGraceMinutes?: number | null;
 
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: L.halfDayThresholdMinutes.min,
+    maximum: L.halfDayThresholdMinutes.max,
+    description:
+      'A checked-out day with fewer worked minutes counts as a half day (T-2190); 0 = half the shift.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({
+    message: 'The half-day threshold must be a whole number of minutes.',
+  })
+  @Min(L.halfDayThresholdMinutes.min, {
+    message: 'The half-day threshold cannot be below 0 minutes.',
+  })
+  @Max(L.halfDayThresholdMinutes.max, {
+    message: `The half-day threshold is at most ${L.halfDayThresholdMinutes.max} minutes.`,
+  })
+  halfDayThresholdMinutes?: number | null;
+
   @ApiProperty({ maxLength: PAYROLL_CYCLE_REASON_MAX })
   @Transform(trim)
   @IsString({ message: 'Say why the rules change.' })

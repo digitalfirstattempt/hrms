@@ -25,6 +25,9 @@ export const ATTENDANCE_RULE_OVERRIDES_MAX = 2000;
 
 export const POLICY_SCOPE_DEPARTMENT_MAX = 80;
 
+/** Departments one holiday may name (T-2190, D-22190); none = a holiday for everyone. */
+export const HOLIDAY_DEPARTMENTS_MAX = 50;
+
 /** Late mark grace (NEW-018): minutes after the shift start a check-in is still on time. The limits a rule may set. */
 export const LATE_GRACE_MINUTES_MAX = 240;
 
@@ -115,6 +118,7 @@ export const ATTENDANCE_RULE_FIELDS = [
   "lunchAllowanceMinutes",
   "teaAllowanceMinutes",
   "lateGraceMinutes",
+  "halfDayThresholdMinutes",
 ] as const;
 export type AttendanceRuleField = (typeof ATTENDANCE_RULE_FIELDS)[number];
 
@@ -123,6 +127,7 @@ export const ATTENDANCE_RULE_FIELD_LABEL: Record<AttendanceRuleField, string> = 
   lunchAllowanceMinutes: "Lunch break allowance (minutes)",
   teaAllowanceMinutes: "Tea break allowance (minutes)",
   lateGraceMinutes: "Late mark grace (minutes)",
+  halfDayThresholdMinutes: "Half-day threshold (minutes, 0 = half the shift)",
 };
 
 /** The `APP_SETTINGS` key each attendance rule falls back to. */
@@ -131,6 +136,7 @@ export const ATTENDANCE_RULE_SETTING = {
   lunchAllowanceMinutes: "attendance.lunchAllowanceMinutes",
   teaAllowanceMinutes: "attendance.teaAllowanceMinutes",
   lateGraceMinutes: "attendance.lateGraceMinutes",
+  halfDayThresholdMinutes: "attendance.halfDayThresholdMinutes",
 } as const satisfies Record<AttendanceRuleField, AppSettingKey>;
 
 /** The limits of each rule, the same as its agency setting. */
@@ -139,6 +145,7 @@ export const ATTENDANCE_RULE_LIMITS: Record<AttendanceRuleField, { min: number; 
   lunchAllowanceMinutes: { min: 0, max: 240 },
   teaAllowanceMinutes: { min: 0, max: 240 },
   lateGraceMinutes: { min: 0, max: LATE_GRACE_MINUTES_MAX },
+  halfDayThresholdMinutes: { min: 0, max: 1440 },
 };
 
 /** Whether `value` is an employee type, for a scope value read from a form. */

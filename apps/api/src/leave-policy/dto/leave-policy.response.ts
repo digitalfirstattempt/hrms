@@ -36,6 +36,10 @@ export class LeaveTypeResponse {
   @ApiProperty({ enum: EMPLOYEE_TYPES, isArray: true })
   appliesToEmployeeTypes: EmployeeType[];
 
+  /** The comp-off type: its allowance is the comp-off credits earned for work on holidays (T-2190, D-22190). */
+  @ApiProperty()
+  compOff: boolean;
+
   /** Off = retired: old requests keep it, new ones can't pick it. */
   @ApiProperty()
   active: boolean;
@@ -65,6 +69,10 @@ export class HolidayResponse {
 
   @ApiProperty()
   name: string;
+
+  /** The departments it is for, as typed; empty = everyone (T-2190, D-22190). */
+  @ApiProperty({ type: [String] })
+  departments: string[];
 }
 
 export class HolidayPage implements Page<HolidayResponse> {

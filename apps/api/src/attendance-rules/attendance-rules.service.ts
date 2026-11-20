@@ -52,6 +52,7 @@ const SELECT = {
   lunchAllowanceMinutes: true,
   teaAllowanceMinutes: true,
   lateGraceMinutes: true,
+  halfDayThresholdMinutes: true,
   reason: true,
   createdAt: true,
   createdBy: { select: { name: true } },
@@ -68,6 +69,7 @@ const RESOLVE_SELECT = {
   lunchAllowanceMinutes: true,
   teaAllowanceMinutes: true,
   lateGraceMinutes: true,
+  halfDayThresholdMinutes: true,
 } satisfies Prisma.AttendanceRuleOverrideSelect;
 
 const RACE = 'These rules changed at the same time. Try again.';
@@ -86,6 +88,7 @@ function toResponse(row: Row): AttendanceRuleResponse {
     lunchAllowanceMinutes: row.lunchAllowanceMinutes,
     teaAllowanceMinutes: row.teaAllowanceMinutes,
     lateGraceMinutes: row.lateGraceMinutes,
+    halfDayThresholdMinutes: row.halfDayThresholdMinutes,
     reason: row.reason,
     createdByName: row.createdBy.name,
     createdAt: row.createdAt.toISOString(),
@@ -98,7 +101,8 @@ function toResponse(row: Row): AttendanceRuleResponse {
  * Attendance rules scoped to a department, an employee group (employee type) or one employee (T-2149, D-2149, ORG-058,
  * ORG-061, NEW-018). The agency-wide values stay the `attendance.*` settings; a scope sets only the values it names, and per
  * value the most specific scope that sets it wins (`resolveScoped`: employee > group > department > agency). `rulesFor` is the
- * one read the attendance service uses for targets, break allowances and the late mark grace.
+ * one read the attendance service uses for targets, break allowances, the late mark grace and the half-day threshold
+ * (T-2190, D-22190).
  */
 @Injectable()
 export class AttendanceRulesService {
@@ -178,6 +182,7 @@ export class AttendanceRulesService {
             lunchAllowanceMinutes: dto.lunchAllowanceMinutes ?? null,
             teaAllowanceMinutes: dto.teaAllowanceMinutes ?? null,
             lateGraceMinutes: dto.lateGraceMinutes ?? null,
+            halfDayThresholdMinutes: dto.halfDayThresholdMinutes ?? null,
             reason: dto.reason,
             createdById: caller.id,
           },
@@ -234,7 +239,7 @@ export class AttendanceRulesService {
   ): Promise<Map<string, AttendanceRules>> {
     const out = new Map<string, AttendanceRules>();
     if (subjects.length === 0) return out;
-    const [target, lunch, tea, grace, rows] = await Promise.all([
+    const [target, lunch, tea, grace, halfDay, rows] = await Promise.all([
       this.settings.get(
         ATTENDANCE_RULE_SETTING.activeHoursTargetMinutes,
         agencyId,
@@ -245,6 +250,10 @@ export class AttendanceRulesService {
       ),
       this.settings.get(ATTENDANCE_RULE_SETTING.teaAllowanceMinutes, agencyId),
       this.settings.get(ATTENDANCE_RULE_SETTING.lateGraceMinutes, agencyId),
+      this.settings.get(
+        ATTENDANCE_RULE_SETTING.halfDayThresholdMinutes,
+        agencyId,
+      ),
       this.prisma.attendanceRuleOverride.findMany({
         where: { agencyId, archivedAt: null, OR: scopesWhere(subjects) },
         select: RESOLVE_SELECT,
@@ -256,6 +265,7 @@ export class AttendanceRulesService {
       lunchAllowanceMinutes: lunch,
       teaAllowanceMinutes: tea,
       lateGraceMinutes: grace,
+      halfDayThresholdMinutes: halfDay,
     };
     for (const subject of subjects) {
       out.set(

@@ -126,6 +126,7 @@ const rulesOf = (value: number, grace = 0): AttendanceRulesService => {
     lunchAllowanceMinutes: { value, scopeKind: 'AGENCY' },
     teaAllowanceMinutes: { value, scopeKind: 'AGENCY' },
     lateGraceMinutes: { value: grace, scopeKind: 'AGENCY' },
+    halfDayThresholdMinutes: { value: 0, scopeKind: 'AGENCY' },
   };
   return {
     rulesOf: vi.fn().mockResolvedValue(rules),

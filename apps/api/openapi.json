@@ -49043,6 +49043,16 @@
           },
           "shortfallHalfDay": {
             "type": "boolean"
+          },
+          "shortDayHalfDay": {
+            "type": "boolean"
+          },
+          "halfDay": {
+            "type": "boolean"
+          },
+          "compOffDays": {
+            "type": "number",
+            "example": 1
           }
         },
         "required": [
@@ -49061,7 +49071,10 @@
           "leaveHalf",
           "holiday",
           "weeklyOff",
-          "shortfallHalfDay"
+          "shortfallHalfDay",
+          "shortDayHalfDay",
+          "halfDay",
+          "compOffDays"
         ]
       },
       "AttendanceMonthSummary": {
@@ -49091,6 +49104,16 @@
           },
           "shortfallHalfDays": {
             "type": "number"
+          },
+          "shortDayHalfDays": {
+            "type": "number"
+          },
+          "halfDays": {
+            "type": "number"
+          },
+          "compOffDays": {
+            "type": "number",
+            "example": 1.5
           }
         },
         "required": [
@@ -49101,7 +49124,10 @@
           "workedMinutes",
           "loggedInMinutes",
           "breakMinutes",
-          "shortfallHalfDays"
+          "shortfallHalfDays",
+          "shortDayHalfDays",
+          "halfDays",
+          "compOffDays"
         ]
       },
       "AttendanceMonthResponse": {
@@ -49756,6 +49782,10 @@
             "type": "number",
             "nullable": true
           },
+          "halfDayThresholdMinutes": {
+            "type": "number",
+            "nullable": true
+          },
           "reason": {
             "type": "string"
           },
@@ -49786,6 +49816,7 @@
           "lunchAllowanceMinutes",
           "teaAllowanceMinutes",
           "lateGraceMinutes",
+          "halfDayThresholdMinutes",
           "reason",
           "createdByName",
           "createdAt",
@@ -49857,6 +49888,9 @@
           },
           "lateGraceMinutes": {
             "$ref": "#/components/schemas/ResolvedRuleValue"
+          },
+          "halfDayThresholdMinutes": {
+            "$ref": "#/components/schemas/ResolvedRuleValue"
           }
         },
         "required": [
@@ -49864,7 +49898,8 @@
           "activeHoursTargetMinutes",
           "lunchAllowanceMinutes",
           "teaAllowanceMinutes",
-          "lateGraceMinutes"
+          "lateGraceMinutes",
+          "halfDayThresholdMinutes"
         ]
       },
       "CreateAttendanceRuleDto": {
@@ -49926,6 +49961,13 @@
             "maximum": 240,
             "description": "Minutes after the shift start a check-in still counts as on time."
           },
+          "halfDayThresholdMinutes": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 1440,
+            "description": "A checked-out day with fewer worked minutes counts as a half day (T-2190); 0 = half the shift."
+          },
           "reason": {
             "type": "string",
             "maxLength": 200
@@ -49968,6 +50010,9 @@
               ]
             }
           },
+          "compOff": {
+            "type": "boolean"
+          },
           "active": {
             "type": "boolean"
           }
@@ -49980,6 +50025,7 @@
           "carryForwardDays",
           "prorateFirstYear",
           "appliesToEmployeeTypes",
+          "compOff",
           "active"
         ]
       },
@@ -50046,6 +50092,10 @@
                 "INTERN"
               ]
             }
+          },
+          "compOff": {
+            "type": "boolean",
+            "description": "The comp-off type (T-2190, D-22190): its allowance is the comp-off credits earned for work on holidays. Paid, with no yearly allowance, carry-forward or pro-rating; one per agency."
           }
         },
         "required": [
@@ -50088,6 +50138,10 @@
                 "INTERN"
               ]
             }
+          },
+          "compOff": {
+            "type": "boolean",
+            "description": "Make it, or stop it being, the comp-off type (T-2190, D-22190). Its allowance is then the credits earned."
           },
           "active": {
             "type": "boolean",
@@ -50184,12 +50238,19 @@
           },
           "name": {
             "type": "string"
+          },
+          "departments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "id",
           "date",
-          "name"
+          "name",
+          "departments"
         ]
       },
       "HolidayPage": {
@@ -50229,6 +50290,14 @@
           "name": {
             "type": "string",
             "example": "Diwali"
+          },
+          "departments": {
+            "maxItems": 50,
+            "description": "The departments the holiday is for (T-2190, D-22190), matched without case or extra spaces. Empty or left out = everyone.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

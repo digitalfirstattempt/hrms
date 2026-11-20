@@ -17,3 +17,11 @@ export const squashOrNull = ({ value }: { value: unknown }) => {
   const squashed = value.trim().replace(/\s+/g, ' ');
   return squashed === '' ? null : squashed;
 };
+
+/** Trims and collapses whitespace in each string of a list (holiday departments, T-2190); other values pass through. */
+export const squashEach = ({ value }: { value: unknown }) =>
+  Array.isArray(value)
+    ? value.map((v: unknown) =>
+        typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : v,
+      )
+    : value;

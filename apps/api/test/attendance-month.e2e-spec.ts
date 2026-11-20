@@ -96,6 +96,9 @@ describe('GET /attendance/month (e2e, T-421)', () => {
       loggedInMinutes: 480,
       breakMinutes: { BREAK: 0, LUNCH: 0, TEA: 0 },
       shortfallHalfDays: 0,
+      shortDayHalfDays: 0,
+      halfDays: 0,
+      compOffDays: 0,
     });
     expect(days.filter((d) => d.status === 'CHECKED_OUT').length).toBe(
       res.body.summary.daysPresent,

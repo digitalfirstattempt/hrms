@@ -12,7 +12,10 @@ import { formatShiftTime, kolkataMinuteOfDay } from '../auth/shift.js';
 import { attendancePeopleScope } from '../common/data-scope.js';
 import { indiaDay, toDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { AttendanceRulesService } from '../attendance-rules/attendance-rules.service.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
+import { dayRulesFor } from '../leave-policy/working-days.js';
+import { halfDayThreshold } from './half-day.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { csvField } from '../reports/report-csv.js';
 import {
@@ -67,6 +70,9 @@ const MONTH_HEADERS = [
   'Logged in (minutes)',
   'Worked (minutes)',
   ...BREAK_HEADERS,
+  'Half days (short day)',
+  'Half days (total)',
+  'Comp-off earned (days)',
 ];
 
 const PERSON_EXPORT_SELECT = {
@@ -76,6 +82,8 @@ const PERSON_EXPORT_SELECT = {
   role: true,
   shiftStartMinute: true,
   shiftEndMinute: true,
+  department: true,
+  employeeType: true,
 } satisfies Prisma.UserSelect;
 
 type ExportPerson = Prisma.UserGetPayload<{
@@ -119,6 +127,7 @@ export class AttendanceExportService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly policy: LeavePolicyService,
+    private readonly attendanceRules: AttendanceRulesService,
   ) {}
 
   /** One row per person on `date`: times, status, logged-in and worked minutes, breaks per category. */
@@ -175,6 +184,9 @@ export class AttendanceExportService {
       s.loggedInMinutes,
       s.workedMinutes,
       ...BREAK_CATEGORIES.map((c) => s.breakMinutes[c]),
+      s.shortDayHalfDays,
+      s.halfDays,
+      s.compOffDays,
     ]);
     this.logger.log(`Attendance month export ${month} by ${caller.id}`);
     return {
@@ -218,6 +230,7 @@ export class AttendanceExportService {
             },
           },
           shortfall: { select: { status: true } },
+          compOffCredit: { select: { halfDays: true } },
         },
         orderBy: [{ userId: 'asc' }, { day: 'asc' }],
         take: ids.length * range.days.length,
@@ -240,15 +253,19 @@ export class AttendanceExportService {
         take: ids.length * LEAVES_PER_PERSON,
       }),
     ]);
-    const rules = await this.policy.rules(
-      caller.agencyId,
-      range.first,
-      range.last,
-    );
+    // Each person's holidays (for everyone or their department) and half-day threshold (T-2190, D-22190).
+    const [rules, personRules] = await Promise.all([
+      this.policy.agencyRules(caller.agencyId, range.first, range.last),
+      this.attendanceRules.rulesFor(caller.agencyId, people),
+    ]);
     const recordsBy = new Map<string, MonthRecord[]>();
-    for (const { userId, shortfall, ...r } of records) {
+    for (const { userId, shortfall, compOffCredit, ...r } of records) {
       const list = recordsBy.get(userId) ?? [];
-      list.push({ ...r, shortfallStatus: shortfall?.status ?? null });
+      list.push({
+        ...r,
+        shortfallStatus: shortfall?.status ?? null,
+        compOffHalfDays: compOffCredit?.halfDays ?? 0,
+      });
       recordsBy.set(userId, list);
     }
     const leavesBy = new Map<string, MonthLeave[]>();
@@ -265,7 +282,11 @@ export class AttendanceExportService {
         recordsBy.get(person.id) ?? [],
         leavesBy.get(person.id) ?? [],
         today,
-        rules,
+        dayRulesFor(rules, person.department),
+        halfDayThreshold(
+          personRules.get(person.id)?.halfDayThresholdMinutes.value ?? 0,
+          person,
+        ),
       ),
     }));
   }

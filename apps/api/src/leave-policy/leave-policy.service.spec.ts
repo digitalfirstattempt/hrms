@@ -21,6 +21,7 @@ const casual = {
   carryForwardDays: 0,
   prorateFirstYear: false,
   appliesToEmployeeTypes: [] as EmployeeType[],
+  compOff: false,
   active: true,
 };
 
@@ -51,7 +52,11 @@ function setup(
       })),
     },
     holiday: {
-      findUnique: vi.fn().mockResolvedValue(over.holiday ?? null),
+      findUnique: vi
+        .fn()
+        .mockResolvedValue(
+          over.holiday ? { departments: [], ...over.holiday } : null,
+        ),
       create: vi.fn().mockImplementation(({ data }) => ({
         id: 'h1',
         ...data,
@@ -142,6 +147,50 @@ describe('LeavePolicyService leave types', () => {
     const { service, tx } = setup({ nameTaken: true });
     await expect(
       service.createType(OWNER, { name: 'casual', paid: true }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.leaveType.create).not.toHaveBeenCalled();
+  });
+
+  it('makes a comp-off type only paid and with no yearly allowance (T-2190)', async () => {
+    const { service, tx } = setup();
+    await expect(
+      service.createType(OWNER, {
+        name: 'Comp-off',
+        paid: true,
+        yearlyAllowanceDays: 5,
+        compOff: true,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.createType(OWNER, {
+        name: 'Comp-off',
+        paid: false,
+        compOff: true,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.leaveType.create).not.toHaveBeenCalled();
+    const created = await service.createType(OWNER, {
+      name: 'Comp-off',
+      paid: true,
+      compOff: true,
+    });
+    expect(created.compOff).toBe(true);
+    expect(
+      tx.leavePolicyChange.create.mock.calls[0][0].data.toValue,
+    ).toMatchObject({ compOff: true, yearlyAllowanceDays: null });
+  });
+
+  it('refuses a second comp-off type in the agency (409, T-2190)', async () => {
+    const { service, tx } = setup({ nameTaken: true });
+    tx.leaveType.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'other' });
+    await expect(
+      service.createType(OWNER, {
+        name: 'Comp-off 2',
+        paid: true,
+        compOff: true,
+      }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(tx.leaveType.create).not.toHaveBeenCalled();
   });
@@ -356,6 +405,7 @@ describe('LeavePolicyService holidays', () => {
       id: 'h1',
       date: '2026-12-25',
       name: 'Christmas',
+      departments: [],
     });
     expect(tx.leavePolicyChange.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -496,8 +546,16 @@ describe('LeavePolicyService rules and holiday calendar exceptions', () => {
   it('rules loads holidays in date range and maps to holiday Map', async () => {
     const { service, prisma } = setup({ policy: { weeklyOffDays: [0, 6] } });
     prisma.holiday.findMany = vi.fn().mockResolvedValue([
-      { date: new Date('2026-10-02T00:00:00Z'), name: 'Gandhi Jayanti' },
-      { date: new Date('2026-10-31T00:00:00Z'), name: 'Diwali' },
+      {
+        date: new Date('2026-10-02T00:00:00Z'),
+        name: 'Gandhi Jayanti',
+        departments: [],
+      },
+      {
+        date: new Date('2026-10-31T00:00:00Z'),
+        name: 'Diwali',
+        departments: [],
+      },
     ]);
 
     const rules = await service.rules(

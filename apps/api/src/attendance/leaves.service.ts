@@ -61,6 +61,7 @@ const LEAVE_TYPE_RULES = {
   carryForwardDays: true,
   prorateFirstYear: true,
   appliesToEmployeeTypes: true,
+  compOff: true,
 } satisfies Prisma.LeaveTypeSelect;
 
 type LeaveTypeRules = Prisma.LeaveTypeGetPayload<{
@@ -424,6 +425,7 @@ export class LeavesService {
         select: {
           employeeType: true,
           joiningDate: true,
+          department: true,
           reportsTo: { select: { id: true, archivedAt: true } },
         },
       });
@@ -446,11 +448,13 @@ export class LeavesService {
       const halfDays = countLeaveHalfDays(
         dto.startDate,
         dto.endDate,
+        // A holiday for another department is a working day for this person (T-2190, D-22190).
         await this.policy.rules(
           caller.agencyId,
           dto.startDate,
           dto.endDate,
           tx,
+          me.department,
         ),
         { startHalf, endHalf },
       );
@@ -693,7 +697,8 @@ export class LeavesService {
    * The person's allowance for each type in `year` (T-762, D-087): the yearly allowance, pro-rated
    * for a first year when the type says so, plus what the type carries over from the unused
    * part of the year before. `allowanceDays` is null without a cap; `carriedDays` is the part that
-   * came from last year. Read, never stored: a policy change applies to the balance at once.
+   * came from last year. Read, never stored: a policy change applies to the balance at once. The comp-off type's
+   * allowance is the comp-off credits earned in `year` (T-2190, D-22190), with nothing carried.
    */
   private async allowancesFor(
     db: Prisma.TransactionClient,
@@ -724,8 +729,27 @@ export class LeavesService {
     const usedLastBy = new Map(
       usedLast.map((u) => [u.leaveTypeId, halvesToDays(u._sum.halfDays ?? 0)]),
     );
+    const earned = types.some((t) => t.compOff)
+      ? halvesToDays(
+          (
+            await db.compOffCredit.aggregate({
+              where: {
+                userId,
+                day: {
+                  gte: toDbDate(`${year}-01-01`),
+                  lte: toDbDate(`${year}-12-31`),
+                },
+              },
+              _sum: { halfDays: true },
+            })
+          )._sum.halfDays ?? 0,
+        )
+      : 0;
     return new Map(
       types.map((type) => {
+        if (type.compOff) {
+          return [type.id, { allowanceDays: earned, carriedDays: 0 }];
+        }
         const rule: AllowanceRule = type.paid
           ? type
           : { ...type, yearlyAllowanceDays: null };

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   DEFAULT_WEEKLY_OFF_DAYS,
+  departmentKey,
   EMPLOYEE_TYPES,
   WEEKDAY_LABEL,
   type EmployeeType,
@@ -33,7 +34,11 @@ import type {
 import { actionOf, describeChange } from './change-lines.js';
 import { lockLeaveTypes } from './type-lock.js';
 import type { ListLeavePolicyChangesQuery } from './dto/leave-policy-change.query.js';
-import type { DayRules } from './working-days.js';
+import {
+  dayRulesFor,
+  type AgencyDayRules,
+  type DayRules,
+} from './working-days.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Tx = Prisma.TransactionClient;
@@ -46,6 +51,7 @@ const TYPE_SELECT = {
   carryForwardDays: true,
   prorateFirstYear: true,
   appliesToEmployeeTypes: true,
+  compOff: true,
   active: true,
 } satisfies Prisma.LeaveTypeSelect;
 
@@ -53,6 +59,7 @@ const HOLIDAY_SELECT = {
   id: true,
   date: true,
   name: true,
+  departments: true,
 } satisfies Prisma.HolidaySelect;
 
 const NO_TYPE = 'This leave type was not found.';
@@ -66,12 +73,25 @@ function typeValue(type: LeaveTypeResponse): Prisma.InputJsonObject {
     carryForwardDays: type.carryForwardDays,
     prorateFirstYear: type.prorateFirstYear,
     appliesToEmployeeTypes: type.appliesToEmployeeTypes,
+    compOff: type.compOff,
     active: type.active,
   };
 }
 
 /** The allowance rules need an allowance to work on (the database CHECKs say the same). */
 function assertExtras(type: LeaveTypeResponse): void {
+  // A comp-off type's allowance is the credits earned (T-2190, D-22190), so it has no yearly number of its own.
+  if (
+    type.compOff &&
+    (!type.paid ||
+      type.yearlyAllowanceDays !== null ||
+      type.carryForwardDays > 0 ||
+      type.prorateFirstYear)
+  ) {
+    throw new BadRequestException(
+      'A comp-off leave type is paid and has no yearly allowance, carry-forward or pro-rating: its days are the comp-off credits earned.',
+    );
+  }
   if (
     type.yearlyAllowanceDays === null &&
     (type.carryForwardDays > 0 || type.prorateFirstYear)
@@ -99,9 +119,35 @@ function holidayResponse(row: {
   id: string;
   date: Date;
   name: string;
+  departments: string[];
 }): HolidayResponse {
-  return { id: row.id, date: fromDbDate(row.date), name: row.name };
+  return {
+    id: row.id,
+    date: fromDbDate(row.date),
+    name: row.name,
+    departments: row.departments,
+  };
 }
+
+/** The departments as typed, each once by `departmentKey`, first spelling kept (T-2190). */
+function uniqueDepartments(departments: readonly string[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const d of departments) {
+    const key = departmentKey(d);
+    if (key && !byKey.has(key)) byKey.set(key, d);
+  }
+  return [...byKey.values()];
+}
+
+/** What a holiday's audit row keeps; `departments` only when it is not for everyone (older rows have none). */
+function holidayValue(h: HolidayResponse): Prisma.InputJsonObject {
+  return h.departments.length === 0
+    ? { date: h.date, name: h.name }
+    : { date: h.date, name: h.name, departments: h.departments };
+}
+
+const COMP_OFF_TAKEN =
+  'There is already a comp-off leave type. Turn it off there first.';
 
 /**
  * The leave policy the Owner maintains in Settings (T-419, D-078): leave types, holidays and the
@@ -144,6 +190,7 @@ export class LeavePolicyService {
       carryForwardDays: dto.carryForwardDays ?? 0,
       prorateFirstYear: dto.prorateFirstYear ?? false,
       appliesToEmployeeTypes: sortedTypes(dto.appliesToEmployeeTypes ?? []),
+      compOff: dto.compOff ?? false,
     };
     assertExtras({
       id: '',
@@ -156,6 +203,7 @@ export class LeavePolicyService {
     return this.prisma.$transaction(async (tx) => {
       await this.lockTypes(tx);
       await this.assertNameFree(tx, caller, dto.name, null);
+      if (extras.compOff) await this.assertCompOffFree(tx, caller, null);
       const created = await tx.leaveType.create({
         data: {
           agencyId: caller.agencyId,
@@ -225,6 +273,7 @@ export class LeavePolicyService {
             ? (dto.appliesToEmployeeTypes ?? [])
             : current.appliesToEmployeeTypes,
         ),
+        compOff: dto.compOff ?? current.compOff,
         active: dto.active ?? current.active,
         id,
       };
@@ -238,6 +287,9 @@ export class LeavePolicyService {
       if (next.name !== current.name) {
         await this.assertNameFree(tx, caller, next.name, id);
       }
+      if (next.compOff && !current.compOff) {
+        await this.assertCompOffFree(tx, caller, id);
+      }
       const saved = await tx.leaveType.update({
         where: { id, agencyId: caller.agencyId },
         data: {
@@ -247,6 +299,7 @@ export class LeavePolicyService {
           carryForwardDays: next.carryForwardDays,
           prorateFirstYear: next.prorateFirstYear,
           appliesToEmployeeTypes: next.appliesToEmployeeTypes,
+          compOff: next.compOff,
           active: next.active,
         },
         select: TYPE_SELECT,
@@ -277,6 +330,23 @@ export class LeavePolicyService {
   /** Two edits at once can't both pass the name check; leave requests hold the shared side while they read a type. */
   private async lockTypes(tx: Tx): Promise<void> {
     await lockLeaveTypes(tx, 'exclusive');
+  }
+
+  /** One comp-off type per agency (the partial unique index backs it; the type lock is held). */
+  private async assertCompOffFree(
+    tx: Tx,
+    caller: Caller,
+    exceptId: string | null,
+  ): Promise<void> {
+    const taken = await tx.leaveType.findFirst({
+      where: {
+        agencyId: caller.agencyId,
+        compOff: true,
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (taken) throw new ConflictException(COMP_OFF_TAKEN);
   }
 
   private async assertNameFree(
@@ -349,7 +419,12 @@ export class LeavePolicyService {
         );
       }
       const created = await tx.holiday.create({
-        data: { agencyId: caller.agencyId, date, name: dto.name },
+        data: {
+          agencyId: caller.agencyId,
+          date,
+          name: dto.name,
+          departments: uniqueDepartments(dto.departments ?? []),
+        },
         select: HOLIDAY_SELECT,
       });
       const response = holidayResponse(created);
@@ -358,7 +433,7 @@ export class LeavePolicyService {
           subject: 'HOLIDAY',
           subjectId: created.id,
           label: `${sentenceDay(response.date)}: ${response.name}`,
-          toValue: { date: response.date, name: response.name },
+          toValue: holidayValue(response),
           agencyId: caller.agencyId,
           changedById: caller.id,
         },
@@ -387,7 +462,7 @@ export class LeavePolicyService {
           subject: 'HOLIDAY',
           subjectId: id,
           label: `${sentenceDay(response.date)}: ${response.name}`,
-          fromValue: { date: response.date, name: response.name },
+          fromValue: holidayValue(response),
           agencyId: caller.agencyId,
           changedById: caller.id,
         },
@@ -514,13 +589,31 @@ export class LeavePolicyService {
 
   // ---- what leave requests read ----
 
-  /** The weekly offs and the holidays from `from` to `to` (`YYYY-MM-DD`, both included). Read per request, never cached. */
+  /**
+   * The weekly offs and the holidays from `from` to `to` (`YYYY-MM-DD`, both included) for a person of `department`:
+   * holidays for everyone and, with a department, those for it (T-2190, D-22190). `null` = only the holidays for
+   * everyone (the payroll run's agency-wide working days). Read per request, never cached.
+   */
   async rules(
     agencyId: string,
     from: string,
     to: string,
     tx?: Tx,
+    department: string | null = null,
   ): Promise<DayRules> {
+    return dayRulesFor(
+      await this.agencyRules(agencyId, from, to, tx),
+      department,
+    );
+  }
+
+  /** Every holiday of the range with its departments, for a caller that narrows them per person (the export, the sweep). */
+  async agencyRules(
+    agencyId: string,
+    from: string,
+    to: string,
+    tx?: Tx,
+  ): Promise<AgencyDayRules> {
     const db = tx ?? this.prisma;
     const [policy, holidays] = await Promise.all([
       db.leavePolicy.findUnique({
@@ -529,12 +622,17 @@ export class LeavePolicyService {
       }),
       db.holiday.findMany({
         where: { agencyId, date: { gte: toDbDate(from), lte: toDbDate(to) } },
-        select: { date: true, name: true },
+        select: { date: true, name: true, departments: true },
       }),
     ]);
     return {
       weeklyOffs: policy ? policy.weeklyOffDays : DEFAULT_WEEKLY_OFF_DAYS,
-      holidays: new Map(holidays.map((h) => [fromDbDate(h.date), h.name])),
+      holidays: new Map(
+        holidays.map((h) => [
+          fromDbDate(h.date),
+          { name: h.name, departments: h.departments },
+        ]),
+      ),
     };
   }
 }
