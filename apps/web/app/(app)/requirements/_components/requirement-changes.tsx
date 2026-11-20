@@ -56,6 +56,11 @@ function ChangeLines({ change }: { change: RequirementChange }) {
           </span>
         </span>
       )}
+      {change.fromJdFileName !== change.toJdFileName && (
+        <span className="break-words">
+          <span className="font-medium">JD file</span> {change.fromJdFileName ?? "None"} → {change.toJdFileName ?? "Removed"}
+        </span>
+      )}
       {change.fromFeePaise !== change.toFeePaise && (
         <span>
           <span className="font-medium">Fee</span>{" "}
@@ -68,7 +73,7 @@ function ChangeLines({ change }: { change: RequirementChange }) {
   );
 }
 
-/** Who changed this requirement's status, openings, priority or fee, newest first, server-paginated. */
+/** Who changed this requirement's status, openings, priority, fee, replacement days or JD file, newest first, server-paginated. */
 export function RequirementChanges({ requirementId }: { requirementId: string }) {
   const [page, setPage] = useState(1);
   const { data, isPending, error } = useRequirementChanges(requirementId, page);
@@ -85,7 +90,7 @@ export function RequirementChanges({ requirementId }: { requirementId: string })
         <Skeleton className="h-16" />
       ) : data.items.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          No changes recorded. A change of status, openings, priority, fee or replacement days will show here.
+          No changes recorded. A change of status, openings, priority, fee, replacement days or JD file will show here.
         </p>
       ) : (
         <>

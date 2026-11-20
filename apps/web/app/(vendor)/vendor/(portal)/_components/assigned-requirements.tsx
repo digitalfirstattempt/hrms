@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
-import { Briefcase, Building2, Download, IndianRupee, MapPin } from "lucide-react";
+import { Briefcase, Building2, Download, FileText, IndianRupee, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -18,11 +18,11 @@ import { saveBlob } from "@/lib/save-blob";
 import { ALL_JDS_FILE_NAME, jdFileName } from "./format";
 import { useCurrentVendor } from "@/lib/vendor-session";
 import { JobResponse } from "./job-response";
-import { useAssignedRequirements, useDownloadAllJds, useDownloadJd, useHasAssignedRequirements, type AssignedRequirement } from "./queries";
+import { useAssignedRequirements, useDownloadAllJds, useDownloadJd, useDownloadJdFile, useHasAssignedRequirements, type AssignedRequirement } from "./queries";
 
 /**
  * "Assigned requirements" (T-705, D-051): the open jobs First Attempt shared with this vendor, each
- * with its location and job text and a "Download JD" button. A vendor sees the client's name only when
+ * with its location and job text, a "Download JD" button and, when staff attached one, the JD file (T-2151b, D-22151b). A vendor sees the client's name only when
  * staff chose to show it on the job (`clientName`, T-2054, D-2151); otherwise the API sends null. Search and page live in the URL (`rq`, `rpage`,
  * so they do not clash with "My submissions").
  */
@@ -94,6 +94,15 @@ export function AssignedRequirements() {
 function RequirementCard({ requirement }: { requirement: AssignedRequirement }) {
   const vendor = useCurrentVendor();
   const download = useDownloadJd();
+  const downloadFile = useDownloadJdFile();
+  const jdFile = requirement.jdFile;
+  const onDownloadFile = () => {
+    if (!jdFile) return;
+    downloadFile.mutate(requirement.id, {
+      onSuccess: (blob) => saveBlob(blob, jdFile.fileName),
+      onError: (e) => toast.error(errorMessage(e)),
+    });
+  };
   const onDownload = () => {
     download.mutate(requirement.id, {
       onSuccess: (blob) => saveBlob(blob, jdFileName(requirement.title)),
@@ -122,9 +131,23 @@ function RequirementCard({ requirement }: { requirement: AssignedRequirement }) 
             </p>
           )}
         </div>
-        <Button type="button" variant="outline" size="sm" disabled={download.isPending} onClick={onDownload} aria-label={`Download JD for ${requirement.title}`}>
-          <Download /> {download.isPending ? "Preparing…" : "Download JD"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" disabled={download.isPending} onClick={onDownload} aria-label={`Download JD for ${requirement.title}`}>
+            <Download /> {download.isPending ? "Preparing…" : "Download JD"}
+          </Button>
+          {jdFile && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={downloadFile.isPending}
+              onClick={onDownloadFile}
+              aria-label={`Download JD file ${jdFile.fileName} for ${requirement.title}`}
+            >
+              <FileText /> {downloadFile.isPending ? "Preparing…" : "JD file"}
+            </Button>
+          )}
+        </div>
       </div>
       {requirement.description ? (
         <details className="group mt-3 text-sm">

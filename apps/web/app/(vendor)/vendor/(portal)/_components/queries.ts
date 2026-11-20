@@ -111,6 +111,13 @@ export function useDownloadJd() {
   });
 }
 
+/** The JD file staff attached to a shared job (`GET /vendor-portal/requirements/:id/jd-file`, T-2151b), as a blob. */
+export function useDownloadJdFile() {
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.GET("/vendor-portal/requirements/{id}/jd-file", { params: { path: { id } }, parseAs: "blob" })),
+  });
+}
+
 /** Sends the resume as multipart. The generated type says `string` (binary); the real body is the file. */
 function putResume(id: string, file: File) {
   return unwrap(

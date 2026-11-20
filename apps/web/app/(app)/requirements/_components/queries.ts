@@ -266,6 +266,15 @@ export function useUploadJdFile() {
   });
 }
 
+/** Removes the JD file without a replacement (`DELETE /requirements/:id/jd-file`, T-2151b); the API logs a change. */
+export function useRemoveJdFile(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => unwrap(api.DELETE("/requirements/{id}/jd-file", { params: { path: { id: requirementId } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
 /** The JD file as a blob (`GET /requirements/:id/jd-file`), for a download. */
 export function useDownloadJdFile(requirementId: string) {
   return useMutation({
