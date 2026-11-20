@@ -43,9 +43,9 @@ const NO_REASON = "none";
 export function JoiningStatusSection({ joining, onDone }: { joining: Joining; onDone: () => void }) {
   const status = joining.status;
   const options = NEXT_STATUS[status];
-  // Joined confirmed and Not joined from Pending are the onboarding person's, the client's Manager's or the Owner's
-  // (T-2240, D-22240); the API refuses anyone else, so the form is not offered to them.
-  const mayChange = status !== "SCHEDULED" || joining.decidesOutcome;
+  // Joined confirmed and Not joined from Pending, and overturning Not joined to Joined, are the onboarding person's, the
+  // client's Manager's or the Owner's (T-2240, D-22240); the API refuses anyone else, so the form is not offered to them.
+  const mayChange = (status !== "SCHEDULED" && status !== "NOT_JOINED") || joining.decidesOutcome;
   const [to, setTo] = useState<JoiningStatus>(options[0]);
   const [reasonId, setReasonId] = useState(NO_REASON);
   const move = useMoveJoiningStage();

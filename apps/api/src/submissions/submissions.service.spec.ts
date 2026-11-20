@@ -25,7 +25,10 @@ import {
   sameJobBlock,
 } from './submissions.service.js';
 import { NOT_OUTCOME_DECIDER } from './submission-messages.js';
-import { confirmsJoiningOutcome } from './change-stage.js';
+import {
+  assertOutcomeDecider,
+  confirmsJoiningOutcome,
+} from './change-stage.js';
 
 // Only the database read is stubbed; the real rules run in pipeline-config/pipeline-rules.spec.ts and the e2e specs (T-836).
 // These specs check that the service calls it with the right move and stops when it refuses.
@@ -703,15 +706,16 @@ describe('SubmissionsService', () => {
     });
 
     describe('confirming a Pending joining (T-2240, D-22240)', () => {
-      const joiningAt = (client: {
-        managerId: string;
-        onboardingOwner: unknown;
-      }) => ({
+      const joiningAt = (
+        client: { managerId: string; onboardingOwner: unknown },
+        joinedBefore = 0,
+      ) => ({
         id: 'j',
         submission: {
           requirement: {
             client: { ...client, agency: { onboardingOwner: null } },
           },
+          _count: { stageChanges: joinedBefore },
         },
       });
       const tlUnder = (managerId: string) => ({
@@ -762,13 +766,37 @@ describe('SubmissionsService', () => {
         expect(res.stage).toBe('DROPPED');
       });
 
-      it('reads only a move from Pending to Joined or Dropped as the confirmation', () => {
+      it('is 403 from Not joined back to Joined for a Team Lead who is not the onboarding owner', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(row('DROPPED'));
+        prisma.joining.findUnique.mockResolvedValue(
+          joiningAt({ managerId: 'm', onboardingOwner: null }),
+        );
+        await expect(
+          service.move(as('TL'), SUBMISSION, { stage: 'JOINED' }),
+        ).rejects.toThrow(new ForbiddenException(NOT_OUTCOME_DECIDER));
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('leaves the correction of a drop after joining back to Joined to every writer', async () => {
+        prisma.joining.findUnique.mockResolvedValue(
+          joiningAt({ managerId: 'm', onboardingOwner: null }, 1),
+        );
+        await expect(
+          assertOutcomeDecider(prisma as never, as('TL'), {
+            submissionId: SUBMISSION,
+            from: 'DROPPED',
+            to: 'JOINED',
+          }),
+        ).resolves.toBeUndefined();
+      });
+
+      it('reads a move to Joined, or to Dropped from Pending, as a possible confirmation', () => {
         expect(confirmsJoiningOutcome('SELECTED', 'JOINED')).toBe(true);
         expect(confirmsJoiningOutcome('INTERVIEW_COMPLETED', 'DROPPED')).toBe(
           true,
         );
+        expect(confirmsJoiningOutcome('DROPPED', 'JOINED')).toBe(true);
         expect(confirmsJoiningOutcome('JOINED', 'DROPPED')).toBe(false);
-        expect(confirmsJoiningOutcome('DROPPED', 'JOINED')).toBe(false);
         expect(confirmsJoiningOutcome('SELECTED', 'SCREENING')).toBe(false);
       });
     });

@@ -523,8 +523,27 @@ describe('Joining flow (e2e)', () => {
       ).expect(200);
       expect(await stageOf(submissionId)).toBe('JOINED');
 
-      // After Joined confirmed, a drop after joining stays with every joining writer.
+      // After Joined confirmed, a drop after joining and its correction back to Joined stay with every joining writer.
       await move(tlCookie, submissionId, 'DROPPED').expect(200);
+      await move(tlCookie, submissionId, 'JOINED').expect(200);
+    });
+
+    it('is 403 for a TL who is not the onboarding person on Not joined back to Joined', async () => {
+      const { submissionId, joiningId, tlCookie, managerCookie } =
+        await pendingWithOnboarder();
+      await move(managerCookie, submissionId, 'DROPPED').expect(200);
+      const notJoined = await get(tlCookie, `/joinings/${joiningId}`).expect(
+        200,
+      );
+      expect(notJoined.body.status).toBe('NOT_JOINED');
+
+      const refused = await move(tlCookie, submissionId, 'JOINED');
+      expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+      expect(await stageOf(submissionId)).toBe('DROPPED');
+
+      // The client's Manager may overturn it.
+      await move(managerCookie, submissionId, 'JOINED').expect(200);
+      expect(await stageOf(submissionId)).toBe('JOINED');
     });
 
     it("lets the onboarding person, the client's Manager and the Owner confirm", async () => {
