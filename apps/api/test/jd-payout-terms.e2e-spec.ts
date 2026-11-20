@@ -602,8 +602,16 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     expect(await incentives()).toEqual([]);
     expect((await earnings(c.recruiter)).expectedPaise).toBe(100_000);
 
-    // Paid in full: 10% of the ₹10,000 fee received.
+    // Paid in full, before any sweep: not raised yet, but already the recruiter's Due, never in no bucket.
     await receive(invoiceId, 590_000);
+    expect(await incentives()).toEqual([]);
+    expect(await earnings(c.recruiter)).toMatchObject({
+      expectedPaise: 0,
+      duePaise: 100_000,
+      overduePaise: 0,
+    });
+
+    // The sweep raises it: 10% of the ₹10,000 fee received, counted once.
     await post(c.boss, '/incentives/refresh').expect(200);
     expect(await incentives()).toEqual([
       { recipientId: recruiter.id, amountPaise: 100_000, feePaise: 1_000_000 },

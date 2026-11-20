@@ -26,8 +26,12 @@ import {
 import { coveredByOriginal } from './incentive-sync.js';
 import { paidLineWhere } from '../vendor-payouts/commission-engine.js';
 import { receiptDueOn } from '../vendor-payouts/payout-release.js';
-import { owingWhere } from '../invoices/invoice-totals.js';
-import { receiptsForecastPaise } from './incentive-earnings.js';
+import type { EarningsBuckets } from '../vendor-payouts/payout-earnings.js';
+import {
+  addIncentive,
+  invoicePaid,
+  receiptsForecastPaise,
+} from './incentive-earnings.js';
 
 /** Joinings one rule reads in one sweep. A sweep that reaches it carries on at the next one (oldest first). */
 const RAISE_BATCH = 2000;
@@ -375,16 +379,21 @@ export class IncentiveRaiseService {
   }
 
   /**
-   * What the live receipts-basis rules will pay a person on joinings they have not raised yet (T-2222, D-2222): per rule,
-   * each Joined joining the rule's raise would pay this person (`recipientOf`, `creatorCovers`, the same date, agency,
-   * client and replacement filters as `raiseOnReceipts`) whose live invoice line is on an invoice still owed, at the
-   * rule's share of the line's fee (`receiptsForecastPaise`). A joining with a live incentive of the rule is left out, so
-   * once the client pays and the sweep raises it, it counts only as that incentive. Joinings are read in id batches.
+   * What the live receipts-basis rules will pay a person on joinings they have not raised yet (T-2222, D-2222), added to
+   * their `buckets`: per rule, each Joined joining the rule's raise would pay this person (`recipientOf`, `creatorCovers`,
+   * the same date, agency, client and replacement filters as `raiseOnReceipts`) with a live invoice line on an issued
+   * invoice that really owed something after credits and write-offs. While the invoice is owed it is expected, at the
+   * rule's share of the line's fee (`receiptsForecastPaise`). Once the client has paid in full it is what the sweep will
+   * raise (the share of the fee received, due seven days after the last receipt) and counts as due or overdue, so the
+   * money never drops out between the payment and the next sweep, which runs only when an approver reads incentives. A
+   * joining with a live incentive of the rule is left out, so a raised one counts only as that incentive. Joinings are
+   * read in id batches.
    */
   async forecastOnReceipts(
     person: { id: string; agencyId: string },
     today: string,
-  ): Promise<number> {
+    buckets: EarningsBuckets,
+  ): Promise<void> {
     const rules = await this.prisma.incentiveRule.findMany({
       where: {
         agencyId: person.agencyId,
@@ -397,11 +406,14 @@ export class IncentiveRaiseService {
       select: RULE_SELECT,
       orderBy: { id: 'asc' },
     });
+    // Paid or not: a paid invoice is raised only on the next sweep, so until then it is forecast too.
     const owingLine = {
       archivedAt: null,
-      invoice: owingWhere(this.prisma.invoice.fields),
+      invoice: {
+        status: 'ISSUED',
+        offsetPaise: { lt: this.prisma.invoice.fields.totalPaise },
+      },
     } satisfies Prisma.InvoiceLineWhereInput;
-    let total = 0;
     for (const rule of rules) {
       if (rule.basisPoints === null) continue;
       let cursor: string | undefined;
@@ -462,17 +474,37 @@ export class IncentiveRaiseService {
           const line =
             joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
           if (!line) continue;
-          total += receiptsForecastPaise(
-            line.feePaise,
-            line.invoice,
-            rule.basisPoints,
+          if (!invoicePaid(line.invoice)) {
+            buckets.expectedPaise += receiptsForecastPaise(
+              line.feePaise,
+              line.invoice,
+              rule.basisPoints,
+            );
+            continue;
+          }
+          // Paid in full: what `raiseOnReceipts` will raise, bucketed as that incentive will be.
+          const lastReceipt = line.invoice.payments[0];
+          addIncentive(
+            buckets,
+            {
+              status: 'PENDING',
+              heldAt: null,
+              amountPaise: percentOfFeePaise(
+                receivedFeePaise(line.feePaise, line.invoice),
+                rule.basisPoints,
+              ),
+              dueOn: lastReceipt
+                ? receiptDueOn(fromDbDate(lastReceipt.receivedOn))
+                : today,
+              clientPaid: true,
+            },
+            today,
           );
         }
         if (joinings.length < FORECAST_BATCH) break;
         cursor = joinings[joinings.length - 1]?.id;
       }
     }
-    return total;
   }
 
   private async raiseSlab(rule: RuleRow, today: string): Promise<RaiseResult> {

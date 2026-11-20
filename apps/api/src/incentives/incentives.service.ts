@@ -199,11 +199,8 @@ export class IncentivesService {
       if (rows.length < EARNINGS_BATCH) break;
       cursor = rows[rows.length - 1]?.id;
     }
-    // Receipts-basis rules raise only once the client pays: what they will pay on invoiced joinings is expected too.
-    buckets.expectedPaise += await this.raiser.forecastOnReceipts(
-      caller,
-      today,
-    );
+    // Receipts-basis rules raise only on a sweep after the client pays: what they will pay on invoiced joinings counts too.
+    await this.raiser.forecastOnReceipts(caller, today, buckets);
     return { ...buckets, asOf: today };
   }
 

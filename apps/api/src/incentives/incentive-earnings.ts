@@ -51,8 +51,8 @@ export function invoicePaid(invoice: {
 /**
  * What a receipts-basis rule will pay on a joining it has not raised yet (T-2222, D-2222): the rule's share of the
  * invoice line's fee while the invoice is still owed, so it shows as expected before the client pays. A paid invoice
- * gives 0 (the sweep raises the incentive, which then counts as itself), and so does one its credit notes and
- * write-offs cleared, since nothing more will be received on it.
+ * gives 0 (`forecastOnReceipts` counts it as due, at the share received, until the sweep raises it), and so does one
+ * its credit notes and write-offs cleared, since nothing more will be received on it.
  */
 export function receiptsForecastPaise(
   linePaise: number,
