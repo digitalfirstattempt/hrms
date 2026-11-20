@@ -927,69 +927,72 @@ model User {
   meetingInvites    MeetingAttendee[] @relation("MeetingAttendeeUser")
   notifications     Notification[]    @relation("NotificationRecipient")
 
-  managedClients                  Client[]                             @relation("ClientManager")
-  onboardingClients               Client[]                             @relation("ClientOnboardingOwner")
-  onboardingDefaultFor            Agency[]                             @relation("AgencyOnboardingOwner")
-  createdClients                  Client[]                             @relation("ClientCreatedBy")
-  createdRequirements             Requirement[]                        @relation("RequirementCreatedBy")
-  requirementAssignments          RequirementAssignment[]              @relation("AssignmentUser")
-  assignmentsMade                 RequirementAssignment[]              @relation("AssignmentAssignedBy")
-  payoutTermsFor                  RequirementPayoutTerm[]              @relation("PayoutTermUser")
-  payoutTermsSet                  RequirementPayoutTerm[]              @relation("PayoutTermUpdatedBy")
-  payoutTermChanges               RequirementPayoutTermChange[]        @relation("PayoutTermChangedBy")
-  clientChangesMade               ClientChange[]                       @relation("ClientChangeBy")
-  clientsHandedOver               ClientChange[]                       @relation("ClientChangeFromManager")
-  clientsTakenOver                ClientChange[]                       @relation("ClientChangeToManager")
-  assignmentChanges               RequirementAssignmentChange[]        @relation("AssignmentChangeUser")
-  coversFrom                      RequirementCover[]                   @relation("CoverFromUser")
-  coversTo                        RequirementCover[]                   @relation("CoverToUser")
-  coversCreated                   RequirementCover[]                   @relation("CoverCreatedBy")
-  clientCoversFrom                ClientCover[]                        @relation("ClientCoverFromUser")
-  clientCoversTo                  ClientCover[]                        @relation("ClientCoverToUser")
-  clientCoversCreated             ClientCover[]                        @relation("ClientCoverCreatedBy")
-  assignmentChangesMade           RequirementAssignmentChange[]        @relation("AssignmentChangeBy")
-  requirementChangesMade          RequirementChange[]                  @relation("RequirementChangeBy")
-  vendorPublicationChangesMade    RequirementVendorPublicationChange[] @relation("VendorPublicationChangeBy")
-  vendorVisibilityOverridesMade   VendorVisibilityOverride[]           @relation("VendorVisibilityOverrideBy")
-  vendorVisibilityChangesMade     VendorVisibilityChange[]             @relation("VendorVisibilityChangeBy")
-  requirementApprovalChangesMade  RequirementApprovalChange[]          @relation("RequirementApprovalChangeBy")
-  requirementCommercialChangesMade RequirementCommercialChange[]       @relation("RequirementCommercialChangeBy")
-  requirementStatusAsked          RequirementStatusRequest[]           @relation("RequirementStatusRequestedBy")
-  requirementStatusDecided        RequirementStatusRequest[]           @relation("RequirementStatusDecidedBy")
-  replacementDaysAsked            RequirementReplacementDaysRequest[]  @relation("ReplacementDaysRequestedBy")
-  replacementDaysDecided          RequirementReplacementDaysRequest[]  @relation("ReplacementDaysDecidedBy")
-  clientsArchived                 Client[]                             @relation("ClientArchivedBy")
-  clientsApprovalDecided          Client[]                             @relation("ClientApprovalDecidedBy")
-  clientApprovalChangesMade       ClientApprovalChange[]               @relation("ClientApprovalChangeBy")
-  clientFeeEditsMade              ClientFeeEdit[]                      @relation("ClientFeeEditBy")
-  clientCommercialEditsMade       ClientCommercialEdit[]               @relation("ClientCommercialEditBy")
-  clientEscalationsRaised         ClientEscalation[]                   @relation("ClientEscalationRaisedBy")
-  clientEscalationsResolved       ClientEscalation[]                   @relation("ClientEscalationResolvedBy")
-  clientEscalationChangesMade     ClientEscalationChange[]             @relation("ClientEscalationChangeBy")
-  clientCommercialSnapshotsMade   ClientCommercialSnapshot[]           @relation("ClientCommercialSnapshotBy")
-  paymentCommitmentsMade          PaymentCommitment[]                  @relation("PaymentCommitmentCreatedBy")
-  paymentCommitmentsClosed        PaymentCommitment[]                  @relation("PaymentCommitmentClosedBy")
-  paymentCommitmentChangesMade    PaymentCommitmentChange[]            @relation("PaymentCommitmentChangeBy")
-  collectionEscalationsRaised     CollectionEscalation[]               @relation("CollectionEscalationRaisedBy")
-  collectionEscalationsResolved   CollectionEscalation[]               @relation("CollectionEscalationResolvedBy")
-  collectionEscalationChangesMade CollectionEscalationChange[]         @relation("CollectionEscalationChangeBy")
-  vendorTicketsResolved           VendorTicket[]                       @relation("VendorTicketResolvedBy")
-  vendorTicketChangesMade         VendorTicketChange[]                 @relation("VendorTicketChangeBy")
-  platformInvoicesIssued          PlatformInvoice[]                    @relation("PlatformInvoiceIssuedBy")
-  platformInvoicesVoided          PlatformInvoice[]                    @relation("PlatformInvoiceVoidedBy")
-  platformCreditNotesIssued       PlatformCreditNote[]                 @relation("PlatformCreditNoteBy")
-  platformPaymentsRecorded        PlatformPayment[]                    @relation("PlatformPaymentRecordedBy")
-  platformPaymentsReversed        PlatformPayment[]                    @relation("PlatformPaymentReversedBy")
-  platformTransactionsMade        PlatformTransaction[]                @relation("PlatformTransactionBy")
-  agencyBillingChangesMade        AgencyBillingChange[]                @relation("AgencyBillingChangeBy")
-  supportRequestsRaised           SupportRequest[]                     @relation("SupportRequestRaisedBy")
-  supportRequestsAssigned         SupportRequest[]                     @relation("SupportRequestAssignedTo")
-  supportRequestsResolved         SupportRequest[]                     @relation("SupportRequestResolvedBy")
-  supportRequestChangesMade       SupportRequestChange[]               @relation("SupportRequestChangeBy")
-  supportRequestEvidenceAdded     SupportRequestEvidence[]             @relation("SupportRequestEvidenceBy")
-  supportRequestChangesFrom       SupportRequestChange[]               @relation("SupportRequestChangeFrom")
-  supportRequestChangesTo         SupportRequestChange[]               @relation("SupportRequestChangeTo")
-  vendorTicketEvidenceAdded       VendorTicketEvidence[]               @relation("VendorTicketEvidenceBy")
+  managedClients                   Client[]                             @relation("ClientManager")
+  onboardingClients                Client[]                             @relation("ClientOnboardingOwner")
+  onboardingDefaultFor             Agency[]                             @relation("AgencyOnboardingOwner")
+  createdClients                   Client[]                             @relation("ClientCreatedBy")
+  createdRequirements              Requirement[]                        @relation("RequirementCreatedBy")
+  requirementAssignments           RequirementAssignment[]              @relation("AssignmentUser")
+  assignmentsMade                  RequirementAssignment[]              @relation("AssignmentAssignedBy")
+  payoutTermsFor                   RequirementPayoutTerm[]              @relation("PayoutTermUser")
+  payoutTermsSet                   RequirementPayoutTerm[]              @relation("PayoutTermUpdatedBy")
+  payoutTermChanges                RequirementPayoutTermChange[]        @relation("PayoutTermChangedBy")
+  clientChangesMade                ClientChange[]                       @relation("ClientChangeBy")
+  clientsHandedOver                ClientChange[]                       @relation("ClientChangeFromManager")
+  clientsTakenOver                 ClientChange[]                       @relation("ClientChangeToManager")
+  assignmentChanges                RequirementAssignmentChange[]        @relation("AssignmentChangeUser")
+  coversFrom                       RequirementCover[]                   @relation("CoverFromUser")
+  coversTo                         RequirementCover[]                   @relation("CoverToUser")
+  coversCreated                    RequirementCover[]                   @relation("CoverCreatedBy")
+  clientCoversFrom                 ClientCover[]                        @relation("ClientCoverFromUser")
+  clientCoversTo                   ClientCover[]                        @relation("ClientCoverToUser")
+  clientCoversCreated              ClientCover[]                        @relation("ClientCoverCreatedBy")
+  leadCoverMovesFrom               ClientLeadCoverMove[]                @relation("LeadCoverMoveFrom")
+  leadCoverMovesTo                 ClientLeadCoverMove[]                @relation("LeadCoverMoveTo")
+  leadCoverMovesBy                 ClientLeadCoverMove[]                @relation("LeadCoverMoveBy")
+  assignmentChangesMade            RequirementAssignmentChange[]        @relation("AssignmentChangeBy")
+  requirementChangesMade           RequirementChange[]                  @relation("RequirementChangeBy")
+  vendorPublicationChangesMade     RequirementVendorPublicationChange[] @relation("VendorPublicationChangeBy")
+  vendorVisibilityOverridesMade    VendorVisibilityOverride[]           @relation("VendorVisibilityOverrideBy")
+  vendorVisibilityChangesMade      VendorVisibilityChange[]             @relation("VendorVisibilityChangeBy")
+  requirementApprovalChangesMade   RequirementApprovalChange[]          @relation("RequirementApprovalChangeBy")
+  requirementCommercialChangesMade RequirementCommercialChange[]        @relation("RequirementCommercialChangeBy")
+  requirementStatusAsked           RequirementStatusRequest[]           @relation("RequirementStatusRequestedBy")
+  requirementStatusDecided         RequirementStatusRequest[]           @relation("RequirementStatusDecidedBy")
+  replacementDaysAsked             RequirementReplacementDaysRequest[]  @relation("ReplacementDaysRequestedBy")
+  replacementDaysDecided           RequirementReplacementDaysRequest[]  @relation("ReplacementDaysDecidedBy")
+  clientsArchived                  Client[]                             @relation("ClientArchivedBy")
+  clientsApprovalDecided           Client[]                             @relation("ClientApprovalDecidedBy")
+  clientApprovalChangesMade        ClientApprovalChange[]               @relation("ClientApprovalChangeBy")
+  clientFeeEditsMade               ClientFeeEdit[]                      @relation("ClientFeeEditBy")
+  clientCommercialEditsMade        ClientCommercialEdit[]               @relation("ClientCommercialEditBy")
+  clientEscalationsRaised          ClientEscalation[]                   @relation("ClientEscalationRaisedBy")
+  clientEscalationsResolved        ClientEscalation[]                   @relation("ClientEscalationResolvedBy")
+  clientEscalationChangesMade      ClientEscalationChange[]             @relation("ClientEscalationChangeBy")
+  clientCommercialSnapshotsMade    ClientCommercialSnapshot[]           @relation("ClientCommercialSnapshotBy")
+  paymentCommitmentsMade           PaymentCommitment[]                  @relation("PaymentCommitmentCreatedBy")
+  paymentCommitmentsClosed         PaymentCommitment[]                  @relation("PaymentCommitmentClosedBy")
+  paymentCommitmentChangesMade     PaymentCommitmentChange[]            @relation("PaymentCommitmentChangeBy")
+  collectionEscalationsRaised      CollectionEscalation[]               @relation("CollectionEscalationRaisedBy")
+  collectionEscalationsResolved    CollectionEscalation[]               @relation("CollectionEscalationResolvedBy")
+  collectionEscalationChangesMade  CollectionEscalationChange[]         @relation("CollectionEscalationChangeBy")
+  vendorTicketsResolved            VendorTicket[]                       @relation("VendorTicketResolvedBy")
+  vendorTicketChangesMade          VendorTicketChange[]                 @relation("VendorTicketChangeBy")
+  platformInvoicesIssued           PlatformInvoice[]                    @relation("PlatformInvoiceIssuedBy")
+  platformInvoicesVoided           PlatformInvoice[]                    @relation("PlatformInvoiceVoidedBy")
+  platformCreditNotesIssued        PlatformCreditNote[]                 @relation("PlatformCreditNoteBy")
+  platformPaymentsRecorded         PlatformPayment[]                    @relation("PlatformPaymentRecordedBy")
+  platformPaymentsReversed         PlatformPayment[]                    @relation("PlatformPaymentReversedBy")
+  platformTransactionsMade         PlatformTransaction[]                @relation("PlatformTransactionBy")
+  agencyBillingChangesMade         AgencyBillingChange[]                @relation("AgencyBillingChangeBy")
+  supportRequestsRaised            SupportRequest[]                     @relation("SupportRequestRaisedBy")
+  supportRequestsAssigned          SupportRequest[]                     @relation("SupportRequestAssignedTo")
+  supportRequestsResolved          SupportRequest[]                     @relation("SupportRequestResolvedBy")
+  supportRequestChangesMade        SupportRequestChange[]               @relation("SupportRequestChangeBy")
+  supportRequestEvidenceAdded      SupportRequestEvidence[]             @relation("SupportRequestEvidenceBy")
+  supportRequestChangesFrom        SupportRequestChange[]               @relation("SupportRequestChangeFrom")
+  supportRequestChangesTo          SupportRequestChange[]               @relation("SupportRequestChangeTo")
+  vendorTicketEvidenceAdded        VendorTicketEvidence[]               @relation("VendorTicketEvidenceBy")
 
   writeOffsRequested                    InvoiceWriteOff[]                     @relation("WriteOffRequestedBy")
   invoiceNotesRaised                    InvoiceNote[]                         @relation("InvoiceNoteCreatedBy")
@@ -2266,14 +2269,14 @@ model ClientAgreementVersion {
 
 /// A job opening for a client.
 model Requirement {
-  id                 String                    @id @default(uuid())
+  id                 String                      @id @default(uuid())
   /// Human code, shown as REQ-0001.
-  code               Int                       @unique @default(autoincrement())
+  code               Int                         @unique @default(autoincrement())
   clientId           String
   title              String
-  openings           Int                       @default(1)
-  status             RequirementStatus         @default(OPEN)
-  priority           RequirementPriority       @default(MEDIUM)
+  openings           Int                         @default(1)
+  status             RequirementStatus           @default(OPEN)
+  priority           RequirementPriority         @default(MEDIUM)
   /// Free text, like clients.city.
   location           String?
   description        String?
@@ -2285,13 +2288,13 @@ model Requirement {
   /// Salary range offered, in paise; CHECK >= 0 and min <= max in the migration. `salaryBasis` says per what (T-2054, D-2150).
   salaryMinPaise     Int?
   salaryMaxPaise     Int?
-  salaryBasis        RequirementSalaryBasis    @default(MONTHLY_CTC)
+  salaryBasis        RequirementSalaryBasis      @default(MONTHLY_CTC)
   /// Show the client's name to vendors and on the public job page (T-2054, D-2151). False = hidden, as before.
-  showClientName     Boolean                   @default(false)
+  showClientName     Boolean                     @default(false)
   qualification      String?
   ageMin             Int?
   ageMax             Int?
-  gender             RequirementGender         @default(ANY)
+  gender             RequirementGender           @default(ANY)
   industry           String?
   /// Per-JD commercials (T-1643), fee roles only like `feePaise`: the fee as a percent of CTC in basis points (1200 = 12%), and the days a replacement is promised for.
   feePercentBp       Int?
@@ -2317,29 +2320,29 @@ model Requirement {
   jdFileSizeBytes    Int?
   jdFileUploadedAt   DateTime?
   /// What to do when as many candidates have Joined as there are openings (T-887, D-162).
-  filledRule         RequirementFilledRule     @default(OFF)
+  filledRule         RequirementFilledRule       @default(OFF)
   /// Open it again by itself when a Joined candidate leaves or openings go up, if the rule put it on hold or closed it.
-  autoReopen         Boolean                   @default(true)
+  autoReopen         Boolean                     @default(true)
   /// Set while the current status was put there by the rule, never by a person; null otherwise. Only then may it reopen.
   autoStatusAt       DateTime?
   /// Published by the agency to every active vendor (T-848, D-210); false = only the vendors it is shared with (`vendor_requirements`).
-  publishedToVendors Boolean                   @default(false)
+  publishedToVendors Boolean                     @default(false)
   /// The public apply link token (T-1645, D-1190): `/apply/<token>`; null = no public posting. A public job page is meant to be shared, so the token is stored as is.
-  applyToken         String?                   @unique
+  applyToken         String?                     @unique
   /// Opens of the public job page while it was live (T-1712, FLOW-018): every successful `GET /public/jobs/:token`, reloads included.
-  applyPageViews     Int                       @default(0)
+  applyPageViews     Int                         @default(0)
   /// When it was last published to every vendor (T-883, D-360): the start of the head-start window. Null while unpublished, and for rows published before this column or by a writer that never sets it (no window then).
   publishedAt        DateTime?
   /// Review before release (T-837, D-234). The column default is APPROVED so every writer that never asks (seed, tests, rows from before) stays released; `RequirementsService.create` sets NOT_SUBMITTED.
-  approvalStatus     RequirementApprovalStatus @default(APPROVED)
+  approvalStatus     RequirementApprovalStatus   @default(APPROVED)
   /// The reason of the latest rejection; null in every other state.
   approvalNote       String?
   createdById        String
   archivedAt         DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068).
   archivedById       String?
-  createdAt          DateTime                  @default(now())
-  updatedAt          DateTime                  @updatedAt
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
 
   client                   Client                               @relation(fields: [clientId], references: [id])
   createdBy                User                                 @relation("RequirementCreatedBy", fields: [createdById], references: [id])
@@ -2434,10 +2437,11 @@ model ClientCover {
   createdAt   DateTime               @default(now())
   updatedAt   DateTime               @updatedAt
 
-  client    Client @relation(fields: [clientId], references: [id])
-  fromUser  User   @relation("ClientCoverFromUser", fields: [fromUserId], references: [id])
-  toUser    User   @relation("ClientCoverToUser", fields: [toUserId], references: [id])
-  createdBy User   @relation("ClientCoverCreatedBy", fields: [createdById], references: [id])
+  client    Client                @relation(fields: [clientId], references: [id])
+  fromUser  User                  @relation("ClientCoverFromUser", fields: [fromUserId], references: [id])
+  toUser    User                  @relation("ClientCoverToUser", fields: [toUserId], references: [id])
+  createdBy User                  @relation("ClientCoverCreatedBy", fields: [createdById], references: [id])
+  leadMoves ClientLeadCoverMove[]
 
   @@index([clientId])
   @@index([fromUserId])
@@ -4408,21 +4412,21 @@ model PayrollCyclePolicy {
   scopeUserId             String?
   scopeUser               User?           @relation("PayrollCyclePolicyScopeUser", fields: [scopeUserId], references: [id])
   /// First day (India) these rules apply.
-  effectiveFrom           DateTime @db.Date
+  effectiveFrom           DateTime        @db.Date
   /// The day of the month a payroll cycle starts: 1 is the calendar month, 26 means the 26th to the 25th.
   cycleStartDay           Int
   /// Overtime pay (T-1911, D-1911), in basis points of the normal hourly rate: 15000 pays 1.5 times. Null = overtime is not paid
   /// (the behaviour before T-1911). CHECK 10000 to 30000 when set.
   overtimeMultiplierBp    Int?
   /// Minutes of a worked day (breaks out) that are normal time; minutes past it are overtime. CHECK 60 to 960.
-  overtimeStandardMinutes Int      @default(480)
+  overtimeStandardMinutes Int             @default(480)
   /// Whether approved unpaid leave takes pay off (D-084). False = the leave is still counted on the payslip but costs nothing.
-  unpaidLeaveDeducts      Boolean  @default(true)
+  unpaidLeaveDeducts      Boolean         @default(true)
   /// Why the rules changed, as the Owner wrote it.
   reason                  String
   createdById             String
-  createdAt               DateTime @default(now())
-  updatedAt               DateTime @updatedAt
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
 
   createdBy User @relation("PayrollCyclePolicyCreatedBy", fields: [createdById], references: [id])
 
@@ -9935,10 +9939,11 @@ model ClientProspect {
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
 
-  owner   User                   @relation("ClientProspectOwner", fields: [ownerId], references: [id])
-  inquiry ClientInquiry?         @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
-  client  Client?                @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  changes ClientProspectChange[]
+  owner      User                   @relation("ClientProspectOwner", fields: [ownerId], references: [id])
+  inquiry    ClientInquiry?         @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  client     Client?                @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  changes    ClientProspectChange[]
+  coverMoves ClientLeadCoverMove[]
 
   @@index([agencyId, stage])
   @@index([ownerId, createdAt])
@@ -9977,13 +9982,48 @@ model ClientInquiry {
   assigneeId String
   createdAt  DateTime      @default(now())
 
-  assignee User            @relation("ClientInquiryAssignee", fields: [assigneeId], references: [id])
-  client   Client?         @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  prospect ClientProspect?
+  assignee   User                  @relation("ClientInquiryAssignee", fields: [assigneeId], references: [id])
+  client     Client?               @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  prospect   ClientProspect?
+  coverMoves ClientLeadCoverMove[]
 
   @@index([agencyId, createdAt])
   @@index([assigneeId, createdAt])
   @@map("client_inquiries")
+}
+
+/// One move of an open prospect (and its inquiry, when that was routed to the same person) by a client-manager cover
+/// (T-2156, D-22156, Excel FLOW-011): `back` false is the move to the covering person when the cover starts (or when a new
+/// inquiry is routed to the covered person while it runs), `back` true the move back when it ends. Append-only, written only
+/// by `clients/client-cover-leads.ts` in the cover step's transaction; the `back = false` rows of a cover are what its end
+/// hands back. Audit Center source `lead-cover`.
+model ClientLeadCoverMove {
+  id          String   @id @default(uuid())
+  coverId     String
+  prospectId  String
+  /// Set when the prospect's inquiry moved with it.
+  inquiryId   String?
+  back        Boolean  @default(false)
+  fromUserId  String
+  toUserId    String
+  /// Who set up the cover (the cover moved it), like `client_changes.changedById` of a cover.
+  changedById String
+  createdAt   DateTime @default(now())
+
+  cover     ClientCover    @relation(fields: [coverId], references: [id], onDelete: Cascade)
+  prospect  ClientProspect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  inquiry   ClientInquiry? @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  fromUser  User           @relation("LeadCoverMoveFrom", fields: [fromUserId], references: [id])
+  toUser    User           @relation("LeadCoverMoveTo", fields: [toUserId], references: [id])
+  changedBy User           @relation("LeadCoverMoveBy", fields: [changedById], references: [id])
+
+  @@index([coverId, back])
+  @@index([prospectId])
+  @@index([inquiryId])
+  @@index([fromUserId])
+  @@index([toUserId])
+  @@index([changedById])
+  @@map("client_lead_cover_moves")
 }
 
 /// Who an inquiry from a source goes to (T-1641, D-1641, Excel FLOW-010): one rule per source and agency,
@@ -10250,9 +10290,9 @@ model VendorRegistrationLink {
   createdById String
   createdAt   DateTime  @default(now())
 
-  agency    Agency   @relation(fields: [agencyId], references: [id])
-  owner     User     @relation("VendorRegistrationLinkOwner", fields: [ownerId], references: [id])
-  createdBy User     @relation("VendorRegistrationLinkCreatedBy", fields: [createdById], references: [id])
+  agency    Agency                  @relation(fields: [agencyId], references: [id])
+  owner     User                    @relation("VendorRegistrationLinkOwner", fields: [ownerId], references: [id])
+  createdBy User                    @relation("VendorRegistrationLinkCreatedBy", fields: [createdById], references: [id])
   vendors   Vendor[]
   drafts    VendorOnboardingDraft[]
 

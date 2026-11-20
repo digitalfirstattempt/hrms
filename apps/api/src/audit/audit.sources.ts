@@ -233,6 +233,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `coalesce(${person('fromAssigneeId')}, 'none') || ' → ' || coalesce(${person('toAssigneeId')}, 'none')`,
   },
   {
+    key: 'lead-cover',
+    table: 'client_lead_cover_moves',
+    area: 'CLIENTS',
+    actor: ACTOR,
+    action: `CASE WHEN "back" THEN 'Prospect handed back after a cover' ELSE 'Prospect moved to a cover' END`,
+    subject: lookup('client_prospects', 'prospectId', 'company'),
+    detail: `${person('fromUserId')} || ' → ' || ${person('toUserId')} || CASE WHEN "inquiryId" IS NULL THEN '' ELSE ', with its inquiry' END`,
+  },
+  {
     key: 'client-approval',
     table: 'client_approval_changes',
     area: 'CLIENTS',
