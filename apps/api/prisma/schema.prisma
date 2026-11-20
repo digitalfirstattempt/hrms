@@ -77,6 +77,7 @@ model Agency {
   employerCostExemptions         EmployerCostExemption[]
   payrollCyclePolicies           PayrollCyclePolicy[]
   attendanceRuleOverrides        AttendanceRuleOverride[]
+  compOffCredits                 CompOffCredit[]
   invoiceSeries                  InvoiceSeries[]
   invoiceNoteSeries              InvoiceNoteSeries[]
   invoices                       Invoice[]
@@ -1216,6 +1217,7 @@ model User {
   assignedClientInquiries               ClientInquiry[]                       @relation("ClientInquiryAssignee")
   clientInquiryRoutes                   ClientInquiryRoute[]                  @relation("ClientInquiryRouteAssignee")
   attendanceDays                        AttendanceDay[]                       @relation("AttendanceUser")
+  compOffCredits                        CompOffCredit[]                       @relation("CompOffCreditUser")
   attendanceImported                    AttendanceDay[]                       @relation("AttendanceImportedBy")
   leaveRequests                         LeaveRequest[]                        @relation("LeaveRequester")
   leaveStatusChanges                    LeaveStatusChange[]                   @relation("LeaveStatusChangeBy")
@@ -4537,6 +4539,8 @@ model AttendanceRuleOverride {
   lunchAllowanceMinutes    Int?
   teaAllowanceMinutes      Int?
   lateGraceMinutes         Int?
+  /// A worked day under this many minutes counts as a half day (T-2190, D-22190); 0 = half the person's shift.
+  halfDayThresholdMinutes  Int?
   reason                   String
   createdById              String
   createdBy                User            @relation("AttendanceRuleOverrideCreatedBy", fields: [createdById], references: [id])
@@ -4774,10 +4778,11 @@ model AttendanceDay {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  user       User                 @relation("AttendanceUser", fields: [userId], references: [id], onDelete: Cascade)
-  importedBy User?                @relation("AttendanceImportedBy", fields: [importedById], references: [id], onDelete: SetNull)
-  breaks     AttendanceBreak[]
-  shortfall  AttendanceShortfall?
+  user          User                 @relation("AttendanceUser", fields: [userId], references: [id], onDelete: Cascade)
+  importedBy    User?                @relation("AttendanceImportedBy", fields: [importedById], references: [id], onDelete: SetNull)
+  breaks        AttendanceBreak[]
+  shortfall     AttendanceShortfall?
+  compOffCredit CompOffCredit?
 
   @@unique([userId, day])
   @@index([day])
@@ -5008,12 +5013,17 @@ model LeaveType {
   prorateFirstYear       Boolean        @default(false)
   /// Only people of one of these employee types may ask for it; empty = every type (T-762, D-087).
   appliesToEmployeeTypes EmployeeType[] @default([])
+  /// The comp-off type (T-2190, D-22190): its allowance is the comp-off credits earned in the year (`comp_off_credits`),
+  /// not a yearly number. At most one per agency (partial unique). CHECK: paid, no yearly allowance, no carry-forward
+  /// or pro-rating.
+  compOff                Boolean        @default(false)
   active                 Boolean        @default(true)
   createdAt              DateTime       @default(now())
   updatedAt              DateTime       @updatedAt
 
   leaves LeaveRequest[]
 
+  @@unique([agencyId], where: raw("\"compOff\""), map: "leave_types_one_comp_off")
   @@index([agencyId])
   @@map("leave_types")
 }
@@ -5021,18 +5031,44 @@ model LeaveType {
 /// A company holiday (T-419, D-078): a business date, unique. Leave day counts skip it. Deleting one never changes a
 /// request already counted. Every create and delete writes a `leave_policy_changes` row.
 model Holiday {
-  id        String   @id @default(uuid())
+  id          String   @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId  String
-  agency    Agency   @relation(fields: [agencyId], references: [id])
-  date      DateTime @db.Date
-  name      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  agencyId    String
+  agency      Agency   @relation(fields: [agencyId], references: [id])
+  date        DateTime @db.Date
+  name        String
+  /// The departments the holiday is for, as the Owner typed them (T-2190, D-22190); empty = everyone. A person is on
+  /// holiday when their `users.department` matches one by `departmentKey`.
+  departments String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@unique([agencyId, date])
   @@index([agencyId])
   @@map("holidays")
+}
+
+/// One comp-off leave credit for work on a holiday (T-2190, D-22190): written once per attendance day (unique) when a
+/// day on a holiday of the person closes with worked time, 2 half days for a full day and 1 for a day under the half-day
+/// threshold. It adds to the balance of the agency's comp-off leave type in the credit day's year; never extra pay.
+/// Append-only (`comp_off_credits_append_only`). CHECK: `halfDays` 1 or 2.
+model CompOffCredit {
+  id              String        @id @default(uuid())
+  agencyId        String
+  agency          Agency        @relation(fields: [agencyId], references: [id])
+  userId          String
+  user            User          @relation("CompOffCreditUser", fields: [userId], references: [id], onDelete: Cascade)
+  attendanceDayId String        @unique
+  attendanceDay   AttendanceDay @relation(fields: [attendanceDayId], references: [id], onDelete: Cascade)
+  day             DateTime      @db.Date
+  holidayName     String
+  workedMinutes   Int
+  halfDays        Int
+  createdAt       DateTime      @default(now())
+
+  @@index([agencyId])
+  @@index([userId, day])
+  @@map("comp_off_credits")
 }
 
 /// The days of the week that are off for everyone (T-419, D-078), one row for the agency (unique `singleton`, like
