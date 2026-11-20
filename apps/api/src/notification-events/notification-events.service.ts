@@ -8,9 +8,16 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { inAgency } from '../common/agency.js';
+import { addDays, indiaDayStart, isRealDay } from '../common/date-only.js';
+import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type {
+  ListNotificationEmailsQuery,
+  NotificationEmailLogItem,
+  NotificationEmailLogPage,
+} from './dto/notification-email-log.dto.js';
 import type {
   NotificationEventListResponse,
   NotificationEventRecipient,
@@ -32,6 +39,27 @@ const RULE_SELECT = {
 
 type Rule = Prisma.NotificationEventSettingGetPayload<{
   select: typeof RULE_SELECT;
+}>;
+
+/** The fields of one send log row (T-2168, D-2168): never the email text. */
+const EMAIL_SELECT = {
+  id: true,
+  kind: true,
+  reminder: true,
+  subject: true,
+  cc: true,
+  status: true,
+  error: true,
+  createdAt: true,
+  sentAt: true,
+  user: { select: { name: true, email: true } },
+  vendorUser: {
+    select: { email: true, name: true, vendor: { select: { name: true } } },
+  },
+} satisfies Prisma.NotificationEmailSelect;
+
+type EmailRow = Prisma.NotificationEmailGetPayload<{
+  select: typeof EMAIL_SELECT;
 }>;
 
 const DEFAULT_RULE: Omit<Rule, 'kind'> = {
@@ -143,6 +171,66 @@ export class NotificationEventsService {
     return toResponse(kind, rule, off === null, people);
   }
 
+  /**
+   * The agency's notification email send log (T-2168, D-2168), newest first: every email of the caller's agency,
+   * staff and vendor ones alike, filtered by kind, status and the India days it was queued (both inclusive).
+   */
+  async emails(
+    caller: Caller,
+    query: ListNotificationEmailsQuery,
+  ): Promise<NotificationEmailLogPage> {
+    const filters: Prisma.NotificationEmailWhereInput[] = [
+      { agencyId: caller.agencyId },
+    ];
+    if (query.kind) filters.push({ kind: query.kind });
+    if (query.status) filters.push({ status: query.status });
+    for (const [label, day] of [
+      ['from', query.from],
+      ['to', query.to],
+    ] as const) {
+      if (day !== undefined && !isRealDay(day)) {
+        throw new BadRequestException(`Enter a real ${label} date.`);
+      }
+    }
+    if (query.from && query.to && query.to < query.from) {
+      throw new BadRequestException('The to date is before the from date.');
+    }
+    if (query.from) {
+      filters.push({ createdAt: { gte: indiaDayStart(query.from) } });
+    }
+    if (query.to) {
+      filters.push({ createdAt: { lt: indiaDayStart(addDays(query.to, 1)) } });
+    }
+    if (query.q) {
+      const contains = { contains: query.q, mode: 'insensitive' } as const;
+      filters.push({
+        OR: [
+          { subject: contains },
+          { user: { email: contains } },
+          { user: { name: contains } },
+          { vendorUser: { email: contains } },
+          { vendorUser: { vendor: { name: contains } } },
+        ],
+      });
+    }
+    const where: Prisma.NotificationEmailWhereInput = { AND: filters };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.notificationEmail.findMany({
+        where,
+        select: EMAIL_SELECT,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.notificationEmail.count({ where }),
+    ]);
+    return {
+      items: rows.map(toLogItem),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
   /** The active people of the caller's agency among `ids`. */
   private async people(
     caller: Caller,
@@ -180,5 +268,26 @@ function toResponse(
     }),
     ccEmails: rule.ccEmails,
     reminderAfterHours: rule.reminderAfterHours,
+  };
+}
+
+function toLogItem(row: EmailRow): NotificationEmailLogItem {
+  const vendor = row.vendorUser;
+  return {
+    id: row.id,
+    kind: row.kind,
+    label: NOTIFICATION_KIND_LABEL[row.kind],
+    reminder: row.reminder,
+    subject: row.subject,
+    recipientName: vendor
+      ? (vendor.name ?? vendor.vendor.name)
+      : (row.user?.name ?? ''),
+    recipientEmail: vendor ? vendor.email : (row.user?.email ?? ''),
+    toVendor: vendor !== null,
+    ccCount: row.cc.length,
+    status: row.status,
+    error: row.error,
+    createdAt: row.createdAt.toISOString(),
+    sentAt: row.sentAt?.toISOString() ?? null,
   };
 }
