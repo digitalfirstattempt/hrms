@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { FileStorageService } from '../common/file-storage.service.js';
+import { LimitsModule } from '../limits/limits.module.js';
 import { MailModule } from '../mail/mail.module.js';
 import { RequirementReminderMailService } from './requirement-reminder-mail.service.js';
 import { RequirementPipelineService } from './requirement-pipeline.service.js';
@@ -7,13 +9,14 @@ import { RequirementsController } from './requirements.controller.js';
 import { VacancyInventoryService } from './vacancy-inventory.service.js';
 import { RequirementCoverRunner } from './requirement-cover-runner.js';
 import { RequirementCoversService } from './requirement-covers.service.js';
+import { RequirementJdFileService } from './requirement-jd-file.service.js';
 import { RequirementPayoutTermsService } from './requirement-payout-terms.service.js';
 import { RequirementStatusRequestsService } from './requirement-status-requests.service.js';
 import { RequirementReplacementDaysService } from './requirement-replacement-days.service.js';
 import { RequirementsService } from './requirements.service.js';
 
 @Module({
-  imports: [MailModule],
+  imports: [MailModule, LimitsModule],
   controllers: [RequirementsController],
   providers: [
     RequirementsService,
@@ -25,6 +28,8 @@ import { RequirementsService } from './requirements.service.js';
     RequirementCoversService,
     RequirementReminderMailService,
     RequirementPayoutTermsService,
+    RequirementJdFileService,
+    FileStorageService,
     RequirementCoverRunner,
   ],
   exports: [RequirementsService, RequirementCoverRunner],

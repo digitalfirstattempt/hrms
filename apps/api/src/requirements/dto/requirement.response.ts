@@ -1,5 +1,6 @@
 import {
   REQUIREMENT_APPROVAL_STATUSES,
+  REQUIREMENT_COMMERCIAL_STATUSES,
   REQUIREMENT_FILLED_RULES,
   REQUIREMENT_GENDERS,
   REQUIREMENT_PRIORITIES,
@@ -8,6 +9,7 @@ import {
   ROLES,
   type Page,
   type RequirementApprovalStatus,
+  type RequirementCommercialStatus,
   type RequirementFilledRule,
   type RequirementGender,
   type RequirementPriority,
@@ -16,6 +18,23 @@ import {
   type Role,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { RESUME_MIME_TYPES } from '../../candidates/resume-file.js';
+import { FeeSlabBody } from '../../clients/dto/client-commercial.response.js';
+
+/** The JD file's details (T-2151); the file itself is `GET /requirements/:id/jd-file`. */
+export class RequirementJdFileResponse {
+  @ApiProperty()
+  fileName: string;
+
+  @ApiProperty({ enum: RESUME_MIME_TYPES })
+  mimeType: string;
+
+  @ApiProperty()
+  sizeBytes: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  uploadedAt: string;
+}
 
 /** The client a requirement belongs to. `code` is shown as CLI-0001. */
 export class RequirementClientSummary {
@@ -168,6 +187,33 @@ export class RequirementResponse {
   /** Days a replacement is promised for; also the deadline of a new replacement case (T-1746). Fee roles and Team Leads only; absent for others. */
   @ApiPropertyOptional({ type: 'integer', nullable: true })
   replacementDays?: number | null;
+
+  /** What the JD's percent and slabs are taken of (T-2151, D-2451); null = the client's basis. Fee roles only. */
+  @ApiPropertyOptional({ enum: REQUIREMENT_SALARY_BASES, nullable: true })
+  feeCtcBasis?: RequirementSalaryBasis | null;
+
+  /** The JD's salary slabs on the annual CTC; null = none. Fee roles only. */
+  @ApiPropertyOptional({ type: [FeeSlabBody], nullable: true })
+  feeSlabs?: FeeSlabBody[] | null;
+
+  /** Days after the invoice date the JD's invoice is due; null = the client's credit days. Fee roles only. */
+  @ApiPropertyOptional({ type: 'integer', nullable: true })
+  paymentTermsDays?: number | null;
+
+  /**
+   * Approval of the fee override (`feePaise`, `feePercentBp`, `feeCtcBasis`, `feeSlabs`, `paymentTermsDays`; D-2451).
+   * Only an approved override prices a joining. Fee roles only.
+   */
+  @ApiPropertyOptional({ enum: REQUIREMENT_COMMERCIAL_STATUSES })
+  commercialStatus?: RequirementCommercialStatus;
+
+  /** The reason of the latest rejection of the fee override; null otherwise. Fee roles only. */
+  @ApiPropertyOptional({ type: String, nullable: true })
+  commercialNote?: string | null;
+
+  /** The JD file (T-2151, FLOW-012); null when none was uploaded. */
+  @ApiProperty({ type: RequirementJdFileResponse, nullable: true })
+  jdFile: RequirementJdFileResponse | null;
 
   @ApiProperty({ type: RequirementClientSummary })
   client: RequirementClientSummary;

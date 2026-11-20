@@ -36,6 +36,8 @@ import { RequirementHistory } from "./requirement-history";
 import { PrescreenQuestions } from "./prescreen-questions";
 import { RequirementApplyLink } from "./requirement-apply-link";
 import { RequirementApproval } from "./requirement-approval";
+import { RequirementFeeTerms } from "./requirement-fee-terms";
+import { RequirementJdFile } from "./requirement-jd-file";
 import { RequirementStatusRequests } from "./requirement-status-requests";
 import { RequirementReplacementDays, replacementDaysText } from "./requirement-replacement-days";
 import { RequirementApprovalBadge } from "./requirement-approval-badge";
@@ -220,6 +222,9 @@ function RequirementDetail({
             <p className="text-sm text-muted-foreground">No description yet.</p>
           )}
         </section>
+        <RequirementJdFile requirement={req} canWrite={canWrite} />
+        {/* Fee roles only: the keys are absent for the rest and the section draws nothing (T-2151, D-2451). */}
+        <RequirementFeeTerms requirement={req} archived={archived} />
         {/* The edit log carries the fee, so only the roles that see the fee get it (D-067, D-022). */}
         {canSeeRequirementHistory(me.role) && <RequirementChanges requirementId={req.id} />}
         <RequirementApproval requirement={req} canSubmit={canWrite} archived={archived} />

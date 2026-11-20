@@ -183,6 +183,32 @@ export const REPLACEMENT_DAYS_REQUEST_LABEL: Record<RequirementStatusRequestStat
   CANCELLED: "Withdrawn",
 };
 
+/**
+ * Where a JD's commercial override stands (T-2151, D-2451, Excel FLOW-013): the JD's fee, percent, fee basis, salary
+ * slabs and payment terms. An Owner's edit is approved at once; anyone else's waits for the Owner or the client's
+ * Manager (never the person who made it, unless the Owner). Invoices and the rate copied at Joined use the override only
+ * while it is `APPROVED`; otherwise the client's terms apply. The API's Prisma enum `RequirementCommercialStatus` uses
+ * this list.
+ */
+export const REQUIREMENT_COMMERCIAL_STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
+export type RequirementCommercialStatus = (typeof REQUIREMENT_COMMERCIAL_STATUSES)[number];
+
+export const REQUIREMENT_COMMERCIAL_LABEL: Record<RequirementCommercialStatus, string> = {
+  PENDING: "Fee override waiting for approval",
+  APPROVED: "Approved",
+  REJECTED: "Fee override rejected",
+};
+
+/** Who may approve or reject a JD's fee override (D-2451); the API narrows a Manager to the client's Manager and to someone other than the proposer. */
+export const REQUIREMENT_COMMERCIAL_DECIDE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+export function canDecideRequirementCommercial(role: Role): boolean {
+  return REQUIREMENT_COMMERCIAL_DECIDE_ROLES.some((r) => r === role);
+}
+
+/** Longest payment terms a JD may set, in days after the invoice date: the bound of a client's credit days (T-833). */
+export const REQUIREMENT_PAYMENT_TERMS_MAX_DAYS = 180;
+
 /** Roles that assign a requirement and read who was put on it (T-1730: was tied to the fee roles). */
 export const REQUIREMENT_ASSIGN_ROLES = ["BOSS", "MANAGER", "TL"] as const satisfies readonly Role[];
 

@@ -7,9 +7,11 @@ import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import {
+  creditDaysFor,
   expectedInvoice,
   JOINING_FEE_SELECT,
   joiningFeeInput,
+  REQUIREMENT_FEE_SELECT,
 } from '../invoices/expected-invoice.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { maturesOn } from '../invoices/maturity.js';
@@ -86,10 +88,7 @@ export class ExpectedInvoiceNoticesService {
               candidate: { select: { name: true } },
               requirement: {
                 select: {
-                  feePaise: true,
-                  feePercentBp: true,
-                  replacementDays: true,
-                  approvalStatus: true,
+                  ...REQUIREMENT_FEE_SELECT,
                   client: {
                     select: {
                       id: true,
@@ -118,11 +117,19 @@ export class ExpectedInvoiceNoticesService {
       );
       const notices = rows.flatMap((row) => {
         const { candidate, requirement } = row.submission;
+        const input = joiningFeeInput(
+          row,
+          terms.get(requirement.client.id) ?? null,
+        );
         const expected = expectedInvoice({
-          ...joiningFeeInput(row, terms.get(requirement.client.id) ?? null),
+          ...input,
           joiningDate: fromDbDate(row.joiningDate) as string,
           maturesOn: maturesOn(row.joiningDate, row.billingDays),
-          creditDays: requirement.client.creditDays ?? defaultDueDays,
+          creditDays: creditDaysFor(
+            input.paymentTermsDays,
+            requirement.client.creditDays,
+            defaultDueDays,
+          ),
           today,
         });
         if (expected.dueOn > today) return [];

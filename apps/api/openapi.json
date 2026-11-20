@@ -8109,6 +8109,264 @@
         ]
       }
     },
+    "/requirements/{id}/jd-file": {
+      "put": {
+        "operationId": "RequirementsController_uploadJdFile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "PDF, DOC or DOCX, at most 2 MB. Replaces the current JD file.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementJdFileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF/DOC/DOCX, or larger than 2 MB."
+          },
+          "404": {
+            "description": "Not found, archived or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      },
+      "get": {
+        "operationId": "RequirementsController_downloadJdFile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The JD file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/msword": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, outside your scope, or no JD file."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/commercial-changes": {
+      "get": {
+        "operationId": "RequirementsController_commercialChanges",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementCommercialChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not see the fee."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/commercial/approve": {
+      "post": {
+        "operationId": "RequirementsController_approveCommercial",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You set these fee terms."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Not waiting for approval."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/commercial/reject": {
+      "post": {
+        "operationId": "RequirementsController_rejectCommercial",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRequirementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A reason is required."
+          },
+          "403": {
+            "description": "You set these fee terms."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Not waiting for approval."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements": {
       "get": {
         "operationId": "RequirementsController_list",
@@ -53342,28 +53600,55 @@
           }
         }
       },
-      "Object": {
-        "type": "object",
-        "properties": {}
-      },
-      "RequirementClientSummary": {
+      "RequirementJdFileResponse": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
+          "fileName": {
+            "type": "string"
           },
-          "code": {
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "application/msword",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            ]
+          },
+          "sizeBytes": {
             "type": "number"
           },
-          "name": {
-            "type": "string"
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
-          "id",
-          "code",
-          "name"
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "uploadedAt"
+        ]
+      },
+      "FeeSlabBody": {
+        "type": "object",
+        "properties": {
+          "upToCtcPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "flatPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "upToCtcPaise",
+          "flatPaise",
+          "basisPoints"
         ]
       },
       "AssigneeSummary": {
@@ -53391,6 +53676,130 @@
           "id",
           "name",
           "role"
+        ]
+      },
+      "RequirementCommercialChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "feePaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "feePercentBp": {
+            "type": "integer",
+            "nullable": true
+          },
+          "feeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "ANNUAL_CTC",
+              "MONTHLY_TAKE_HOME"
+            ],
+            "nullable": true
+          },
+          "feeSlabs": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabBody"
+            }
+          },
+          "paymentTermsDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/AssigneeSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "note",
+          "feePaise",
+          "feePercentBp",
+          "feeCtcBasis",
+          "feeSlabs",
+          "paymentTermsDays",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "RequirementCommercialChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementCommercialChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RequirementClientSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
         ]
       },
       "RequirementAssignmentResponse": {
@@ -53558,6 +53967,47 @@
             "type": "integer",
             "nullable": true
           },
+          "feeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "ANNUAL_CTC",
+              "MONTHLY_TAKE_HOME"
+            ],
+            "nullable": true
+          },
+          "feeSlabs": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabBody"
+            }
+          },
+          "paymentTermsDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "commercialStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "commercialNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "jdFile": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RequirementJdFileResponse"
+              }
+            ]
+          },
           "client": {
             "$ref": "#/components/schemas/RequirementClientSummary"
           },
@@ -53616,12 +54066,29 @@
           "ageMax",
           "gender",
           "industry",
+          "jdFile",
           "client",
           "assignments",
           "createdAt",
           "archivedAt",
           "archivedBy"
         ]
+      },
+      "RejectRequirementDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "Object": {
+        "type": "object",
+        "properties": {}
       },
       "RequirementPage": {
         "type": "object",
@@ -54157,6 +54624,34 @@
           "pageSize"
         ]
       },
+      "FeeSlabDto": {
+        "type": "object",
+        "properties": {
+          "upToCtcPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "flatPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "upToCtcPaise",
+          "flatPaise",
+          "basisPoints"
+        ]
+      },
       "CreateRequirementDto": {
         "type": "object",
         "properties": {
@@ -54286,6 +54781,28 @@
             "nullable": true,
             "minimum": 0,
             "maximum": 10000
+          },
+          "feeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "ANNUAL_CTC",
+              "MONTHLY_TAKE_HOME"
+            ],
+            "nullable": true
+          },
+          "feeSlabs": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabDto"
+            }
+          },
+          "paymentTermsDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 180
           },
           "replacementDays": {
             "type": "number",
@@ -54429,6 +54946,28 @@
             "minimum": 0,
             "maximum": 10000
           },
+          "feeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "ANNUAL_CTC",
+              "MONTHLY_TAKE_HOME"
+            ],
+            "nullable": true
+          },
+          "feeSlabs": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabDto"
+            }
+          },
+          "paymentTermsDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 180
+          },
           "replacementDays": {
             "type": "number",
             "nullable": true,
@@ -54537,18 +55076,6 @@
         },
         "required": [
           "published"
-        ]
-      },
-      "RejectRequirementDto": {
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string",
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "reason"
         ]
       },
       "RequirementStatusRequestResponse": {
@@ -61399,28 +61926,6 @@
           "pageSize"
         ]
       },
-      "FeeSlabBody": {
-        "type": "object",
-        "properties": {
-          "upToCtcPaise": {
-            "type": "number",
-            "nullable": true
-          },
-          "flatPaise": {
-            "type": "number",
-            "nullable": true
-          },
-          "basisPoints": {
-            "type": "number",
-            "nullable": true
-          }
-        },
-        "required": [
-          "upToCtcPaise",
-          "flatPaise",
-          "basisPoints"
-        ]
-      },
       "FeeMilestoneBody": {
         "type": "object",
         "properties": {
@@ -61501,34 +62006,6 @@
           "slabs",
           "milestones",
           "version"
-        ]
-      },
-      "FeeSlabDto": {
-        "type": "object",
-        "properties": {
-          "upToCtcPaise": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 1,
-            "maximum": 2147483647
-          },
-          "flatPaise": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 1,
-            "maximum": 2147483647
-          },
-          "basisPoints": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 1,
-            "maximum": 10000
-          }
-        },
-        "required": [
-          "upToCtcPaise",
-          "flatPaise",
-          "basisPoints"
         ]
       },
       "FeeMilestoneDto": {
@@ -73701,6 +74178,7 @@
             "type": "string",
             "enum": [
               "JD_PERCENT",
+              "JD_SLAB",
               "JD_FLAT",
               "SOURCING",
               "CLIENT_PERCENT",

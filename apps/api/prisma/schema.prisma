@@ -631,6 +631,12 @@ enum RequirementApprovalStatus {
   REJECTED
 }
 
+enum RequirementCommercialStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 /// What a staff override does to one published job for a vendor, or for every vendor (T-883, D-361). Matches VENDOR_VISIBILITY_MODES in @fa/shared.
 enum VendorVisibilityMode {
   FORCE_VISIBLE
@@ -947,6 +953,7 @@ model User {
   vendorVisibilityOverridesMade   VendorVisibilityOverride[]           @relation("VendorVisibilityOverrideBy")
   vendorVisibilityChangesMade     VendorVisibilityChange[]             @relation("VendorVisibilityChangeBy")
   requirementApprovalChangesMade  RequirementApprovalChange[]          @relation("RequirementApprovalChangeBy")
+  requirementCommercialChangesMade RequirementCommercialChange[]       @relation("RequirementCommercialChangeBy")
   requirementStatusAsked          RequirementStatusRequest[]           @relation("RequirementStatusRequestedBy")
   requirementStatusDecided        RequirementStatusRequest[]           @relation("RequirementStatusDecidedBy")
   replacementDaysAsked            RequirementReplacementDaysRequest[]  @relation("ReplacementDaysRequestedBy")
@@ -2289,6 +2296,26 @@ model Requirement {
   /// Per-JD commercials (T-1643), fee roles only like `feePaise`: the fee as a percent of CTC in basis points (1200 = 12%), and the days a replacement is promised for.
   feePercentBp       Int?
   replacementDays    Int?
+  /// JD fee override beyond the flat fee and percent (T-2151, D-2451, Excel FLOW-013), fee roles only: what the JD's
+  /// percent and slabs are taken of (null = the client's basis), its salary slabs (`FeeSlab[]`, checked like a client's
+  /// SLAB terms; null = none) and its payment terms in days after the invoice date (null = the client's credit days;
+  /// CHECK 0 to 180).
+  feeCtcBasis        RequirementSalaryBasis?
+  feeSlabs           Json?
+  paymentTermsDays   Int?
+  /// Approval of the fee override (`feePaise`, `feePercentBp`, `feeCtcBasis`, `feeSlabs`, `paymentTermsDays`; D-2451).
+  /// The column default is APPROVED so writers that never ask (seed, tests, rows from before) keep billing as before;
+  /// `RequirementsService` sets PENDING when anyone but the Owner changes the override. Only an APPROVED override prices
+  /// a joining. `commercialNote` is the reason of the latest rejection.
+  commercialStatus   RequirementCommercialStatus @default(APPROVED)
+  commercialNote     String?
+  /// The JD file (T-2151, FLOW-012): one PDF, DOC or DOCX per requirement, an upload replaces it. All five set or all
+  /// null (CHECK `requirements_jd_file_complete`); counted in the agency's storage.
+  jdFileKey          String?
+  jdFileName         String?
+  jdFileMimeType     String?
+  jdFileSizeBytes    Int?
+  jdFileUploadedAt   DateTime?
   /// What to do when as many candidates have Joined as there are openings (T-887, D-162).
   filledRule         RequirementFilledRule     @default(OFF)
   /// Open it again by itself when a Joined candidate leaves or openings go up, if the rule put it on hold or closed it.
@@ -2339,6 +2366,8 @@ model Requirement {
   visibilityChanges        VendorVisibilityChange[]
   /// Submit, approve and reject steps (T-837, D-236).
   approvalChanges          RequirementApprovalChange[]
+  /// Fee override proposals and decisions (T-2151, D-2452).
+  commercialChanges        RequirementCommercialChange[]
   /// Status, openings, priority and fee edits (T-460, D-067).
   changes                  RequirementChange[]
   /// Hold and close requests with the Owner's decision (T-1734, D-1734).
@@ -2573,6 +2602,37 @@ model RequirementApprovalChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("requirement_approval_changes")
+}
+
+/// One step of a JD's fee override (T-2151, D-2452): proposed (to PENDING), approved, rejected, or set by the Owner
+/// (straight to APPROVED). Carries the override as it stood at that step, so the trail shows what was approved. Written
+/// only by `RequirementsService` in the step's transaction; never updated or deleted.
+model RequirementCommercialChange {
+  id               String                       @id @default(uuid())
+  requirementId    String
+  /// Null on the first step of a requirement created with an override.
+  fromStatus       RequirementCommercialStatus?
+  toStatus         RequirementCommercialStatus
+  /// The reason when rejecting; null otherwise.
+  note             String?
+  feePaise         Int?
+  feePercentBp     Int?
+  feeCtcBasis      RequirementSalaryBasis?
+  feeSlabs         Json?
+  paymentTermsDays Int?
+  changedById      String
+  createdAt        DateTime                     @default(now())
+  updatedAt        DateTime                     @updatedAt
+
+  /// Cascade like `client_commercial_snapshots` (D-268): a requirement is archived, never deleted, by the app, so only
+  /// a test teardown ever removes one, and its trail goes with it.
+  requirement Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  changedBy   User        @relation("RequirementCommercialChangeBy", fields: [changedById], references: [id])
+
+  @@index([requirementId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("requirement_commercial_changes")
 }
 
 /// A Manager's ask to put a requirement On hold or Close it, with a mandatory reason; the Owner decides before the status
@@ -3110,6 +3170,11 @@ model Joining {
   /// basis is read whenever `rateSnapshotAt` is set; a null take-home falls back to `monthlyTakeHomePaise`.
   rateFeeCtcBasis          ClientFeeCtcBasis?
   rateMonthlyTakeHomePaise Int?
+  /// The approved JD fee override copied at Joined (T-2151, D-2453): its salary slabs (`FeeSlab[]`, null = none) and its
+  /// payment terms (null = the client's credit days, read live). Since T-2151 `rateFeeCtcBasis` is the JD's approved
+  /// basis when it sets one, else the client's.
+  rateFeeSlabs             Json?
+  ratePaymentTermsDays     Int?
   createdById              String
   createdAt                DateTime           @default(now())
   updatedAt                DateTime           @updatedAt

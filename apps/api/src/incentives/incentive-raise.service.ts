@@ -9,6 +9,12 @@ import {
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import {
+  expectedAmount,
+  JOINING_FEE_SELECT,
+  joiningFeeInput,
+  REQUIREMENT_FEE_SELECT,
+} from '../invoices/expected-invoice.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   incentiveDueOn,
@@ -35,13 +41,25 @@ const PERSON_CHAIN = {
 const JOINING_SELECT = {
   id: true,
   joiningDate: true,
+  // The fee a percent rule is a share of is the one the joining is invoiced at (T-2151): the same columns the raise reads.
+  ...JOINING_FEE_SELECT,
   submission: {
     select: {
       owner: { select: PERSON_CHAIN },
       requirement: {
         select: {
-          feePaise: true,
-          client: { select: { id: true, feePaise: true, billingDays: true } },
+          ...REQUIREMENT_FEE_SELECT,
+          client: {
+            select: {
+              id: true,
+              feePaise: true,
+              billingDays: true,
+              serviceType: true,
+              sourcingFeePaise: true,
+              sourcingFeeBasisPoints: true,
+              feeCtcBasis: true,
+            },
+          },
         },
       },
     },
@@ -185,13 +203,14 @@ export class IncentiveRaiseService {
       orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
       take: RAISE_BATCH,
     });
-    // The fee in force today, not the column, which can lag a later-dated revision (D-337).
-    if (rule.kind === 'PERCENT_OF_FEE') {
-      await this.revisions.applyInForce(
-        joinings.map((j) => j.submission.requirement.client),
-        today,
-      );
-    }
+    // The fee and terms in force today, not the column, which can lag a later-dated revision (D-337).
+    const terms =
+      rule.kind === 'PERCENT_OF_FEE'
+        ? await this.revisions.applyInForce(
+            joinings.map((j) => j.submission.requirement.client),
+            today,
+          )
+        : null;
     let noFee = 0;
     const data: Prisma.IncentiveCreateManyInput[] = [];
     for (const joining of joinings) {
@@ -204,7 +223,11 @@ export class IncentiveRaiseService {
       let amountPaise: number | null;
       let feePaise: number | null = null;
       if (rule.kind === 'PERCENT_OF_FEE') {
-        feePaise = requirement.feePaise ?? requirement.client.feePaise;
+        // The fee the joining is invoiced at (`expectedAmount`, T-2151, D-2455): the commercial copied at Joined, so a
+        // later JD fee edit waiting for approval never moves it, else the live approved JD, else the client's terms.
+        feePaise = expectedAmount(
+          joiningFeeInput(joining, terms?.get(requirement.client.id) ?? null),
+        ).amountPaise;
         if (!feePaise || feePaise < 1 || rule.basisPoints === null) {
           noFee += 1;
           continue;

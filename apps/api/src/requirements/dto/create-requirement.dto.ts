@@ -1,5 +1,7 @@
 import {
+  CLIENT_COMMERCIAL_RULES_MAX,
   REQUIREMENT_FILLED_RULES,
+  REQUIREMENT_PAYMENT_TERMS_MAX_DAYS,
   REQUIREMENT_GENDERS,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_SALARY_BASES,
@@ -11,8 +13,10 @@ import {
   type RequirementStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -24,7 +28,9 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
+import { FeeSlabDto } from '../../clients/dto/set-client-commercial.dto.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 /** Upper bound on openings for one requirement, to catch typos. */
@@ -216,6 +222,47 @@ export class CreateRequirementDto {
   @Min(0, { message: 'The fee percent cannot be negative.' })
   @Max(10000, { message: 'The fee percent cannot pass 100.' })
   feePercentBp?: number | null;
+
+  /**
+   * What this JD's percent and slabs are taken of (T-2151, D-2451, Excel FLOW-013): annual CTC, monthly CTC or monthly
+   * take-home. `null` = the client's fee basis. Fee roles only; part of the fee override that needs approval.
+   */
+  @ApiPropertyOptional({ enum: REQUIREMENT_SALARY_BASES, nullable: true })
+  @IsOptional()
+  @IsIn(REQUIREMENT_SALARY_BASES, {
+    message: 'Choose annual CTC, monthly CTC or monthly take-home for the fee.',
+  })
+  feeCtcBasis?: RequirementSalaryBasis | null;
+
+  /**
+   * This JD's salary slabs (T-2151, D-2451): bands of annual CTC, each a flat fee or a share of the CTC, checked like a
+   * client's SLAB terms. `null` or an empty list = none. Fee roles only; part of the fee override.
+   */
+  @ApiPropertyOptional({ type: [FeeSlabDto], nullable: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(CLIENT_COMMERCIAL_RULES_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => FeeSlabDto)
+  feeSlabs?: FeeSlabDto[] | null;
+
+  /**
+   * Days after the invoice date this JD's invoice is due (T-2151, D-2451), in place of the client's credit days. `null` =
+   * the client's. Fee roles only; part of the fee override.
+   */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: REQUIREMENT_PAYMENT_TERMS_MAX_DAYS,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the payment terms as whole days.' })
+  @Min(0, { message: 'Payment terms cannot be negative.' })
+  @Max(REQUIREMENT_PAYMENT_TERMS_MAX_DAYS, {
+    message: `Payment terms can be at most ${REQUIREMENT_PAYMENT_TERMS_MAX_DAYS} days.`,
+  })
+  paymentTermsDays?: number | null;
 
   /** Days a replacement is promised for. Fee roles only. */
   @ApiPropertyOptional({

@@ -104,43 +104,74 @@ describe('creatorCovers', () => {
 });
 
 describe('IncentiveRaiseService fee', () => {
-  it('prices a percent rule on the fee in force today, not the client column (T-895, D-337)', async () => {
+  const rule = {
+    id: 'rule',
+    name: 'Deepa rule',
+    roleScope: 'RECRUITER',
+    kind: 'PERCENT_OF_FEE',
+    amountPaise: null,
+    basisPoints: 1000,
+    clientId: null,
+    activeFrom: new Date('2026-01-01T00:00:00.000Z'),
+    createdBy: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: 'boss',
+      role: 'BOSS',
+      archivedAt: null,
+    },
+    slabs: [],
+  };
+  const noSnapshot = {
+    annualCtcPaise: null,
+    monthlyTakeHomePaise: null,
+    rateSnapshotAt: null,
+    rateFeePaise: null,
+    rateFeePercentBp: null,
+    rateReplacementDays: null,
+    rateFeeCtcBasis: null,
+    rateMonthlyTakeHomePaise: null,
+    rateFeeSlabs: null,
+    ratePaymentTermsDays: null,
+  };
+  const jd = {
+    approvalStatus: 'APPROVED',
+    commercialStatus: 'APPROVED',
+    feePaise: null,
+    feePercentBp: null,
+    replacementDays: null,
+    feeCtcBasis: null,
+    feeSlabs: null,
+    paymentTermsDays: null,
+  };
+  const client = {
+    id: 'client',
+    // The column still holds the old fee.
+    feePaise: 3_600_000,
+    billingDays: 0,
+    serviceType: 'RECRUITMENT',
+    sourcingFeePaise: null,
+    sourcingFeeBasisPoints: null,
+    feeCtcBasis: null,
+  };
+
+  /** Raises the one rule over one joining; answers the rows written. */
+  async function raiseOne(
+    joining: Record<string, unknown>,
+    requirement: Record<string, unknown>,
+  ) {
     const created = vi.fn().mockResolvedValue([]);
-    const joiningDate = new Date('2026-01-05T00:00:00.000Z');
     const prisma = {
-      incentiveRule: {
-        findMany: vi.fn().mockResolvedValue([
-          {
-            id: 'rule',
-            name: 'Deepa rule',
-            roleScope: 'RECRUITER',
-            kind: 'PERCENT_OF_FEE',
-            amountPaise: null,
-            basisPoints: 1000,
-            clientId: null,
-            activeFrom: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: {
-              agencyId: '00000000-0000-4000-8000-000000000001',
-              id: 'boss',
-              role: 'BOSS',
-              archivedAt: null,
-            },
-            slabs: [],
-          },
-        ]),
-      },
+      incentiveRule: { findMany: vi.fn().mockResolvedValue([rule]) },
       joining: {
         findMany: vi.fn().mockResolvedValue([
           {
             id: 'joining',
-            joiningDate,
+            joiningDate: new Date('2026-01-05T00:00:00.000Z'),
+            ...noSnapshot,
+            ...joining,
             submission: {
               owner: { ...recruiter(), reportsTo: tl },
-              requirement: {
-                feePaise: null,
-                // The column still holds the old fee.
-                client: { id: 'client', feePaise: 3_600_000, billingDays: 0 },
-              },
+              requirement: { ...jd, ...requirement, client: { ...client } },
             },
           },
         ]),
@@ -152,9 +183,9 @@ describe('IncentiveRaiseService fee', () => {
         }),
     };
     const revisions = {
-      applyInForce: (clients: { feePaise: number | null }[]) => {
+      applyInForce: (clients: { id: string; feePaise: number | null }[]) => {
         for (const c of clients) c.feePaise = 5_000_000;
-        return Promise.resolve();
+        return Promise.resolve(new Map(clients.map((c) => [c.id, null])));
       },
     } as unknown as FeeRevisionsService;
     await new IncentiveRaiseService(
@@ -165,9 +196,45 @@ describe('IncentiveRaiseService fee', () => {
     const [{ data }] = created.mock.calls[0] as [
       { data: { feePaise: number; amountPaise: number }[] },
     ];
+    return data;
+  }
+
+  it('prices a percent rule on the fee in force today, not the client column (T-895, D-337)', async () => {
+    const data = await raiseOne({}, {});
     expect(data[0]).toMatchObject({
       feePaise: 5_000_000,
       amountPaise: 500_000,
+    });
+  });
+
+  it('keeps the JD fee copied at Joined when a later edit sends the override back to pending (T-2151, D-2455)', async () => {
+    const data = await raiseOne(
+      {
+        rateSnapshotAt: new Date('2026-01-05T06:00:00.000Z'),
+        rateFeePaise: 8_000_000,
+      },
+      { commercialStatus: 'PENDING', feePaise: 9_000_000 },
+    );
+    expect(data[0]).toMatchObject({
+      feePaise: 8_000_000,
+      amountPaise: 800_000,
+    });
+  });
+
+  it('takes the fee of the slab copied at Joined, as the invoice does (T-2151, D-2455)', async () => {
+    const data = await raiseOne(
+      {
+        annualCtcPaise: 60_000_000,
+        rateSnapshotAt: new Date('2026-01-05T06:00:00.000Z'),
+        rateFeeSlabs: [
+          { upToCtcPaise: null, flatPaise: null, basisPoints: 1000 },
+        ],
+      },
+      { commercialStatus: 'REJECTED' },
+    );
+    expect(data[0]).toMatchObject({
+      feePaise: 6_000_000,
+      amountPaise: 600_000,
     });
   });
 });

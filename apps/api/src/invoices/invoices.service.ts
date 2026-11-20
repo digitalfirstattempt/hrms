@@ -81,14 +81,16 @@ import { type BillableRef, billablePage } from './billable-page.js';
 import { billingDuePage } from './billing-due-page.js';
 import {
   clientSourcing,
+  creditDaysFor,
   expectedAmount,
   expectedInvoice,
   type FeeInput,
   JOINING_FEE_SELECT,
   joiningFeeInput,
   missingFeeInputMessage,
+  REQUIREMENT_FEE_SELECT,
 } from './expected-invoice.js';
-import { commercialFor } from './rate-snapshot.js';
+import { commercialFor, overrideApproved } from './rate-snapshot.js';
 import { receivablesAgingPage } from './receivables-aging.js';
 import type { AccountingExportQuery } from './dto/accounting-export.query.js';
 import { accountingCsv } from './accounting-export.js';
@@ -323,10 +325,7 @@ function storedFailures(value: Prisma.JsonValue): InvoiceOverriddenFailure[] {
 const BILLING_REQUIREMENT_SELECT = {
   id: true,
   title: true,
-  feePaise: true,
-  feePercentBp: true,
-  replacementDays: true,
-  approvalStatus: true,
+  ...REQUIREMENT_FEE_SELECT,
   clientId: true,
   client: {
     select: {
@@ -401,9 +400,40 @@ type SelectionRow = Prisma.SubmissionGetPayload<{
 
 type BillingRequirement = JoiningRow['submission']['requirement'];
 
-/** The fee a requirement is billed at: its own, else the client's (D-038). */
+/**
+ * The fee a requirement is billed at: its own, else the client's (D-038). Its own counts only while its fee override is
+ * approved (T-2151, D-2451).
+ */
 function requirementFee(requirement: BillingRequirement): number | null {
-  return requirement.feePaise ?? requirement.client.feePaise;
+  const own =
+    requirement.commercialStatus === 'APPROVED' ? requirement.feePaise : null;
+  return own ?? requirement.client.feePaise;
+}
+
+/**
+ * The payment terms of a per-selection line's JD (T-2151, D-2451): its own while its override is approved, else null.
+ */
+function selectionPaymentTerms(requirement: BillingRequirement): number | null {
+  return overrideApproved(requirement) ? requirement.paymentTermsDays : null;
+}
+
+/**
+ * The days a raised invoice with no due date is due after (T-2151, D-2451): the JDs' payment terms when every line
+ * names the same, else the client's credit days (null: the caller falls back to the default due days).
+ */
+export function invoicePaymentTerms(
+  lineTerms: (number | null)[],
+  clientCreditDays: number | null,
+): number | null {
+  const first = lineTerms[0];
+  if (
+    first !== undefined &&
+    first !== null &&
+    lineTerms.every((days) => days === first)
+  ) {
+    return first;
+  }
+  return clientCreditDays;
 }
 
 /** The fee a joining is billed at: the requirement's own, else the client's (D-038). */
@@ -495,11 +525,16 @@ function expectedFor(
   defaultDueDays: number,
 ): ReturnType<typeof expectedInvoice> {
   const { requirement } = row.submission;
+  const input = joiningFeeInput(row, terms);
   return expectedInvoice({
-    ...joiningFeeInput(row, terms),
+    ...input,
     joiningDate: fromDbDate(row.joiningDate) as string,
     maturesOn: maturesOn(row.joiningDate, row.billingDays),
-    creditDays: requirement.client.creditDays ?? defaultDueDays,
+    creditDays: creditDaysFor(
+      input.paymentTermsDays,
+      requirement.client.creditDays,
+      defaultDueDays,
+    ),
     today,
   });
 }
@@ -576,6 +611,8 @@ type Assessed = {
   candidateName: string;
   line: RaiseLine;
   failures: EligibilityFailure[];
+  /** The line's JD payment terms (T-2151, D-2451); null = none. */
+  paymentTermsDays: number | null;
 };
 
 @Injectable()
@@ -1160,13 +1197,18 @@ export class InvoicesService {
 
     return rows.map((row) => {
       const { candidate, requirement, stage, archivedAt } = row.submission;
-      const price = joiningPrice(row, terms.get(requirement.clientId) ?? null);
+      const input = joiningFeeInput(
+        row,
+        terms.get(requirement.clientId) ?? null,
+      );
+      const price = expectedAmount(input);
       const fee = price.amountPaise;
       const joiningDate = fromDbDate(row.joiningDate);
       const liveLine = row.invoiceLines[0] ?? row.submission.invoiceLines[0];
       return {
         submissionId: row.submissionId,
         candidateName: candidate.name,
+        paymentTermsDays: input.paymentTermsDays,
         failures: evaluateEligibility(
           {
             name: candidate.name,
@@ -1233,6 +1275,7 @@ export class InvoicesService {
       return {
         submissionId: row.id,
         candidateName: candidate.name,
+        paymentTermsDays: selectionPaymentTerms(requirement),
         failures: evaluateEligibility(
           {
             name: candidate.name,
@@ -1464,14 +1507,23 @@ export class InvoicesService {
       );
     }
 
-    const { invoiceDate, dueDate } = await this.datesFor(
-      caller,
-      client,
-      dto,
-      today,
-    );
+    const dates = await this.datesFor(caller, client, dto, today);
 
     const assessed = await this.assess(caller, client, dto, today);
+    // With no due date sent, the JDs' approved payment terms set it when every line names the same (T-2151, D-2451).
+    const { invoiceDate, dueDate } = dto.dueDate
+      ? dates
+      : await this.datesFor(
+          caller,
+          {
+            creditDays: invoicePaymentTerms(
+              assessed.map((item) => item.paymentTermsDays),
+              client.creditDays,
+            ),
+          },
+          dto,
+          today,
+        );
     const overridden = this.settleEligibility(
       caller,
       assessed,

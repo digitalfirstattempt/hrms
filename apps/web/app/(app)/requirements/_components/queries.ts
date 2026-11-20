@@ -232,6 +232,47 @@ export function useRequirementApproval(requirementId: string) {
   });
 }
 
+/** Approves or rejects the JD's fee override (T-2151, D-2451): `POST /requirements/:id/commercial/approve|reject`. */
+export function useDecideCommercial(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (step: { action: "approve" } | { action: "reject"; reason: string }) => {
+      const params = { params: { path: { id: requirementId } } };
+      if (step.action === "approve") return unwrap(api.POST("/requirements/{id}/commercial/approve", params));
+      return unwrap(api.POST("/requirements/{id}/commercial/reject", { ...params, body: { reason: step.reason } }));
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
+/** Adds or replaces the JD file (`PUT /requirements/:id/jd-file`, multipart; T-2151): the detail sheet, and the add form once the create returns the id. */
+export function useUploadJdFile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) =>
+      unwrap(
+        api.PUT("/requirements/{id}/jd-file", {
+          params: { path: { id } },
+          // The generated type says `string` (binary); the real body is the file, sent as multipart.
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
+/** The JD file as a blob (`GET /requirements/:id/jd-file`), for a download. */
+export function useDownloadJdFile(requirementId: string) {
+  return useMutation({
+    mutationFn: () => unwrap(api.GET("/requirements/{id}/jd-file", { params: { path: { id: requirementId } }, parseAs: "blob" })),
+  });
+}
+
 /** Puts a team lead or recruiter on a requirement (`POST /requirements/:id/assignments`). */
 export function useAssign(requirementId: string) {
   const queryClient = useQueryClient();
