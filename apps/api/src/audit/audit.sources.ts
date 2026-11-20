@@ -310,6 +310,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'requirement-commercial',
+    table: 'requirement_commercial_changes',
+    area: 'REQUIREMENTS',
+    actor: ACTOR,
+    action: `CASE "toStatus" WHEN 'PENDING' THEN 'JD fee override submitted for approval' WHEN 'APPROVED' THEN 'JD fee override approved' ELSE 'JD fee override rejected' END`,
+    subject: lookup('requirements', 'requirementId', 'title'),
+    detail: '"note"',
+  },
+  {
     key: 'stage',
     table: 'submission_stage_changes',
     area: 'PIPELINE',

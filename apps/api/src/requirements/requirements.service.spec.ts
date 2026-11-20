@@ -166,6 +166,7 @@ describe('RequirementsService rules', () => {
       client: { findFirst: vi.fn() },
       user: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       requirementApprovalChange: { create: vi.fn(), findFirst: vi.fn() },
       requirementCommercialChange: { create: vi.fn(), findFirst: vi.fn() },
       // No platform switch turns a notice kind off (T-1633).
