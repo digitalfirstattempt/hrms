@@ -54891,6 +54891,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "timeSet": {
+            "type": "boolean"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -54905,6 +54908,7 @@
           "id",
           "round",
           "scheduledAt",
+          "timeSet",
           "status"
         ]
       },
@@ -70502,6 +70506,12 @@
             "type": "string",
             "format": "date-time"
           },
+          "fromTimeSet": {
+            "type": "boolean"
+          },
+          "toTimeSet": {
+            "type": "boolean"
+          },
           "fromStatus": {
             "type": "string",
             "enum": [
@@ -70609,6 +70619,8 @@
           "id",
           "fromScheduledAt",
           "toScheduledAt",
+          "fromTimeSet",
+          "toTimeSet",
           "fromStatus",
           "toStatus",
           "note",
@@ -77842,6 +77854,14 @@
             "type": "integer",
             "nullable": true
           },
+          "interviewAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "timeSet": {
+            "type": "boolean"
+          },
           "candidate": {
             "$ref": "#/components/schemas/SlaCandidate"
           },
@@ -77883,6 +77903,8 @@
           "submissionId",
           "interviewId",
           "round",
+          "interviewAt",
+          "timeSet",
           "candidate",
           "requirement",
           "client",
@@ -84610,6 +84632,14 @@
             "type": "string",
             "format": "date-time"
           },
+          "interviewAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "timeSet": {
+            "type": "boolean"
+          },
           "elapsedHours": {
             "type": "integer",
             "minimum": 0
@@ -84626,6 +84656,8 @@
           "clock",
           "candidate",
           "startedAt",
+          "interviewAt",
+          "timeSet",
           "elapsedHours",
           "state"
         ]

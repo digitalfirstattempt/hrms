@@ -250,6 +250,8 @@ describe('GET /requirements/:id/pipeline (e2e)', () => {
           round,
           status,
           scheduledAt: new Date(),
+          // Round 1 was booked on a day alone (T-2241): the page says so, so the web prints no time.
+          timeSet: round !== 1,
           createdById: b.rec.id,
         },
       });
@@ -307,9 +309,9 @@ describe('GET /requirements/:id/pipeline (e2e)', () => {
       const page = await pipeline(cookie, b.requirement.id);
       const byId = new Map(page.items.map((i) => [i.id, i]));
       const j = byId.get(joined.submissionId)!;
-      expect(j.interviews.map((i) => [i.round, i.status])).toEqual([
-        [1, 'NO_SHOW'],
-        [2, 'COMPLETED'],
+      expect(j.interviews.map((i) => [i.round, i.status, i.timeSet])).toEqual([
+        [1, 'NO_SHOW', false],
+        [2, 'COMPLETED', true],
       ]);
       expect(j.joining).toEqual({
         id: joining.id,

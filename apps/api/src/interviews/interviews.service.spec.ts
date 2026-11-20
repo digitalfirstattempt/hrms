@@ -668,12 +668,27 @@ describe('InterviewsService.create', () => {
       create: {
         fromScheduledAt: null,
         toScheduledAt: T1,
+        toTimeSet: true,
         fromStatus: null,
         toStatus: 'SCHEDULED',
         changedById: ME,
       },
     });
     expect(data.scheduledAt).toEqual(T1);
+  });
+
+  it('marks the first change row of a day-only interview as having no time (T-2241)', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).create(
+      caller(),
+      createDto({ scheduledAt: '2026-11-25' }),
+    );
+    const data = tx.interview.create.mock.calls[0]?.[0].data;
+    expect(data.timeSet).toBe(false);
+    expect(data.changes.create).toMatchObject({
+      toScheduledAt: new Date('2026-11-24T18:30:00.000Z'),
+      toTimeSet: false,
+    });
   });
 
   it('sets the creator from the session, not from the body', async () => {
@@ -792,6 +807,8 @@ describe('InterviewsService.update: a new time', () => {
         interviewId: INTERVIEW,
         fromScheduledAt: T0,
         toScheduledAt: T1,
+        fromTimeSet: true,
+        toTimeSet: true,
         fromStatus: 'SCHEDULED',
         toStatus: 'SCHEDULED',
         changedById: ME,

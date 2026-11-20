@@ -10,7 +10,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDateTimeWithYear } from "@/lib/datetime";
+import { dayOnlyInterview, formatDateTimeWithYear } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
 import { usePortalSla } from "./queries";
 
@@ -73,7 +73,9 @@ export function MyTurnaround() {
                 <li key={`${row.candidate.id}-${row.startedAt}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-sm">
                   <div>
                     <span className="font-medium">{row.candidate.name}</span>
-                    <span className="block text-xs text-muted-foreground">Waiting since {formatDateTimeWithYear(row.startedAt)}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {dayOnlyInterview(row) ? `Interview on ${dayOnlyInterview(row)}` : `Waiting since ${formatDateTimeWithYear(row.startedAt)}`}
+                    </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="tabular text-muted-foreground">{elapsed(row.elapsedHours)}</span>

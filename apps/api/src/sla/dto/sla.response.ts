@@ -49,6 +49,14 @@ export class SlaRow {
   @ApiProperty({ type: 'integer', nullable: true })
   round: number | null;
 
+  /** The interview's `scheduledAt` for a FEEDBACK clock (T-2241); null for the other clocks. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  interviewAt: string | null;
+
+  /** False for a FEEDBACK clock of a day-only interview (T-2157, T-2241): `interviewAt` is then the start of its India day and `startedAt` the day's end. True otherwise. */
+  @ApiProperty()
+  timeSet: boolean;
+
   @ApiProperty({ type: SlaCandidate })
   candidate: SlaCandidate;
 

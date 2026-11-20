@@ -23,7 +23,17 @@ import {
   hourInIndia,
   formatInterviewWhen,
   interviewTimeValue,
+  dayOnlyInterview,
 } from "./datetime";
+
+describe("dayOnlyInterview (T-2241)", () => {
+  it("names the day of a day-only interview's clock and nothing for a timed one or a stage clock", () => {
+    expect(dayOnlyInterview({ interviewAt: "2026-10-09T18:30:00.000Z", timeSet: false })).toBe(formatInterviewWhen("2026-10-09T18:30:00.000Z", false));
+    expect(dayOnlyInterview({ interviewAt: "2026-10-09T18:30:00.000Z", timeSet: false })).toContain("10 Oct");
+    expect(dayOnlyInterview({ interviewAt: "2026-10-09T19:00:00.000Z", timeSet: true })).toBeNull();
+    expect(dayOnlyInterview({ interviewAt: null, timeSet: true })).toBeNull();
+  });
+});
 
 describe("interviewTimeValue and formatInterviewWhen (T-2157)", () => {
   it("sends the day alone without a time, else the India wall time as an instant", () => {

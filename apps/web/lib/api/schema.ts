@@ -15040,6 +15040,7 @@ export interface components {
             round: number;
             /** Format: date-time */
             scheduledAt: string;
+            timeSet: boolean;
             /** @enum {string} */
             status: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
         };
@@ -19214,6 +19215,8 @@ export interface components {
             fromScheduledAt: string | null;
             /** Format: date-time */
             toScheduledAt: string;
+            fromTimeSet: boolean;
+            toTimeSet: boolean;
             /** @enum {string|null} */
             fromStatus: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED" | null;
             /** @enum {string} */
@@ -21132,6 +21135,9 @@ export interface components {
             /** Format: uuid */
             interviewId: string | null;
             round: number | null;
+            /** Format: date-time */
+            interviewAt: string | null;
+            timeSet: boolean;
             candidate: components["schemas"]["SlaCandidate"];
             requirement: components["schemas"]["SlaRequirement"];
             client: components["schemas"]["SlaPerson"];
@@ -22882,6 +22888,9 @@ export interface components {
             candidate: components["schemas"]["VendorSlaCandidate"];
             /** Format: date-time */
             startedAt: string;
+            /** Format: date-time */
+            interviewAt: string | null;
+            timeSet: boolean;
             elapsedHours: number;
             /** @enum {string} */
             state: "ON_TRACK" | "BREACHED";

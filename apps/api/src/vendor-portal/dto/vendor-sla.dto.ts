@@ -42,6 +42,14 @@ export class VendorSlaRow {
   @ApiProperty({ type: String, format: 'date-time' })
   startedAt: string;
 
+  /** The interview's `scheduledAt` for a FEEDBACK clock (T-2241); null for the other clocks. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  interviewAt: string | null;
+
+  /** False for a FEEDBACK clock of a day-only interview (T-2157, T-2241): `interviewAt` is the start of its India day. True otherwise. */
+  @ApiProperty()
+  timeSet: boolean;
+
   @ApiProperty({ type: 'integer', minimum: 0 })
   elapsedHours: number;
 

@@ -184,8 +184,16 @@ describe('Joining flow (e2e)', () => {
       const log = await get(tlCookie, `/interviews/${id}/changes`).expect(200);
       expect(log.body.items[0]).toMatchObject({
         fromScheduledAt: '2026-12-02T18:30:00.000Z',
+        fromTimeSet: false,
         toScheduledAt: '2026-12-03T09:30:00.000Z',
+        toTimeSet: true,
         rescheduleSide: null,
+      });
+      // The first row says the round was booked with no time (T-2241), so the log prints no midnight.
+      expect(log.body.items[1]).toMatchObject({
+        fromScheduledAt: null,
+        toScheduledAt: '2026-12-02T18:30:00.000Z',
+        toTimeSet: false,
       });
 
       // Another day is a reschedule again: reason and side are needed.

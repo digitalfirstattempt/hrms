@@ -135,6 +135,14 @@ export class InterviewChangeResponse {
   @ApiProperty({ type: String, format: 'date-time' })
   toScheduledAt: string;
 
+  /** Whether the time was set before this change (T-2241); false = only the day, `fromScheduledAt` is its start. Read only when `fromScheduledAt` is set. */
+  @ApiProperty()
+  fromTimeSet: boolean;
+
+  /** Whether the time was set after this change (T-2241); false = only the day, `toScheduledAt` is its start. */
+  @ApiProperty()
+  toTimeSet: boolean;
+
   @ApiProperty({ enum: INTERVIEW_STATUSES, nullable: true })
   fromStatus: InterviewStatus | null;
 

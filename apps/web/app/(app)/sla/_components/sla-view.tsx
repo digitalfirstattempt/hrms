@@ -25,7 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode, requirementCode } from "@/lib/codes";
-import { formatDateTime } from "@/lib/datetime";
+import { dayOnlyInterview, formatDateTime } from "@/lib/datetime";
 import { listParamsUrl, useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -168,7 +168,7 @@ function SlaRowView({ row }: { row: SlaRow }) {
         </span>
       </TableCell>
       <TableCell className="hidden whitespace-nowrap lg:table-cell">{row.owner.name}</TableCell>
-      <TableCell className="hidden whitespace-nowrap tabular sm:table-cell">{formatDateTime(row.startedAt)}</TableCell>
+      <TableCell className="hidden whitespace-nowrap tabular sm:table-cell">{dayOnlyInterview(row) ?? formatDateTime(row.startedAt)}</TableCell>
       <TableCell className="min-w-32">
         <StatusBadge tone={breached ? "danger" : "success"}>{breached ? `${span(row.overdueHours)} over` : "On track"}</StatusBadge>
         <span className="mt-1 block text-xs whitespace-normal text-muted-foreground">
