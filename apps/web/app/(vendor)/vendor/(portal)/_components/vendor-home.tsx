@@ -8,6 +8,7 @@ import { AgreementGate } from "./agreement-gate";
 import { AssignedRequirements } from "./assigned-requirements";
 import { MyBroadcasts } from "./my-broadcasts";
 import { MyJobOpenNotices } from "./my-job-open-notices";
+import { MyNotifications } from "./my-notifications";
 import { MyProfile } from "./my-profile";
 import { MyVerification } from "./my-verification";
 import { MyDocumentRequests } from "./my-document-requests";
@@ -28,6 +29,7 @@ export function VendorHome() {
       {/* A recruiter seat (T-886, D-369) sees only jobs and its own submissions; the rest is the main login's and the API answers 403 to a seat. */}
       {vendor.isMain && (
         <>
+          <MyNotifications />
           <MyVerification />
           <MyProfile />
           <MyDocumentRequests />

@@ -4,6 +4,8 @@ import { IntegrationsModule } from '../integrations/integrations.module.js';
 import { SubmissionsModule } from '../submissions/submissions.module.js';
 import { VendorsModule } from '../vendors/vendors.module.js';
 import { VendorVisibilityModule } from '../vendor-visibility/vendor-visibility.module.js';
+import { VendorPortalNotificationsController } from './vendor-portal-notifications.controller.js';
+import { VendorPortalNotificationsService } from './vendor-portal-notifications.service.js';
 import { VendorPortalProfileController } from './vendor-portal-profile.controller.js';
 import { VendorPortalSlaController } from './vendor-portal-sla.controller.js';
 import { VendorPortalSlaService } from './vendor-portal-sla.service.js';
@@ -32,12 +34,14 @@ import { VendorPortalService } from './vendor-portal.service.js';
     VendorPortalSeatsController,
     VendorPortalProfileController,
     VendorPortalSlaController,
+    VendorPortalNotificationsController,
   ],
   providers: [
     VendorPortalService,
     VendorPortalRequirementsService,
     VendorPortalSeatsService,
     VendorPortalSlaService,
+    VendorPortalNotificationsService,
   ],
 })
 export class VendorPortalModule {}

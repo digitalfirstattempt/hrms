@@ -28,6 +28,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorDocumentsService } from '../vendors/vendor-documents.service.js';
 import { findVendorInScope } from '../vendors/vendor-access.js';
+import { notifyVendorReview } from '../vendors/vendor-onboarding-notices.js';
 import type {
   CreateVendorDocRequestDto,
   ListVendorDocRequestsQuery,
@@ -263,8 +264,8 @@ export class VendorDocumentRequestsService {
     id: string,
     comment: string,
   ): Promise<VendorDocRequestResponse> {
-    return this.step(caller, vendorId, id, (tx, locked) =>
-      recordStep(tx, {
+    return this.step(caller, vendorId, id, async (tx, locked) => {
+      await recordStep(tx, {
         requestId: id,
         vendorId,
         current: locked.status,
@@ -275,8 +276,15 @@ export class VendorDocumentRequestsService {
         comment,
         fileVersion: locked.fileCount,
         actorId: caller.id,
-      }),
-    );
+      });
+      // T-2153, D-22153: the vendor and its staff are told, once per request and file version.
+      await notifyVendorReview(tx, vendorId, {
+        step: 'CORRECTION',
+        key: `${id}:${locked.fileCount}`,
+        label: locked.label,
+        comment,
+      });
+    });
   }
 
   accept(
