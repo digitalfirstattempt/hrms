@@ -64,7 +64,8 @@ export function replacementOverdueMessage(
  * `ReplacementNoticeRunner` calls `raiseDue()`, so a notice is written with nobody signed in; the bell no longer
  * does it. The key `replacement:<case id>:<level>` is unique per person (`skipDuplicates`), so each level is told once,
  * however often, or on how many API instances, the job runs. Since T-2153 (D-22153) the vendor of the dropped
- * candidate gets the same levels in its portal (`raiseVendors`), and emails follow the agency's rule for the kind.
+ * candidate gets the same levels in its portal (`raiseVendors`) as its own kind `VENDOR_REPLACEMENT_DEADLINE`, so its
+ * email follows a rule of its own, off until the Owner sets it, never the staff `REPLACEMENT_DEADLINE` rule.
  */
 @Injectable()
 export class ReplacementNoticesService {
@@ -106,7 +107,8 @@ export class ReplacementNoticesService {
 
   /**
    * The vendor's own reminders (T-2153, FLOW-043, D-22153): every open case at a level whose dropped placement is a
-   * candidate the vendor submitted gets one portal notice per level (and its email by the agency's rule), keyed
+   * candidate the vendor submitted gets one `VENDOR_REPLACEMENT_DEADLINE` portal notice per level (and its email by the
+   * agency's rule for that kind), keyed
    * `replacement:<case id>:<level>` like the staff one. The sentence names only the candidate the vendor entered, never
    * the client, the job or a person (D-041). `vendorIds` narrows the sweep to those vendors (a spec over its own). Returns
    * notices written.
@@ -165,7 +167,7 @@ export class ReplacementNoticesService {
         return [
           {
             vendorId: candidate.vendorId,
-            kind: 'REPLACEMENT_DEADLINE' as const,
+            kind: 'VENDOR_REPLACEMENT_DEADLINE' as const,
             documentKey: `replacement:${row.id}:${level}`,
             message: vendorReplacementMessage(candidate.name, level),
           },

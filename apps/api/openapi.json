@@ -21837,7 +21837,8 @@
                 "VENDOR_APPROVAL_ASKED",
                 "VENDOR_CORRECTION_ASKED",
                 "VENDOR_APPROVED",
-                "VENDOR_REJECTED"
+                "VENDOR_REJECTED",
+                "VENDOR_REPLACEMENT_DEADLINE"
               ]
             }
           }
@@ -44161,7 +44162,8 @@
                 "VENDOR_APPROVAL_ASKED",
                 "VENDOR_CORRECTION_ASKED",
                 "VENDOR_APPROVED",
-                "VENDOR_REJECTED"
+                "VENDOR_REJECTED",
+                "VENDOR_REPLACEMENT_DEADLINE"
               ],
               "type": "string"
             }
@@ -44306,7 +44308,8 @@
                 "VENDOR_APPROVAL_ASKED",
                 "VENDOR_CORRECTION_ASKED",
                 "VENDOR_APPROVED",
-                "VENDOR_REJECTED"
+                "VENDOR_REJECTED",
+                "VENDOR_REPLACEMENT_DEADLINE"
               ],
               "type": "string"
             }
@@ -67990,7 +67993,8 @@
               "VENDOR_APPROVAL_ASKED",
               "VENDOR_CORRECTION_ASKED",
               "VENDOR_APPROVED",
-              "VENDOR_REJECTED"
+              "VENDOR_REJECTED",
+              "VENDOR_REPLACEMENT_DEADLINE"
             ]
           },
           "message": {
@@ -68167,7 +68171,8 @@
                 "VENDOR_APPROVAL_ASKED",
                 "VENDOR_CORRECTION_ASKED",
                 "VENDOR_APPROVED",
-                "VENDOR_REJECTED"
+                "VENDOR_REJECTED",
+                "VENDOR_REPLACEMENT_DEADLINE"
               ]
             }
           }
@@ -68256,7 +68261,8 @@
                 "VENDOR_APPROVAL_ASKED",
                 "VENDOR_CORRECTION_ASKED",
                 "VENDOR_APPROVED",
-                "VENDOR_REJECTED"
+                "VENDOR_REJECTED",
+                "VENDOR_REPLACEMENT_DEADLINE"
               ]
             }
           }
@@ -84144,7 +84150,8 @@
               "VENDOR_APPROVAL_ASKED",
               "VENDOR_CORRECTION_ASKED",
               "VENDOR_APPROVED",
-              "VENDOR_REJECTED"
+              "VENDOR_REJECTED",
+              "VENDOR_REPLACEMENT_DEADLINE"
             ]
           },
           "label": {
@@ -93470,7 +93477,8 @@
               "VENDOR_APPROVAL_ASKED",
               "VENDOR_CORRECTION_ASKED",
               "VENDOR_APPROVED",
-              "VENDOR_REJECTED"
+              "VENDOR_REJECTED",
+              "VENDOR_REPLACEMENT_DEADLINE"
             ]
           },
           "label": {
@@ -93622,7 +93630,8 @@
               "VENDOR_APPROVAL_ASKED",
               "VENDOR_CORRECTION_ASKED",
               "VENDOR_APPROVED",
-              "VENDOR_REJECTED"
+              "VENDOR_REJECTED",
+              "VENDOR_REPLACEMENT_DEADLINE"
             ]
           },
           "label": {

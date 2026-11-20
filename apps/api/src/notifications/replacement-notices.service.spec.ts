@@ -232,7 +232,7 @@ describe('ReplacementNoticesService vendor reminders (T-2153, D-22153)', () => {
     expect(createManyAndReturn.mock.calls[0]![0].data).toEqual([
       {
         vendorId: 'v1',
-        kind: 'REPLACEMENT_DEADLINE',
+        kind: 'VENDOR_REPLACEMENT_DEADLINE',
         documentKey: 'replacement:case-1:0',
         message:
           'A replacement for Deepa, who left a placement, is due today or overdue.',

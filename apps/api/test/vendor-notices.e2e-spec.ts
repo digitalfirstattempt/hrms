@@ -339,7 +339,16 @@ describe('Vendor notices (e2e)', () => {
         m.subject === 'Vendor approved',
     );
     expect(toVendor).toBeDefined();
-    expect(JSON.stringify(toVendor?.cc)).toContain('vendor-desk@example.test');
+    // The rule's CC is internal: it rides on the staff email, never on the vendor's (D-041).
+    expect(JSON.stringify(toVendor?.cc ?? [])).not.toContain(
+      'vendor-desk@example.test',
+    );
+    const toStaff = sent.find(
+      (m) =>
+        !JSON.stringify(m.to).includes(v.email) &&
+        m.subject === 'Vendor approved',
+    );
+    expect(JSON.stringify(toStaff?.cc)).toContain('vendor-desk@example.test');
     expect(String(toVendor?.text)).toContain('/vendor');
     const vendorMails = await prisma.notificationEmail.findMany({
       where: { vendorUserId: v.loginId },
@@ -450,12 +459,28 @@ describe('Vendor notices (e2e)', () => {
       select: { id: true },
     });
 
+    // The staff rule for the same event emails staff only: it never reaches the vendor (D-22153).
+    await prisma.notificationEventSetting.create({
+      data: {
+        agencyId,
+        kind: 'REPLACEMENT_DEADLINE',
+        email: true,
+        recipientRoles: [],
+        recipientUserIds: [],
+        ccEmails: [],
+      },
+    });
     const service = app.get(ReplacementNoticesService);
     expect(await service.raiseVendors(now, [v.id, other.id])).toBe(1);
+    expect(
+      await prisma.notificationEmail.count({
+        where: { vendorUserId: v.loginId },
+      }),
+    ).toBe(0);
     expect(await service.raiseVendors(now, [v.id, other.id])).toBe(0);
     expect(await vendorNotices(v.id)).toEqual([
       {
-        kind: 'REPLACEMENT_DEADLINE',
+        kind: 'VENDOR_REPLACEMENT_DEADLINE',
         message: `A replacement for Deepa ${run} Candidate, who left a placement, is due in 1 day.`,
         hidden: false,
         documentKey: `replacement:${replacementCase.id}:1`,

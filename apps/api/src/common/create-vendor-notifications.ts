@@ -1,9 +1,6 @@
 import { type NotificationKind } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
-import {
-  notificationEmailSubject,
-  notificationEmailText,
-} from './create-notifications.js';
+import { notificationEmailSubject } from './create-notifications.js';
 
 /** The delegates `createVendorNotifications` needs; pass the caller's transaction client. */
 export type VendorNotificationDb = Pick<
@@ -27,8 +24,9 @@ export type VendorNotice = {
  * The one way to write vendor portal notices (T-2153, D-22153), the vendor-side twin of `createNotifications`. A kind
  * the platform switched off writes nothing. The vendor's agency rule for the kind (D-2148) decides delivery: no rule =
  * in-app only; in-app off writes a hidden row only when email is on; email on queues one `notification_emails` row to
- * the vendor's main login with the rule's CC, which `NotificationEmailRunner` sends after commit. Recipient roles and
- * people of the rule are staff and come from the staff notice of the same event. A vendor cannot mute a kind. The key
+ * the vendor's main login, which `NotificationEmailRunner` sends after commit. It never carries the rule's CC: those are
+ * internal addresses the vendor must not see (D-041), and they get the staff email of the same event. Recipient roles
+ * and people of the rule are staff and come from the staff notice of the same event. A vendor cannot mute a kind. The key
  * `(vendorId, kind, documentKey)` with `skipDuplicates` tells each vendor once per event. Returns notices written.
  */
 export async function createVendorNotifications(
@@ -69,7 +67,6 @@ export async function createVendorNotifications(
       kind: true,
       inApp: true,
       email: true,
-      ccEmails: true,
     },
   });
   const ruleOf = new Map(rules.map((r) => [`${r.agencyId}:${r.kind}`, r]));
@@ -102,8 +99,8 @@ export async function createVendorNotifications(
       vendorUserId: login.id,
       kind: n.kind,
       subject: notificationEmailSubject(n.kind, false),
-      text: notificationEmailText(n.message, rule.ccEmails),
-      cc: rule.ccEmails,
+      text: n.message,
+      cc: [],
     });
   }
   if (emails.length > 0)

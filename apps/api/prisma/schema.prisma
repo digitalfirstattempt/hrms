@@ -3823,6 +3823,7 @@ enum NotificationKind {
   VENDOR_CORRECTION_ASKED
   VENDOR_APPROVED
   VENDOR_REJECTED
+  VENDOR_REPLACEMENT_DEADLINE
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

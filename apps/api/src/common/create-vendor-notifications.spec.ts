@@ -50,7 +50,7 @@ describe('createVendorNotifications (T-2153, D-22153)', () => {
     expect(emails).not.toHaveBeenCalled();
   });
 
-  it('queues the email to the main login with the CC when the rule switches email on', async () => {
+  it('queues the email to the main login, never with the rule\'s internal CC, when the rule switches email on', async () => {
     rules.mockResolvedValueOnce([
       {
         agencyId: AGENCY,
@@ -69,7 +69,7 @@ describe('createVendorNotifications (T-2153, D-22153)', () => {
           kind: 'VENDOR_APPROVED',
           subject: 'Vendor approved',
           text: notice.message,
-          cc: ['desk@example.test'],
+          cc: [],
         },
       ],
     });
