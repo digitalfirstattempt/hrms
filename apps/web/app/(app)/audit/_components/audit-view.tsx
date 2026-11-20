@@ -1,22 +1,27 @@
 "use client";
 
 import { AUDIT_AREA_LABEL, AUDIT_AREAS, AUDIT_MAX_DAYS, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
-import { Lock, ShieldCheck } from "lucide-react";
+import { Download, Lock, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { DateRangeFilter } from "@/components/patterns/date-filter";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatDateTimeWithYear } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
+import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
 import { ActorFilter } from "./actor-filter";
-import { useAuditEvents } from "./queries";
+import { auditExportFileName } from "./format";
+import { useAuditEvents, useExportAudit } from "./queries";
 
 const ALL = "all";
 
@@ -45,22 +50,36 @@ function AuditList({ description }: { description: string }) {
   const from = searchParams.get("from") ?? "";
   const to = searchParams.get("to") ?? "";
 
-  const { data, isPending, error, isFetching } = useAuditEvents({
-    q: q || undefined,
-    area,
-    actorId,
-    from: from || undefined,
-    to: to || undefined,
-    page,
-    pageSize: DEFAULT_PAGE_SIZE,
-  });
+  const filters = { q: q || undefined, area, actorId, from: from || undefined, to: to || undefined };
+  const { data, isPending, error, isFetching } = useAuditEvents({ ...filters, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
+  const exportCsv = useExportAudit();
 
   const filtered = Boolean(q || area || actorId || from || to);
 
+  // The file is the API's: the same filters as the list, every matching row, recorded as an export (D-22154a).
+  const onExport = () => {
+    const days = data ? { from: data.from, to: data.to } : undefined;
+    exportCsv.mutate(filters, {
+      onSuccess: (blob) => {
+        saveBlob(blob, auditExportFileName(days));
+        toast.success("The CSV was downloaded and the export recorded.");
+      },
+      onError: (err) => toast.error(errorMessage(err)),
+    });
+  };
+
   return (
     <>
-      <PageHeader title="Audit Center" description={description} />
+      <PageHeader
+        title="Audit Center"
+        description={description}
+        actions={
+          <Button variant="outline" onClick={onExport} disabled={exportCsv.isPending}>
+            <Download /> {exportCsv.isPending ? "Preparing…" : "Export CSV"}
+          </Button>
+        }
+      />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
           <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search action, record or detail" label="Search audit events" />

@@ -21,6 +21,15 @@ export function useAutomationRules(page: number, pageSize: number) {
   });
 }
 
+/** One rule's steps, newest first, with the rule before and after each (`GET /automation-rules/:id/changes`, T-2154, T-2212). */
+export function useAutomationRuleChanges(id: string, page: number, pageSize: number) {
+  return useQuery({
+    queryKey: [AUTOMATION, "rule-changes", id, page, pageSize],
+    queryFn: () => unwrap(api.GET("/automation-rules/{id}/changes", { params: { path: { id }, query: { page, pageSize } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** The run log, newest first, optionally one status. */
 export function useAutomationRuns(page: number, pageSize: number, status: AutomationRunStatus | "") {
   return useQuery({

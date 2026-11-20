@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
@@ -13,6 +13,19 @@ export function useAppSettings() {
   return useQuery({
     queryKey: [SETTINGS, "app"],
     queryFn: () => unwrap(api.GET("/settings/app")),
+  });
+}
+
+/**
+ * One setting's changes, newest first, with the value before and after each (`GET /settings/app/:key/changes`,
+ * T-2154, T-2212). Read only while the row's list is open; under `[settings, app]`, so a save refreshes it.
+ */
+export function useAppSettingChanges(key: string, page: number, pageSize: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [SETTINGS, "app", "changes", key, page, pageSize],
+    queryFn: () => unwrap(api.GET("/settings/app/{key}/changes", { params: { path: { key }, query: { page, pageSize } } })),
+    placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

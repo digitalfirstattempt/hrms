@@ -1,11 +1,12 @@
 import { MAX_PAGE_SIZE } from "@fa/shared";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
 
 export type AuditEvent = components["schemas"]["AuditEventResponse"];
 export type AuditListParams = NonNullable<operations["AuditController_list"]["parameters"]["query"]>;
+export type AuditExportParams = NonNullable<operations["AuditController_export"]["parameters"]["query"]>;
 
 const AUDIT = "audit";
 
@@ -15,6 +16,18 @@ export function useAuditEvents(params: AuditListParams) {
     queryKey: [AUDIT, "list", params],
     queryFn: () => unwrap(api.GET("/audit-events", { params: { query: params } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The CSV of every row the screen's filters match (`GET /audit-events/export`, T-2154, T-2212). The export is itself
+ * an audit row, so the list refreshes after it.
+ */
+export function useExportAudit() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: AuditExportParams) => unwrap(api.GET("/audit-events/export", { params: { query: params }, parseAs: "blob" })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [AUDIT, "list"] }),
   });
 }
 

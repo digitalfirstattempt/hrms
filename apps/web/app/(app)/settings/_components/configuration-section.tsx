@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { displayValue, draftOf, missingValueMessage, valueOfDraft } from "./format";
 import { useAppSettings, useSetAppSetting, type AppSetting } from "./queries";
+import { SettingChanges } from "./setting-changes";
 
 /** The registry by string key: the API may know a key this build does not, and the row is then left out. */
 const DEFINITIONS: Readonly<Record<string, SettingDefinition>> = APP_SETTINGS;
@@ -129,6 +130,7 @@ function SettingRow({ setting, def }: { setting: AppSetting; def: SettingDefinit
             <p className="mt-1 whitespace-pre-wrap">{def.default}</p>
           </details>
         )}
+        <SettingChanges settingKey={setting.key} def={def} />
       </div>
     </Form>
   );

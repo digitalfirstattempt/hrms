@@ -71,6 +71,15 @@ export type AutomationAction = { type: AutomationActionType; userId: string; tex
 export const AUTOMATION_RULE_CHANGE_KINDS = ["CREATED", "UPDATED", "PAUSED", "RESUMED", "ARCHIVED"] as const;
 export type AutomationRuleChangeKind = (typeof AUTOMATION_RULE_CHANGE_KINDS)[number];
 
+/** A rule change step as the Owner reads it in the rule's "Changes" list (T-2212). */
+export const AUTOMATION_RULE_CHANGE_KIND_LABEL: Record<AutomationRuleChangeKind, string> = {
+  CREATED: "Created",
+  UPDATED: "Edited",
+  PAUSED: "Paused",
+  RESUMED: "Resumed",
+  ARCHIVED: "Archived",
+};
+
 /**
  * Prisma enum `AutomationRunStatus`: how one run of a matching rule ended. SUCCEEDED every action worked, PARTIAL some did,
  * FAILED none did, BLOCKED the loop guard or the rate cap stopped it before any action.

@@ -1,7 +1,7 @@
 "use client";
 
 import { AUTOMATION_EVENT_LABEL, AUTOMATION_RULES_MAX, DEFAULT_PAGE_SIZE } from "@fa/shared";
-import { Archive, History, Pause, Pencil, Play, Plus, Workflow } from "lucide-react";
+import { Archive, FileClock, History, Pause, Pencil, Play, Plus, Workflow } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
+import { AutomationRuleChangesDialog } from "./automation-rule-changes-dialog";
 import { AutomationRuleDialog } from "./automation-rule-dialog";
 import { AutomationRunsDialog } from "./automation-runs-dialog";
 import { useStageName } from "@/lib/pipeline-config";
@@ -30,6 +31,7 @@ export function AutomationSection() {
   const [editing, setEditing] = useState<{ rule: AutomationRule | null } | null>(null);
   const [archiving, setArchiving] = useState<AutomationRule | null>(null);
   const [logOpen, setLogOpen] = useState(false);
+  const [changesOf, setChangesOf] = useState<AutomationRule | null>(null);
   const archive = useArchiveAutomationRule();
   const setActive = useSetAutomationRuleActive();
   const full = (data?.total ?? 0) >= AUTOMATION_RULES_MAX;
@@ -110,6 +112,9 @@ export function AutomationSection() {
                   <Button variant="outline" size="sm" disabled={setActive.isPending} onClick={() => onToggle(rule)} aria-label={`${rule.active ? "Pause" : "Resume"} ${rule.name}`}>
                     {rule.active ? <Pause /> : <Play />} {rule.active ? "Pause" : "Resume"}
                   </Button>
+                  <Button variant="outline" size="sm" onClick={() => setChangesOf(rule)} aria-label={`Changes to ${rule.name}`}>
+                    <FileClock /> Changes
+                  </Button>
                   <Button variant="ghost" size="sm" onClick={() => setArchiving(rule)} aria-label={`Archive ${rule.name}`}>
                     <Archive /> Archive
                   </Button>
@@ -124,6 +129,7 @@ export function AutomationSection() {
       )}
       <AutomationRuleDialog open={editing !== null} rule={editing?.rule ?? null} onOpenChange={(open) => !open && setEditing(null)} />
       <AutomationRunsDialog open={logOpen} onOpenChange={setLogOpen} />
+      <AutomationRuleChangesDialog rule={changesOf} onOpenChange={(open) => !open && setChangesOf(null)} />
       <ArchiveDialog
         open={archiving !== null}
         onOpenChange={(open) => !open && setArchiving(null)}
