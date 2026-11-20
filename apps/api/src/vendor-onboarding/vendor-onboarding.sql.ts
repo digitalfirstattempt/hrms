@@ -93,6 +93,8 @@ export function trackerCte(caller: Caller, now: Date): Prisma.Sql {
     FROM "vendor_onboarding_drafts" d
     JOIN "users" u ON u."id" = d."ownerId"
     WHERE d."submittedAt" IS NULL AND d."discardedAt" IS NULL AND d."expiresAt" > ${now}
+      -- A vendor's own saved registration (T-2150, D-2430) is not a staff draft and stays off the tracker.
+      AND d."registrationLinkId" IS NULL
       AND ${draftScopeSql(caller)}
   )`;
 }

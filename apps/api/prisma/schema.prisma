@@ -8744,10 +8744,16 @@ model VendorOnboardingDraft {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  owner  User    @relation("VendorDraftOwner", fields: [ownerId], references: [id])
-  vendor Vendor? @relation("VendorFromDraft", fields: [vendorId], references: [id], onDelete: Restrict)
+  /// Set when the vendor itself saved the draft on a shared registration link (T-2150, D-2430); null = a staff draft.
+  /// The owner is then the link's managing staff member. Staff draft routes never reach these rows.
+  registrationLinkId String?
+
+  owner            User                    @relation("VendorDraftOwner", fields: [ownerId], references: [id])
+  vendor           Vendor?                 @relation("VendorFromDraft", fields: [vendorId], references: [id], onDelete: Restrict)
+  registrationLink VendorRegistrationLink? @relation(fields: [registrationLinkId], references: [id], onDelete: Restrict)
 
   @@index([ownerId, updatedAt])
+  @@index([registrationLinkId])
   @@map("vendor_onboarding_drafts")
 }
 
@@ -10047,6 +10053,7 @@ model VendorRegistrationLink {
   owner     User     @relation("VendorRegistrationLinkOwner", fields: [ownerId], references: [id])
   createdBy User     @relation("VendorRegistrationLinkCreatedBy", fields: [createdById], references: [id])
   vendors   Vendor[]
+  drafts    VendorOnboardingDraft[]
 
   @@index([agencyId, createdAt])
   @@index([ownerId])

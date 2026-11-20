@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   LINK_NOT_AVAILABLE,
   hashOnboardingToken,
@@ -12,6 +16,10 @@ import { VendorAgreementTermsService } from '../vendors/vendor-agreement-terms.s
 import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
 import { VendorsService } from '../vendors/vendors.service.js';
 import type { RegisterVendorDto } from './dto/vendor-registration.dto.js';
+import { endRegistrationDraft } from './registration-drafts.js';
+
+/** Saved forms are kept on shared links only (T-2150, D-2430); the agency's public page has none. */
+const NO_DRAFTS_ON_PAGE = 'This page does not keep saved forms.';
 import {
   createRegistrationRequests,
   removeStored,
@@ -47,12 +55,16 @@ export class VendorRegistrationPublicService {
   private async withDocuments(
     agencyId: string,
     actorId: string,
-    dto: RegisterVendorDto,
+    dto: Omit<RegisterVendorDto, 'resumeToken'>,
     files: RegistrationFiles | undefined,
     write: (
-      vendor: Omit<RegisterVendorDto, 'acceptedAgreementVersion'>,
+      vendor: Omit<
+        RegisterVendorDto,
+        'acceptedAgreementVersion' | 'resumeToken'
+      >,
       inTransaction: Parameters<VendorsService['registerPublicly']>[2],
     ) => Promise<{ code: number }>,
+    alsoInTransaction?: Parameters<VendorsService['registerPublicly']>[2],
   ): Promise<PublicVendorRegistrationReceiptResponse> {
     const { acceptedAgreementVersion, ...vendor } = dto;
     const stored = await storeRegistrationDocuments(
@@ -80,6 +92,7 @@ export class VendorRegistrationPublicService {
         if (stored.length > 0) {
           await notifyVendorOnboarding(tx, vendorId, 'REGISTERED');
         }
+        await alsoInTransaction?.(tx, vendorId);
       });
       return { reference: `VEN-${String(code).padStart(4, '0')}` };
     } catch (error) {
@@ -129,13 +142,18 @@ export class VendorRegistrationPublicService {
     now = new Date(),
   ): Promise<PublicVendorRegistrationReceiptResponse> {
     const link = await this.open(token, now);
+    // The resume token names the vendor's saved form (T-2150, D-2430); it is never a vendor field.
+    const { resumeToken, ...registration } = dto;
     return this.withDocuments(
       link.agencyId,
       link.createdById,
-      dto,
+      registration,
       files,
       (vendor, inTransaction) =>
         this.vendors.registerThroughLink(link, vendor, inTransaction),
+      // A registration sent from a saved form ends that draft with it (T-2150, D-2430).
+      (tx, vendorId) =>
+        endRegistrationDraft(tx, link.id, resumeToken, vendorId, now),
     );
   }
 
@@ -192,10 +210,14 @@ export class VendorRegistrationPublicService {
     files: RegistrationFiles | undefined,
   ): Promise<PublicVendorRegistrationReceiptResponse> {
     const agency = await this.openAgency(token);
+    const { resumeToken, ...registration } = dto;
+    if (resumeToken !== undefined) {
+      throw new BadRequestException(NO_DRAFTS_ON_PAGE);
+    }
     return this.withDocuments(
       agency.agencyId,
       agency.ownerId,
-      dto,
+      registration,
       files,
       (vendor, inTransaction) =>
         this.vendors.registerPublicly(agency, vendor, inTransaction),
