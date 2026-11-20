@@ -22542,6 +22542,27 @@
         ]
       }
     },
+    "/dashboard/recruiter-conversion": {
+      "get": {
+        "operationId": "RecruiterConversionController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruiterConversionResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RecruiterConversion"
+        ]
+      }
+    },
     "/dashboard/trends": {
       "get": {
         "operationId": "TrendsController_get",
@@ -68275,6 +68296,56 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyVendorRow"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "truncated"
+        ]
+      },
+      "RecruiterConversionRow": {
+        "type": "object",
+        "properties": {
+          "recruiterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "submitted": {
+            "type": "number"
+          },
+          "shortlisted": {
+            "type": "number"
+          },
+          "selected": {
+            "type": "number"
+          },
+          "joined": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "recruiterId",
+          "name",
+          "submitted",
+          "shortlisted",
+          "selected",
+          "joined"
+        ]
+      },
+      "RecruiterConversionResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecruiterConversionRow"
             }
           },
           "truncated": {

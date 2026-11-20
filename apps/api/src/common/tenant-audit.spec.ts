@@ -63,6 +63,7 @@ const AUDITED: Record<string, number> = {
   'dashboard/activity.service.ts': 1,
   'dashboard/dashboard.service.ts': 1,
   'dashboard/my-vendors.service.ts': 1,
+  'dashboard/recruiter-conversion.service.ts': 1,
   'dashboard/team-performers.service.ts': 1,
   'data-migration/data-migration-undo.service.ts': 3,
   'data-migration/data-migration.service.ts': 4,

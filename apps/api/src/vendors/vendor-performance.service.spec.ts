@@ -3,10 +3,12 @@ import { STAGES } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { VendorPerformanceQuery } from './dto/vendor-performance.query.js';
 import {
-  averageDays,
   PLACED_STAGE,
   SELECTED_STAGES,
   SHORTLISTED_STAGES,
+} from '../common/conversion-stages.js';
+import {
+  averageDays,
   successPercent,
   VendorPerformanceService,
 } from './vendor-performance.service.js';
