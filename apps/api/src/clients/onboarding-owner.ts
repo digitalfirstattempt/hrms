@@ -71,3 +71,34 @@ export async function assertMayOwnOnboarding(
     throw new BadRequestException(NOT_AN_ONBOARDING_OWNER);
   }
 }
+
+/** A client's columns `decidesOnboarding` reads, as a Prisma select (T-2240). */
+export const ONBOARDING_CLIENT = {
+  managerId: true,
+  onboardingOwner: { select: ONBOARDING_PERSON },
+  agency: { select: { onboardingOwner: { select: ONBOARDING_PERSON } } },
+} satisfies Prisma.ClientSelect;
+
+type OnboardingClient = Prisma.ClientGetPayload<{
+  select: typeof ONBOARDING_CLIENT;
+}>;
+
+/**
+ * Whether `caller` decides a joining's outcome at this client (T-2157, T-2240, D-22240): the Owner, the client's Manager
+ * or its onboarding owner (`onboardingOwnerOf`). Only they confirm Joined or Not joined from Pending and write the final
+ * remark (FLOW-036, FLOW-037).
+ */
+export function decidesOnboarding(
+  caller: { id: string; role: string },
+  client: OnboardingClient,
+): boolean {
+  if (caller.role === 'BOSS' || caller.id === client.managerId) return true;
+  return (
+    caller.id ===
+    onboardingOwnerOf(
+      client.managerId,
+      client.onboardingOwner,
+      client.agency.onboardingOwner,
+    )
+  );
+}

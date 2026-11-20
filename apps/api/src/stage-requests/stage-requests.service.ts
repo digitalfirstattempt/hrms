@@ -32,6 +32,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   assertJoiningSet,
+  assertOutcomeDecider,
   assertRejectionReason,
   assertStatusFits,
   changeStage,
@@ -282,6 +283,12 @@ export class StageRequestsService {
           );
         }
         await assertJoiningSet(tx, request.submission.id, request.toStage);
+        // Approving a Joined or Not joined from Pending is that confirmation (T-2240, D-22240).
+        await assertOutcomeDecider(tx, caller, {
+          submissionId: request.submission.id,
+          from: request.fromStage,
+          to: request.toStage,
+        });
         // A rule tightened since the request was made applies to the approval too (T-836, D-662).
         await assertMoveAllowed(tx, {
           submissionId: request.submission.id,

@@ -20,8 +20,8 @@ import {
   submissionWriteScope,
 } from '../common/data-scope.js';
 import {
-  ONBOARDING_PERSON,
-  onboardingOwnerOf,
+  ONBOARDING_CLIENT,
+  decidesOnboarding,
 } from '../clients/onboarding-owner.js';
 import {
   addDays,
@@ -117,6 +117,18 @@ const JOINING_SELECT = {
   submission: {
     select: {
       ...SUBMISSION_BRIEF_SELECT,
+      /** The brief's requirement, plus who decides the outcome at its client (T-2240, D-22240): never returned. */
+      requirement: {
+        select: {
+          ...SUBMISSION_BRIEF_SELECT.requirement.select,
+          client: {
+            select: {
+              ...SUBMISSION_BRIEF_SELECT.requirement.select.client.select,
+              ...ONBOARDING_CLIENT,
+            },
+          },
+        },
+      },
       /** Why it dropped (T-882), shown as the drop reason on the joining (T-2061). */
       rejectionReason: { select: { label: true } },
       /** The recruiter on the placement and the vendor that sourced the candidate (T-1638). */
@@ -154,12 +166,12 @@ const JOINING_SELECT = {
 
 type JoiningRow = Prisma.JoiningGetPayload<{ select: typeof JOINING_SELECT }>;
 
-function toResponse({
-  _count,
-  submission,
-  ...row
-}: JoiningRow): JoiningResponse {
+function toResponse(
+  { _count, submission, ...row }: JoiningRow,
+  caller: Caller,
+): JoiningResponse {
   const {
+    requirement: { client, ...requirement },
     owner,
     stageChanges,
     _count: moves,
@@ -181,7 +193,15 @@ function toResponse({
     droppedOn: fromDbDate(row.droppedOn),
     dropReason:
       brief.stage === 'DROPPED' ? (rejectionReason?.label ?? null) : null,
-    submission: { ...brief, candidate: candidateBrief },
+    submission: {
+      ...brief,
+      requirement: {
+        ...requirement,
+        client: { id: client.id, name: client.name },
+      },
+      candidate: candidateBrief,
+    },
+    decidesOutcome: decidesOnboarding(caller, client),
     recruiter: owner,
     vendor,
     droppedAfterJoining: brief.stage === 'DROPPED' && everJoined,
@@ -310,7 +330,7 @@ export class JoiningsService {
       this.prisma.joining.count({ where }),
     ]);
     return {
-      items: rows.map(toResponse),
+      items: rows.map((row) => toResponse(row, caller)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -318,7 +338,7 @@ export class JoiningsService {
   }
 
   async findOne(caller: Caller, id: string): Promise<JoiningResponse> {
-    return toResponse(await this.visible(caller, id));
+    return toResponse(await this.visible(caller, id), caller);
   }
 
   /**
@@ -655,31 +675,14 @@ export class JoiningsService {
           submission: {
             select: {
               requirement: {
-                select: {
-                  client: {
-                    select: {
-                      managerId: true,
-                      onboardingOwner: { select: ONBOARDING_PERSON },
-                      agency: {
-                        select: {
-                          onboardingOwner: { select: ONBOARDING_PERSON },
-                        },
-                      },
-                    },
-                  },
-                },
+                select: { client: { select: ONBOARDING_CLIENT } },
               },
             },
           },
         },
       })
     ).submission.requirement;
-    const owner = onboardingOwnerOf(
-      client.managerId,
-      client.onboardingOwner,
-      client.agency.onboardingOwner,
-    );
-    if (caller.id !== client.managerId && caller.id !== owner) {
+    if (!decidesOnboarding(caller, client)) {
       throw new ForbiddenException(NOT_REMARK_WRITER);
     }
   }

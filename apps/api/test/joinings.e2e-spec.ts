@@ -316,7 +316,7 @@ describe('Joinings (e2e)', () => {
     });
 
     it('flags a placement dropped after joining, with the recruiter and no vendor (T-1638)', async () => {
-      const { tlCookie, submissionId } = await submitted();
+      const { tlCookie, managerCookie, submissionId } = await submitted();
       const created = await post(tlCookie, '/joinings', {
         submissionId,
         joiningDate: '2031-03-31',
@@ -331,7 +331,8 @@ describe('Joinings (e2e)', () => {
         recruiter: { name: 'Deepa' },
       });
       expect((await list('droppedAfterJoining=true')).body.items).toEqual([]);
-      await post(tlCookie, `/submissions/${submissionId}/move`, {
+      // The client's Manager confirms Joined (T-2240: the TL is not its onboarding person); the drop after is anyone's.
+      await post(managerCookie, `/submissions/${submissionId}/move`, {
         stage: 'JOINED',
       }).expect(200);
       await post(tlCookie, `/submissions/${submissionId}/move`, {
@@ -575,12 +576,13 @@ describe('Joinings (e2e)', () => {
     });
 
     it('records today as the drop day when none is given', async () => {
-      const { tlCookie, submissionId } = await submitted();
+      const { tlCookie, managerCookie, submissionId } = await submitted();
       const created = await post(tlCookie, '/joinings', {
         submissionId,
         joiningDate: '2026-01-05',
       }).expect(201);
-      await post(tlCookie, `/submissions/${submissionId}/move`, {
+      // Not joined is the client's Manager's to confirm here (T-2240).
+      await post(managerCookie, `/submissions/${submissionId}/move`, {
         stage: 'DROPPED',
       }).expect(200);
       const res = await get(tlCookie, `/joinings/${created.body.id}`).expect(

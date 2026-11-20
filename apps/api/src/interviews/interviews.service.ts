@@ -39,7 +39,10 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
-import { changeStage } from '../submissions/change-stage.js';
+import {
+  assertOutcomeDecider,
+  changeStage,
+} from '../submissions/change-stage.js';
 import { advanceStage } from '../submissions/stage-move.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import {
@@ -1032,6 +1035,13 @@ export class InterviewsService {
         to: target.stage,
         note,
       });
+      if (!asks) {
+        await assertOutcomeDecider(this.prisma, caller, {
+          submissionId: current.submission.id,
+          from: submission.stage,
+          to: target.stage,
+        });
+      }
     }
     const reason = note?.trim();
     return {

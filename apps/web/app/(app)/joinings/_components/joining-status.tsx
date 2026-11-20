@@ -43,6 +43,9 @@ const NO_REASON = "none";
 export function JoiningStatusSection({ joining, onDone }: { joining: Joining; onDone: () => void }) {
   const status = joining.status;
   const options = NEXT_STATUS[status];
+  // Joined confirmed and Not joined from Pending, and overturning Not joined to Joined, are the onboarding person's, the
+  // client's Manager's or the Owner's (T-2240, D-22240); the API refuses anyone else, so the form is not offered to them.
+  const mayChange = (status !== "SCHEDULED" && status !== "NOT_JOINED") || joining.decidesOutcome;
   const [to, setTo] = useState<JoiningStatus>(options[0]);
   const [reasonId, setReasonId] = useState(NO_REASON);
   const move = useMoveJoiningStage();
@@ -112,60 +115,63 @@ export function JoiningStatusSection({ joining, onDone }: { joining: Joining; on
         )}
       </dl>
       {joining.droppedAfterJoining && <OpenReplacement joining={joining} onDone={onDone} />}
-      <Form error={move.error ?? patch.error} className="grid gap-3" onSubmit={onSubmit} aria-describedby={move.isError || patch.isError ? "status-error" : undefined}>
-        <Field id="joining-status" label="Change status to">
-          <Select value={to} onValueChange={(v) => setTo(options.find((s) => s === v) ?? to)}>
-            <SelectTrigger id="joining-status" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {options.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {JOINING_STATUS_LABEL[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        {to === "ACTIVE" && (
-          <Field id="activeSince" label="Active since" required hint="The day you confirmed they are working. Not before the joining date.">
-            <Input id="activeSince" name="activeSince" type="date" required min={joining.joiningDate} max={today} defaultValue={today < joining.joiningDate ? joining.joiningDate : today} />
+      {!mayChange && <p className="text-sm text-muted-foreground">The onboarding owner, the client&apos;s Manager or the Owner confirms Joined or Not joined.</p>}
+      {mayChange && (
+        <Form error={move.error ?? patch.error} className="grid gap-3" onSubmit={onSubmit} aria-describedby={move.isError || patch.isError ? "status-error" : undefined}>
+          <Field id="joining-status" label="Change status to">
+            <Select value={to} onValueChange={(v) => setTo(options.find((s) => s === v) ?? to)}>
+              <SelectTrigger id="joining-status" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {JOINING_STATUS_LABEL[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
-        )}
-        {isDrop(to) && (
-          <>
-            <Field id="droppedOn" label={to === "NOT_JOINED" ? "Day they did not join" : "Drop date"} required hint="A replacement case checks this day against the replacement days.">
-              <Input id="droppedOn" name="droppedOn" type="date" required max={today} defaultValue={today} />
+          {to === "ACTIVE" && (
+            <Field id="activeSince" label="Active since" required hint="The day you confirmed they are working. Not before the joining date.">
+              <Input id="activeSince" name="activeSince" type="date" required min={joining.joiningDate} max={today} defaultValue={today < joining.joiningDate ? joining.joiningDate : today} />
             </Field>
-            <Field id="drop-reason" name="rejectionReasonId" label="Drop reason">
-              <Select value={reasonId} onValueChange={setReasonId}>
-                <SelectTrigger id="drop-reason" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_REASON}>No reason given</SelectItem>
-                  {reasons.data?.items.map((r) => (
-                    <SelectItem key={r.id} value={r.id}>
-                      {r.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          )}
+          {isDrop(to) && (
+            <>
+              <Field id="droppedOn" label={to === "NOT_JOINED" ? "Day they did not join" : "Drop date"} required hint="A replacement case checks this day against the replacement days.">
+                <Input id="droppedOn" name="droppedOn" type="date" required max={today} defaultValue={today} />
+              </Field>
+              <Field id="drop-reason" name="rejectionReasonId" label="Drop reason">
+                <Select value={reasonId} onValueChange={setReasonId}>
+                  <SelectTrigger id="drop-reason" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_REASON}>No reason given</SelectItem>
+                    {reasons.data?.items.map((r) => (
+                      <SelectItem key={r.id} value={r.id}>
+                        {r.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </>
+          )}
+          {to !== "ACTIVE" && !(to === "JOINED" && status === "ACTIVE") && (
+            <Field id="statusNote" name="note" label="Note" hint="Kept in the candidate's stage history.">
+              <Input id="statusNote" name="statusNote" maxLength={500} autoComplete="off" />
             </Field>
-          </>
-        )}
-        {to !== "ACTIVE" && !(to === "JOINED" && status === "ACTIVE") && (
-          <Field id="statusNote" name="note" label="Note" hint="Kept in the candidate's stage history.">
-            <Input id="statusNote" name="statusNote" maxLength={500} autoComplete="off" />
-          </Field>
-        )}
-        <FormErrorNote id="status-error" />
-        <div className="flex justify-end">
-          <Button type="submit" variant="outline" disabled={pending}>
-            {pending ? "Saving…" : "Update status"}
-          </Button>
-        </div>
-      </Form>
+          )}
+          <FormErrorNote id="status-error" />
+          <div className="flex justify-end">
+            <Button type="submit" variant="outline" disabled={pending}>
+              {pending ? "Saving…" : "Update status"}
+            </Button>
+          </div>
+        </Form>
+      )}
     </section>
   );
 }
@@ -210,17 +216,19 @@ export function JoiningRemarksSection({ joining, onDone }: { joining: Joining; o
           </>
         )}
       </dl>
-      <Form error={patch.error} className="grid gap-3" onSubmit={onSubmit} aria-describedby={patch.isError ? "remark-error" : undefined}>
-        <Field id="finalRemark" label="Final remark" hint="The joining outcome in your words. Leave empty to clear it.">
-          <Textarea id="finalRemark" name="finalRemark" rows={2} maxLength={2000} value={text} onChange={(event) => setText(event.target.value)} />
-        </Field>
-        <FormErrorNote id="remark-error" />
-        <div className="flex justify-end">
-          <Button type="submit" variant="outline" disabled={patch.isPending || text.trim() === (joining.finalRemark ?? "")}>
-            {patch.isPending ? "Saving…" : "Save remark"}
-          </Button>
-        </div>
-      </Form>
+      {joining.decidesOutcome && (
+        <Form error={patch.error} className="grid gap-3" onSubmit={onSubmit} aria-describedby={patch.isError ? "remark-error" : undefined}>
+          <Field id="finalRemark" label="Final remark" hint="The joining outcome in your words. Leave empty to clear it.">
+            <Textarea id="finalRemark" name="finalRemark" rows={2} maxLength={2000} value={text} onChange={(event) => setText(event.target.value)} />
+          </Field>
+          <FormErrorNote id="remark-error" />
+          <div className="flex justify-end">
+            <Button type="submit" variant="outline" disabled={patch.isPending || text.trim() === (joining.finalRemark ?? "")}>
+              {patch.isPending ? "Saving…" : "Save remark"}
+            </Button>
+          </div>
+        </Form>
+      )}
     </section>
   );
 }

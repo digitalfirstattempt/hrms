@@ -102,6 +102,13 @@ export class JoiningResponse {
   @ApiProperty({ type: JoiningVendorSummary, nullable: true })
   vendor: JoiningVendorSummary | null;
 
+  /**
+   * True when the caller decides this joining's outcome (T-2240, D-22240): the Owner, the client's Manager or its
+   * onboarding owner. Only they confirm Joined or Not joined from Pending and write the final remark.
+   */
+  @ApiProperty()
+  decidesOutcome: boolean;
+
   /** True when the candidate was moved to Joined and then to Dropped. */
   @ApiProperty()
   droppedAfterJoining: boolean;

@@ -19335,6 +19335,7 @@ export interface components {
             submission: components["schemas"]["JoiningSubmissionSummary"];
             recruiter: components["schemas"]["SubmissionPerson"];
             vendor: components["schemas"]["JoiningVendorSummary"] | null;
+            decidesOutcome: boolean;
             droppedAfterJoining: boolean;
             preliminaryRemark: string | null;
             /** Format: uuid */

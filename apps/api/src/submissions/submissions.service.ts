@@ -37,6 +37,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   assertDroppedOn,
   assertJoiningSet,
+  assertOutcomeDecider,
   assertRejectionReason,
   assertStatusFits,
   changeStage,
@@ -528,7 +529,8 @@ export class SubmissionsService {
    * move to Joined before the submission has a joining row (T-432, D-095: a joining counts on its
    * date, so Joined needs one). 404 outside the caller's scope. A move racing another one gets
    * 409: the update only applies while the stage is still the one this request read. A Recruiter's
-   * move to Selected, Joined or Dropped is 403: it goes through a stage-change request (T-800, D-133).
+   * move to Selected, Joined or Dropped is 403: it goes through a stage-change request (T-800, D-133). Confirming
+   * Joined or Not joined from Pending is 403 for anyone who does not decide the joining (T-2240, D-22240).
    */
   async move(
     caller: Caller,
@@ -558,6 +560,11 @@ export class SubmissionsService {
     }
     if (!sameStage) {
       await assertJoiningSet(this.prisma, id, dto.stage);
+      await assertOutcomeDecider(this.prisma, caller, {
+        submissionId: id,
+        from: current.stage,
+        to: dto.stage,
+      });
       await assertMoveAllowed(this.prisma, {
         submissionId: id,
         from: current.stage,
