@@ -3,6 +3,7 @@ import { emptyBuckets } from '../vendor-payouts/payout-earnings.js';
 import {
   addIncentive,
   invoicePaid,
+  receiptsForecastPaise,
   type IncentiveForEarnings,
 } from './incentive-earnings.js';
 import { receivedFeePaise } from './incentive-amount.js';
@@ -75,6 +76,40 @@ describe('receivedFeePaise (T-2155, D-22155b)', () => {
         settledPaise: 0,
         offsetPaise: 0,
       }),
+    ).toBe(0);
+  });
+});
+
+describe('receiptsForecastPaise (T-2222, D-2222)', () => {
+  it("is the rule's share of the line while the invoice is still owed", () => {
+    const owed = { totalPaise: 1_180_000, settledPaise: 0, offsetPaise: 0 };
+    expect(receiptsForecastPaise(1_000_000, owed, 1_000)).toBe(100_000);
+    // Part paid: still the whole line, the raise waits for the whole invoice (D-22155a).
+    expect(
+      receiptsForecastPaise(
+        1_000_000,
+        { ...owed, settledPaise: 590_000 },
+        1_000,
+      ),
+    ).toBe(100_000);
+  });
+
+  it('is 0 once the invoice is paid or cleared by credits, or with no fee', () => {
+    const paid = { totalPaise: 100, settledPaise: 100, offsetPaise: 0 };
+    expect(receiptsForecastPaise(1_000_000, paid, 1_000)).toBe(0);
+    expect(
+      receiptsForecastPaise(
+        1_000_000,
+        { totalPaise: 100, settledPaise: 50, offsetPaise: 100 },
+        1_000,
+      ),
+    ).toBe(0);
+    expect(
+      receiptsForecastPaise(
+        0,
+        { totalPaise: 100, settledPaise: 0, offsetPaise: 0 },
+        1_000,
+      ),
     ).toBe(0);
   });
 });

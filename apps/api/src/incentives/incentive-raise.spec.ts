@@ -238,3 +238,92 @@ describe('IncentiveRaiseService fee', () => {
     });
   });
 });
+
+describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-2222)', () => {
+  const rule = {
+    id: 'rule',
+    name: 'Deepa on receipts',
+    roleScope: 'RECRUITER',
+    kind: 'PERCENT_OF_FEE',
+    amountPaise: null,
+    basisPoints: 1000,
+    onReceipts: true,
+    clientId: null,
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    activeFrom: new Date('2026-01-01T00:00:00.000Z'),
+    createdBy: { id: 'boss', role: 'BOSS', archivedAt: null },
+    slabs: [],
+  };
+  type Invoice = {
+    totalPaise: number;
+    settledPaise: number;
+    offsetPaise: number;
+  };
+  const owed: Invoice = {
+    totalPaise: 1_180_000,
+    settledPaise: 590_000,
+    offsetPaise: 0,
+  };
+  const line = (invoice: Invoice) => ({
+    feePaise: 1_000_000,
+    invoice: { ...invoice, payments: [] },
+  });
+  const joining = (
+    id: string,
+    over: { owner?: unknown; invoice?: Invoice; selection?: boolean } = {},
+  ) => ({
+    id,
+    invoiceLines: over.selection ? [] : [line(over.invoice ?? owed)],
+    submission: {
+      owner: over.owner ?? { ...recruiter(), reportsTo: tl },
+      invoiceLines: over.selection ? [line(over.invoice ?? owed)] : [],
+    },
+  });
+
+  async function forecast(
+    joinings: unknown[],
+    person = { id: 'rec', agencyId: rule.agencyId },
+  ) {
+    const findJoinings = vi.fn().mockResolvedValue(joinings);
+    const prisma = {
+      incentiveRule: { findMany: vi.fn().mockResolvedValue([rule]) },
+      joining: { findMany: findJoinings },
+      invoice: { fields: { totalPaise: 'totalPaise' } },
+    };
+    const total = await new IncentiveRaiseService(
+      prisma as unknown as PrismaService,
+      {} as FeeRevisionsService,
+    ).forecastOnReceipts(person, '2026-11-20');
+    return { total, findJoinings };
+  }
+
+  it("adds the rule's share of each invoiced, unpaid line the person would earn", async () => {
+    const { total, findJoinings } = await forecast([
+      joining('a'),
+      joining('b', { selection: true }),
+    ]);
+    expect(total).toBe(200_000);
+    // A joining with a live incentive of the rule is left out by the query, so a raised one is never counted twice.
+    expect(JSON.stringify(findJoinings.mock.calls[0]?.[0])).toContain(
+      '"none":{"ruleId":"rule","status":{"not":"LAPSED"}}',
+    );
+  });
+
+  it('counts nothing on a paid or cleared invoice, or for a joining someone else earns', async () => {
+    const { total } = await forecast([
+      joining('paid', {
+        invoice: { totalPaise: 100, settledPaise: 100, offsetPaise: 0 },
+      }),
+      joining('other', {
+        owner: { ...recruiter(), id: 'someone-else', reportsTo: tl },
+      }),
+    ]);
+    expect(total).toBe(0);
+    // A Team Lead does not earn on a Recruiter rule.
+    const asTl = await forecast([joining('a')], {
+      id: 'tl',
+      agencyId: rule.agencyId,
+    });
+    expect(asTl.total).toBe(0);
+  });
+});

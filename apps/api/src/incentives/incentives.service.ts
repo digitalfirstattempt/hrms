@@ -143,10 +143,11 @@ export class IncentivesService {
   /**
    * The caller's own incentives (recipient = the caller, whatever their scope) in five buckets tied to the client's
    * receipts (T-2155, Excel FLOW-049, D-22155c, `addIncentive`). Every row is read in id batches so the sums never depend
-   * on a page. Nobody else's money is read: a Manager or the Owner gets their own (usually none).
+   * on a page. Nobody else's money is read: a Manager or the Owner gets their own (usually none). Expected also holds
+   * what receipts-basis rules will pay on the caller's invoiced joinings not raised yet (T-2222, D-2222).
    */
   async earnings(
-    caller: Pick<Caller, 'id'>,
+    caller: Pick<Caller, 'id' | 'agencyId'>,
     now: Date = new Date(),
   ): Promise<EarningsSummaryResponse> {
     const today = indiaDay(now);
@@ -198,6 +199,11 @@ export class IncentivesService {
       if (rows.length < EARNINGS_BATCH) break;
       cursor = rows[rows.length - 1]?.id;
     }
+    // Receipts-basis rules raise only once the client pays: what they will pay on invoiced joinings is expected too.
+    buckets.expectedPaise += await this.raiser.forecastOnReceipts(
+      caller,
+      today,
+    );
     return { ...buckets, asOf: today };
   }
 

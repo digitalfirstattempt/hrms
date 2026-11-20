@@ -584,10 +584,23 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
         select: { recipientId: true, amountPaise: true, feePaise: true },
       });
 
-    // Part paid: nothing yet.
+    // Invoiced, unpaid: not raised, but the rule's share of the line is the recruiter's Expected (T-2222, D-2222).
+    const earnings = async (cookie: string) =>
+      (await get(cookie, '/incentives/earnings').expect(200)).body;
+    await post(c.boss, '/incentives/refresh').expect(200);
+    expect(await incentives()).toEqual([]);
+    expect(await earnings(c.recruiter)).toMatchObject({
+      expectedPaise: 100_000,
+      duePaise: 0,
+      receivedPaise: 0,
+    });
+    expect((await earnings(c.otherRecruiter)).expectedPaise).toBe(0);
+
+    // Part paid: nothing raised yet, still expected on the whole line.
     await receive(invoiceId, 590_000);
     await post(c.boss, '/incentives/refresh').expect(200);
     expect(await incentives()).toEqual([]);
+    expect((await earnings(c.recruiter)).expectedPaise).toBe(100_000);
 
     // Paid in full: 10% of the ₹10,000 fee received.
     await receive(invoiceId, 590_000);

@@ -26,9 +26,14 @@ import {
 import { coveredByOriginal } from './incentive-sync.js';
 import { paidLineWhere } from '../vendor-payouts/commission-engine.js';
 import { receiptDueOn } from '../vendor-payouts/payout-release.js';
+import { owingWhere } from '../invoices/invoice-totals.js';
+import { receiptsForecastPaise } from './incentive-earnings.js';
 
 /** Joinings one rule reads in one sweep. A sweep that reaches it carries on at the next one (oldest first). */
 const RAISE_BATCH = 2000;
+
+/** Joinings `forecastOnReceipts` reads per batch. */
+const FORECAST_BATCH = 500;
 
 /** A person with the two links up the reporting line that decide who an incentive is for and which Manager covers them. */
 const PERSON_CHAIN = {
@@ -367,6 +372,107 @@ export class IncentiveRaiseService {
       });
     }
     return { raised: await this.insert(data), noFee };
+  }
+
+  /**
+   * What the live receipts-basis rules will pay a person on joinings they have not raised yet (T-2222, D-2222): per rule,
+   * each Joined joining the rule's raise would pay this person (`recipientOf`, `creatorCovers`, the same date, agency,
+   * client and replacement filters as `raiseOnReceipts`) whose live invoice line is on an invoice still owed, at the
+   * rule's share of the line's fee (`receiptsForecastPaise`). A joining with a live incentive of the rule is left out, so
+   * once the client pays and the sweep raises it, it counts only as that incentive. Joinings are read in id batches.
+   */
+  async forecastOnReceipts(
+    person: { id: string; agencyId: string },
+    today: string,
+  ): Promise<number> {
+    const rules = await this.prisma.incentiveRule.findMany({
+      where: {
+        agencyId: person.agencyId,
+        archivedAt: null,
+        active: true,
+        onReceipts: true,
+        kind: 'PERCENT_OF_FEE',
+        activeFrom: { lte: toDbDate(today) },
+      },
+      select: RULE_SELECT,
+      orderBy: { id: 'asc' },
+    });
+    const owingLine = {
+      archivedAt: null,
+      invoice: owingWhere(this.prisma.invoice.fields),
+    } satisfies Prisma.InvoiceLineWhereInput;
+    let total = 0;
+    for (const rule of rules) {
+      if (rule.basisPoints === null) continue;
+      let cursor: string | undefined;
+      for (;;) {
+        const joinings = await this.prisma.joining.findMany({
+          where: {
+            AND: [
+              JOINED_JOINING,
+              { joiningDate: { gte: rule.activeFrom, lte: toDbDate(today) } },
+              {
+                submission: {
+                  requirement: { client: { agencyId: rule.agencyId } },
+                  // Only joinings this person could earn on: their own, or (a TL rule) their Recruiters'.
+                  owner: {
+                    OR: [{ id: person.id }, { reportsToId: person.id }],
+                  },
+                },
+              },
+              ...(rule.clientId
+                ? [{ submission: { requirement: { clientId: rule.clientId } } }]
+                : []),
+              {
+                OR: [
+                  { invoiceLines: { some: owingLine } },
+                  { submission: { invoiceLines: { some: owingLine } } },
+                ],
+              },
+              {
+                incentives: {
+                  none: { ruleId: rule.id, status: { not: 'LAPSED' } },
+                },
+              },
+              coveredByOriginal(rule.id),
+            ],
+          },
+          select: {
+            id: true,
+            invoiceLines: RECEIPT_LINE,
+            submission: {
+              select: {
+                owner: { select: PERSON_CHAIN },
+                invoiceLines: RECEIPT_LINE,
+              },
+            },
+          },
+          orderBy: { id: 'asc' },
+          take: FORECAST_BATCH,
+          ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        });
+        for (const joining of joinings) {
+          const recipient = recipientOf(
+            rule.roleScope,
+            joining.submission.owner,
+          );
+          if (recipient?.id !== person.id) continue;
+          if (!creatorCovers(rule.createdBy, recipient)) continue;
+          // The line the raise would read: the joining's own, else the selection's.
+          const line =
+            joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
+          if (!line) continue;
+          total += receiptsForecastPaise(
+            line.feePaise,
+            line.invoice,
+            rule.basisPoints,
+          );
+        }
+        if (joinings.length < FORECAST_BATCH) break;
+        cursor = joinings[joinings.length - 1]?.id;
+      }
+    }
+    return total;
   }
 
   private async raiseSlab(rule: RuleRow, today: string): Promise<RaiseResult> {
