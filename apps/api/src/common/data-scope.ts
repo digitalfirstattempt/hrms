@@ -1158,6 +1158,49 @@ export function joiningScope(user: Caller): Prisma.JoiningWhereInput {
   return { submission: submissionScope(user) };
 }
 
+/**
+ * Joinings a Team Lead reaches as the onboarding owner of the client (T-2157, FLOW-036/037). The
+ * onboarding owner gets the joining handoff, and may be a TL under the client's Manager whose team
+ * does not own the submission (`mayOwnOnboarding`), so the joinings page reads and writes these as
+ * well. It matches `onboardingOwnerOf`: the client's named owner when the TL is it, else the agency's
+ * default when the TL is that and the client has no valid named owner. Other roles: none here (the
+ * Owner and the client's Manager already reach the client's joinings). Only `JoiningsService` uses
+ * it; dashboards and reports keep the team scope.
+ */
+export function onboardingJoiningScope(user: Caller): Prisma.JoiningWhereInput {
+  if (user.role !== 'TL' || !user.reportsToId) return NOTHING;
+  const managerId = user.reportsToId;
+  // `mayOwnOnboarding` for a client run by `managerId`.
+  const validOwner: Prisma.UserWhereInput = {
+    archivedAt: null,
+    OR: [
+      { role: 'BOSS' },
+      { id: managerId },
+      { role: 'TL', reportsToId: managerId },
+    ],
+  };
+  return {
+    submission: {
+      requirement: {
+        client: {
+          agencyId: user.agencyId,
+          managerId,
+          OR: [
+            { onboardingOwnerId: user.id },
+            {
+              agency: { onboardingOwnerId: user.id },
+              OR: [
+                { onboardingOwnerId: null },
+                { onboardingOwner: { NOT: validOwner } },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  };
+}
+
 /** Interviews a caller may change: the write scope of their submission (T-865, D-591). */
 export function interviewWriteScope(user: Caller): Prisma.InterviewWhereInput {
   return { submission: submissionWriteScope(user) };

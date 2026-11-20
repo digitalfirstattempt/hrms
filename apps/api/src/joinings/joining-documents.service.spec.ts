@@ -8,6 +8,7 @@ const caller = {
   agencyId: '00000000-0000-4000-8000-000000000001',
   id: 'tl-1',
   role: 'TL',
+  reportsToId: null,
 } as const;
 const tickedAt = new Date('2026-11-02T10:00:00Z');
 

@@ -1,10 +1,16 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { JOINING_DOCUMENT_TYPES, type Role } from '@fa/shared';
-import { joiningScope, submissionScope } from '../common/data-scope.js';
+import {
+  joiningScope,
+  onboardingJoiningScope,
+  submissionScope,
+} from '../common/data-scope.js';
+import type { OnboardingPerson } from '../clients/onboarding-owner.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -16,6 +22,8 @@ import {
   CHANGED_MEANWHILE,
   dateFilter,
   JoiningsService,
+  joiningsReach,
+  NOT_REMARK_WRITER,
   NOT_SELECTED,
   LAST_DAY_AFTER_JOINING,
   SAME_DATE,
@@ -84,6 +92,7 @@ const caller = (role: Role = 'MANAGER') => ({
   agencyId: '00000000-0000-4000-8000-000000000001',
   id: ME,
   role,
+  reportsToId: null,
 });
 const D0 = new Date('2026-11-02T00:00:00.000Z');
 
@@ -138,6 +147,12 @@ function mock(
     } | null;
     current?: ReturnType<typeof joiningRow> | null;
     create?: ReturnType<typeof vi.fn>;
+    /** The client the remark check reads (T-2157): its Manager and onboarding owners. */
+    client?: {
+      managerId: string;
+      onboardingOwner: OnboardingPerson | null;
+      agency: { onboardingOwner: OnboardingPerson | null };
+    };
     updated?: number;
   } = {},
 ) {
@@ -188,6 +203,17 @@ function mock(
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
       create: over.create ?? vi.fn().mockResolvedValue({ id: JOINING }),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({
+        submission: {
+          requirement: {
+            client: over.client ?? {
+              managerId: ME,
+              onboardingOwner: null,
+              agency: { onboardingOwner: null },
+            },
+          },
+        },
+      }),
     },
     joiningChange: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -317,6 +343,7 @@ describe('JoiningsService.create', () => {
         agencyId: '00000000-0000-4000-8000-000000000001',
         id: '11111111-2222-4333-8444-555555555555',
         role: 'BOSS',
+        reportsToId: null,
       },
       { ...createDto(), createdById: 'someone-else' } as CreateDto,
     );
@@ -420,6 +447,69 @@ describe('JoiningsService.update: final remark (T-2157)', () => {
       finalRemarkAt: null,
     });
   });
+
+  const TL = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  const tlCaller = { ...caller('TL'), id: TL, reportsToId: 'manager-1' };
+  const remark = updateDto({
+    joiningDate: '2026-11-02',
+    finalRemark: 'Joined',
+  });
+  const person = {
+    id: TL,
+    role: 'TL',
+    reportsToId: 'manager-1',
+    archivedAt: null,
+  };
+
+  it('is 403 for a writer who is not the onboarding owner, the Manager or the Owner, and writes nothing', async () => {
+    const { prisma, tx } = mock({
+      client: {
+        managerId: 'manager-1',
+        onboardingOwner: null,
+        agency: { onboardingOwner: null },
+      },
+    });
+    await expect(
+      service(prisma).update(tlCaller, JOINING, remark),
+    ).rejects.toThrow(new ForbiddenException(NOT_REMARK_WRITER));
+    expect(tx.joining.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("lets the client's onboarding owner (named, or the agency's default) and the Owner write it", async () => {
+    for (const client of [
+      {
+        managerId: 'manager-1',
+        onboardingOwner: person,
+        agency: { onboardingOwner: null },
+      },
+      {
+        managerId: 'manager-1',
+        onboardingOwner: null,
+        agency: { onboardingOwner: person },
+      },
+    ]) {
+      const { prisma, tx } = mock({ client });
+      await service(prisma).update(tlCaller, JOINING, remark);
+      expect(tx.joining.updateMany.mock.calls[0]?.[0].data).toMatchObject({
+        finalRemarkById: TL,
+      });
+    }
+    const { prisma } = mock({
+      client: {
+        managerId: 'manager-1',
+        onboardingOwner: null,
+        agency: { onboardingOwner: null },
+      },
+    });
+    await service(prisma).update(caller('BOSS'), JOINING, remark);
+    expect(prisma.joining.findUniqueOrThrow).not.toHaveBeenCalled();
+  });
+
+  it('does not check the remark writer when the remark is unchanged', async () => {
+    const { prisma } = mock();
+    await service(prisma).update(tlCaller, JOINING, updateDto());
+    expect(prisma.joining.findUniqueOrThrow).not.toHaveBeenCalled();
+  });
 });
 
 describe('JoiningsService.update', () => {
@@ -430,7 +520,7 @@ describe('JoiningsService.update', () => {
     ).rejects.toThrow(new NotFoundException('This joining was not found.'));
     expect(prisma.joining.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
       { id: JOINING },
-      joiningScope(caller('RECRUITER')),
+      joiningsReach(caller('RECRUITER'), true),
       { submission: LIVE_SUBMISSION },
     ]);
     expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -545,6 +635,7 @@ describe('JoiningsService.update', () => {
         agencyId: '00000000-0000-4000-8000-000000000001',
         id: '11111111-2222-4333-8444-555555555555',
         role: 'TL',
+        reportsToId: null,
       },
       JOINING,
       updateDto(),
@@ -589,11 +680,16 @@ describe('JoiningsService.list: scope wiring', () => {
   }
 
   it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
-    'a %s gets joiningScope and the live rule, the same for the rows and the count',
+    'a %s gets joiningScope (plus their onboarding clients) and the live rule, the same for the rows and the count',
     async (role) => {
       const { findMany, count } = await run(role);
       expect(findMany.where.AND).toEqual([
-        joiningScope(caller(role)),
+        {
+          OR: [
+            joiningScope(caller(role)),
+            onboardingJoiningScope(caller(role)),
+          ],
+        },
         { submission: LIVE_SUBMISSION },
       ]);
       expect(count.where).toEqual(findMany.where);
@@ -603,7 +699,7 @@ describe('JoiningsService.list: scope wiring', () => {
   it('Accounts reads no joining through this list (the billable view is separate)', async () => {
     const { findMany } = await run('ACCOUNTS');
     expect(findMany.where.AND[0]).toEqual({
-      submission: { id: { in: [] } },
+      OR: [{ submission: { id: { in: [] } } }, { id: { in: [] } }],
     });
   });
 
@@ -613,7 +709,7 @@ describe('JoiningsService.list: scope wiring', () => {
       submissionId: SUBMISSION,
       q: 'dee',
     });
-    expect(findMany.where.AND[0]).toEqual(joiningScope(caller('MANAGER')));
+    expect(findMany.where.AND[0]).toEqual(joiningsReach(caller('MANAGER')));
     expect(findMany.where.AND).toContainEqual({
       joiningDate: {
         gte: new Date('2026-11-01T00:00:00.000Z'),

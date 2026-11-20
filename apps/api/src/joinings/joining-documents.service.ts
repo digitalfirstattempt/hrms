@@ -9,7 +9,7 @@ import type {
 import type { SetJoiningDocumentDto } from './dto/set-joining-document.dto.js';
 import { JoiningsService } from './joinings.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'reportsToId'>;
 
 const DOCUMENT_SELECT = {
   documentType: true,

@@ -25,6 +25,47 @@ export function interviewTime(value: string): { at: Date; timeSet: boolean } {
   return { at: new Date(value), timeSet: true };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Bounds on an interview's start instant. */
+export type StartBound = { gt?: Date; gte?: Date; lt?: Date; lte?: Date };
+
+/**
+ * When a round starts (T-2157, D-22157a): its `scheduledAt` when a time is set. A day-only round is
+ * stored at the start of its India day but has no start time, so it counts as starting at the end
+ * of that day: it is upcoming all day, and overdue for an outcome (and its feedback clock running)
+ * only once the day is over.
+ */
+export function interviewStart(row: {
+  scheduledAt: Date;
+  timeSet: boolean;
+}): Date {
+  return row.timeSet
+    ? row.scheduledAt
+    : new Date(row.scheduledAt.getTime() + DAY_MS);
+}
+
+/** Interviews whose start (`interviewStart`) is inside `bound`, as a filter on `scheduledAt`. */
+export function interviewStartWhere(
+  bound: StartBound,
+): Prisma.InterviewWhereInput {
+  const back = (at: Date | undefined) => at && new Date(at.getTime() - DAY_MS);
+  return {
+    OR: [
+      { timeSet: true, scheduledAt: bound },
+      {
+        timeSet: false,
+        scheduledAt: {
+          gt: back(bound.gt),
+          gte: back(bound.gte),
+          lt: back(bound.lt),
+          lte: back(bound.lte),
+        },
+      },
+    ],
+  };
+}
+
 export type ScheduleRound = {
   submissionId: string;
   scheduledAt: Date;

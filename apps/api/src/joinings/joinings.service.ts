@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,8 +15,13 @@ import {
   billableJoiningScope,
   joiningScope,
   joiningWriteScope,
+  onboardingJoiningScope,
   submissionWriteScope,
 } from '../common/data-scope.js';
+import {
+  ONBOARDING_PERSON,
+  onboardingOwnerOf,
+} from '../clients/onboarding-owner.js';
 import {
   addDays,
   fromDbDate,
@@ -47,7 +53,20 @@ import type { ListJoiningsQuery } from './dto/list-joinings.query.js';
 import type { SetBillingDaysDto } from './dto/set-billing-days.dto.js';
 import type { UpdateJoiningDto } from './dto/update-joining.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'reportsToId'>;
+
+/** The joinings this page reads (or changes): the caller's scope plus those of clients they own onboarding for (T-2157). */
+export function joiningsReach(
+  caller: Caller,
+  forWrite = false,
+): Prisma.JoiningWhereInput {
+  return {
+    OR: [
+      forWrite ? joiningWriteScope(caller) : joiningScope(caller),
+      onboardingJoiningScope(caller),
+    ],
+  };
+}
 
 const NOT_FOUND = 'This joining was not found.';
 export const NOT_SELECTED =
@@ -66,6 +85,8 @@ export const DROP_DATE_NOT_DROPPED =
 export const DROP_DATE_NOT_CLEARED =
   'A dropped candidate keeps a drop date. Enter the day they dropped.';
 export const STATUS_DAY_IN_FUTURE = 'This date cannot be in the future.';
+export const NOT_REMARK_WRITER =
+  "Only the onboarding owner, the client's Manager or the Owner can write the final remark.";
 export const CHANGED_MEANWHILE =
   'Someone else just changed this joining date. Refresh to see it.';
 
@@ -243,7 +264,7 @@ export class JoiningsService {
 
   async list(caller: Caller, query: ListJoiningsQuery): Promise<JoiningPage> {
     const filters: Prisma.JoiningWhereInput[] = [
-      joiningScope(caller),
+      joiningsReach(caller),
       { submission: LIVE_SUBMISSION },
     ];
     const date = dateFilter(query);
@@ -423,6 +444,7 @@ export class JoiningsService {
     ) {
       throw new BadRequestException(SAME_DATE);
     }
+    if (remarkChanged) await this.assertRemarkWriter(caller, id);
     await this.prisma.$transaction(async (tx) => {
       // The active and drop dates read are part of the guard, so their change rows log the day they replaced (T-2103, T-2118).
       const { count } = await tx.joining.updateMany({
@@ -606,13 +628,55 @@ export class JoiningsService {
       where: {
         AND: [
           { id },
-          forWrite ? joiningWriteScope(caller) : joiningScope(caller),
+          joiningsReach(caller, forWrite),
           { submission: LIVE_SUBMISSION },
         ],
       },
       select: { id: true },
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
+  }
+
+  /**
+   * 403 unless the caller may write the final remark (T-2157, FLOW-036/037): the Owner, the client's
+   * Manager or its onboarding owner (`onboardingOwnerOf`), whose remark it is.
+   */
+  private async assertRemarkWriter(caller: Caller, id: string): Promise<void> {
+    if (caller.role === 'BOSS') return;
+    const { client } = (
+      await this.prisma.joining.findUniqueOrThrow({
+        where: { id },
+        select: {
+          submission: {
+            select: {
+              requirement: {
+                select: {
+                  client: {
+                    select: {
+                      managerId: true,
+                      onboardingOwner: { select: ONBOARDING_PERSON },
+                      agency: {
+                        select: {
+                          onboardingOwner: { select: ONBOARDING_PERSON },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      })
+    ).submission.requirement;
+    const owner = onboardingOwnerOf(
+      client.managerId,
+      client.onboardingOwner,
+      client.agency.onboardingOwner,
+    );
+    if (caller.id !== client.managerId && caller.id !== owner) {
+      throw new ForbiddenException(NOT_REMARK_WRITER);
+    }
   }
 
   /** A joining of an active submission in the caller's scope (write scope for a change, D-591), or 404. */
@@ -625,7 +689,7 @@ export class JoiningsService {
       where: {
         AND: [
           { id },
-          forWrite ? joiningWriteScope(caller) : joiningScope(caller),
+          joiningsReach(caller, forWrite),
           { submission: LIVE_SUBMISSION },
         ],
       },

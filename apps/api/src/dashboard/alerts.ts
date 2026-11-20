@@ -25,6 +25,7 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { interviewStartWhere } from '../interviews/schedule-round.js';
 import { fundingShortages } from '../payroll-funding/funding-alert.js';
 import { LIABILITY_TO_RECORD_WHERE } from '../vendor-payouts/payout-liability.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -83,13 +84,14 @@ const COUNTS: Record<
     }),
 
   // `GET /interviews?when=PAST&outcome=SCHEDULED`: the time has passed and nobody has marked the round.
+  // A day-only round is overdue only once its day is over (T-2157).
   INTERVIEWS_TO_UPDATE: (db, user, ctx) =>
     db.interview.count({
       where: {
         AND: [
           interviewScope(user),
           { submission: LIVE_SUBMISSION },
-          { scheduledAt: { lt: ctx.now } },
+          interviewStartWhere({ lt: ctx.now }),
           { status: 'SCHEDULED' },
         ],
       },

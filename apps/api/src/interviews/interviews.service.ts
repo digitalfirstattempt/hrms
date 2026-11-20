@@ -42,7 +42,13 @@ import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { changeStage } from '../submissions/change-stage.js';
 import { advanceStage } from '../submissions/stage-move.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
-import { DROPPED, interviewTime, scheduleRound } from './schedule-round.js';
+import {
+  DROPPED,
+  interviewStartWhere,
+  interviewTime,
+  scheduleRound,
+  type StartBound,
+} from './schedule-round.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import {
   ALREADY_PENDING,
@@ -437,31 +443,53 @@ function breakdownResponse(
   return { by, items, fresh, rescheduled, total: fresh + rescheduled };
 }
 
-/** The `scheduledAt` filter and sort for `when`, `from` and `to`. */
+/**
+ * The filters and sort for `when`, `from` and `to`. `where` is a plain `scheduledAt` filter, which
+ * the line-up reads: it counts rounds by their day, so a day-only round counts on its day. `list` is
+ * the filter for the interviews list: TODAY, `from` and `to` are days on `scheduledAt`, while
+ * UPCOMING and PAST compare the round's start (`interviewStart`), so a day-only round stays
+ * upcoming until its day is over (T-2157).
+ */
 export function timeFilter(
   query: Pick<ListInterviewsQuery, 'when' | 'from' | 'to'>,
   now: Date,
-): { where: Prisma.DateTimeFilter | undefined; order: 'asc' | 'desc' } {
-  const where: Prisma.DateTimeFilter = {};
+): {
+  where: Prisma.DateTimeFilter | undefined;
+  list: Prisma.InterviewWhereInput | undefined;
+  order: 'asc' | 'desc';
+} {
+  const days: StartBound = {};
   let order: 'asc' | 'desc' = 'desc';
   if (query.when === 'TODAY') {
-    Object.assign(where, indiaDayRange(indiaDay(now)));
+    Object.assign(days, indiaDayRange(indiaDay(now)));
     order = 'asc';
-  } else if (query.when === 'UPCOMING') {
-    where.gte = now;
-    order = 'asc';
-  } else if (query.when === 'PAST') {
-    where.lt = now;
   }
   if (query.from) {
     const from = indiaDayRange(query.from).gte;
-    where.gte = where.gte && where.gte > from ? where.gte : from;
+    days.gte = days.gte && days.gte > from ? days.gte : from;
   }
   if (query.to) {
     const to = indiaDayRange(query.to).lt;
-    where.lt = where.lt && where.lt < to ? where.lt : to;
+    days.lt = days.lt && days.lt < to ? days.lt : to;
   }
-  return { where: Object.keys(where).length > 0 ? where : undefined, order };
+  let started: StartBound | undefined;
+  if (query.when === 'UPCOMING') {
+    started = { gte: now };
+    order = 'asc';
+  } else if (query.when === 'PAST') {
+    started = { lt: now };
+  }
+  const where: StartBound = { ...days };
+  if (started?.gte) where.gte = days.gte && days.gte > now ? days.gte : now;
+  if (started?.lt) where.lt = days.lt && days.lt < now ? days.lt : now;
+  const list: Prisma.InterviewWhereInput[] = [];
+  if (Object.keys(days).length > 0) list.push({ scheduledAt: days });
+  if (started) list.push(interviewStartWhere(started));
+  return {
+    where: Object.keys(where).length > 0 ? where : undefined,
+    list: list.length > 0 ? { AND: list } : undefined,
+    order,
+  };
 }
 
 /**
@@ -645,7 +673,7 @@ export class InterviewsService {
       filters.push(
         lineupWhere(lineup, time.where, await this.lineupRule(caller)),
       );
-    } else if (time.where) filters.push({ scheduledAt: time.where });
+    } else if (time.list) filters.push(time.list);
     if (query.status) filters.push({ status: query.status });
     if (query.outcome) filters.push(interviewOutcomeWhere(query.outcome));
     if (query.submissionId) filters.push({ submissionId: query.submissionId });

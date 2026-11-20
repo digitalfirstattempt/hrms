@@ -1,6 +1,7 @@
 import { ALERT_ITEMS_MAX, ALERTS, ROLES, alertsForRole } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { decidablePendingRevision } from '../clients/fee-revisions.js';
+import { interviewStartWhere } from '../interviews/schedule-round.js';
 import { dashboardAlerts } from './alerts.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -115,7 +116,8 @@ describe('dashboardAlerts', () => {
     const { db, run } = setup();
     await run('MANAGER');
     const and = db.interview.count.mock.calls[0][0].where.AND;
-    expect(and).toContainEqual({ scheduledAt: { lt: NOW } });
+    // A day-only round counts only once its India day is over (T-2157).
+    expect(and).toContainEqual(interviewStartWhere({ lt: NOW }));
     expect(and).toContainEqual({ status: 'SCHEDULED' });
   });
 

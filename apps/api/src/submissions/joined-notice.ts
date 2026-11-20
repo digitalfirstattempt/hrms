@@ -1,14 +1,10 @@
 import type { Stage } from '@fa/shared';
 import { createNotifications } from '../common/create-notifications.js';
-import { onboardingOwnerOf } from '../clients/onboarding-owner.js';
+import {
+  ONBOARDING_PERSON,
+  onboardingOwnerOf,
+} from '../clients/onboarding-owner.js';
 import type { Prisma } from '../generated/prisma/client.js';
-
-const ONBOARDING_PERSON = {
-  id: true,
-  role: true,
-  reportsToId: true,
-  archivedAt: true,
-} satisfies Prisma.UserSelect;
 
 type StageMove = {
   submissionId: string;

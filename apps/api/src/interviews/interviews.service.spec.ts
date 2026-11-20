@@ -36,7 +36,13 @@ import {
   timeFilter,
   timeOnlyAdded,
 } from './interviews.service.js';
-import { interviewTime } from './schedule-round.js';
+import {
+  interviewStart,
+  interviewStartWhere,
+  interviewTime,
+  type StartBound,
+} from './schedule-round.js';
+import type { Prisma } from '../generated/prisma/client.js';
 
 describe('editedDetails and detailChangeData (T-1710)', () => {
   const current = {
@@ -279,12 +285,14 @@ describe('timeFilter', () => {
   });
 
   it('UPCOMING is from now, soonest first; PAST is before now, latest first', () => {
-    expect(timeFilter({ when: 'UPCOMING' }, now)).toEqual({
+    expect(timeFilter({ when: 'UPCOMING' }, now)).toMatchObject({
       where: { gte: now },
+      list: { AND: [interviewStartWhere({ gte: now })] },
       order: 'asc',
     });
-    expect(timeFilter({ when: 'PAST' }, now)).toEqual({
+    expect(timeFilter({ when: 'PAST' }, now)).toMatchObject({
       where: { lt: now },
+      list: { AND: [interviewStartWhere({ lt: now })] },
       order: 'desc',
     });
   });
@@ -303,7 +311,93 @@ describe('timeFilter', () => {
   });
 
   it('has no time filter without when, from or to', () => {
-    expect(timeFilter({}, now)).toEqual({ where: undefined, order: 'desc' });
+    expect(timeFilter({}, now)).toEqual({
+      where: undefined,
+      list: undefined,
+      order: 'desc',
+    });
+  });
+
+  it('keeps a day-only round on the current day in Upcoming, not Past, until the day is over (T-2157)', () => {
+    // 05:30 UTC on 11 Oct is 11:00 in India; the round is on 11 Oct with no time.
+    const midday = new Date('2026-10-11T05:30:00Z');
+    const today = {
+      scheduledAt: interviewTime('2026-10-11').at,
+      timeSet: false,
+    };
+    const timedEarlier = {
+      scheduledAt: new Date('2026-10-11T04:30:00Z'),
+      timeSet: true,
+    };
+    const listOf = (when: 'UPCOMING' | 'PAST' | 'TODAY', at: Date) =>
+      timeFilter({ when }, at).list;
+    expect(matches(listOf('UPCOMING', midday), today)).toBe(true);
+    expect(matches(listOf('PAST', midday), today)).toBe(false);
+    expect(matches(listOf('TODAY', midday), today)).toBe(true);
+    expect(matches(listOf('PAST', midday), timedEarlier)).toBe(true);
+    expect(matches(listOf('UPCOMING', midday), timedEarlier)).toBe(false);
+    // Once the India day is over (18:30 UTC), the round is past.
+    const dayOver = new Date('2026-10-11T18:31:00Z');
+    expect(matches(listOf('PAST', dayOver), today)).toBe(true);
+    expect(matches(listOf('UPCOMING', dayOver), today)).toBe(false);
+  });
+});
+
+/** Whether a row passes a filter built from `AND`, `OR`, `timeSet` and a `scheduledAt` bound. */
+function matches(
+  where: Prisma.InterviewWhereInput | undefined,
+  row: { scheduledAt: Date; timeSet: boolean },
+): boolean {
+  if (!where) return true;
+  const and = where.AND ? [where.AND].flat() : [];
+  if (!and.every((w) => matches(w, row))) return false;
+  if (where.OR && !where.OR.some((w) => matches(w, row))) return false;
+  if (where.timeSet !== undefined && where.timeSet !== row.timeSet) {
+    return false;
+  }
+  const b = (where.scheduledAt ?? {}) as StartBound;
+  const t = row.scheduledAt.getTime();
+  if (b.gt && !(t > b.gt.getTime())) return false;
+  if (b.gte && !(t >= b.gte.getTime())) return false;
+  if (b.lt && !(t < b.lt.getTime())) return false;
+  if (b.lte && !(t <= b.lte.getTime())) return false;
+  return true;
+}
+
+describe('interviewStart and interviewStartWhere (T-2157)', () => {
+  const dayOnly = {
+    scheduledAt: interviewTime('2026-11-25').at,
+    timeSet: false,
+  };
+  const timed = {
+    scheduledAt: new Date('2026-11-25T09:30:00.000Z'),
+    timeSet: true,
+  };
+
+  it('starts a timed round at its time and a day-only round at the end of its India day', () => {
+    expect(interviewStart(timed)).toEqual(timed.scheduledAt);
+    expect(interviewStart(dayOnly)).toEqual(
+      new Date('2026-11-25T18:30:00.000Z'),
+    );
+  });
+
+  it('filters on that start', () => {
+    const noonIndia = new Date('2026-11-25T06:30:00.000Z');
+    expect(matches(interviewStartWhere({ lt: noonIndia }), dayOnly)).toBe(
+      false,
+    );
+    expect(
+      matches(
+        interviewStartWhere({ lte: new Date('2026-11-25T18:30:00.000Z') }),
+        dayOnly,
+      ),
+    ).toBe(true);
+    expect(
+      matches(
+        interviewStartWhere({ gt: new Date('2026-11-25T09:00:00Z') }),
+        timed,
+      ),
+    ).toBe(true);
   });
 });
 

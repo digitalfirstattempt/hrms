@@ -375,5 +375,66 @@ describe('Joining flow (e2e)', () => {
         finalRemarkAt: null,
       });
     });
+
+    it("lets a TL from another team who owns the client's onboarding read the joining and record the final remark; the team's own TL cannot write it", async () => {
+      const { manager, client, submissionId, managerCookie, tlCookie } =
+        await pipeline();
+      // A second TL under the same Manager owns onboarding; the submission is the first TL's team's.
+      const onboarder = await createDeepa('TL', manager.id);
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { onboardingOwnerId: onboarder.id },
+      });
+      const onboarderCookie = await sessionFor(onboarder);
+      await move(managerCookie, submissionId, 'SELECTED').expect(200);
+      const handoff = await prisma.notification.findMany({
+        where: { userId: onboarder.id, kind: 'JOINING_HANDOFF' },
+      });
+      expect(handoff).toHaveLength(1);
+      const created = await post(managerCookie, '/joinings', {
+        submissionId,
+        joiningDate: '2026-01-05',
+      }).expect(201);
+      const id = created.body.id as string;
+
+      // The handoff's page lists the joining for the onboarding TL, and it opens.
+      const pending = await get(
+        onboarderCookie,
+        `/joinings?status=SCHEDULED&submissionId=${submissionId}`,
+      ).expect(200);
+      expect(pending.body.items.map((j: { id: string }) => j.id)).toEqual([id]);
+      await get(onboarderCookie, `/joinings/${id}`).expect(200);
+
+      // The team's TL still changes the joining but not the onboarding owner's remark.
+      await patch(tlCookie, `/joinings/${id}`, {
+        joiningDate: '2026-01-05',
+        finalRemark: 'Joined',
+      }).expect(403);
+      await patch(tlCookie, `/joinings/${id}`, {
+        joiningDate: '2026-01-06',
+      }).expect(200);
+
+      const remarked = await patch(onboarderCookie, `/joinings/${id}`, {
+        joiningDate: '2026-01-06',
+        finalRemark: 'Reported on day one',
+      });
+      expect(remarked.status, JSON.stringify(remarked.body)).toBe(200);
+      expect(remarked.body.finalRemarkBy).toMatchObject({ id: onboarder.id });
+
+      // The client's Manager may write it too; a TL of another Manager reaches nothing.
+      await patch(managerCookie, `/joinings/${id}`, {
+        joiningDate: '2026-01-06',
+        finalRemark: 'Reported on day one, confirmed',
+      }).expect(200);
+      const otherManager = await createDeepa('MANAGER');
+      const stranger = await sessionFor(
+        await createDeepa('TL', otherManager.id),
+      );
+      await get(stranger, `/joinings/${id}`).expect(404);
+      await patch(stranger, `/joinings/${id}`, {
+        joiningDate: '2026-01-06',
+        finalRemark: 'x',
+      }).expect(404);
+    });
   });
 });
