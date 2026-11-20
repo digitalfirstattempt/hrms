@@ -48,9 +48,18 @@ export function dayStatusLabel(day: { status: AttendanceStatus; future: boolean;
   return day.leaveHalf ? "Half-day leave" : "On leave";
 }
 
-/** The note on a day whose manager-approved short hours make it a half day (T-1726, D-1726); null for every other day. */
-export function shortfallHalfDayLabel(day: { shortfallHalfDay: boolean }) {
-  return day.shortfallHalfDay ? "Half day: short hours approved" : null;
+/**
+ * The note on a day that counts as a half day (T-2190, D-22190): approved short hours (T-1726) or worked time under the
+ * half-day threshold; null for a full day.
+ */
+export function halfDayLabel(day: { shortfallHalfDay: boolean; shortDayHalfDay: boolean }) {
+  if (day.shortfallHalfDay) return "Half day: short hours approved";
+  return day.shortDayHalfDay ? "Half day: under the half-day threshold" : null;
+}
+
+/** The comp-off a holiday's work earned (T-2190): "Comp-off earned: 1 day"; null when none. */
+export function compOffLabel(days: number) {
+  return days > 0 ? `Comp-off earned: ${formatLeaveDays(days)}` : null;
 }
 
 /** Leave days with their unit: "1 day", "0.5 day", "2.5 days" (half days are exact, T-760, D-078). */

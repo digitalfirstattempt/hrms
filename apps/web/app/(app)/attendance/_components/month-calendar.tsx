@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { currentMonthInIndia, formatBusinessDay, formatMonth, formatTime, shiftMonth, todayInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { cn } from "@/lib/utils";
-import { dayStatusLabel, formatMinutes, lateLabel, mondayOffset, shortfallHalfDayLabel, SIGN_OUT_CLOSE_NOTE } from "./format";
+import { compOffLabel, dayStatusLabel, formatLeaveDays, formatMinutes, halfDayLabel, lateLabel, mondayOffset, SIGN_OUT_CLOSE_NOTE } from "./format";
 import { useAttendanceMonth, type AttendanceMonthDay } from "./queries";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
@@ -40,8 +40,10 @@ function dayDescription(day: AttendanceMonthDay) {
   if (day.late) parts.push(lateLabel(day.lateMinutes) ?? "Late");
   if (day.workedMinutes !== null) parts.push(`worked ${formatMinutes(day.workedMinutes)}`);
   if (day.onLeave && day.status !== "ON_LEAVE") parts.push(day.leaveHalf ? "half-day leave" : "on leave");
-  const halfDay = shortfallHalfDayLabel(day);
+  const halfDay = halfDayLabel(day);
   if (halfDay) parts.push(halfDay.toLowerCase());
+  const compOff = compOffLabel(day.compOffDays);
+  if (compOff) parts.push(compOff.toLowerCase());
   if (day.holiday) parts.push(`holiday, ${day.holiday}`);
   else if (day.weeklyOff) parts.push("weekly off");
   return parts.join(", ");
@@ -98,7 +100,15 @@ export function MonthCalendar({ userId }: { userId: string }) {
             <Stat label="Days present" value={String(data.summary.daysPresent)} />
             <Stat label="Days late" value={String(data.summary.daysLate)} warn={data.summary.daysLate > 0} />
             <Stat label="Days on leave" value={String(data.summary.daysOnLeave)} />
-            {data.summary.shortfallHalfDays > 0 && <Stat label="Half days (short hours)" value={String(data.summary.shortfallHalfDays)} warn />}
+            {data.summary.halfDays > 0 && (
+              <Stat
+                label="Half days"
+                value={String(data.summary.halfDays)}
+                hint={`${data.summary.shortfallHalfDays} short hours approved, ${data.summary.shortDayHalfDays} under the threshold`}
+                warn
+              />
+            )}
+            {data.summary.compOffDays > 0 && <Stat label="Comp-off earned" value={formatLeaveDays(data.summary.compOffDays)} />}
             <Stat label="Hours worked" value={formatMinutes(data.summary.workedMinutes)} hint={data.summary.openDays > 0 ? `${data.summary.openDays} without a check-out` : undefined} />
             <Stat label="Logged in" value={formatMinutes(data.summary.loggedInMinutes)} />
             {BREAK_CATEGORIES.map((c) => (
@@ -139,13 +149,14 @@ export function MonthCalendar({ userId }: { userId: string }) {
                       <span className="flex items-center gap-1 sm:hidden">
                         <span className={cn("size-1.5 rounded-full", DOT_TONE[tone])} />
                         {day.late && <span className="size-1.5 rounded-full bg-warning" />}
-                        {day.shortfallHalfDay && <span className="size-1.5 rounded-full bg-danger" />}
+                        {day.halfDay && <span className="size-1.5 rounded-full bg-danger" />}
                       </span>
                       <span className="hidden min-w-0 flex-col gap-0.5 text-xs sm:flex">
                         {day.status !== "NOT_CHECKED_IN" && <span className="truncate">{dayStatusLabel(day)}</span>}
                         {day.workedMinutes !== null && <span className="tabular text-muted-foreground">{formatMinutes(day.workedMinutes)}</span>}
                         {day.late && <span className="truncate text-warning">Late</span>}
-                        {day.shortfallHalfDay && <span className="truncate text-warning">Half day</span>}
+                        {day.halfDay && <span className="truncate text-warning">Half day</span>}
+                        {day.compOffDays > 0 && <span className="truncate text-success">Comp-off</span>}
                         {day.onLeave && day.status !== "ON_LEAVE" && <span className="truncate text-warning">{day.leaveHalf ? "Half leave" : "Leave"}</span>}
                         {day.holiday ? <span className="truncate text-muted-foreground">{day.holiday}</span> : day.weeklyOff && <span className="truncate text-muted-foreground">Off</span>}
                       </span>
@@ -164,7 +175,7 @@ export function MonthCalendar({ userId }: { userId: string }) {
               <span className="size-2 rounded-full bg-warning" /> Late arrival
             </li>
             <li className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-danger" /> Half day (short hours approved)
+              <span className="size-2 rounded-full bg-danger" /> Half day (short hours approved or under the threshold)
             </li>
           </ul>
 
@@ -202,7 +213,8 @@ function DayDetail({ day }: { day: AttendanceMonthDay }) {
         <StatusBadge tone={ATTENDANCE_TONE[day.status]}>{dayStatusLabel(day)}</StatusBadge>
         {day.onLeave && day.status !== "ON_LEAVE" && <StatusBadge tone="warning">{day.leaveHalf ? "Half-day leave" : "On leave"}</StatusBadge>}
         {day.late && <StatusBadge tone="warning">{lateLabel(day.lateMinutes)}</StatusBadge>}
-        {day.shortfallHalfDay && <StatusBadge tone="warning">{shortfallHalfDayLabel(day)}</StatusBadge>}
+        {day.halfDay && <StatusBadge tone="warning">{halfDayLabel(day)}</StatusBadge>}
+        {day.compOffDays > 0 && <StatusBadge tone="success">{compOffLabel(day.compOffDays)}</StatusBadge>}
         {day.holiday ? <StatusBadge tone="neutral">Holiday: {day.holiday}</StatusBadge> : day.weeklyOff && <StatusBadge tone="neutral">Weekly off</StatusBadge>}
       </div>
       {day.checkInAt ? (

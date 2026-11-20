@@ -101,9 +101,9 @@ describe("the other leave policy hooks", () => {
     const { client, Wrapper } = wrapper();
     client.setQueryData(["leave-policy", "changes", "all", 1, 20], { items: [] });
     const add = renderHook(() => useAddHoliday(), { wrapper: Wrapper });
-    add.result.current.mutate({ date: "2026-12-25", name: "Deepa day" });
+    add.result.current.mutate({ date: "2026-12-25", name: "Deepa day", departments: [] });
     await waitFor(() => expect(add.result.current.isSuccess).toBe(true));
-    expect(api.POST).toHaveBeenCalledWith("/leave-policy/holidays", { body: { date: "2026-12-25", name: "Deepa day" } });
+    expect(api.POST).toHaveBeenCalledWith("/leave-policy/holidays", { body: { date: "2026-12-25", name: "Deepa day", departments: [] } });
     expect(client.getQueryState(["leave-policy", "changes", "all", 1, 20])?.isInvalidated).toBe(true);
     const del = renderHook(() => useDeleteHoliday(), { wrapper: Wrapper });
     del.result.current.mutate("h1");

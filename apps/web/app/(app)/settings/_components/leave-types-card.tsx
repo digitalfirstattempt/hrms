@@ -22,7 +22,8 @@ import { useLeaveTypes, useSaveLeaveType, type LeaveType } from "./leave-policy-
 const PAGE_SIZE = 10;
 
 /** What a type's allowance rules say, for its table cell: "12 days a year", plus carry-forward and pro-rating when set (T-762, D-087). */
-export function allowanceText(type: Pick<LeaveType, "yearlyAllowanceDays" | "carryForwardDays" | "prorateFirstYear">) {
+export function allowanceText(type: Pick<LeaveType, "yearlyAllowanceDays" | "carryForwardDays" | "prorateFirstYear"> & { compOff?: boolean }) {
+  if (type.compOff) return "Comp-off earned";
   if (type.yearlyAllowanceDays === null) return "No limit";
   const rules = [type.carryForwardDays > 0 ? `carry up to ${type.carryForwardDays}` : "", type.prorateFirstYear ? "pro-rated first year" : ""].filter(Boolean);
   return rules.length === 0 ? String(type.yearlyAllowanceDays) : `${type.yearlyAllowanceDays} (${rules.join(", ")})`;
@@ -40,7 +41,7 @@ export function LeaveTypesCard() {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-base font-semibold">Leave types</h3>
-          <p className="mt-1 text-sm text-muted-foreground">Staff pick one when they ask for leave. A paid type can have a yearly allowance in days (with none there is no limit), carry unused days into the next year, and be limited to one employee type.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Staff pick one when they ask for leave. A paid type can have a yearly allowance in days (with none there is no limit), carry unused days into the next year, and be limited to one employee type. The days of the comp-off type are the comp-off people earn by working on a holiday.</p>
         </div>
         <Button size="sm" onClick={() => setEditing("new")}>
           <Plus /> Add leave type
@@ -133,17 +134,19 @@ function LeaveTypeForm({ type, onClose }: { type: LeaveType | null; onClose: () 
   const [carry, setCarry] = useState(type?.carryForwardDays ? String(type.carryForwardDays) : "");
   const [prorate, setProrate] = useState(type?.prorateFirstYear ?? false);
   const [employeeTypes, setEmployeeTypes] = useState<EmployeeType[]>(type?.appliesToEmployeeTypes ?? []);
+  const [compOff, setCompOff] = useState(type?.compOff ?? false);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
-    const days = paid && allowance.trim() !== "" ? Number(allowance) : null;
+    // A comp-off type is paid and its days are the credits earned (T-2190), so it sends no allowance of its own.
+    const days = paid && !compOff && allowance.trim() !== "" ? Number(allowance) : null;
     // Carry-forward and pro-rating belong to an allowance: without one they are sent off, not left to fail.
     const capped = days !== null;
     save.mutate(
       {
         id: type?.id ?? null,
-        body: { name, paid, yearlyAllowanceDays: days, carryForwardDays: capped && carry.trim() !== "" ? Number(carry) : 0, prorateFirstYear: capped && prorate, appliesToEmployeeTypes: employeeTypes },
+        body: { name, paid, yearlyAllowanceDays: days, carryForwardDays: capped && carry.trim() !== "" ? Number(carry) : 0, prorateFirstYear: capped && prorate, appliesToEmployeeTypes: employeeTypes, compOff: paid && compOff },
       },
       {
         onSuccess: () => {
@@ -182,7 +185,14 @@ function LeaveTypeForm({ type, onClose }: { type: LeaveType | null; onClose: () 
             </SelectContent>
           </Select>
         </Field>
-        <Field id="yearlyAllowanceDays" label="Days a year" hint={paid ? "Leave empty for no limit." : "Unpaid leave has no yearly allowance."}>
+        <label className="flex min-h-9 cursor-pointer items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4 accent-primary" disabled={!paid} checked={paid && compOff} onChange={(e) => setCompOff(e.target.checked)} />
+          <span>
+            Comp-off leave
+            <span className="block text-xs text-muted-foreground">Its days are the comp-off earned by working on a holiday: a full day, or half for a short day. One type can be comp-off.</span>
+          </span>
+        </label>
+        <Field id="yearlyAllowanceDays" label="Days a year" hint={!paid ? "Unpaid leave has no yearly allowance." : compOff ? "Comp-off days come from holiday work." : "Leave empty for no limit."}>
           <Input
             id="yearlyAllowanceDays"
             name="yearlyAllowanceDays"
@@ -191,8 +201,8 @@ function LeaveTypeForm({ type, onClose }: { type: LeaveType | null; onClose: () 
             min={1}
             max={366}
             step={1}
-            disabled={!paid}
-            value={allowance}
+            disabled={!paid || compOff}
+            value={compOff ? "" : allowance}
             onChange={(e) => {
               setAllowance(e.target.value);
               if (e.target.value.trim() === "") {
@@ -203,10 +213,10 @@ function LeaveTypeForm({ type, onClose }: { type: LeaveType | null; onClose: () 
           />
         </Field>
         <Field id="carryForwardDays" label="Carry forward (days)" hint="The most unused days of last year that add to this year. Leave empty for none. Needs a yearly allowance.">
-          <Input id="carryForwardDays" name="carryForwardDays" type="number" inputMode="numeric" min={0} max={366} step={1} disabled={!paid || allowance.trim() === ""} value={carry} onChange={(e) => setCarry(e.target.value)} />
+          <Input id="carryForwardDays" name="carryForwardDays" type="number" inputMode="numeric" min={0} max={366} step={1} disabled={!paid || compOff || allowance.trim() === ""} value={compOff ? "" : carry} onChange={(e) => setCarry(e.target.value)} />
         </Field>
         <label className="flex min-h-9 cursor-pointer items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5 size-4 accent-primary" disabled={!paid || allowance.trim() === ""} checked={prorate} onChange={(e) => setProrate(e.target.checked)} />
+          <input type="checkbox" className="mt-0.5 size-4 accent-primary" disabled={!paid || compOff || allowance.trim() === ""} checked={!compOff && prorate} onChange={(e) => setProrate(e.target.checked)} />
           <span>
             Pro-rate the first year
             <span className="block text-xs text-muted-foreground">A person who joins during the year gets the allowance by the months left, joining month included.</span>

@@ -46,7 +46,7 @@ export function useHolidays(params: HolidayParams) {
 export function useAddHoliday() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { date: string; name: string }) => unwrap(api.POST("/leave-policy/holidays", { body })),
+    mutationFn: (body: { date: string; name: string; departments: string[] }) => unwrap(api.POST("/leave-policy/holidays", { body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [LEAVE_POLICY] }),
   });
 }

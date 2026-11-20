@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceLabel, dayStatusLabel, formatLeaveDays, formatMinutes, halfNote, lateLabel, leaveCode, mondayOffset, shiftLabel, shortfallHalfDayLabel } from "./format";
+import { balanceLabel, dayStatusLabel, formatLeaveDays, formatMinutes, halfNote, lateLabel, leaveCode, mondayOffset, shiftLabel, halfDayLabel, compOffLabel } from "./format";
 
 describe("attendance format", () => {
   it("writes minutes as hours and minutes", () => {
@@ -14,9 +14,13 @@ describe("attendance format", () => {
     expect(lateLabel(75)).toBe("Late 1h 15m");
   });
 
-  it("labels a half day only when the short hours were approved (T-1726)", () => {
-    expect(shortfallHalfDayLabel({ shortfallHalfDay: true })).toBe("Half day: short hours approved");
-    expect(shortfallHalfDayLabel({ shortfallHalfDay: false })).toBeNull();
+  it("labels a half day by approved short hours (T-1726) or the threshold (T-2190), and comp-off earned", () => {
+    expect(halfDayLabel({ shortfallHalfDay: true, shortDayHalfDay: true })).toBe("Half day: short hours approved");
+    expect(halfDayLabel({ shortfallHalfDay: false, shortDayHalfDay: true })).toBe("Half day: under the half-day threshold");
+    expect(halfDayLabel({ shortfallHalfDay: false, shortDayHalfDay: false })).toBeNull();
+    expect(compOffLabel(0)).toBeNull();
+    expect(compOffLabel(0.5)).toBe("Comp-off earned: 0.5 day");
+    expect(compOffLabel(1)).toBe("Comp-off earned: 1 day");
   });
 
   it("labels a shift and a leave code", () => {

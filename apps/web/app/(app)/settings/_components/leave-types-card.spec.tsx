@@ -24,6 +24,7 @@ const type = (over: Record<string, unknown> = {}) => ({
   carryForwardDays: 0,
   prorateFirstYear: false,
   appliesToEmployeeTypes: [] as string[],
+  compOff: false,
   active: true,
   ...over,
 });
@@ -138,7 +139,7 @@ describe("leave type sheet", () => {
     await user.click(dialog().getByRole("button", { name: "Save" }));
     expect(mutate.mock.calls[0][0]).toEqual({
       id: null,
-      body: { name: "Casual leave", paid: true, yearlyAllowanceDays: 12, carryForwardDays: 5, prorateFirstYear: true, appliesToEmployeeTypes: ["INTERN"] },
+      body: { name: "Casual leave", paid: true, yearlyAllowanceDays: 12, carryForwardDays: 5, prorateFirstYear: true, appliesToEmployeeTypes: ["INTERN"], compOff: false },
     });
   });
 
@@ -146,7 +147,17 @@ describe("leave type sheet", () => {
     const user = setup();
     await openNew(user);
     await user.click(dialog().getByRole("button", { name: "Save" }));
-    expect(mutate.mock.calls[0][0].body).toEqual({ name: "Casual leave", paid: true, yearlyAllowanceDays: null, carryForwardDays: 0, prorateFirstYear: false, appliesToEmployeeTypes: [] });
+    expect(mutate.mock.calls[0][0].body).toEqual({ name: "Casual leave", paid: true, yearlyAllowanceDays: null, carryForwardDays: 0, prorateFirstYear: false, appliesToEmployeeTypes: [], compOff: false });
+  });
+
+  it("sends a comp-off type with no allowance of its own (T-2190)", async () => {
+    const user = setup();
+    await openNew(user);
+    await user.type(allowance(), "12");
+    await user.click(dialog().getByRole("checkbox", { name: /Comp-off leave/ }));
+    expect(allowance().disabled).toBe(true);
+    await user.click(dialog().getByRole("button", { name: "Save" }));
+    expect(mutate.mock.calls[0][0].body).toEqual({ name: "Casual leave", paid: true, yearlyAllowanceDays: null, carryForwardDays: 0, prorateFirstYear: false, appliesToEmployeeTypes: [], compOff: true });
   });
 
   it("turns everything off when the type becomes unpaid, and sends it as unpaid with no extras", async () => {
@@ -179,7 +190,7 @@ describe("leave type sheet", () => {
     await user.click(dialog().getByRole("button", { name: "Save" }));
     expect(mutate.mock.calls[0][0]).toEqual({
       id: "t1",
-      body: { name: "Casual leave", paid: true, yearlyAllowanceDays: 12, carryForwardDays: 0, prorateFirstYear: false, appliesToEmployeeTypes: ["FULL_TIME"] },
+      body: { name: "Casual leave", paid: true, yearlyAllowanceDays: 12, carryForwardDays: 0, prorateFirstYear: false, appliesToEmployeeTypes: ["FULL_TIME"], compOff: false },
     });
   });
 

@@ -13290,6 +13290,10 @@ export interface components {
             holiday: string | null;
             weeklyOff: boolean;
             shortfallHalfDay: boolean;
+            shortDayHalfDay: boolean;
+            halfDay: boolean;
+            /** @example 1 */
+            compOffDays: number;
         };
         AttendanceMonthSummary: {
             daysPresent: number;
@@ -13301,6 +13305,10 @@ export interface components {
             loggedInMinutes: number;
             breakMinutes: components["schemas"]["BreakMinutesResponse"];
             shortfallHalfDays: number;
+            shortDayHalfDays: number;
+            halfDays: number;
+            /** @example 1.5 */
+            compOffDays: number;
         };
         AttendanceMonthResponse: {
             /** @example 2026-10 */
@@ -13484,6 +13492,7 @@ export interface components {
             lunchAllowanceMinutes: number | null;
             teaAllowanceMinutes: number | null;
             lateGraceMinutes: number | null;
+            halfDayThresholdMinutes: number | null;
             reason: string;
             createdByName: string;
             /** Format: date-time */
@@ -13509,6 +13518,7 @@ export interface components {
             lunchAllowanceMinutes: components["schemas"]["ResolvedRuleValue"];
             teaAllowanceMinutes: components["schemas"]["ResolvedRuleValue"];
             lateGraceMinutes: components["schemas"]["ResolvedRuleValue"];
+            halfDayThresholdMinutes: components["schemas"]["ResolvedRuleValue"];
         };
         CreateAttendanceRuleDto: {
             /**
@@ -13529,6 +13539,8 @@ export interface components {
             teaAllowanceMinutes?: number | null;
             /** @description Minutes after the shift start a check-in still counts as on time. */
             lateGraceMinutes?: number | null;
+            /** @description A checked-out day with fewer worked minutes counts as a half day (T-2190); 0 = half the shift. */
+            halfDayThresholdMinutes?: number | null;
             reason: string;
         };
         LeaveTypeResponse: {
@@ -13540,6 +13552,7 @@ export interface components {
             carryForwardDays: number;
             prorateFirstYear: boolean;
             appliesToEmployeeTypes: ("FULL_TIME" | "INTERN")[];
+            compOff: boolean;
             active: boolean;
         };
         LeaveTypePage: {
@@ -13560,6 +13573,8 @@ export interface components {
             prorateFirstYear?: boolean;
             /** @description Only these employee types may ask for it. Empty for every type. */
             appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
+            /** @description The comp-off type (T-2190, D-22190): its allowance is the comp-off credits earned for work on holidays. Paid, with no yearly allowance, carry-forward or pro-rating; one per agency. */
+            compOff?: boolean;
         };
         UpdateLeaveTypeDto: {
             name?: string;
@@ -13571,6 +13586,8 @@ export interface components {
             prorateFirstYear?: boolean;
             /** @description Only these employee types may ask for it. Empty for every type. */
             appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
+            /** @description Make it, or stop it being, the comp-off type (T-2190, D-22190). Its allowance is then the credits earned. */
+            compOff?: boolean;
             /** @description Off keeps old requests and hides it from new ones. */
             active?: boolean;
         };
@@ -13599,6 +13616,7 @@ export interface components {
             /** Format: date */
             date: string;
             name: string;
+            departments: string[];
         };
         HolidayPage: {
             items: components["schemas"]["HolidayResponse"][];
@@ -13614,6 +13632,8 @@ export interface components {
             date: string;
             /** @example Diwali */
             name: string;
+            /** @description The departments the holiday is for (T-2190, D-22190), matched without case or extra spaces. Empty or left out = everyone. */
+            departments?: string[];
         };
         WeeklyOffsResponse: {
             days: number[];
