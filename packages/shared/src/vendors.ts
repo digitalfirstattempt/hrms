@@ -89,7 +89,8 @@ export const VENDOR_COMMISSION_BLOCKER_LABEL: Record<VendorCommissionBlocker, st
  * What a payout's audit row records (T-702, D-100). `DUE_MOVED` (T-764): the due day of a `DUE` payout followed a
  * moved joining date. T-852 (D-255): `PART_PAID` is a payment that leaves something owed, `PAID` the one that settles
  * it; `PART_REVERSED` reverses a payment and leaves others live (`REVERSED` puts the payout back to nothing paid);
- * `ADJUSTED` is an adjustment. The API's Prisma enum `VendorPayoutEventKind` uses this list.
+ * `ADJUSTED` is an adjustment. `REPRICED` (T-2221, D-2221): an unpaid percent-of-revenue job payout followed the
+ * placement's new invoice line after a void, with the amounts before and after. The API's Prisma enum `VendorPayoutEventKind` uses this list.
  */
 export const VENDOR_PAYOUT_EVENT_KINDS = [
   "CREATED",
@@ -108,6 +109,7 @@ export const VENDOR_PAYOUT_EVENT_KINDS = [
   "LIABILITY_APPROVED",
   "LIABILITY_REJECTED",
   "CLAWBACK_RECOVERED",
+  "REPRICED",
 ] as const;
 export type VendorPayoutEventKind = (typeof VENDOR_PAYOUT_EVENT_KINDS)[number];
 
