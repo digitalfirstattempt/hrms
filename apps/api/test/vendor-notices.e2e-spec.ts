@@ -417,8 +417,20 @@ describe('Vendor notices (e2e)', () => {
         clientId,
         title: `Telecaller ${run}`,
         createdById: manager.id,
+        publishedToVendors: true,
+        publishedAt: new Date(),
       },
       select: { id: true },
+    });
+    // Published, but held back from this vendor (D-361): the portal never shows it the job, so neither does the reminder.
+    await prisma.vendorVisibilityOverride.create({
+      data: {
+        requirementId: requirement.id,
+        vendorId: v.id,
+        mode: 'HOLD',
+        reason: 'Held for the e2e',
+        createdById: manager.id,
+      },
     });
     const candidate = await prisma.candidate.create({
       data: {
@@ -493,5 +505,101 @@ describe('Vendor notices (e2e)', () => {
     expect(JSON.stringify(listed.body)).not.toContain('Textiles');
     expect(JSON.stringify(listed.body)).not.toContain('Telecaller');
     expect(await vendorNotices(other.id)).toEqual([]);
+
+    // T-2200 (D-22200): once the job is assigned to the vendor (shown despite the hold), the next level names its title,
+    // never the client.
+    await prisma.vendorRequirement.create({
+      data: {
+        vendorId: v.id,
+        requirementId: requirement.id,
+        assignedById: manager.id,
+      },
+    });
+    await prisma.replacementCase.update({
+      where: { id: replacementCase.id },
+      data: { deadlineOn: toDbDate(indiaDay(now)) },
+    });
+    expect(await service.raiseVendors(now, [v.id, other.id])).toBe(1);
+    const named = await vendorNotices(v.id);
+    expect(named[1]).toMatchObject({
+      documentKey: `replacement:${replacementCase.id}:0`,
+      message: `A replacement for Deepa ${run} Candidate, who left the Telecaller ${run} placement, is due today or overdue.`,
+    });
+    expect(named[1]?.message).not.toContain('Textiles');
+    await prisma.vendorRequirement.deleteMany({
+      where: { requirementId: requirement.id },
+    });
+    await prisma.vendorVisibilityOverride.deleteMany({
+      where: { requirementId: requirement.id },
+    });
+  });
+
+  it('an unread vendor notice gets the reminder email under its rule, once, to the main login with no CC', async () => {
+    const v = await vendorUnderReview('reminder');
+    const rule = await prisma.notificationEventSetting.create({
+      data: {
+        agencyId,
+        kind: 'VENDOR_REPLACEMENT_DEADLINE',
+        email: true,
+        reminderAfterHours: 2,
+        recipientRoles: [],
+        recipientUserIds: [],
+        ccEmails: ['vendor-desk@example.test'],
+      },
+      select: { updatedAt: true },
+    });
+    const created = new Date(rule.updatedAt.getTime() + 1000);
+    const unread = await prisma.vendorNotification.create({
+      data: {
+        vendorId: v.id,
+        kind: 'VENDOR_REPLACEMENT_DEADLINE',
+        documentKey: `reminder-unread:${run}`,
+        message:
+          'A replacement for Deepa, who left a placement, is due in 1 day.',
+        createdAt: created,
+      },
+      select: { id: true },
+    });
+    await prisma.vendorNotification.create({
+      data: {
+        vendorId: v.id,
+        kind: 'VENDOR_REPLACEMENT_DEADLINE',
+        documentKey: `reminder-read:${run}`,
+        message:
+          'A replacement for Deepa, who left a placement, is due today or overdue.',
+        createdAt: created,
+        readAt: created,
+      },
+    });
+    const reminders = () =>
+      prisma.notificationEmail.findMany({
+        where: { vendorUserId: v.loginId, reminder: true },
+        select: { notificationId: true, subject: true, status: true },
+      });
+
+    // Not yet past the rule's hours: nothing.
+    await runner.tick(new Date(created.getTime() + 60 * 60_000));
+    expect(await reminders()).toEqual([]);
+
+    sent.length = 0;
+    const later = new Date(created.getTime() + 3 * 60 * 60_000);
+    await runner.tick(later);
+    await runner.tick(later);
+    expect(await reminders()).toEqual([
+      {
+        notificationId: unread.id,
+        subject: 'Reminder: Vendor replacement reminder',
+        status: 'SENT',
+      },
+    ]);
+    const mail = sent.find(
+      (m) =>
+        JSON.stringify(m.to).includes(v.email) &&
+        String(m.subject).startsWith('Reminder:'),
+    );
+    expect(String(mail?.text)).toContain('/vendor');
+    expect(JSON.stringify(mail?.cc ?? [])).not.toContain(
+      'vendor-desk@example.test',
+    );
   });
 });
