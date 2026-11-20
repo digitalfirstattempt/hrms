@@ -209,6 +209,48 @@ export class IncentiveRaiseService {
     return result;
   }
 
+  /**
+   * Raises the receipts-basis incentives (D-22155b) a payment just earned (T-2222a, D-22222a): for each live receipts rule
+   * of the agency, the joinings whose paid line is on one of `invoiceIds`, the way the sweep would raise them. Called by
+   * the payment and receipt writes after their transaction commits, so a paid invoice has its incentive row without
+   * anyone opening Incentives. The same partial unique index and `skipDuplicates` as the sweep mean a later sweep, a
+   * second payment or two at once raise nothing twice. It never fails the payment: an error is logged and the next sweep
+   * (an approver's incentives read or refresh) raises what this missed.
+   */
+  async raiseOnPayment(
+    agencyId: string,
+    invoiceIds: string[],
+    now: Date = new Date(),
+  ): Promise<RaiseResult> {
+    const result: RaiseResult = { raised: 0, noFee: 0 };
+    if (invoiceIds.length === 0) return result;
+    const today = indiaDay(now);
+    try {
+      const rules = await this.prisma.incentiveRule.findMany({
+        where: {
+          agencyId,
+          archivedAt: null,
+          active: true,
+          onReceipts: true,
+          kind: 'PERCENT_OF_FEE',
+          activeFrom: { lte: toDbDate(today) },
+        },
+        select: RULE_SELECT,
+        orderBy: { id: 'asc' },
+      });
+      for (const rule of rules) {
+        const one = await this.raiseOnReceipts(rule, today, invoiceIds);
+        result.raised += one.raised;
+        result.noFee += one.noFee;
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Receipts incentives were not raised on payment; the next sweep raises them. ${String(error)}`,
+      );
+    }
+    return result;
+  }
+
   private async raisePerJoining(
     rule: RuleRow,
     today: string,
@@ -296,12 +338,17 @@ export class IncentiveRaiseService {
    * on an invoice with nothing outstanding (`paidLineWhere`, the vendor payout's "client has paid"), for the share of the
    * line's fee the client paid in cash and TDS (`receivedFeePaise`: credit notes and write-offs are not money), due seven
    * days after the last receipt (FLOW-047). Partial receipts raise nothing yet; the maturity of the joining is not needed.
+   * `invoiceIds` limits it to the lines of those invoices (`raiseOnPayment`).
    */
   private async raiseOnReceipts(
     rule: RuleRow,
     today: string,
+    invoiceIds?: string[],
   ): Promise<RaiseResult> {
-    const paidLine = paidLineWhere(today, this.prisma.invoice.fields);
+    const paidLine: Prisma.InvoiceLineWhereInput = {
+      ...paidLineWhere(today, this.prisma.invoice.fields),
+      ...(invoiceIds ? { invoiceId: { in: invoiceIds } } : {}),
+    };
     const joinings = await this.prisma.joining.findMany({
       where: {
         AND: [
@@ -385,7 +432,7 @@ export class IncentiveRaiseService {
    * invoice that really owed something after credits and write-offs. While the invoice is owed it is expected, at the
    * rule's share of the line's fee (`receiptsForecastPaise`). Once the client has paid in full it is what the sweep will
    * raise (the share of the fee received, due seven days after the last receipt) and counts as due or overdue, so the
-   * money never drops out between the payment and the next sweep, which runs only when an approver reads incentives. A
+   * money never drops out if the raise on payment (`raiseOnPayment`) missed it and the next sweep has not run yet. A
    * joining with a live incentive of the rule is left out, so a raised one counts only as that incentive. Joinings are
    * read in id batches.
    */

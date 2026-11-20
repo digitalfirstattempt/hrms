@@ -3,6 +3,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import type { IncentiveRaiseService } from '../incentives/incentive-raise.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { PaymentsService } from './payments.service.js';
 
@@ -79,8 +80,14 @@ function prismaWith(locked: object | undefined, extra: object = {}) {
   return { prisma, tx };
 }
 
-function service(prisma: object) {
-  return new PaymentsService(prisma as unknown as PrismaService);
+function service(
+  prisma: object,
+  incentives = { raiseOnPayment: vi.fn().mockResolvedValue({}) },
+) {
+  return new PaymentsService(
+    prisma as unknown as PrismaService,
+    incentives as unknown as IncentiveRaiseService,
+  );
 }
 
 describe('PaymentsService.record', () => {
@@ -144,6 +151,35 @@ describe('PaymentsService.record', () => {
     vi.spyOn(svc, 'findOne').mockResolvedValue({} as never);
     await svc.record(ACCOUNTS, { ...dto, receivedOn: '2026-10-01' }, NOW);
     expect(tx.payment.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('raises the receipts-basis incentives of the invoice once the payment commits, and not when it fails (T-2222a)', async () => {
+    const { prisma, tx } = prismaWith({
+      status: 'ISSUED',
+      totalPaise: 4_248_000,
+      settledPaise: 0,
+    });
+    const incentives = { raiseOnPayment: vi.fn().mockResolvedValue({}) };
+    const svc = service(prisma, incentives);
+    vi.spyOn(svc, 'findOne').mockResolvedValue({} as never);
+    await svc.record(ACCOUNTS, dto, NOW);
+    expect(tx.payment.create).toHaveBeenCalledTimes(1);
+    expect(incentives.raiseOnPayment).toHaveBeenCalledWith(
+      ACCOUNTS.agencyId,
+      [INVOICE],
+      NOW,
+    );
+
+    const { prisma: paid } = prismaWith({
+      status: 'ISSUED',
+      totalPaise: 4_248_000,
+      settledPaise: 4_248_000,
+    });
+    const after = { raiseOnPayment: vi.fn() };
+    await expect(
+      service(paid, after).record(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(BadRequestException);
+    expect(after.raiseOnPayment).not.toHaveBeenCalled();
   });
 
   it('is 404 for an invoice outside the caller scope, with the scope in the query', async () => {

@@ -17,6 +17,7 @@ import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { outstandingOf } from '../invoices/gst.js';
 import { invoiceTotals, owingWhere } from '../invoices/invoice-totals.js';
+import { IncentiveRaiseService } from '../incentives/incentive-raise.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { payoutTotals } from '../vendor-payouts/payout-totals.js';
 import type { PaymentOverviewResponse } from './dto/payment-overview.response.js';
@@ -110,11 +111,15 @@ function toResponse(row: PaymentRow): PaymentResponse {
  * Accounts record and reverse; a Manager reads their own clients' (`paymentScope`). Every write
  * locks the receipt, then the invoice rows, and moves `invoices.settledPaise` and
  * `receipts.allocatedPaise` in the same transaction, so two allocations at once can never settle
- * more than an invoice's total or allocate more than a receipt holds.
+ * more than an invoice's total or allocate more than a receipt holds. Once a write commits, the
+ * receipts-basis incentives it earned are raised (`raiseOnPayment`, T-2222a).
  */
 @Injectable()
 export class PaymentsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly incentives: IncentiveRaiseService,
+  ) {}
 
   /**
    * The pending amount split in two (T-778, D-103): what clients still owe (`invoiceTotals` over
@@ -206,7 +211,8 @@ export class PaymentsService {
    * Records a payment (and TDS) against an issued invoice: a receipt for the cash and one full
    * allocation of it to the invoice (T-859, D-243), so the quick form keeps working. 404 outside the
    * caller's scope, 400 for a date in the future or before the invoice date or an amount over what
-   * is still due, 409 for a void invoice. All in one transaction under the allocation locks.
+   * is still due, 409 for a void invoice. All in one transaction under the allocation locks; then
+   * the receipts-basis incentives the payment earned are raised (T-2222a, D-22222a).
    */
   async record(
     caller: Caller,
@@ -258,6 +264,7 @@ export class PaymentsService {
       );
       return paymentId as string;
     });
+    await this.incentives.raiseOnPayment(caller.agencyId, [invoice.id], now);
     return this.findOne(caller, id);
   }
 
