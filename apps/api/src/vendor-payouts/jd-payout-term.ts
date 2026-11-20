@@ -44,25 +44,34 @@ export async function slabJoiningsInMonth(
   joiningDay: string,
 ): Promise<number> {
   return db.joining.count({
-    where: {
-      AND: [
-        JOINED_JOINING,
-        { submission: { requirementId, candidate: { vendorId } } },
-        {
-          joiningDate: {
-            gte: toDbDate(monthStartOf(joiningDay)),
-            lt: toDbDate(nextMonthStartOf(joiningDay)),
-          },
-        },
-      ],
-    },
+    where: slabMonthWhere(requirementId, vendorId, joiningDay),
   });
+}
+
+/** The joinings `slabJoiningsInMonth` counts, as one filter, so the month's other payouts are settled on the same set. */
+export function slabMonthWhere(
+  requirementId: string,
+  vendorId: string,
+  joiningDay: string,
+): Prisma.JoiningWhereInput {
+  return {
+    AND: [
+      JOINED_JOINING,
+      { submission: { requirementId, candidate: { vendorId } } },
+      {
+        joiningDate: {
+          gte: toDbDate(monthStartOf(joiningDay)),
+          lt: toDbDate(nextMonthStartOf(joiningDay)),
+        },
+      },
+    ],
+  };
 }
 
 /**
  * What one joining pays the vendor under the job's term (T-2155, D-22155), in integer paise, from the shared
  * `payoutAmountPaise`: a flat term its amount; a closure slab the per-joining rate of the tier `joiningsInMonth` reaches
- * (not retroactive: earlier joinings of the month keep the rate they were raised at); a percent of revenue its basis
+ * (every joining of the month is paid at it: `raiseForJoining` settles the month's other payouts); a percent of revenue its basis
  * points of `revenuePaise`, the placement's invoice line before GST. 0 below a slab's first tier or with no revenue.
  */
 export function jdTermAmountPaise(

@@ -244,6 +244,7 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     const payouts = { payout: { vendorId: { in: vendorIds } } };
     await prisma.vendorPayoutPayment.deleteMany({ where: payouts });
     await prisma.vendorPayoutEvent.deleteMany({ where: payouts });
+    await prisma.vendorPayoutAdjustment.deleteMany({ where: payouts });
     await prisma.vendorPayout.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
@@ -306,7 +307,7 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     });
   });
 
-  it("a closure slab pays the tier the vendor's joinings on the job reach that month, nothing below the first tier", async () => {
+  it("a closure slab pays every joining of the month the tier the vendor's joinings on the job reach, nothing below the first tier", async () => {
     const vendorId = await vendor('Slab');
     const job = await requirement('Slab');
     await term(job, vendorId, {
@@ -316,14 +317,36 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
         { fromJoinings: 3, amountPaise: 300_000 },
       ],
     });
-    expect(await payoutOf(await join(job, { vendorId }))).toBeNull();
-    expect(await payoutOf(await join(job, { vendorId }))).toMatchObject({
+    const owedOf = async (joiningId: string) => {
+      const row = await prisma.vendorPayout.findFirst({
+        where: { joiningId, status: { not: 'CANCELLED' } },
+        select: { amountPaise: true, adjustmentPaise: true },
+      });
+      return row ? row.amountPaise + row.adjustmentPaise : null;
+    };
+    const first = await join(job, { vendorId });
+    expect(await payoutOf(first)).toBeNull();
+    // Two joinings at fromJoinings 2 pay ₹1,000 each, as `payoutAmountPaise` in @fa/shared says: the first is raised now.
+    const second = await join(job, { vendorId });
+    expect(await payoutOf(second)).toMatchObject({
       amountPaise: 100_000,
       jdTermKind: 'CLOSURE_SLAB',
     });
-    expect(await payoutOf(await join(job, { vendorId }))).toMatchObject({
-      amountPaise: 300_000,
+    expect(await payoutOf(first)).toMatchObject({
+      amountPaise: 100_000,
+      jdTermKind: 'CLOSURE_SLAB',
     });
+    // The third reaches tier 3: the two earlier rows are topped up with an adjustment and an ADJUSTED audit row.
+    const third = await join(job, { vendorId });
+    expect(await payoutOf(third)).toMatchObject({ amountPaise: 300_000 });
+    expect(await owedOf(first)).toBe(300_000);
+    expect(await owedOf(second)).toBe(300_000);
+    const firstId = (await payoutOf(first))?.id;
+    expect(
+      await prisma.vendorPayoutEvent.count({
+        where: { payoutId: firstId, kind: 'ADJUSTED' },
+      }),
+    ).toBe(1);
     // Another month starts the count again.
     expect(
       await payoutOf(await join(job, { vendorId, joiningDate: '2026-10-05' })),
@@ -377,6 +400,99 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     expect((await rowOf()).releasedPaise).toBe(0);
     await receive(invoiceId, 590_000);
     expect((await rowOf()).releasedPaise).toBe(50_000);
+  });
+
+  it("the invoice raise prices only the candidate's own vendor's percent term: another vendor on the job is left alone", async () => {
+    const revenueVendor = await vendor('Revenue A');
+    const plainVendor = await vendor('Plain B');
+    const job = await requirement('Two vendors');
+    await term(job, revenueVendor, {
+      kind: 'PERCENT_OF_REVENUE',
+      basisPoints: 1_000,
+    });
+    // B had no terms at Joined, then got percent-of-CTC standard terms; the joining has no CTC.
+    const joiningId = await join(job, { vendorId: plainVendor });
+    expect(await payoutOf(joiningId)).toBeNull();
+    await prisma.vendor.update({
+      where: { id: plainVendor },
+      data: {
+        payoutKind: 'PERCENT_OF_CTC',
+        payoutBasisPoints: 833,
+        payoutDays: 30,
+      },
+    });
+    const invoiceId = await invoiceJoining(prisma, {
+      clientId,
+      joiningId,
+      createdById: boss.id,
+      paid: false,
+      agencyId,
+    });
+    invoiceIds.push(invoiceId);
+    // No 400 for the missing CTC inside the invoice raise, and no payout priced from B's later terms.
+    await prisma.$transaction((tx) =>
+      priceRevenuePayouts(tx, invoiceId, accounts.id),
+    );
+    expect(await payoutOf(joiningId)).toBeNull();
+  });
+
+  it("the staff forecast prices a Selected placement by the job's term for its vendor, the way the payout will be raised", async () => {
+    const flatVendor = await vendor('Forecast flat');
+    const revenueVendor = await vendor('Forecast revenue', {
+      payoutKind: 'FLAT',
+      payoutFlatPaise: 9_000_000,
+      payoutDays: 15,
+    });
+    const job = await requirement('Forecast');
+    await term(job, flatVendor, { amountPaise: 700_000 });
+    await term(job, revenueVendor, {
+      kind: 'PERCENT_OF_REVENUE',
+      basisPoints: 1_000,
+    });
+    async function selected(vendorId: string): Promise<string> {
+      const candidate = await prisma.candidate.create({
+        data: {
+          agencyId,
+          name: `Deepa ${run} ${randomUUID().slice(0, 6)}`,
+          phone: randomPhone(),
+          ownerId: manager.id,
+          vendorId,
+          vendorConsentAt: new Date(),
+        },
+        select: { id: true },
+      });
+      candidateIds.push(candidate.id);
+      return (
+        await prisma.submission.create({
+          data: {
+            candidateId: candidate.id,
+            requirementId: job,
+            ownerId: manager.id,
+            stage: 'SELECTED',
+          },
+          select: { id: true },
+        })
+      ).id;
+    }
+    const flatPlacement = await selected(flatVendor);
+    const revenuePlacement = await selected(revenueVendor);
+    const itemOf = async (vendorId: string, id: string) => {
+      const res = await get(
+        c.boss,
+        `/vendor-payouts/forecast?vendorId=${vendorId}&pageSize=100`,
+      ).expect(200);
+      return res.body.items.find((i: { id: string }) => i.id === id);
+    };
+    // A vendor whose only terms are the job's is in the forecast, at the term's amount.
+    expect(await itemOf(flatVendor, flatPlacement)).toMatchObject({
+      kind: 'FLAT',
+      expectedPaise: 700_000,
+    });
+    // A percent of revenue is unknown until the placement is invoiced; the vendor's own flat terms do not price it.
+    expect(await itemOf(revenueVendor, revenuePlacement)).toMatchObject({
+      kind: 'FLAT',
+      expectedPaise: null,
+    });
   });
 
   it("the vendor portal shows the vendor's own expected, due, overdue, held and received money, and none of another vendor's", async () => {

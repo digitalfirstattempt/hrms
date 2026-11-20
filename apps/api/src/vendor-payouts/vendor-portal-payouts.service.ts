@@ -95,6 +95,9 @@ const EARNINGS_SELECT = {
   amountPaise: true,
   adjustmentPaise: true,
   paidPaise: true,
+  dueOn: true,
+  seatEligibleOn: true,
+  needsClientPaid: true,
   joining: {
     select: {
       invoiceLines: EARNINGS_LINE,
@@ -196,6 +199,10 @@ export class VendorPortalPayoutsService {
           buckets,
           {
             ...row,
+            dueOn: fromDbDate(row.dueOn),
+            seatEligibleOn: row.seatEligibleOn
+              ? fromDbDate(row.seatEligibleOn)
+              : null,
             invoice: line
               ? {
                   totalPaise: line.invoice.totalPaise,

@@ -7,6 +7,8 @@ import {
   releaseDropHold,
   REPLACEMENT_SEAT_REASON,
   moveDuePayout,
+  priceRevenuePayouts,
+  SLAB_TIER_REASON,
   syncVendorPayout,
 } from './payout-sync.js';
 
@@ -544,12 +546,14 @@ describe('cancelReplacementPayout (T-1747, FLOW-048)', () => {
 
 describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
   const tx = {
-    joining: { findFirst: vi.fn(), count: vi.fn() },
-    invoiceLine: { findFirst: vi.fn() },
+    joining: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+    invoiceLine: { findFirst: vi.fn(), findMany: vi.fn() },
     $queryRaw: vi.fn(),
     vendorCommercialAgreement: { findMany: vi.fn() },
     requirementPayoutTerm: { findUnique: vi.fn() },
-    vendorPayout: { findFirst: vi.fn(), create: vi.fn() },
+    vendorPayout: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    vendorPayoutAdjustment: { aggregate: vi.fn(), create: vi.fn() },
+    vendorPayoutEvent: { create: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const toJoined = {
@@ -589,6 +593,10 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
     tx.$queryRaw.mockResolvedValue([{ id: 'v-1' }]);
     tx.vendorCommercialAgreement.findMany.mockResolvedValue([]);
     tx.invoiceLine.findFirst.mockResolvedValue(null);
+    tx.joining.findMany.mockResolvedValue([]);
+    tx.vendorPayoutAdjustment.aggregate.mockResolvedValue({
+      _sum: { amountPaise: null },
+    });
   });
 
   it('a flat term prices the payout over the vendor percent, and says so on the CREATED row', async () => {
@@ -647,6 +655,83 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
     expect(tx.vendorPayout.create).not.toHaveBeenCalled();
   });
 
+  it('a joining that reaches a slab tier pays every joining of the month at it: the one below the first tier is raised, a lower one topped up', async () => {
+    const slab = term({
+      kind: 'CLOSURE_SLAB',
+      slabs: [
+        { fromJoinings: 2, amountPaise: 100_000 },
+        { fromJoinings: 3, amountPaise: 300_000 },
+      ],
+    });
+    tx.requirementPayoutTerm.findUnique.mockResolvedValue(slab);
+    // Second joining of the month (fromJoinings 2): the first had no row; two joinings pay Rs 2,000 together.
+    tx.joining.findFirst
+      .mockResolvedValueOnce(row(noTerms))
+      .mockResolvedValueOnce({ ...row(noTerms), id: 'j-0' });
+    tx.joining.count.mockResolvedValue(2);
+    tx.joining.findMany.mockResolvedValue([{ id: 'j-0' }]);
+    await syncVendorPayout(db, toJoined);
+    expect(tx.vendorPayout.create).toHaveBeenCalledTimes(2);
+    expect(
+      tx.vendorPayout.create.mock.calls.map((c) => [
+        c[0].data.joiningId,
+        c[0].data.amountPaise,
+      ]),
+    ).toEqual([
+      ['j-1', 100_000],
+      ['j-0', 100_000],
+    ]);
+    // The settle's own raise does not settle the month again.
+    expect(tx.joining.findMany).toHaveBeenCalledTimes(1);
+
+    // Third joining (tier 3): the two earlier rows, still due, are topped up to Rs 3,000 each.
+    vi.clearAllMocks();
+    tx.joining.findFirst.mockResolvedValue(row(noTerms));
+    tx.joining.count.mockResolvedValue(3);
+    tx.joining.findMany.mockResolvedValue([{ id: 'j-0' }, { id: 'j-2' }]);
+    tx.vendorPayout.findFirst
+      .mockResolvedValueOnce(null) // this joining's own live check
+      .mockResolvedValueOnce(null) // the replacement check
+      .mockResolvedValueOnce({
+        id: 'p-0',
+        status: 'DUE',
+        jdTermKind: 'CLOSURE_SLAB',
+      })
+      .mockResolvedValueOnce({
+        id: 'p-2',
+        status: 'PAID',
+        jdTermKind: 'CLOSURE_SLAB',
+      });
+    tx.$queryRaw.mockResolvedValueOnce([{ id: 'v-1' }]).mockResolvedValueOnce([
+      {
+        status: 'DUE',
+        amountPaise: 100_000,
+        adjustmentPaise: -5_000,
+        approvedAt: new Date(),
+      },
+    ]);
+    await syncVendorPayout(db, toJoined);
+    expect(tx.vendorPayout.create.mock.calls[0][0].data.amountPaise).toBe(
+      300_000,
+    );
+    expect(tx.vendorPayoutAdjustment.create).toHaveBeenCalledTimes(1);
+    expect(tx.vendorPayoutAdjustment.create.mock.calls[0][0].data).toEqual({
+      payoutId: 'p-0',
+      amountPaise: 200_000,
+      reason: SLAB_TIER_REASON,
+      byId: 'u-1',
+    });
+    // A manager's own adjustment stays on top of the new rate; the approval is taken back.
+    expect(tx.vendorPayout.update.mock.calls[0][0].data).toEqual({
+      adjustmentPaise: 195_000,
+      approvedAt: null,
+      approvedById: null,
+    });
+    expect(
+      tx.vendorPayoutEvent.create.mock.calls.map((c) => c[0].data.kind),
+    ).toEqual(['APPROVAL_REVOKED', 'ADJUSTED']);
+  });
+
   it('a percent of revenue waits for the invoice, then takes its share of the line', async () => {
     tx.joining.findFirst.mockResolvedValue(row(noTerms));
     tx.requirementPayoutTerm.findUnique.mockResolvedValue(
@@ -662,5 +747,39 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
       amountPaise: 400_000,
       jdTermKind: 'PERCENT_OF_REVENUE',
     });
+  });
+
+  it("the invoice raise prices only the candidate's own vendor's percent term, never another vendor's or the vendor terms", async () => {
+    tx.invoiceLine.findMany.mockResolvedValue([
+      { joiningId: 'j-1', submissionId: null, feePaise: 4_000_000 },
+    ]);
+    const placed = {
+      id: 'j-1',
+      submission: { requirementId: 'r-1', candidate: { vendorId: 'v-2' } },
+    };
+    // Vendor B has no term on the job (vendor A's percent term is not B's): nothing is raised, not even from B's own terms.
+    tx.joining.findFirst.mockResolvedValueOnce(placed);
+    tx.requirementPayoutTerm.findUnique.mockResolvedValue(null);
+    await priceRevenuePayouts(db, 'inv-1', 'u-1');
+    expect(tx.requirementPayoutTerm.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          requirementId_vendorId: { requirementId: 'r-1', vendorId: 'v-2' },
+        },
+      }),
+    );
+    expect(tx.vendorPayout.create).not.toHaveBeenCalled();
+
+    // B's own percent term: priced on the line.
+    tx.joining.findFirst
+      .mockResolvedValueOnce(placed)
+      .mockResolvedValueOnce(row(noTerms));
+    tx.requirementPayoutTerm.findUnique.mockResolvedValue(
+      term({ kind: 'PERCENT_OF_REVENUE', basisPoints: 1_000 }),
+    );
+    await priceRevenuePayouts(db, 'inv-1', 'u-1');
+    expect(tx.vendorPayout.create.mock.calls[0][0].data.amountPaise).toBe(
+      400_000,
+    );
   });
 });

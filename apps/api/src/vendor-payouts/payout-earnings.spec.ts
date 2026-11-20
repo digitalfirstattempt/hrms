@@ -13,6 +13,9 @@ const base: PayoutForEarnings = {
   amountPaise: 100_000,
   adjustmentPaise: 0,
   paidPaise: 0,
+  dueOn: '2026-11-01',
+  seatEligibleOn: null,
+  needsClientPaid: true,
   invoice: null,
 };
 
@@ -46,6 +49,48 @@ describe('addPayout (T-2155, FLOW-049, D-22155c)', () => {
       expectedPaise: 50_000,
       overduePaise: 50_000,
     });
+  });
+
+  it("a released part is not overdue before the payout's own due day or seat day", () => {
+    const invoice = {
+      totalPaise: 200_000,
+      offsetPaise: 0,
+      receipts: [{ receivedOn: '2026-11-10', paise: 100_000 }],
+    };
+    // 60 payout days: the client paid on day 10, and on day 18 the released half is due, not overdue.
+    expect(
+      bucketsOf({ ...base, dueOn: '2027-01-01', invoice }, '2026-11-20'),
+    ).toEqual({ ...emptyBuckets(), expectedPaise: 50_000, duePaise: 50_000 });
+    expect(
+      bucketsOf({ ...base, dueOn: '2027-01-01', invoice }, '2027-01-02'),
+    ).toEqual({
+      ...emptyBuckets(),
+      expectedPaise: 50_000,
+      overduePaise: 50_000,
+    });
+    expect(
+      bucketsOf(
+        { ...base, seatEligibleOn: '2026-12-01', invoice },
+        '2026-11-20',
+      ),
+    ).toEqual({ ...emptyBuckets(), expectedPaise: 50_000, duePaise: 50_000 });
+  });
+
+  it('a payout that does not wait for the client and has no invoice is due by its own days, not expected', () => {
+    const free = { ...base, needsClientPaid: false, paidPaise: 10_000 };
+    expect(bucketsOf({ ...free, dueOn: '2026-11-25' })).toEqual({
+      ...emptyBuckets(),
+      receivedPaise: 10_000,
+      duePaise: 90_000,
+    });
+    expect(bucketsOf(free)).toEqual({
+      ...emptyBuckets(),
+      receivedPaise: 10_000,
+      overduePaise: 90_000,
+    });
+    expect(
+      bucketsOf({ ...free, seatEligibleOn: '2026-12-01' }, '2026-11-20'),
+    ).toEqual({ ...emptyBuckets(), receivedPaise: 10_000, duePaise: 90_000 });
   });
 
   it('a payment is set against the released part first', () => {
