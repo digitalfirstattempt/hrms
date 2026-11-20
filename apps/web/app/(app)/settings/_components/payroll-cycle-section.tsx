@@ -24,6 +24,7 @@ import { currentMonthInIndia, formatBusinessDate, todayInIndia } from "@/lib/dat
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { useAddPayrollCyclePolicy, usePayrollCycleForMonth, usePayrollCyclePolicies } from "./payroll-cycle-queries";
+import { AGENCY_SCOPE, PolicyScopeFields, scopeBody, scopeLine, scopeReady, type PolicyScopeState } from "./policy-scope-fields";
 
 const HEADING = "payroll-cycle-heading";
 
@@ -65,6 +66,7 @@ export function PayrollCycleSection() {
   const [overtime, setOvertime] = useState("none");
   const [standardMinutes, setStandardMinutes] = useState(String(OVERTIME_STANDARD_MINUTES_DEFAULT));
   const [leaveDeducts, setLeaveDeducts] = useState(true);
+  const [scope, setScope] = useState<PolicyScopeState>(AGENCY_SCOPE);
 
   const onAdd = () => {
     add.mutate(
@@ -75,6 +77,7 @@ export function PayrollCycleSection() {
         overtimeStandardMinutes: Number(standardMinutes),
         unpaidLeaveDeducts: leaveDeducts,
         reason,
+        ...scopeBody(scope),
       },
       {
         onSuccess: () => {
@@ -92,18 +95,21 @@ export function PayrollCycleSection() {
           Payroll cycle
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          The day a payroll cycle starts. A change is a new version with an effective date; cycles before it keep the rules they ran with.
+          The day a payroll cycle starts. A change is a new version with an effective date; cycles before it keep the rules they ran with. A
+          version can apply to a department, an employee group or one employee; each person runs on the most specific one.
         </p>
       </div>
       {current.data && (
         <p className="rounded-md border bg-card px-3 py-2 text-sm">
           This month&apos;s cycle runs <span className="font-medium">{formatBusinessDate(current.data.first)}</span> to{" "}
           <span className="font-medium">{formatBusinessDate(current.data.last)}</span>
-          {current.data.version === null ? " (calendar month, no version set)." : ` (version ${current.data.version}).`}
+          {current.data.version === null ? " (calendar month, no version set)." : ` (version ${current.data.version}).`} People with their own
+          version may run on another cycle.
         </p>
       )}
       {canEdit && (
         <Form error={add.error} className="grid gap-4 rounded-xl border bg-card p-4" onSubmit={onAdd}>
+          <PolicyScopeFields idPrefix="payroll-cycle" value={scope} onChange={setScope} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="effectiveFrom" label="Effective from" required hint="Today or later.">
               <Input id="effectiveFrom" type="date" value={effectiveFrom} onChange={(event) => setEffectiveFrom(event.target.value)} />
@@ -153,7 +159,7 @@ export function PayrollCycleSection() {
             <Input id="reason" value={reason} maxLength={PAYROLL_CYCLE_REASON_MAX} onChange={(event) => setReason(event.target.value)} />
           </Field>
           <div>
-            <Button type="submit" disabled={add.isPending || !reason.trim() || !effectiveFrom}>
+            <Button type="submit" disabled={add.isPending || !reason.trim() || !effectiveFrom || !scopeReady(scope)}>
               {add.isPending ? "Adding…" : "Add version"}
             </Button>
           </div>
@@ -177,6 +183,7 @@ export function PayrollCycleSection() {
                   </span>
                   {row.inForce && <Badge variant="secondary">In force</Badge>}
                 </span>
+                <span className="break-words text-xs">{scopeLine(row)}</span>
                 <span className="break-words text-xs text-muted-foreground">{rulesLine(row)}</span>
                 <span className="break-words text-xs text-muted-foreground">
                   {row.reason} · {row.createdByName}

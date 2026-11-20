@@ -6,6 +6,10 @@ import {
 } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
+import type {
+  AttendanceRules,
+  AttendanceRulesService,
+} from '../attendance-rules/attendance-rules.service.js';
 import type { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -115,13 +119,30 @@ function mock(
   return prisma;
 }
 
-const service = (prisma: object) =>
+/** Scoped attendance rules (T-2149) as the agency values: every value `value`, the late grace `grace`. */
+const rulesOf = (value: number, grace = 0): AttendanceRulesService => {
+  const rules: AttendanceRules = {
+    activeHoursTargetMinutes: { value, scopeKind: 'AGENCY' },
+    lunchAllowanceMinutes: { value, scopeKind: 'AGENCY' },
+    teaAllowanceMinutes: { value, scopeKind: 'AGENCY' },
+    lateGraceMinutes: { value: grace, scopeKind: 'AGENCY' },
+  };
+  return {
+    rulesOf: vi.fn().mockResolvedValue(rules),
+    rulesFor: vi.fn((_agency: string, people: { id: string }[]) =>
+      Promise.resolve(new Map(people.map((p) => [p.id, rules]))),
+    ),
+  } as unknown as AttendanceRulesService;
+};
+
+const service = (prisma: object, grace = 0) =>
   new AttendanceService(
     prisma as unknown as PrismaService,
     {
       rules: vi.fn().mockResolvedValue({ weeklyOffs: [], holidays: new Map() }),
     } as unknown as LeavePolicyService,
     { get: vi.fn().mockResolvedValue(10) } as unknown as AppSettingsService,
+    rulesOf(10, grace),
   );
 
 describe('AttendanceService.checkIn (D-033)', () => {
@@ -145,6 +166,20 @@ describe('AttendanceService.checkIn (D-033)', () => {
     expect(
       prisma.attendanceDay.create.mock.calls[0]?.[0].data.lateMinutes,
     ).toBe(0);
+  });
+
+  it("applies the person's late mark grace at check-in (T-2149, NEW-018)", async () => {
+    // 15 minutes after the start: on time with a 15-minute grace, all 15 minutes late with a 14-minute one.
+    const within = mock();
+    await service(within, 15).checkIn(caller(), NOW);
+    expect(
+      within.attendanceDay.create.mock.calls[0]?.[0].data.lateMinutes,
+    ).toBe(0);
+    const past = mock();
+    await service(past, 14).checkIn(caller(), NOW);
+    expect(past.attendanceDay.create.mock.calls[0]?.[0].data.lateMinutes).toBe(
+      15,
+    );
   });
 
   it('returns the day as the check-in button shows it', async () => {
@@ -496,6 +531,7 @@ describe('AttendanceService.checkOut: active-hours shortfall (T-1634, T-1726)', 
       {
         get: vi.fn().mockResolvedValue(target),
       } as unknown as AppSettingsService,
+      rulesOf(target),
     );
     return { prisma, create, createMany, svc };
   }
@@ -757,8 +793,8 @@ describe('AttendanceService.list: scope wiring', () => {
         workedMinutes: null,
         breakMinutes: 0,
         breakExcessMinutes: 0,
+        // Only the summary fields: the policy fields read for the person's rules (T-2149) are not returned.
         person: {
-          agencyId: '00000000-0000-4000-8000-000000000001',
           id: ME,
           name: 'Deepa',
           role: 'RECRUITER',

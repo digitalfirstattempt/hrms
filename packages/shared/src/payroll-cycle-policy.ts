@@ -1,3 +1,4 @@
+import { mostSpecific, type PolicyScope, type PolicySubject } from "./policy-scope.js";
 import type { Role } from "./roles.js";
 
 /** Who writes payroll cycle policy versions (T-1636, D-1161): the Owner only. */
@@ -10,6 +11,12 @@ export const PAYROLL_CYCLE_POLICY_READ_ROLES = ["BOSS", "ACCOUNTS"] as const sat
 export const PAYROLL_CYCLE_START_DAY_MAX = 28;
 
 export const PAYROLL_CYCLE_REASON_MAX = 200;
+
+/**
+ * The most versions one agency may hold, of every scope together (T-2149, D-2149). Versions are append-only, so this caps
+ * every read of them (the run, the list's in-force flags, the month lookup) at a known size.
+ */
+export const PAYROLL_CYCLE_VERSIONS_MAX = 500;
 
 /** Overtime pay as basis points of the normal hourly rate (T-1911, D-1911): 10000 is 1 times, 30000 is 3 times. */
 export const OVERTIME_MULTIPLIER_MIN_BP = 10_000;
@@ -70,4 +77,43 @@ export function cyclePolicyForCycle<T extends CyclePolicyVersion>(versions: read
     if (best === null || v.effectiveFrom > best.effectiveFrom) best = v;
   }
   return best;
+}
+
+function groupByScope<T extends PolicyScope>(versions: readonly T[]): Map<string, T[]> {
+  const byScope = new Map<string, T[]>();
+  for (const v of versions) {
+    const key = `${v.scopeKind}:${v.scopeValue}`;
+    byScope.set(key, [...(byScope.get(key) ?? []), v]);
+  }
+  return byScope;
+}
+
+/**
+ * The version a person's cycle `month` runs with when versions are scoped (T-2149, D-2149): per scope the version for the
+ * cycle (`cyclePolicyForCycle`), then the most specific scope that reaches the person (employee > group > department >
+ * agency). Null means no version applies: the calendar month and the default rules.
+ */
+export function scopedCyclePolicyForCycle<T extends CyclePolicyVersion & PolicyScope>(
+  versions: readonly T[],
+  month: string,
+  subject: PolicySubject,
+): T | null {
+  const byScope = groupByScope(versions);
+  const candidates: T[] = [];
+  for (const list of byScope.values()) {
+    const found = cyclePolicyForCycle(list, month);
+    if (found) candidates.push(found);
+  }
+  return mostSpecific(candidates, subject);
+}
+
+/** Of dated scoped versions, the one in force on `day` for each scope (for the list's in-force flag). */
+export function inForcePerScope<T extends CyclePolicyVersion & PolicyScope>(versions: readonly T[], day: string): T[] {
+  const byScope = groupByScope(versions);
+  const out: T[] = [];
+  for (const list of byScope.values()) {
+    const found = cyclePolicyInForce(list, day);
+    if (found) out.push(found);
+  }
+  return out;
 }

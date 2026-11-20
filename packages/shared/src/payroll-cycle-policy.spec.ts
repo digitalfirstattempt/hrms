@@ -1,5 +1,52 @@
 import { describe, expect, it } from "vitest";
-import { cycleDates, cyclePolicyForCycle, cyclePolicyInForce } from "./payroll-cycle-policy.js";
+import {
+  cycleDates,
+  cyclePolicyForCycle,
+  cyclePolicyInForce,
+  inForcePerScope,
+  scopedCyclePolicyForCycle,
+} from "./payroll-cycle-policy.js";
+
+describe("scoped payroll cycle policy (T-2149)", () => {
+  const agency = { scopeKind: "AGENCY" as const, scopeValue: "" };
+  const sales = { scopeKind: "DEPARTMENT" as const, scopeValue: "sales" };
+  const interns = { scopeKind: "EMPLOYEE_TYPE" as const, scopeValue: "INTERN" };
+  const deepa = { scopeKind: "EMPLOYEE" as const, scopeValue: "u-1" };
+  const versions = [
+    { ...agency, effectiveFrom: "2026-01-01", cycleStartDay: 1 },
+    { ...sales, effectiveFrom: "2026-01-01", cycleStartDay: 26 },
+    { ...interns, effectiveFrom: "2026-01-01", cycleStartDay: 21 },
+    { ...deepa, effectiveFrom: "2026-01-01", cycleStartDay: 11 },
+  ];
+  const person = { id: "u-1", department: "Sales", employeeType: "INTERN" as const };
+
+  it("runs a person on the most specific scope with a version for the cycle", () => {
+    expect(scopedCyclePolicyForCycle(versions, "2026-11", person)?.cycleStartDay).toBe(11);
+    expect(scopedCyclePolicyForCycle(versions.slice(0, 3), "2026-11", person)?.cycleStartDay).toBe(21);
+    expect(scopedCyclePolicyForCycle(versions.slice(0, 2), "2026-11", person)?.cycleStartDay).toBe(26);
+    const other = { id: "u-2", department: "Accounts", employeeType: "FULL_TIME" as const };
+    expect(scopedCyclePolicyForCycle(versions, "2026-11", other)?.cycleStartDay).toBe(1);
+  });
+
+  it("falls to a wider scope while the narrow one has no version for the cycle yet", () => {
+    const later = [
+      { ...agency, effectiveFrom: "2026-01-01", cycleStartDay: 1 },
+      { ...deepa, effectiveFrom: "2026-12-01", cycleStartDay: 11 },
+    ];
+    expect(scopedCyclePolicyForCycle(later, "2026-11", person)?.cycleStartDay).toBe(1);
+    expect(scopedCyclePolicyForCycle(later, "2027-01", person)?.cycleStartDay).toBe(11);
+    expect(scopedCyclePolicyForCycle([], "2026-11", person)).toBeNull();
+  });
+
+  it("flags one version in force per scope", () => {
+    const list = [...versions, { ...agency, effectiveFrom: "2026-06-01", cycleStartDay: 5 }];
+    expect(
+      inForcePerScope(list, "2026-07-01")
+        .map((v) => v.cycleStartDay)
+        .sort((a, b) => a - b),
+    ).toEqual([5, 11, 21, 26]);
+  });
+});
 
 describe("payroll cycle policy", () => {
   const v = [

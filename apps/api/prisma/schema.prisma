@@ -76,6 +76,7 @@ model Agency {
   employerContributionComponents EmployerContributionComponent[]
   employerCostExemptions         EmployerCostExemption[]
   payrollCyclePolicies           PayrollCyclePolicy[]
+  attendanceRuleOverrides        AttendanceRuleOverride[]
   invoiceSeries                  InvoiceSeries[]
   invoiceNoteSeries              InvoiceNoteSeries[]
   invoices                       Invoice[]
@@ -1067,6 +1068,10 @@ model User {
   employerCostExemptionsCreated         EmployerCostExemption[]               @relation("EmployerCostExemptionCreatedBy")
   employerCostExemptionChanges          EmployerCostExemptionChange[]         @relation("EmployerCostExemptionChangeBy")
   payrollCyclePoliciesCreated           PayrollCyclePolicy[]                  @relation("PayrollCyclePolicyCreatedBy")
+  payrollCyclePoliciesForMe             PayrollCyclePolicy[]                  @relation("PayrollCyclePolicyScopeUser")
+  attendanceRuleOverridesForMe          AttendanceRuleOverride[]              @relation("AttendanceRuleOverrideScopeUser")
+  attendanceRuleOverridesCreated        AttendanceRuleOverride[]              @relation("AttendanceRuleOverrideCreatedBy")
+  attendanceRuleOverridesArchived       AttendanceRuleOverride[]              @relation("AttendanceRuleOverrideArchivedBy")
   salaryChanges                         SalaryChange[]                        @relation("SalaryChangeUser")
   salaryChangesMade                     SalaryChange[]                        @relation("SalaryChangeBy")
   noticePeriodChanges                   NoticePeriodChange[]                  @relation("NoticePeriodChangeUser")
@@ -4321,11 +4326,22 @@ model EmployerContributionComponentChange {
 /// the version in force on a day is the one with the latest `effectiveFrom` on or before it, so a past cycle keeps the rules it ran
 /// with. `version` counts up per agency and is the audit history (who, when, why). No row means the calendar month.
 /// CHECK `payroll_cycle_policies_start_day`: cycleStartDay 1 to 28.
+/// Scope (T-2149, D-2149): a version applies to the agency, a department, an employee group (employee type) or one employee; for a
+/// person the most specific scope with a version in force wins (`mostSpecific` in `@fa/shared`). CHECK
+/// `payroll_cycle_policies_scope_check` keeps `scopeValue` and `scopeUserId` in line with `scopeKind`.
 model PayrollCyclePolicy {
-  id                      String   @id @default(uuid())
+  id                      String          @id @default(uuid())
   agencyId                String
-  agency                  Agency   @relation(fields: [agencyId], references: [id])
+  agency                  Agency          @relation(fields: [agencyId], references: [id])
   version                 Int
+  scopeKind               PolicyScopeKind @default(AGENCY)
+  /// "" for the agency, the employee type, the department key (`departmentKey`) or the user id.
+  scopeValue              String          @default("")
+  /// The department as the Owner typed it, for display; null for other scopes.
+  scopeLabel              String?
+  /// Set only for an EMPLOYEE scope (the same id as `scopeValue`).
+  scopeUserId             String?
+  scopeUser               User?           @relation("PayrollCyclePolicyScopeUser", fields: [scopeUserId], references: [id])
   /// First day (India) these rules apply.
   effectiveFrom           DateTime @db.Date
   /// The day of the month a payroll cycle starts: 1 is the calendar month, 26 means the 26th to the 25th.
@@ -4346,9 +4362,53 @@ model PayrollCyclePolicy {
   createdBy User @relation("PayrollCyclePolicyCreatedBy", fields: [createdById], references: [id])
 
   @@unique([agencyId, version])
-  @@unique([agencyId, effectiveFrom])
+  @@unique([agencyId, scopeKind, scopeValue, effectiveFrom])
   @@index([createdById])
+  @@index([scopeUserId])
   @@map("payroll_cycle_policies")
+}
+
+/// Who a scoped policy value applies to (T-2149, D-2149): `POLICY_SCOPE_KINDS` in `@fa/shared`, most specific first.
+enum PolicyScopeKind {
+  EMPLOYEE
+  EMPLOYEE_TYPE
+  DEPARTMENT
+  AGENCY
+}
+
+/// Attendance rules for one department, employee group (employee type) or employee (T-2149, D-2149, ORG-058, ORG-061, NEW-018).
+/// A null field is not set here, so it falls to the next scope and at last to the agency setting in `app_settings`
+/// (`ATTENDANCE_RULE_SETTING`); per field the most specific scope that sets it wins (`resolveScoped`). One live row per scope
+/// (partial unique); a change archives the row and writes a new one, so the rows are their own history (who, when, why).
+/// CHECK `attendance_rule_overrides_scope_check` (no AGENCY row; value and user in line with the kind) and the value ranges.
+model AttendanceRuleOverride {
+  id                       String          @id @default(uuid())
+  agencyId                 String
+  agency                   Agency          @relation(fields: [agencyId], references: [id])
+  scopeKind                PolicyScopeKind
+  scopeValue               String
+  scopeLabel               String?
+  scopeUserId              String?
+  scopeUser                User?           @relation("AttendanceRuleOverrideScopeUser", fields: [scopeUserId], references: [id])
+  activeHoursTargetMinutes Int?
+  lunchAllowanceMinutes    Int?
+  teaAllowanceMinutes      Int?
+  lateGraceMinutes         Int?
+  reason                   String
+  createdById              String
+  createdBy                User            @relation("AttendanceRuleOverrideCreatedBy", fields: [createdById], references: [id])
+  archivedAt               DateTime?
+  archivedById             String?
+  archivedBy               User?           @relation("AttendanceRuleOverrideArchivedBy", fields: [archivedById], references: [id])
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
+
+  @@unique([agencyId, scopeKind, scopeValue], where: raw("\"archivedAt\" IS NULL"))
+  @@index([agencyId, archivedAt])
+  @@index([scopeUserId])
+  @@index([createdById])
+  @@index([archivedById])
+  @@map("attendance_rule_overrides")
 }
 
 /// What an employer cost exemption audit row records (T-1100, D-1101).

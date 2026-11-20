@@ -13,6 +13,7 @@ import { DeductionsSection } from "./deductions-section";
 import { EarningsSection } from "./earnings-section";
 import { EmployerContributionsSection } from "./employer-contributions-section";
 import { PayrollCycleSection } from "./payroll-cycle-section";
+import { AttendanceRulesSection } from "./attendance-rules-section";
 import { AutomationApprovalsSection } from "./automation-approvals-section";
 import { AutomationSection } from "./automation-section";
 import { IntegrationsSection } from "./integrations-section";
@@ -53,6 +54,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "branding", label: "Agency branding", node: <BrandingSection /> },
   { id: "leave", label: "Leave policy", node: <LeavePolicySection /> },
   { id: "shifts", label: "Shifts", node: <ShiftsSection /> },
+  { id: "attendance-rules", label: "Attendance rules", node: <AttendanceRulesSection /> },
   { id: "pipeline-stages", label: "Pipeline stages", node: <PipelineSection /> },
   { id: "rejection-reasons", label: "Rejection reasons", node: <RejectionReasonsSection /> },
   { id: "onboarding-owner", label: "Onboarding owner", node: <OnboardingOwnerSection /> },

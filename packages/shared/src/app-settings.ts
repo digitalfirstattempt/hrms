@@ -288,6 +288,15 @@ export const APP_SETTINGS = {
     description:
       "Minutes a person should work in a day, breaks taken out (D-156). A checked-out day under it raises a shortfall their manager is told about, and approves (the day counts as a half day) or rejects. The default is 7 hours (420) on an 8 hour shift. 0 turns the target off.",
   },
+  "attendance.lateGraceMinutes": {
+    type: "integer",
+    default: 0,
+    min: 0,
+    max: 240,
+    label: "Late mark grace (minutes)",
+    description:
+      "Minutes after the shift start a check-in still counts as on time (T-2149, NEW-018). A check-in later than this is marked late with all its minutes after the start. 0 means any minute after the start is late, as before. Departments, employee groups and single employees can have their own value (Attendance rules).",
+  },
   "attendance.lunchAllowanceMinutes": {
     type: "integer",
     default: 30,

@@ -4,6 +4,7 @@ import {
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
 import {
@@ -42,11 +43,12 @@ export class PayrollCyclePolicyController {
   @Get('for-month')
   @ApiOkResponse({ type: PayrollCycleForMonthResponse })
   @ApiForbiddenResponse({ description: 'Only the Owner and Accounts read.' })
+  @ApiNotFoundResponse({ description: 'No such active person.' })
   forMonth(
     @CurrentUser() user: SessionUser,
     @Query() query: PayrollCycleMonthQuery,
   ): Promise<PayrollCycleForMonthResponse> {
-    return this.policies.forMonth(user, query.month);
+    return this.policies.forMonth(user, query.month, query.userId);
   }
 
   @Post()
@@ -54,6 +56,7 @@ export class PayrollCyclePolicyController {
   @ApiCreatedResponse({ type: PayrollCyclePolicyResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or a past date.' })
   @ApiForbiddenResponse({ description: 'Only the Owner adds a version.' })
+  @ApiNotFoundResponse({ description: 'No such active person.' })
   @ApiConflictResponse({ description: 'A version already starts that day.' })
   create(
     @CurrentUser() user: SessionUser,
