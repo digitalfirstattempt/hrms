@@ -30,6 +30,7 @@ import {
 } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
+import { recordSensitiveRead } from '../common/sensitive-read.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -596,7 +597,7 @@ export class ClientAgreementsService {
     await this.visibleAgreement(caller, clientId, id);
     const row = await this.prisma.clientAgreementVersion.findUnique({
       where: { agreementId_version: { agreementId: id, version } },
-      select: { fileKey: true, fileName: true, mimeType: true },
+      select: { id: true, fileKey: true, fileName: true, mimeType: true },
     });
     if (!row) throw new NotFoundException(VERSION_NOT_FOUND);
     const file = await this.storage.read(row.fileKey);
@@ -605,6 +606,14 @@ export class ClientAgreementsService {
       this.logger.error(`Agreement file missing for ${id} version ${version}.`);
       throw new NotFoundException(VERSION_NOT_FOUND);
     }
+    // A client agreement file downloaded (T-2211f, D-22211f): the version row in `recordId`.
+    await recordSensitiveRead(
+      this.prisma,
+      caller.id,
+      'CLIENT_AGREEMENT',
+      { clientId },
+      row.id,
+    );
     return {
       stream: file.stream,
       fileName: row.fileName,

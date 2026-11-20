@@ -4,12 +4,14 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 
 /**
  * Whose data a read opened: exactly one (CHECK `sensitive_reads_subject_check`). A job applicant's resume has no candidate
- * yet, so its row keeps the application's id in `recordId` and no subject.
+ * yet, so its row keeps the application's id in `recordId` and no subject. A client agreement download names the client
+ * (T-2211f, D-22211f).
  */
 export type SensitiveReadSubject =
   | { candidateId: string }
   | { employeeId: string }
   | { vendorId: string }
+  | { clientId: string }
   | { jobApplicationId: string };
 
 /** A second profile read of the same candidate by the same person within this many minutes writes no row (D-22154b). */

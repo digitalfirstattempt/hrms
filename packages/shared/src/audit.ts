@@ -41,6 +41,8 @@ export const AUDIT_EXPORT_MAX_ROWS = 50_000;
  * row (who, whose, when). An employee's own payslips and documents are not logged; identity numbers keep their own
  * reveal events (`employee_identity_events`, `vendor_identity_events`). A list or export of many people (T-2211,
  * D-22211) is one row with the row count and the filters: `SENSITIVE_LIST_READ_KINDS`.
+ * File downloads (T-2211f, D-22211f): a vendor's agreement (the signed file and each version's PDF), a client
+ * agreement version and an offer letter PDF.
  */
 export const SENSITIVE_READ_KINDS = [
   "CANDIDATE_PROFILE",
@@ -55,6 +57,9 @@ export const SENSITIVE_READ_KINDS = [
   "STATUTORY_EXPORT",
   "RECONCILIATION_EXPORT",
   "BANK_FILE",
+  "VENDOR_AGREEMENT",
+  "CLIENT_AGREEMENT",
+  "OFFER_LETTER",
 ] as const;
 export type SensitiveReadKind = (typeof SENSITIVE_READ_KINDS)[number];
 
@@ -83,4 +88,7 @@ export const SENSITIVE_READ_LABEL: Record<SensitiveReadKind, string> = {
   STATUTORY_EXPORT: "Statutory export downloaded",
   RECONCILIATION_EXPORT: "Disbursement reconciliation exported",
   BANK_FILE: "Bank transfer file downloaded",
+  VENDOR_AGREEMENT: "Vendor agreement downloaded",
+  CLIENT_AGREEMENT: "Client agreement downloaded",
+  OFFER_LETTER: "Offer letter downloaded",
 };

@@ -10,6 +10,7 @@ import {
   type UploadedResume,
 } from '../candidates/resume-file.js';
 import { FileStorageService } from '../common/file-storage.service.js';
+import { recordSensitiveRead } from '../common/sensitive-read.js';
 import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -146,7 +147,16 @@ export class VendorAgreementFileService {
       select: { pdfKey: true, pdfFileName: true, pdfMimeType: true },
     });
     if (!row) throw new NotFoundException(VERSION_NOT_FOUND);
-    return this.open(row);
+    const file = await this.open(row);
+    // A vendor agreement version opened by staff (T-2211f, D-22211f); the vendor's own portal download is not logged.
+    await recordSensitiveRead(
+      this.prisma,
+      caller.id,
+      'VENDOR_AGREEMENT',
+      { vendorId },
+      agreementId,
+    );
+    return file;
   }
 
   /** Opens a stored PDF; shared with the vendor portal's download, which finds the row through its own scope. */

@@ -73,7 +73,7 @@ export class OfferLettersController {
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<StreamableFile> {
-    const letter = await this.letters.findOne(user, id);
+    const letter = await this.letters.forPdf(user, id);
     const bytes = offerLetterPdf(
       letter,
       await this.branding.invoiceBranding(user),

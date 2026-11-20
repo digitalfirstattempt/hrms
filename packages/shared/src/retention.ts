@@ -26,7 +26,7 @@ export const RETENTION_CLASS_DESCRIPTION: Record<RetentionClass, string> = {
   WEBHOOK_DELIVERIES: "Each webhook sent to an outside system, with its result. Only deliveries that were delivered or have failed for good are deleted; one still waiting to be sent or retried never is.",
   VENDOR_ONBOARDING_DRAFTS: "Add-vendor drafts that were submitted, discarded or expired. A draft that is still open is never deleted, and a submitted draft's vendor is kept.",
   MIGRATION_OUTCOMES: "The result of each row of a data migration import, and the failed rows' own cells. Only these details are cleared: the import's counts, its links to the new records and its undo stay.",
-  SENSITIVE_READS: "Each time someone opened a candidate profile, downloaded a resume or KYC document, or viewed a salary or payslip, and each audit log export. Only the record of the read is deleted, never the data that was read.",
+  SENSITIVE_READS: "Each time someone opened a candidate profile, downloaded a resume, KYC document, agreement or offer letter, or viewed a salary or payslip, and each audit log export. Only the record of the read is deleted, never the data that was read.",
 };
 
 /**

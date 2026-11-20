@@ -12,6 +12,7 @@ import {
 } from '../candidates/resume-file.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { vendorScope } from '../common/data-scope.js';
+import { recordSensitiveRead } from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   agreementType,
@@ -160,6 +161,10 @@ export class VendorAgreementService {
       this.logger.error(`Agreement file missing for vendor ${id}.`);
       throw new NotFoundException(NO_AGREEMENT);
     }
+    // The vendor's signed agreement opened by staff (T-2211f, D-22211f): no version, so no `recordId`.
+    await recordSensitiveRead(this.prisma, caller.id, 'VENDOR_AGREEMENT', {
+      vendorId: id,
+    });
     return {
       stream: file.stream,
       fileName: agreementFileName,

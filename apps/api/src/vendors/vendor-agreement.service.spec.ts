@@ -29,6 +29,7 @@ function setup() {
   };
   const prisma = {
     vendor: { findFirst: vi.fn().mockResolvedValue({ id: VENDOR }) },
+    sensitiveRead: { create: vi.fn().mockResolvedValue({}) },
     $transaction: vi.fn((fn: (c: typeof tx) => Promise<unknown>) => fn(tx)),
   };
   const storage = {
@@ -184,12 +185,29 @@ describe('VendorAgreementService.download', () => {
     expect(where.where.AND).not.toContainEqual({ archivedAt: null });
   });
 
+  it('records one VENDOR_AGREEMENT read naming the vendor (T-2211f, D-22211f)', async () => {
+    const { prisma, storage, service } = setup();
+    prisma.vendor.findFirst.mockResolvedValue(row);
+    storage.read.mockResolvedValue({ stream: {} as ReadStream, size: 99 });
+    await service.download(owner, VENDOR);
+    expect(prisma.sensitiveRead.create).toHaveBeenCalledTimes(1);
+    expect(prisma.sensitiveRead.create).toHaveBeenCalledWith({
+      data: {
+        kind: 'VENDOR_AGREEMENT',
+        actorId: owner.id,
+        recordId: null,
+        vendorId: VENDOR,
+      },
+    });
+  });
+
   it('is a 404 for a vendor outside the scope', async () => {
     const { prisma, service } = setup();
     prisma.vendor.findFirst.mockResolvedValue(null);
     await expect(service.download(owner, VENDOR)).rejects.toThrow(
       'This vendor was not found.',
     );
+    expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -222,5 +240,6 @@ describe('VendorAgreementService.download', () => {
     await expect(service.download(owner, VENDOR)).rejects.toThrow(
       'This vendor has no agreement yet.',
     );
+    expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
   });
 });
