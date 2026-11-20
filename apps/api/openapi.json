@@ -21906,7 +21906,8 @@
                 "VENDOR_APPROVED",
                 "VENDOR_REJECTED",
                 "VENDOR_REPLACEMENT_DEADLINE",
-                "JOINING_HANDOFF"
+                "JOINING_HANDOFF",
+                "VENDOR_AGREEMENT_PUBLISHED"
               ]
             }
           }
@@ -44431,7 +44432,8 @@
                 "VENDOR_APPROVED",
                 "VENDOR_REJECTED",
                 "VENDOR_REPLACEMENT_DEADLINE",
-                "JOINING_HANDOFF"
+                "JOINING_HANDOFF",
+                "VENDOR_AGREEMENT_PUBLISHED"
               ],
               "type": "string"
             }
@@ -44610,7 +44612,8 @@
                 "VENDOR_APPROVED",
                 "VENDOR_REJECTED",
                 "VENDOR_REPLACEMENT_DEADLINE",
-                "JOINING_HANDOFF"
+                "JOINING_HANDOFF",
+                "VENDOR_AGREEMENT_PUBLISHED"
               ]
             }
           },
@@ -44754,7 +44757,8 @@
                 "VENDOR_APPROVED",
                 "VENDOR_REJECTED",
                 "VENDOR_REPLACEMENT_DEADLINE",
-                "JOINING_HANDOFF"
+                "JOINING_HANDOFF",
+                "VENDOR_AGREEMENT_PUBLISHED"
               ],
               "type": "string"
             }
@@ -68529,7 +68533,8 @@
               "VENDOR_APPROVED",
               "VENDOR_REJECTED",
               "VENDOR_REPLACEMENT_DEADLINE",
-              "JOINING_HANDOFF"
+              "JOINING_HANDOFF",
+              "VENDOR_AGREEMENT_PUBLISHED"
             ]
           },
           "message": {
@@ -68708,7 +68713,8 @@
                 "VENDOR_APPROVED",
                 "VENDOR_REJECTED",
                 "VENDOR_REPLACEMENT_DEADLINE",
-                "JOINING_HANDOFF"
+                "JOINING_HANDOFF",
+                "VENDOR_AGREEMENT_PUBLISHED"
               ]
             }
           }
@@ -68799,7 +68805,8 @@
                 "VENDOR_APPROVED",
                 "VENDOR_REJECTED",
                 "VENDOR_REPLACEMENT_DEADLINE",
-                "JOINING_HANDOFF"
+                "JOINING_HANDOFF",
+                "VENDOR_AGREEMENT_PUBLISHED"
               ]
             }
           }
@@ -84814,7 +84821,8 @@
               "VENDOR_APPROVED",
               "VENDOR_REJECTED",
               "VENDOR_REPLACEMENT_DEADLINE",
-              "JOINING_HANDOFF"
+              "JOINING_HANDOFF",
+              "VENDOR_AGREEMENT_PUBLISHED"
             ]
           },
           "label": {
@@ -94345,7 +94353,8 @@
               "VENDOR_APPROVED",
               "VENDOR_REJECTED",
               "VENDOR_REPLACEMENT_DEADLINE",
-              "JOINING_HANDOFF"
+              "JOINING_HANDOFF",
+              "VENDOR_AGREEMENT_PUBLISHED"
             ]
           },
           "label": {
@@ -94499,7 +94508,8 @@
               "VENDOR_APPROVED",
               "VENDOR_REJECTED",
               "VENDOR_REPLACEMENT_DEADLINE",
-              "JOINING_HANDOFF"
+              "JOINING_HANDOFF",
+              "VENDOR_AGREEMENT_PUBLISHED"
             ]
           },
           "label": {
@@ -94665,7 +94675,8 @@
               "VENDOR_APPROVED",
               "VENDOR_REJECTED",
               "VENDOR_REPLACEMENT_DEADLINE",
-              "JOINING_HANDOFF"
+              "JOINING_HANDOFF",
+              "VENDOR_AGREEMENT_PUBLISHED"
             ]
           },
           "label": {
