@@ -1,6 +1,6 @@
 "use client";
 
-import { INTERVIEW_RESULT_LABEL, RESCHEDULE_SIDE_LABEL } from "@fa/shared";
+import { INTERVIEW_MODE_LABEL, INTERVIEW_RESULT_LABEL, RESCHEDULE_SIDE_LABEL } from "@fa/shared";
 import { Pencil } from "lucide-react";
 import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
 import { Pager } from "@/components/patterns/pager";
@@ -8,7 +8,7 @@ import { StageBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode } from "@/lib/codes";
-import { formatDateTime } from "@/lib/datetime";
+import { formatDateTime, formatInterviewWhen } from "@/lib/datetime";
 import type { Interview } from "./queries";
 
 /** One page of interview rounds with an Edit action per row: the Today, Upcoming and Past lists and the Line-up sheet (T-1714). */
@@ -42,7 +42,8 @@ export function InterviewTable({
           {data.items.map((interview) => (
             <TableRow key={interview.id}>
               <TableCell className="whitespace-nowrap tabular">
-                {formatDateTime(interview.scheduledAt)}
+                {formatInterviewWhen(interview.scheduledAt, interview.timeSet)}
+                {interview.mode && <p className="text-xs text-muted-foreground">{INTERVIEW_MODE_LABEL[interview.mode]}</p>}
                 {interview.rescheduleCount > 0 && (
                   <p className="text-xs text-muted-foreground">
                     Was {formatDateTime(interview.originalScheduledAt)}

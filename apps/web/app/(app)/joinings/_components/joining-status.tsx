@@ -2,6 +2,7 @@
 
 import { JOINING_STATUS_LABEL, MAX_PAGE_SIZE, canWriteReplacementCases, type JoiningStatus } from "@fa/shared";
 import { useState } from "react";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -9,20 +10,28 @@ import { JoiningStatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
+import { formatBusinessDate, formatDateTimeWithYear, todayInIndia } from "@/lib/datetime";
 import { useRejectionReasons } from "@/app/(app)/settings/_components/rejection-reason-queries";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { errorMessage } from "@/lib/api/errors";
 import { useCurrentUser } from "@/lib/session";
 import { useMoveJoining, useMoveJoiningStage, useOpenReplacementCase, type Joining } from "./queries";
 
-/** The statuses a joining can be set to from each status (T-2061, D-2190). Active back to Joined clears the active date. */
+/**
+ * The statuses a joining can be set to from each status (T-2061, D-2190; T-2157): from Pending the onboarding person
+ * records Joined confirmed or Not joined. Active back to Joined clears the active date. Not joined and Dropped are both
+ * the move to Dropped; the API tells them apart by whether the candidate ever joined.
+ */
 export const NEXT_STATUS: Record<JoiningStatus, readonly JoiningStatus[]> = {
-  SCHEDULED: ["JOINED", "DROPPED"],
+  SCHEDULED: ["JOINED", "NOT_JOINED"],
   JOINED: ["ACTIVE", "DROPPED"],
   ACTIVE: ["JOINED", "DROPPED"],
+  NOT_JOINED: ["JOINED"],
   DROPPED: ["JOINED"],
 };
+
+/** True for a status that is the move to Dropped. */
+const isDrop = (status: JoiningStatus) => status === "DROPPED" || status === "NOT_JOINED";
 
 /** The select value for "no reason"; a real reason is a uuid. */
 const NO_REASON = "none";
@@ -38,7 +47,7 @@ export function JoiningStatusSection({ joining, onDone }: { joining: Joining; on
   const [reasonId, setReasonId] = useState(NO_REASON);
   const move = useMoveJoiningStage();
   const patch = useMoveJoining();
-  const reasons = useRejectionReasons(1, MAX_PAGE_SIZE, to === "DROPPED");
+  const reasons = useRejectionReasons(1, MAX_PAGE_SIZE, isDrop(to));
   const pending = move.isPending || patch.isPending;
   const today = todayInIndia();
   const name = joining.submission.candidate.name;
@@ -59,7 +68,7 @@ export function JoiningStatusSection({ joining, onDone }: { joining: Joining; on
       return;
     }
     // Scheduled is never a choice (`NEXT_STATUS`); what is left is a move to Joined or Dropped.
-    const stage = to === "DROPPED" ? "DROPPED" : "JOINED";
+    const stage = isDrop(to) ? "DROPPED" : "JOINED";
     const dropping = stage === "DROPPED";
     move.mutate(
       {
@@ -95,7 +104,7 @@ export function JoiningStatusSection({ joining, onDone }: { joining: Joining; on
             <dd className="tabular">{formatBusinessDate(joining.droppedOn)}</dd>
           </>
         )}
-        {status === "DROPPED" && (
+        {isDrop(status) && (
           <>
             <dt className="text-muted-foreground">Drop reason</dt>
             <dd>{joining.dropReason ?? "No reason given"}</dd>
@@ -123,9 +132,9 @@ export function JoiningStatusSection({ joining, onDone }: { joining: Joining; on
             <Input id="activeSince" name="activeSince" type="date" required min={joining.joiningDate} max={today} defaultValue={today < joining.joiningDate ? joining.joiningDate : today} />
           </Field>
         )}
-        {to === "DROPPED" && (
+        {isDrop(to) && (
           <>
-            <Field id="droppedOn" label="Drop date" required hint="A replacement case checks this day against the replacement days.">
+            <Field id="droppedOn" label={to === "NOT_JOINED" ? "Day they did not join" : "Drop date"} required hint="A replacement case checks this day against the replacement days.">
               <Input id="droppedOn" name="droppedOn" type="date" required max={today} defaultValue={today} />
             </Field>
             <Field id="drop-reason" name="rejectionReasonId" label="Drop reason">
@@ -154,6 +163,61 @@ export function JoiningStatusSection({ joining, onDone }: { joining: Joining; on
         <div className="flex justify-end">
           <Button type="submit" variant="outline" disabled={pending}>
             {pending ? "Saving…" : "Update status"}
+          </Button>
+        </div>
+      </Form>
+    </section>
+  );
+}
+
+/**
+ * The remarks on a joining (T-2157, Excel FLOW-036, D-22157b): the recruiter's preliminary remark is the note of the move
+ * to Selected (edited from the candidate's stage history), and the onboarding person writes the final remark here.
+ */
+export function JoiningRemarksSection({ joining, onDone }: { joining: Joining; onDone: () => void }) {
+  const patch = useMoveJoining();
+  const [text, setText] = useState(joining.finalRemark ?? "");
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    patch.mutate(
+      { id: joining.id, body: { joiningDate: joining.joiningDate, finalRemark: text.trim() || null } },
+      {
+        onSuccess: () => {
+          toast.success("Final remark saved.");
+          onDone();
+        },
+      },
+    );
+  };
+  return (
+    <section aria-labelledby="joining-remarks-title" className="grid gap-3 border-b px-4 pb-4">
+      <h3 id="joining-remarks-title" className="text-sm font-medium">
+        Remarks
+      </h3>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-muted-foreground">Preliminary</dt>
+        <dd className="break-words">{joining.preliminaryRemark ?? "None from the recruiter"}</dd>
+        {joining.finalRemark && joining.finalRemarkAt && (
+          <>
+            <dt className="text-muted-foreground">Final</dt>
+            <dd className="break-words">
+              {joining.finalRemark}
+              <span className="block text-xs text-muted-foreground">
+                {joining.finalRemarkBy ? `${joining.finalRemarkBy.name}, ` : ""}
+                {formatDateTimeWithYear(joining.finalRemarkAt)}
+              </span>
+            </dd>
+          </>
+        )}
+      </dl>
+      <Form error={patch.error} className="grid gap-3" onSubmit={onSubmit} aria-describedby={patch.isError ? "remark-error" : undefined}>
+        <Field id="finalRemark" label="Final remark" hint="The joining outcome in your words. Leave empty to clear it.">
+          <Textarea id="finalRemark" name="finalRemark" rows={2} maxLength={2000} value={text} onChange={(event) => setText(event.target.value)} />
+        </Field>
+        <FormErrorNote id="remark-error" />
+        <div className="flex justify-end">
+          <Button type="submit" variant="outline" disabled={patch.isPending || text.trim() === (joining.finalRemark ?? "")}>
+            {patch.isPending ? "Saving…" : "Save remark"}
           </Button>
         </div>
       </Form>

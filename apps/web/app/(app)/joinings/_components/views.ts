@@ -1,11 +1,14 @@
 import { isMonth } from "@fa/shared";
 import { currentMonthInIndia, shiftDay, todayInIndia } from "@/lib/datetime";
 
-export const JOINING_VIEWS = ["month", "today", "tomorrow", "dropped", "replacements"] as const;
+export const JOINING_VIEWS = ["pending", "month", "today", "tomorrow", "dropped", "replacements"] as const;
 export type JoiningView = (typeof JOINING_VIEWS)[number];
 
-/** The `GET /joinings` filter: one month, one day as `from` = `to`, or every placement dropped after joining (T-1638). */
-export type JoiningsFilter = { month: string } | { from: string; to: string } | { droppedAfterJoining: true };
+/**
+ * The `GET /joinings` filter: one month, one day as `from` = `to`, every placement dropped after joining (T-1638), or
+ * every joining still Pending, due for the onboarding person's follow-up (T-2157, FLOW-037).
+ */
+export type JoiningsFilter = { month: string } | { from: string; to: string } | { droppedAfterJoining: true } | { status: "SCHEDULED" };
 
 /** The view in `?view=`; anything else is the month view. */
 export function joiningView(value: string | null): JoiningView {
@@ -18,6 +21,7 @@ export function joiningView(value: string | null): JoiningView {
  */
 export function joiningsFilter(view: JoiningView, queryMonth: string): JoiningsFilter {
   if (view === "dropped") return { droppedAfterJoining: true };
+  if (view === "pending") return { status: "SCHEDULED" };
   // The replacements tab reads its own list; the joinings query is switched off there.
   if (view === "month") return { month: isMonth(queryMonth) ? queryMonth : currentMonthInIndia() };
   const day = shiftDay(todayInIndia(), view === "tomorrow" ? 1 : 0);

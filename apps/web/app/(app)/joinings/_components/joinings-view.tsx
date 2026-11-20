@@ -36,11 +36,19 @@ import { ReplacementCasesTable } from "./replacement-cases-table";
 import { useJoinings, type Joining } from "./queries";
 import { JOINING_VIEWS, joiningView, joiningsFilter, type JoiningView } from "./views";
 
-const VIEW_LABEL: Record<JoiningView, string> = { month: "Month", today: "Today", tomorrow: "Tomorrow", dropped: "Dropped after joining", replacements: "Replacement cases" };
+const VIEW_LABEL: Record<JoiningView, string> = {
+  pending: "Due for joining",
+  month: "Month",
+  today: "Today",
+  tomorrow: "Tomorrow",
+  dropped: "Dropped after joining",
+  replacements: "Replacement cases",
+};
 /** The status select's value for "every status". */
 const ALL_STATUSES = "all";
 
 const VIEW_EMPTY: Record<JoiningView, string> = {
+  pending: "No joinings waiting for confirmation.",
   month: "No joinings this month.",
   today: "No joinings today.",
   tomorrow: "No joinings tomorrow.",
@@ -62,7 +70,8 @@ export function JoiningsView() {
   const view = requested === "replacements" && !canSeeReplacements ? "month" : requested;
   const queryMonth = searchParams.get("month") ?? "";
   const filter = joiningsFilter(view, queryMonth);
-  const status = view === "dropped" ? null : (JOINING_STATUSES.find((s) => s === searchParams.get("status")) ?? null);
+  // The dropped and pending views are one status already (T-2157).
+  const status = view === "dropped" || view === "pending" ? null : (JOINING_STATUSES.find((s) => s === searchParams.get("status")) ?? null);
   const [sheet, setSheet] = useState<{ joining?: Joining } | null>(null);
   const [documents, setDocuments] = useState<Joining | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
@@ -118,7 +127,7 @@ export function JoiningsView() {
           ) : "from" in filter ? (
             <p className="text-sm text-muted-foreground tabular">{formatBusinessDay(filter.from)}</p>
           ) : null}
-          {view !== "replacements" && view !== "dropped" && (
+          {view !== "replacements" && view !== "dropped" && view !== "pending" && (
             <Select value={status ?? ALL_STATUSES} onValueChange={(v) => setParams({ status: v === ALL_STATUSES ? null : v, page: null })}>
               <SelectTrigger className="w-full sm:w-44" aria-label="Filter by status">
                 <SelectValue />

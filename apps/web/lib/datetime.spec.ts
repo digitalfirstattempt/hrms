@@ -21,7 +21,23 @@ import {
   monthRange,
   todayInIndia,
   hourInIndia,
+  formatInterviewWhen,
+  interviewTimeValue,
 } from "./datetime";
+
+describe("interviewTimeValue and formatInterviewWhen (T-2157)", () => {
+  it("sends the day alone without a time, else the India wall time as an instant", () => {
+    expect(interviewTimeValue("2026-10-10", "")).toBe("2026-10-10");
+    expect(interviewTimeValue("2026-10-10", "00:30")).toBe("2026-10-09T19:00:00.000Z");
+  });
+
+  it("shows the India day with no time for a day-only interview", () => {
+    // The start of 10 Oct in India is 18:30 UTC on 9 Oct.
+    expect(formatInterviewWhen("2026-10-09T18:30:00.000Z", false)).toBe(`${formatDay("2026-10-09T18:30:00.000Z")} (time not set)`);
+    expect(formatInterviewWhen("2026-10-09T18:30:00.000Z", false)).toContain("10 Oct");
+    expect(formatInterviewWhen("2026-10-09T19:00:00.000Z", true)).toBe(formatDateTime("2026-10-09T19:00:00.000Z"));
+  });
+});
 
 // 19:00 UTC on 9 Oct is 00:30 on 10 Oct in India: the instant that catches UTC-vs-India mistakes.
 const LATE_EVENING_UTC = "2026-10-09T19:00:00.000Z";

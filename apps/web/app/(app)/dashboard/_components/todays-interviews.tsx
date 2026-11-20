@@ -34,7 +34,7 @@ export function TodaysInterviews() {
         <ol className="grid">
           {data.items.map((interview, i) => (
             <li key={interview.id} className="grid grid-cols-[4.5rem_auto_minmax(0,1fr)] gap-x-3 text-sm">
-              <span className="tabular pt-0.5 text-xs text-muted-foreground">{formatTime(interview.scheduledAt)}</span>
+              <span className="tabular pt-0.5 text-xs text-muted-foreground">{interview.timeSet ? formatTime(interview.scheduledAt) : "No time"}</span>
               <span aria-hidden="true" className="flex flex-col items-center">
                 <span className="mt-1.5 size-2.5 shrink-0 rounded-full border-2 border-success bg-card" />
                 {i < data.items.length - 1 && <span className="w-px flex-1 bg-border" />}

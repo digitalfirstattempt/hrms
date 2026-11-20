@@ -1,3 +1,4 @@
+import { JOINING_STATUS_LABEL } from "@fa/shared";
 import { expect, test } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { createApprovedRequirement } from "./requirements-fixture";
@@ -76,7 +77,7 @@ test("the joining sheet sets the last working day and the status, and the list f
 
   await page.goto("/joinings?view=today");
   const row = page.getByRole("row").filter({ hasText: candidateName });
-  await expect(row.getByText("Scheduled")).toBeVisible();
+  await expect(row.getByText(JOINING_STATUS_LABEL.SCHEDULED)).toBeVisible();
 
   // Last working day from the edit form.
   await row.getByRole("button", { name: `Edit joining of ${candidateName}` }).click();
@@ -88,8 +89,8 @@ test("the joining sheet sets the last working day and the status, and the list f
   await row.getByRole("button", { name: `Edit joining of ${candidateName}` }).click();
   await expect(page.getByLabel("Last working day")).toHaveValue(today);
   await page.getByRole("button", { name: "Update status" }).click();
-  await expect(page.getByText(`${candidateName} is now Joined.`)).toBeVisible();
-  await expect(row.getByText("Joined", { exact: true })).toBeVisible();
+  await expect(page.getByText(`${candidateName} is now ${JOINING_STATUS_LABEL.JOINED}.`)).toBeVisible();
+  await expect(row.getByText(JOINING_STATUS_LABEL.JOINED, { exact: true })).toBeVisible();
   await row.getByRole("button", { name: `Edit joining of ${candidateName}` }).click();
   await expect(page.getByRole("combobox", { name: "Change status to" })).toHaveText("Active");
   await page.getByRole("button", { name: "Update status" }).click();
@@ -100,7 +101,7 @@ test("the joining sheet sets the last working day and the status, and the list f
   await expect(page).toHaveURL(/status=ACTIVE/);
   await expect(row.getByText("Active", { exact: true })).toBeVisible();
   await page.getByRole("combobox", { name: "Filter by status" }).click();
-  await page.getByRole("option", { name: "Dropped" }).click();
+  await page.getByRole("option", { name: JOINING_STATUS_LABEL.DROPPED }).click();
   await expect(page.getByText(candidateName, { exact: true })).toHaveCount(0);
 });
 
