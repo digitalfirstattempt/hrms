@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { SensitiveReadKind } from '@fa/shared';
+import type { SensitiveListReadKind, SensitiveReadKind } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 /**
@@ -24,7 +24,10 @@ export const PROFILE_READ_WINDOW_MINUTES = 10;
 export async function recordSensitiveRead(
   db: Pick<PrismaService, 'sensitiveRead'>,
   actorId: string,
-  kind: Exclude<SensitiveReadKind, 'AUDIT_EXPORT' | 'CANDIDATE_PROFILE'>,
+  kind: Exclude<
+    SensitiveReadKind,
+    'AUDIT_EXPORT' | 'CANDIDATE_PROFILE' | SensitiveListReadKind
+  >,
   subject: SensitiveReadSubject,
   recordId: string | null = null,
 ): Promise<void> {
@@ -49,4 +52,43 @@ export async function recordCandidateProfileRead(
     SELECT ${randomUUID()}::text, 'CANDIDATE_PROFILE'::"SensitiveReadKind", ${actorId}::text, ${candidateId}::text
     WHERE NOT EXISTS (SELECT 1 FROM "sensitive_reads" WHERE "actorId" = ${actorId} AND "candidateId" = ${candidateId}
       AND "kind" = 'CANDIDATE_PROFILE' AND "createdAt" > now() - make_interval(mins => ${PROFILE_READ_WINDOW_MINUTES}))`;
+}
+
+/**
+ * The filters of a list or export read as stored (T-2211, D-22211): the validated query's keys that have a value, in
+ * name order. Search text is kept (it says what was looked for); a value the answer carried never is.
+ */
+export function readFilters(
+  query: object,
+): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+  const keys = Object.keys(query).sort((a, b) => a.localeCompare(b));
+  for (const key of keys) {
+    const value: unknown = Reflect.get(query, key);
+    if (
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+    ) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+/**
+ * The `sensitive_reads` row of one list or export read of many people's pay (T-2211, D-22211): one row with how many
+ * people the answer carried (`rowCount`) and the filters it was asked with, never a row per person and never a value.
+ * Called after the scoped read and before the answer, like `recordSensitiveRead`, so a refused read writes nothing.
+ */
+export async function recordSensitiveListRead(
+  db: Pick<PrismaService, 'sensitiveRead'>,
+  actorId: string,
+  kind: SensitiveListReadKind,
+  rowCount: number,
+  query: object,
+): Promise<void> {
+  await db.sensitiveRead.create({
+    data: { kind, actorId, rowCount, filters: readFilters(query) },
+  });
 }

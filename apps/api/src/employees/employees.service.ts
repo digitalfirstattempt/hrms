@@ -51,7 +51,10 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { LimitsService } from '../limits/limits.service.js';
 import { PresenceService } from '../presence/presence.service.js';
-import { recordSensitiveRead } from '../common/sensitive-read.js';
+import {
+  recordSensitiveListRead,
+  recordSensitiveRead,
+} from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateEmployeeDto } from './dto/create-employee.dto.js';
 import type { EmployeeChangePage } from './dto/employee-change.response.js';
@@ -294,6 +297,17 @@ export class EmployeesService {
       }),
       this.prisma.user.count({ where }),
     ]);
+    // A page that carries other people's salaries is one read the Owner can trace (T-2211, D-22211): one row with the
+    // page's count and the filters, never a row per person. A role without salary, or a page of only oneself, writes none.
+    if (canSeeSalary(caller.role) && rows.some((row) => row.id !== caller.id)) {
+      await recordSensitiveListRead(
+        this.prisma,
+        caller.id,
+        'EMPLOYEE_LIST',
+        rows.length,
+        query,
+      );
+    }
     const [live, presence] = await Promise.all([
       this.liveStatus(caller, rows),
       this.presence.statuses(

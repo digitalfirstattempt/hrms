@@ -47,7 +47,10 @@ import { CYCLE_VERSION_SELECT } from '../payroll-cycle-policy/payroll-cycle-poli
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { employerCostInForce } from '../employer-contribution-components/in-force.js';
-import { recordSensitiveRead } from '../common/sensitive-read.js';
+import {
+  recordSensitiveListRead,
+  recordSensitiveRead,
+} from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   componentsFor,
@@ -603,6 +606,14 @@ export class PayrollService {
           rows.map((r) => r.userId),
         )
       : new Map<string, { uan: string | null; esicNumber: string | null }>();
+    // One read of the month's pay for these people, whichever layout (T-2211, D-22211).
+    await recordSensitiveListRead(
+      this.prisma,
+      caller.id,
+      'STATUTORY_EXPORT',
+      rows.length,
+      { month, layout },
+    );
     if (layout !== 'SUMMARY') {
       // Portal upload layouts (T-1340, D-1123).
       const people: StatutoryLayoutRow[] = rows.map((r) => ({

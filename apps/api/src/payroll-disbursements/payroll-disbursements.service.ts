@@ -50,6 +50,7 @@ import type { ApprovePayslipsDto } from './dto/approve-payslips.dto.js';
 import type { RevokePayslipApprovalDto } from './dto/revoke-payslip-approval.dto.js';
 import type { BatchDisbursementDto } from './dto/batch-disbursement.dto.js';
 import type { ListDisbursementsQuery } from './dto/list-disbursements.query.js';
+import { recordSensitiveListRead } from '../common/sensitive-read.js';
 import type { ExportReconciliationQuery } from './dto/export-reconciliation.query.js';
 import type { ListReconciliationQuery } from './dto/list-reconciliation.query.js';
 import type {
@@ -254,6 +255,13 @@ export class PayrollDisbursementsService {
         `This month has more than ${PAYROLL_RUN_MAX} payslips and a file holds at most that many. Narrow the filters.`,
       );
     }
+    await recordSensitiveListRead(
+      this.prisma,
+      caller.id,
+      'RECONCILIATION_EXPORT',
+      items.length,
+      query,
+    );
     return {
       fileName: `disbursement-reconciliation-${query.month}.csv`,
       csv: reconciliationCsv(query.month, items, totals),
@@ -648,6 +656,14 @@ export class PayrollDisbursementsService {
         'No approved payslip of this month has a balance and bank details to put in a file.',
       );
     }
+    // One row for the file (T-2211, D-22211); each account number keeps its own identity reveal event (D-393).
+    await recordSensitiveListRead(
+      this.prisma,
+      caller.id,
+      'BANK_FILE',
+      file.length,
+      { month, layout },
+    );
     return {
       fileName: bankFileName(month, layout),
       csv: bankFileFor(layout, file),
