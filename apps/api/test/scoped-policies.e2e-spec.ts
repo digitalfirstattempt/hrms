@@ -469,5 +469,140 @@ describe('Scoped attendance and payroll policies (e2e, T-2149)', () => {
       ).toBe(PAYROLL_CYCLE_VERSIONS_MAX);
       await prisma.payrollCyclePolicy.deleteMany({ where: { agencyId } });
     });
+
+    it('a person’s own cycle moves only their attendance cutoff; approval and disbursement stay on the payslip month (T-2191, D-22191)', async () => {
+      const salary = 3_000_000;
+      const joined = toDbDate('2000-01-01');
+      const onAgency = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: salary,
+        joiningDate: joined,
+      });
+      const onOwnCycle = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: salary,
+        joiningDate: joined,
+      });
+      const base = {
+        agencyId,
+        effectiveFrom: toDbDate('2006-01-01'),
+        overtimeMultiplierBp: 15_000,
+        reason: 'e2e own cycle',
+        createdById: boss.id,
+      };
+      await prisma.payrollCyclePolicy.createMany({
+        data: [
+          // The agency runs the calendar month; this person runs the 26th to the 25th.
+          {
+            ...base,
+            version: 1,
+            cycleStartDay: 1,
+            scopeKind: 'AGENCY',
+            scopeValue: '',
+          },
+          {
+            ...base,
+            version: 2,
+            cycleStartDay: 26,
+            scopeKind: 'EMPLOYEE',
+            scopeValue: onOwnCycle.id,
+            scopeUserId: onOwnCycle.id,
+          },
+        ],
+      });
+
+      // The attendance cutoff: the agency's March ends on the 31st, the person's on 25 March (from 26 February).
+      const agencyCycle = await get(
+        accounts,
+        `/payroll-cycle-policies/for-month?month=2006-03&userId=${onAgency.id}`,
+      );
+      const ownCycle = await get(
+        accounts,
+        `/payroll-cycle-policies/for-month?month=2006-03&userId=${onOwnCycle.id}`,
+      );
+      expect(agencyCycle.status, JSON.stringify(agencyCycle.body)).toBe(200);
+      expect(agencyCycle.body).toMatchObject({
+        first: '2006-03-01',
+        last: '2006-03-31',
+      });
+      expect(ownCycle.body).toMatchObject({
+        first: '2006-02-26',
+        last: '2006-03-25',
+        scopeKind: 'EMPLOYEE',
+      });
+
+      // Long days of 120 overtime minutes each (09:00 to 19:00). 27 and 28 Feb are only in the own cycle, 27 and 28 Mar
+      // only in the agency's, so each person has two long days in their own cycle and one in the other one.
+      const longDay = (userId: string, day: string) => ({
+        userId,
+        day: toDbDate(day),
+        checkInAt: new Date(`${day}T09:00:00+05:30`),
+        checkOutAt: new Date(`${day}T19:00:00+05:30`),
+      });
+      await prisma.attendanceDay.createMany({
+        data: [
+          longDay(onAgency.id, '2006-02-27'),
+          longDay(onAgency.id, '2006-03-27'),
+          longDay(onAgency.id, '2006-03-28'),
+          longDay(onOwnCycle.id, '2006-02-27'),
+          longDay(onOwnCycle.id, '2006-02-28'),
+          longDay(onOwnCycle.id, '2006-03-27'),
+        ],
+      });
+      const run = await post(accounts, '/payslips/run', { month: '2006-03' });
+      expect(run.status, JSON.stringify(run.body)).toBe(200);
+      const slips = await prisma.payslip.findMany({
+        where: {
+          userId: { in: [onAgency.id, onOwnCycle.id] },
+          month: toDbDate('2006-03-01'),
+          archivedAt: null,
+        },
+        select: {
+          id: true,
+          userId: true,
+          earnings: { select: { name: true, value: true } },
+        },
+      });
+      const slipOf = (userId: string) => {
+        const slip = slips.find((s) => s.userId === userId);
+        if (!slip) throw new Error(`No March payslip for ${userId}`);
+        return slip;
+      };
+      const overtime = (userId: string) =>
+        slipOf(userId).earnings.filter((e) => e.name === 'Overtime');
+      // Each person's overtime is counted up to their own cutoff: the other cycle would give 120.
+      expect(overtime(onAgency.id)).toEqual([{ name: 'Overtime', value: 240 }]);
+      expect(overtime(onOwnCycle.id)).toEqual([
+        { name: 'Overtime', value: 240 },
+      ]);
+
+      // Approval is by the payslip month: approving March approves both payslips, own cycle or not (the Owner
+      // approves, since Accounts ran them).
+      const approve = await post(boss, '/payroll-disbursements/approve', {
+        month: '2006-03',
+      });
+      expect(approve.status, JSON.stringify(approve.body)).toBe(200);
+      const approved = await prisma.payslip.findMany({
+        where: { id: { in: slips.map((s) => s.id) } },
+        select: { approvedAt: true },
+      });
+      expect(approved.every((s) => s.approvedAt !== null)).toBe(true);
+
+      // Disbursement dates follow the payslip month too: 27 Feb is inside the person's cycle and still refused.
+      const pay = (paidOn: string, reference: string) =>
+        post(accounts, '/payroll-disbursements', {
+          payslipId: slipOf(onOwnCycle.id).id,
+          outcome: 'PAID',
+          amountPaise: 100_000,
+          reference,
+          paidOn,
+        });
+      const early = await pay('2006-02-27', 'UTRT2191EARLY');
+      expect(early.status, JSON.stringify(early.body)).toBe(400);
+      expect(early.body.message).toBe(
+        "The date can't be before the month this payslip is for.",
+      );
+      const onMonth = await pay('2006-03-01', 'UTRT2191MONTH');
+      expect(onMonth.status, JSON.stringify(onMonth.body)).toBe(201);
+      await prisma.payrollCyclePolicy.deleteMany({ where: { agencyId } });
+    });
   });
 });
