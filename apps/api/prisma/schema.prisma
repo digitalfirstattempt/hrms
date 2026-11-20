@@ -581,6 +581,7 @@ enum VendorPayoutEventKind {
   LIABILITY_APPROVED
   LIABILITY_REJECTED
   CLAWBACK_RECOVERED
+  REPRICED
 }
 
 /// Matches `VENDOR_LIABILITY_REASONS` in @fa/shared (T-851, D-351).
@@ -6514,19 +6515,22 @@ model VendorPayout {
 /// Audit log of a vendor payout (T-702, D-100): who created, paid, reversed or cancelled it, and
 /// from which status to which. Append only; nothing updates or deletes a row.
 model VendorPayoutEvent {
-  id         String                @id @default(uuid())
-  payoutId   String
-  kind       VendorPayoutEventKind
+  id              String                @id @default(uuid())
+  payoutId        String
+  kind            VendorPayoutEventKind
   /// Null on the first row, when the payout is created.
-  fromStatus VendorPayoutStatus?
-  toStatus   VendorPayoutStatus
+  fromStatus      VendorPayoutStatus?
+  toStatus        VendorPayoutStatus
   /// The cancel reason or a reversal reason.
-  note       String?
-  byId       String
-  createdAt  DateTime              @default(now())
-  updatedAt  DateTime              @updatedAt
+  note            String?
+  /// The amount before and after a REPRICED row (T-2221, D-2221); set exactly on that kind (CHECK).
+  fromAmountPaise Int?
+  toAmountPaise   Int?
+  byId            String
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
   /// Insertion order. Rows written in one transaction share `createdAt`, so history reads order by it second.
-  seq        BigInt                @default(autoincrement())
+  seq             BigInt                @default(autoincrement())
 
   payout VendorPayout @relation(fields: [payoutId], references: [id])
   by     User         @relation("VendorPayoutEventBy", fields: [byId], references: [id])
@@ -9844,7 +9848,7 @@ model NotificationEmail {
   createdAt      DateTime                @default(now())
   updatedAt      DateTime                @updatedAt
 
-  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  agency     Agency      @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   /// Cascade: a send log row is disposable and must not block a spec's user delete.
   user       User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Cascade: the same for a vendor login.

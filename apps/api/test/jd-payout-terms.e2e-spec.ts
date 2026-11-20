@@ -240,6 +240,9 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
       where: { invoiceId: { in: invoiceIds } },
     });
     await prisma.receipt.deleteMany({ where: { clientId } });
+    await prisma.invoiceVoid.deleteMany({
+      where: { invoiceId: { in: invoiceIds } },
+    });
     await deleteInvoices(prisma, invoiceIds);
     const payouts = { payout: { vendorId: { in: vendorIds } } };
     await prisma.vendorPayoutPayment.deleteMany({ where: payouts });
@@ -400,6 +403,100 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     expect((await rowOf()).releasedPaise).toBe(0);
     await receive(invoiceId, 590_000);
     expect((await rowOf()).releasedPaise).toBe(50_000);
+  });
+
+  it('a void and a re-raise at a new fee reprice the unpaid payout on the new line with a logged event; an approved one keeps its price (T-2221)', async () => {
+    const vendorId = await vendor('Rebill');
+    const job = await requirement('Rebill');
+    await term(job, vendorId, {
+      kind: 'PERCENT_OF_REVENUE',
+      basisPoints: 1_000,
+    });
+    /** An issued invoice on the placement at `feePaise`, priced the way `InvoicesService.issue` prices it. */
+    const bill = async (joiningId: string, feePaise: number) => {
+      const invoiceId = await invoiceJoining(prisma, {
+        clientId,
+        joiningId,
+        createdById: boss.id,
+        paid: false,
+        agencyId,
+      });
+      invoiceIds.push(invoiceId);
+      await prisma.invoiceLine.updateMany({
+        where: { invoiceId },
+        data: { feePaise },
+      });
+      await prisma.$transaction((tx) =>
+        priceRevenuePayouts(tx, invoiceId, accounts.id),
+      );
+      return invoiceId;
+    };
+    const voidIt = (invoiceId: string) =>
+      post(c.boss, `/invoices/${invoiceId}/void`, {
+        reason: 'Billed at the wrong fee.',
+      }).expect(200);
+
+    // Unpaid: the first invoice prices 10% of ₹10,000; void, re-raise at ₹15,000, and the payout follows the new line.
+    const joiningId = await join(job, { vendorId });
+    const first = await bill(joiningId, 1_000_000);
+    const before = await payoutOf(joiningId);
+    expect(before?.amountPaise).toBe(100_000);
+    await voidIt(first);
+    await bill(joiningId, 1_500_000);
+    const after = await payoutOf(joiningId);
+    expect(after).toMatchObject({
+      id: before?.id,
+      flatPaise: 150_000,
+      amountPaise: 150_000,
+    });
+    const events = await prisma.vendorPayoutEvent.findMany({
+      where: { payoutId: after!.id },
+      orderBy: [{ createdAt: 'asc' }, { seq: 'asc' }],
+      select: {
+        kind: true,
+        fromStatus: true,
+        toStatus: true,
+        fromAmountPaise: true,
+        toAmountPaise: true,
+        byId: true,
+      },
+    });
+    expect(events.map((e) => e.kind)).toEqual(['CREATED', 'REPRICED']);
+    expect(events[1]).toEqual({
+      kind: 'REPRICED',
+      fromStatus: 'DUE',
+      toStatus: 'DUE',
+      fromAmountPaise: 100_000,
+      toAmountPaise: 150_000,
+      byId: accounts.id,
+    });
+    // The Audit Center reads it as a repricing.
+    const audit = await get(
+      c.boss,
+      `/audit-events?area=FINANCE&actorId=${accounts.id}&pageSize=100`,
+    ).expect(200);
+    expect(
+      audit.body.items.some(
+        (e: { action: string }) => e.action === 'Vendor payout repriced',
+      ),
+    ).toBe(true);
+
+    // Approved for payment: a void and a re-raise leave the price and the log alone.
+    const approvedJoining = await join(job, { vendorId });
+    const approvedFirst = await bill(approvedJoining, 1_000_000);
+    const approved = await payoutOf(approvedJoining);
+    await prisma.vendorPayout.update({
+      where: { id: approved!.id },
+      data: { approvedAt: new Date(), approvedById: boss.id },
+    });
+    await voidIt(approvedFirst);
+    await bill(approvedJoining, 1_500_000);
+    expect((await payoutOf(approvedJoining))?.amountPaise).toBe(100_000);
+    expect(
+      await prisma.vendorPayoutEvent.count({
+        where: { payoutId: approved!.id, kind: 'REPRICED' },
+      }),
+    ).toBe(0);
   });
 
   it("the invoice raise prices only the candidate's own vendor's percent term: another vendor on the job is left alone", async () => {

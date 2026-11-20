@@ -228,9 +228,25 @@ async function raiseForJoining(
   }
   const live = await tx.vendorPayout.findFirst({
     where: { joiningId: joining.id, status: { not: 'CANCELLED' } },
-    select: { id: true },
+    select: { id: true, jdTermKind: true },
   });
-  if (live) return;
+  if (live) {
+    // A new invoice line for a placement whose percent-of-revenue payout stands (its first invoice was voided): the
+    // payout follows the new line while nothing of it is paid or approved (T-2221, D-2221).
+    if (
+      revenuePaise !== null &&
+      jdTerm?.kind === 'PERCENT_OF_REVENUE' &&
+      live.jdTermKind === 'PERCENT_OF_REVENUE'
+    ) {
+      await repriceRevenuePayout(
+        tx,
+        live.id,
+        jdTermAmountPaise(jdTerm, { joiningsInMonth: 1, revenuePaise }),
+        userId,
+      );
+    }
+    return;
+  }
   // A joining already linked as the replacement of a dropped placement whose payout stands raises none (T-1747).
   const covered = await tx.vendorPayout.findFirst({
     where: {
@@ -463,11 +479,70 @@ async function topUpSlabPayout(
   });
 }
 
+/** The REPRICED event's note (T-2221, D-2221). */
+export const REPRICE_NOTE =
+  "The placement's invoice was voided and raised again, so the payout follows the new invoice line.";
+
+/**
+ * Reprices one percent-of-revenue job payout to `amountPaise`, the term's share of the placement's new invoice line
+ * (T-2221, D-2221), under the `lockPayout` lock so a payment, approval or adjustment cannot land between the read and the
+ * write. Only a `DUE` payout with nothing paid, no approval and no live replacement liability changes; a paid, part-paid
+ * or approved one keeps its price. The amount moves (`amountPaise`, `flatPaise`), the adjustments stay on top, and one
+ * REPRICED event keeps the amounts before and after. No row when the price is the same, or when the new one is nothing or
+ * would leave the payout owing less than nothing or more than the cap.
+ */
+async function repriceRevenuePayout(
+  tx: Prisma.TransactionClient,
+  id: string,
+  amountPaise: number,
+  userId: string,
+): Promise<void> {
+  const [locked] = await tx.$queryRaw<
+    {
+      status: string;
+      amountPaise: number;
+      adjustmentPaise: number;
+      paidPaise: number;
+      approvedAt: Date | null;
+    }[]
+  >`SELECT "status", "amountPaise", "adjustmentPaise", "paidPaise", "approvedAt" FROM "vendor_payouts" WHERE "id" = ${id} FOR UPDATE`;
+  if (!locked || locked.status !== 'DUE') return;
+  if (locked.paidPaise > 0 || locked.approvedAt !== null) return;
+  if (amountPaise < 1 || amountPaise === locked.amountPaise) return;
+  const owed = amountPaise + locked.adjustmentPaise;
+  if (owed < 0 || owed > MAX_PAYOUT_PAISE) return;
+  // A liability is priced on the payout as it stood; it is decided on that price.
+  const liability = await tx.vendorPayoutLiability.findFirst({
+    where: { payoutId: id, status: { not: 'REJECTED' } },
+    select: { id: true },
+  });
+  if (liability) return;
+  await tx.vendorPayout.update({
+    where: { id },
+    data: { amountPaise, flatPaise: amountPaise },
+    select: { id: true },
+  });
+  await tx.vendorPayoutEvent.create({
+    data: {
+      payoutId: id,
+      kind: 'REPRICED',
+      fromStatus: 'DUE',
+      toStatus: 'DUE',
+      fromAmountPaise: locked.amountPaise,
+      toAmountPaise: amountPaise,
+      note: `${formatRupees(locked.amountPaise)} to ${formatRupees(amountPaise)}: ${REPRICE_NOTE}`,
+      byId: userId,
+    },
+    select: { id: true },
+  });
+}
+
 /**
  * Raises the payouts a percent-of-revenue job term waited for (T-2155, D-22155), in the invoice raise's transaction
  * (`InvoicesService.issue`): for each placement line of the new invoice whose candidate is at Joined and whose own vendor
  * has such a term on the job, the payout is the term's share of the line's fee (before GST). A placement that already has a
- * live payout keeps it (a raise after a void does not reprice it). Any other line does nothing here.
+ * live percent-of-revenue payout (its earlier invoice was voided) is repriced on the new line while it is due, unpaid and
+ * not approved (`repriceRevenuePayout`, T-2221). Any other line does nothing here.
  */
 export async function priceRevenuePayouts(
   tx: Prisma.TransactionClient,
