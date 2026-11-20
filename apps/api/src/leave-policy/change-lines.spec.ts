@@ -38,6 +38,33 @@ describe('describeChange', () => {
     ]);
   });
 
+  it('names a comp-off type and the departments of a holiday (T-2190)', () => {
+    expect(
+      describeChange(
+        'LEAVE_TYPE',
+        null,
+        type({ yearlyAllowanceDays: null, compOff: true }),
+      ),
+    ).toEqual([
+      'Paid',
+      'No yearly limit',
+      'Comp-off: days come from work on holidays',
+    ]);
+    expect(
+      describeChange('LEAVE_TYPE', type(), type({ compOff: true })),
+    ).toEqual(['Now the comp-off type']);
+    expect(
+      describeChange('HOLIDAY', null, {
+        date: '2026-10-05',
+        name: 'Offsite',
+        departments: ['Sales', 'Field Ops'],
+      }),
+    ).toEqual(['For Sales, Field Ops only']);
+    expect(
+      describeChange('HOLIDAY', { date: '2026-10-05', name: 'Diwali' }, null),
+    ).toEqual([]);
+  });
+
   it('keeps a plain new type short', () => {
     expect(
       describeChange(

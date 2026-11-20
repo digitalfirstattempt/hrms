@@ -67,6 +67,7 @@ export const APPEND_ONLY_TABLES = [
   'employer_cost_exemption_changes',
   'leave_status_changes',
   'leave_policy_changes',
+  'comp_off_credits',
   'incentive_events',
   'incentive_rule_changes',
   'performance_reward_status_changes',

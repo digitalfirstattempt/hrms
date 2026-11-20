@@ -254,10 +254,10 @@ describe('Attendance sign-out, month totals and CSV export (e2e, T-2043)', () =>
       .expect(200);
     const monthLines = month.text.replace(/^﻿/, '').trim().split('\r\n');
     expect(monthLines[0]).toBe(
-      'Name,Email,Role,Month,Days present,Days late,Days on leave,Open days,Half days (shortfall),Logged in (minutes),Worked (minutes),Break (minutes),Lunch (minutes),Tea (minutes)',
+      'Name,Email,Role,Month,Days present,Days late,Days on leave,Open days,Half days (shortfall),Logged in (minutes),Worked (minutes),Break (minutes),Lunch (minutes),Tea (minutes),Half days (short day),Half days (total),Comp-off earned (days)',
     );
     expect(monthLines.find((l) => l.startsWith('Deepa Inscope,'))).toMatch(
-      /,1,1,0,0,0,480,450,0,30,0$/,
+      /,1,1,0,0,0,480,450,0,30,0,0,0,0$/,
     );
     expect(month.text).not.toContain('Deepa Outsider');
 

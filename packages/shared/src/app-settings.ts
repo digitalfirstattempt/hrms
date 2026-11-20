@@ -297,6 +297,15 @@ export const APP_SETTINGS = {
     description:
       "Minutes after the shift start a check-in still counts as on time (T-2149, NEW-018). A check-in later than this is marked late with all its minutes after the start. 0 means any minute after the start is late, as before. Departments, employee groups and single employees can have their own value (Attendance rules).",
   },
+  "attendance.halfDayThresholdMinutes": {
+    type: "integer",
+    default: 0,
+    min: 0,
+    max: 1440,
+    label: "Half-day threshold (minutes)",
+    description:
+      "A checked-out day with fewer worked minutes than this (breaks taken out) counts as a half day (T-2190, D-22190), next to an approved shortfall. 0 means half the person's shift; a person with no shift then has no threshold. Departments, employee groups and single employees can have their own value (Attendance rules).",
+  },
   "attendance.lunchAllowanceMinutes": {
     type: "integer",
     default: 30,

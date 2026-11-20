@@ -14,6 +14,8 @@ interface TypeFields {
   carryForwardDays: number;
   prorateFirstYear: boolean;
   appliesToEmployeeTypes: EmployeeType[];
+  /** Rows older than T-2190 lack it (false). */
+  compOff: boolean;
   active: boolean;
 }
 
@@ -41,6 +43,7 @@ function typeFields(value: unknown): TypeFields | null {
       typeof row.carryForwardDays === 'number' ? row.carryForwardDays : 0,
     prorateFirstYear: row.prorateFirstYear === true,
     appliesToEmployeeTypes: EMPLOYEE_TYPES.filter((t) => types.includes(t)),
+    compOff: row.compOff === true,
     active: row.active !== false,
   };
 }
@@ -68,6 +71,7 @@ function typeSummary(t: TypeFields): string[] {
   if (t.appliesToEmployeeTypes.length > 0) {
     lines.push(`For ${typeList(t.appliesToEmployeeTypes)} only`);
   }
+  if (t.compOff) lines.push('Comp-off: days come from work on holidays');
   return lines;
 }
 
@@ -106,6 +110,11 @@ function typeMoves(from: TypeFields, to: TypeFields): string[] {
       `Available to ${typeList(to.appliesToEmployeeTypes)} (was ${typeList(from.appliesToEmployeeTypes)})`,
     );
   }
+  if (from.compOff !== to.compOff) {
+    lines.push(
+      to.compOff ? 'Now the comp-off type' : 'No longer the comp-off type',
+    );
+  }
   if (from.active !== to.active) {
     lines.push(to.active ? 'Back in use' : 'Retired');
   }
@@ -117,6 +126,16 @@ function weeklyOffNames(value: unknown): string | null {
   return Array.isArray(names) && names.every((n) => typeof n === 'string')
     ? names.join(', ')
     : null;
+}
+
+/** A holiday for some departments only says which (T-2190); one for everyone needs no line. */
+function holidayLines(value: unknown): string[] {
+  const departments = record(value)?.departments;
+  return Array.isArray(departments) &&
+    departments.length > 0 &&
+    departments.every((d) => typeof d === 'string')
+    ? [`For ${departments.join(', ')} only`]
+    : [];
 }
 
 /** Whether the audit row added, changed or removed its subject. */
@@ -143,7 +162,7 @@ export function describeChange(
       ? []
       : [`Now ${now}${was === null ? '' : ` (was ${was})`}`];
   }
-  if (subject === 'HOLIDAY') return [];
+  if (subject === 'HOLIDAY') return holidayLines(to ?? from);
   const before = typeFields(from);
   const after = typeFields(to);
   if (after && before) return typeMoves(before, after);

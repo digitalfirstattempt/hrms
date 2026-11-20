@@ -206,6 +206,18 @@ export class AttendanceMonthDay {
   /** An approved active-hours shortfall: the day counts as a half day (T-1726). */
   @ApiProperty()
   shortfallHalfDay: boolean;
+
+  /** Checked out with fewer worked minutes than the person's half-day threshold (T-2190, D-22190). */
+  @ApiProperty()
+  shortDayHalfDay: boolean;
+
+  /** The day counts as a half day, by the approved shortfall or the threshold. */
+  @ApiProperty()
+  halfDay: boolean;
+
+  /** Comp-off earned by working this holiday: 0, 0.5 or 1 day (T-2190, D-22190). */
+  @ApiProperty({ example: 1 })
+  compOffDays: number;
 }
 
 /** Totals computed from the same `days` the response carries. */
@@ -241,6 +253,18 @@ export class AttendanceMonthSummary {
   /** Days that count as a half day because their shortfall was approved (T-1726). */
   @ApiProperty()
   shortfallHalfDays: number;
+
+  /** Checked-out days under the half-day threshold (T-2190, D-22190). */
+  @ApiProperty()
+  shortDayHalfDays: number;
+
+  /** Days that count as a half day by either rule, each once (T-2190, D-22190). */
+  @ApiProperty()
+  halfDays: number;
+
+  /** Comp-off earned in the month for work on holidays, in days (T-2190, D-22190). */
+  @ApiProperty({ example: 1.5 })
+  compOffDays: number;
 }
 
 /** One person's month (`GET /attendance/month`). */

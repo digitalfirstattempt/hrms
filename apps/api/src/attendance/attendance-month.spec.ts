@@ -46,6 +46,9 @@ describe('foldMonth', () => {
       loggedInMinutes: 0,
       breakMinutes: { BREAK: 0, LUNCH: 0, TEA: 0 },
       shortfallHalfDays: 0,
+      shortDayHalfDays: 0,
+      halfDays: 0,
+      compOffDays: 0,
     });
   });
 
@@ -106,6 +109,9 @@ describe('foldMonth', () => {
       loggedInMinutes: 990,
       breakMinutes: { BREAK: 0, LUNCH: 0, TEA: 0 },
       shortfallHalfDays: 0,
+      shortDayHalfDays: 0,
+      halfDays: 0,
+      compOffDays: 0,
     });
   });
 

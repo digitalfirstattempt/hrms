@@ -28,6 +28,7 @@ const PRORATE = 'Say whether the first year is pro-rated.';
 const TYPES_LIST = 'Employee types must be a list.';
 const TYPES_EACH = 'List each employee type once.';
 const TYPES_VALID = 'Choose valid employee types.';
+const COMP_OFF = 'Say whether this is the comp-off leave type.';
 
 /**
  * `POST /leave-policy/types`: a new leave type, in use at once. Only a paid type has an allowance;
@@ -89,6 +90,14 @@ export class CreateLeaveTypeDto {
   @ArrayUnique({ message: TYPES_EACH })
   @IsIn(EMPLOYEE_TYPES, { each: true, message: TYPES_VALID })
   appliesToEmployeeTypes?: EmployeeType[];
+
+  @ApiPropertyOptional({
+    description:
+      'The comp-off type (T-2190, D-22190): its allowance is the comp-off credits earned for work on holidays. Paid, with no yearly allowance, carry-forward or pro-rating; one per agency.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: COMP_OFF })
+  compOff?: boolean;
 }
 
 /** `PATCH /leave-policy/types/:id`: any of the fields; `yearlyAllowanceDays: null` removes the cap. */
@@ -149,6 +158,14 @@ export class UpdateLeaveTypeDto {
   @ArrayUnique({ message: TYPES_EACH })
   @IsIn(EMPLOYEE_TYPES, { each: true, message: TYPES_VALID })
   appliesToEmployeeTypes?: EmployeeType[];
+
+  @ApiPropertyOptional({
+    description:
+      'Make it, or stop it being, the comp-off type (T-2190, D-22190). Its allowance is then the credits earned.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: COMP_OFF })
+  compOff?: boolean;
 
   @ApiPropertyOptional({
     description: 'Off keeps old requests and hides it from new ones.',

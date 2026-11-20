@@ -39,6 +39,8 @@ import {
   shiftEndAt,
   workedMinutes,
 } from './attendance-day.js';
+import { compOffHalfDays, halfDayThreshold } from './half-day.js';
+import { dayRulesFor } from '../leave-policy/working-days.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import {
   AttendanceRulesService,
@@ -122,6 +124,7 @@ const SHORTFALL_DAY_SELECT = {
   checkOutAt: true,
   day: true,
   breaks: { select: { startedAt: true, endedAt: true } },
+  compOffCredit: { select: { id: true } },
   user: {
     select: {
       ...POLICY_SUBJECT_SELECT,
@@ -522,6 +525,7 @@ export class AttendanceService {
       });
     });
     await this.raiseShortfall(caller, record.id, now);
+    await this.creditCompOffOf(record.id, now);
     // Show the row that was closed, which may be the previous day's.
     const closed = await this.prisma.attendanceDay.findFirst({
       where: { id: record.id },
@@ -595,19 +599,26 @@ export class AttendanceService {
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
       const targets = await this.targetsOf(rows.map((row) => row.user));
+      const holidays = await this.holidayWorkOf(
+        rows,
+        addDays(today, -SWEEP_DAYS_BACK),
+        today,
+      );
       for (const row of rows) {
         const end = shiftEndAt(fromDbDate(row.day), row.user);
         // Not over yet, or checked in after the shift end and still in: check-out decides.
         if (now < end || (!row.checkOutAt && row.checkInAt >= end)) continue;
         try {
-          const target = targets.get(row.user.id) ?? 0;
-          if (target <= 0) continue;
           const until = row.checkOutAt ?? end;
           const worked = workedMinutes(
             row.checkInAt,
             until,
             breaksUntil(row.breaks, until),
           );
+          const holiday = holidays.get(row.id);
+          if (holiday) await this.writeCompOff(row, holiday, worked);
+          const target = targets.get(row.user.id) ?? 0;
+          if (target <= 0) continue;
           if (await this.writeShortfall(row, target, worked)) raised += 1;
         } catch (error) {
           this.logger.error(
@@ -620,6 +631,95 @@ export class AttendanceService {
       if (rows.length < SWEEP_BATCH || !cursor) break;
     }
     return raised;
+  }
+
+  /**
+   * Credits comp-off for a day just checked out (T-2190, D-22190) when it falls on a holiday for the person (one for
+   * everyone or for their department). Never fails the check-out: an error is logged.
+   */
+  private async creditCompOffOf(dayId: string, now: Date): Promise<void> {
+    try {
+      const day = await this.prisma.attendanceDay.findFirst({
+        where: { id: dayId },
+        select: SHORTFALL_DAY_SELECT,
+      });
+      if (!day || day.compOffCredit) return;
+      const holiday = (
+        await this.holidayWorkOf(
+          [day],
+          fromDbDate(day.day),
+          fromDbDate(day.day),
+        )
+      ).get(day.id);
+      if (!holiday) return;
+      await this.writeCompOff(
+        day,
+        holiday,
+        workedMinutes(day.checkInAt, day.checkOutAt ?? now, day.breaks),
+      );
+    } catch (error) {
+      this.logger.error(`Could not credit comp-off for ${dayId}`, error);
+    }
+  }
+
+  /**
+   * The holiday's name of each of `days` (with no comp-off credit yet) that falls on a holiday for its person, from `from`
+   * to `to`: one read of the holidays per agency. Each person's department narrows the holidays (`dayRulesFor`).
+   */
+  private async holidayWorkOf(
+    days: readonly ShortfallDay[],
+    from: string,
+    to: string,
+  ): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const open = days.filter((d) => !d.compOffCredit);
+    const agencies = [...new Set(open.map((d) => d.user.agencyId))];
+    for (const agencyId of agencies) {
+      const rules = await this.policy.agencyRules(agencyId, from, to);
+      if (rules.holidays.size === 0) continue;
+      for (const day of open) {
+        if (day.user.agencyId !== agencyId) continue;
+        const name = dayRulesFor(rules, day.user.department).holidays.get(
+          fromDbDate(day.day),
+        );
+        if (name) out.set(day.id, name);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Writes the day's comp-off credit (T-2190, D-22190): 2 half days for a full day worked, 1 under the person's half-day
+   * threshold, none without worked time. Once per day: the unique `attendanceDayId` makes a second check-out, a sweep
+   * tick or a second API instance a no-op. False when nothing was written.
+   */
+  private async writeCompOff(
+    day: ShortfallDay,
+    holidayName: string,
+    worked: number | null,
+  ): Promise<boolean> {
+    if (worked === null || worked <= 0) return false;
+    const rules = await this.rules.rulesOf(day.user.agencyId, day.user.id);
+    const halfDays = compOffHalfDays(
+      worked,
+      halfDayThreshold(rules.halfDayThresholdMinutes.value, day.user),
+    );
+    if (halfDays === 0) return false;
+    const { count } = await this.prisma.compOffCredit.createMany({
+      data: [
+        {
+          agencyId: day.user.agencyId,
+          userId: day.user.id,
+          attendanceDayId: day.id,
+          day: day.day,
+          holidayName,
+          workedMinutes: worked,
+          halfDays,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    return count > 0;
   }
 
   /**
@@ -901,7 +1001,7 @@ export class AttendanceService {
           { id: query.userId ?? caller.id },
         ],
       },
-      select: PERSON_SELECT,
+      select: { ...PERSON_SELECT, ...SHIFT_SELECT, ...POLICY_SUBJECT_SELECT },
     });
     if (!person) throw new NotFoundException('This person was not found.');
     const range = monthRange(query.month);
@@ -918,6 +1018,7 @@ export class AttendanceService {
           lateMinutes: true,
           breaks: { select: MONTH_BREAK_SELECT },
           shortfall: { select: { status: true } },
+          compOffCredit: { select: { halfDays: true } },
         },
         orderBy: { day: 'asc' },
       }),
@@ -937,22 +1038,35 @@ export class AttendanceService {
         take: 40,
       }),
     ]);
-    const rules = await this.policy.rules(
-      caller.agencyId,
-      range.first,
-      range.last,
-    );
+    // The person's holidays (for everyone or their department) and half-day threshold (T-2190, D-22190).
+    const [rules, personRules] = await Promise.all([
+      this.policy.rules(
+        caller.agencyId,
+        range.first,
+        range.last,
+        undefined,
+        person.department,
+      ),
+      this.rules.rulesOf(caller.agencyId, person.id),
+    ]);
     const { days, summary } = foldMonth(
       range,
-      records.map(({ shortfall, ...r }) => ({
+      records.map(({ shortfall, compOffCredit, ...r }) => ({
         ...r,
         shortfallStatus: shortfall?.status ?? null,
+        compOffHalfDays: compOffCredit?.halfDays ?? 0,
       })),
       leaves,
       indiaDay(now),
       rules,
+      halfDayThreshold(personRules.halfDayThresholdMinutes.value, person),
     );
-    return { month: query.month, person, days, summary };
+    return {
+      month: query.month,
+      person: { id: person.id, name: person.name, role: person.role },
+      days,
+      summary,
+    };
   }
 
   /** Each person's active-hours target (T-2149), read once per agency for a batch of the sweep. */

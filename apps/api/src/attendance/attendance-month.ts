@@ -12,6 +12,7 @@ import {
   type BreakTotals,
   type CategorisedBreak,
 } from './attendance-day.js';
+import { isShortDay } from './half-day.js';
 
 /** One calendar month: first and last day and every day between, `YYYY-MM-DD`. */
 export interface MonthRange {
@@ -39,6 +40,8 @@ export interface MonthRecord {
   breaks?: CategorisedBreak[];
   /** The day's active-hours shortfall decision, when it has one (T-1634). */
   shortfallStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | null;
+  /** The comp-off credit the day earned, in half days (T-2190); left out = none. */
+  compOffHalfDays?: number;
 }
 
 export interface MonthLeave {
@@ -72,6 +75,12 @@ export interface MonthDay {
   weeklyOff: boolean;
   /** The manager approved the active-hours shortfall, so the day counts as a half day (T-1726, D-1726). */
   shortfallHalfDay: boolean;
+  /** Checked out with fewer worked minutes than the half-day threshold (T-2190, D-22190). */
+  shortDayHalfDay: boolean;
+  /** The day counts as a half day, by either rule (counted once). */
+  halfDay: boolean;
+  /** The comp-off credit this day earned for work on a holiday: 0, 0.5 or 1 day (T-2190, D-22190). */
+  compOffDays: number;
 }
 
 export interface MonthSummary {
@@ -87,6 +96,12 @@ export interface MonthSummary {
   breakMinutes: BreakTotals;
   /** Days whose approved shortfall makes them a half day (T-1726). Pending and rejected ones never count. */
   shortfallHalfDays: number;
+  /** Checked-out days under the half-day threshold (T-2190). */
+  shortDayHalfDays: number;
+  /** Days that count as a half day by either rule, each once: what pay and leave read (T-2190, D-22190). */
+  halfDays: number;
+  /** Comp-off earned this month for work on holidays, in days (T-2190). */
+  compOffDays: number;
 }
 
 /**
@@ -99,8 +114,10 @@ export interface MonthSummary {
  * - late = present with `isLate`; open = checked in, no check-out yet;
  * - hours = sum of `workedMinutes` over days with a check-out (breaks taken out, D-156); logged-in time and break
  *   minutes per category (T-2043, D-2161) are summed the same way;
- * - half day from a shortfall = the manager approved the day's active-hours shortfall (T-1726); nothing
- *   else (pending, rejected, none) ever makes a half day;
+ * - half day from a shortfall = the manager approved the day's active-hours shortfall (T-1726); pending and
+ *   rejected never do; half day from a short day = checked out with some worked minutes under
+ *   `halfDayThresholdMinutes` (T-2190, D-22190; null = no threshold); `halfDays` counts a day half by either once;
+ * - comp-off = the credit stored for the day's holiday work (T-2190), in days;
  * A day with nothing is NOT_CHECKED_IN, never counted as absent. Holidays and weekly offs (T-419,
  * D-078) only mark the day (`holiday`, `weeklyOff`); they change no status and no total.
  * `today` is the India business day: later days are `future`.
@@ -111,6 +128,7 @@ export function foldMonth(
   leaves: MonthLeave[],
   today: string,
   rules: DayRules = { weeklyOffs: [], holidays: new Map() },
+  halfDayThresholdMinutes: number | null = null,
 ): { days: MonthDay[]; summary: MonthSummary } {
   const byDay = new Map(records.map((r) => [fromDbDate(r.day), r]));
   const spans = leaves.map((l) => ({
@@ -127,6 +145,12 @@ export function foldMonth(
       span !== undefined &&
       ((day === span.start && span.startHalf) ||
         (day === span.end && span.endHalf));
+    const worked = record
+      ? workedMinutes(record.checkInAt, record.checkOutAt, record.breaks)
+      : null;
+    const shortfallHalfDay = record?.shortfallStatus === 'APPROVED';
+    const shortDayHalfDay =
+      record?.checkOutAt != null && isShortDay(worked, halfDayThresholdMinutes);
     return {
       day,
       status: attendanceStatus(record, onLeave && !leaveHalf),
@@ -138,9 +162,7 @@ export function foldMonth(
       checkOutBySignOut: Boolean(
         record?.checkOutAt && record.checkOutBySignOut,
       ),
-      workedMinutes: record
-        ? workedMinutes(record.checkInAt, record.checkOutAt, record.breaks)
-        : null,
+      workedMinutes: worked,
       loggedInMinutes: record
         ? loggedInMinutes(
             record.checkInAt,
@@ -155,7 +177,10 @@ export function foldMonth(
       leaveHalf,
       holiday: rules.holidays.get(day) ?? null,
       weeklyOff: rules.weeklyOffs.includes(weekdayOf(day)),
-      shortfallHalfDay: record?.shortfallStatus === 'APPROVED',
+      shortfallHalfDay,
+      shortDayHalfDay,
+      halfDay: shortfallHalfDay || shortDayHalfDay,
+      compOffDays: (record?.compOffHalfDays ?? 0) / 2,
     };
   });
   const present = days.filter((d) => d.checkInAt !== null);
@@ -181,6 +206,9 @@ export function foldMonth(
         return sum;
       }, noBreakTotals()),
       shortfallHalfDays: days.filter((d) => d.shortfallHalfDay).length,
+      shortDayHalfDays: days.filter((d) => d.shortDayHalfDay).length,
+      halfDays: days.filter((d) => d.halfDay).length,
+      compOffDays: days.reduce((sum, d) => sum + d.compOffDays, 0),
     },
   };
 }

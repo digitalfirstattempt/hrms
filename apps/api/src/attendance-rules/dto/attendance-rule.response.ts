@@ -38,6 +38,10 @@ export class AttendanceRuleResponse {
   @ApiProperty({ type: Number, nullable: true })
   lateGraceMinutes: number | null;
 
+  /** A worked day under this many minutes is a half day; 0 = half the shift (T-2190). */
+  @ApiProperty({ type: Number, nullable: true })
+  halfDayThresholdMinutes: number | null;
+
   @ApiProperty()
   reason: string;
 
@@ -94,4 +98,7 @@ export class EffectiveAttendanceRulesResponse {
 
   @ApiProperty({ type: ResolvedRuleValue })
   lateGraceMinutes: ResolvedRuleValue;
+
+  @ApiProperty({ type: ResolvedRuleValue })
+  halfDayThresholdMinutes: ResolvedRuleValue;
 }
