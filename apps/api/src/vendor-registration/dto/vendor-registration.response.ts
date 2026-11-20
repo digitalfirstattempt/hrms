@@ -129,3 +129,13 @@ export class CreatedVendorRegistrationDraftResponse extends PublicVendorRegistra
   @ApiProperty()
   token: string;
 }
+
+/**
+ * The first save on the agency's public page (T-2150a, D-22150a): the same answer, and whether the resume link went to
+ * the email address typed on the form. When it did not (mail is off or failed, or the address belongs to staff), the
+ * page shows the link instead.
+ */
+export class CreatedVendorPublicPageDraftResponse extends CreatedVendorRegistrationDraftResponse {
+  @ApiProperty()
+  emailed: boolean;
+}

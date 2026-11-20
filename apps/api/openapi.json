@@ -43868,6 +43868,148 @@
         ]
       }
     },
+    "/vendor-registration/agency/{token}/drafts": {
+      "post": {
+        "operationId": "VendorPublicRegistrationController_saveDraft",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveVendorRegistrationDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedVendorPublicPageDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No email address, or a field is too long or unknown."
+          },
+          "404": {
+            "description": "The page is not available."
+          },
+          "409": {
+            "description": "The page holds too many saved forms."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorPublicRegistration"
+        ]
+      },
+      "put": {
+        "operationId": "VendorPublicRegistrationController_updateDraft",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVendorRegistrationDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVendorRegistrationDraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The page or the saved form is not valid."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorPublicRegistration"
+        ]
+      }
+    },
+    "/vendor-registration/agency/{token}/drafts/resume": {
+      "post": {
+        "operationId": "VendorPublicRegistrationController_resumeDraft",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeVendorRegistrationDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVendorRegistrationDraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The page or the saved form is not valid."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorPublicRegistration"
+        ]
+      }
+    },
     "/agency-registrations/public": {
       "post": {
         "operationId": "AgencyRegistrationPublicController_register",
@@ -93612,6 +93754,30 @@
           "agreement"
         ]
       },
+      "CreatedVendorPublicPageDraftResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VendorRegistrationDraftData"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "token": {
+            "type": "string"
+          },
+          "emailed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "data",
+          "expiresAt",
+          "token",
+          "emailed"
+        ]
+      },
       "RegisterAgencyDto": {
         "type": "object",
         "properties": {
@@ -95554,6 +95720,10 @@
             "type": "number",
             "description": "Document requests waiting on the vendor: asked for and not sent, or sent back for correction. 0 for a draft."
           },
+          "savedByVendor": {
+            "type": "boolean",
+            "description": "A draft the vendor saved itself on the agency's public registration page (T-2150a): staff cannot open it in the add-vendor wizard; the vendor finishes it. False for every other row."
+          },
           "startedAt": {
             "type": "string",
             "format": "date-time",
@@ -95571,6 +95741,7 @@
           "ownerName",
           "vendorStatus",
           "waitingOnVendor",
+          "savedByVendor",
           "startedAt"
         ]
       },

@@ -73,6 +73,12 @@ export class VendorOnboardingItem {
   waitingOnVendor: number;
 
   @ApiProperty({
+    description:
+      "A draft the vendor saved itself on the agency's public registration page (T-2150a): staff cannot open it in the add-vendor wizard; the vendor finishes it. False for every other row.",
+  })
+  savedByVendor: boolean;
+
+  @ApiProperty({
     format: 'date-time',
     description: 'When the vendor was added, or the draft started.',
   })

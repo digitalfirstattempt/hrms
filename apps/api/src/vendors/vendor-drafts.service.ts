@@ -66,14 +66,20 @@ type DraftRow = Prisma.VendorOnboardingDraftGetPayload<{
   select: typeof DRAFT_SELECT;
 }>;
 
+/** A draft a vendor saved itself, on a shared link (T-2150, D-2430) or the agency's public page (T-2150a), is never a staff draft. */
+const STAFF_DRAFT = {
+  registrationLinkId: null,
+  publicPageAgencyId: null,
+} as const satisfies Prisma.VendorOnboardingDraftWhereInput;
+
 /**
- * The Owner reaches every staff draft, a Manager their own; anyone else's is a 404. A draft a vendor saved on a
- * registration link (T-2150, D-2430) is never a staff draft.
+ * The Owner reaches every staff draft of the agency, a Manager their own; anyone else's is a 404. The agency is the
+ * owner's (a draft has no `agencyId` of its own; T-2150a bound the Owner's case to it).
  */
 function draftScope(caller: Caller): Prisma.VendorOnboardingDraftWhereInput {
   return isOwner(caller.role)
-    ? { registrationLinkId: null }
-    : { ownerId: caller.id, registrationLinkId: null };
+    ? { ...STAFF_DRAFT, owner: { agencyId: caller.agencyId } }
+    : { ownerId: caller.id, ...STAFF_DRAFT };
 }
 
 /** Not submitted, not discarded and not idle past its expiry. */
@@ -182,7 +188,7 @@ export class VendorDraftsService {
       const open = await tx.vendorOnboardingDraft.count({
         where: {
           ownerId: caller.id,
-          registrationLinkId: null,
+          ...STAFF_DRAFT,
           ...openWhere(now),
         },
       });

@@ -45,15 +45,29 @@ describe('resumeLinkExpiry (T-2150, D-2430)', () => {
   });
 });
 
+describe('resumeLinkExpiry on the public page (T-2150a, D-22150a)', () => {
+  it("has no page expiry: 7 days, or the draft's idle expiry when sooner", () => {
+    expect(
+      resumeLinkExpiry(now, new Date(now.getTime() + 14 * DAY), null),
+    ).toEqual(new Date(now.getTime() + 7 * DAY));
+    const draftEnds = new Date(now.getTime() + DAY);
+    expect(resumeLinkExpiry(now, draftEnds, null)).toEqual(draftEnds);
+  });
+});
+
 describe('openRegistrationDraftWhere', () => {
   it('matches nothing for a malformed token, before any query', () => {
-    expect(openRegistrationDraftWhere('link', 'short', now)).toBeNull();
-    expect(openRegistrationDraftWhere('link', '', now)).toBeNull();
+    expect(
+      openRegistrationDraftWhere({ registrationLinkId: 'link' }, 'short', now),
+    ).toBeNull();
+    expect(
+      openRegistrationDraftWhere({ publicPageAgencyId: 'a' }, '', now),
+    ).toBeNull();
   });
 
   it('binds the token to its shared link, an unexpired link and an open draft', () => {
     const where = openRegistrationDraftWhere(
-      'link-1',
+      { registrationLinkId: 'link-1' },
       newOnboardingToken(),
       now,
     );
@@ -65,6 +79,21 @@ describe('openRegistrationDraftWhere', () => {
       discardedAt: null,
       expiresAt: { gt: now },
     });
+  });
+});
+
+describe('openRegistrationDraftWhere on the public page (T-2150a)', () => {
+  it('binds the token to the agency whose page it was saved on, not to any shared link', () => {
+    const where = openRegistrationDraftWhere(
+      { publicPageAgencyId: 'agency-1' },
+      newOnboardingToken(),
+      now,
+    );
+    const terms = (where?.AND ?? []) as object[];
+    expect(terms).toContainEqual({ publicPageAgencyId: 'agency-1' });
+    expect(terms).not.toContainEqual(
+      expect.objectContaining({ registrationLinkId: expect.anything() }),
+    );
   });
 });
 
@@ -108,6 +137,13 @@ describe('intakeKind', () => {
     expect(intakeKind('POST', `${base}/drafts`)).toBe('request');
     expect(intakeKind('POST', `${base}/drafts/resume`)).toBe('request');
     expect(intakeKind('PUT', `${base}/drafts`)).toBe('request');
+  });
+
+  it('counts the first save on the agency page as a submit, since it sends a mail (T-2150a); saving again and opening are plain', () => {
+    const page = '/api/v1/vendor-registration/agency/abc';
+    expect(intakeKind('POST', `${page}/drafts`)).toBe('submit');
+    expect(intakeKind('PUT', `${page}/drafts`)).toBe('request');
+    expect(intakeKind('POST', `${page}/drafts/resume`)).toBe('request');
   });
 
   it('still counts the registration and other forms as submits, uploads as uploads', () => {

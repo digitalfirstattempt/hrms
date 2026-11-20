@@ -7,37 +7,44 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { DAY_MS, openWhere } from '../vendors/vendor-drafts.service.js';
 
 /**
+ * Where a vendor's saved registration lives: the shared link it was saved on (T-2150, D-2430) or the agency whose public
+ * page it was saved on (T-2150a, D-22150a). A resume token opens a draft only in its own home.
+ */
+export type RegistrationDraftHome =
+  { registrationLinkId: string } | { publicPageAgencyId: string };
+
+/**
  * When a vendor's resume link stops (T-2150, D-2430): 7 days from the last save, never after the draft idles out or the
- * shared link it was saved on closes.
+ * shared link it was saved on closes. The public page never expires, so a draft saved there passes `null`.
  */
 export function resumeLinkExpiry(
   now: Date,
   draftExpiresAt: Date,
-  registrationLinkExpiresAt: Date,
+  registrationLinkExpiresAt: Date | null,
 ): Date {
   return new Date(
     Math.min(
       now.getTime() + VENDOR_DRAFT_LINK_DAYS * DAY_MS,
       draftExpiresAt.getTime(),
-      registrationLinkExpiresAt.getTime(),
+      registrationLinkExpiresAt?.getTime() ?? Number.POSITIVE_INFINITY,
     ),
   );
 }
 
 /**
- * The one lookup of a vendor's open draft by its resume token: on this shared link, resume link not expired, draft open.
- * A malformed token is `null` (never reaches the database); an unknown, replaced, expired, ended or other link's token
- * matches nothing.
+ * The one lookup of a vendor's open draft by its resume token: in this home (shared link or agency page), resume link
+ * not expired, draft open. A malformed token is `null` (never reaches the database); an unknown, replaced, expired,
+ * ended or other home's token matches nothing.
  */
 export function openRegistrationDraftWhere(
-  registrationLinkId: string,
+  home: RegistrationDraftHome,
   token: string,
   now: Date,
 ): Prisma.VendorOnboardingDraftWhereInput | null {
   if (!looksLikeToken(token)) return null;
   return {
     AND: [
-      { registrationLinkId },
+      home,
       { linkTokenHash: hashOnboardingToken(token) },
       { linkExpiresAt: { gt: now } },
       openWhere(now),
@@ -51,13 +58,13 @@ export function openRegistrationDraftWhere(
  */
 export async function endRegistrationDraft(
   tx: Prisma.TransactionClient,
-  registrationLinkId: string,
+  home: RegistrationDraftHome,
   token: string | undefined,
   vendorId: string,
   now: Date,
 ): Promise<void> {
   if (token === undefined) return;
-  const where = openRegistrationDraftWhere(registrationLinkId, token, now);
+  const where = openRegistrationDraftWhere(home, token, now);
   if (!where) return;
   await tx.vendorOnboardingDraft.updateMany({
     where,

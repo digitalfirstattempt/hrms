@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   LINK_NOT_AVAILABLE,
   hashOnboardingToken,
@@ -17,9 +13,6 @@ import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js'
 import { VendorsService } from '../vendors/vendors.service.js';
 import type { RegisterVendorDto } from './dto/vendor-registration.dto.js';
 import { endRegistrationDraft } from './registration-drafts.js';
-
-/** Saved forms are kept on shared links only (T-2150, D-2430); the agency's public page has none. */
-const NO_DRAFTS_ON_PAGE = 'This page does not keep saved forms.';
 import {
   createRegistrationRequests,
   removeStored,
@@ -153,7 +146,13 @@ export class VendorRegistrationPublicService {
         this.vendors.registerThroughLink(link, vendor, inTransaction),
       // A registration sent from a saved form ends that draft with it (T-2150, D-2430).
       (tx, vendorId) =>
-        endRegistrationDraft(tx, link.id, resumeToken, vendorId, now),
+        endRegistrationDraft(
+          tx,
+          { registrationLinkId: link.id },
+          resumeToken,
+          vendorId,
+          now,
+        ),
     );
   }
 
@@ -208,12 +207,10 @@ export class VendorRegistrationPublicService {
     token: string,
     dto: RegisterVendorDto,
     files: RegistrationFiles | undefined,
+    now = new Date(),
   ): Promise<PublicVendorRegistrationReceiptResponse> {
     const agency = await this.openAgency(token);
     const { resumeToken, ...registration } = dto;
-    if (resumeToken !== undefined) {
-      throw new BadRequestException(NO_DRAFTS_ON_PAGE);
-    }
     return this.withDocuments(
       agency.agencyId,
       agency.ownerId,
@@ -221,6 +218,15 @@ export class VendorRegistrationPublicService {
       files,
       (vendor, inTransaction) =>
         this.vendors.registerPublicly(agency, vendor, inTransaction),
+      // A registration sent from a form saved on this page ends that draft with it (T-2150a, D-22150a).
+      (tx, vendorId) =>
+        endRegistrationDraft(
+          tx,
+          { publicPageAgencyId: agency.agencyId },
+          resumeToken,
+          vendorId,
+          now,
+        ),
     );
   }
 }

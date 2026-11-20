@@ -47,6 +47,7 @@ type TrackerRow = {
   startedAt: Date;
   vendorStatus: VendorStatus | null;
   waitingOnVendor: number;
+  savedByVendor: boolean;
 };
 
 type TimelineRow = {

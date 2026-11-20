@@ -108,6 +108,7 @@ model Agency {
   clientInquiryTokenHash      String?                    @unique
   onboardingOwnerChanges      OnboardingOwnerChange[]
   inquiryRouteChanges         ClientInquiryRouteChange[]
+  vendorPublicPageDrafts      VendorOnboardingDraft[]    @relation("VendorPublicPageDrafts")
 
   @@map("agencies")
 }
@@ -9000,13 +9001,19 @@ model VendorOnboardingDraft {
   /// Set when the vendor itself saved the draft on a shared registration link (T-2150, D-2430); null = a staff draft.
   /// The owner is then the link's managing staff member. Staff draft routes never reach these rows.
   registrationLinkId String?
+  /// Set when the vendor itself saved the draft on its agency's public registration page (T-2150a, D-22150a); null
+  /// otherwise. The owner is then the agency's oldest active Owner, who sees it on the onboarding tracker; staff draft
+  /// routes never reach it. At most one of this and `registrationLinkId` is set.
+  publicPageAgencyId String?
 
   owner            User                    @relation("VendorDraftOwner", fields: [ownerId], references: [id])
   vendor           Vendor?                 @relation("VendorFromDraft", fields: [vendorId], references: [id], onDelete: Restrict)
   registrationLink VendorRegistrationLink? @relation(fields: [registrationLinkId], references: [id], onDelete: Restrict)
+  publicPageAgency Agency?                 @relation("VendorPublicPageDrafts", fields: [publicPageAgencyId], references: [id], onDelete: Restrict)
 
   @@index([ownerId, updatedAt])
   @@index([registrationLinkId])
+  @@index([publicPageAgencyId])
   @@map("vendor_onboarding_drafts")
 }
 

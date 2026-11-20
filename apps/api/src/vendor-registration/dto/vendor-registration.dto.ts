@@ -128,8 +128,9 @@ export class RegisterVendorDto extends PickType(CreateVendorDto, [
   acceptedAgreementVersion: number;
 
   /**
-   * The token of the vendor's saved form on this link (T-2150, D-2430), so the registration also ends the draft. A
-   * draft that has ended or expired since is left alone; the registration still goes through. Shared links only.
+   * The token of the vendor's saved form on this link or page (T-2150, D-2430; T-2150a, D-22150a), so the registration
+   * also ends the draft. A draft that has ended or expired since, or one saved elsewhere, is left alone; the
+   * registration still goes through.
    */
   @ApiPropertyOptional({ description: 'The token from the resume link.' })
   @IsOptional()
