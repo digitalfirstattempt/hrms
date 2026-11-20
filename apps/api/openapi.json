@@ -70905,6 +70905,9 @@
               }
             ]
           },
+          "decidesOutcome": {
+            "type": "boolean"
+          },
           "droppedAfterJoining": {
             "type": "boolean"
           },
@@ -70959,6 +70962,7 @@
           "submission",
           "recruiter",
           "vendor",
+          "decidesOutcome",
           "droppedAfterJoining",
           "preliminaryRemark",
           "preliminaryRemarkChangeId",

@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import {
   INTERVIEW_STATUS_TRIGGER,
   STAGE_LABEL,
@@ -14,6 +14,10 @@ import { snapshotRate } from '../invoices/rate-snapshot.js';
 import { applyFilledRule } from '../requirements/filled-rule.js';
 import { notifyJoined } from './joined-notice.js';
 import { moveStage } from './stage-move.js';
+import {
+  ONBOARDING_CLIENT,
+  decidesOnboarding,
+} from '../clients/onboarding-owner.js';
 import { indiaDay } from '../common/date-only.js';
 import {
   DROP_DATE_IN_FUTURE,
@@ -22,6 +26,7 @@ import {
   INTERVIEW_TIME_NOT_ALLOWED,
   INTERVIEW_TIME_REQUIRED,
   NO_JOINING_DATE,
+  NOT_OUTCOME_DECIDER,
   NO_REJECTION_REASON,
   statusNotInStage,
 } from './submission-messages.js';
@@ -40,6 +45,44 @@ export async function assertJoiningSet(
     select: { id: true },
   });
   if (!joining) throw new BadRequestException(NO_JOINING_DATE);
+}
+
+/**
+ * True for a move that confirms a Pending joining's outcome (T-2240, D-22240, FLOW-037): to Joined (Joined confirmed)
+ * or Dropped (Not joined) from any stage but those two. Whether a joining exists is the caller's read.
+ */
+export function confirmsJoiningOutcome(from: Stage, to: Stage): boolean {
+  const ended = (stage: Stage) => stage === 'JOINED' || stage === 'DROPPED';
+  return ended(to) && !ended(from);
+}
+
+/**
+ * 403 unless the caller decides the outcome of the submission's joining (T-2240, D-22240): only the Owner, the client's
+ * Manager and its onboarding owner (`decidesOnboarding`) confirm Joined or Not joined from Pending. A move that is not
+ * such a confirmation, or a submission with no joining (a drop before any joining date), passes.
+ */
+export async function assertOutcomeDecider(
+  db: Pick<Prisma.TransactionClient, 'joining'>,
+  caller: { id: string; role: string },
+  move: { submissionId: string; from: Stage; to: Stage },
+): Promise<void> {
+  if (caller.role === 'BOSS' || !confirmsJoiningOutcome(move.from, move.to)) {
+    return;
+  }
+  const joining = await db.joining.findUnique({
+    where: { submissionId: move.submissionId },
+    select: {
+      submission: {
+        select: {
+          requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
+        },
+      },
+    },
+  });
+  if (!joining) return;
+  if (!decidesOnboarding(caller, joining.submission.requirement.client)) {
+    throw new ForbiddenException(NOT_OUTCOME_DECIDER);
+  }
 }
 
 /**

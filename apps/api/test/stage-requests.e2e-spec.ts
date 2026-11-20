@@ -406,6 +406,11 @@ describe('Stage-change requests (e2e)', () => {
         otherRecruiter,
       } = await org();
       const id = await submit(recruiter, requirement.id);
+      // Approving Joined from Pending confirms the joining, so the approving TL owns the client's onboarding (T-2240).
+      await prisma.client.updateMany({
+        where: { requirements: { some: { id: requirement.id } } },
+        data: { onboardingOwnerId: tl.id },
+      });
       const joiningDate = new Date('2030-01-15');
       await prisma.joining.create({
         data: { submissionId: id, joiningDate, createdById: tl.id },

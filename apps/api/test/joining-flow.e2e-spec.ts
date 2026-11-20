@@ -85,6 +85,7 @@ describe('Joining flow (e2e)', () => {
     });
     expect(submission.status, JSON.stringify(submission.body)).toBe(201);
     return {
+      boss,
       manager,
       tl,
       rec,
@@ -124,6 +125,10 @@ describe('Joining flow (e2e)', () => {
       where: { joining: { submission: mine } },
     });
     await prisma.joining.deleteMany({ where: { submission: mine } });
+    await prisma.stageRequestStatusChange.deleteMany({
+      where: { request: { submission: mine } },
+    });
+    await prisma.stageChangeRequest.deleteMany({ where: { submission: mine } });
     await prisma.submissionStageChangeNoteEdit.deleteMany({
       where: { stageChange: { submission: mine } },
     });
@@ -443,6 +448,114 @@ describe('Joining flow (e2e)', () => {
         joiningDate: '2026-01-06',
         finalRemark: 'x',
       }).expect(404);
+    });
+  });
+
+  // T-2240 (D-22240, FLOW-037 access): only the onboarding person, the client's Manager and the Owner confirm Joined or
+  // Not joined from Pending; every other joining writer gets 403 on that move, the approval of a request included.
+  describe('who confirms Joined or Not joined (T-2240)', () => {
+    /** A Pending joining whose onboarding person is a second TL under the Manager, not the team's TL. */
+    async function pendingWithOnboarder() {
+      const p = await pipeline();
+      const onboarder = await createDeepa('TL', p.manager.id);
+      await prisma.client.update({
+        where: { id: p.client.id },
+        data: { onboardingOwnerId: onboarder.id },
+      });
+      await move(p.managerCookie, p.submissionId, 'SELECTED').expect(200);
+      const joining = await post(p.managerCookie, '/joinings', {
+        submissionId: p.submissionId,
+        joiningDate: '2026-01-05',
+      }).expect(201);
+      return { ...p, onboarder, joiningId: joining.body.id as string };
+    }
+
+    const stageOf = async (id: string) =>
+      (
+        await prisma.submission.findUniqueOrThrow({
+          where: { id },
+          select: { stage: true },
+        })
+      ).stage;
+
+    it('is 403 for a TL who is not the onboarding person, on the move and on the approval, and moves nothing', async () => {
+      const {
+        boss,
+        submissionId,
+        joiningId,
+        tlCookie,
+        managerCookie,
+        recCookie,
+      } = await pendingWithOnboarder();
+      for (const stage of ['JOINED', 'DROPPED'] as const) {
+        const refused = await move(tlCookie, submissionId, stage);
+        expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+        expect(refused.body.message).toBe(
+          "Only the onboarding owner, the client's Manager or the Owner can confirm Joined or Not joined.",
+        );
+      }
+      expect(await stageOf(submissionId)).toBe('SELECTED');
+
+      // The sheet hides the action from them: the joining says who decides.
+      const asTl = await get(tlCookie, `/joinings/${joiningId}`).expect(200);
+      expect(asTl.body.decidesOutcome).toBe(false);
+      const asManager = await get(
+        managerCookie,
+        `/joinings/${joiningId}`,
+      ).expect(200);
+      expect(asManager.body.decidesOutcome).toBe(true);
+
+      // A Recruiter's request for Joined is the same confirmation when the TL approves it.
+      const asked = await post(recCookie, '/stage-change-requests', {
+        submissionId,
+        stage: 'JOINED',
+      });
+      expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+      await post(
+        tlCookie,
+        `/stage-change-requests/${asked.body.id}/approve`,
+      ).expect(403);
+      expect(await stageOf(submissionId)).toBe('SELECTED');
+      // The Owner may decide the TL's Recruiter's request, and confirms.
+      await post(
+        await sessionFor(boss),
+        `/stage-change-requests/${asked.body.id}/approve`,
+      ).expect(200);
+      expect(await stageOf(submissionId)).toBe('JOINED');
+
+      // After Joined confirmed, a drop after joining stays with every joining writer.
+      await move(tlCookie, submissionId, 'DROPPED').expect(200);
+    });
+
+    it("lets the onboarding person, the client's Manager and the Owner confirm", async () => {
+      // The onboarding person (the team's TL here, `pipeline` names them) confirms Joined.
+      const own = await pipeline();
+      await move(own.tlCookie, own.submissionId, 'SELECTED').expect(200);
+      const joining = await post(own.tlCookie, '/joinings', {
+        submissionId: own.submissionId,
+        joiningDate: '2026-01-05',
+      }).expect(201);
+      expect(joining.body.decidesOutcome).toBe(true);
+      await move(own.tlCookie, own.submissionId, 'JOINED').expect(200);
+
+      // The client's Manager confirms Not joined while another TL owns onboarding.
+      const byManager = await pendingWithOnboarder();
+      await move(
+        byManager.managerCookie,
+        byManager.submissionId,
+        'DROPPED',
+      ).expect(200);
+      const notJoined = await get(
+        byManager.managerCookie,
+        `/joinings/${byManager.joiningId}`,
+      ).expect(200);
+      expect(notJoined.body.status).toBe('NOT_JOINED');
+
+      // The Owner confirms Joined.
+      const byOwner = await pendingWithOnboarder();
+      const ownerCookie = await sessionFor(byOwner.boss);
+      await move(ownerCookie, byOwner.submissionId, 'JOINED').expect(200);
+      expect(await stageOf(byOwner.submissionId)).toBe('JOINED');
     });
   });
 });

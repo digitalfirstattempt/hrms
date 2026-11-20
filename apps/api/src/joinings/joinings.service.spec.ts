@@ -108,6 +108,18 @@ const joiningRow = (
   submission: {
     id: SUBMISSION,
     stage: 'SELECTED',
+    requirement: {
+      id: 'r',
+      code: 1,
+      title: 'Developer',
+      client: {
+        id: 'cl',
+        name: 'Deepa Pvt Ltd',
+        managerId: ME,
+        onboardingOwner: null,
+        agency: { onboardingOwner: null },
+      },
+    },
     owner: { id: ME, name: 'Deepa' },
     candidate: {
       id: 'c',
