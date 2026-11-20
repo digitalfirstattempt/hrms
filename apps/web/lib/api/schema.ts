@@ -19173,6 +19173,7 @@ export interface components {
             notes: string | null;
             rescheduleCount: number;
             originalScheduledAt: string;
+            originalTimeSet: boolean;
             /** @enum {string|null} */
             rescheduleSide: "CANDIDATE" | "CLIENT" | null;
             /** @enum {string|null} */

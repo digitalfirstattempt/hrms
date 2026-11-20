@@ -79,6 +79,10 @@ export class InterviewResponse {
   @ApiProperty()
   originalScheduledAt: string;
 
+  /** Whether `originalScheduledAt` had a time when first booked (T-2241b, D-22241b); false = only the day. */
+  @ApiProperty()
+  originalTimeSet: boolean;
+
   /** Who asked for the latest move (T-1751): Candidate or Client rescheduled. Null until moved. */
   @ApiProperty({ enum: RESCHEDULE_SIDES, nullable: true })
   rescheduleSide: RescheduleSide | null;

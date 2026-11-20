@@ -8,7 +8,7 @@ import { StageBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode } from "@/lib/codes";
-import { formatDateTime, formatInterviewWhen } from "@/lib/datetime";
+import { formatInterviewWhen } from "@/lib/datetime";
 import type { Interview } from "./queries";
 
 /** One page of interview rounds with an Edit action per row: the Today, Upcoming and Past lists and the Line-up sheet (T-1714). */
@@ -46,7 +46,7 @@ export function InterviewTable({
                 {interview.mode && <p className="text-xs text-muted-foreground">{INTERVIEW_MODE_LABEL[interview.mode]}</p>}
                 {interview.rescheduleCount > 0 && (
                   <p className="text-xs text-muted-foreground">
-                    Was {formatDateTime(interview.originalScheduledAt)}
+                    Was {formatInterviewWhen(interview.originalScheduledAt, interview.originalTimeSet)}
                     {interview.rescheduleSide ? ` · ${RESCHEDULE_SIDE_LABEL[interview.rescheduleSide]}` : ""}
                   </p>
                 )}

@@ -131,6 +131,12 @@ const INTERVIEW_SELECT = {
   originalScheduledAt: true,
   rescheduleSide: true,
   result: true,
+  // The first change row says whether the first booking had a time (T-2241b, D-22241b).
+  changes: {
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: 1,
+    select: { fromScheduledAt: true, fromTimeSet: true, toTimeSet: true },
+  },
   submission: { select: SUBMISSION_BRIEF_SELECT },
   createdBy: PERSON,
   createdAt: true,
@@ -155,13 +161,37 @@ const BREAKDOWN_SUBMISSION = {
 /** Interviews of live submissions (on the board). */
 const ACTIVE: Prisma.InterviewWhereInput = { submission: LIVE_SUBMISSION };
 
+/**
+ * Whether the first booking had a time (T-2241b, D-22241b). A row from before the first time was
+ * kept (`originalScheduledAt` null) is scheduled where it is, so its own `timeSet` answers. Else the
+ * first change row does: the booking row (`fromScheduledAt` null) by its `toTimeSet`, an older first
+ * row (a move, the booking row never written) by its `fromTimeSet`. No change row at all is an
+ * interview from before day-only rounds existed, so it had a time.
+ */
+export function originalTimeSetOf(row: {
+  timeSet: boolean;
+  originalScheduledAt: Date | null;
+  changes: {
+    fromScheduledAt: Date | null;
+    fromTimeSet: boolean;
+    toTimeSet: boolean;
+  }[];
+}): boolean {
+  if (row.originalScheduledAt === null) return row.timeSet;
+  const first = row.changes[0];
+  if (!first) return true;
+  return first.fromScheduledAt === null ? first.toTimeSet : first.fromTimeSet;
+}
+
 function toResponse(row: InterviewRow): InterviewResponse {
+  const { changes: _first, ...rest } = row;
   return {
-    ...row,
+    ...rest,
     scheduledAt: row.scheduledAt.toISOString(),
     originalScheduledAt: (
       row.originalScheduledAt ?? row.scheduledAt
     ).toISOString(),
+    originalTimeSet: originalTimeSetOf(row),
     createdAt: row.createdAt.toISOString(),
   };
 }
