@@ -135,6 +135,14 @@ export function formatInterviewWhen(iso: string, timeSet: boolean) {
   return timeSet ? formatDateTime(iso) : `${formatDay(iso)} (time not set)`;
 }
 
+/**
+ * The day of a day-only interview an SLA clock runs on ("Sat, 10 Oct, 2026 (time not set)"), or null when the clock has
+ * a real start time to print (T-2241). Such a clock's `startedAt` is the end of that day, so it is never shown as a time.
+ */
+export function dayOnlyInterview(clock: { interviewAt: string | null; timeSet: boolean }) {
+  return clock.interviewAt && !clock.timeSet ? formatInterviewWhen(clock.interviewAt, false) : null;
+}
+
 /** Whole days since an instant, counted in India days (0 = today). `today` is a `YYYY-MM-DD` to count to. */
 export function ageInDays(createdAt: string, today = todayInIndia()) {
   const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${kolkataDay(createdAt)}T00:00:00Z`)) / 86_400_000;

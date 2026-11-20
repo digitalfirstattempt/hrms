@@ -13,7 +13,7 @@ import { STAGE_DOT } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { candidateCode, requirementCode } from "@/lib/codes";
-import { ageInDays, formatAge, formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { ageInDays, formatAge, formatBusinessDate, formatDateTime, formatInterviewWhen } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
@@ -225,7 +225,7 @@ function CandidateRow({ item, seesBilling }: { item: PipelineCandidate; seesBill
           <li key={i.id} className="flex flex-wrap items-center gap-1.5">
             <span className="tabular text-muted-foreground">Round {i.round}</span>
             <InterviewStatusBadge status={i.status} />
-            <span className="text-muted-foreground">{formatDateTime(i.scheduledAt)}</span>
+            <span className="tabular text-muted-foreground">{formatInterviewWhen(i.scheduledAt, i.timeSet)}</span>
           </li>
         ))}
       </ul>,

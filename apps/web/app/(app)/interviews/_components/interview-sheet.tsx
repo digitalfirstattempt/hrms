@@ -302,10 +302,10 @@ function InterviewHistory({ id }: { id: string }) {
         <>
           <span className="flex flex-wrap items-center gap-1.5">
             <InterviewStatusBadge status={change.toStatus} />
-            <span className="tabular">{formatInterviewWhen(change.toScheduledAt, true)}</span>
+            <span className="tabular">{formatInterviewWhen(change.toScheduledAt, change.toTimeSet)}</span>
           </span>
-          {change.fromScheduledAt && change.fromScheduledAt !== change.toScheduledAt && (
-            <span className="text-muted-foreground">Was {formatInterviewWhen(change.fromScheduledAt, true)}</span>
+          {change.fromScheduledAt && (change.fromScheduledAt !== change.toScheduledAt || change.fromTimeSet !== change.toTimeSet) && (
+            <span className="text-muted-foreground">Was {formatInterviewWhen(change.fromScheduledAt, change.fromTimeSet)}</span>
           )}
           {change.rescheduleSide && <span className="text-muted-foreground">{RESCHEDULE_SIDE_LABEL[change.rescheduleSide]}</span>}
           {change.result && <span className="text-muted-foreground">Result: {INTERVIEW_RESULT_LABEL[change.result]}</span>}
