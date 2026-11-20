@@ -124,6 +124,7 @@ describe('Per-agency settings (e2e)', () => {
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     const byUser = { changedById: { in: userIds } };
     await prisma.appSettingChange.deleteMany({ where: byUser });
+    await prisma.companySettingsChange.deleteMany({ where: byUser });
     await prisma.leavePolicyChange.deleteMany({ where: byUser });
     await prisma.deductionComponentChange.deleteMany({ where: byUser });
     await prisma.earningComponentChange.deleteMany({ where: byUser });

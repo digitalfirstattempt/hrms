@@ -66,6 +66,7 @@ model Agency {
   apiKeys                        ApiKey[]
   appSettings                    AppSetting[]
   companySettings                CompanySettings[]
+  companySettingsChanges         CompanySettingsChange[]
   platformSellerProfile          PlatformSellerProfile?
   platformAccessSetting          PlatformAccessSetting?
   leaveTypes                     LeaveType[]
@@ -1149,6 +1150,7 @@ model User {
   scheduledReportRecipients             ScheduledReportRecipient[]
   offerLetterEmailsSent                 OfferLetterEmail[]                    @relation("OfferLetterEmailSentBy")
   companySettingsEdits                  CompanySettings[]                     @relation("CompanySettingsUpdatedBy")
+  companySettingsChanges                CompanySettingsChange[]               @relation("CompanySettingsChangeBy")
   platformSellerEdits                   PlatformSellerProfile[]               @relation("PlatformSellerUpdatedBy")
   platformAccessSettingEdits            PlatformAccessSetting[]               @relation("PlatformAccessSettingUpdatedBy")
   agencyBrandingEdits                   AgencyBranding[]                      @relation("AgencyBrandingUpdatedBy")
@@ -5168,6 +5170,26 @@ model CompanySettings {
   @@index([updatedById])
   @@index([agencyId])
   @@map("company_settings")
+}
+
+/// One change to an agency's company settings (T-2210, NEW-013, D-22210): who, when, and each field it changed with the
+/// value before and after. The bank account number is kept masked to its last four digits on both sides; every other
+/// field is kept in clear. Append-only (trigger, `APPEND_ONLY_TABLES`); an Audit Center source.
+model CompanySettingsChange {
+  id          String   @id @default(uuid())
+  agencyId    String
+  /// `[{ field, from, to }]` in form order, only the fields this write changed. `from` is null on the first write.
+  changes     Json
+  changedById String
+  createdAt   DateTime @default(now())
+
+  agency    Agency @relation(fields: [agencyId], references: [id])
+  changedBy User   @relation("CompanySettingsChangeBy", fields: [changedById], references: [id])
+
+  @@index([agencyId, createdAt])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("company_settings_changes")
 }
 
 /// One admin-configurable setting (T-740, D-072): `key` is a key of `APP_SETTINGS` in `@fa/shared`, `value` the Owner's

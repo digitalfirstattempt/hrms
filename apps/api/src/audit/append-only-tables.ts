@@ -78,6 +78,7 @@ export const APPEND_ONLY_TABLES = [
   'platform_admin_changes',
   'support_request_changes',
   'app_setting_changes',
+  'company_settings_changes',
   'policy_changes',
   'data_export_events',
   'restore_tests',

@@ -57,6 +57,9 @@ describe('Company settings (e2e)', () => {
 
   afterAll(async () => {
     await restoreCompanySettings(prisma);
+    await prisma.companySettingsChange.deleteMany({
+      where: { changedById: { in: userIds } },
+    });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
@@ -256,6 +259,107 @@ describe('Company settings (e2e)', () => {
       }
       const after = await get(cookies.BOSS).expect(200);
       expect(after.body).toMatchObject(COMPANY_STATUTORY);
+    });
+
+    // T-2210 (D-22210): one change row per write, every field in clear but the bank account number.
+    it('writes one change row with who, when and the values before and after, the account number masked', async () => {
+      const startedAt = new Date();
+      const res = await put(cookies.BOSS, {
+        ...base,
+        bankAccountNumber: '000987654321',
+        signatoryName: 'Deepa R',
+        terms: null,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const rows = await prisma.companySettingsChange.findMany({
+        where: { changedById: boss.id, createdAt: { gte: startedAt } },
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0].agencyId).toBe(BOOTSTRAP_AGENCY_ID);
+      expect(rows[0].changes).toEqual([
+        { field: 'bankAccountNumber', from: '****6789', to: '****4321' },
+        { field: 'terms', from: COMPANY_STATUTORY.terms, to: null },
+        {
+          field: 'signatoryName',
+          from: COMPANY_STATUTORY.signatoryName,
+          to: 'Deepa R',
+        },
+      ]);
+      expect(JSON.stringify(rows[0].changes)).not.toContain('000987654321');
+      expect(JSON.stringify(rows[0].changes)).not.toContain('000123456789');
+
+      // The same values again change nothing and write no row.
+      await put(cookies.BOSS, {
+        ...base,
+        bankAccountNumber: '000987654321',
+      }).expect(200);
+      expect(
+        await prisma.companySettingsChange.count({
+          where: { changedById: boss.id, createdAt: { gte: startedAt } },
+        }),
+      ).toBe(1);
+
+      // The Owner and Accounts read the trail; the bank number stays masked.
+      for (const role of ['BOSS', 'ACCOUNTS'] as const) {
+        const trail = await http()
+          .get('/api/v1/company-settings/changes?pageSize=100')
+          .set('Cookie', cookies[role])
+          .expect(200);
+        const mine = trail.body.items.find(
+          (i: { id: string }) => i.id === rows[0].id,
+        );
+        expect(mine).toMatchObject({
+          changedBy: { id: boss.id, name: boss.name },
+          createdAt: rows[0].createdAt.toISOString(),
+        });
+        expect(mine.changes[0]).toEqual({
+          field: 'bankAccountNumber',
+          label: 'Bank account number',
+          from: '****6789',
+          to: '****4321',
+        });
+      }
+      for (const role of ['MANAGER', 'TL', 'RECRUITER'] as const) {
+        await http()
+          .get('/api/v1/company-settings/changes')
+          .set('Cookie', cookies[role])
+          .expect(403);
+      }
+
+      // An Audit Center row names the fields, never the values.
+      const audit = await http()
+        .get(`/api/v1/audit-events?area=SETTINGS&actorId=${boss.id}`)
+        .set('Cookie', cookies.BOSS)
+        .expect(200);
+      expect(
+        audit.body.items.map((i: { action: string; detail: string }) => [
+          i.action,
+          i.detail,
+        ]),
+      ).toContainEqual([
+        'Company settings changed',
+        'Bank account number, Terms, Signatory name',
+      ]);
+    });
+
+    it('keeps the trail append-only on the app’s own connections', async () => {
+      await put(cookies.BOSS, { ...base, signatoryName: 'Deepa K' }).expect(
+        200,
+      );
+      const row = await prisma.companySettingsChange.findFirstOrThrow({
+        where: { changedById: boss.id },
+        orderBy: { createdAt: 'desc' },
+      });
+      const appDb = app.get(PrismaService);
+      await expect(
+        appDb.companySettingsChange.update({
+          where: { id: row.id },
+          data: { changes: [] },
+        }),
+      ).rejects.toThrow(/append-only/);
+      await expect(
+        appDb.companySettingsChange.delete({ where: { id: row.id } }),
+      ).rejects.toThrow(/append-only/);
     });
 
     it('is changed by nobody but the Owner (403)', async () => {

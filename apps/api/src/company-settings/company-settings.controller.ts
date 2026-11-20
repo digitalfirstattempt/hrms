@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put } from '@nestjs/common';
+import { Body, Controller, Get, Put, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiForbiddenResponse,
@@ -11,8 +11,12 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { PaginationQuery } from '../common/pagination.query.js';
 import { CompanySettingsService } from './company-settings.service.js';
-import { CompanySettingsResponse } from './dto/company-settings.response.js';
+import {
+  CompanySettingsChangePage,
+  CompanySettingsResponse,
+} from './dto/company-settings.response.js';
 import { UpdateCompanySettingsDto } from './dto/update-company-settings.dto.js';
 
 /**
@@ -31,6 +35,20 @@ export class CompanySettingsController {
   })
   get(@CurrentUser() user: SessionUser): Promise<CompanySettingsResponse> {
     return this.settings.get(user);
+  }
+
+  /** The changes, newest first, with the values before and after; the bank account number masked (T-2210, D-22210). */
+  @Get('changes')
+  @Roles(...COMPANY_SETTINGS_READ_ROLES)
+  @ApiOkResponse({ type: CompanySettingsChangePage })
+  @ApiForbiddenResponse({
+    description: 'Only the Owner and Accounts read them.',
+  })
+  changes(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<CompanySettingsChangePage> {
+    return this.settings.changes(user, query);
   }
 
   @Put()

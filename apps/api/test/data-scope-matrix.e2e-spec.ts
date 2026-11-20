@@ -879,6 +879,9 @@ describe('Data scope role matrix (e2e)', () => {
     });
     await prisma.invoice.deleteMany(where('createdById', userIds));
     await restoreCompanySettings(prisma);
+    await prisma.companySettingsChange.deleteMany(
+      where('changedById', userIds),
+    );
     await prisma.vendorPayoutEvent.deleteMany({
       where: { payout: { joining: { createdById: { in: userIds } } } },
     });
