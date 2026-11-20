@@ -50,6 +50,7 @@ import {
   UpdateVendorRegistrationDraftDto,
 } from './dto/vendor-registration.dto.js';
 import {
+  CreatedVendorPublicPageDraftResponse,
   CreatedVendorPublicRegistrationPageResponse,
   CreatedVendorRegistrationDraftResponse,
   CreatedVendorRegistrationLinkResponse,
@@ -285,7 +286,10 @@ export class VendorRegistrationPublicPageController {
 @UseGuards(IntakeThrottleGuard)
 @Controller('vendor-registration/agency/:token')
 export class VendorPublicRegistrationController {
-  constructor(private readonly registration: VendorRegistrationPublicService) {}
+  constructor(
+    private readonly registration: VendorRegistrationPublicService,
+    private readonly drafts: VendorRegistrationDraftsService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: PublicVendorRegistrationAgencyResponse })
@@ -334,5 +338,53 @@ export class VendorPublicRegistrationController {
       await registrationFrom(form),
       files,
     );
+  }
+
+  /**
+   * Saves a half-filled form on the agency's page (T-2150a, D-22150a) and mails the link to finish to the email typed
+   * on it. Counts as a submit on the intake throttle, since it sends a mail. Raw text only, like the shared link's.
+   */
+  @Post('drafts')
+  @ApiCreatedResponse({ type: CreatedVendorPublicPageDraftResponse })
+  @ApiBadRequestResponse({
+    description: 'No email address, or a field is too long or unknown.',
+  })
+  @ApiNotFoundResponse({ description: 'The page is not available.' })
+  @ApiConflictResponse({ description: 'The page holds too many saved forms.' })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  saveDraft(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+    @Body() body: SaveVendorRegistrationDraftDto,
+  ): Promise<CreatedVendorPublicPageDraftResponse> {
+    return this.drafts.createOnPage(token, body);
+  }
+
+  /** Saves the form again under the resume token in the body; no mail. */
+  @Put('drafts')
+  @ApiOkResponse({ type: PublicVendorRegistrationDraftResponse })
+  @ApiNotFoundResponse({
+    description: 'The page or the saved form is not valid.',
+  })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  updateDraft(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+    @Body() body: UpdateVendorRegistrationDraftDto,
+  ): Promise<PublicVendorRegistrationDraftResponse> {
+    return this.drafts.saveOnPage(token, body);
+  }
+
+  /** Opens a form saved on this page from the mailed link; every refusal is the one 404. */
+  @Post('drafts/resume')
+  @HttpCode(200)
+  @ApiOkResponse({ type: PublicVendorRegistrationDraftResponse })
+  @ApiNotFoundResponse({
+    description: 'The page or the saved form is not valid.',
+  })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  resumeDraft(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+    @Body() body: ResumeVendorRegistrationDraftDto,
+  ): Promise<PublicVendorRegistrationDraftResponse> {
+    return this.drafts.resumeOnPage(token, body.token);
   }
 }

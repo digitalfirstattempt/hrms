@@ -5,6 +5,7 @@ import { IntakeThrottle } from '../client-onboarding/intake-throttle.js';
 import { IntakeThrottleGuard } from '../client-onboarding/intake-throttle.guard.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { LimitsModule } from '../limits/limits.module.js';
+import { MailModule } from '../mail/mail.module.js';
 import { VendorsModule } from '../vendors/vendors.module.js';
 import {
   VendorRegistrationController,
@@ -18,7 +19,7 @@ import { VendorRegistrationPublicService } from './vendor-registration-public.se
 
 /** Vendor self-registration through a shared link (T-1905, D-1930) or the agency's public page (T-2049, D-2141). */
 @Module({
-  imports: [VendorsModule, AppSettingsModule, LimitsModule],
+  imports: [VendorsModule, AppSettingsModule, LimitsModule, MailModule],
   controllers: [
     VendorRegistrationController,
     VendorRegistrationPublicController,

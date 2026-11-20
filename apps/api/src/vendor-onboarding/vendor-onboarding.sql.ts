@@ -58,12 +58,13 @@ export const WAITING_ON_VENDOR_SQL = Prisma.sql`(
 )`;
 
 /**
- * Drafts the caller may see, as a condition on `d`: the Owner every draft, a Manager their own. Same cases as
- * `draftScope` in `vendors/vendor-drafts.service.ts`; change both together.
+ * Drafts the caller may see, as a condition on `d` and its owner `u`: the Owner every draft of the agency, a Manager
+ * their own. Same cases as `draftScope` in `vendors/vendor-drafts.service.ts`; change both together. A draft a vendor
+ * saved on the agency's public page (T-2150a, D-22150a) is owned by the agency's Owner, so only an Owner sees it.
  */
 function draftScopeSql(caller: Caller): Prisma.Sql {
   return isOwner(caller.role)
-    ? Prisma.sql`TRUE`
+    ? Prisma.sql`u."agencyId" = ${caller.agencyId}`
     : Prisma.sql`d."ownerId" = ${caller.id}`;
 }
 
@@ -78,7 +79,8 @@ export function trackerCte(caller: Caller, now: Date): Prisma.Sql {
       v."vendorType"::text AS "vendorType",
       ${VENDOR_ONBOARDING_STATE_SQL} AS "state",
       u."name" AS "ownerName", COALESCE(dr."createdAt", v."createdAt") AS "startedAt",
-      v."status"::text AS "vendorStatus", ${WAITING_ON_VENDOR_SQL} AS "waitingOnVendor"
+      v."status"::text AS "vendorStatus", ${WAITING_ON_VENDOR_SQL} AS "waitingOnVendor",
+      FALSE AS "savedByVendor"
     FROM (
       SELECT * FROM "vendors" WHERE "archivedAt" IS NULL AND ${vendorScopeSql(caller)}
     ) v
@@ -89,11 +91,13 @@ export function trackerCte(caller: Caller, now: Date): Prisma.Sql {
       COALESCE(NULLIF(BTRIM(d."data"->>'name'), ''), 'Untitled draft'),
       NULLIF(BTRIM(d."data"->>'city'), ''),
       CASE WHEN d."data"->>'vendorType' IN ('FREELANCER', 'AGENCY') THEN d."data"->>'vendorType' END,
-      'DRAFT'::text, u."name", d."createdAt", NULL::text, 0::int
+      'DRAFT'::text, u."name", d."createdAt", NULL::text, 0::int,
+      d."publicPageAgencyId" IS NOT NULL
     FROM "vendor_onboarding_drafts" d
     JOIN "users" u ON u."id" = d."ownerId"
     WHERE d."submittedAt" IS NULL AND d."discardedAt" IS NULL AND d."expiresAt" > ${now}
-      -- A vendor's own saved registration (T-2150, D-2430) is not a staff draft and stays off the tracker.
+      -- A vendor's own saved registration on a shared link (T-2150, D-2430) stays off the tracker. One saved on the
+      -- agency's public page belongs to the agency and shows to its Owner, marked as the vendor's (T-2150a, D-22150a).
       AND d."registrationLinkId" IS NULL
       AND ${draftScopeSql(caller)}
   )`;

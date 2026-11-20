@@ -21,9 +21,10 @@ export const VENDOR_REGISTRATION_LINK_DAYS = 30;
 export const VENDOR_REGISTRATION_LINK_MAX_DAYS = 90;
 
 /**
- * Most open saved registrations one shared link may hold at once (T-2150, D-2430). A link is shared with many vendors and
- * the save is public, so this bounds what one link can store; a vendor's own draft idles out like a staff draft
- * (`VENDOR_DRAFT_IDLE_DAYS`) and its resume link follows `VENDOR_DRAFT_LINK_DAYS`.
+ * Most open saved registrations one shared link may hold at once (T-2150, D-2430), and one agency's public registration
+ * page too (T-2150a, D-22150a). A link is shared with many vendors and the save is public, so this bounds what one link
+ * or page can store; a vendor's own draft idles out like a staff draft (`VENDOR_DRAFT_IDLE_DAYS`) and its resume link
+ * follows `VENDOR_DRAFT_LINK_DAYS`.
  */
 export const MAX_OPEN_REGISTRATION_DRAFTS_PER_LINK = 200;
 

@@ -58,8 +58,8 @@ export function VendorRegisterForm({ kind = "link", token }: { kind?: Registrati
     );
   }
   const card: CardProps = { kind, token, agencyName: link.data.agencyName, agreement: link.data.agreement, onAgreementChanged: () => link.refetch() };
-  // Saved forms are kept on shared links only (T-2150, D-2430); the agency's public page has none.
-  return kind === "link" ? <ResumeLoader {...card} /> : <RegisterCard {...card} resumed={null} resumeProblem={null} />;
+  // Both a shared link (T-2150, D-2430) and the agency's public page (T-2150a, D-22150a) keep saved forms.
+  return <ResumeLoader {...card} />;
 }
 
 /**
@@ -69,7 +69,7 @@ export function VendorRegisterForm({ kind = "link", token }: { kind?: Registrati
  */
 function ResumeLoader(props: CardProps) {
   const [resumeToken] = useState(() => resumeTokenFromHash(window.location.hash));
-  const resume = useResumeRegistrationDraft(props.token);
+  const resume = useResumeRegistrationDraft(props.kind, props.token);
   const redeem = resume.mutate;
   useEffect(() => {
     if (resumeToken === null) return;
@@ -88,11 +88,13 @@ function ResumeLoader(props: CardProps) {
 
 function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, resumed, resumeProblem }: CardProps & { resumed: Resumed | null; resumeProblem: string | null }) {
   const register = useRegisterVendor(kind, token);
-  const saveDraft = useSaveRegistrationDraft(token);
+  const saveDraft = useSaveRegistrationDraft(kind, token);
   const typed = resumed?.data ?? {};
   // The saved form this page writes to: its token names it on the next save and ends it on Register.
   const [saved, setSaved] = useState<{ token: string; expiresAt: string } | null>(resumed ? { token: resumed.token, expiresAt: resumed.expiresAt } : null);
   const [savedLink, setSavedLink] = useState<string | null>(null);
+  // On the public page the link to finish is emailed (T-2150a, D-22150a): the address it went to, once it has.
+  const [emailedTo, setEmailedTo] = useState<string | null>(null);
   const downloadPdf = useDownloadRegistrationAgreementPdf(kind, token);
   // Unchecked by default and never remembered (Excel Vendor Agreement step 4): the vendor ticks it for this version.
   const [agreed, setAgreed] = useState(false);
@@ -199,11 +201,25 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
       { data, resumeToken: saved?.token ?? null },
       {
         onSuccess: async (result) => {
+          const created = result.token !== saved?.token;
           setSaved({ token: result.token, expiresAt: result.expiresAt });
-          const url = resumeLink(window.location.origin, window.location.pathname, result.token);
-          setSavedLink(url);
           // The draft behind the old link was no longer open, so this save made a new one: the old link stops working.
           const lead = result.renewed ? "Your earlier saved form had expired, so this is saved as a new one with a new link." : "Form saved.";
+          // On the public page a later save keeps the link already emailed or shown.
+          if (kind === "agency" && !created) {
+            toast.success("Form saved.");
+            return;
+          }
+          if (result.emailed) {
+            const address = data.contactEmail?.trim() ?? "";
+            setEmailedTo(address);
+            setSavedLink(null);
+            toast.success(`${lead} We emailed the link to finish it to ${address}.`);
+            return;
+          }
+          setEmailedTo(null);
+          const url = resumeLink(window.location.origin, window.location.pathname, result.token);
+          setSavedLink(url);
           try {
             await navigator.clipboard.writeText(url);
             toast.success(`${lead} The link to finish it is copied.`);
@@ -385,45 +401,39 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
             </div>
           </fieldset>
           <FormErrorNote />
-          {kind === "link" && (
-            <div className="grid gap-2 rounded-md border bg-muted/40 p-3 text-sm" role="group" aria-label="Save and finish later">
-              <p className="text-muted-foreground">
-                {saved
-                  ? `Saved. Your link to finish works until ${formatDateTimeWithYear(saved.expiresAt)}; saving again extends it. Documents and the agreement tick are not saved.`
-                  : "Not ready yet? Save what you have typed and get a link to finish later. Documents and the agreement tick are not saved."}
-              </p>
-              <Button type="button" variant="outline" className="w-fit" disabled={saveDraft.isPending} onClick={onSaveDraft}>
-                <Save aria-hidden /> {saveDraft.isPending ? "Saving…" : saved ? "Save again" : "Save and finish later"}
-              </Button>
-              {saveDraft.error && (
-                <ErrorNote variant="plain" size="xs">
-                  {errorMessage(saveDraft.error)}
-                </ErrorNote>
-              )}
-              {savedLink && (
-                <>
-                  <div className="flex gap-2">
-                    <Input readOnly aria-label="Link to finish your registration" value={savedLink} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      aria-label="Copy the link"
-                      onClick={() =>
-                        navigator.clipboard.writeText(savedLink).then(
-                          () => toast.success("Link copied."),
-                          () => toast.message("Copy the link from the box."),
-                        )
-                      }
-                    >
-                      <Copy />
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">Keep this link private: anyone who has it can see what you typed.</p>
-                </>
-              )}
-            </div>
-          )}
+          <div className="grid gap-2 rounded-md border bg-muted/40 p-3 text-sm" role="group" aria-label="Save and finish later">
+            <p className="text-muted-foreground">{saveNote(kind, saved, emailedTo, savedLink !== null)}</p>
+            <Button type="button" variant="outline" className="w-fit" disabled={saveDraft.isPending} onClick={onSaveDraft}>
+              <Save aria-hidden /> {saveDraft.isPending ? "Saving…" : saved ? "Save again" : "Save and finish later"}
+            </Button>
+            {saveDraft.error && (
+              <ErrorNote variant="plain" size="xs">
+                {errorMessage(saveDraft.error)}
+              </ErrorNote>
+            )}
+            {savedLink && (
+              <>
+                <div className="flex gap-2">
+                  <Input readOnly aria-label="Link to finish your registration" value={savedLink} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Copy the link"
+                    onClick={() =>
+                      navigator.clipboard.writeText(savedLink).then(
+                        () => toast.success("Link copied."),
+                        () => toast.message("Copy the link from the box."),
+                      )
+                    }
+                  >
+                    <Copy />
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">Keep this link private: anyone who has it can see what you typed.</p>
+              </>
+            )}
+          </div>
           <Button type="submit" disabled={register.isPending}>
             {register.isPending ? "Sending…" : "Register"}
           </Button>
@@ -434,6 +444,24 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
 }
 
 const AGREE_FIRST = "Read the vendor agreement and tick that you agree.";
+
+const NOT_KEPT = "Documents and the agreement tick are not saved.";
+
+/**
+ * The sentence above the save button. A shared link shows the link to finish (T-2150, D-2430); the public page emails it
+ * to the address typed (T-2150a, D-22150a) and shows it only when the mail did not go out.
+ */
+function saveNote(kind: RegistrationKind, saved: { expiresAt: string } | null, emailedTo: string | null, linkShown: boolean): string {
+  if (!saved) {
+    return kind === "link"
+      ? `Not ready yet? Save what you have typed and get a link to finish later. ${NOT_KEPT}`
+      : `Not ready yet? Type your email, save what you have typed, and we will email you a link to finish later. ${NOT_KEPT}`;
+  }
+  const until = formatDateTimeWithYear(saved.expiresAt);
+  if (emailedTo) return `Saved. We emailed a link to finish to ${emailedTo}; it works until ${until}, and saving again extends it. ${NOT_KEPT}`;
+  if (kind === "agency" && linkShown) return `Saved. We could not email the link, so keep the one below. It works until ${until}; saving again extends it. ${NOT_KEPT}`;
+  return `Saved. Your link to finish works until ${until}; saving again extends it. ${NOT_KEPT}`;
+}
 
 /** The day a version was published, as India reads it. */
 function effectiveDay(iso: string): string {

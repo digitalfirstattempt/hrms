@@ -11972,6 +11972,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-registration/agency/{token}/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["VendorPublicRegistrationController_updateDraft"];
+        post: operations["VendorPublicRegistrationController_saveDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-registration/agency/{token}/drafts/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPublicRegistrationController_resumeDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agency-registrations/public": {
         parameters: {
             query?: never;
@@ -25348,6 +25380,13 @@ export interface components {
             agencyName: string;
             agreement: components["schemas"]["VendorAgreementTermsResponse"];
         };
+        CreatedVendorPublicPageDraftResponse: {
+            data: components["schemas"]["VendorRegistrationDraftData"];
+            /** Format: date-time */
+            expiresAt: string;
+            token: string;
+            emailed: boolean;
+        };
         RegisterAgencyDto: {
             /** @example Deepa Staffing */
             agencyName: string;
@@ -25824,6 +25863,8 @@ export interface components {
             vendorStatus: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED" | null;
             /** @description Document requests waiting on the vendor: asked for and not sent, or sent back for correction. 0 for a draft. */
             waitingOnVendor: number;
+            /** @description A draft the vendor saved itself on the agency's public registration page (T-2150a): staff cannot open it in the add-vendor wizard; the vendor finishes it. False for every other row. */
+            savedByVendor: boolean;
             /**
              * Format: date-time
              * @description When the vendor was added, or the draft started.
@@ -57918,6 +57959,137 @@ export interface operations {
                 };
             };
             /** @description The page is not available, or the version has no PDF. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPublicRegistrationController_updateDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVendorRegistrationDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicVendorRegistrationDraftResponse"];
+                };
+            };
+            /** @description The page or the saved form is not valid. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPublicRegistrationController_saveDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveVendorRegistrationDraftDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedVendorPublicPageDraftResponse"];
+                };
+            };
+            /** @description No email address, or a field is too long or unknown. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The page is not available. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The page holds too many saved forms. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPublicRegistrationController_resumeDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeVendorRegistrationDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicVendorRegistrationDraftResponse"];
+                };
+            };
+            /** @description The page or the saved form is not valid. */
             404: {
                 headers: {
                     [name: string]: unknown;
