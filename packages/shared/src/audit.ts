@@ -39,7 +39,8 @@ export const AUDIT_EXPORT_MAX_ROWS = 50_000;
 /**
  * Prisma enum `SensitiveReadKind` (T-2154, D-22154b): a read of personal or pay data that leaves a `sensitive_reads`
  * row (who, whose, when). An employee's own payslips and documents are not logged; identity numbers keep their own
- * reveal events (`employee_identity_events`, `vendor_identity_events`).
+ * reveal events (`employee_identity_events`, `vendor_identity_events`). A list or export of many people (T-2211,
+ * D-22211) is one row with the row count and the filters: `SENSITIVE_LIST_READ_KINDS`.
  */
 export const SENSITIVE_READ_KINDS = [
   "CANDIDATE_PROFILE",
@@ -50,8 +51,24 @@ export const SENSITIVE_READ_KINDS = [
   "VENDOR_DOCUMENT",
   "AUDIT_EXPORT",
   "APPLICATION_RESUME",
+  "EMPLOYEE_LIST",
+  "STATUTORY_EXPORT",
+  "RECONCILIATION_EXPORT",
+  "BANK_FILE",
 ] as const;
 export type SensitiveReadKind = (typeof SENSITIVE_READ_KINDS)[number];
+
+/**
+ * The reads of many people at once (T-2211, D-22211): the staff list when it carries salaries, the statutory export, the
+ * disbursement reconciliation export and the bank transfer file. One row per read, with `rowCount` and `filters`.
+ */
+export const SENSITIVE_LIST_READ_KINDS = [
+  "EMPLOYEE_LIST",
+  "STATUTORY_EXPORT",
+  "RECONCILIATION_EXPORT",
+  "BANK_FILE",
+] as const satisfies readonly SensitiveReadKind[];
+export type SensitiveListReadKind = (typeof SENSITIVE_LIST_READ_KINDS)[number];
 
 export const SENSITIVE_READ_LABEL: Record<SensitiveReadKind, string> = {
   CANDIDATE_PROFILE: "Candidate profile opened",
@@ -62,4 +79,8 @@ export const SENSITIVE_READ_LABEL: Record<SensitiveReadKind, string> = {
   VENDOR_DOCUMENT: "Vendor KYC document downloaded",
   AUDIT_EXPORT: "Audit log exported",
   APPLICATION_RESUME: "Job applicant resume downloaded",
+  EMPLOYEE_LIST: "Staff list with salaries viewed",
+  STATUTORY_EXPORT: "Statutory export downloaded",
+  RECONCILIATION_EXPORT: "Disbursement reconciliation exported",
+  BANK_FILE: "Bank transfer file downloaded",
 };

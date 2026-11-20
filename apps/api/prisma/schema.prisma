@@ -1504,12 +1504,16 @@ enum SensitiveReadKind {
   VENDOR_DOCUMENT
   AUDIT_EXPORT
   APPLICATION_RESUME
+  EMPLOYEE_LIST
+  STATUTORY_EXPORT
+  RECONCILIATION_EXPORT
+  BANK_FILE
 }
 
 /// One read of personal or pay data (T-2154, NEW-058, D-22154b): who opened whose candidate profile, resume, salary,
 /// payslip, KYC document, or exported the audit log. Append-only (DB trigger). The ids carry no foreign keys on purpose:
 /// a read log must never block archiving or test cleanup of what was read, and it keeps the ids after either goes.
-/// Exactly one of `candidateId`, `employeeId`, `vendorId` is set, except for AUDIT_EXPORT and APPLICATION_RESUME, which
+/// Exactly one of `candidateId`, `employeeId`, `vendorId` is set, except for AUDIT_EXPORT, the list and export kinds (T-2211) and APPLICATION_RESUME, which
 /// have none; APPLICATION_RESUME keeps the job application's id in `recordId` (CHECK). Deleted by age only by the retention
 /// job's SENSITIVE_READS class (T-2154).
 model SensitiveRead {
@@ -1521,8 +1525,10 @@ model SensitiveRead {
   vendorId    String?
   /// The document, payslip or file read, when the read is of one row of a child table.
   recordId    String?
-  /// Rows in an AUDIT_EXPORT file.
+  /// Rows in an AUDIT_EXPORT file, or people on a list or in an export (T-2211, D-22211).
   rowCount    Int?
+  /// The filters of a list or export read (T-2211, D-22211): the query as sent, never a value read.
+  filters     Json?
   createdAt   DateTime          @default(now())
 
   @@index([createdAt])

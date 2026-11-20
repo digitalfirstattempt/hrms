@@ -22,6 +22,7 @@ function serviceWith(total: number) {
       aggregate: vi.fn(),
       groupBy: vi.fn(),
     },
+    sensitiveRead: { create: vi.fn().mockResolvedValue({}) },
     $transaction: vi
       .fn()
       .mockResolvedValue([[], total, { _sum: {} }, [], 0, 0]),
@@ -36,16 +37,27 @@ function serviceWith(total: number) {
 
 describe('PayrollDisbursementsService.reconciliationExport (T-1024)', () => {
   it('refuses a month past the payroll run limit instead of cutting the file short', async () => {
-    const { service } = serviceWith(PAYROLL_RUN_MAX + 1);
+    const { service, prisma } = serviceWith(PAYROLL_RUN_MAX + 1);
     await expect(
       service.reconciliationExport(CALLER, { month: '2026-10' }),
     ).rejects.toThrow(BadRequestException);
+    // A refused export is not a read (T-2211, D-22211).
+    expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
   });
 
   it('writes a month at exactly the limit', async () => {
-    const { service } = serviceWith(PAYROLL_RUN_MAX);
+    const { service, prisma } = serviceWith(PAYROLL_RUN_MAX);
     const file = await service.reconciliationExport(CALLER, {
       month: '2026-10',
+    });
+    // One read row for the file, with its count and filters (T-2211, D-22211).
+    expect(prisma.sensitiveRead.create).toHaveBeenCalledWith({
+      data: {
+        kind: 'RECONCILIATION_EXPORT',
+        actorId: ME,
+        rowCount: 0,
+        filters: { month: '2026-10' },
+      },
     });
     expect(file.fileName).toBe('disbursement-reconciliation-2026-10.csv');
     expect(file.csv.startsWith('﻿Month,')).toBe(true);

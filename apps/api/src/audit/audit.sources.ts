@@ -1143,7 +1143,8 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     action: SENSITIVE_READ_ACTION,
     // A job applicant's resume (no candidate yet) shows the application code, kept in `recordId`.
     subject: `coalesce((SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."candidateId"), ${person('employeeId')}, ${lookup('vendors', 'vendorId')}, (SELECT 'APP-' || lpad(a."code"::text, 4, '0') FROM "job_applications" a WHERE t."kind" = 'APPLICATION_RESUME' AND a."id" = t."recordId"))`,
-    detail: `CASE WHEN "rowCount" IS NOT NULL THEN "rowCount" || ' rows' END`,
+    // A list or export (T-2211, D-22211) also names its filters: `12 rows (layout: SUMMARY, month: 2026-10)`.
+    detail: `CASE WHEN "rowCount" IS NOT NULL THEN "rowCount" || ' rows' || coalesce(' (' || (SELECT string_agg(f."key" || ': ' || f."value", ', ' ORDER BY f."key") FROM jsonb_each_text(t."filters") f) || ')', '') END`,
   },
 ];
 
