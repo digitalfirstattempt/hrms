@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import type { BreakCategory } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { formatShiftTime } from '../auth/shift.js';
+import { formatShiftTime, type ShiftMinutes } from '../auth/shift.js';
 import {
   attendancePeopleScope,
   attendanceScope,
@@ -122,6 +122,7 @@ const SHORTFALL_DAY_SELECT = {
   id: true,
   checkInAt: true,
   checkOutAt: true,
+  checkOutBySignOut: true,
   day: true,
   breaks: { select: { startedAt: true, endedAt: true } },
   compOffCredit: { select: { id: true } },
@@ -168,6 +169,26 @@ function rowWhere(
       { day: toDbDate(addDays(day, -1)), checkOutAt: null },
     ],
   };
+}
+
+/**
+ * Whether a day's worked time is final, so the sweep may credit its comp-off (T-2190, D-22190): the credit is written
+ * once and never raised. A day closed by a manual check-out is final; one closed by a sign-out only once it is no longer
+ * the person's attendance day, as a sign-in then can no longer reopen it (`reopenAfterSignOut`). An open day is never
+ * final: its check-out credits it.
+ */
+function compOffFinal(
+  row: {
+    day: Date;
+    checkOutAt: Date | null;
+    checkOutBySignOut: boolean;
+    user: ShiftMinutes;
+  },
+  now: Date,
+): boolean {
+  if (!row.checkOutAt) return false;
+  if (!row.checkOutBySignOut) return true;
+  return attendanceDay(row.user, now) > fromDbDate(row.day);
 }
 
 /** A person's lunch and tea allowances (T-2041, scoped by T-2149), for the excess on a day. */
@@ -379,6 +400,7 @@ export class AttendanceService {
         checkOutAt: true,
         checkOutBySignOut: true,
         shortfall: { select: { id: true } },
+        compOffCredit: { select: { id: true } },
       },
     });
     if (existing) return this.reopenAfterSignOut(existing, now);
@@ -404,7 +426,7 @@ export class AttendanceService {
   /**
    * Opens a day again that a sign-out closed (T-2043, D-2160): clears the check-out and records the time away as a
    * `signedOut` break, so it counts as neither worked nor logged in. A day with a manual check-out, or one that
-   * already has a shortfall (its hours were judged), stays closed. The update is guarded on the check-out it read,
+   * already has a shortfall or a comp-off credit (its hours were judged, T-2190), stays closed. The update is guarded on the check-out it read,
    * so two sign-ins at once open it once.
    */
   private async reopenAfterSignOut(
@@ -413,11 +435,13 @@ export class AttendanceService {
       checkOutAt: Date | null;
       checkOutBySignOut: boolean;
       shortfall: { id: string } | null;
+      compOffCredit: { id: string } | null;
     },
     now: Date,
   ): Promise<boolean> {
     const away = day.checkOutAt;
-    if (!away || !day.checkOutBySignOut || day.shortfall) return false;
+    if (!away || !day.checkOutBySignOut || day.shortfall || day.compOffCredit)
+      return false;
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.attendanceDay.updateMany({
         where: {
@@ -425,6 +449,7 @@ export class AttendanceService {
           checkOutAt: away,
           checkOutBySignOut: true,
           shortfall: null,
+          compOffCredit: null,
         },
         data: { checkOutAt: null, checkOutBySignOut: false },
       });
@@ -575,7 +600,8 @@ export class AttendanceService {
    * with no shortfall yet whose shift has ended by `now` (`shiftEndAt`) gets the same check as check-out. A day still
    * open counts its hours to the shift end, so a person who never checks out is caught too; a closed one counts to
    * its check-out. The unique row per day means a later check-out, a second tick or a second API instance never
-   * raises it again, and the manager's notice is written only by the insert that won. Takes `now` as an argument;
+   * raises it again, and the manager's notice is written only by the insert that won. A holiday day's comp-off is
+   * credited here only once its hours are final (`compOffFinal`): an open day waits for its check-out. Takes `now` as an argument;
    * `ShortfallSweepRunner` calls it. Returns how many shortfalls it raised.
    */
   async sweepShortfalls(now = new Date()): Promise<number> {
@@ -616,7 +642,9 @@ export class AttendanceService {
             breaksUntil(row.breaks, until),
           );
           const holiday = holidays.get(row.id);
-          if (holiday) await this.writeCompOff(row, holiday, worked);
+          if (holiday && compOffFinal(row, now)) {
+            await this.writeCompOff(row, holiday, worked);
+          }
           const target = targets.get(row.user.id) ?? 0;
           if (target <= 0) continue;
           if (await this.writeShortfall(row, target, worked)) raised += 1;

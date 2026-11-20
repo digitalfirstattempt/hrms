@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
+import { shiftEndAt } from './../src/attendance/attendance-day.js';
 import { AttendanceService } from './../src/attendance/attendance.service.js';
 import { indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
@@ -260,6 +261,53 @@ describe('Holiday and half-day rules (e2e, T-2190)', () => {
     expect(
       await prisma.compOffCredit.count({ where: { userId: accounts.id } }),
     ).toBe(0);
+  });
+
+  it('credits an open holiday day at its check-out, never from a sweep tick at the shift end', async () => {
+    // Sales has today's "Sales day" holiday and the six-hour threshold from the test above.
+    const late = await createDeepa('RECRUITER', manager.id, {
+      department: 'Sales',
+    });
+    const today = indiaDay(new Date());
+    const shift = { shiftStartMinute: 0, shiftEndMinute: 60 };
+    const end = shiftEndAt(today, shift);
+    // Checked in two hours before the shift end and still working when the sweep ticks after it.
+    await prisma.attendanceDay.upsert({
+      where: { userId_day: { userId: late.id, day: toDbDate(today) } },
+      create: {
+        userId: late.id,
+        day: toDbDate(today),
+        checkInAt: new Date(end.getTime() - 2 * 3_600_000),
+        lateMinutes: 0,
+      },
+      update: {
+        checkInAt: new Date(end.getTime() - 2 * 3_600_000),
+        checkOutAt: null,
+      },
+    });
+    await prisma.user.update({ where: { id: late.id }, data: shift });
+    await app
+      .get(AttendanceService)
+      .sweepShortfalls(new Date(Math.max(Date.now(), end.getTime() + 60_000)));
+    expect(
+      await prisma.compOffCredit.count({ where: { userId: late.id } }),
+    ).toBe(0);
+
+    // A full day by the time they check out: the credit reads it.
+    await prisma.user.update({
+      where: { id: late.id },
+      data: { shiftStartMinute: null, shiftEndMinute: null },
+    });
+    await prisma.attendanceDay.update({
+      where: { userId_day: { userId: late.id, day: toDbDate(today) } },
+      data: { checkInAt: new Date(Date.now() - 7 * 3_600_000) },
+    });
+    expect((await post(late, '/attendance/check-out')).status).toBe(200);
+    const credits = await prisma.compOffCredit.findMany({
+      where: { userId: late.id },
+      select: { halfDays: true },
+    });
+    expect(credits).toEqual([{ halfDays: 2 }]);
   });
 
   it('counts a checked-out day under the threshold as a half day (half the shift by default)', async () => {
