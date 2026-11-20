@@ -144,7 +144,7 @@ export class IncentivesService {
    * The caller's own incentives (recipient = the caller, whatever their scope) in five buckets tied to the client's
    * receipts (T-2155, Excel FLOW-049, D-22155c, `addIncentive`). Every row is read in id batches so the sums never depend
    * on a page. Nobody else's money is read: a Manager or the Owner gets their own (usually none). Expected also holds
-   * what receipts-basis rules will pay on the caller's invoiced joinings not raised yet (T-2222, D-2222).
+   * what receipts-basis rules will pay on the caller's invoiced joinings not raised yet (T-2222, D-22222).
    */
   async earnings(
     caller: Pick<Caller, 'id' | 'agencyId'>,

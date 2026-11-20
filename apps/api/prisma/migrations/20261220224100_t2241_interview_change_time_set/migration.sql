@@ -1,4 +1,4 @@
--- Day-only interviews in the change log (T-2241, D-2241): each row keeps whether the time was set before and after.
+-- Day-only interviews in the change log (T-2241, D-22241): each row keeps whether the time was set before and after.
 -- Adding a column with a default rewrites no row, so the append-only trigger does not fire.
 ALTER TABLE "interview_changes" ADD COLUMN     "fromTimeSet" BOOLEAN NOT NULL DEFAULT true,
 ADD COLUMN     "toTimeSet" BOOLEAN NOT NULL DEFAULT true;

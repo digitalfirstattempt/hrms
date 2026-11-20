@@ -232,7 +232,7 @@ async function raiseForJoining(
   });
   if (live) {
     // A new invoice line for a placement whose percent-of-revenue payout stands (its first invoice was voided): the
-    // payout follows the new line while nothing of it is paid or approved (T-2221, D-2221).
+    // payout follows the new line while nothing of it is paid or approved (T-2221, D-22221).
     if (
       revenuePaise !== null &&
       jdTerm?.kind === 'PERCENT_OF_REVENUE' &&
@@ -479,13 +479,13 @@ async function topUpSlabPayout(
   });
 }
 
-/** The REPRICED event's note (T-2221, D-2221). */
+/** The REPRICED event's note (T-2221, D-22221). */
 export const REPRICE_NOTE =
   "The placement's invoice was voided and raised again, so the payout follows the new invoice line.";
 
 /**
  * Reprices one percent-of-revenue job payout to `amountPaise`, the term's share of the placement's new invoice line
- * (T-2221, D-2221), under the `lockPayout` lock so a payment, approval or adjustment cannot land between the read and the
+ * (T-2221, D-22221), under the `lockPayout` lock so a payment, approval or adjustment cannot land between the read and the
  * write. Only a `DUE` payout with nothing paid, no approval and no live replacement liability changes; a paid, part-paid
  * or approved one keeps its price. The amount moves (`amountPaise`, `flatPaise`), the adjustments stay on top, and one
  * REPRICED event keeps the amounts before and after. No row when the price is the same, or when the new one is nothing or

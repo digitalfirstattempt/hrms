@@ -786,7 +786,7 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
     );
   });
 
-  describe('a re-raise after a void reprices an unpaid percent-of-revenue payout (T-2221, D-2221)', () => {
+  describe('a re-raise after a void reprices an unpaid percent-of-revenue payout (T-2221, D-22221)', () => {
     const placed = {
       id: 'j-1',
       submission: { requirementId: 'r-1', candidate: { vendorId: 'v-1' } },

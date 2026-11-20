@@ -80,7 +80,7 @@ describe('receivedFeePaise (T-2155, D-22155b)', () => {
   });
 });
 
-describe('receiptsForecastPaise (T-2222, D-2222)', () => {
+describe('receiptsForecastPaise (T-2222, D-22222)', () => {
   it("is the rule's share of the line while the invoice is still owed", () => {
     const owed = { totalPaise: 1_180_000, settledPaise: 0, offsetPaise: 0 };
     expect(receiptsForecastPaise(1_000_000, owed, 1_000)).toBe(100_000);

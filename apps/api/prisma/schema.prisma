@@ -3166,7 +3166,7 @@ model InterviewChange {
   /// Null on the first row, when the interview is scheduled.
   fromScheduledAt     DateTime?
   toScheduledAt       DateTime
-  /// `interviews.timeSet` before and after this change (T-2241, D-2241): false = only the day was known, the time is the
+  /// `interviews.timeSet` before and after this change (T-2241, D-22241): false = only the day was known, the time is the
   /// start of that India day. `fromTimeSet` means nothing on the first row (`fromScheduledAt` null).
   fromTimeSet         Boolean           @default(true)
   toTimeSet           Boolean           @default(true)
@@ -6523,7 +6523,7 @@ model VendorPayoutEvent {
   toStatus        VendorPayoutStatus
   /// The cancel reason or a reversal reason.
   note            String?
-  /// The amount before and after a REPRICED row (T-2221, D-2221); set exactly on that kind (CHECK).
+  /// The amount before and after a REPRICED row (T-2221, D-22221); set exactly on that kind (CHECK).
   fromAmountPaise Int?
   toAmountPaise   Int?
   byId            String

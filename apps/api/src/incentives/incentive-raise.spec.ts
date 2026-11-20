@@ -239,7 +239,7 @@ describe('IncentiveRaiseService fee', () => {
   });
 });
 
-describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-2222)', () => {
+describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
   const rule = {
     id: 'rule',
     name: 'Deepa on receipts',

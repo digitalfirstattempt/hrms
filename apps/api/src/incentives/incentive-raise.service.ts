@@ -379,7 +379,7 @@ export class IncentiveRaiseService {
   }
 
   /**
-   * What the live receipts-basis rules will pay a person on joinings they have not raised yet (T-2222, D-2222), added to
+   * What the live receipts-basis rules will pay a person on joinings they have not raised yet (T-2222, D-22222), added to
    * their `buckets`: per rule, each Joined joining the rule's raise would pay this person (`recipientOf`, `creatorCovers`,
    * the same date, agency, client and replacement filters as `raiseOnReceipts`) with a live invoice line on an issued
    * invoice that really owed something after credits and write-offs. While the invoice is owed it is expected, at the

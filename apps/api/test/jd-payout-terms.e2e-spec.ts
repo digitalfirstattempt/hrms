@@ -681,7 +681,7 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
         select: { recipientId: true, amountPaise: true, feePaise: true },
       });
 
-    // Invoiced, unpaid: not raised, but the rule's share of the line is the recruiter's Expected (T-2222, D-2222).
+    // Invoiced, unpaid: not raised, but the rule's share of the line is the recruiter's Expected (T-2222, D-22222).
     const earnings = async (cookie: string) =>
       (await get(cookie, '/incentives/earnings').expect(200)).body;
     await post(c.boss, '/incentives/refresh').expect(200);

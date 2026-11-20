@@ -1,4 +1,4 @@
--- T-2221 (D-2221): a percent-of-revenue job payout that is still due and unpaid follows the placement's new invoice
+-- T-2221 (D-22221): a percent-of-revenue job payout that is still due and unpaid follows the placement's new invoice
 -- line after a void; the REPRICED event keeps the amount before and after. Existing rows have neither (CHECK holds).
 -- Written from `prisma migrate diff` (the shadow database cannot replay 20261120160030 in order).
 
