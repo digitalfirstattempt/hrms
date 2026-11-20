@@ -447,6 +447,11 @@ describe('Job auto-close and reopen (e2e)', () => {
     const o = await org();
     const created = await job(o, { filledRule: 'CLOSE', openings: 1 });
     const s = await selected(o, created.id);
+    // Approving Joined confirms the joining, so the approving TL owns the client's onboarding (T-2240, D-22240).
+    await prisma.client.update({
+      where: { id: o.clientId },
+      data: { onboardingOwnerId: o.tl.id },
+    });
     const asked = await send('post', o.recruiter, '/stage-change-requests', {
       submissionId: s,
       stage: 'JOINED',
