@@ -247,15 +247,25 @@ describe('Vendor public page drafts (e2e)', () => {
       .expect(403);
   });
 
-  it('never mails a staff address: the form is saved and the page shows the link instead', async () => {
+  it('never mails a staff address, and answers it like any other address so the page cannot test who is staff', async () => {
     const before = sent.length;
     const res = await save(pageToken, {
       name: 'Deepa Staff Address',
       contactEmail: manager.email,
     }).expect(201);
-    expect(res.body.emailed).toBe(false);
+    const plain = await save(pageToken, {
+      name: 'Deepa Plain Address',
+      contactEmail: VENDOR_EMAIL,
+    }).expect(201);
+    expect(res.body.emailed).toBe(true);
+    expect(Object.keys(res.body).sort()).toEqual(
+      Object.keys(plain.body).sort(),
+    );
+    expect(plain.body.emailed).toBe(true);
+    expect(mailsTo(manager.email)).toHaveLength(0);
+    // Only the plain address was mailed.
+    expect(sent).toHaveLength(before + 1);
     expect(res.body.token).toHaveLength(43);
-    expect(sent).toHaveLength(before);
     await resume(pageToken, res.body.token).expect(200);
   });
 

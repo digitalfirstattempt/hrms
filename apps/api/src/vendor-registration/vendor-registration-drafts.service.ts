@@ -133,9 +133,10 @@ export class VendorRegistrationDraftsService {
 
   /**
    * The first save on the agency's public page (T-2150a, D-22150a): the draft, then the mail with the link to finish,
-   * sent after the write to the address typed on the form. A mail that cannot go out (mail off, relay failure) or an
-   * address that belongs to staff is not sent and never changes the save; `emailed` says which, and the page then shows
-   * the link.
+   * sent after the write to the address typed on the form. A mail that cannot go out (mail off, relay failure) never
+   * changes the save; `emailed: false` says so, and the page then shows the link. An address that belongs to staff is
+   * not mailed either, but answers `emailed: true` like a sent mail, so the public page cannot test which addresses are
+   * staff.
    */
   async createOnPage(
     pageToken: string,
@@ -258,8 +259,10 @@ export class VendorRegistrationDraftsService {
   }
 
   /**
-   * Best effort, like the agency sign-up's mail (D-670): `false` when nothing went out. A staff address of any agency is
-   * never mailed, so the page cannot be used to send staff mail. The log never holds the link or the address.
+   * Best effort, like the agency sign-up's mail (D-670): `false` when the mail could not go out. A staff address of any
+   * agency is never mailed, so the page cannot be used to send staff mail, yet it answers `true` as a sent mail would:
+   * the reply must not tell an anonymous visitor whether an address is staff. The log never holds the link or the
+   * address.
    */
   private async deliver(
     to: string,
@@ -268,9 +271,8 @@ export class VendorRegistrationDraftsService {
     resumeToken: string,
     expiresAt: Date,
   ): Promise<boolean> {
-    if (!this.mail.isSetUp() || (await isStaffEmail(this.prisma, to))) {
-      return false;
-    }
+    if (!this.mail.isSetUp()) return false;
+    if (await isStaffEmail(this.prisma, to)) return true;
     const link = publicPageResumeLink(
       this.config.getOrThrow<string>('WEB_ORIGIN'),
       pageToken,
