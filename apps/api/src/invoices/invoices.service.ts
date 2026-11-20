@@ -45,6 +45,7 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import { priceRevenuePayouts } from '../vendor-payouts/payout-sync.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   disputeBase,
@@ -1715,6 +1716,8 @@ export class InvoicesService {
           select: DETAIL_SELECT,
         });
         await fromDraft?.(tx, created.id);
+        // A vendor paid a percent of revenue by the job's term is priced on this invoice's line (T-2155, D-22155).
+        await priceRevenuePayouts(tx, created.id, caller.id);
         return created;
       });
       return toResponse(row, today, {

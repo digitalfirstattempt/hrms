@@ -449,6 +449,8 @@ function raiseMock(
     submission: {
       findMany: vi.fn().mockResolvedValue(over.submissions ?? []),
     },
+    // The percent-of-revenue job term pricing after the write (T-2155): no placement line here has one.
+    invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
     invoice: {
       create:
         over.create ??

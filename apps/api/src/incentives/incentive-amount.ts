@@ -20,6 +20,26 @@ export function percentOfFeePaise(
 }
 
 /**
+ * The part of one invoice line's fee the client has actually paid (T-2155, D-22155b): the line's fee times the cash and
+ * TDS received over the invoice total (GST included on both sides, so the share is the same before GST), rounded down.
+ * Credit notes and write-offs (`offsetPaise`) settle an invoice but are not money, so they are left out. BigInt: a fee
+ * and an invoice total are each up to about 2.1 billion paise.
+ */
+export function receivedFeePaise(
+  linePaise: number,
+  invoice: { totalPaise: number; settledPaise: number; offsetPaise: number },
+): number {
+  const cash = Math.min(
+    invoice.totalPaise,
+    invoice.settledPaise - invoice.offsetPaise,
+  );
+  if (linePaise <= 0 || invoice.totalPaise <= 0 || cash <= 0) return 0;
+  return Number(
+    (BigInt(linePaise) * BigInt(cash)) / BigInt(invoice.totalPaise),
+  );
+}
+
+/**
  * The per-joining rate a month's joinings earn under a slab (D-119): the tier with the highest
  * `fromJoinings` not above `count`. Reaching a tier raises the rate for all of the month's
  * joinings, not only those above the threshold. `null` below the first tier.

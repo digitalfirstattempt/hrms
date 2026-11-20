@@ -5,6 +5,7 @@ describe("describeRule", () => {
   it("names a flat amount, a share and the slab tiers", () => {
     expect(describeRule({ kind: "PER_JOINING", amountPaise: 500_000, basisPoints: null, slabs: [] })).toBe("₹5,000 per joining");
     expect(describeRule({ kind: "PERCENT_OF_FEE", amountPaise: null, basisPoints: 1250, slabs: [] })).toBe("12.5% of the fee");
+    expect(describeRule({ kind: "PERCENT_OF_FEE", amountPaise: null, basisPoints: 1250, slabs: [], onReceipts: true })).toBe("12.5% of the fee received");
     expect(
       describeRule({
         kind: "SLAB",

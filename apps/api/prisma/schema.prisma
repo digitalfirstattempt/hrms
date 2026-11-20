@@ -6389,6 +6389,10 @@ model VendorPayout {
   /// and the first day it can be eligible by days in seat (joining date + `minSeatDays`; null = no minimum).
   needsClientPaid   Boolean            @default(true)
   seatEligibleOn    DateTime?          @db.Date
+  /// The job's own payout term this row was priced by (T-2155, D-22155): FLAT_PER_JOINING and CLOSURE_SLAB are stored as a
+  /// FLAT row of the term's amount; PERCENT_OF_REVENUE is a FLAT row of the term's share of the invoice line, raised when
+  /// the client is invoiced. Null = the vendor's own terms priced it.
+  jdTermKind        PayoutTermKind?
   /// The India day the candidate was moved out of Joined to Dropped inside the replacement period (T-1081, D-926); null otherwise.
   /// With no liability row on the payout it is the "Liability to record" flag. Cleared when the candidate is moved back to Joined.
   droppedInPeriodOn DateTime?          @db.Date
@@ -6633,6 +6637,9 @@ model IncentiveRule {
   basisPoints Int?
   /// Only joinings of this client count; null = every client.
   clientId    String?
+  /// PERCENT_OF_FEE only (CHECK, T-2155, D-22155b): the share is of the fee the client has actually paid for the joining,
+  /// raised once its invoice has nothing outstanding; false = the fee billed, raised when the joining matures.
+  onReceipts  Boolean            @default(false)
   /// First day of the first month the rule counts (India); joinings and months before it are ignored.
   activeFrom  DateTime           @db.Date
   active      Boolean            @default(true)

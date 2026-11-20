@@ -12,6 +12,8 @@ import type {
   PortalPayoutResponse,
 } from './dto/vendor-payout.response.js';
 import { payoutTotals } from './payout-totals.js';
+import { addPayout, emptyBuckets } from './payout-earnings.js';
+import type { EarningsSummaryResponse } from '../common/earnings.response.js';
 import { VendorAgreementFileService } from '../vendors/vendor-agreement-file.service.js';
 
 /**
@@ -57,6 +59,49 @@ const PORTAL_SELECT = {
       reducedPaise: true,
       clawbackPaise: true,
       recoveredAt: true,
+    },
+  },
+} satisfies Prisma.VendorPayoutSelect;
+
+/** Payouts read per batch by `earnings`. */
+const EARNINGS_BATCH = 500;
+
+/** The placement's live client invoice with its receipts, for the release (T-1711). */
+const EARNINGS_LINE = {
+  where: { archivedAt: null },
+  select: {
+    invoice: {
+      select: {
+        totalPaise: true,
+        offsetPaise: true,
+        payments: {
+          where: { archivedAt: null },
+          select: { receivedOn: true, amountPaise: true, tdsPaise: true },
+          // Far more receipts than one invoice is paid in.
+          take: 500,
+        },
+      },
+    },
+  },
+  take: 1,
+} as const satisfies Prisma.Joining$invoiceLinesArgs;
+
+const EARNINGS_SELECT = {
+  id: true,
+  status: true,
+  heldAt: true,
+  kind: true,
+  basisPoints: true,
+  amountPaise: true,
+  adjustmentPaise: true,
+  paidPaise: true,
+  dueOn: true,
+  seatEligibleOn: true,
+  needsClientPaid: true,
+  joining: {
+    select: {
+      invoiceLines: EARNINGS_LINE,
+      submission: { select: { invoiceLines: EARNINGS_LINE } },
     },
   },
 } satisfies Prisma.VendorPayoutSelect;
@@ -120,6 +165,62 @@ export class VendorPortalPayoutsService {
       throw new NotFoundException('This payout has no agreement version.');
     }
     return this.files.open(payout.agreement);
+  }
+
+  /**
+   * The vendor's own payouts in five buckets tied to the client's receipts (T-2155, Excel FLOW-049, D-22155c): expected,
+   * received, due, overdue, held (`addPayout`). Every live payout of the vendor is read, in id batches, so the sums never
+   * depend on a page; the client invoice is read whoever is signed in, because release is a fact of the payout.
+   */
+  async earnings(
+    vendor: Pick<VendorSession, 'id'>,
+    now: Date = new Date(),
+  ): Promise<EarningsSummaryResponse> {
+    const today = indiaDay(now);
+    const buckets = emptyBuckets();
+    let cursor: string | undefined;
+    for (;;) {
+      const rows = await this.prisma.vendorPayout.findMany({
+        where: {
+          AND: [
+            vendorPayoutPortalScope(vendor.id),
+            { status: { not: 'CANCELLED' } },
+          ],
+        },
+        select: EARNINGS_SELECT,
+        orderBy: { id: 'asc' },
+        take: EARNINGS_BATCH,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      for (const row of rows) {
+        const line =
+          row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0];
+        addPayout(
+          buckets,
+          {
+            ...row,
+            dueOn: fromDbDate(row.dueOn),
+            seatEligibleOn: row.seatEligibleOn
+              ? fromDbDate(row.seatEligibleOn)
+              : null,
+            invoice: line
+              ? {
+                  totalPaise: line.invoice.totalPaise,
+                  offsetPaise: line.invoice.offsetPaise,
+                  receipts: line.invoice.payments.map((p) => ({
+                    receivedOn: fromDbDate(p.receivedOn),
+                    paise: p.amountPaise + p.tdsPaise,
+                  })),
+                }
+              : null,
+          },
+          today,
+        );
+      }
+      if (rows.length < EARNINGS_BATCH) break;
+      cursor = rows[rows.length - 1]?.id;
+    }
+    return { ...buckets, asOf: today };
   }
 
   /** Latest due day first; the totals cover all the vendor's payouts, whatever page is shown. */

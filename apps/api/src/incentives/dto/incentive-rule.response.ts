@@ -46,6 +46,10 @@ export class IncentiveRuleResponse {
   @ApiProperty({ type: Number, nullable: true })
   basisPoints: number | null;
 
+  /** Percent rule: paid on the fee the client actually paid (T-2155); false = the fee billed. */
+  @ApiProperty()
+  onReceipts: boolean;
+
   /** Slab rule: the tiers, fewest joinings first; empty otherwise. */
   @ApiProperty({ type: () => [IncentiveSlabResponse] })
   slabs: IncentiveSlabResponse[];

@@ -7,12 +7,14 @@ type RuleTerms = {
   amountPaise: number | null;
   basisPoints: number | null;
   slabs: { fromJoinings: number; amountPaise: number }[];
+  /** A percent rule paid on the fee the client actually paid (T-2155). */
+  onReceipts?: boolean;
 };
 
 /** What a rule pays, in words: "₹5,000 per joining", "10% of the fee" or "3+ joinings a month: ₹1,500 each · 5+: ₹2,000 each". */
-export function describeRule({ kind, amountPaise, basisPoints, slabs }: RuleTerms): string {
+export function describeRule({ kind, amountPaise, basisPoints, slabs, onReceipts }: RuleTerms): string {
   if (kind === "PER_JOINING") return amountPaise === null ? INCENTIVE_RULE_KIND_LABEL[kind] : `${formatPaise(amountPaise)} per joining`;
-  if (kind === "PERCENT_OF_FEE") return basisPoints === null ? INCENTIVE_RULE_KIND_LABEL[kind] : `${basisPointsToPercentText(basisPoints)}% of the fee`;
+  if (kind === "PERCENT_OF_FEE") return basisPoints === null ? INCENTIVE_RULE_KIND_LABEL[kind] : `${basisPointsToPercentText(basisPoints)}% of the fee${onReceipts ? " received" : ""}`;
   return slabs.map((tier, i) => `${tier.fromJoinings}+${i === 0 ? " joinings a month" : ""}: ${formatPaise(tier.amountPaise)} each`).join(" · ");
 }
 

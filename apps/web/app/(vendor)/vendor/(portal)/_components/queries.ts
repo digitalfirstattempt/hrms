@@ -58,6 +58,14 @@ export function usePortalPayouts(params: PayoutListParams) {
   });
 }
 
+/** The vendor's own payouts as expected, received, due, overdue and held, tied to the client's receipts (`GET /vendor-portal/payouts/earnings`, T-2155). */
+export function usePortalPayoutEarnings() {
+  return useQuery({
+    queryKey: [VENDOR_PORTAL, "payouts", "earnings"],
+    queryFn: () => unwrap(api.GET("/vendor-portal/payouts/earnings")),
+  });
+}
+
 /** One page of the requirements assigned to the signed-in vendor (`GET /vendor-portal/requirements`, T-705). */
 export function useAssignedRequirements(params: RequirementListParams) {
   return useQuery({

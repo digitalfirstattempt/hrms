@@ -21,6 +21,15 @@ export function useIncentives(params: IncentiveParams) {
   });
 }
 
+/** The caller's own incentives as expected, received, due, overdue and held, tied to the client's receipts (`GET /incentives/earnings`, T-2155). */
+export function useMyIncentiveEarnings(enabled = true) {
+  return useQuery({
+    queryKey: [INCENTIVES, "earnings"],
+    queryFn: () => unwrap(api.GET("/incentives/earnings")),
+    enabled,
+  });
+}
+
 /** One page of the rules the caller may read (`GET /incentive-rules`). */
 export function useIncentiveRules(params: { page: number; pageSize: number }, enabled = true) {
   return useQuery({

@@ -16,6 +16,7 @@ import { storedFileDownload } from '../common/stored-file-download.js';
 import { VendorPortal } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
+import { EarningsSummaryResponse } from '../common/earnings.response.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { PortalPayoutPage } from './dto/vendor-payout.response.js';
 import { VendorPortalPayoutsService } from './vendor-portal-payouts.service.js';
@@ -38,6 +39,16 @@ export class VendorPortalPayoutsController {
     @Query() query: PaginationQuery,
   ): Promise<PortalPayoutPage> {
     return this.payouts.list(vendor, query);
+  }
+
+  /** The vendor's own payouts as expected, received, due, overdue and held, tied to the client's receipts (T-2155, FLOW-049). */
+  @Get('earnings')
+  @ApiOkResponse({ type: EarningsSummaryResponse })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  earnings(
+    @CurrentVendor() vendor: VendorSession,
+  ): Promise<EarningsSummaryResponse> {
+    return this.payouts.earnings(vendor);
   }
 
   /** The signed PDF of the agreement version this payout was raised under (T-1006, D-961). Main login only. */

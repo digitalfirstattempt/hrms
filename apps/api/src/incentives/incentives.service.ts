@@ -36,8 +36,25 @@ import type {
 import { IncentiveRaiseService } from './incentive-raise.service.js';
 import { COUNTED_JOINING, INCENTIVE_CHANGED } from './incentive-sync.js';
 import { createNotifications } from '../common/create-notifications.js';
+import type { EarningsSummaryResponse } from '../common/earnings.response.js';
+import { emptyBuckets } from '../vendor-payouts/payout-earnings.js';
+import { addIncentive, invoicePaid } from './incentive-earnings.js';
 
 type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'agencyId'>;
+
+/** Incentives read per batch by `earnings`. */
+const EARNINGS_BATCH = 500;
+
+/** The placement's live client invoice line, for whether the client has paid (T-2155). */
+const EARNINGS_LINE = {
+  where: { archivedAt: null, invoice: { status: 'ISSUED' } },
+  select: {
+    invoice: {
+      select: { totalPaise: true, settledPaise: true, offsetPaise: true },
+    },
+  },
+  take: 1,
+} as const satisfies Prisma.Joining$invoiceLinesArgs;
 
 const NOT_FOUND = 'This incentive was not found.';
 
@@ -122,6 +139,67 @@ export class IncentivesService {
     private readonly prisma: PrismaService,
     private readonly raiser: IncentiveRaiseService,
   ) {}
+
+  /**
+   * The caller's own incentives (recipient = the caller, whatever their scope) in five buckets tied to the client's
+   * receipts (T-2155, Excel FLOW-049, D-22155c, `addIncentive`). Every row is read in id batches so the sums never depend
+   * on a page. Nobody else's money is read: a Manager or the Owner gets their own (usually none).
+   */
+  async earnings(
+    caller: Pick<Caller, 'id'>,
+    now: Date = new Date(),
+  ): Promise<EarningsSummaryResponse> {
+    const today = indiaDay(now);
+    const buckets = emptyBuckets();
+    let cursor: string | undefined;
+    for (;;) {
+      const rows = await this.prisma.incentive.findMany({
+        where: {
+          recipientId: caller.id,
+          status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+        },
+        select: {
+          id: true,
+          status: true,
+          heldAt: true,
+          amountPaise: true,
+          dueOn: true,
+          joining: {
+            select: {
+              invoiceLines: EARNINGS_LINE,
+              submission: { select: { invoiceLines: EARNINGS_LINE } },
+            },
+          },
+        },
+        orderBy: { id: 'asc' },
+        take: EARNINGS_BATCH,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      for (const row of rows) {
+        const line = row.joining
+          ? (row.joining.invoiceLines[0] ??
+            row.joining.submission.invoiceLines[0] ??
+            null)
+          : null;
+        addIncentive(
+          buckets,
+          {
+            status: row.status,
+            heldAt: row.heldAt,
+            amountPaise: row.amountPaise,
+            dueOn: fromDbDate(row.dueOn),
+            clientPaid: row.joining
+              ? line !== null && invoicePaid(line.invoice)
+              : null,
+          },
+          today,
+        );
+      }
+      if (rows.length < EARNINGS_BATCH) break;
+      cursor = rows[rows.length - 1]?.id;
+    }
+    return { ...buckets, asOf: today };
+  }
 
   /**
    * Incentives in the caller's scope, latest due day first, with what is pending, approved and paid

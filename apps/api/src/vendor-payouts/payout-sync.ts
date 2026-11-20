@@ -1,5 +1,10 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type { Stage } from '@fa/shared';
+import {
+  MAX_PAYOUT_PAISE,
+  type PayoutTermKind,
+  type Stage,
+  type VendorPayoutKind,
+} from '@fa/shared';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import {
   addDays,
@@ -10,11 +15,18 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { formatRupees } from '../payments/rupees.js';
 import {
   effectiveTerms,
   LIVE_AGREEMENTS_SELECT,
 } from '../vendors/commercial-terms.js';
 import { payoutAmountPaise, payoutDueOn } from './payout-amount.js';
+import {
+  jdTermAmountPaise,
+  jdTermFor,
+  slabJoiningsInMonth,
+  slabMonthWhere,
+} from './jd-payout-term.js';
 
 /** Why a payout is cancelled when its candidate is moved out of Joined (kept on the row and in the audit log). */
 export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
@@ -26,6 +38,10 @@ export const DROP_HOLD_REASON =
 /** Why the own payout of a replacement is cancelled when the dropped placement's held payout is restored (T-1747, FLOW-048). */
 export const REPLACEMENT_SEAT_REASON =
   'This joining replaces a dropped candidate whose held payout was restored, so the seat is paid once, on the original payout.';
+
+/** Why a closure-slab payout of the job is topped up when a later joining of its month reaches a higher tier (T-2155, D-22155). */
+export const SLAB_TIER_REASON =
+  "This month's joinings on the job reached a higher closure slab tier, so every joining of the month is paid at it.";
 
 export const PAYOUT_CHANGED =
   'This vendor payout was just changed by someone else. Refresh and try again.';
@@ -100,19 +116,70 @@ async function flagDropInPeriod(
  * due day, and writes the CREATED audit row. Nothing is raised when no vendor sent the candidate,
  * the vendor has no terms, or a live payout already exists for the joining (a paid one stays when
  * a candidate is moved back to Joined). A percent payout with no CTC is a 400 naming the candidate.
+ * The job's own payout term for the vendor (T-1733) prices the row instead when one is set (T-2155, D-22155).
  */
 async function raisePayout(
   tx: Prisma.TransactionClient,
   move: StageMove,
 ): Promise<void> {
+  await raiseForJoining(
+    tx,
+    { AND: [{ submissionId: move.submissionId }, JOINED_JOINING] },
+    move.userId,
+  );
+}
+
+/** The fee of the live invoice line that bills a placement: its joining line, else its selection line (T-513). */
+async function revenueLineOf(
+  tx: Prisma.TransactionClient,
+  joining: { id: string; submissionId: string },
+): Promise<number | null> {
+  const line = await tx.invoiceLine.findFirst({
+    where: {
+      archivedAt: null,
+      invoice: { status: 'ISSUED' },
+      OR: [{ joiningId: joining.id }, { submissionId: joining.submissionId }],
+    },
+    select: { feePaise: true },
+    orderBy: { createdAt: 'desc' },
+  });
+  return line?.feePaise ?? null;
+}
+
+/** The CREATED event's note on a row the job's term priced (T-2155). */
+const JD_TERM_NOTE: Record<PayoutTermKind, string> = {
+  FLAT_PER_JOINING:
+    "Priced by the job's payout term: a flat amount per joining.",
+  CLOSURE_SLAB:
+    "Priced by the job's payout term: the closure slab tier this month's joinings reach.",
+  PERCENT_OF_REVENUE:
+    "Priced by the job's payout term: a percent of the fee invoiced for this placement, released as the client pays.",
+};
+
+/**
+ * The one writer of a new payout (T-702, D-100; T-2155): `raisePayout` on a move to Joined, and `priceRevenuePayouts` when
+ * the invoice a percent-of-revenue job term needs is raised. `revenuePaise` is that invoice line's fee, set only by the
+ * invoice raise, which prices nothing but a percent-of-revenue job term; without it a percent-of-revenue term looks the
+ * line up and raises nothing while there is none yet. A closure-slab row then settles the month (`settleSlabMonth`)
+ * unless `settleMonth` is false (the settle's own raises).
+ */
+async function raiseForJoining(
+  tx: Prisma.TransactionClient,
+  where: Prisma.JoiningWhereInput,
+  userId: string,
+  opts: { revenuePaise?: number | null; settleMonth?: boolean } = {},
+): Promise<void> {
+  const revenuePaise = opts.revenuePaise ?? null;
   const joining = await tx.joining.findFirst({
-    where: { AND: [{ submissionId: move.submissionId }, JOINED_JOINING] },
+    where,
     select: {
       id: true,
+      submissionId: true,
       joiningDate: true,
       annualCtcPaise: true,
       submission: {
         select: {
+          requirementId: true,
           candidate: {
             select: {
               name: true,
@@ -143,20 +210,19 @@ async function raisePayout(
     where: { vendorId: vendor.id, ...LIVE_AGREEMENTS_SELECT.where },
     select: LIVE_AGREEMENTS_SELECT.select,
   });
+  const joiningDay = fromDbDate(joining.joiningDate);
   // The terms in force on the joining day: a commercial agreement version, else the vendor's standard terms (T-847, D-330).
-  const terms = effectiveTerms(
-    vendor,
-    versions,
-    fromDbDate(joining.joiningDate),
+  const terms = effectiveTerms(vendor, versions, joiningDay);
+  // The job's own term for this vendor, when one is set (T-1733): it decides the amount (T-2155, D-22155).
+  const jdTerm = await jdTermFor(
+    tx,
+    joining.submission.requirementId,
+    vendor.id,
   );
-  if (terms.payoutKind === null) return;
-  const {
-    payoutKind: kind,
-    payoutBasisPoints,
-    payoutFlatPaise,
-    payoutDays,
-  } = terms;
-  if (payoutDays === null) {
+  if (!jdTerm && terms.payoutKind === null) return;
+  // The invoice raise prices only a percent-of-revenue job term; every other payout was priced, or refused, at Joined.
+  if (revenuePaise !== null && jdTerm?.kind !== 'PERCENT_OF_REVENUE') return;
+  if (terms.payoutKind !== null && terms.payoutDays === null) {
     // CHECK vendors_payout_terms and vendor_commercial_agreements_terms keep the columns together.
     throw new Error(`Vendor ${vendor.id} has a payout kind and no days.`);
   }
@@ -178,54 +244,271 @@ async function raisePayout(
     select: { id: true },
   });
   if (covered) return;
-  const amountPaise = payoutAmountPaise(
-    { kind, basisPoints: payoutBasisPoints, flatPaise: payoutFlatPaise },
-    joining.annualCtcPaise,
-  );
-  if (amountPaise === null) {
-    throw new BadRequestException(
-      `Enter ${candidate.name}'s offered CTC on the joining first: ${vendor.name} is paid a percentage of CTC, so the payout cannot be worked out without it.`,
+  let rate: {
+    kind: VendorPayoutKind;
+    basisPoints: number | null;
+    flatPaise: number | null;
+    amountPaise: number;
+  };
+  if (jdTerm) {
+    let revenue = revenuePaise;
+    if (jdTerm.kind === 'PERCENT_OF_REVENUE' && revenue === null) {
+      revenue = await revenueLineOf(tx, joining);
+      // Not invoiced yet: the invoice raise prices it (`priceRevenuePayouts`).
+      if (revenue === null) return;
+    }
+    const joiningsInMonth =
+      jdTerm.kind === 'CLOSURE_SLAB'
+        ? await slabJoiningsInMonth(
+            tx,
+            joining.submission.requirementId,
+            vendor.id,
+            joiningDay,
+          )
+        : 1;
+    const amount = jdTermAmountPaise(jdTerm, {
+      joiningsInMonth,
+      revenuePaise: revenue ?? 0,
+    });
+    // Below a slab's first tier, or no revenue: nothing is owed, so no row (D-22155).
+    if (amount < 1) return;
+    rate = {
+      kind: 'FLAT',
+      basisPoints: null,
+      flatPaise: amount,
+      amountPaise: amount,
+    };
+  } else {
+    const kind = terms.payoutKind as VendorPayoutKind;
+    const amountPaise = payoutAmountPaise(
+      {
+        kind,
+        basisPoints: terms.payoutBasisPoints,
+        flatPaise: terms.payoutFlatPaise,
+      },
+      joining.annualCtcPaise,
     );
+    if (amountPaise === null) {
+      throw new BadRequestException(
+        `Enter ${candidate.name}'s offered CTC on the joining first: ${vendor.name} is paid a percentage of CTC, so the payout cannot be worked out without it.`,
+      );
+    }
+    rate = {
+      kind,
+      basisPoints: terms.payoutBasisPoints,
+      flatPaise: terms.payoutFlatPaise,
+      amountPaise,
+    };
   }
+  // A job term with no vendor terms: due on the joining day, no replacement period or seat minimum; the client's receipts
+  // still cap what is paid (T-1711, D-22155).
+  const vendorTerms = terms.payoutKind !== null;
   await tx.vendorPayout.create({
     data: {
       vendorId: vendor.id,
       joiningId: joining.id,
       agreementId: terms.agreementId,
-      kind,
-      basisPoints: payoutBasisPoints,
-      flatPaise: payoutFlatPaise,
+      ...rate,
+      jdTermKind: jdTerm?.kind ?? null,
       ctcPaise: joining.annualCtcPaise,
-      amountPaise,
       dueOn: new Date(
-        `${payoutDueOn(fromDbDate(joining.joiningDate), payoutDays)}T00:00:00.000Z`,
+        `${payoutDueOn(joiningDay, vendorTerms ? (terms.payoutDays ?? 0) : 0)}T00:00:00.000Z`,
       ),
       // The period the terms in force guard the placement for (T-995, D-390); none agreed means none.
       replacementEndsOn:
-        terms.replacementDays === null
+        !vendorTerms || terms.replacementDays === null
           ? null
-          : toDbDate(
-              addDays(fromDbDate(joining.joiningDate), terms.replacementDays),
-            ),
+          : toDbDate(addDays(joiningDay, terms.replacementDays)),
       // The conditions of the terms in force (T-1004, D-970), copied so a later version never moves them.
-      needsClientPaid: terms.requireClientPaid,
+      needsClientPaid: vendorTerms ? terms.requireClientPaid : true,
       seatEligibleOn:
-        terms.minSeatDays === null
+        !vendorTerms || terms.minSeatDays === null
           ? null
-          : toDbDate(
-              addDays(fromDbDate(joining.joiningDate), terms.minSeatDays),
-            ),
+          : toDbDate(addDays(joiningDay, terms.minSeatDays)),
       events: {
         create: {
           kind: 'CREATED',
           fromStatus: null,
           toStatus: 'DUE',
-          byId: move.userId,
+          ...(jdTerm ? { note: JD_TERM_NOTE[jdTerm.kind] } : {}),
+          byId: userId,
         },
       },
     },
     select: { id: true },
   });
+  if (jdTerm?.kind === 'CLOSURE_SLAB' && opts.settleMonth !== false) {
+    await settleSlabMonth(
+      tx,
+      {
+        joiningId: joining.id,
+        requirementId: joining.submission.requirementId,
+        vendorId: vendor.id,
+        joiningDay,
+        ratePaise: rate.amountPaise,
+      },
+      userId,
+    );
+  }
+}
+
+/**
+ * Pays every joining of the month at the closure slab tier the month now reaches (T-2155, D-22155; `payoutAmountPaise`
+ * in `@fa/shared`: the tier's rate for every joining), under the vendor row lock `raiseForJoining` took. A joining of the
+ * month with no live payout (it was below the first tier) gets its payout raised now; a job-slab payout still `DUE` that
+ * owes less than the rate gets a positive adjustment for the difference, with the ADJUSTED audit row, and loses its
+ * approval like any adjustment (T-850). A paid payout is not topped up. The rate only goes up here: a joining leaving
+ * Joined does not lower the others.
+ */
+async function settleSlabMonth(
+  tx: Prisma.TransactionClient,
+  month: {
+    joiningId: string;
+    requirementId: string;
+    vendorId: string;
+    joiningDay: string;
+    ratePaise: number;
+  },
+  userId: string,
+): Promise<void> {
+  const others = await tx.joining.findMany({
+    where: {
+      AND: [
+        { id: { not: month.joiningId } },
+        slabMonthWhere(month.requirementId, month.vendorId, month.joiningDay),
+      ],
+    },
+    select: { id: true },
+    orderBy: { id: 'asc' },
+    // One vendor's joinings on one job in one month: far fewer than this.
+    take: 1000,
+  });
+  for (const { id } of others) {
+    const live = await tx.vendorPayout.findFirst({
+      where: { joiningId: id, status: { not: 'CANCELLED' } },
+      select: { id: true, status: true, jdTermKind: true },
+    });
+    if (!live) {
+      await raiseForJoining(tx, { id }, userId, { settleMonth: false });
+    } else if (live.status === 'DUE' && live.jdTermKind === 'CLOSURE_SLAB') {
+      await topUpSlabPayout(tx, live.id, month.ratePaise, userId);
+    }
+  }
+}
+
+/** Raises one `DUE` job-slab payout to `ratePaise` with a positive adjustment (`settleSlabMonth`); no-op when it is there. */
+async function topUpSlabPayout(
+  tx: Prisma.TransactionClient,
+  id: string,
+  ratePaise: number,
+  userId: string,
+): Promise<void> {
+  // The `lockPayout` lock (vendor-payouts.service), so a payment or adjustment cannot land between the read and the write.
+  const [locked] = await tx.$queryRaw<
+    {
+      status: string;
+      amountPaise: number;
+      adjustmentPaise: number;
+      approvedAt: Date | null;
+    }[]
+  >`SELECT "status", "amountPaise", "adjustmentPaise", "approvedAt" FROM "vendor_payouts" WHERE "id" = ${id} FOR UPDATE`;
+  if (!locked || locked.status !== 'DUE') return;
+  const earlier = await tx.vendorPayoutAdjustment.aggregate({
+    where: { payoutId: id, reason: SLAB_TIER_REASON },
+    _sum: { amountPaise: true },
+  });
+  // The price the slab gave this row so far: its amount plus earlier tier top-ups; a manager's own adjustments stay apart.
+  const priced = locked.amountPaise + (earlier._sum.amountPaise ?? 0);
+  const delta = ratePaise - priced;
+  if (delta < 1) return;
+  const adjustmentPaise = locked.adjustmentPaise + delta;
+  if (locked.amountPaise + adjustmentPaise > MAX_PAYOUT_PAISE) return;
+  await tx.vendorPayoutAdjustment.create({
+    data: {
+      payoutId: id,
+      amountPaise: delta,
+      reason: SLAB_TIER_REASON,
+      byId: userId,
+    },
+    select: { id: true },
+  });
+  await tx.vendorPayout.update({
+    where: { id },
+    data: { adjustmentPaise, approvedAt: null, approvedById: null },
+    select: { id: true },
+  });
+  if (locked.approvedAt) {
+    await tx.vendorPayoutEvent.create({
+      data: {
+        payoutId: id,
+        kind: 'APPROVAL_REVOKED',
+        fromStatus: 'DUE',
+        toStatus: 'DUE',
+        note: 'The amount owed changed by an adjustment.',
+        byId: userId,
+      },
+      select: { id: true },
+    });
+  }
+  await tx.vendorPayoutEvent.create({
+    data: {
+      payoutId: id,
+      kind: 'ADJUSTED',
+      fromStatus: 'DUE',
+      toStatus: 'DUE',
+      note: `+${formatRupees(delta)}: ${SLAB_TIER_REASON}`,
+      byId: userId,
+    },
+    select: { id: true },
+  });
+}
+
+/**
+ * Raises the payouts a percent-of-revenue job term waited for (T-2155, D-22155), in the invoice raise's transaction
+ * (`InvoicesService.issue`): for each placement line of the new invoice whose candidate is at Joined and whose own vendor
+ * has such a term on the job, the payout is the term's share of the line's fee (before GST). A placement that already has a
+ * live payout keeps it (a raise after a void does not reprice it). Any other line does nothing here.
+ */
+export async function priceRevenuePayouts(
+  tx: Prisma.TransactionClient,
+  invoiceId: string,
+  userId: string,
+): Promise<void> {
+  const lines = await tx.invoiceLine.findMany({
+    where: {
+      invoiceId,
+      archivedAt: null,
+      OR: [{ joiningId: { not: null } }, { submissionId: { not: null } }],
+    },
+    select: { joiningId: true, submissionId: true, feePaise: true },
+    // An invoice is capped at ₹2.14 crore: far fewer placement lines than this.
+    take: 1000,
+  });
+  for (const line of lines) {
+    const placement: Prisma.JoiningWhereInput = line.joiningId
+      ? { id: line.joiningId }
+      : { submissionId: line.submissionId ?? undefined };
+    const placed = await tx.joining.findFirst({
+      where: { AND: [placement, JOINED_JOINING] },
+      select: {
+        id: true,
+        submission: {
+          select: {
+            requirementId: true,
+            candidate: { select: { vendorId: true } },
+          },
+        },
+      },
+    });
+    const vendorId = placed?.submission.candidate.vendorId;
+    if (!placed || !vendorId) continue;
+    // Only the candidate's own vendor's term counts: another vendor's percent term on the job prices nothing here.
+    const term = await jdTermFor(tx, placed.submission.requirementId, vendorId);
+    if (term?.kind !== 'PERCENT_OF_REVENUE') continue;
+    await raiseForJoining(tx, { id: placed.id }, userId, {
+      revenuePaise: line.feePaise,
+    });
+  }
 }
 
 /**

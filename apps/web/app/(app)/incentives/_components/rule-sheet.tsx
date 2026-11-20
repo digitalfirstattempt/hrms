@@ -66,6 +66,7 @@ function RuleForm({ rule, onDone }: { rule: IncentiveRule | null; onDone: () => 
     if (!name) found.name = "Enter a name for the rule.";
     let amountPaise: number | null = null;
     let basisPoints: number | null = null;
+    const onReceipts = form.get("onReceipts") === "on";
     let slabs: { fromJoinings: number; amountPaise: number }[] = [];
     if (kind === "PER_JOINING") {
       const paise = rupeeInputToPaise(text("amount"));
@@ -97,7 +98,7 @@ function RuleForm({ rule, onDone }: { rule: IncentiveRule | null; onDone: () => 
             name,
             clientId: client?.id ?? null,
             ...(kind === "PER_JOINING" && { amountPaise }),
-            ...(kind === "PERCENT_OF_FEE" && { basisPoints }),
+            ...(kind === "PERCENT_OF_FEE" && { basisPoints, onReceipts }),
             ...(kind === "SLAB" && { slabs }),
           },
         },
@@ -112,7 +113,7 @@ function RuleForm({ rule, onDone }: { rule: IncentiveRule | null; onDone: () => 
           clientId: client?.id ?? null,
           activeFrom: text("activeFrom") || currentMonthInIndia(),
           ...(kind === "PER_JOINING" && { amountPaise }),
-          ...(kind === "PERCENT_OF_FEE" && { basisPoints }),
+          ...(kind === "PERCENT_OF_FEE" && { basisPoints, onReceipts }),
           ...(kind === "SLAB" && { slabs }),
         },
         { onSuccess },
@@ -169,6 +170,11 @@ function RuleForm({ rule, onDone }: { rule: IncentiveRule | null; onDone: () => 
         {kind === "PERCENT_OF_FEE" && (
           <Field id="percent" name="basisPoints" label="Share of the fee (%)" required error={errors.basisPoints} hint="Of the fee billed to the client: the job's own fee, else the client's.">
             <Input id="percent" name="percent" inputMode="decimal" defaultValue={rule?.basisPoints != null ? basisPointsToPercentText(rule.basisPoints) : ""} autoComplete="off" className="tabular" />
+          </Field>
+        )}
+        {kind === "PERCENT_OF_FEE" && (
+          <Field id="onReceipts" label="Pay on money received" hint="Pay the share of what the client has actually paid, once the invoice has nothing outstanding. Off: the share of the fee billed, when the joining matures.">
+            <input id="onReceipts" name="onReceipts" type="checkbox" className="size-4 accent-primary" defaultChecked={rule?.onReceipts ?? false} />
           </Field>
         )}
         {kind === "SLAB" && (

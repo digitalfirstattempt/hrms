@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
+import { EarningsTiles } from "@/components/patterns/earnings-tiles";
 import { PayoutTiles } from "@/components/patterns/payout-tiles";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { VendorPayoutStatusBadge } from "@/components/patterns/vendor-payout-status-badge";
@@ -20,7 +21,7 @@ import { pageParam, useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { describePayoutTerms, portalLiabilityText } from "@/lib/vendor-payouts";
-import { useDownloadPayoutAgreement, usePortalPayouts, type PortalPayout } from "./queries";
+import { useDownloadPayoutAgreement, usePortalPayoutEarnings, usePortalPayouts, type PortalPayout } from "./queries";
 
 /**
  * "Payouts" (T-702, D-100): what First Attempt owes this vendor and has paid, one row per candidate who
@@ -31,6 +32,7 @@ export function MyPayouts() {
   const { searchParams, setParams } = useListParams();
   const page = pageParam(searchParams.get("ppage"));
   const { data, isPending, error, isFetching } = usePortalPayouts({ page, pageSize: DEFAULT_PAGE_SIZE });
+  const earnings = usePortalPayoutEarnings();
 
   useClampPage(data, (p) => setParams({ ppage: p > 1 ? String(p) : null }));
 
@@ -42,6 +44,11 @@ export function MyPayouts() {
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <PayoutTiles totals={data?.totals} error={Boolean(error)} />
+        <div className="grid gap-2">
+          <h3 className="text-sm font-medium">Against the client&apos;s payments</h3>
+          <p className="text-xs text-muted-foreground">Expected: the client has not paid for it yet. Due: the client paid, and it falls due 7 days after their payment. Overdue: that day has passed.</p>
+          <EarningsTiles summary={earnings.data} error={Boolean(earnings.error)} />
+        </div>
         {error ? (
           <LoadError error={error} compact />
         ) : isPending ? (
