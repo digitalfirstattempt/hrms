@@ -159,6 +159,11 @@ test("the Owner saves a number setting; it is kept on reload and a value out of 
     await page.reload();
     await expect(page.getByLabel(label)).toHaveValue(String(next));
 
+    // The row's Changes list shows the value before the save (T-2212, D-22154c), newest first.
+    const saved = page.locator("form").filter({ has: page.getByLabel(label) });
+    await saved.getByText("Changes", { exact: true }).click();
+    await expect(saved.getByRole("listitem").first()).toContainText(`From ${before} to ${next}`);
+
     // The API holds the range, not the page (the input's own min and max only hint).
     const tooBig = await page.request.put(`${API_URL}/settings/app/${key}`, { data: { value: 121 }, headers: WRITE_HEADERS });
     expect(tooBig.status()).toBe(400);
