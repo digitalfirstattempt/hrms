@@ -1,6 +1,8 @@
 import {
   RETENTION_CLASSES,
   RETENTION_CLASS_ACTION,
+  SENSITIVE_READ_KINDS,
+  SENSITIVE_READ_LABEL,
   type AuditArea,
 } from '@fa/shared';
 import { Prisma } from '../generated/prisma/client.js';
@@ -75,6 +77,11 @@ const through = (
   field = 'name',
 ) =>
   `(SELECT g."${field}" FROM "${via}" x JOIN "${target}" g ON g."id" = x."${viaCol}" WHERE x."id" = t."${col}")`;
+
+/** The action of a `sensitive_reads` row, from the shared labels (literals with no quote in them). */
+const SENSITIVE_READ_ACTION = `CASE "kind" ${SENSITIVE_READ_KINDS.map(
+  (k) => `WHEN '${k}' THEN '${SENSITIVE_READ_LABEL[k]}'`,
+).join(' ')} END`;
 
 const ACTOR = '"changedById"';
 /** A sign-in window's days and reason (T-2044): `2026-11-18 to 2026-11-20: Month-end close`. */
@@ -1126,6 +1133,17 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     action: `'Application remark changed'`,
     subject: null,
     detail: null,
+  },
+  {
+    // A read of personal or pay data (T-2154, NEW-058, D-22154b): whose, never the value read.
+    key: 'sensitive-read',
+    table: 'sensitive_reads',
+    area: 'ACCESS',
+    actor: '"actorId"',
+    action: SENSITIVE_READ_ACTION,
+    // A job applicant's resume (no candidate yet) shows the application code, kept in `recordId`.
+    subject: `coalesce((SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."candidateId"), ${person('employeeId')}, ${lookup('vendors', 'vendorId')}, (SELECT 'APP-' || lpad(a."code"::text, 4, '0') FROM "job_applications" a WHERE t."kind" = 'APPLICATION_RESUME' AND a."id" = t."recordId"))`,
+    detail: `CASE WHEN "rowCount" IS NOT NULL THEN "rowCount" || ' rows' END`,
   },
 ];
 

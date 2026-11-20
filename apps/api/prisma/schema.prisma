@@ -1493,6 +1493,46 @@ model EmployeeIdentityEvent {
   @@map("employee_identity_events")
 }
 
+/// Matches `SENSITIVE_READ_KINDS` in @fa/shared (T-2154, D-22154b).
+enum SensitiveReadKind {
+  CANDIDATE_PROFILE
+  CANDIDATE_RESUME
+  EMPLOYEE_SALARY
+  PAYSLIP
+  EMPLOYEE_DOCUMENT
+  VENDOR_DOCUMENT
+  AUDIT_EXPORT
+  APPLICATION_RESUME
+}
+
+/// One read of personal or pay data (T-2154, NEW-058, D-22154b): who opened whose candidate profile, resume, salary,
+/// payslip, KYC document, or exported the audit log. Append-only (DB trigger). The ids carry no foreign keys on purpose:
+/// a read log must never block archiving or test cleanup of what was read, and it keeps the ids after either goes.
+/// Exactly one of `candidateId`, `employeeId`, `vendorId` is set, except for AUDIT_EXPORT and APPLICATION_RESUME, which
+/// have none; APPLICATION_RESUME keeps the job application's id in `recordId` (CHECK). Deleted by age only by the retention
+/// job's SENSITIVE_READS class (T-2154).
+model SensitiveRead {
+  id          String            @id @default(uuid())
+  kind        SensitiveReadKind
+  actorId     String
+  candidateId String?
+  employeeId  String?
+  vendorId    String?
+  /// The document, payslip or file read, when the read is of one row of a child table.
+  recordId    String?
+  /// Rows in an AUDIT_EXPORT file.
+  rowCount    Int?
+  createdAt   DateTime          @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+  @@index([actorId, candidateId, createdAt])
+  @@index([candidateId])
+  @@index([employeeId])
+  @@index([vendorId])
+  @@map("sensitive_reads")
+}
+
 /// A company First Attempt hires for, under an agreement.
 model Client {
   id                      String                @id @default(uuid())
@@ -7359,6 +7399,7 @@ enum RetentionClass {
   WEBHOOK_DELIVERIES
   VENDOR_ONBOARDING_DRAFTS
   MIGRATION_OUTCOMES
+  SENSITIVE_READS
 }
 
 /// What started a purge (T-869).
@@ -8248,6 +8289,10 @@ model AutomationRuleChange {
   ruleId      String
   kind        AutomationRuleChangeKind
   changedById String
+  /// The rule before and after the step (T-2154, D-22154c): `{ name, event, conditions, actions, active, archived }`.
+  /// `before` is null on CREATED and on rows written before T-2154; `after` is null only on those old rows.
+  before      Json?
+  after       Json?
   createdAt   DateTime                 @default(now())
 
   rule      AutomationRule @relation(fields: [ruleId], references: [id])

@@ -164,6 +164,7 @@ describe('PayrollService', () => {
     notification: { createMany: ReturnType<typeof vi.fn> };
     platformNotificationEvent: { findMany: ReturnType<typeof vi.fn> };
     notificationEventSetting: { findMany: ReturnType<typeof vi.fn> };
+    sensitiveRead: { create: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     $executeRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
@@ -198,6 +199,7 @@ describe('PayrollService', () => {
       employerCostExemption: { findMany: vi.fn().mockResolvedValue([]) },
       deploymentSettlement: { findMany: vi.fn().mockResolvedValue([]) },
       payslipDeduction: { createMany: vi.fn() },
+      sensitiveRead: { create: vi.fn().mockResolvedValue({}) },
       incentive: {
         findMany: vi.fn().mockResolvedValue([]),
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -330,6 +332,15 @@ describe('PayrollService', () => {
           },
         }),
       );
+      // Someone else's payslip is a logged read (T-2154, D-22154b).
+      expect(prisma.sensitiveRead.create).toHaveBeenCalledWith({
+        data: {
+          kind: 'PAYSLIP',
+          actorId: as('BOSS').id,
+          recordId: response.id,
+          employeeId: response.employee.id,
+        },
+      });
     });
 
     it('is 404 when missing, voided or out of scope', async () => {
@@ -337,6 +348,7 @@ describe('PayrollService', () => {
       await expect(service.findOne(as('TL'), SLIP)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+      expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
     });
   });
 

@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Readable } from 'node:stream';
 import type { FileStorageService } from '../common/file-storage.service.js';
+import { PROFILE_READ_WINDOW_MINUTES } from '../common/sensitive-read.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -801,6 +802,7 @@ describe('CandidatesService.findOne', () => {
   let prisma: {
     candidate: { findFirst: ReturnType<typeof vi.fn> };
     candidateField: { findMany: ReturnType<typeof vi.fn> };
+    $executeRaw: ReturnType<typeof vi.fn>;
   };
   let service: CandidatesService;
 
@@ -808,6 +810,7 @@ describe('CandidatesService.findOne', () => {
     prisma = {
       candidate: { findFirst: vi.fn() },
       candidateField: { findMany: vi.fn().mockResolvedValue([]) },
+      $executeRaw: vi.fn().mockResolvedValue(1),
     };
     service = new CandidatesService(
       prisma as unknown as PrismaService,
@@ -816,17 +819,30 @@ describe('CandidatesService.findOne', () => {
     );
   });
 
-  it('returns candidate in scope', async () => {
+  it('returns candidate in scope and records the read (T-2154)', async () => {
     prisma.candidate.findFirst.mockResolvedValueOnce(row);
     const res = await service.findOne(caller, id);
     expect(res).toMatchObject({ id, name: 'Deepa', resume: null });
+    // One insert, skipped by the database when the same person read the same candidate a few minutes ago.
+    expect(prisma.$executeRaw).toHaveBeenCalledOnce();
+    const [sql, ...values] = prisma.$executeRaw.mock.calls[0] as [
+      TemplateStringsArray,
+      ...unknown[],
+    ];
+    expect(sql.join('?')).toMatch(
+      /INSERT INTO "sensitive_reads"[\s\S]*NOT EXISTS/,
+    );
+    expect(values).toEqual(
+      expect.arrayContaining([caller.id, id, PROFILE_READ_WINDOW_MINUTES]),
+    );
   });
 
-  it('throws NotFoundException when candidate not in scope or not found', async () => {
+  it('throws NotFoundException when candidate not in scope or not found, and records nothing', async () => {
     prisma.candidate.findFirst.mockResolvedValueOnce(null);
     await expect(service.findOne(caller, id)).rejects.toThrow(
       NotFoundException,
     );
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
   });
 
   it('throws Error if resume has unknown mime type in row', async () => {
@@ -844,12 +860,18 @@ describe('CandidatesService.findOne', () => {
 });
 
 describe('CandidatesService.downloadResume', () => {
-  let prisma: { candidate: { findFirst: ReturnType<typeof vi.fn> } };
+  let prisma: {
+    candidate: { findFirst: ReturnType<typeof vi.fn> };
+    sensitiveRead: { create: ReturnType<typeof vi.fn> };
+  };
   let storage: { read: ReturnType<typeof vi.fn> };
   let service: CandidatesService;
 
   beforeEach(() => {
-    prisma = { candidate: { findFirst: vi.fn() } };
+    prisma = {
+      candidate: { findFirst: vi.fn() },
+      sensitiveRead: { create: vi.fn().mockResolvedValue({}) },
+    };
     storage = { read: vi.fn() };
     service = new CandidatesService(
       prisma as unknown as PrismaService,
@@ -897,6 +919,7 @@ describe('CandidatesService.downloadResume', () => {
     await expect(service.downloadResume(caller, id)).rejects.toThrow(
       new NotFoundException('This candidate has no resume yet.'),
     );
+    expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
   });
 
   it('streams file when resume exists', async () => {
@@ -918,6 +941,14 @@ describe('CandidatesService.downloadResume', () => {
       fileName: 'Deepa.pdf',
       mimeType: 'application/pdf',
       sizeBytes: 1024,
+    });
+    expect(prisma.sensitiveRead.create).toHaveBeenCalledWith({
+      data: {
+        kind: 'CANDIDATE_RESUME',
+        actorId: caller.id,
+        recordId: null,
+        candidateId: id,
+      },
     });
   });
 });

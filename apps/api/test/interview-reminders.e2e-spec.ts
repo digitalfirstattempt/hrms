@@ -11,6 +11,7 @@ import {
   sessionFor,
   userIds,
   logInterested,
+  rewriteLog,
 } from './helpers.js';
 
 const MINUTE_MS = 60 * 1000;
@@ -413,10 +414,12 @@ describe('Interview reminders (e2e)', () => {
       // Moved today: nothing yet.
       expect(await followUps(t.recCookie)).toEqual([]);
       // Make the move yesterday.
-      await prisma.interviewChange.updateMany({
-        where: { interviewId, rescheduleSide: { not: null } },
-        data: { createdAt: new Date(Date.now() - 24 * 60 * MINUTE_MS) },
-      });
+      await rewriteLog(prisma, (tx) =>
+        tx.interviewChange.updateMany({
+          where: { interviewId, rescheduleSide: { not: null } },
+          data: { createdAt: new Date(Date.now() - 24 * 60 * MINUTE_MS) },
+        }),
+      );
       const forRec = await followUps(t.recCookie);
       const forTl = await followUps(t.tlCookie);
       for (const items of [forRec, forTl]) {
@@ -433,17 +436,24 @@ describe('Interview reminders (e2e)', () => {
       const t = await team();
       const cancelled = await rescheduled(t);
       const old = await rescheduled(t);
-      await prisma.interviewChange.updateMany({
-        where: {
-          interviewId: { in: [cancelled.interviewId, old.interviewId] },
-          rescheduleSide: { not: null },
-        },
-        data: { createdAt: new Date(Date.now() - 24 * 60 * MINUTE_MS) },
-      });
-      await prisma.interviewChange.updateMany({
-        where: { interviewId: old.interviewId, rescheduleSide: { not: null } },
-        data: { createdAt: new Date(Date.now() - 5 * 24 * 60 * MINUTE_MS) },
-      });
+      await rewriteLog(prisma, (tx) =>
+        tx.interviewChange.updateMany({
+          where: {
+            interviewId: { in: [cancelled.interviewId, old.interviewId] },
+            rescheduleSide: { not: null },
+          },
+          data: { createdAt: new Date(Date.now() - 24 * 60 * MINUTE_MS) },
+        }),
+      );
+      await rewriteLog(prisma, (tx) =>
+        tx.interviewChange.updateMany({
+          where: {
+            interviewId: old.interviewId,
+            rescheduleSide: { not: null },
+          },
+          data: { createdAt: new Date(Date.now() - 5 * 24 * 60 * MINUTE_MS) },
+        }),
+      );
       await send('patch', t.recCookie, `/interviews/${cancelled.interviewId}`, {
         status: 'CANCELLED',
         note: 'Outcome noted',

@@ -25,6 +25,7 @@ import type {
   Prisma,
   VendorDocRequestKind,
 } from '../generated/prisma/client.js';
+import { recordSensitiveRead } from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorDocumentsService } from '../vendors/vendor-documents.service.js';
 import { findVendorInScope } from '../vendors/vendor-access.js';
@@ -354,7 +355,16 @@ export class VendorDocumentRequestsService {
   ): Promise<StoredFile> {
     await findVendorInScope(this.prisma, caller, vendorId, { id: true }, false);
     await this.assertVisible(caller, vendorId, id);
-    return openVersion(this.prisma, this.storage, id, fileId);
+    const file = await openVersion(this.prisma, this.storage, id, fileId);
+    // A vendor's KYC upload opened by staff (T-2154, D-22154b).
+    await recordSensitiveRead(
+      this.prisma,
+      caller.id,
+      'VENDOR_DOCUMENT',
+      { vendorId },
+      fileId,
+    );
+    return file;
   }
 
   /** Runs one write on the locked request, then reads it back. */

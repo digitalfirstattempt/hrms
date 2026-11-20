@@ -51,6 +51,7 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { LimitsService } from '../limits/limits.service.js';
 import { PresenceService } from '../presence/presence.service.js';
+import { recordSensitiveRead } from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateEmployeeDto } from './dto/create-employee.dto.js';
 import type { EmployeeChangePage } from './dto/employee-change.response.js';
@@ -391,6 +392,15 @@ export class EmployeesService {
       select: employeeSelect(caller),
     });
     if (!row) throw new NotFoundException('This person was not found.');
+    // Someone else's pay on the screen is a read the Owner can trace (T-2154, D-22154b); one's own is not logged.
+    if (
+      id !== caller.id &&
+      (row.salaryPaise != null || row.basicSalaryPaise != null)
+    ) {
+      await recordSensitiveRead(this.prisma, caller.id, 'EMPLOYEE_SALARY', {
+        employeeId: id,
+      });
+    }
     return toResponse(row);
   }
 

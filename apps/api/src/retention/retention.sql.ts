@@ -64,8 +64,23 @@ export function expiredWhere(
         table: Prisma.raw('"migration_runs"'),
         where: Prisma.sql`"outcomesPurgedAt" IS NULL AND "outcomes" <> '[]'::jsonb AND "createdAt" < ${cutoff} AND ${ofAgency('createdById')}`,
       };
+    case 'SENSITIVE_READS':
+      // T-2154 (D-22154b): the read log is append-only, so `purgeClass` lets this delete past the trigger in its own
+      // transaction (`APPEND_ONLY_RETENTION_CLASSES`). A read belongs to the agency of the person who made it.
+      return {
+        table: Prisma.raw('"sensitive_reads"'),
+        where: Prisma.sql`"createdAt" < ${cutoff} AND ${ofAgency('actorId')}`,
+      };
   }
 }
+
+/**
+ * Classes whose table is append-only (`APPEND_ONLY_TABLES`, D-22154): the purge transaction sets `fa.audit_log_bypass` to
+ * `delete` for itself (`set_config(..., true)`), the one place the API deletes log rows, and only by age.
+ */
+export const APPEND_ONLY_RETENTION_CLASSES: readonly RetentionClass[] = [
+  'SENSITIVE_READS',
+];
 
 /** Rows one delete statement removes, so a large backlog is deleted in bounded steps and never in one lock-holding statement. */
 export const RETENTION_BATCH = 5000;

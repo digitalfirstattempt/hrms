@@ -706,7 +706,7 @@ describe('Webhook events (e2e)', () => {
   describe('a failure to queue', () => {
     it('never fails or undoes the action', async () => {
       const spy = vi
-        .spyOn(prisma.webhookDelivery, 'createMany')
+        .spyOn(app.get(PrismaService).webhookDelivery, 'createMany')
         .mockRejectedValue(new Error('queue down'));
       try {
         const submission = await submissionAt('SELECTED');

@@ -14,8 +14,12 @@ import {
   settingValueError,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { AppSettingResponse } from './dto/app-setting.response.js';
+import type {
+  AppSettingChangePage,
+  AppSettingResponse,
+} from './dto/app-setting.response.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Json = boolean | number | string;
@@ -135,6 +139,49 @@ export class AppSettingsService {
     return this.toResponse(key, def, row);
   }
 
+  /**
+   * One setting's changes in the caller's agency, newest first, with the value before and after each (T-2154,
+   * NEW-013, D-22154c). Owner only, like the settings themselves.
+   */
+  async changes(
+    caller: Caller,
+    key: string,
+    query: PaginationQuery,
+  ): Promise<AppSettingChangePage> {
+    if (!canManageAppSettings(caller.role)) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
+    this.definition(key);
+    const where = { agencyId: caller.agencyId, settingKey: key };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.appSettingChange.findMany({
+        where,
+        select: {
+          id: true,
+          fromValue: true,
+          toValue: true,
+          createdAt: true,
+          changedBy: { select: { id: true, name: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.appSettingChange.count({ where }),
+    ]);
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        fromValue: asJson(r.fromValue),
+        toValue: asJson(r.toValue),
+        changedBy: r.changedBy,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
   private definition(key: string): SettingDefinition {
     if (!Object.hasOwn(this.definitions, key)) {
       throw new NotFoundException('This setting does not exist.');
@@ -170,4 +217,13 @@ export class AppSettingsService {
       updatedBy: valid ? row.updatedBy : null,
     };
   }
+}
+
+/** A stored from or to value. `set` writes only booleans, numbers and strings; anything else is shown as its JSON text. */
+function asJson(value: unknown): Json {
+  return typeof value === 'boolean' ||
+    typeof value === 'number' ||
+    typeof value === 'string'
+    ? value
+    : JSON.stringify(value);
 }

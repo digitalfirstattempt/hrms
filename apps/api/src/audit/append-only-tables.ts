@@ -1,0 +1,126 @@
+/**
+ * The audit and log tables the database keeps append-only (T-2154, NEW-058, D-22154): a `BEFORE UPDATE OR DELETE` trigger
+ * on each runs `audit_log_append_only()` (migration `20261220154000_t2154_audit_hardening`), so no code path, query bug or
+ * stray SQL edits or removes a row. A new log table adds its trigger in its own migration and its name here;
+ * `append-only-tables.spec.ts` fails until both agree, and until every Audit Center source table is either here or in
+ * `MUTABLE_AUDIT_SOURCES` with the reason.
+ */
+export const APPEND_ONLY_TABLES = [
+  'employee_identity_events',
+  'mfa_events',
+  'user_changes',
+  'salary_changes',
+  'notice_period_changes',
+  'job_capacity_changes',
+  'record_scope_changes',
+  'employee_deployment_changes',
+  'employee_deployment_events',
+  'deployment_timesheet_changes',
+  'shift_changes',
+  'daily_count_changes',
+  'client_changes',
+  'onboarding_owner_changes',
+  'client_inquiry_route_changes',
+  'client_approval_changes',
+  'client_onboarding_events',
+  'client_escalation_changes',
+  'requirement_changes',
+  'requirement_assignment_changes',
+  'requirement_vendor_publication_changes',
+  'vendor_visibility_changes',
+  'requirement_approval_changes',
+  'requirement_commercial_changes',
+  'stage_request_status_changes',
+  'interview_changes',
+  'joining_changes',
+  'joining_active_changes',
+  'joining_drop_changes',
+  'joining_billing_changes',
+  'vendor_status_changes',
+  'expense_status_changes',
+  'vendor_agreement_events',
+  'vendor_payout_events',
+  'payslip_approval_events',
+  'payslip_disbursement_events',
+  'settlement_disbursement_events',
+  'payment_reversals',
+  'payment_commitment_changes',
+  'collection_escalation_changes',
+  'client_fee_revision_changes',
+  'client_rate_escalation_changes',
+  'client_agreement_renewal_changes',
+  'invoice_write_off_changes',
+  'invoice_note_paid_changes',
+  'invoice_draft_changes',
+  'vendor_ticket_changes',
+  'vendor_document_events',
+  'vendor_identity_events',
+  'vendor_verification_events',
+  'vendor_document_request_events',
+  'candidate_contact_reversals',
+  'invoice_voids',
+  'deduction_component_changes',
+  'deduction_override_changes',
+  'earning_component_changes',
+  'employer_contribution_component_changes',
+  'employer_cost_exemption_changes',
+  'leave_status_changes',
+  'leave_policy_changes',
+  'incentive_events',
+  'incentive_rule_changes',
+  'performance_reward_status_changes',
+  'permission_changes',
+  'retention_policy_changes',
+  'retention_runs',
+  'subscription_changes',
+  'subscription_plan_changes',
+  'platform_admin_changes',
+  'support_request_changes',
+  'app_setting_changes',
+  'policy_changes',
+  'data_export_events',
+  'restore_tests',
+  'tax_changes',
+  'api_key_changes',
+  'integration_changes',
+  'automation_rule_changes',
+  'billing_dispute_changes',
+  'client_billing_minimum_changes',
+  'client_site_billing_changes',
+  'staffing_extra_changes',
+  'platform_transactions',
+  'agency_billing_changes',
+  'client_prospect_changes',
+  'vendor_seat_events',
+  'vendor_recruiter_changes',
+  'sensitive_reads',
+] as const;
+
+/**
+ * Audit Center source tables that stay writable, and why: a business record that carries its own trail, a log the app
+ * is meant to change, or a table guarded another way.
+ */
+export const MUTABLE_AUDIT_SOURCES: Record<string, string> = {
+  login_records:
+    'The retention job deletes sign-in records past their keep time (T-869).',
+  client_deposit_entries:
+    'Append-only already, through its own trigger (T-907).',
+  requirement_payout_term_changes:
+    'Removing a payout term sets termId to null on its trail (ON DELETE SET NULL).',
+  submission_stage_changes:
+    'A stage-log remark is edited in place, with its own edit trail (T-1640).',
+  stage_change_requests: 'A request moves from pending to decided in place.',
+  payslip_voids: 'A void points at its replacement payslip once it is issued.',
+  invoice_notes: 'A note is a document: its paid state and links move.',
+  candidate_merges:
+    'A merge is undone in place, and erasure strips personal values (T-996).',
+  candidate_consent_events:
+    'A merge re-points consent to the survivor, and erasure blanks it.',
+  agency_registrations: 'A registration moves through review in place.',
+  login_windows: 'A window is revoked and first used in place (T-2044).',
+  migration_runs:
+    'An import finishes, is undone, and its outcomes are purged in place (T-1060).',
+  data_backups: 'A backup finishes in place.',
+  job_application_remark_changes:
+    'Erasure blanks the remark text of an erased applicant (T-2096).',
+};

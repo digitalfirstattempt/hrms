@@ -964,6 +964,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/app/{key}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AppSettingsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/app/{key}": {
         parameters: {
             query?: never;
@@ -10804,6 +10820,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit-events/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuditController_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/data-recovery/exports/{dataset}": {
         parameters: {
             query?: never;
@@ -11170,6 +11202,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["AutomationRulesController_update"];
+        trace?: never;
+    };
+    "/automation-rules/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AutomationRulesController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/automation-rules/{id}/pause": {
@@ -13015,6 +13063,22 @@ export interface components {
             /** Format: date-time */
             updatedAt: string | null;
             updatedBy: components["schemas"]["AppSettingUpdatedBy"] | null;
+        };
+        AppSettingChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description The value in force before the change (the default when it was never set). */
+            fromValue: boolean | number | string;
+            toValue: boolean | number | string;
+            changedBy: components["schemas"]["AppSettingUpdatedBy"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AppSettingChangePage: {
+            items: components["schemas"]["AppSettingChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         UpdateAppSettingDto: {
             /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
@@ -24226,7 +24290,7 @@ export interface components {
         };
         RetentionPolicyResponse: {
             /** @enum {string} */
-            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS" | "MIGRATION_OUTCOMES";
+            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS" | "MIGRATION_OUTCOMES" | "SENSITIVE_READS";
             /** @description Days a row is kept: the Owner’s setting or the default. */
             days: number;
             /** @description The keep time when the Owner has set none. */
@@ -24253,7 +24317,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS" | "MIGRATION_OUTCOMES";
+            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS" | "MIGRATION_OUTCOMES" | "SENSITIVE_READS";
             /** @enum {string} */
             trigger: "AUTO" | "MANUAL";
             /** @description The Owner who ran it; null for the automatic job. */
@@ -24271,7 +24335,7 @@ export interface components {
         };
         RetentionPurgedResponse: {
             /** @enum {string} */
-            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS" | "MIGRATION_OUTCOMES";
+            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS" | "MIGRATION_OUTCOMES" | "SENSITIVE_READS";
             deleted: number;
         };
         ApiKeyResponse: {
@@ -24390,6 +24454,42 @@ export interface components {
             event?: "candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued";
             conditions?: components["schemas"]["RuleConditionDto"][];
             actions?: components["schemas"]["RuleActionDto"][];
+        };
+        AutomationSnapshotAction: {
+            /** @enum {string} */
+            type: "NOTIFY" | "CREATE_TASK" | "REQUEST_APPROVAL";
+            /** Format: uuid */
+            userId: string;
+            text: string;
+            dueInDays: number | null;
+        };
+        AutomationRuleSnapshotResponse: {
+            name: string;
+            /** @enum {string} */
+            event: "candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued";
+            conditions: components["schemas"]["AutomationConditionResponse"][];
+            actions: components["schemas"]["AutomationSnapshotAction"][];
+            active: boolean;
+            archived: boolean;
+        };
+        AutomationRuleChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "CREATED" | "UPDATED" | "PAUSED" | "RESUMED" | "ARCHIVED";
+            /** @description The rule before the step. Null when it was created, and on steps logged before previous values were kept. */
+            before: components["schemas"]["AutomationRuleSnapshotResponse"] | null;
+            /** @description The rule after the step. Null only on steps logged before previous values were kept. */
+            after: components["schemas"]["AutomationRuleSnapshotResponse"] | null;
+            changedByName: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AutomationRuleChangePage: {
+            items: components["schemas"]["AutomationRuleChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         AutomationRunResult: {
             /** @enum {string} */
@@ -27815,6 +27915,46 @@ export interface operations {
             };
             /** @description Only the Owner reads the settings. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AppSettingsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingChangePage"];
+                };
+            };
+            /** @description Only the Owner reads the settings. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No setting has this key. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -54547,6 +54687,42 @@ export interface operations {
             };
         };
     };
+    AuditController_export: {
+        parameters: {
+            query?: {
+                /** @description Search text. */
+                q?: string;
+                /** @description One area. Left out: every area except ACCESS (sign-ins). */
+                area?: "ACCESS" | "PEOPLE" | "CLIENTS" | "REQUIREMENTS" | "PIPELINE" | "INTERVIEWS" | "JOININGS" | "VENDORS" | "FINANCE" | "LEAVE" | "INCENTIVES" | "SETTINGS";
+                /** @description Who did it. */
+                actorId?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every row the same filters list, newest first, as a CSV attachment. The export is recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Invalid dates, window too wide, or too many rows. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     DataRecoveryController_exportCsv: {
         parameters: {
             query?: {
@@ -55510,6 +55686,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Only the Owner manages automation rules. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such rule. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AutomationRulesController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleChangePage"];
+                };
             };
             /** @description Only the Owner manages automation rules. */
             403: {

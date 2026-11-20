@@ -29,6 +29,10 @@ import {
   type CustomChanges,
 } from './candidate-fields.js';
 import { hiddenFieldIds } from './candidate-fields.service.js';
+import {
+  recordCandidateProfileRead,
+  recordSensitiveRead,
+} from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CandidateDuplicatesResponse,
@@ -446,6 +450,8 @@ export class CandidatesService {
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     const [shown] = await this.hide(caller, [toResponse(row)]);
+    // The profile carries the phone, email and birth date (T-2154, D-22154b).
+    await recordCandidateProfileRead(this.prisma, caller.id, id);
     return shown;
   }
 
@@ -803,6 +809,9 @@ export class CandidatesService {
       this.logger.error(`Resume file missing for candidate ${id}.`);
       throw new NotFoundException(NO_RESUME);
     }
+    await recordSensitiveRead(this.prisma, caller.id, 'CANDIDATE_RESUME', {
+      candidateId: id,
+    });
     return {
       stream: file.stream,
       fileName: resumeFileName,

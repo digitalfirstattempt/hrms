@@ -8,6 +8,7 @@ import {
   AUTOMATION_TEXT_MAX,
   STAGE_LABEL,
   STAGES,
+  isAutomationEvent,
   type AutomationAction,
   type AutomationCondition,
   type AutomationEvent,
@@ -62,6 +63,59 @@ export function parseActions(value: unknown): AutomationAction[] {
     }
   }
   return found;
+}
+
+/** A rule as it stood before or after one step, kept on `automation_rule_changes` (T-2154, NEW-013, D-22154c). */
+export type AutomationRuleSnapshot = {
+  name: string;
+  event: AutomationEvent;
+  conditions: AutomationCondition[];
+  actions: AutomationAction[];
+  active: boolean;
+  archived: boolean;
+};
+
+/** The snapshot of a stored rule row; null when its event is not one the API writes (never). */
+export function ruleSnapshot(row: {
+  name: string;
+  event: string;
+  conditions: unknown;
+  actions: unknown;
+  active: boolean;
+  archivedAt: Date | null;
+}): AutomationRuleSnapshot | null {
+  if (!isAutomationEvent(row.event)) return null;
+  return {
+    name: row.name,
+    event: row.event,
+    conditions: parseConditions(row.conditions),
+    actions: parseActions(row.actions),
+    active: row.active,
+    archived: row.archivedAt !== null,
+  };
+}
+
+/** Reads a stored snapshot back; null for none (a CREATED `before`, a row from before T-2154) or a malformed one. */
+export function parseSnapshot(value: unknown): AutomationRuleSnapshot | null {
+  if (!isRecord(value)) return null;
+  const { name, event, conditions, actions, active, archived } = value;
+  if (
+    typeof name !== 'string' ||
+    typeof event !== 'string' ||
+    !isAutomationEvent(event) ||
+    typeof active !== 'boolean' ||
+    typeof archived !== 'boolean'
+  ) {
+    return null;
+  }
+  return {
+    name,
+    event,
+    conditions: parseConditions(conditions),
+    actions: parseActions(actions),
+    active,
+    archived,
+  };
 }
 
 /** The sentence a rule's conditions are refused with, or null when they suit the event. */

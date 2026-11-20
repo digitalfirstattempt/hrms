@@ -11,6 +11,7 @@ import {
   sessionFor,
   userIds,
   acceptedAgreement,
+  rewriteLog,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -755,10 +756,12 @@ describe('Vendor onboarding tracker (e2e)', () => {
       }).expect(200);
       // Make the start and the step decision share one time, as two rows of one transaction can.
       const stamp = new Date();
-      await prisma.vendorVerificationEvent.updateMany({
-        where: { vendorId: id, kind: { in: ['STARTED', 'STEP_FAILED'] } },
-        data: { createdAt: stamp },
-      });
+      await rewriteLog(prisma, (tx) =>
+        tx.vendorVerificationEvent.updateMany({
+          where: { vendorId: id, kind: { in: ['STARTED', 'STEP_FAILED'] } },
+          data: { createdAt: stamp },
+        }),
+      );
       for (let i = 0; i < 3; i++) {
         const res = await get(
           c.manager,

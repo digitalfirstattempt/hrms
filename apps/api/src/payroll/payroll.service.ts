@@ -47,6 +47,7 @@ import { CYCLE_VERSION_SELECT } from '../payroll-cycle-policy/payroll-cycle-poli
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { employerCostInForce } from '../employer-contribution-components/in-force.js';
+import { recordSensitiveRead } from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   componentsFor,
@@ -421,7 +422,18 @@ export class PayrollService {
 
   /** A payslip in the caller's scope, or 404. A voided payslip is a 404 too (T-507). */
   async findOne(caller: Caller, id: string): Promise<PayslipResponse> {
-    return this.findInScope(id, payslipScope(caller));
+    const payslip = await this.findInScope(id, payslipScope(caller));
+    // Someone else's payslip (screen or PDF) is a read the Owner can trace (T-2154, D-22154b).
+    if (payslip.employee.id !== caller.id) {
+      await recordSensitiveRead(
+        this.prisma,
+        caller.id,
+        'PAYSLIP',
+        { employeeId: payslip.employee.id },
+        payslip.id,
+      );
+    }
+    return payslip;
   }
 
   private async findInScope(

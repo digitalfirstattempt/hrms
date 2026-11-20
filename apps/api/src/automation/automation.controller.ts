@@ -22,11 +22,13 @@ import { AUTOMATION_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { PaginationQuery } from '../common/pagination.query.js';
 import { AutomationApprovalsService } from './automation-approvals.service.js';
 import { AutomationRulesService } from './automation-rules.service.js';
 import {
   AutomationApprovalPage,
   AutomationApprovalResponse,
+  AutomationRuleChangePage,
   AutomationRulePage,
   AutomationRuleResponse,
   AutomationRunPage,
@@ -83,6 +85,18 @@ export class AutomationRulesController {
     @Body() body: UpdateAutomationRuleDto,
   ): Promise<AutomationRuleResponse> {
     return this.rules.update(user, id, body);
+  }
+
+  /** The rule's steps with the rule before and after each (T-2154, NEW-013, D-22154c); an archived rule's too. */
+  @Get(':id/changes')
+  @ApiOkResponse({ type: AutomationRuleChangePage })
+  @ApiNotFoundResponse({ description: NOT_FOUND })
+  changes(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<AutomationRuleChangePage> {
+    return this.rules.changes(user, id, query);
   }
 
   @Post(':id/pause')

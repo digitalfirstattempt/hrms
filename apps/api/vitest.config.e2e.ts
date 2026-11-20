@@ -39,7 +39,11 @@ export default defineConfig({
     // A portless web origin, as in production, so the session cookies keep their production names
     // (`fa_session`, `fa_vendor_session`) whatever port the lane's `.env` gives the web app (D-065).
     // The suite talks to the API with supertest, never a browser, so it shares no cookie jar.
-    env: { WEB_ORIGIN: 'http://localhost' },
+    // The audit tables refuse UPDATE and DELETE (T-2154, D-22154). Only the spec's own client (`bootApp`'s `prisma`,
+    // `test/helpers.ts`) lets its cleanup DELETEs past; the app's connections carry no bypass, as in production.
+    env: {
+      WEB_ORIGIN: 'http://localhost',
+    },
     // Opt-in (T-024): only active with `--coverage` (`pnpm test:e2e:cov`), so a plain run is unchanged.
     coverage: {
       provider: 'v8',
