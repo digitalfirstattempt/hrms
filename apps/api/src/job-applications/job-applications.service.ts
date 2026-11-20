@@ -30,6 +30,7 @@ import { requirementScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { recordSensitiveRead } from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SubmissionsService } from '../submissions/submissions.service.js';
 import { newApplyToken } from './apply-token.js';
@@ -752,6 +753,10 @@ export class JobApplicationsService {
       this.logger.error(`Resume file missing for application ${id}.`);
       throw new NotFoundException(NO_APPLICATION_RESUME);
     }
+    // An applicant's resume is personal data like a candidate's (T-2154, D-22154b).
+    await recordSensitiveRead(this.prisma, caller.id, 'APPLICATION_RESUME', {
+      jobApplicationId: id,
+    });
     return {
       stream: file.stream,
       fileName: resumeFileName,

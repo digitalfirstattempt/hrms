@@ -89632,7 +89632,8 @@
               "AUTOMATION_RUNS",
               "WEBHOOK_DELIVERIES",
               "VENDOR_ONBOARDING_DRAFTS",
-              "MIGRATION_OUTCOMES"
+              "MIGRATION_OUTCOMES",
+              "SENSITIVE_READS"
             ]
           },
           "days": {
@@ -89715,7 +89716,8 @@
               "AUTOMATION_RUNS",
               "WEBHOOK_DELIVERIES",
               "VENDOR_ONBOARDING_DRAFTS",
-              "MIGRATION_OUTCOMES"
+              "MIGRATION_OUTCOMES",
+              "SENSITIVE_READS"
             ]
           },
           "trigger": {
@@ -89789,7 +89791,8 @@
               "AUTOMATION_RUNS",
               "WEBHOOK_DELIVERIES",
               "VENDOR_ONBOARDING_DRAFTS",
-              "MIGRATION_OUTCOMES"
+              "MIGRATION_OUTCOMES",
+              "SENSITIVE_READS"
             ]
           },
           "deleted": {

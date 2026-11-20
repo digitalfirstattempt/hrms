@@ -23,7 +23,12 @@ import type {
   RetentionPurgedResponse,
   RetentionRunPage,
 } from './dto/retention.response.js';
-import { RETENTION_BATCH, expiredWhere, purgeBatch } from './retention.sql.js';
+import {
+  APPEND_ONLY_RETENTION_CLASSES,
+  RETENTION_BATCH,
+  expiredWhere,
+  purgeBatch,
+} from './retention.sql.js';
 
 type Caller = Pick<SessionUser, 'id' | 'agencyId'>;
 
@@ -242,6 +247,9 @@ export class RetentionService {
           select: { days: true },
         });
         days = policy?.days ?? RETENTION_DEFAULT_DAYS[dataClass];
+        if (APPEND_ONLY_RETENTION_CLASSES.includes(dataClass)) {
+          await tx.$executeRaw`SELECT set_config('fa.audit_log_bypass', 'delete', true)`;
+        }
         return tx.$executeRaw(purgeBatch(dataClass, days, agencyId));
       });
       deleted += n;

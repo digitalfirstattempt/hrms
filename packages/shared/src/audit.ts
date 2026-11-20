@@ -49,6 +49,7 @@ export const SENSITIVE_READ_KINDS = [
   "EMPLOYEE_DOCUMENT",
   "VENDOR_DOCUMENT",
   "AUDIT_EXPORT",
+  "APPLICATION_RESUME",
 ] as const;
 export type SensitiveReadKind = (typeof SENSITIVE_READ_KINDS)[number];
 
@@ -60,4 +61,5 @@ export const SENSITIVE_READ_LABEL: Record<SensitiveReadKind, string> = {
   EMPLOYEE_DOCUMENT: "Employee document downloaded",
   VENDOR_DOCUMENT: "Vendor KYC document downloaded",
   AUDIT_EXPORT: "Audit log exported",
+  APPLICATION_RESUME: "Job applicant resume downloaded",
 };

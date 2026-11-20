@@ -8,6 +8,7 @@ import {
   bootApp,
   createDeepa,
   deleteOwnAgency,
+  rewriteLog,
   sessionFor,
   useOwnAgency,
   userIds,
@@ -59,6 +60,7 @@ describe('Audit hardening (e2e)', () => {
     await prisma.sensitiveRead.deleteMany({
       where: { actorId: { in: userIds } },
     });
+    await prisma.retentionRun.deleteMany({ where: { agencyId } });
     await prisma.appSettingChange.deleteMany({ where: { agencyId } });
     await prisma.appSetting.deleteMany({ where: { agencyId } });
     await prisma.automationRuleChange.deleteMany({
@@ -116,18 +118,19 @@ describe('Audit hardening (e2e)', () => {
       expect(kept.toValue).toBe(2);
     });
 
-    it('refuses to delete a row unless the cleanup setting is on', async () => {
+    it("refuses to delete a row on the app's own connections, as in production", async () => {
       const row = await changeRow();
+      const appDb = app.get(PrismaService);
       await expect(
-        prisma.$transaction(async (tx) => {
-          await tx.$queryRaw`SELECT set_config('fa.audit_log_bypass', '', true)`;
-          await tx.appSettingChange.delete({ where: { id: row.id } });
-        }),
+        appDb.appSettingChange.delete({ where: { id: row.id } }),
+      ).rejects.toThrow(/append-only/);
+      await expect(
+        appDb.$executeRaw`DELETE FROM "app_setting_changes" WHERE "id" = ${row.id}`,
       ).rejects.toThrow(/append-only/);
       expect(
         await prisma.appSettingChange.count({ where: { id: row.id } }),
       ).toBe(1);
-      // The suite's own connections carry `delete` (vitest.config.e2e.ts), so spec cleanup still works.
+      // Only the spec's own client carries `delete` (`bootApp`, test/helpers.ts), so its cleanup still works.
       await prisma.appSettingChange.delete({ where: { id: row.id } });
       expect(
         await prisma.appSettingChange.count({ where: { id: row.id } }),
@@ -199,6 +202,78 @@ describe('Audit hardening (e2e)', () => {
           ['Salary viewed', 'Deepa'],
         ]),
       );
+    });
+  });
+
+  describe('read log upkeep (D-22154b)', () => {
+    it('writes one profile read per person and candidate in a short window, however often the screen refetches', async () => {
+      const candidate = await prisma.candidate.create({
+        data: {
+          agencyId,
+          name: 'Deepa',
+          phone: randomPhone(),
+          ownerId: recruiter.id,
+        },
+        select: { id: true },
+      });
+      await send('get', `/candidates/${candidate.id}`, ownerCookie).expect(200);
+      await send('get', `/candidates/${candidate.id}`, ownerCookie).expect(200);
+      const profileReads = () =>
+        prisma.sensitiveRead.findMany({
+          where: {
+            actorId: owner.id,
+            candidateId: candidate.id,
+            kind: 'CANDIDATE_PROFILE',
+          },
+          select: { id: true },
+        });
+      const [first, ...more] = await profileReads();
+      expect(more).toEqual([]);
+
+      // Past the window, the next open is a new row.
+      await rewriteLog(
+        prisma,
+        (tx) =>
+          tx.$executeRaw`UPDATE "sensitive_reads" SET "createdAt" = "createdAt" - interval '11 minutes' WHERE "id" = ${first.id}`,
+      );
+      await send('get', `/candidates/${candidate.id}`, ownerCookie).expect(200);
+      expect(await profileReads()).toHaveLength(2);
+    });
+
+    it("the retention job deletes reads past the agency's keep time, and only those", async () => {
+      const old = await prisma.sensitiveRead.create({
+        data: {
+          kind: 'EMPLOYEE_SALARY',
+          actorId: manager.id,
+          employeeId: recruiter.id,
+        },
+      });
+      const fresh = await prisma.sensitiveRead.create({
+        data: {
+          kind: 'EMPLOYEE_SALARY',
+          actorId: manager.id,
+          employeeId: recruiter.id,
+        },
+      });
+      await rewriteLog(
+        prisma,
+        (tx) =>
+          tx.$executeRaw`UPDATE "sensitive_reads" SET "createdAt" = now() - interval '400 days' WHERE "id" = ${old.id}`,
+      );
+      const res = await send('post', '/retention/purge', ownerCookie).expect(
+        200,
+      );
+      expect(
+        res.body.find(
+          (r: { dataClass: string }) => r.dataClass === 'SENSITIVE_READS',
+        ),
+      ).toMatchObject({ deleted: 1 });
+      expect(
+        await prisma.sensitiveRead.findMany({
+          where: { id: { in: [old.id, fresh.id] } },
+          select: { id: true },
+        }),
+      ).toEqual([{ id: fresh.id }]);
     });
   });
 

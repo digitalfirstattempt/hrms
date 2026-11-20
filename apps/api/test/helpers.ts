@@ -1,6 +1,7 @@
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import type { INestApplication, Type } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import {
   APP_SETTINGS,
@@ -92,6 +93,20 @@ let hash: Promise<string> | undefined;
 /** The agency `createDeepa` puts people in: the bootstrap one, or the file's own after `useOwnAgency` (T-1670). */
 let fileAgencyId = BOOTSTRAP_AGENCY_ID;
 
+/** The provider of the spec's own database client (`bootApp`'s `prisma`), next to the app's `PrismaService`. */
+const FIXTURE_PRISMA = 'E2E_FIXTURE_PRISMA';
+
+/**
+ * The spec's own client (T-2154, D-22154): its connections carry `fa.audit_log_bypass=delete`, so a spec's fixtures and
+ * `afterAll` cleanup delete log rows (and the ON DELETE SET NULL those deletes fire). The app's `PrismaService` has no
+ * bypass, as in production, so app code that deletes a log row, or a parent that cascades into one, fails in the suite.
+ */
+function fixturePrisma(config: ConfigService): PrismaService {
+  const url = new URL(config.getOrThrow<string>('DATABASE_URL'));
+  url.searchParams.set('options', '-c fa.audit_log_bypass=delete');
+  return new PrismaService(new ConfigService({ DATABASE_URL: url.toString() }));
+}
+
 /**
  * Builds the app the way production does (`configureApp`) and listens on 127.0.0.1 (T-025).
  * Without an explicit listen, supertest does `listen(0)` on `::` for every request and then calls
@@ -99,6 +114,8 @@ let fileAgencyId = BOOTSTRAP_AGENCY_ID;
  * answers instead (a stray 400). `controllers` adds test-only routes next to `AppModule`, so
  * `openapi.json` does not change. `overrides` swaps a provider for a fixed value (the app-settings
  * spec gives the service its own keys, T-740). The app is also what `createDeepa` and `sessionFor` use.
+ * `prisma` is the spec's own client (`fixturePrisma`), not the app's: a spy on the app's queries uses
+ * `app.get(PrismaService)`. `app.close()` disconnects both.
  */
 export async function bootApp(
   options: {
@@ -109,6 +126,13 @@ export async function bootApp(
   const builder = Test.createTestingModule({
     imports: [AppModule],
     controllers: options.controllers ?? [],
+    providers: [
+      {
+        provide: FIXTURE_PRISMA,
+        useFactory: fixturePrisma,
+        inject: [ConfigService],
+      },
+    ],
   });
   for (const { provide, useValue } of options.overrides ?? []) {
     builder.overrideProvider(provide).useValue(useValue);
@@ -117,7 +141,7 @@ export async function bootApp(
   const created = moduleFixture.createNestApplication();
   configureApp(created);
   await created.listen(0, '127.0.0.1');
-  const service = created.get(PrismaService);
+  const service = created.get<PrismaService>(FIXTURE_PRISMA);
   app = created;
   prisma = service;
   cookies.clear();

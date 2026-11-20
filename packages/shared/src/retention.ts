@@ -4,7 +4,7 @@ import type { Role } from "./roles.js";
  * The operational data the app deletes by age (T-869, F-136, D-207). Prisma enum `RetentionClass`.
  * Business records (candidates, clients, invoices, payroll ...) are never on this list: they are archived, not deleted.
  */
-export const RETENTION_CLASSES = ["LOGIN_RECORDS", "ENDED_SESSIONS", "READ_NOTIFICATIONS", "AUTOMATION_RUNS", "WEBHOOK_DELIVERIES", "VENDOR_ONBOARDING_DRAFTS", "MIGRATION_OUTCOMES"] as const;
+export const RETENTION_CLASSES = ["LOGIN_RECORDS", "ENDED_SESSIONS", "READ_NOTIFICATIONS", "AUTOMATION_RUNS", "WEBHOOK_DELIVERIES", "VENDOR_ONBOARDING_DRAFTS", "MIGRATION_OUTCOMES", "SENSITIVE_READS"] as const;
 export type RetentionClass = (typeof RETENTION_CLASSES)[number];
 
 export const RETENTION_CLASS_LABEL: Record<RetentionClass, string> = {
@@ -15,6 +15,7 @@ export const RETENTION_CLASS_LABEL: Record<RetentionClass, string> = {
   WEBHOOK_DELIVERIES: "Webhook delivery log",
   VENDOR_ONBOARDING_DRAFTS: "Ended vendor drafts",
   MIGRATION_OUTCOMES: "Data migration imports (details cleared)",
+  SENSITIVE_READS: "Sensitive data read log",
 };
 
 export const RETENTION_CLASS_DESCRIPTION: Record<RetentionClass, string> = {
@@ -25,6 +26,7 @@ export const RETENTION_CLASS_DESCRIPTION: Record<RetentionClass, string> = {
   WEBHOOK_DELIVERIES: "Each webhook sent to an outside system, with its result. Only deliveries that were delivered or have failed for good are deleted; one still waiting to be sent or retried never is.",
   VENDOR_ONBOARDING_DRAFTS: "Add-vendor drafts that were submitted, discarded or expired. A draft that is still open is never deleted, and a submitted draft's vendor is kept.",
   MIGRATION_OUTCOMES: "The result of each row of a data migration import, and the failed rows' own cells. Only these details are cleared: the import's counts, its links to the new records and its undo stay.",
+  SENSITIVE_READS: "Each time someone opened a candidate profile, downloaded a resume or KYC document, or viewed a salary or payslip, and each audit log export. Only the record of the read is deleted, never the data that was read.",
 };
 
 /**
@@ -40,6 +42,7 @@ export const RETENTION_CLASS_ACTION = {
   WEBHOOK_DELIVERIES: { verb: "deleted", unit: "row" },
   VENDOR_ONBOARDING_DRAFTS: { verb: "deleted", unit: "row" },
   MIGRATION_OUTCOMES: { verb: "cleared", unit: "import" },
+  SENSITIVE_READS: { verb: "deleted", unit: "row" },
 } as const satisfies Record<RetentionClass, { verb: "deleted" | "cleared"; unit: "row" | "import" }>;
 
 /** "3 rows deleted", "1 import cleared": what a purge did to `count` items of the class. */
@@ -75,9 +78,10 @@ export const RETENTION_DEFAULT_DAYS: Record<RetentionClass, number> = {
   WEBHOOK_DELIVERIES: 90,
   VENDOR_ONBOARDING_DRAFTS: 90,
   MIGRATION_OUTCOMES: 90,
+  SENSITIVE_READS: 365,
 };
 
-/** The shortest keep time per class: a sign-in record under 30 days would leave no trail for a security review. */
+/** The shortest keep time per class: a sign-in record under 30 days, or a read log under 180, would leave no trail for a security review. */
 export const RETENTION_MIN_DAYS: Record<RetentionClass, number> = {
   LOGIN_RECORDS: 30,
   ENDED_SESSIONS: 7,
@@ -86,6 +90,7 @@ export const RETENTION_MIN_DAYS: Record<RetentionClass, number> = {
   WEBHOOK_DELIVERIES: 7,
   VENDOR_ONBOARDING_DRAFTS: 7,
   MIGRATION_OUTCOMES: 7,
+  SENSITIVE_READS: 180,
 };
 
 export const RETENTION_MAX_DAYS = 3650;

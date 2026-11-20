@@ -1132,7 +1132,8 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'ACCESS',
     actor: '"actorId"',
     action: SENSITIVE_READ_ACTION,
-    subject: `coalesce((SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."candidateId"), ${person('employeeId')}, ${lookup('vendors', 'vendorId')})`,
+    // A job applicant's resume (no candidate yet) shows the application code, kept in `recordId`.
+    subject: `coalesce((SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."candidateId"), ${person('employeeId')}, ${lookup('vendors', 'vendorId')}, (SELECT 'APP-' || lpad(a."code"::text, 4, '0') FROM "job_applications" a WHERE t."kind" = 'APPLICATION_RESUME' AND a."id" = t."recordId"))`,
     detail: `CASE WHEN "rowCount" IS NOT NULL THEN "rowCount" || ' rows' END`,
   },
 ];

@@ -1490,12 +1490,15 @@ enum SensitiveReadKind {
   EMPLOYEE_DOCUMENT
   VENDOR_DOCUMENT
   AUDIT_EXPORT
+  APPLICATION_RESUME
 }
 
 /// One read of personal or pay data (T-2154, NEW-058, D-22154b): who opened whose candidate profile, resume, salary,
 /// payslip, KYC document, or exported the audit log. Append-only (DB trigger). The ids carry no foreign keys on purpose:
 /// a read log must never block archiving or test cleanup of what was read, and it keeps the ids after either goes.
-/// Exactly one of `candidateId`, `employeeId`, `vendorId` is set, except for AUDIT_EXPORT, which has none (CHECK).
+/// Exactly one of `candidateId`, `employeeId`, `vendorId` is set, except for AUDIT_EXPORT and APPLICATION_RESUME, which
+/// have none; APPLICATION_RESUME keeps the job application's id in `recordId` (CHECK). Deleted by age only by the retention
+/// job's SENSITIVE_READS class (T-2154).
 model SensitiveRead {
   id          String            @id @default(uuid())
   kind        SensitiveReadKind
@@ -1511,6 +1514,7 @@ model SensitiveRead {
 
   @@index([createdAt])
   @@index([actorId])
+  @@index([actorId, candidateId, createdAt])
   @@index([candidateId])
   @@index([employeeId])
   @@index([vendorId])
@@ -7328,6 +7332,7 @@ enum RetentionClass {
   WEBHOOK_DELIVERIES
   VENDOR_ONBOARDING_DRAFTS
   MIGRATION_OUTCOMES
+  SENSITIVE_READS
 }
 
 /// What started a purge (T-869).

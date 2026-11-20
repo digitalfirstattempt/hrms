@@ -70,6 +70,9 @@ describe('Job applications (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.sensitiveRead.deleteMany({
+      where: { actorId: { in: userIds } },
+    });
     const where = { requirement: { clientId: { in: clientIds } } };
     await prisma.jobApplicationRemarkChange.deleteMany({
       where: { application: where },
@@ -875,6 +878,13 @@ describe('Job applications (e2e)', () => {
       expect(file.headers['content-type']).toContain('application/pdf');
       // Out of scope: another manager gets a 404.
       await get(`/job-applications/${row.id}/resume`, s.other).expect(404);
+      // Only the download that was served is logged, by the application's id (T-2154, D-22154b).
+      expect(
+        await prisma.sensitiveRead.findMany({
+          where: { recordId: row.id },
+          select: { kind: true, candidateId: true },
+        }),
+      ).toEqual([{ kind: 'APPLICATION_RESUME', candidateId: null }]);
       // A file that is not a resume is refused, and nothing is stored.
       await http()
         .post(`/api/v1/public/jobs/${s.token}/apply`)
@@ -932,10 +942,9 @@ describe('Job applications (e2e)', () => {
       });
       expect(candidate.notes).toContain('Skills: Tally');
       // The resume now opens from the candidate.
-      await get(
-        `/candidates/${candidate.id}/resume`,
-        s.assignedSession,
-      ).expect(200);
+      await get(`/candidates/${candidate.id}/resume`, s.assignedSession).expect(
+        200,
+      );
 
       // A second conversion is 409; the repeat with the same phone is refused by the duplicate check.
       await post(
@@ -1054,9 +1063,9 @@ describe('Job applications (e2e)', () => {
       where: { id: second!.id },
       select: { phone: true },
     });
-    expect(
-      await prisma.candidate.count({ where: { phone: app2.phone } }),
-    ).toBe(0);
+    expect(await prisma.candidate.count({ where: { phone: app2.phone } })).toBe(
+      0,
+    );
   });
 
   it('the Applications by source report counts by month, source and job under scope, with totals and a CSV (T-1801)', async () => {
@@ -1125,16 +1134,16 @@ describe('Job applications (e2e)', () => {
     ).expect(200);
     expect(theirs.body.total).toBe(0);
     expect(theirs.body.totals).toEqual(['Total', null, null, null, 0, 0]);
-    await get(`/reports/APPLICATION_SOURCES?${range}`, s.recruiter).expect(
-      403,
-    );
+    await get(`/reports/APPLICATION_SOURCES?${range}`, s.recruiter).expect(403);
 
     const csv = await get(
       `/reports/APPLICATION_SOURCES/export?${range}`,
       s.manager,
     ).expect(200);
     expect(csv.headers['content-type']).toContain('text/csv');
-    expect(csv.text).toContain('Month,Source,Job,Code,Applications,Made candidates');
+    expect(csv.text).toContain(
+      'Month,Source,Job,Code,Applications,Made candidates',
+    );
     expect(csv.text).toContain('WhatsApp');
     expect(csv.text.trim().split('\n').at(-1)).toContain('Total');
   });
