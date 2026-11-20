@@ -16,6 +16,7 @@ import {
   joiningScope,
   joiningWriteScope,
   onboardingJoiningScope,
+  recordOwnerFilter,
   submissionWriteScope,
 } from '../common/data-scope.js';
 import {
@@ -60,12 +61,16 @@ export function joiningsReach(
   caller: Caller,
   forWrite = false,
 ): Prisma.JoiningWhereInput {
-  return {
-    OR: [
-      forWrite ? joiningWriteScope(caller) : joiningScope(caller),
-      onboardingJoiningScope(caller),
-    ],
-  };
+  const own = forWrite ? joiningWriteScope(caller) : joiningScope(caller);
+  // Only a TL can add onboarding joinings, and a builder's `{}` must never sit inside `OR` (it matches no row there):
+  // an agency-wide TL's read scope is already every joining, so it is returned alone.
+  if (
+    caller.role !== 'TL' ||
+    (!forWrite && recordOwnerFilter(caller) === null)
+  ) {
+    return own;
+  }
+  return { OR: [own, onboardingJoiningScope(caller)] };
 }
 
 const NOT_FOUND = 'This joining was not found.';

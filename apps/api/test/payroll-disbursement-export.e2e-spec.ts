@@ -443,15 +443,19 @@ describe('Disbursement reconciliation export and alerts (T-1024, e2e)', () => {
 
     it('never fails the payment when the notice cannot be written', async () => {
       const slip = await payslip();
-      const original = prisma.notification.createMany.bind(prisma.notification);
-      prisma.notification.createMany = (() => {
+      // The app's client, not the spec's own (bootApp gives the spec a separate one, T-2154).
+      const appPrisma = app.get(PrismaService);
+      const original = appPrisma.notification.createMany.bind(
+        appPrisma.notification,
+      );
+      appPrisma.notification.createMany = (() => {
         throw new Error('bell down');
-      }) as typeof prisma.notification.createMany;
+      }) as typeof appPrisma.notification.createMany;
       let res;
       try {
         res = await fail(accounts, slip.id);
       } finally {
-        prisma.notification.createMany = original;
+        appPrisma.notification.createMany = original;
       }
       expect(res.status).toBe(201);
       expect(res.body.status).toBe('FAILED');

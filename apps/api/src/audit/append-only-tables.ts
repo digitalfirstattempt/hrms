@@ -30,6 +30,7 @@ export const APPEND_ONLY_TABLES = [
   'vendor_visibility_changes',
   'requirement_approval_changes',
   'requirement_commercial_changes',
+  'client_lead_cover_moves',
   'stage_request_status_changes',
   'interview_changes',
   'joining_changes',

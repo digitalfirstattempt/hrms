@@ -680,27 +680,38 @@ describe('JoiningsService.list: scope wiring', () => {
   }
 
   it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
-    'a %s gets joiningScope (plus their onboarding clients) and the live rule, the same for the rows and the count',
+    'a %s gets joiningScope (a TL plus their onboarding clients) and the live rule, the same for the rows and the count',
     async (role) => {
       const { findMany, count } = await run(role);
+      // Only a TL adds its onboarding clients; every other role reads its own scope alone, so a `{}` never sits in OR.
       expect(findMany.where.AND).toEqual([
-        {
-          OR: [
-            joiningScope(caller(role)),
-            onboardingJoiningScope(caller(role)),
-          ],
-        },
+        role === 'TL'
+          ? {
+              OR: [
+                joiningScope(caller(role)),
+                onboardingJoiningScope(caller(role)),
+              ],
+            }
+          : joiningScope(caller(role)),
         { submission: LIVE_SUBMISSION },
       ]);
       expect(count.where).toEqual(findMany.where);
     },
   );
 
+  it('an agency-wide TL reads its own scope alone, never a {} inside OR (it would match no row)', () => {
+    const wideTl = {
+      ...caller('TL'),
+      reportsToId: ME,
+      recordScope: 'AGENCY' as const,
+    };
+    expect(joiningsReach(wideTl)).toEqual(joiningScope(wideTl));
+    expect(joiningsReach(wideTl, true)).toHaveProperty('OR');
+  });
+
   it('Accounts reads no joining through this list (the billable view is separate)', async () => {
     const { findMany } = await run('ACCOUNTS');
-    expect(findMany.where.AND[0]).toEqual({
-      OR: [{ submission: { id: { in: [] } } }, { id: { in: [] } }],
-    });
+    expect(findMany.where.AND[0]).toEqual({ submission: { id: { in: [] } } });
   });
 
   it('adds the month, submission and search filters next to the scope, never replacing it', async () => {
