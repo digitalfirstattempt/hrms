@@ -34,6 +34,15 @@ export function selectedMessage(
   return `${name} selected ${candidate} at ${client}. Start the onboarding and the joining kit.`;
 }
 
+/** The handoff the onboarding person gets on a move to Selected (T-2157, Excel FLOW-036), shown as a popup in the app. */
+export function handoffMessage(
+  name: string,
+  candidate: string,
+  client: string,
+): string {
+  return `${name} selected ${candidate} at ${client}. You are the onboarding person: follow up and confirm whether they join.`;
+}
+
 type Above = { id: string; role: string; reportsTo?: Above | null };
 
 /** The owner's reporting line, up to the three levels Recruiter, Team Lead, Manager, Owner can span. */
@@ -100,14 +109,15 @@ export async function notifyJoined(
     },
   });
   const { client } = submission.requirement;
+  const onboarding = onboardingOwnerOf(
+    client.managerId,
+    client.onboardingOwner,
+    client.agency.onboardingOwner,
+  );
   const ids = new Set([
     submission.owner.id,
     client.managerId,
-    onboardingOwnerOf(
-      client.managerId,
-      client.onboardingOwner,
-      client.agency.onboardingOwner,
-    ),
+    onboarding,
     ...chainIds(submission.owner.reportsTo, 'TL').slice(0, 1),
     ...chainIds(submission.owner.reportsTo, 'BOSS'),
     ...chainIds(client.manager.reportsTo, 'BOSS'),
@@ -129,12 +139,29 @@ export async function notifyJoined(
   ]);
   const toMessage = move.to === 'JOINED' ? joinedMessage : selectedMessage;
   const message = toMessage(mover.name, submission.candidate.name, client.name);
+  // On Selected the onboarding person gets the handoff in place of the plain notice (T-2157, D-22157c).
+  const handoff = move.to === 'SELECTED' ? onboarding : null;
   await createNotifications(
     tx,
-    recipients.map((r) => ({
-      userId: r.id,
-      kind: move.to === 'JOINED' ? 'CANDIDATE_JOINED' : 'CANDIDATE_SELECTED',
-      message,
-    })),
+    recipients.map((r) =>
+      r.id === handoff
+        ? {
+            userId: r.id,
+            kind: 'JOINING_HANDOFF' as const,
+            message: handoffMessage(
+              mover.name,
+              submission.candidate.name,
+              client.name,
+            ),
+          }
+        : {
+            userId: r.id,
+            kind:
+              move.to === 'JOINED'
+                ? ('CANDIDATE_JOINED' as const)
+                : ('CANDIDATE_SELECTED' as const),
+            message,
+          },
+    ),
   );
 }

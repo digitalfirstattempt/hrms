@@ -34,13 +34,16 @@ import {
   roundTaken,
   stageForStatus,
   timeFilter,
+  timeOnlyAdded,
 } from './interviews.service.js';
+import { interviewTime } from './schedule-round.js';
 
 describe('editedDetails and detailChangeData (T-1710)', () => {
   const current = {
     location: 'Pune',
     interviewerName: null,
     notes: 'Bring ID',
+    mode: null,
   };
   it('names a sent field that differs, ignores a missing or equal one', () => {
     expect(editedDetails(current, {})).toEqual([]);
@@ -66,7 +69,54 @@ describe('editedDetails and detailChangeData (T-1710)', () => {
       toInterviewerName: null,
       fromNotes: null,
       toNotes: null,
+      fromMode: null,
+      toMode: null,
     });
+  });
+  it('tracks the mode as a detail with its before and after (T-2157)', () => {
+    expect(editedDetails(current, { mode: 'VIDEO' })).toEqual(['MODE']);
+    expect(
+      editedDetails({ ...current, mode: 'VIDEO' }, { mode: 'VIDEO' }),
+    ).toEqual([]);
+    expect(
+      detailChangeData(['MODE'], { ...current, mode: 'PHONE' }, { mode: null }),
+    ).toMatchObject({
+      changedDetails: ['MODE'],
+      fromMode: 'PHONE',
+      toMode: null,
+    });
+  });
+});
+
+describe('interviewTime and timeOnlyAdded (T-2157)', () => {
+  it('reads a day as the start of the India day with no time, a date-time as that instant', () => {
+    expect(interviewTime('2026-11-25')).toEqual({
+      at: new Date('2026-11-24T18:30:00.000Z'),
+      timeSet: false,
+    });
+    expect(interviewTime('2026-11-25T15:00:00+05:30')).toEqual({
+      at: new Date('2026-11-25T09:30:00.000Z'),
+      timeSet: true,
+    });
+  });
+  it('counts a time given on the same day as added, not a move', () => {
+    const dayOnly = {
+      scheduledAt: new Date('2026-11-24T18:30:00.000Z'),
+      timeSet: false,
+    };
+    expect(
+      timeOnlyAdded(dayOnly, interviewTime('2026-11-25T15:00:00+05:30')),
+    ).toBe(true);
+    expect(
+      timeOnlyAdded(dayOnly, interviewTime('2026-11-26T15:00:00+05:30')),
+    ).toBe(false);
+    expect(timeOnlyAdded(dayOnly, interviewTime('2026-11-25'))).toBe(false);
+    expect(
+      timeOnlyAdded(
+        { ...dayOnly, timeSet: true },
+        interviewTime('2026-11-25T15:00:00+05:30'),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -281,6 +331,7 @@ const interviewRow = (
   over: {
     status?: Status;
     scheduledAt?: Date;
+    timeSet?: boolean;
     round?: number;
     location?: string | null;
     notes?: string | null;
@@ -289,8 +340,10 @@ const interviewRow = (
   id: INTERVIEW,
   round: over.round ?? 2,
   scheduledAt: over.scheduledAt ?? T0,
+  timeSet: over.timeSet ?? true,
   status: over.status ?? 'SCHEDULED',
   location: over.location ?? null,
+  mode: null,
   interviewerName: null,
   notes: over.notes ?? null,
   submission: { id: SUBMISSION },
@@ -427,6 +480,8 @@ const NO_DETAILS = {
   toInterviewerName: null,
   fromNotes: null,
   toNotes: null,
+  fromMode: null,
+  toMode: null,
 };
 
 describe('InterviewsService.create', () => {
@@ -630,7 +685,12 @@ describe('InterviewsService.update: a new time', () => {
     );
     expect(tx.interview.updateMany).toHaveBeenCalledWith({
       // Guarded on the time and status that were read, so a racing change is a 409.
-      where: { id: INTERVIEW, scheduledAt: T0, status: 'SCHEDULED' },
+      where: {
+        id: INTERVIEW,
+        scheduledAt: T0,
+        timeSet: true,
+        status: 'SCHEDULED',
+      },
       data: expect.objectContaining({ scheduledAt: T1, status: 'SCHEDULED' }),
     });
     expect(tx.interviewChange.create).toHaveBeenCalledWith({

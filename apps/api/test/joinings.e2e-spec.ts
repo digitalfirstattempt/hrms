@@ -589,7 +589,11 @@ describe('Joinings (e2e)', () => {
       const today = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Kolkata',
       }).format(new Date());
-      expect(res.body).toMatchObject({ status: 'DROPPED', droppedOn: today });
+      // Dropped before Joined was ever confirmed reads Not joined (T-2157, D-22157).
+      expect(res.body).toMatchObject({
+        status: 'NOT_JOINED',
+        droppedOn: today,
+      });
     });
   });
 

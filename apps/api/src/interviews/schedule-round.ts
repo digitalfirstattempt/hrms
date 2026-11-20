@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { isInterviewDayOnly, type InterviewMode } from '@fa/shared';
+import { indiaDayStart } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { advanceStage } from '../submissions/stage-move.js';
 
@@ -12,9 +14,23 @@ export function nextRound(lastRound: number | null): number {
   return (lastRound ?? 0) + 1;
 }
 
+/**
+ * An interview time from a request (T-2157, FLOW-031, D-22157a): a day `YYYY-MM-DD` is the start of that India day with
+ * no time set; a date-time with an offset is that instant.
+ */
+export function interviewTime(value: string): { at: Date; timeSet: boolean } {
+  if (isInterviewDayOnly(value)) {
+    return { at: indiaDayStart(value), timeSet: false };
+  }
+  return { at: new Date(value), timeSet: true };
+}
+
 export type ScheduleRound = {
   submissionId: string;
   scheduledAt: Date;
+  /** False when only the day is known (T-2157); left out = a time was given. */
+  timeSet?: boolean;
+  mode?: InterviewMode | null;
   /** Left out = the next round. */
   round?: number;
   location?: string | null;
@@ -59,8 +75,10 @@ export async function scheduleRound(
       submissionId: input.submissionId,
       round,
       scheduledAt: input.scheduledAt,
+      timeSet: input.timeSet ?? true,
       originalScheduledAt: input.scheduledAt,
       location: input.location,
+      mode: input.mode,
       interviewerName: input.interviewerName,
       notes: input.notes,
       createdById: input.createdById,

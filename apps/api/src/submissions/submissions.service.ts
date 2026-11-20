@@ -41,7 +41,7 @@ import {
   assertStatusFits,
   changeStage,
 } from './change-stage.js';
-import { scheduleRound } from '../interviews/schedule-round.js';
+import { interviewTime, scheduleRound } from '../interviews/schedule-round.js';
 import { MOVED_MEANWHILE } from './stage-move.js';
 import { earlierPipelines, notifyReuse, reuseLogNote } from './reuse-notice.js';
 import {
@@ -549,7 +549,9 @@ export class SubmissionsService {
       dto.stage,
       status,
       dto.interviewAt,
-      Boolean(dto.interviewLocation || dto.interviewerName),
+      Boolean(
+        dto.interviewLocation || dto.interviewerName || dto.interviewMode,
+      ),
     );
     if (!sameStage && needsStageApproval(caller.role, dto.stage)) {
       throw new ForbiddenException(needsApprovalMessage(dto.stage));
@@ -584,9 +586,12 @@ export class SubmissionsService {
       });
       // Proceed for interview books the next round with the move, or neither happens (T-2058, D-2281).
       if (interviewAt) {
+        const time = interviewTime(interviewAt);
         await scheduleRound(tx, {
           submissionId: id,
-          scheduledAt: new Date(interviewAt),
+          scheduledAt: time.at,
+          timeSet: time.timeSet,
+          mode: dto.interviewMode ?? null,
           location: dto.interviewLocation ?? null,
           interviewerName: dto.interviewerName ?? null,
           createdById: caller.id,

@@ -14,6 +14,7 @@ import {
   interviewResultNeedsReason,
   needsStageApproval,
   type InterviewDetail,
+  type InterviewMode,
   type InterviewResult,
   type InterviewStatus,
   type Stage,
@@ -41,7 +42,7 @@ import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { changeStage } from '../submissions/change-stage.js';
 import { advanceStage } from '../submissions/stage-move.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
-import { DROPPED, scheduleRound } from './schedule-round.js';
+import { DROPPED, interviewTime, scheduleRound } from './schedule-round.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import {
   ALREADY_PENDING,
@@ -114,8 +115,10 @@ const INTERVIEW_SELECT = {
   id: true,
   round: true,
   scheduledAt: true,
+  timeSet: true,
   status: true,
   location: true,
+  mode: true,
   interviewerName: true,
   notes: true,
   rescheduleCount: true,
@@ -187,6 +190,7 @@ type Details = {
   location: string | null;
   interviewerName: string | null;
   notes: string | null;
+  mode: InterviewMode | null;
 };
 
 /** Which column of the interview each tracked detail is (T-1710). */
@@ -194,6 +198,7 @@ const DETAIL_FIELD: Record<InterviewDetail, keyof Details> = {
   LOCATION: 'location',
   INTERVIEWER: 'interviewerName',
   NOTES: 'notes',
+  MODE: 'mode',
 };
 
 /**
@@ -219,7 +224,7 @@ export function detailChangeData(
   current: Details,
   dto: Partial<Details>,
 ) {
-  const pair = (detail: InterviewDetail) => {
+  const pair = (detail: Exclude<InterviewDetail, 'MODE'>) => {
     const field = DETAIL_FIELD[detail];
     return edited.includes(detail)
       ? { from: current[field], to: dto[field] ?? null }
@@ -228,6 +233,9 @@ export function detailChangeData(
   const location = pair('LOCATION');
   const interviewer = pair('INTERVIEWER');
   const notes = pair('NOTES');
+  const mode = edited.includes('MODE')
+    ? { from: current.mode, to: dto.mode ?? null }
+    : { from: null, to: null };
   return {
     changedDetails: [...edited],
     fromLocation: location.from,
@@ -236,7 +244,24 @@ export function detailChangeData(
     toInterviewerName: interviewer.to,
     fromNotes: notes.from,
     toNotes: notes.to,
+    fromMode: mode.from,
+    toMode: mode.to,
   };
+}
+
+/**
+ * True when a change only gives a day-only interview its time on the same India day (T-2157, D-22157a): the time was
+ * not known, so this is not a reschedule (no reason, side or count), though the change log keeps the before and after.
+ */
+export function timeOnlyAdded(
+  current: { scheduledAt: Date; timeSet: boolean },
+  next: { at: Date; timeSet: boolean },
+): boolean {
+  return (
+    !current.timeSet &&
+    next.timeSet &&
+    indiaDay(next.at) === indiaDay(current.scheduledAt)
+  );
 }
 
 /**
@@ -659,14 +684,16 @@ export class InterviewsService {
     });
     if (!submission) throw new NotFoundException(NO_SUBMISSION);
     if (submission.stage === 'DROPPED') throw new BadRequestException(DROPPED);
-    const scheduledAt = new Date(dto.scheduledAt);
+    const time = interviewTime(dto.scheduledAt);
 
     const id = await this.prisma.$transaction((tx) =>
       scheduleRound(tx, {
         submissionId: submission.id,
-        scheduledAt,
+        scheduledAt: time.at,
+        timeSet: time.timeSet,
         round: dto.round,
         location: dto.location,
+        mode: dto.mode,
         interviewerName: dto.interviewerName,
         notes: dto.notes,
         createdById: caller.id,
@@ -691,10 +718,15 @@ export class InterviewsService {
     dto: UpdateInterviewDto,
   ): Promise<InterviewResponse> {
     const current = await this.visible(caller, id, true);
-    const scheduledAt = dto.scheduledAt
-      ? new Date(dto.scheduledAt)
-      : current.scheduledAt;
-    const moved = scheduledAt.getTime() !== current.scheduledAt.getTime();
+    const time = dto.scheduledAt
+      ? interviewTime(dto.scheduledAt)
+      : { at: current.scheduledAt, timeSet: current.timeSet };
+    const scheduledAt = time.at;
+    const timeAdded = timeOnlyAdded(current, time);
+    const moved =
+      !timeAdded &&
+      (scheduledAt.getTime() !== current.scheduledAt.getTime() ||
+        time.timeSet !== current.timeSet);
     if (moved) {
       if (!dto.note?.trim()) throw new BadRequestException(REASON_REQUIRED);
       if (!dto.rescheduleSide) throw new BadRequestException(SIDE_REQUIRED);
@@ -744,6 +776,8 @@ export class InterviewsService {
       await this.writeUpdate(caller, id, dto, {
         current,
         scheduledAt,
+        timeSet: time.timeSet,
+        timeAdded,
         moved,
         status,
         statusChanged,
@@ -770,6 +804,8 @@ export class InterviewsService {
     plan: {
       current: InterviewRow;
       scheduledAt: Date;
+      timeSet: boolean;
+      timeAdded: boolean;
       moved: boolean;
       status: InterviewStatus;
       statusChanged: boolean;
@@ -783,6 +819,8 @@ export class InterviewsService {
     const {
       current,
       scheduledAt,
+      timeSet,
+      timeAdded,
       moved,
       status,
       statusChanged,
@@ -807,10 +845,12 @@ export class InterviewsService {
         where: {
           id,
           scheduledAt: current.scheduledAt,
+          timeSet: current.timeSet,
           status: current.status,
         },
         data: {
           scheduledAt,
+          timeSet,
           status,
           result: nextResult,
           // The first time is kept: a row from before the column existed gets it now.
@@ -823,12 +863,19 @@ export class InterviewsService {
               }
             : {}),
           location: dto.location,
+          mode: dto.mode,
           interviewerName: dto.interviewerName,
           notes: dto.notes,
         },
       });
       if (count === 0) throw new ConflictException(CHANGED_MEANWHILE);
-      if (!moved && !statusChanged && edited.length === 0 && !resultChanged) {
+      if (
+        !moved &&
+        !timeAdded &&
+        !statusChanged &&
+        edited.length === 0 &&
+        !resultChanged
+      ) {
         return;
       }
       await tx.interviewChange.create({
@@ -965,6 +1012,8 @@ export class InterviewsService {
           toInterviewerName: true,
           fromNotes: true,
           toNotes: true,
+          fromMode: true,
+          toMode: true,
           changedBy: PERSON,
           createdAt: true,
         },

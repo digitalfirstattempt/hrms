@@ -104,14 +104,20 @@ const JOINING_SELECT = {
           vendor: { select: { id: true, code: true, name: true } },
         },
       },
-      /** A move to Joined in the log means any later Dropped is a drop after joining. */
+      /** The latest move to Selected: its note is the recruiter's preliminary remark (T-2157, D-22157b). */
       stageChanges: {
-        where: { toStage: 'JOINED' },
-        select: { id: true },
+        where: { toStage: 'SELECTED' },
+        select: { id: true, note: true },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: 1,
       },
+      /** A move to Joined in the log means any later Dropped is a drop after joining (Not joined otherwise, T-2157). */
+      _count: { select: { stageChanges: { where: { toStage: 'JOINED' } } } },
     },
   },
+  finalRemark: true,
+  finalRemarkBy: PERSON,
+  finalRemarkAt: true,
   createdBy: PERSON,
   createdAt: true,
   /** Documents ticked off (T-768, D-121); the pending count is the list's length minus this. */
@@ -127,13 +133,24 @@ function toResponse({
   submission,
   ...row
 }: JoiningRow): JoiningResponse {
-  const { owner, stageChanges, candidate, rejectionReason, ...brief } =
-    submission;
+  const {
+    owner,
+    stageChanges,
+    _count: moves,
+    candidate,
+    rejectionReason,
+    ...brief
+  } = submission;
   const { vendor, ...candidateBrief } = candidate;
   const activeSince = fromDbDate(row.activeSince);
+  const everJoined = moves.stageChanges > 0;
+  const selected = stageChanges.at(0) ?? null;
   return {
     ...row,
-    status: joiningStatusOf(brief.stage, activeSince),
+    status: joiningStatusOf(brief.stage, activeSince, everJoined),
+    preliminaryRemark: selected?.note ?? null,
+    preliminaryRemarkChangeId: selected?.id ?? null,
+    finalRemarkAt: row.finalRemarkAt?.toISOString() ?? null,
     activeSince,
     droppedOn: fromDbDate(row.droppedOn),
     dropReason:
@@ -141,7 +158,7 @@ function toResponse({
     submission: { ...brief, candidate: candidateBrief },
     recruiter: owner,
     vendor,
-    droppedAfterJoining: brief.stage === 'DROPPED' && stageChanges.length > 0,
+    droppedAfterJoining: brief.stage === 'DROPPED' && everJoined,
     pendingDocuments: JOINING_DOCUMENT_TYPES.length - _count.documents,
     joiningDate: fromDbDate(row.joiningDate) as string,
     lastWorkingDay: fromDbDate(row.lastWorkingDay),
@@ -150,11 +167,23 @@ function toResponse({
   };
 }
 
-/** The rows of one joining status (T-2061, D-2190), the same reading as `joiningStatusOf`. */
+/** The rows of one joining status (T-2061, D-2190; T-2157), the same reading as `joiningStatusOf`. */
 export function statusFilter(status: JoiningStatus): Prisma.JoiningWhereInput {
   switch (status) {
     case 'DROPPED':
-      return { submission: { stage: 'DROPPED' } };
+      return {
+        submission: {
+          stage: 'DROPPED',
+          stageChanges: { some: { toStage: 'JOINED' } },
+        },
+      };
+    case 'NOT_JOINED':
+      return {
+        submission: {
+          stage: 'DROPPED',
+          stageChanges: { none: { toStage: 'JOINED' } },
+        },
+      };
     case 'ACTIVE':
       return { submission: { stage: 'JOINED' }, activeSince: { not: null } };
     case 'JOINED':
@@ -382,12 +411,15 @@ export class JoiningsService {
     const statusChanged =
       activeSince?.getTime() !== current.activeSince?.getTime() ||
       droppedOn?.getTime() !== current.droppedOn?.getTime();
+    const remarkChanged =
+      dto.finalRemark !== undefined && dto.finalRemark !== current.finalRemark;
     if (
       !dateMoved &&
       !ctcChanged &&
       !takeHomeChanged &&
       !lastDayChanged &&
-      !statusChanged
+      !statusChanged &&
+      !remarkChanged
     ) {
       throw new BadRequestException(SAME_DATE);
     }
@@ -407,6 +439,14 @@ export class JoiningsService {
           lastWorkingDay: lastDay,
           activeSince,
           droppedOn,
+          // The writer and time go with the remark (T-2157); a cleared remark clears both.
+          ...(remarkChanged
+            ? {
+                finalRemark: dto.finalRemark ?? null,
+                finalRemarkById: dto.finalRemark ? caller.id : null,
+                finalRemarkAt: dto.finalRemark ? now : null,
+              }
+            : {}),
         },
       });
       if (count === 0) throw new ConflictException(CHANGED_MEANWHILE);

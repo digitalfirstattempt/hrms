@@ -98,6 +98,7 @@ const NOTIFICATION_KIND_DEFS = {
   CLIENT_COVER: { label: "Client cover started or ended", href: "/clients", required: "It tells you a client was handed to you or back to you for a cover." },
   VENDOR_REGISTERED: { label: "Vendor registered", href: "/vendors/onboarding?state=NOT_SUBMITTED" },
   VENDOR_APPROVAL_ASKED: { label: "Vendor submitted for approval", href: "/vendors/onboarding?state=SUBMITTED", required: "A vendor is waiting for you to review it." },
+  JOINING_HANDOFF: { label: "Joining handed to you", href: "/joinings?view=pending", required: "You are the onboarding person for a selected candidate: confirm whether they joined." },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

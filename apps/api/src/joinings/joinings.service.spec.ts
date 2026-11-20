@@ -19,6 +19,7 @@ import {
   NOT_SELECTED,
   LAST_DAY_AFTER_JOINING,
   SAME_DATE,
+  statusFilter,
 } from './joinings.service.js';
 
 describe('dateFilter', () => {
@@ -107,8 +108,12 @@ const joiningRow = (
       vendor: null,
     },
     stageChanges: [],
+    _count: { stageChanges: 0 },
   },
   createdBy: { id: ME, name: 'Deepa' },
+  finalRemark: null as string | null,
+  finalRemarkBy: null,
+  finalRemarkAt: null,
   createdAt: new Date('2026-10-20T05:00:00.000Z'),
   _count: { documents: 2 },
 });
@@ -350,6 +355,70 @@ describe('JoiningsService.create', () => {
     await expect(service(prisma).create(caller(), createDto())).rejects.toBe(
       boom,
     );
+  });
+});
+
+describe('statusFilter (T-2157)', () => {
+  it('splits Dropped by whether the stage log ever reached Joined', () => {
+    expect(statusFilter('NOT_JOINED')).toEqual({
+      submission: {
+        stage: 'DROPPED',
+        stageChanges: { none: { toStage: 'JOINED' } },
+      },
+    });
+    expect(statusFilter('DROPPED')).toEqual({
+      submission: {
+        stage: 'DROPPED',
+        stageChanges: { some: { toStage: 'JOINED' } },
+      },
+    });
+    expect(statusFilter('SCHEDULED')).toEqual({
+      submission: { stage: { notIn: ['JOINED', 'DROPPED'] } },
+    });
+  });
+});
+
+describe('JoiningsService.update: final remark (T-2157)', () => {
+  const NOW = new Date('2026-11-20T06:00:00.000Z');
+  it('stores the remark with who and when, and alone is a change', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({
+        joiningDate: '2026-11-02',
+        finalRemark: 'Joined on day one',
+      }),
+      NOW,
+    );
+    expect(tx.joining.updateMany.mock.calls[0]?.[0].data).toMatchObject({
+      finalRemark: 'Joined on day one',
+      finalRemarkById: ME,
+      finalRemarkAt: NOW,
+    });
+    expect(tx.joiningChange.create).not.toHaveBeenCalled();
+  });
+
+  it('clears who and when with the remark, and refuses the same remark', async () => {
+    const current = { ...joiningRow(), finalRemark: 'Joined' };
+    const { prisma, tx } = mock({ current });
+    await expect(
+      service(prisma).update(
+        caller(),
+        JOINING,
+        updateDto({ joiningDate: '2026-11-02', finalRemark: 'Joined' }),
+      ),
+    ).rejects.toThrow(new BadRequestException(SAME_DATE));
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({ joiningDate: '2026-11-02', finalRemark: null }),
+    );
+    expect(tx.joining.updateMany.mock.calls[0]?.[0].data).toMatchObject({
+      finalRemark: null,
+      finalRemarkById: null,
+      finalRemarkAt: null,
+    });
   });
 });
 

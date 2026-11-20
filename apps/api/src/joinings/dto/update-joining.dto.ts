@@ -1,6 +1,17 @@
 import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
-import { IsDateString, IsOptional, Matches } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsDateString,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
+import { trimOrNull } from '../../common/text.js';
 import { CreateJoiningDto } from './create-joining.dto.js';
+
+/** Longest final remark on a joining (T-2157); the DB CHECK `joinings_final_remark_check` says the same. */
+export const FINAL_REMARK_MAX = 2000;
 
 /**
  * `PATCH /joinings/:id`: the new joining date (a re-done date) and an optional reason. Both
@@ -39,4 +50,21 @@ export class UpdateJoiningDto extends OmitType(CreateJoiningDto, [
   })
   @IsDateString({ strict: true }, { message: 'Enter a real drop date.' })
   droppedOn?: string | null;
+
+  /**
+   * The onboarding person's final remark on the joining outcome (T-2157, Excel FLOW-036, D-22157b). Left out keeps it,
+   * `null` or blank clears it. Who wrote it and when are kept with it.
+   */
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: FINAL_REMARK_MAX,
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(FINAL_REMARK_MAX, {
+    message: `Keep the final remark to ${FINAL_REMARK_MAX} characters.`,
+  })
+  finalRemark?: string | null;
 }

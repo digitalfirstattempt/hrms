@@ -19,6 +19,6 @@ export const INTERVIEW_TIME_REQUIRED =
   'Give the interview date and time to proceed for interview.';
 /** An interview time sent with any other status (T-2058). */
 export const INTERVIEW_DETAILS_NOT_ALLOWED =
-  'The interview place and interviewer go only with the status Proceed for interview.';
+  'The interview place, mode and interviewer go only with the status Proceed for interview.';
 export const INTERVIEW_TIME_NOT_ALLOWED =
   'An interview time goes only with the status Proceed for interview.';

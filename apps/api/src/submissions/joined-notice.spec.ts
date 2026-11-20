@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
+  handoffMessage,
   joinedMessage,
   notifyJoined,
   selectedMessage,
@@ -100,10 +101,19 @@ describe('notifyJoined', () => {
         client: { ...reply.requirement.client, onboardingOwner: ops },
       },
     });
-    await notifyJoined(tx, { ...move, to: 'SELECTED', from: 'INTERVIEW_COMPLETED' });
+    await notifyJoined(tx, {
+      ...move,
+      to: 'SELECTED',
+      from: 'INTERVIEW_COMPLETED',
+    });
     expect(findMany.mock.calls[0]?.[0].where.id.in).toContain('ops');
 
-    const other = { id: 'tl9', role: 'TL', reportsToId: 'mgr9', archivedAt: null };
+    const other = {
+      id: 'tl9',
+      role: 'TL',
+      reportsToId: 'mgr9',
+      archivedAt: null,
+    };
     raw.submission.findUniqueOrThrow.mockResolvedValue({
       ...reply,
       requirement: {
@@ -177,6 +187,55 @@ describe('notifyJoined', () => {
     const message = selectedMessage('Tina', 'Deepa', 'Acme');
     expect(raw.notification.createMany).toHaveBeenCalledWith({
       data: [{ userId: 'boss', kind: 'CANDIDATE_SELECTED', message }],
+      skipDuplicates: undefined,
+    });
+  });
+
+  it('hands a Selected candidate to the onboarding person with JOINING_HANDOFF, the rest get CANDIDATE_SELECTED (T-2157)', async () => {
+    const { tx, raw } = fakeTx(line);
+    raw.user.findMany
+      .mockResolvedValueOnce([{ id: 'boss' }, { id: 'mgr' }])
+      .mockResolvedValueOnce([
+        { id: 'boss', mutedNotificationKinds: [] },
+        { id: 'mgr', mutedNotificationKinds: [] },
+      ]);
+    await notifyJoined(tx, {
+      ...move,
+      from: 'INTERVIEW_COMPLETED',
+      to: 'SELECTED',
+    });
+    // No named owner and no agency default: the client's Manager is the onboarding person (D-2191).
+    expect(raw.notification.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          userId: 'boss',
+          kind: 'CANDIDATE_SELECTED',
+          message: selectedMessage('Tina', 'Deepa', 'Acme'),
+        },
+        {
+          userId: 'mgr',
+          kind: 'JOINING_HANDOFF',
+          message: handoffMessage('Tina', 'Deepa', 'Acme'),
+        },
+      ],
+      skipDuplicates: undefined,
+    });
+  });
+
+  it('sends no handoff on a move to Joined', async () => {
+    const { tx, raw } = fakeTx(line);
+    raw.user.findMany
+      .mockResolvedValueOnce([{ id: 'mgr' }])
+      .mockResolvedValueOnce([{ id: 'mgr', mutedNotificationKinds: [] }]);
+    await notifyJoined(tx, move);
+    expect(raw.notification.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          userId: 'mgr',
+          kind: 'CANDIDATE_JOINED',
+          message: joinedMessage('Tina', 'Deepa', 'Acme'),
+        },
+      ],
       skipDuplicates: undefined,
     });
   });

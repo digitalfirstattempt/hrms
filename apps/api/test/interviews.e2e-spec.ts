@@ -247,12 +247,13 @@ describe('Interviews (e2e)', () => {
       const { recCookie, tlCookie, submissionId } = await submitted();
       const res = await post(recCookie, '/interviews', {
         submissionId: 'nope',
-        scheduledAt: '2026-10-12',
+        // A day alone is a valid date with no time (T-2157); a time with no offset is not.
+        scheduledAt: '2026-10-12T15:00:00',
       }).expect(400);
       expect(res.body.message).toEqual(
         expect.arrayContaining([
           'Choose a candidate from the pipeline.',
-          'Give the interview time with a time zone offset.',
+          'Enter the interview date, and the time with a time zone offset if you know it.',
         ]),
       );
       await post(recCookie, '/interviews', {
