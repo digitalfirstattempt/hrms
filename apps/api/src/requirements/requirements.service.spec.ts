@@ -105,6 +105,7 @@ describe('RequirementsService rules', () => {
     client: { findFirst: ReturnType<typeof vi.fn> };
     user: Record<'findFirst' | 'findMany', ReturnType<typeof vi.fn>>;
     notification: { createMany: ReturnType<typeof vi.fn> };
+    notificationEventSetting: { findMany: ReturnType<typeof vi.fn> };
     requirementApprovalChange: Record<
       'create' | 'findFirst',
       ReturnType<typeof vi.fn>
