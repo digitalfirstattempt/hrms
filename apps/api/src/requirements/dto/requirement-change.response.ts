@@ -10,7 +10,7 @@ import { AssigneeSummary } from './requirement.response.js';
 
 /**
  * One row of a requirement's change log (T-460, D-067): an edit that changed its status,
- * openings, priority, fee or replacement days. Every pair is filled; a field that did not change is the same on
+ * openings, priority, fee, replacement days or JD file (T-2151b). Every pair is filled; a field that did not change is the same on
  * both sides. Only the Owner and Managers read it (REQUIREMENT_HISTORY_ROLES, D-1730): it carries fee values, so a Team Lead does not.
  */
 export class RequirementChangeResponse {
@@ -65,6 +65,22 @@ export class RequirementChangeResponse {
     description: 'Replacement days after the edit (T-1746).',
   })
   toReplacementDays: number | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The JD file name before the change (T-2151b). Null = no file; a row that is not a JD file change has null on both sides.',
+  })
+  fromJdFileName: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The JD file name after the change (T-2151b). Null = removed, or not a JD file change.',
+  })
+  toJdFileName: string | null;
 
   @ApiProperty({ type: AssigneeSummary })
   changedBy: AssigneeSummary;

@@ -161,6 +161,21 @@ export class RequirementsController {
     return storedFileDownload(await this.jdFiles.download(user, id));
   }
 
+  /** Removes the JD file without a replacement, with a change row (T-2151b, D-22151b). */
+  @Delete(':id/jd-file')
+  @HttpCode(204)
+  @RequirePermission('requirements', 'edit')
+  @ApiNoContentResponse()
+  @ApiNotFoundResponse({
+    description: 'Not found, archived, outside your scope, or no JD file.',
+  })
+  removeJdFile(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    return this.jdFiles.remove(user, id);
+  }
+
   /** The fee override's proposals and decisions (T-2151, D-2456); fee roles only, checked in the service. */
   @Get(':id/commercial-changes')
   @RequirePermission('requirements', 'view')

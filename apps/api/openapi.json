@@ -8274,6 +8274,30 @@
         "tags": [
           "Requirements"
         ]
+      },
+      "delete": {
+        "operationId": "RequirementsController_removeJdFile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not found, archived, outside your scope, or no JD file."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
       }
     },
     "/requirements/{id}/commercial-changes": {
@@ -34481,6 +34505,55 @@
         ]
       }
     },
+    "/vendor-portal/requirements/{id}/jd-file": {
+      "get": {
+        "operationId": "VendorPortalRequirementsController_jdFile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The JD file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/msword": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "Not found, not shared with you, or no JD file."
+          }
+        },
+        "tags": [
+          "VendorPortalRequirements"
+        ]
+      }
+    },
     "/vendor-portal/requirements/{id}/jd": {
       "get": {
         "operationId": "VendorPortalRequirementsController_jd",
@@ -55202,6 +55275,16 @@
             "nullable": true,
             "description": "Replacement days after the edit (T-1746)."
           },
+          "fromJdFileName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The JD file name before the change (T-2151b). Null = no file; a row that is not a JD file change has null on both sides."
+          },
+          "toJdFileName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The JD file name after the change (T-2151b). Null = removed, or not a JD file change."
+          },
           "changedBy": {
             "$ref": "#/components/schemas/AssigneeSummary"
           },
@@ -55222,6 +55305,8 @@
           "toFeePaise",
           "fromReplacementDays",
           "toReplacementDays",
+          "fromJdFileName",
+          "toJdFileName",
           "changedBy",
           "createdAt"
         ]
@@ -84145,6 +84230,30 @@
           "mandatory"
         ]
       },
+      "PortalJdFile": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "application/msword",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fileName",
+          "mimeType",
+          "sizeBytes"
+        ]
+      },
       "PortalJobResponse": {
         "type": "object",
         "properties": {
@@ -84215,6 +84324,15 @@
               "$ref": "#/components/schemas/PortalQuestion"
             }
           },
+          "jdFile": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PortalJdFile"
+              }
+            ]
+          },
           "myResponse": {
             "nullable": true,
             "type": "object",
@@ -84235,6 +84353,7 @@
           "salaryBasis",
           "description",
           "prescreenQuestions",
+          "jdFile",
           "myResponse"
         ]
       },

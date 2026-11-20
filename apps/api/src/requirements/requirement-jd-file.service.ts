@@ -15,6 +15,7 @@ import {
   type UploadedResume,
 } from '../candidates/resume-file.js';
 import { requirementScope } from '../common/data-scope.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -35,6 +36,65 @@ export type JdFileDownload = {
   mimeType: ResumeMimeType;
   sizeBytes: number;
 };
+
+type LockedRow = {
+  jdFileKey: string | null;
+  jdFileName: string | null;
+  jdFileSizeBytes: number | null;
+  status: Prisma.RequirementChangeUncheckedCreateInput['fromStatus'];
+  openings: number;
+  priority: Prisma.RequirementChangeUncheckedCreateInput['fromPriority'];
+  feePaise: number | null;
+  replacementDays: number | null;
+};
+
+/**
+ * The live requirement under its row lock, or 404. Prisma can't express FOR UPDATE; two writes at once would otherwise
+ * both read the same old key.
+ */
+async function lockRow(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<LockedRow> {
+  const [locked] = await tx.$queryRaw<LockedRow[]>`
+    SELECT "jdFileKey", "jdFileName", "jdFileSizeBytes", "status", "openings", "priority", "feePaise", "replacementDays"
+    FROM "requirements"
+    WHERE "id" = ${id} AND "archivedAt" IS NULL
+    FOR UPDATE`;
+  if (!locked) throw new NotFoundException(NOT_FOUND);
+  return locked;
+}
+
+/**
+ * A change row for an added, replaced or removed JD file (T-2151b, D-22151b): the file names before and after (null =
+ * none); every other pair is the same on both sides, as for any change that moved one field.
+ */
+async function logJdChange(
+  tx: Prisma.TransactionClient,
+  requirementId: string,
+  before: LockedRow,
+  toJdFileName: string | null,
+  changedById: string,
+) {
+  await tx.requirementChange.create({
+    data: {
+      requirementId,
+      fromStatus: before.status,
+      toStatus: before.status,
+      fromOpenings: before.openings,
+      toOpenings: before.openings,
+      fromPriority: before.priority,
+      toPriority: before.priority,
+      fromFeePaise: before.feePaise,
+      toFeePaise: before.feePaise,
+      fromReplacementDays: before.replacementDays,
+      toReplacementDays: before.replacementDays,
+      fromJdFileName: before.jdFileName,
+      toJdFileName,
+      changedById,
+    },
+  });
+}
 
 /**
  * A requirement's JD file (T-2151, Excel FLOW-012): one PDF, DOC or DOCX per requirement, an upload replaces it, kept in
@@ -79,14 +139,7 @@ export class RequirementJdFileService {
     let oldKey: string | null;
     try {
       oldKey = await this.prisma.$transaction(async (tx) => {
-        // Row lock: Prisma can't express FOR UPDATE. Two uploads at once would otherwise both read the same old key.
-        const [locked] = await tx.$queryRaw<
-          { jdFileKey: string | null; jdFileSizeBytes: number | null }[]
-        >`
-          SELECT "jdFileKey", "jdFileSizeBytes" FROM "requirements"
-          WHERE "id" = ${id} AND "archivedAt" IS NULL
-          FOR UPDATE`;
-        if (!locked) throw new NotFoundException(NOT_FOUND);
+        const locked = await lockRow(tx, id);
         // Only the growth over the file this one replaces counts (T-1572, D-836).
         await this.limits.assertWithin(
           tx,
@@ -95,6 +148,7 @@ export class RequirementJdFileService {
           file.size - (locked.jdFileSizeBytes ?? 0),
         );
         await tx.requirement.update({ where: { id }, data: jd });
+        await logJdChange(tx, id, locked, jd.jdFileName, caller.id);
         return locked.jdFileKey;
       });
     } catch (error) {
@@ -108,6 +162,32 @@ export class RequirementJdFileService {
       sizeBytes: jd.jdFileSizeBytes,
       uploadedAt: jd.jdFileUploadedAt.toISOString(),
     };
+  }
+
+  /**
+   * Removes the JD file without a replacement (T-2151b, D-22151b): the same rule as an upload (`requirements.edit`, in
+   * scope, not archived), 404 when there is no file. The row is cleared and a change row written under its lock; the
+   * file is deleted after the commit, which frees its bytes from the agency's storage.
+   */
+  async remove(caller: Caller, id: string): Promise<void> {
+    await this.visible(caller, id, true);
+    const oldKey = await this.prisma.$transaction(async (tx) => {
+      const locked = await lockRow(tx, id);
+      if (!locked.jdFileKey) throw new NotFoundException(NO_JD_FILE);
+      await tx.requirement.update({
+        where: { id },
+        data: {
+          jdFileKey: null,
+          jdFileName: null,
+          jdFileMimeType: null,
+          jdFileSizeBytes: null,
+          jdFileUploadedAt: null,
+        },
+      });
+      await logJdChange(tx, id, locked, null, caller.id);
+      return locked.jdFileKey;
+    });
+    await this.removeQuietly(oldKey);
   }
 
   /** The JD file, opened for streaming (archived requirements too, so old links keep working). */

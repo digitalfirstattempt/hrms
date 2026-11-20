@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CandidatesModule } from '../candidates/candidates.module.js';
+import { FileStorageService } from '../common/file-storage.service.js';
 import { IntegrationsModule } from '../integrations/integrations.module.js';
 import { SubmissionsModule } from '../submissions/submissions.module.js';
 import { VendorsModule } from '../vendors/vendors.module.js';
@@ -37,6 +38,7 @@ import { VendorPortalService } from './vendor-portal.service.js';
     VendorPortalNotificationsController,
   ],
   providers: [
+    FileStorageService,
     VendorPortalService,
     VendorPortalRequirementsService,
     VendorPortalSeatsService,

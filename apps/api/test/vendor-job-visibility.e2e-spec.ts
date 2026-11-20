@@ -242,6 +242,7 @@ describe('Vendor job visibility (e2e)', () => {
         'clientName',
         'description',
         'id',
+        'jdFile',
         'location',
         'myResponse',
         'prescreenQuestions',

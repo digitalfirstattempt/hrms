@@ -51,6 +51,7 @@ const SEAT_ALLOWED = [
   'VendorPortalController.uploadResume',
   'VendorPortalRequirementsController.findOne',
   'VendorPortalRequirementsController.jd',
+  'VendorPortalRequirementsController.jdFile',
   'VendorPortalRequirementsController.jdZip',
   'VendorPortalRequirementsController.list',
   'VendorPortalSlaController.list',
