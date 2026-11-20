@@ -16,6 +16,11 @@ describe("joiningView", () => {
 });
 
 describe("joiningsFilter", () => {
+  it("is every Pending joining for the pending view, with no date (T-2157)", () => {
+    expect(joiningView("pending")).toBe("pending");
+    expect(joiningsFilter("pending", "2026-03")).toEqual({ status: "SCHEDULED" });
+  });
+
   it("is the dropped-after-joining list for the dropped view, with no date", () => {
     expect(joiningView("dropped")).toBe("dropped");
     expect(joiningsFilter("dropped", "2026-03")).toEqual({ droppedAfterJoining: true });

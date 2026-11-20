@@ -23,6 +23,7 @@ const caller = (role: Role = 'ACCOUNTS') => ({
   agencyId: '00000000-0000-4000-8000-000000000001',
   id: ME,
   role,
+  reportsToId: null,
 });
 const dto = (over: Partial<SetBillingDaysDto> = {}) =>
   ({ billingDays: 45, ...over }) as SetBillingDaysDto;

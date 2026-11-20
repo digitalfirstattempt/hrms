@@ -7,6 +7,7 @@ import { vendorCandidateScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { interviewStart } from '../interviews/schedule-round.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   HOUR_MS,
@@ -67,6 +68,7 @@ export class VendorPortalSlaService {
             where,
             select: {
               scheduledAt: true,
+              timeSet: true,
               submission: { select: { candidate: CANDIDATE } },
             },
             orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
@@ -81,7 +83,7 @@ export class VendorPortalSlaService {
             this.row(
               'FEEDBACK',
               row.submission.candidate,
-              row.scheduledAt,
+              interviewStart(row),
               targets,
               now,
             ),

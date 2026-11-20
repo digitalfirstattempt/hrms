@@ -15,14 +15,39 @@ export const RESCHEDULE_SIDE_LABEL: Record<RescheduleSide, string> = {
  * The interview tracking details whose edits are kept with before and after (T-1710, Excel FLOW-051): the place or
  * link, the interviewer and the notes. The API's Prisma enum `InterviewDetail` uses this list.
  */
-export const INTERVIEW_DETAILS = ["LOCATION", "INTERVIEWER", "NOTES"] as const;
+export const INTERVIEW_DETAILS = ["LOCATION", "INTERVIEWER", "NOTES", "MODE"] as const;
 export type InterviewDetail = (typeof INTERVIEW_DETAILS)[number];
 
 export const INTERVIEW_DETAIL_LABEL: Record<InterviewDetail, string> = {
   LOCATION: "Place or link",
   INTERVIEWER: "Interviewer",
   NOTES: "Notes",
+  MODE: "Mode",
 };
+
+/**
+ * How the interview is held (T-2157, Excel FLOW-031), apart from the place or link. Optional on an interview. The API's
+ * Prisma enum `InterviewMode` uses this list.
+ */
+export const INTERVIEW_MODES = ["IN_PERSON", "VIDEO", "PHONE"] as const;
+export type InterviewMode = (typeof INTERVIEW_MODES)[number];
+
+export const INTERVIEW_MODE_LABEL: Record<InterviewMode, string> = {
+  IN_PERSON: "In person",
+  VIDEO: "Video",
+  PHONE: "Phone",
+};
+
+/**
+ * An interview time as the API takes it (T-2157, Excel FLOW-031: the date is required, the time is not): a business day
+ * `YYYY-MM-DD` (no time known yet) or an ISO 8601 date-time with a `Z` or an offset.
+ */
+export const INTERVIEW_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}(T.+(Z|[+-]\d{2}:?\d{2}))?$/;
+
+/** True when an interview time is a day with no time (`YYYY-MM-DD`). */
+export function isInterviewDayOnly(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
 
 export const INTERVIEW_STATUS_LABEL: Record<InterviewStatus, string> = {
   SCHEDULED: "Scheduled",

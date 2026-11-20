@@ -27,6 +27,8 @@ describe('dueInterviews', () => {
     );
     expect(where).toMatchObject({
       status: 'SCHEDULED',
+      // A day-only interview has no time to remind before (T-2157).
+      timeSet: true,
       scheduledAt: {
         gt: NOW,
         lte: new Date(NOW.getTime() + 30 * MINUTE_MS),

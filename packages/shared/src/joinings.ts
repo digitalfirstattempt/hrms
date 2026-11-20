@@ -47,23 +47,34 @@ export const JOINING_DOCUMENT_STATUS_LABEL: Record<JoiningDocumentStatus, string
 };
 
 /**
- * Where a joining stands (T-2061, FLOW-038, D-2190), read from the pipeline stage and the joining's `activeSince`, never
- * stored apart: Scheduled = not yet at Joined (the date is set at Selected, D-095), Joined = moved to Joined, Active =
- * Joined and a manager has confirmed the person is working (`activeSince` set), Dropped = at Dropped.
+ * Where a joining stands (T-2061, FLOW-038, D-2190; T-2157, FLOW-037, D-22157), read from the pipeline stage, the
+ * joining's `activeSince` and the stage log, never stored apart: Pending (`SCHEDULED`) = not yet at Joined (the date is
+ * set at Selected, D-095), Joined confirmed = moved to Joined, Active = Joined and a manager has confirmed the person is
+ * working (`activeSince` set), Not joined = at Dropped without ever reaching Joined, Dropped = at Dropped after Joined.
  */
-export const JOINING_STATUSES = ["SCHEDULED", "JOINED", "ACTIVE", "DROPPED"] as const;
+export const JOINING_STATUSES = ["SCHEDULED", "JOINED", "ACTIVE", "NOT_JOINED", "DROPPED"] as const;
 export type JoiningStatus = (typeof JOINING_STATUSES)[number];
 
 export const JOINING_STATUS_LABEL: Record<JoiningStatus, string> = {
-  SCHEDULED: "Scheduled",
-  JOINED: "Joined",
+  SCHEDULED: "Pending",
+  JOINED: "Joined confirmed",
   ACTIVE: "Active",
-  DROPPED: "Dropped",
+  NOT_JOINED: "Not joined",
+  DROPPED: "Dropped after joining",
 };
 
-/** The status of a joining whose submission is at `stage`, with `activeSince` (`YYYY-MM-DD` or null). */
-export function joiningStatusOf(stage: string, activeSince: string | null): JoiningStatus {
-  if (stage === "DROPPED") return "DROPPED";
+/**
+ * The joining follow-up outcomes the onboarding person records (T-2157, Excel FLOW-036, FLOW-037): Pending, Joined
+ * confirmed, Not joined. A subset of `JOINING_STATUSES`, not a list of its own.
+ */
+export const JOINING_OUTCOME_STATUSES = ["SCHEDULED", "JOINED", "NOT_JOINED"] as const satisfies readonly JoiningStatus[];
+
+/**
+ * The status of a joining whose submission is at `stage`, with `activeSince` (`YYYY-MM-DD` or null); `everJoined` is
+ * whether the stage log has a move to Joined (so a later Dropped is a drop after joining).
+ */
+export function joiningStatusOf(stage: string, activeSince: string | null, everJoined: boolean): JoiningStatus {
+  if (stage === "DROPPED") return everJoined ? "DROPPED" : "NOT_JOINED";
   if (stage === "JOINED") return activeSince ? "ACTIVE" : "JOINED";
   return "SCHEDULED";
 }

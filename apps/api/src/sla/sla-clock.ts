@@ -2,6 +2,10 @@ import type { SlaClock, SlaState } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  interviewStartWhere,
+  type StartBound,
+} from '../interviews/schedule-round.js';
 
 export const HOUR_MS = 60 * 60 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
@@ -38,18 +42,24 @@ const FEEDBACK_SUBMISSION: Prisma.SubmissionWhereInput = {
 
 /**
  * Interviews whose feedback clock is running (D-198): still SCHEDULED and already started. The clock
- * starts at `scheduledAt`, so the window is a filter on it.
+ * starts when the round starts (`interviewStart`: `scheduledAt`, or the end of the day for a
+ * day-only round, T-2157), so the window is a filter on that.
  */
 export function feedbackWhere(
   now: Date,
   window: SlaWindow,
 ): Prisma.InterviewWhereInput {
-  const scheduledAt: Prisma.DateTimeFilter = !window
+  const started: StartBound = !window
     ? { lte: now }
     : window.state === 'BREACHED'
       ? { lte: window.cutoff }
       : { gt: window.cutoff, lte: now };
-  return { status: 'SCHEDULED', scheduledAt, submission: FEEDBACK_SUBMISSION };
+  return {
+    AND: [
+      { status: 'SCHEDULED', submission: FEEDBACK_SUBMISSION },
+      interviewStartWhere(started),
+    ],
+  };
 }
 
 /** The stage a submission waits in while each stage clock runs. */

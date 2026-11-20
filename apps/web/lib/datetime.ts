@@ -122,6 +122,19 @@ export function isoToKolkataLocal(iso: string) {
   return shifted.toISOString().slice(0, 16);
 }
 
+/**
+ * An interview time for the API from a date input and an optional time input (T-2157, FLOW-031): the day alone
+ * (`YYYY-MM-DD`) when no time is given, else the India wall time as an ISO instant.
+ */
+export function interviewTimeValue(day: string, time: string) {
+  return time ? kolkataLocalToIso(`${day}T${time}`) : day;
+}
+
+/** When an interview is, in India time: "9 Oct, 5:30 pm", or "Fri, 9 Oct, 2026 (time not set)" when only the day is known (T-2157). */
+export function formatInterviewWhen(iso: string, timeSet: boolean) {
+  return timeSet ? formatDateTime(iso) : `${formatDay(iso)} (time not set)`;
+}
+
 /** Whole days since an instant, counted in India days (0 = today). `today` is a `YYYY-MM-DD` to count to. */
 export function ageInDays(createdAt: string, today = todayInIndia()) {
   const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${kolkataDay(createdAt)}T00:00:00Z`)) / 86_400_000;

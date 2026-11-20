@@ -1,4 +1,5 @@
 import { slaNoticeMessage } from '../notifications/sla-escalation.service.js';
+import { interviewStartWhere } from '../interviews/schedule-round.js';
 import {
   DAY_MS,
   HOUR_MS,
@@ -47,12 +48,25 @@ describe('sla clock', () => {
   it('puts the window on the clock start', () => {
     const now = new Date('2026-11-03T10:00:00Z');
     const cutoff = new Date('2026-11-02T10:00:00Z');
-    expect(feedbackWhere(now, { state: 'BREACHED', cutoff })).toMatchObject({
-      status: 'SCHEDULED',
-      scheduledAt: { lte: cutoff },
-    });
-    expect(feedbackWhere(now, { state: 'ON_TRACK', cutoff })).toMatchObject({
-      scheduledAt: { gt: cutoff, lte: now },
+    expect(feedbackWhere(now, { state: 'BREACHED', cutoff }).AND).toEqual([
+      expect.objectContaining({ status: 'SCHEDULED' }),
+      interviewStartWhere({ lte: cutoff }),
+    ]);
+    expect(feedbackWhere(now, { state: 'ON_TRACK', cutoff }).AND).toEqual([
+      expect.objectContaining({ status: 'SCHEDULED' }),
+      interviewStartWhere({ gt: cutoff, lte: now }),
+    ]);
+    // A day-only round starts its clock at the end of its India day (T-2157): on that day at
+    // 15:30 India time (10:00 UTC) the clock of a round on 3 Nov has not started.
+    const running = feedbackWhere(now, null).AND;
+    expect(running).toContainEqual({
+      OR: [
+        { timeSet: true, scheduledAt: { lte: now } },
+        {
+          timeSet: false,
+          scheduledAt: { lte: new Date('2026-11-02T10:00:00Z') },
+        },
+      ],
     });
     expect(
       JSON.stringify(stageClockWhere('JOINING', { state: 'BREACHED', cutoff })),

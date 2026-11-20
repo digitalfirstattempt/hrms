@@ -60,7 +60,10 @@ export class JoiningResponse {
   @ApiProperty({ type: String, nullable: true, example: '2026-10-31' })
   lastWorkingDay: string | null;
 
-  /** Where the joining stands (T-2061, D-2190): read from the stage and `activeSince`, see `joiningStatusOf`. */
+  /**
+   * Where the joining stands (T-2061, D-2190; T-2157, D-22157): read from the stage, `activeSince` and the stage log, see
+   * `joiningStatusOf`. Pending, Joined confirmed and Not joined are the follow-up outcomes.
+   */
   @ApiProperty({ enum: JOINING_STATUSES })
   status: JoiningStatus;
 
@@ -102,6 +105,28 @@ export class JoiningResponse {
   /** True when the candidate was moved to Joined and then to Dropped. */
   @ApiProperty()
   droppedAfterJoining: boolean;
+
+  /**
+   * The recruiter's preliminary remark (T-2157, Excel FLOW-036, D-22157b): the note of the latest move to Selected in
+   * the stage log, edited there (`PATCH /submissions/:id/stage-changes/:changeId`). Null when that move had no note.
+   */
+  @ApiProperty({ type: String, nullable: true })
+  preliminaryRemark: string | null;
+
+  /** The id of that stage-log row, for the edit; null when the candidate never reached Selected. */
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  preliminaryRemarkChangeId: string | null;
+
+  /** The onboarding person's final remark on the outcome (T-2157); null until written. */
+  @ApiProperty({ type: String, nullable: true })
+  finalRemark: string | null;
+
+  /** Who wrote the final remark; null when there is none (or the writer was removed). */
+  @ApiProperty({ type: SubmissionPerson, nullable: true })
+  finalRemarkBy: SubmissionPerson | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  finalRemarkAt: string | null;
 
   @ApiProperty({ type: SubmissionPerson })
   createdBy: SubmissionPerson;

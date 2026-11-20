@@ -9,6 +9,14 @@ export type OnboardingPerson = {
   archivedAt: Date | null;
 };
 
+/** The `OnboardingPerson` columns, as a Prisma select. */
+export const ONBOARDING_PERSON = {
+  id: true,
+  role: true,
+  reportsToId: true,
+  archivedAt: true,
+} satisfies Prisma.UserSelect;
+
 export const NOT_AN_ONBOARDING_OWNER =
   "Choose the Owner, this client's Manager or a Team Lead under that Manager as the onboarding owner.";
 export const NOT_A_DEFAULT_ONBOARDING_OWNER =

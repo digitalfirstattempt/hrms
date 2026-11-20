@@ -14,6 +14,10 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { interviewScope, submissionScope } from '../common/data-scope.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  interviewStart,
+  interviewStartWhere,
+} from '../interviews/schedule-round.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   feedbackWhere,
@@ -175,13 +179,14 @@ export class SlaEscalationService {
           AND: [
             interviewScope(caller),
             feedbackWhere(now, window),
-            { scheduledAt: { gte: floor } },
+            interviewStartWhere({ gte: floor }),
           ],
         },
         select: {
           id: true,
           round: true,
           scheduledAt: true,
+          timeSet: true,
           submission: { select: BRIEF_SELECT },
         },
         orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
@@ -190,7 +195,7 @@ export class SlaEscalationService {
       });
       return rows.map((row) => ({
         subjectId: row.id,
-        startedAt: row.scheduledAt,
+        startedAt: interviewStart(row),
         subject: subjectOf(row.submission, row.round),
       }));
     }

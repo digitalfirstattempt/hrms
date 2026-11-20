@@ -2,6 +2,8 @@
 
 import {
   APPROVAL_STAGES,
+  INTERVIEW_MODES,
+  INTERVIEW_MODE_LABEL,
   INTERVIEW_STATUS_TRIGGER,
   MAX_PAGE_SIZE,
   needsStageApproval,
@@ -10,6 +12,7 @@ import {
   SUBMISSION_STATUS_LABEL,
   stageName,
   statusesForStage,
+  type InterviewMode,
   type Stage,
 } from "@fa/shared";
 import { useState } from "react";
@@ -21,7 +24,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
-import { kolkataLocalToIso, todayInIndia } from "@/lib/datetime";
+import { interviewTimeValue, todayInIndia } from "@/lib/datetime";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { usePipelineConfig, useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
@@ -68,7 +71,10 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const [picked, setPicked] = useState<Stage>(request.to);
   const [reasonId, setReasonId] = useState(NO_REASON);
   const [statusPick, setStatusPick] = useState<string>(NO_STATUS);
-  const [interviewAt, setInterviewAt] = useState(`${todayInIndia()}T10:00`);
+  // The date is required and the time is not (T-2157, FLOW-031).
+  const [interviewDay, setInterviewDay] = useState(todayInIndia());
+  const [interviewTime, setInterviewTime] = useState("10:00");
+  const [interviewMode, setInterviewMode] = useState<InterviewMode | "">("");
   const config = usePipelineConfig().data?.items;
   /** Stages this candidate can move to under the agency's rules; the API checks again. Its own stage only to change the status. */
   const reachable = STAGES.filter((s) => {
@@ -115,7 +121,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
     move.mutate(
       {
         id: submission.id,
-        body: { stage: to, status, note: note || null, rejectionReasonId, ...(booking ? { interviewAt: kolkataLocalToIso(interviewAt), interviewLocation, interviewerName } : {}) },
+        body: { stage: to, status, note: note || null, rejectionReasonId, ...(booking ? { interviewAt: interviewTimeValue(interviewDay, interviewTime), interviewMode: interviewMode || null, interviewLocation, interviewerName } : {}) },
       },
       {
         onSuccess: (saved) => {
@@ -172,8 +178,30 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         </Field>
       )}
       {booking && (
-        <Field id="move-interview" label="Interview date and time (India)" required hint="The next interview round is booked with this move.">
-          <Input id="move-interview" type="datetime-local" required value={interviewAt} onChange={(event) => setInterviewAt(event.target.value)} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="move-interview" name="interviewAt" label="Interview date" required hint="The next interview round is booked with this move.">
+            <Input id="move-interview" type="date" required value={interviewDay} onChange={(event) => setInterviewDay(event.target.value)} />
+          </Field>
+          <Field id="move-interview-time" label="Time (India)" hint="Leave empty if not known yet.">
+            <Input id="move-interview-time" type="time" value={interviewTime} onChange={(event) => setInterviewTime(event.target.value)} />
+          </Field>
+        </div>
+      )}
+      {booking && (
+        <Field id="move-interview-mode" name="interviewMode" label="Mode">
+          <Select value={interviewMode || "none"} onValueChange={(v) => setInterviewMode(INTERVIEW_MODES.find((m) => m === v) ?? "")}>
+            <SelectTrigger id="move-interview-mode" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Not recorded</SelectItem>
+              {INTERVIEW_MODES.map((m) => (
+                <SelectItem key={m} value={m}>
+                  {INTERVIEW_MODE_LABEL[m]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
       )}
       {booking && (

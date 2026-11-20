@@ -2,6 +2,8 @@
 
 import {
   INTERVIEW_DETAIL_LABEL,
+  INTERVIEW_MODES,
+  INTERVIEW_MODE_LABEL,
   INTERVIEW_RESULTS,
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
@@ -11,6 +13,7 @@ import {
   RESCHEDULE_SIDE_LABEL,
   interviewResultNeedsReason,
   needsStageApproval,
+  type InterviewMode,
   type InterviewResult,
   type InterviewStatus,
   type RescheduleSide,
@@ -28,7 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/lib/session";
-import { formatDateTime, isoToKolkataLocal, kolkataLocalToIso, todayInIndia } from "@/lib/datetime";
+import { formatInterviewWhen, interviewTimeValue, isoToKolkataLocal, todayInIndia } from "@/lib/datetime";
 import { useInterviewChanges, useScheduleInterview, useUpdateInterview, type Interview } from "./queries";
 
 /** "Schedule interview" (no `interview`) or "Reschedule" an existing round: time, status and details. */
@@ -40,7 +43,7 @@ export function InterviewSheet({ open, onOpenChange, interview }: { open: boolea
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>
-            {interview ? "Move it to another time, change its status or edit the details. Every change is kept below." : "Pick a candidate from the pipeline and set the time. Past times are fine for back-filling."}
+            {interview ? "Move it to another time, change its status or edit the details. Every change is kept below." : "Pick a candidate from the pipeline and set the date, and the time if you know it. Past dates are fine for back-filling."}
           </SheetDescription>
         </SheetHeader>
         {open && <InterviewForm interview={interview} onDone={() => onOpenChange(false)} />}
@@ -56,13 +59,21 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   const [submissionId, setSubmissionId] = useState("");
   const [status, setStatus] = useState<InterviewStatus>(interview?.status ?? "SCHEDULED");
   const [pickError, setPickError] = useState<string | null>(null);
-  const initialWhen = interview ? isoToKolkataLocal(interview.scheduledAt) : `${todayInIndia()}T10:00`;
-  const [when, setWhen] = useState(initialWhen);
+  // The date is required and the time is not (T-2157, FLOW-031): a day-only interview has an empty time field.
+  const stored = interview ? isoToKolkataLocal(interview.scheduledAt) : null;
+  const initialDay = stored ? stored.slice(0, 10) : todayInIndia();
+  const initialTime = !interview ? "10:00" : interview.timeSet && stored ? stored.slice(11, 16) : "";
+  const [day, setDay] = useState(initialDay);
+  const [time, setTime] = useState(initialTime);
+  const [mode, setMode] = useState<InterviewMode | "">(interview?.mode ?? "");
   const [side, setSide] = useState<RescheduleSide | "">("");
   const [sideError, setSideError] = useState<string | null>(null);
   // A new time needs the reason and who asked (T-1751); the status or details alone need neither.
-  // The field holds whole minutes, so compare the text: an untouched field is not a move, whatever seconds the stored time has.
-  const moved = interview !== undefined && when !== "" && when !== initialWhen;
+  // The fields hold whole minutes, so compare the text: an untouched field is not a move, whatever seconds the stored time has.
+  // Giving a day-only interview its time on the same day is not a move either (the API agrees, D-22157a).
+  const timeAdded = interview !== undefined && !interview.timeSet && day === initialDay && time !== "";
+  const moved = interview !== undefined && day !== "" && (day !== initialDay || time !== initialTime) && !timeAdded;
+  const timeChanged = day !== initialDay || time !== initialTime;
   // An outcome (Completed, No show, Cancelled) needs a free-text reason too (T-1714, Excel FLOW-034).
   const outcome = interview !== undefined && status !== interview.status && status !== "SCHEDULED";
   // So does an edit of the place, interviewer or notes (T-1710, Excel FLOW-051); the API compares the trimmed text.
@@ -71,7 +82,8 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   const [notes, setNotes] = useState(interview?.notes ?? "");
   const differs = (typed: string, stored: string | null | undefined) => (typed.trim() || null) !== (stored ?? null);
   const detailsEdited =
-    interview !== undefined && (differs(location, interview.location) || differs(interviewerName, interview.interviewerName) || differs(notes, interview.notes));
+    interview !== undefined &&
+    (differs(location, interview.location) || differs(interviewerName, interview.interviewerName) || differs(notes, interview.notes) || (mode || null) !== interview.mode);
   // A result (T-2059, D-2282) completes the round and moves the candidate; all but Selected need the reason.
   const [result, setResult] = useState<InterviewResult | "">(interview?.result ?? "");
   const newResult = interview !== undefined && status === "COMPLETED" && result !== "" && result !== interview.result ? result : undefined;
@@ -87,8 +99,8 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
-    const scheduledAt = kolkataLocalToIso(text("scheduledAt"));
-    const details = { location: text("location") || null, interviewerName: text("interviewerName") || null, notes: text("notes") || null };
+    const scheduledAt = interviewTimeValue(day, time);
+    const details = { location: text("location") || null, mode: mode || null, interviewerName: text("interviewerName") || null, notes: text("notes") || null };
     if (interview) {
       if (moved && !side) {
         setSideError("Choose who asked for the new time.");
@@ -98,7 +110,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
         {
           id: interview.id,
           body: {
-            ...(moved ? { scheduledAt } : {}),
+            ...(timeChanged ? { scheduledAt } : {}),
             status,
             ...details,
             note: text("note") || null,
@@ -147,16 +159,14 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
             />
           </Field>
         )}
-        <Field id="scheduledAt" label="Date and time (India)" required>
-          <Input
-            id="scheduledAt"
-            name="scheduledAt"
-            type="datetime-local"
-            required
-            value={when}
-            onChange={(event) => setWhen(event.target.value)}
-          />
-        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field id="scheduledAt" label="Date" required>
+            <Input id="scheduledAt" name="scheduledAt" type="date" required value={day} onChange={(event) => setDay(event.target.value)} />
+          </Field>
+          <Field id="scheduledTime" name="scheduledAt" label="Time (India)" hint="Leave empty if not known yet.">
+            <Input id="scheduledTime" type="time" value={time} onChange={(event) => setTime(event.target.value)} />
+          </Field>
+        </div>
         {interview ? (
           <Field id="status" label="Status">
             <Select value={status} onValueChange={(v) => setStatus(INTERVIEW_STATUSES.find((s) => s === v) ?? "SCHEDULED")}>
@@ -202,6 +212,21 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
             </Select>
           </Field>
         )}
+        <Field id="mode" label="Mode">
+          <Select value={mode || "none"} onValueChange={(v) => setMode(INTERVIEW_MODES.find((m) => m === v) ?? "")}>
+            <SelectTrigger id="mode" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Not recorded</SelectItem>
+              {INTERVIEW_MODES.map((m) => (
+                <SelectItem key={m} value={m}>
+                  {INTERVIEW_MODE_LABEL[m]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
         <Field id="location" label="Place or link">
           <Input
             id="location"
@@ -277,9 +302,11 @@ function InterviewHistory({ id }: { id: string }) {
         <>
           <span className="flex flex-wrap items-center gap-1.5">
             <InterviewStatusBadge status={change.toStatus} />
-            <span className="tabular">{formatDateTime(change.toScheduledAt)}</span>
+            <span className="tabular">{formatInterviewWhen(change.toScheduledAt, true)}</span>
           </span>
-          {change.fromScheduledAt && change.fromScheduledAt !== change.toScheduledAt && <span className="text-muted-foreground">Was {formatDateTime(change.fromScheduledAt)}</span>}
+          {change.fromScheduledAt && change.fromScheduledAt !== change.toScheduledAt && (
+            <span className="text-muted-foreground">Was {formatInterviewWhen(change.fromScheduledAt, true)}</span>
+          )}
           {change.rescheduleSide && <span className="text-muted-foreground">{RESCHEDULE_SIDE_LABEL[change.rescheduleSide]}</span>}
           {change.result && <span className="text-muted-foreground">Result: {INTERVIEW_RESULT_LABEL[change.result]}</span>}
           {change.changedDetails.map((detail) => {
@@ -288,7 +315,9 @@ function InterviewHistory({ id }: { id: string }) {
                 ? [change.fromLocation, change.toLocation]
                 : detail === "INTERVIEWER"
                   ? [change.fromInterviewerName, change.toInterviewerName]
-                  : [change.fromNotes, change.toNotes];
+                  : detail === "MODE"
+                    ? [change.fromMode && INTERVIEW_MODE_LABEL[change.fromMode], change.toMode && INTERVIEW_MODE_LABEL[change.toMode]]
+                    : [change.fromNotes, change.toNotes];
             return (
               <span key={detail} className="break-words">
                 <span className="text-muted-foreground">{INTERVIEW_DETAIL_LABEL[detail]}: </span>

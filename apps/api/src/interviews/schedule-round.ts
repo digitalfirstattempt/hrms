@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { isInterviewDayOnly, type InterviewMode } from '@fa/shared';
+import { indiaDayStart } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { advanceStage } from '../submissions/stage-move.js';
 
@@ -12,9 +14,64 @@ export function nextRound(lastRound: number | null): number {
   return (lastRound ?? 0) + 1;
 }
 
+/**
+ * An interview time from a request (T-2157, FLOW-031, D-22157a): a day `YYYY-MM-DD` is the start of that India day with
+ * no time set; a date-time with an offset is that instant.
+ */
+export function interviewTime(value: string): { at: Date; timeSet: boolean } {
+  if (isInterviewDayOnly(value)) {
+    return { at: indiaDayStart(value), timeSet: false };
+  }
+  return { at: new Date(value), timeSet: true };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Bounds on an interview's start instant. */
+export type StartBound = { gt?: Date; gte?: Date; lt?: Date; lte?: Date };
+
+/**
+ * When a round starts (T-2157, D-22157a): its `scheduledAt` when a time is set. A day-only round is
+ * stored at the start of its India day but has no start time, so it counts as starting at the end
+ * of that day: it is upcoming all day, and overdue for an outcome (and its feedback clock running)
+ * only once the day is over.
+ */
+export function interviewStart(row: {
+  scheduledAt: Date;
+  timeSet: boolean;
+}): Date {
+  return row.timeSet
+    ? row.scheduledAt
+    : new Date(row.scheduledAt.getTime() + DAY_MS);
+}
+
+/** Interviews whose start (`interviewStart`) is inside `bound`, as a filter on `scheduledAt`. */
+export function interviewStartWhere(
+  bound: StartBound,
+): Prisma.InterviewWhereInput {
+  const back = (at: Date | undefined) => at && new Date(at.getTime() - DAY_MS);
+  return {
+    OR: [
+      { timeSet: true, scheduledAt: bound },
+      {
+        timeSet: false,
+        scheduledAt: {
+          gt: back(bound.gt),
+          gte: back(bound.gte),
+          lt: back(bound.lt),
+          lte: back(bound.lte),
+        },
+      },
+    ],
+  };
+}
+
 export type ScheduleRound = {
   submissionId: string;
   scheduledAt: Date;
+  /** False when only the day is known (T-2157); left out = a time was given. */
+  timeSet?: boolean;
+  mode?: InterviewMode | null;
   /** Left out = the next round. */
   round?: number;
   location?: string | null;
@@ -59,8 +116,10 @@ export async function scheduleRound(
       submissionId: input.submissionId,
       round,
       scheduledAt: input.scheduledAt,
+      timeSet: input.timeSet ?? true,
       originalScheduledAt: input.scheduledAt,
       location: input.location,
+      mode: input.mode,
       interviewerName: input.interviewerName,
       notes: input.notes,
       createdById: input.createdById,

@@ -63,7 +63,7 @@ export function InterviewWeek({ monday, onWeek, onOpen, enabled }: { monday: str
                           onClick={() => onOpen(interview)}
                           className="grid w-full gap-1 rounded-md border bg-background p-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
                         >
-                          <span className="font-medium tabular">{formatTime(interview.scheduledAt)}</span>
+                          <span className="font-medium tabular">{interview.timeSet ? formatTime(interview.scheduledAt) : "Time not set"}</span>
                           <span className="font-medium break-words">{interview.submission.candidate.name}</span>
                           <span className="text-xs break-words text-muted-foreground">
                             Round {interview.round} · {interview.submission.requirement.title}, {interview.submission.requirement.client.name}

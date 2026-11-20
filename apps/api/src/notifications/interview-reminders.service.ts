@@ -109,6 +109,8 @@ export function dueInterviews(
   }
   return {
     status: 'SCHEDULED',
+    // A day-only interview has no start time to remind before (T-2157, D-22157a).
+    timeSet: true,
     scheduledAt: {
       gt: now,
       lte: new Date(now.getTime() + leadMinutes * MINUTE_MS),

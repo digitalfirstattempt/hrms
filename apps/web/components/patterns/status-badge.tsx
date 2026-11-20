@@ -97,10 +97,11 @@ const JOINING_STATUS_TONE: Record<JoiningStatus, Tone> = {
   SCHEDULED: "neutral",
   JOINED: "info",
   ACTIVE: "success",
+  NOT_JOINED: "warning",
   DROPPED: "danger",
 };
 
-/** Where a joining stands, "Scheduled", "Joined", "Active", "Dropped" (T-2061, D-2190): the joinings list and sheet. */
+/** Where a joining stands, "Pending", "Joined confirmed", "Active", "Not joined", "Dropped after joining" (T-2061, T-2157): the joinings list and sheet. */
 export function JoiningStatusBadge({ status }: { status: JoiningStatus }) {
   return <StatusBadge tone={JOINING_STATUS_TONE[status]}>{JOINING_STATUS_LABEL[status]}</StatusBadge>;
 }

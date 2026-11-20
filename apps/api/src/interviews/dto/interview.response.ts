@@ -1,10 +1,12 @@
 import {
   INTERVIEW_DETAILS,
+  INTERVIEW_MODES,
   INTERVIEW_RESULTS,
   INTERVIEW_STATUSES,
   RESCHEDULE_SIDES,
   STAGES,
   type InterviewDetail,
+  type InterviewMode,
   type InterviewResult,
   type InterviewStatus,
   type Page,
@@ -45,14 +47,23 @@ export class InterviewResponse {
   @ApiProperty()
   round: number;
 
+  /** When it is. With `timeSet` false only the day is known and this is the start of that India day (T-2157). */
   @ApiProperty({ type: String, format: 'date-time' })
   scheduledAt: string;
+
+  /** False when only the date was given (T-2157, FLOW-031): show the day, not a time. */
+  @ApiProperty()
+  timeSet: boolean;
 
   @ApiProperty({ enum: INTERVIEW_STATUSES })
   status: InterviewStatus;
 
   @ApiProperty({ type: String, nullable: true })
   location: string | null;
+
+  /** In person, video or phone (T-2157); null = not recorded. */
+  @ApiProperty({ enum: INTERVIEW_MODES, nullable: true })
+  mode: InterviewMode | null;
 
   @ApiProperty({ type: String, nullable: true })
   interviewerName: string | null;
@@ -163,6 +174,13 @@ export class InterviewChangeResponse {
 
   @ApiProperty({ type: String, nullable: true })
   toNotes: string | null;
+
+  /** Before and after of the mode (T-2157); null both when not edited. */
+  @ApiProperty({ enum: INTERVIEW_MODES, nullable: true })
+  fromMode: InterviewMode | null;
+
+  @ApiProperty({ enum: INTERVIEW_MODES, nullable: true })
+  toMode: InterviewMode | null;
 
   @ApiProperty({ type: SubmissionPerson })
   changedBy: SubmissionPerson;

@@ -10,6 +10,7 @@ import {
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { interviewStart } from '../interviews/schedule-round.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ListSlaQuery } from './dto/list-sla.query.js';
 import type { SlaCount, SlaPage, SlaRow } from './dto/sla.response.js';
@@ -37,6 +38,7 @@ const INTERVIEW_SELECT = {
   id: true,
   round: true,
   scheduledAt: true,
+  timeSet: true,
   submission: { select: SUBMISSION_SELECT },
 } satisfies Prisma.InterviewSelect;
 
@@ -113,7 +115,7 @@ export class SlaService {
             this.row(
               'FEEDBACK',
               row.submission,
-              row.scheduledAt,
+              interviewStart(row),
               targets,
               now,
               {

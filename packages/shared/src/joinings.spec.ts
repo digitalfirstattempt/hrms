@@ -5,6 +5,7 @@ import {
   JOINING_DOCUMENT_STATUS_LABEL,
   JOINING_DOCUMENT_STATUSES,
   JOINING_DOCUMENT_TYPES,
+  JOINING_OUTCOME_STATUSES,
   JOINING_READ_ROLES,
   JOINING_STATUS_LABEL,
   JOINING_STATUSES,
@@ -42,10 +43,19 @@ describe("joining status (T-2061)", () => {
     expect(Object.keys(JOINING_STATUS_LABEL)).toEqual([...JOINING_STATUSES]);
   });
 
-  it("reads the status from the stage and the active date", () => {
-    expect(joiningStatusOf("SELECTED", null)).toBe("SCHEDULED");
-    expect(joiningStatusOf("JOINED", null)).toBe("JOINED");
-    expect(joiningStatusOf("JOINED", "2026-11-10")).toBe("ACTIVE");
-    expect(joiningStatusOf("DROPPED", "2026-11-10")).toBe("DROPPED");
+  it("reads the status from the stage, the active date and whether the candidate ever joined", () => {
+    expect(joiningStatusOf("SELECTED", null, false)).toBe("SCHEDULED");
+    expect(joiningStatusOf("JOINED", null, true)).toBe("JOINED");
+    expect(joiningStatusOf("JOINED", "2026-11-10", true)).toBe("ACTIVE");
+    expect(joiningStatusOf("DROPPED", "2026-11-10", true)).toBe("DROPPED");
+    // T-2157 (FLOW-037): a drop before Joined was ever confirmed is Not joined.
+    expect(joiningStatusOf("DROPPED", null, false)).toBe("NOT_JOINED");
+  });
+
+  it("words the follow-up states the way the onboarding person reads them (T-2157)", () => {
+    expect(JOINING_STATUS_LABEL.SCHEDULED).toBe("Pending");
+    expect(JOINING_STATUS_LABEL.JOINED).toBe("Joined confirmed");
+    expect(JOINING_STATUS_LABEL.NOT_JOINED).toBe("Not joined");
+    expect([...JOINING_OUTCOME_STATUSES]).toEqual(["SCHEDULED", "JOINED", "NOT_JOINED"]);
   });
 });

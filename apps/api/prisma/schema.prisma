@@ -751,6 +751,14 @@ enum InterviewDetail {
   LOCATION
   INTERVIEWER
   NOTES
+  MODE
+}
+
+/// How an interview is held (T-2157, FLOW-031). Matches `INTERVIEW_MODES` in `@fa/shared`.
+enum InterviewMode {
+  IN_PERSON
+  VIDEO
+  PHONE
 }
 
 enum EmployeeType {
@@ -1065,6 +1073,7 @@ model User {
   joiningBillingChanges                 JoiningBillingChange[]                @relation("JoiningBillingChangeBy")
   offerLetters                          OfferLetter[]                         @relation("OfferLetterCreatedBy")
   joiningDocumentsTicked                JoiningDocument[]                     @relation("JoiningDocumentTickedBy")
+  joiningFinalRemarks                   Joining[]                             @relation("JoiningFinalRemarkBy")
   deductionComponentsCreated            DeductionComponent[]                  @relation("DeductionComponentCreatedBy")
   deductionComponentChanges             DeductionComponentChange[]            @relation("DeductionComponentChangeBy")
   deductionOverrides                    DeductionOverride[]                   @relation("DeductionOverrideSubject")
@@ -3075,9 +3084,14 @@ model Interview {
   submissionId        String
   round               Int              @default(1)
   scheduledAt         DateTime
+  /// False when only the day is known (T-2157, FLOW-031, D-22157a): `scheduledAt` is then the start of that India day and no
+  /// start-time reminder fires. Adding the time on the same day later is not a reschedule.
+  timeSet             Boolean          @default(true)
   status              InterviewStatus  @default(SCHEDULED)
   /// Room or video-call link (T-305, D-037).
   location            String?
+  /// In person, video or phone (T-2157, FLOW-031); null = not recorded. Apart from the place or link.
+  mode                InterviewMode?
   interviewerName     String?
   notes               String?
   /// How many times the interview was moved to another time (T-1648): 0 is a fresh line-up, above 0 a rescheduled one.
@@ -3127,6 +3141,9 @@ model InterviewChange {
   toInterviewerName   String?
   fromNotes           String?
   toNotes             String?
+  /// Set when the change edited the mode (T-2157, `MODE` in `changedDetails`).
+  fromMode            InterviewMode?
+  toMode              InterviewMode?
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
 
@@ -3179,12 +3196,18 @@ model Joining {
   /// basis when it sets one, else the client's.
   rateFeeSlabs             Json?
   ratePaymentTermsDays     Int?
+  /// The onboarding person's final remark on the joining outcome (T-2157, FLOW-036, D-22157b), set through
+  /// `PATCH /joinings/:id`; the recruiter's preliminary remark is the note of the move to Selected (editable, T-1640).
+  finalRemark              String?
+  finalRemarkById          String?
+  finalRemarkAt            DateTime?
   createdById              String
   createdAt                DateTime           @default(now())
   updatedAt                DateTime           @updatedAt
 
   submission       Submission             @relation(fields: [submissionId], references: [id])
   createdBy        User                   @relation("JoiningCreatedBy", fields: [createdById], references: [id])
+  finalRemarkBy    User?                  @relation("JoiningFinalRemarkBy", fields: [finalRemarkById], references: [id])
   changes          JoiningChange[]
   /// Who set the billing days of this placement, from what to what (T-806, D-140).
   billingChanges   JoiningBillingChange[]
@@ -3205,6 +3228,7 @@ model Joining {
 
   @@index([joiningDate])
   @@index([createdById])
+  @@index([finalRemarkById])
   @@map("joinings")
 }
 
@@ -3828,6 +3852,7 @@ enum NotificationKind {
   VENDOR_APPROVED
   VENDOR_REJECTED
   VENDOR_REPLACEMENT_DEADLINE
+  JOINING_HANDOFF
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

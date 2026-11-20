@@ -38,19 +38,23 @@ export function useLatestNotifications(enabled: boolean) {
   });
 }
 
+/** The bell kinds that also pop up as a toast in the app: interview reminders (T-770) and the joining handoff (T-2157). */
+export type PopupKind = "INTERVIEW_REMINDER" | "JOINING_HANDOFF";
+
 /**
- * A toast for each unread interview reminder that has not been shown in this tab (T-770, D-104). The bell's unread count
- * is what the API raises the reminder on, so a change of the count fetches the unread reminders; the ids shown are kept
- * in `sessionStorage`, so a reload does not toast them again.
+ * A toast for each unread notice of `kind` that has not been shown in this tab (T-770, D-104): interview reminders, and
+ * the joining handoff the onboarding person gets when a candidate is Selected (T-2157, Excel FLOW-036). A change of the
+ * bell's unread count fetches the unread rows of the kind; the ids shown are kept in `sessionStorage`, so a reload does
+ * not toast them again.
  */
-export function useInterviewReminderToasts(unreadCount: number) {
+export function useNotificationToasts(unreadCount: number, kind: PopupKind) {
   const router = useRouter();
   const { data } = useQuery({
-    queryKey: [NOTIFICATIONS, "reminders", unreadCount],
+    queryKey: [NOTIFICATIONS, "popups", kind, unreadCount],
     queryFn: () =>
       unwrap(
         api.GET("/notifications", {
-          params: { query: { unread: true, kind: "INTERVIEW_REMINDER", pageSize: BELL_PAGE_SIZE } },
+          params: { query: { unread: true, kind, pageSize: BELL_PAGE_SIZE } },
         }),
       ),
     enabled: unreadCount > 0,

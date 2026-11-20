@@ -86,7 +86,8 @@ describe('Onboarding owner (e2e)', () => {
 
   const selectedNotices = (user: TestUser) =>
     prisma.notification.count({
-      where: { userId: user.id, kind: 'CANDIDATE_SELECTED' },
+      // The onboarding person gets the handoff in place of the plain Selected notice (T-2157, D-22157c).
+      where: { userId: user.id, kind: 'JOINING_HANDOFF' },
     });
 
   beforeAll(async () => {
@@ -248,7 +249,10 @@ describe('Onboarding owner (e2e)', () => {
       [true, before?.id ?? null, ops.id],
     ]);
 
-    const audit = await get(boss, `/audit-events?actorId=${boss.id}&area=CLIENTS`);
+    const audit = await get(
+      boss,
+      `/audit-events?actorId=${boss.id}&area=CLIENTS`,
+    );
     expect(audit.status).toBe(200);
     const items = audit.body.items as {
       action: string;

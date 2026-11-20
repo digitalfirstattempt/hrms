@@ -1,6 +1,9 @@
 import {
+  INTERVIEW_MODES,
+  INTERVIEW_TIME_PATTERN,
   STAGES,
   SUBMISSION_STATUSES,
+  type InterviewMode,
   type Stage,
   type SubmissionStatus,
 } from '@fa/shared';
@@ -17,9 +20,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { trimOrNull } from '../../common/text.js';
-
-/** An ISO date-time must end in `Z` or an offset, so it never depends on the server's time zone. */
-const WITH_OFFSET = /(Z|[+-]\d{2}:?\d{2})$/;
+import { INTERVIEW_TIME_MESSAGE } from '../../interviews/dto/create-interview.dto.js';
 
 /**
  * `POST /submissions/:id/move`: the new stage, and an optional note for the stage log. `status` is the status within
@@ -37,19 +38,24 @@ export class MoveSubmissionDto {
   status?: SubmissionStatus | null;
 
   /**
-   * When the interview is, ISO 8601 with an offset. Required with status Proceed for interview, refused otherwise: the
-   * move books the next round in the same transaction (T-2058, D-2281).
+   * When the interview is: ISO 8601 with an offset, or only the day `YYYY-MM-DD` when the time is not known yet (T-2157,
+   * FLOW-031). Required with status Proceed for interview, refused otherwise: the move books the next round in the same
+   * transaction (T-2058, D-2281).
    */
-  @ApiPropertyOptional({ type: String, format: 'date-time' })
-  @IsOptional()
-  @IsISO8601(
-    { strict: true },
-    { message: 'Enter when the interview is as a date and time.' },
-  )
-  @Matches(WITH_OFFSET, {
-    message: 'Give the interview time with a time zone offset.',
+  @ApiPropertyOptional({
+    type: String,
+    description: 'A day `YYYY-MM-DD`, or a date-time with an offset.',
   })
+  @IsOptional()
+  @IsISO8601({ strict: true }, { message: INTERVIEW_TIME_MESSAGE })
+  @Matches(INTERVIEW_TIME_PATTERN, { message: INTERVIEW_TIME_MESSAGE })
   interviewAt?: string;
+
+  /** In person, video or phone for the round the move books (T-2157, FLOW-031). Only with `interviewAt`. */
+  @ApiPropertyOptional({ enum: INTERVIEW_MODES, nullable: true })
+  @IsOptional()
+  @IsIn(INTERVIEW_MODES, { message: 'Choose in person, video or phone.' })
+  interviewMode?: InterviewMode | null;
 
   /** Room or video-call link of the round the move books (T-2128, D-2372). Only with `interviewAt`. */
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
