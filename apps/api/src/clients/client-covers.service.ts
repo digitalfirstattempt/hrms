@@ -14,6 +14,11 @@ import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  moveLeadsToCover,
+  returnLeadsFromCover,
+  type LeadCover,
+} from './client-cover-leads.js';
 import type {
   ClientCoverPage,
   ClientCoverResponse,
@@ -76,7 +81,8 @@ async function lockClient(tx: Tx, id: string): Promise<void> {
  * (`clients.managerId`) between two India days and the manager is put back the day after. The same start and end steps
  * as requirement covers (guarded status updates under the client row lock, run by `ClientCoverRunner`); each swap writes a
  * `client_changes` row and tells the two people (`CLIENT_COVER`). The Owner, or the Manager who runs the client, sets one up;
- * the Owner or either of the two people ends it early.
+ * the Owner or either of the two people ends it early. The covered person's open prospects and their inquiries go with
+ * the cover and come back at its end (T-2156, D-22156, `client-cover-leads.ts`).
  */
 @Injectable()
 export class ClientCoversService {
@@ -219,10 +225,7 @@ export class ClientCoversService {
       : { OR: [{ fromUserId: caller.id }, { toUserId: caller.id }] };
     const found = await this.prisma.clientCover.findFirst({
       where: {
-        AND: [
-          { id: coverId, clientId, client: inAgency(caller) },
-          mine,
-        ],
+        AND: [{ id: coverId, clientId, client: inAgency(caller) }, mine],
       },
       select: { id: true },
     });
@@ -302,6 +305,7 @@ export class ClientCoversService {
     }
     await this.handTo(tx, cover, cover.toUser.id);
     await notifyCover(tx, { id, ...cover }, this.subject(cover), 'started');
+    await moveLeadsToCover(tx, this.leadCover(id, cover));
   }
 
   /** ACTIVE to `final`: hands the client back if the covering person still runs it and the manager still may. */
@@ -323,6 +327,27 @@ export class ClientCoversService {
       await this.handTo(tx, cover, cover.fromUser.id);
     }
     await notifyCover(tx, { id, ...cover }, this.subject(cover), 'ended');
+    await returnLeadsFromCover(
+      tx,
+      this.leadCover(id, cover),
+      cover.fromUser.archivedAt === null,
+    );
+  }
+
+  /** The cover as the prospect and inquiry moves need it (T-2156, D-22156). */
+  private leadCover(
+    id: string,
+    cover: Awaited<ReturnType<ClientCoversService['moment']>>,
+  ): LeadCover {
+    return {
+      id,
+      agencyId: cover.client.agencyId,
+      clientId: cover.client.id,
+      fromUser: cover.fromUser,
+      toUser: cover.toUser,
+      endsOn: cover.endsOn,
+      createdById: cover.createdById,
+    };
   }
 
   private moment(tx: Tx, id: string) {
@@ -339,6 +364,7 @@ export class ClientCoversService {
         client: {
           select: {
             id: true,
+            agencyId: true,
             name: true,
             managerId: true,
             status: true,

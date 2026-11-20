@@ -20,6 +20,10 @@ import {
   LINK_NOT_AVAILABLE,
   newOnboardingToken,
 } from '../client-onboarding/onboarding-token.js';
+import {
+  recordRoutedMove,
+  routingCover,
+} from '../clients/client-cover-leads.js';
 import { inAgency } from '../common/agency.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { clientInquiryScope, clientScope } from '../common/data-scope.js';
@@ -176,7 +180,8 @@ export class ClientInquiriesService {
   /**
    * Stores the inquiry, routes it by its source's rule and opens its prospect. The person it goes to gets a bell
    * notice in the same transaction (T-2116), unless they logged it themselves; `notifySelf` is for the public form,
-   * where the Owner only stands in as the actor.
+   * where the Owner only stands in as the actor. When the person routed to is away on a running client-manager cover,
+   * the inquiry and its prospect go to the covering person and come back when the cover ends (T-2156, D-22156).
    */
   async create(
     caller: Caller,
@@ -184,12 +189,19 @@ export class ClientInquiriesService {
     notifySelf = false,
   ): Promise<ClientInquiryResponse> {
     if (dto.clientId) await this.clientInScope(caller, dto.clientId, 400);
-    const assigneeId = await this.assigneeFor(
+    const routedId = await this.assigneeFor(
       caller,
       dto.source,
       dto.clientId ?? null,
     );
     const row = await this.prisma.$transaction(async (tx) => {
+      const cover = await routingCover(
+        tx,
+        caller.agencyId,
+        routedId,
+        dto.clientId ?? null,
+      );
+      const assigneeId = cover?.toUserId ?? routedId;
       const inquiry = await tx.clientInquiry.create({
         data: {
           ...dto,
@@ -220,6 +232,13 @@ export class ClientInquiriesService {
           changedById: caller.id,
         },
       });
+      if (cover) {
+        await recordRoutedMove(tx, cover, {
+          prospectId: prospect.id,
+          inquiryId: inquiry.id,
+          fromUserId: routedId,
+        });
+      }
       const saved = await tx.clientInquiry.findUniqueOrThrow({
         where: { id: inquiry.id },
         select: INQUIRY_SELECT,
