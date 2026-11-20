@@ -172,6 +172,7 @@ describe('Plan limits (e2e)', () => {
       where: { agreement: clients },
     });
     await prisma.clientAgreement.deleteMany({ where: clients });
+    await prisma.clientGstCertificate.deleteMany({ where: clients });
     const sheets = { timesheet: { deployment: clients } };
     await prisma.deploymentTimesheetEvidence.deleteMany({ where: sheets });
     await prisma.deploymentTimesheetChange.deleteMany({ where: sheets });
@@ -615,6 +616,19 @@ describe('Plan limits (e2e)', () => {
         prisma.clientAgreementVersion.count({
           where: { agreement: { client: { agencyId } } },
         }),
+    },
+    {
+      name: 'client GST certificate (T-2151c)',
+      setup: async (boss) => {
+        const client = await clientOf(boss);
+        return (data) =>
+          authed(
+            http().post(`/api/v1/clients/${client.id}/gst-certificates`),
+            cookies.get(boss.id) ?? '',
+          ).attach('file', data, 'gst.pdf');
+      },
+      rows: (agencyId) =>
+        prisma.clientGstCertificate.count({ where: { client: { agencyId } } }),
     },
     {
       name: 'vendor agreement',
