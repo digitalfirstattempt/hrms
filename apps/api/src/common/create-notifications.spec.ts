@@ -308,5 +308,142 @@ describe('createNotifications (T-788, D-124)', () => {
         expect.objectContaining({ data: [row] }),
       );
     });
+
+    describe('a Manager and their own clients (T-2168a, D-22168a)', () => {
+      const INVOICE = '00000000-0000-4000-8000-0000000000e1';
+      const CLIENT = '00000000-0000-4000-8000-0000000000c1';
+      let clients: ReturnType<typeof vi.fn>;
+      let invoices: ReturnType<typeof vi.fn>;
+
+      beforeEach(() => {
+        clients = vi
+          .fn()
+          .mockResolvedValue([{ id: CLIENT, agencyId: AGENCY, managerId: B }]);
+        invoices = vi.fn().mockResolvedValue([
+          {
+            id: INVOICE,
+            client: { id: CLIENT, agencyId: AGENCY, managerId: B },
+          },
+        ]);
+        Object.assign(db, {
+          client: { findMany: clients },
+          invoice: { findMany: invoices },
+        });
+      });
+
+      it("copies a client finance notice with its amount only to the client's own Manager", async () => {
+        rules.mockResolvedValueOnce([
+          rule({ kind: 'INVOICE_OVERDUE', recipientRoles: ['MANAGER'] }),
+        ]);
+        findMany.mockResolvedValueOnce([
+          person(A, 'ACCOUNTS'),
+          person(B, 'MANAGER'),
+          person(C, 'MANAGER'),
+        ]);
+        const overdue = {
+          userId: A,
+          kind: 'INVOICE_OVERDUE' as const,
+          invoiceId: INVOICE,
+          message: 'Invoice INV-0001 of ₹50,000 is 3 days overdue.',
+        };
+        await expect(createNotifications(db, [overdue])).resolves.toBe(2);
+        expect(invoices).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              id: { in: [INVOICE] },
+              client: { agencyId: { in: [AGENCY] } },
+            },
+          }),
+        );
+        expect(createManyAndReturn).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({
+            data: [
+              {
+                ...overdue,
+                userId: B,
+                message: `Copy of a notice to Deepa 1: ${overdue.message}`,
+              },
+            ],
+          }),
+        );
+      });
+
+      it("shows a Manager the amounts of a notice about their client and hides another Manager's", async () => {
+        rules.mockResolvedValueOnce([
+          rule({ kind: 'CLIENT_COVER', recipientRoles: ['MANAGER'] }),
+        ]);
+        findMany.mockResolvedValueOnce([
+          person(A, 'BOSS'),
+          person(B, 'MANAGER'),
+          person(C, 'MANAGER'),
+        ]);
+        const cover = {
+          userId: A,
+          kind: 'CLIENT_COVER' as const,
+          clientId: CLIENT,
+          message: 'Deepa covers a client billing ₹10,000 a month.',
+        };
+        await createNotifications(db, [cover]);
+        expect(createManyAndReturn).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({
+            data: [
+              {
+                ...cover,
+                userId: B,
+                message: `Copy of a notice to Deepa 1: ${cover.message}`,
+              },
+              {
+                ...cover,
+                userId: C,
+                message:
+                  'Copy of a notice to Deepa 1: Deepa covers a client billing ₹ (hidden) a month.',
+              },
+            ],
+          }),
+        );
+      });
+
+      it('never copies a pay notice to a Manager, and reads no client when no Manager is a recipient', async () => {
+        rules.mockResolvedValueOnce([
+          rule({ kind: 'PAYSLIP_READY', recipientRoles: ['MANAGER'] }),
+        ]);
+        findMany.mockResolvedValueOnce([
+          person(A, 'ACCOUNTS'),
+          person(B, 'MANAGER'),
+        ]);
+        await expect(
+          createNotifications(db, [
+            {
+              userId: A,
+              kind: 'PAYSLIP_READY',
+              clientId: CLIENT,
+              message: 'Your payslip of ₹40,000 is ready.',
+            },
+          ]),
+        ).resolves.toBe(1);
+
+        rules.mockResolvedValueOnce([
+          rule({ kind: 'INVOICE_OVERDUE', recipientRoles: ['ACCOUNTS'] }),
+        ]);
+        findMany.mockResolvedValueOnce([
+          person(A, 'BOSS'),
+          person(C, 'ACCOUNTS'),
+        ]);
+        clients.mockClear();
+        invoices.mockClear();
+        await createNotifications(db, [
+          {
+            userId: A,
+            kind: 'INVOICE_OVERDUE',
+            invoiceId: INVOICE,
+            message: 'm',
+          },
+        ]);
+        expect(clients).not.toHaveBeenCalled();
+        expect(invoices).not.toHaveBeenCalled();
+      });
+    });
   });
 });

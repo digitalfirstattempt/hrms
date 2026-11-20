@@ -140,6 +140,7 @@ describe('Notification event rules (e2e)', () => {
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
     });
+    await prisma.client.deleteMany({ where: { agencyId: boss.agencyId } });
     await prisma.userSession.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.loginRecord.deleteMany({ where: { userId: { in: userIds } } });
     for (const role of [...ROLES].reverse()) {
@@ -307,6 +308,82 @@ describe('Notification event rules (e2e)', () => {
     expect(await bell(accounts.id, 'PAYSLIP_READY')).toEqual([
       { message: copyMessage('Deepa', message), hidden: false },
     ]);
+  });
+
+  it("shows a Manager the amounts of a copy about their own client, never about another Manager's (T-2168a)", async () => {
+    const other = await createDeepa('MANAGER', boss.id);
+    const clientOf = async (managerId: string) =>
+      (
+        await prisma.client.create({
+          data: {
+            agencyId: boss.agencyId,
+            name: 'Deepa Looms',
+            managerId,
+            createdById: boss.id,
+          },
+          select: { id: true },
+        })
+      ).id;
+    const mine = await clientOf(manager.id);
+    const theirs = await clientOf(other.id);
+
+    // A pay notice still never goes to a Manager; a client finance notice may.
+    expect(
+      (await put(boss, 'PAYSLIP_READY', rule({ recipientRoles: ['MANAGER'] })))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await put(
+          boss,
+          'FEE_REVISION_ASKED',
+          rule({ recipientRoles: ['MANAGER'] }),
+        )
+      ).status,
+    ).toBe(200);
+    const asked = (clientId: string) => ({
+      userId: boss.id,
+      kind: 'FEE_REVISION_ASKED' as const,
+      clientId,
+      message: `Deepa asked to change the fee to ₹60,000 (${clientId}).`,
+    });
+    await createNotifications(prisma, [asked(mine)]);
+    await createNotifications(prisma, [asked(theirs)]);
+    expect(await bell(manager.id, 'FEE_REVISION_ASKED')).toEqual([
+      { message: copyMessage('Deepa', asked(mine).message), hidden: false },
+    ]);
+    expect(await bell(other.id, 'FEE_REVISION_ASKED')).toEqual([
+      { message: copyMessage('Deepa', asked(theirs).message), hidden: false },
+    ]);
+
+    // Any other kind about a client reaches every Manager on the rule, with the amount only for the client's own.
+    expect(
+      (await put(boss, 'CLIENT_COVER', rule({ recipientRoles: ['MANAGER'] })))
+        .status,
+    ).toBe(200);
+    const cover = {
+      userId: boss.id,
+      kind: 'CLIENT_COVER' as const,
+      clientId: mine,
+      documentKey: `client-cover:${randomUUID()}:started`,
+      message: 'Deepa covers a client billed ₹10,000 a month.',
+    };
+    await createNotifications(prisma, [cover]);
+    expect(await bell(manager.id, 'CLIENT_COVER')).toEqual([
+      { message: copyMessage('Deepa', cover.message), hidden: false },
+    ]);
+    expect(await bell(other.id, 'CLIENT_COVER')).toEqual([
+      {
+        message: copyMessage(
+          'Deepa',
+          `Deepa covers a client billed ${HIDDEN_AMOUNT} a month.`,
+        ),
+        hidden: false,
+      },
+    ]);
+    await prisma.notification.deleteMany({
+      where: { kind: 'CLIENT_COVER', userId: { in: userIds } },
+    });
   });
 
   it('tells each party of a cover once and an extra recipient one copy', async () => {
