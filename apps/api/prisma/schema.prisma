@@ -3820,6 +3820,9 @@ enum NotificationKind {
   CLIENT_COVER
   VENDOR_REGISTERED
   VENDOR_APPROVAL_ASKED
+  VENDOR_CORRECTION_ASKED
+  VENDOR_APPROVED
+  VENDOR_REJECTED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -5638,6 +5641,8 @@ model Vendor {
   /// The broadcasts it was sent (T-890, D-300).
   broadcasts            VendorBroadcastRecipient[]
   jobOpenNotices        VendorJobOpenNotice[]
+  /// Its portal notices (T-2153, D-22153).
+  notifications         VendorNotification[]
   /// Encrypted identity and bank details (T-846, D-294).
   identity              VendorIdentity?
   identityEvents        VendorIdentityEvent[]
@@ -6017,6 +6022,8 @@ model VendorUser {
   seatActions          VendorSeatEvent[]           @relation("VendorSeatEventActor")
   /// Candidates a seat submitted (T-886).
   candidatesSubmitted  Candidate[]                 @relation("CandidateSubmittedByVendorUser")
+  /// Notification emails sent to this login (T-2153, D-22153).
+  notificationEmails   NotificationEmail[]
 
   @@unique([vendorId], where: raw("\"isMain\""))
   @@index([vendorId])
@@ -6231,6 +6238,29 @@ model VendorJobOpenNotice {
   @@index([vendorId, seenAt, createdAt])
   @@index([requirementId])
   @@map("vendor_job_open_notices")
+}
+
+/// A notice in the vendor portal (T-2153, D-22153): the vendor's own registration review (correction asked, approved,
+/// rejected) and the replacement reminders of its dropped placements. Written with `notifyVendors` only, which applies the
+/// agency's delivery rule for the kind (D-2148) and queues the email to the main login. `documentKey` with `vendorId` and
+/// `kind` is unique, so a repeat run tells the vendor once. `hidden` = written only for its email (in-app switched off).
+model VendorNotification {
+  id          String           @id @default(uuid())
+  vendorId    String
+  kind        NotificationKind
+  documentKey String
+  /// The sentence shown, written for the vendor: never a staff name, client, fee or internal note.
+  message     String
+  readAt      DateTime?
+  hidden      Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+
+  /// Cascade: a notice is disposable and must not block a spec's vendor delete.
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, kind, documentKey])
+  @@index([vendorId, readAt, createdAt])
+  @@map("vendor_notifications")
 }
 
 /// A named shift template (T-422, F-059, D-082): a label for a start and end that the Owner stamps onto people.
@@ -9710,7 +9740,10 @@ enum NotificationEmailStatus {
 model NotificationEmail {
   id             String                  @id @default(uuid())
   agencyId       String
-  userId         String
+  /// The staff member it goes to; null when it goes to a vendor's main login (T-2153). CHECK: exactly one of the two.
+  userId         String?
+  /// The vendor main login it goes to (T-2153, D-22153); null on a staff email.
+  vendorUserId   String?
   kind           NotificationKind
   /// The bell notice a reminder is about; null on a first email.
   notificationId String?
@@ -9727,10 +9760,13 @@ model NotificationEmail {
 
   agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
   /// Cascade: a send log row is disposable and must not block a spec's user delete.
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Cascade: the same for a vendor login.
+  vendorUser VendorUser? @relation(fields: [vendorUserId], references: [id], onDelete: Cascade)
 
   @@index([status, createdAt])
   @@index([userId])
+  @@index([vendorUserId])
   @@index([agencyId, createdAt])
   @@map("notification_emails")
 }

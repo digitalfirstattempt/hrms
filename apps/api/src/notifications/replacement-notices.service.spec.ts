@@ -117,9 +117,10 @@ describe('ReplacementNoticesService (T-1719)', () => {
     ] as const;
     prisma.user.findMany.mockResolvedValue([...people]);
     await service.raiseDue(NOW);
-    const wheres = prisma.replacementCase.findMany.mock.calls.map(
-      (c) => c[0].where.originalJoining.AND[0],
-    );
+    // The first read is the vendors' sweep (T-2153); the rest are the people's.
+    const wheres = prisma.replacementCase.findMany.mock.calls
+      .filter((c) => c[0].where.originalJoining.AND)
+      .map((c) => c[0].where.originalJoining.AND[0]);
     expect(wheres).toEqual(people.map((p) => joiningScope(p)));
     expect(JSON.stringify(wheres[0])).toContain('"ownerId":"rec"');
     expect(JSON.stringify(wheres[2])).toContain('"managerId":"mgr"');
@@ -159,13 +160,16 @@ describe('ReplacementNoticesService (T-1719)', () => {
     expect(JSON.stringify(joiningScope(tl))).not.toBe(
       JSON.stringify(joiningScope({ ...tl, role: 'BOSS' })),
     );
-    expect(prisma.notification.createMany.mock.calls[0]![0].data[0]).toMatchObject(
-      { userId: 'tl', documentKey: 'replacement:case-1:1' },
-    );
+    expect(
+      prisma.notification.createMany.mock.calls[0]![0].data[0],
+    ).toMatchObject({ userId: 'tl', documentKey: 'replacement:case-1:1' });
   });
 
   it('alerts the Owner and a Manager once that a deadline was missed, never on the due day, a TL or a Recruiter (T-1700)', async () => {
-    const kindsFor = async (role: 'BOSS' | 'MANAGER' | 'TL' | 'RECRUITER', days: number) => {
+    const kindsFor = async (
+      role: 'BOSS' | 'MANAGER' | 'TL' | 'RECRUITER',
+      days: number,
+    ) => {
       const { prisma, service } = make();
       prisma.replacementCase.findMany.mockResolvedValue([caseRow(days)]);
       await service.raiseFor({ id: 'u', agencyId: 'a', role }, NOW);
@@ -190,6 +194,50 @@ describe('ReplacementNoticesService (T-1719)', () => {
     ]);
     expect(await kindsFor('RECRUITER', -1)).toEqual([
       'REPLACEMENT_DEADLINE:replacement:case-1:0',
+    ]);
+  });
+});
+
+describe('ReplacementNoticesService vendor reminders (T-2153, D-22153)', () => {
+  const NOW = new Date('2026-11-15T06:00:00Z');
+  const TODAY = indiaDay(NOW);
+
+  it('tells the vendor of the dropped candidate per level, in words without client or job', async () => {
+    const createManyAndReturn = vi.fn(({ data }: { data: object[] }) =>
+      Promise.resolve(data),
+    );
+    const { prisma, service } = make({
+      vendor: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { id: 'v1', agencyId: 'a', archivedAt: null, logins: [] },
+          ]),
+      },
+      vendorNotification: { createManyAndReturn },
+      notificationEmail: { createMany: vi.fn() },
+    });
+    prisma.replacementCase.findMany.mockResolvedValue([
+      {
+        id: 'case-1',
+        deadlineOn: toDbDate(addDays(TODAY, 0)),
+        originalJoining: {
+          submission: { candidate: { name: 'Deepa', vendorId: 'v1' } },
+        },
+      },
+    ]);
+    expect(await service.raiseVendors(NOW, ['v1'])).toBe(1);
+    const where = prisma.replacementCase.findMany.mock.calls[0]![0].where;
+    expect(JSON.stringify(where)).toContain('"in":["v1"]');
+    expect(createManyAndReturn.mock.calls[0]![0].data).toEqual([
+      {
+        vendorId: 'v1',
+        kind: 'REPLACEMENT_DEADLINE',
+        documentKey: 'replacement:case-1:0',
+        message:
+          'A replacement for Deepa, who left a placement, is due today or overdue.',
+        hidden: false,
+      },
     ]);
   });
 });

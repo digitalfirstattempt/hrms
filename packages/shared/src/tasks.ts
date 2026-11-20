@@ -98,6 +98,9 @@ const NOTIFICATION_KIND_DEFS = {
   CLIENT_COVER: { label: "Client cover started or ended", href: "/clients", required: "It tells you a client was handed to you or back to you for a cover." },
   VENDOR_REGISTERED: { label: "Vendor registered", href: "/vendors/onboarding?state=NOT_SUBMITTED" },
   VENDOR_APPROVAL_ASKED: { label: "Vendor submitted for approval", href: "/vendors/onboarding?state=SUBMITTED", required: "A vendor is waiting for you to review it." },
+  VENDOR_CORRECTION_ASKED: { label: "Vendor correction asked", href: "/vendors/onboarding?state=CORRECTION" },
+  VENDOR_APPROVED: { label: "Vendor approved", href: "/vendors/onboarding?state=APPROVED" },
+  VENDOR_REJECTED: { label: "Vendor rejected", href: "/vendors/onboarding?state=REJECTED" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

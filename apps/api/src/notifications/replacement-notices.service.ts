@@ -8,6 +8,7 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { createNotifications } from '../common/create-notifications.js';
+import { createVendorNotifications } from '../common/create-vendor-notifications.js';
 import { joiningScope } from '../common/data-scope.js';
 import {
   addDays,
@@ -38,6 +39,17 @@ export function replacementMessage(
   return `${who} is due in 3 days or less.`;
 }
 
+/** The vendor's sentence for one level (T-2153, D-22153): its own candidate only, no client or job. */
+export function vendorReplacementMessage(
+  candidate: string,
+  level: number,
+): string {
+  const who = `A replacement for ${candidate}, who left a placement`;
+  if (level === 0) return `${who}, is due today or overdue.`;
+  if (level === 1) return `${who}, is due in 1 day.`;
+  return `${who}, is due in 3 days or less.`;
+}
+
 /** The one alert a missed deadline gives the people who decide a vendor liability (T-1700, FLOW-044). */
 export function replacementOverdueMessage(
   candidate: string,
@@ -51,7 +63,8 @@ export function replacementOverdueMessage(
  * the people who can see the dropped placement (its joining scope). Since T-1719 the hourly
  * `ReplacementNoticeRunner` calls `raiseDue()`, so a notice is written with nobody signed in; the bell no longer
  * does it. The key `replacement:<case id>:<level>` is unique per person (`skipDuplicates`), so each level is told once,
- * however often, or on how many API instances, the job runs. Email stays manual (not built here).
+ * however often, or on how many API instances, the job runs. Since T-2153 (D-22153) the vendor of the dropped
+ * candidate gets the same levels in its portal (`raiseVendors`), and emails follow the agency's rule for the kind.
  */
 @Injectable()
 export class ReplacementNoticesService {
@@ -69,7 +82,7 @@ export class ReplacementNoticesService {
       select: { id: true },
     });
     if (!anyDue) return 0;
-    let written = 0;
+    let written = await this.raiseVendors(now);
     let after: string | undefined;
     for (;;) {
       const people = await this.prisma.user.findMany({
@@ -87,6 +100,80 @@ export class ReplacementNoticesService {
       }
       if (people.length < USER_PAGE) break;
       after = people[people.length - 1]?.id;
+    }
+    return written;
+  }
+
+  /**
+   * The vendor's own reminders (T-2153, FLOW-043, D-22153): every open case at a level whose dropped placement is a
+   * candidate the vendor submitted gets one portal notice per level (and its email by the agency's rule), keyed
+   * `replacement:<case id>:<level>` like the staff one. The sentence names only the candidate the vendor entered, never
+   * the client, the job or a person (D-041). `vendorIds` narrows the sweep to those vendors (a spec over its own). Returns
+   * notices written.
+   */
+  async raiseVendors(
+    now: Date = new Date(),
+    vendorIds?: readonly string[],
+  ): Promise<number> {
+    const today = indiaDay(now);
+    const lastLevel = Math.max(...REPLACEMENT_ALERT_DAYS);
+    let written = 0;
+    let after: string | undefined;
+    for (;;) {
+      const rows = await this.prisma.replacementCase.findMany({
+        where: {
+          status: 'OPEN',
+          deadlineOn: { lte: toDbDate(addDays(today, lastLevel)) },
+          originalJoining: {
+            submission: {
+              AND: [
+                LIVE_SUBMISSION,
+                {
+                  candidate: {
+                    vendorId: vendorIds
+                      ? { in: [...vendorIds] }
+                      : { not: null },
+                  },
+                },
+              ],
+            },
+          },
+        },
+        select: {
+          id: true,
+          deadlineOn: true,
+          originalJoining: {
+            select: {
+              submission: {
+                select: {
+                  candidate: { select: { name: true, vendorId: true } },
+                },
+              },
+            },
+          },
+        },
+        orderBy: { id: 'asc' },
+        take: PAGE,
+        ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+      });
+      const notices = rows.flatMap((row) => {
+        const level = replacementAlertLevel(
+          replacementDaysLeft(fromDbDate(row.deadlineOn), today),
+        );
+        const { candidate } = row.originalJoining.submission;
+        if (level === null || !candidate.vendorId) return [];
+        return [
+          {
+            vendorId: candidate.vendorId,
+            kind: 'REPLACEMENT_DEADLINE' as const,
+            documentKey: `replacement:${row.id}:${level}`,
+            message: vendorReplacementMessage(candidate.name, level),
+          },
+        ];
+      });
+      written += await createVendorNotifications(this.prisma, notices);
+      if (rows.length < PAGE) break;
+      after = rows[rows.length - 1]?.id;
     }
     return written;
   }

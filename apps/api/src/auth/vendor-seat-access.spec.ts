@@ -6,6 +6,7 @@ import { VendorPortalJobOpenNoticesController } from '../vendor-broadcasts/vendo
 import { VendorPortalDocumentRequestsController } from '../vendor-document-requests/vendor-portal-document-requests.controller.js';
 import { VendorPortalPayoutsController } from '../vendor-payouts/vendor-portal-payouts.controller.js';
 import { VendorPortalRequirementsController } from '../vendor-portal/vendor-portal-requirements.controller.js';
+import { VendorPortalNotificationsController } from '../vendor-portal/vendor-portal-notifications.controller.js';
 import { VendorPortalProfileController } from '../vendor-portal/vendor-portal-profile.controller.js';
 import { VendorPortalSlaController } from '../vendor-portal/vendor-portal-sla.controller.js';
 import { VendorPortalSeatsController } from '../vendor-portal/vendor-portal-seats.controller.js';
@@ -32,6 +33,7 @@ const CONTROLLERS: Ctor[] = [
   VendorPortalDocumentRequestsController,
   VendorPortalBroadcastsController,
   VendorPortalJobOpenNoticesController,
+  VendorPortalNotificationsController,
   VendorPortalPayoutsController,
 ];
 

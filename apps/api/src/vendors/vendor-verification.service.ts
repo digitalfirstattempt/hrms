@@ -31,6 +31,7 @@ import type {
 import { findVendorInScope, VENDOR_NOT_FOUND } from './vendor-access.js';
 import { assertVendorAgreementCurrent } from './vendor-agreement-gate.js';
 import { VendorIdentityService } from './vendor-identity.service.js';
+import { notifyVendorReview } from './vendor-onboarding-notices.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Tx = Prisma.TransactionClient;
@@ -291,7 +292,7 @@ export class VendorVerificationService {
         data: { verificationStatus: to },
       });
       if (count !== 1) throw new ConflictException(MOVED);
-      await tx.vendorVerificationEvent.create({
+      const event = await tx.vendorVerificationEvent.create({
         data: {
           vendorId,
           kind:
@@ -305,7 +306,21 @@ export class VendorVerificationService {
           reason,
           actorId: caller.id,
         },
+        select: { id: true },
       });
+      // T-2153, D-22153: the vendor and its staff are told of the decision, once per review event.
+      if (to === 'APPROVED') {
+        await notifyVendorReview(tx, vendorId, {
+          step: 'APPROVED',
+          key: event.id,
+        });
+      } else if (to === 'REJECTED') {
+        await notifyVendorReview(tx, vendorId, {
+          step: 'REJECTED',
+          key: event.id,
+          reason: reason ?? '',
+        });
+      }
       return this.view(tx, vendorId);
     });
   }

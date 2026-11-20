@@ -320,6 +320,28 @@ export function useMarkJobOpenNoticeSeen() {
   });
 }
 
+export type PortalNotification = components["schemas"]["PortalNotification"];
+
+const NOTIFICATIONS = [VENDOR_PORTAL, "notifications"] as const;
+
+/** Unread portal notices of the signed-in vendor (`GET /vendor-portal/notifications`, T-2153, D-22153). */
+export function usePortalNotifications(params: { page: number; pageSize: number }) {
+  return useQuery({
+    queryKey: [...NOTIFICATIONS, "list", params],
+    queryFn: () => unwrap(api.GET("/vendor-portal/notifications", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Marks one notice read (`POST /vendor-portal/notifications/:id/read`); it leaves the list. */
+export function useMarkNotificationRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/vendor-portal/notifications/{id}/read", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: NOTIFICATIONS }),
+  });
+}
+
 export type PortalVerification = components["schemas"]["PortalVerificationResponse"];
 
 /** The signed-in vendor's own onboarding review (`GET /vendor-portal/verification`, T-846, D-296). */

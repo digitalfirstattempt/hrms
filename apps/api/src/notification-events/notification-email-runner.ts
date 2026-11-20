@@ -1,6 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { notificationKindHref } from '@fa/shared';
+import { notificationKindHref, type NotificationKind } from '@fa/shared';
 import {
   notificationEmailSubject,
   notificationEmailText,
@@ -23,12 +23,42 @@ export const NOTIFICATION_REMINDER_BATCH = 200;
 
 const HOUR_MS = 60 * 60_000;
 
+/** The vendor portal's home, where every vendor notice is listed (T-2153, D-22153). */
+export const VENDOR_NOTICE_HREF = '/vendor';
+
+type Queued = {
+  kind: NotificationKind;
+  user: { email: string; archivedAt: Date | null } | null;
+  vendorUser: {
+    email: string;
+    disabledAt: Date | null;
+    vendor: { archivedAt: Date | null };
+  } | null;
+};
+
+/** Where a queued email goes and the page it links to, or why it is skipped: a staff member or a vendor main login. */
+export function recipientOf(
+  q: Queued,
+): { email: string; href: string } | string {
+  if (q.user) {
+    if (q.user.archivedAt) return 'The person is archived.';
+    return { email: q.user.email, href: notificationKindHref(q.kind) };
+  }
+  if (q.vendorUser) {
+    if (q.vendorUser.vendor.archivedAt) return 'The vendor is archived.';
+    if (q.vendorUser.disabledAt) return 'The vendor login is switched off.';
+    return { email: q.vendorUser.email, href: VENDOR_NOTICE_HREF };
+  }
+  return 'The recipient no longer exists.';
+}
+
 /**
  * Sends notification emails after the transaction that queued them committed (T-2148, D-2148), and queues the
  * reminder of an unread bell notice once its kind's `reminderAfterHours` passed. `start()` is called from `main.ts`
  * only, so no test app sends mail by itself; specs call `tick()`. While SMTP is not set up every queued email is
  * marked SKIPPED and the bell notice is untouched. One API instance (D-020); a failed tick is logged and the next
- * one tries again.
+ * one tries again. A vendor email (T-2153, D-22153: `vendorUserId` set) goes to the vendor's main login and links
+ * to the portal; it gets no unread reminder.
  */
 @Injectable()
 export class NotificationEmailRunner implements OnModuleDestroy {
@@ -140,6 +170,13 @@ export class NotificationEmailRunner implements OnModuleDestroy {
         text: true,
         cc: true,
         user: { select: { email: true, archivedAt: true } },
+        vendorUser: {
+          select: {
+            email: true,
+            disabledAt: true,
+            vendor: { select: { archivedAt: true } },
+          },
+        },
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: NOTIFICATION_EMAIL_BATCH,
@@ -156,16 +193,17 @@ export class NotificationEmailRunner implements OnModuleDestroy {
       .getOrThrow<string>('WEB_ORIGIN')
       .replace(/\/$/, '');
     for (const q of queued) {
-      if (q.user.archivedAt) {
-        await this.settle(q.id, 'SKIPPED', 'The person is archived.');
+      const to = recipientOf(q);
+      if (typeof to !== 'object') {
+        await this.settle(q.id, 'SKIPPED', to);
         continue;
       }
       try {
         await this.mail.send({
-          to: q.user.email,
+          to: to.email,
           cc: q.cc,
           subject: q.subject,
-          text: `${q.text}\n\nOpen it in the app: ${origin}${notificationKindHref(q.kind)}`,
+          text: `${q.text}\n\nOpen it in the app: ${origin}${to.href}`,
         });
         await this.settle(q.id, 'SENT', null);
       } catch (error) {
