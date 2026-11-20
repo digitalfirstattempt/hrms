@@ -4,12 +4,14 @@ import {
   AUTOMATION_EVENTS,
   AUTOMATION_FIELDS,
   AUTOMATION_OPS,
+  AUTOMATION_RULE_CHANGE_KINDS,
   AUTOMATION_RUN_STATUSES,
   type AutomationActionType,
   type AutomationApprovalStatus,
   type AutomationEvent,
   type AutomationField,
   type AutomationOp,
+  type AutomationRuleChangeKind,
   type AutomationRunStatus,
   type Page,
 } from '@fa/shared';
@@ -171,6 +173,87 @@ export class AutomationApprovalResponse {
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+}
+
+/** An action as a snapshot keeps it: the person's id only, never a name of the time. */
+export class AutomationSnapshotAction {
+  @ApiProperty({ enum: AUTOMATION_ACTION_TYPES })
+  type: AutomationActionType;
+
+  @ApiProperty({ format: 'uuid' })
+  userId: string;
+
+  @ApiProperty()
+  text: string;
+
+  @ApiProperty({ type: Number, nullable: true })
+  dueInDays: number | null;
+}
+
+/** A rule as it stood before or after one step (T-2154, NEW-013, D-22154c). */
+export class AutomationRuleSnapshotResponse {
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ enum: AUTOMATION_EVENTS })
+  event: AutomationEvent;
+
+  @ApiProperty({ type: [AutomationConditionResponse] })
+  conditions: AutomationConditionResponse[];
+
+  @ApiProperty({ type: [AutomationSnapshotAction] })
+  actions: AutomationSnapshotAction[];
+
+  @ApiProperty()
+  active: boolean;
+
+  @ApiProperty()
+  archived: boolean;
+}
+
+/** One step of a rule's life, with the rule before and after it. */
+export class AutomationRuleChangeResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: AUTOMATION_RULE_CHANGE_KINDS })
+  kind: AutomationRuleChangeKind;
+
+  @ApiProperty({
+    type: AutomationRuleSnapshotResponse,
+    nullable: true,
+    description:
+      'The rule before the step. Null when it was created, and on steps logged before previous values were kept.',
+  })
+  before: AutomationRuleSnapshotResponse | null;
+
+  @ApiProperty({
+    type: AutomationRuleSnapshotResponse,
+    nullable: true,
+    description:
+      'The rule after the step. Null only on steps logged before previous values were kept.',
+  })
+  after: AutomationRuleSnapshotResponse | null;
+
+  @ApiProperty({ type: String })
+  changedByName: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class AutomationRuleChangePage implements Page<AutomationRuleChangeResponse> {
+  @ApiProperty({ type: [AutomationRuleChangeResponse] })
+  items: AutomationRuleChangeResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
 }
 
 export class AutomationApprovalPage implements Page<AutomationApprovalResponse> {

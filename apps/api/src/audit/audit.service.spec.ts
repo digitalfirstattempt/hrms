@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { AUDIT_MAX_DAYS } from '@fa/shared';
+import { AUDIT_EXPORT_MAX_ROWS, AUDIT_MAX_DAYS } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService, auditWindow } from './audit.service.js';
 import { AUDIT_SOURCES, AUDIT_UNION } from './audit.sources.js';
@@ -206,5 +206,59 @@ describe('AuditService.list totals', () => {
     const past = await run([], 30, { page: 5, pageSize: 10 });
     expect(past.page.total).toBe(30);
     expect(past.calls).toBe(2);
+  });
+});
+
+describe('AuditService.export (T-2154, D-22154a)', () => {
+  const caller = { ...owner, id: 'u1' };
+  function setup(total: number, pages: object[][]) {
+    const queryRaw = vi.fn().mockResolvedValueOnce([{ total }]);
+    for (const page of pages) queryRaw.mockResolvedValueOnce(page);
+    const create = vi.fn().mockResolvedValue({});
+    const db = {
+      $queryRaw: queryRaw,
+      user: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ id: 'u1', name: 'Deepa', role: 'BOSS' }]),
+      },
+      sensitiveRead: { create },
+    };
+    const prisma = {
+      $transaction: (fn: (d: typeof db) => unknown) => fn(db),
+    } as unknown as PrismaService;
+    return { service: new AuditService(prisma), queryRaw, create };
+  }
+  const row = {
+    id: 'setting:1',
+    at: new Date('2026-11-02T05:00:00.000Z'),
+    atIndia: '2026-11-02 10:30:00',
+    area: 'SETTINGS',
+    action: 'Setting changed',
+    actorId: 'u1',
+    subject: null,
+    detail: '=HYPERLINK("x")',
+  };
+
+  it('refuses more rows than a file holds, before reading any or recording', async () => {
+    const { service, queryRaw, create } = setup(AUDIT_EXPORT_MAX_ROWS + 1, []);
+    await expect(service.export(caller, {} as never, now)).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('writes one line per row with formula cells escaped, and records the row count', async () => {
+    const { service, create } = setup(1, [[row]]);
+    const file = await service.export(caller, {} as never, now);
+    expect(file.fileName).toBe('audit-log-2026-10-05-to-2026-11-03.csv');
+    expect(file.csv).toBe(
+      '﻿At (India time),Area,Action,Whose,Detail,By,Event id\r\n' +
+        `2026-11-02 10:30:00,Settings and policies,Setting changed,,"'=HYPERLINK(""x"")",Deepa,setting:1\r\n`,
+    );
+    expect(create).toHaveBeenCalledWith({
+      data: { kind: 'AUDIT_EXPORT', actorId: 'u1', rowCount: 1 },
+    });
   });
 });

@@ -39,7 +39,14 @@ export default defineConfig({
     // A portless web origin, as in production, so the session cookies keep their production names
     // (`fa_session`, `fa_vendor_session`) whatever port the lane's `.env` gives the web app (D-065).
     // The suite talks to the API with supertest, never a browser, so it shares no cookie jar.
-    env: { WEB_ORIGIN: 'http://localhost' },
+    // `PGOPTIONS` (T-2154, D-22154): the audit tables refuse UPDATE and DELETE, and specs delete their own rows in
+    // `afterAll`, so the suite's connections let a DELETE (and the ON DELETE SET NULL it fires) past the trigger. An
+    // UPDATE of a log row stays refused, so the suite still catches app code that edits one; a fixture that must
+    // backdate a row uses `rewriteLog` (`test/helpers.ts`). The API itself never sets it.
+    env: {
+      WEB_ORIGIN: 'http://localhost',
+      PGOPTIONS: '-c fa.audit_log_bypass=delete',
+    },
     // Opt-in (T-024): only active with `--coverage` (`pnpm test:e2e:cov`), so a plain run is unchanged.
     coverage: {
       provider: 'v8',

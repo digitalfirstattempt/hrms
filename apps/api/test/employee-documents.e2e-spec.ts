@@ -178,6 +178,15 @@ describe('Employee documents (e2e)', () => {
       `attachment; filename="Deepa r_sum_.pdf"; filename*=UTF-8''Deepa%20r%C3%A9sum%C3%A9.pdf`,
     );
     expect(Buffer.compare(file.body as Buffer, PDF)).toBe(0);
+    // Someone else's document opened is a logged read (T-2154, D-22154b).
+    expect(
+      await prisma.sensitiveRead.findMany({
+        where: { recordId: res.body.id },
+        select: { kind: true, actorId: true, employeeId: true },
+      }),
+    ).toEqual([
+      { kind: 'EMPLOYEE_DOCUMENT', actorId: boss.id, employeeId: recruiter.id },
+    ]);
   });
 
   it('Accounts uploads a PNG and a JPG; the type comes from the bytes', async () => {
@@ -259,6 +268,10 @@ describe('Employee documents (e2e)', () => {
       );
       const downloaded = await download(cookie, me.id, docId).expect(200);
       expect(Buffer.compare(downloaded.body as Buffer, PDF)).toBe(0);
+      // One's own document is not a logged read (T-2154).
+      expect(
+        await prisma.sensitiveRead.count({ where: { recordId: docId } }),
+      ).toBe(0);
 
       const uploaded = await upload(cookie, me.id, PDF, 'self.pdf');
       const archived = await archive(cookie, me.id, docId);

@@ -153,6 +153,20 @@ export async function useOwnAgency(): Promise<string> {
 }
 
 /**
+ * Runs a fixture that edits rows of an append-only audit table (backdating `createdAt`, T-2154, D-22154) in one
+ * transaction that lets every write past the trigger. Only for test fixtures; the API never does this.
+ */
+export async function rewriteLog<T>(
+  prisma: PrismaService,
+  fixture: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('fa.audit_log_bypass', 'all', true)`;
+    return fixture(tx);
+  });
+}
+
+/**
  * Deletes an agency's payslips (with their lines, voids, approvals and disbursements) and its payroll config: earning,
  * deduction and employer contribution components, overrides, exemptions and their audit rows (T-1670).
  */
@@ -404,7 +418,10 @@ async function ensureClientPaid(
             select: {
               invoiceLines: { select: { id: true }, take: 1 },
               requirement: {
-                select: { clientId: true, client: { select: { agencyId: true } } },
+                select: {
+                  clientId: true,
+                  client: { select: { agencyId: true } },
+                },
               },
             },
           },

@@ -19,6 +19,7 @@ import { FileStorageService } from '../common/file-storage.service.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { LimitsService } from '../limits/limits.service.js';
+import { recordSensitiveRead } from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   documentType,
@@ -203,6 +204,15 @@ export class EmployeeDocumentsService {
       // The row points at a file that is gone (restored DB without the volume, or a manual delete).
       this.logger.error(`Document file missing for document ${row.id}.`);
       throw new NotFoundException(NOT_FOUND_DOCUMENT);
+    }
+    if (employeeId !== caller.id) {
+      await recordSensitiveRead(
+        this.prisma,
+        caller.id,
+        'EMPLOYEE_DOCUMENT',
+        { employeeId },
+        row.id,
+      );
     }
     return {
       stream: file.stream,

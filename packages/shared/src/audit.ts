@@ -32,3 +32,32 @@ export const AUDIT_AREA_LABEL: Record<AuditArea, string> = {
 /** The window the Audit Center reads when no dates are given, and the widest one it accepts, in days (D-190). */
 export const AUDIT_DEFAULT_DAYS = 30;
 export const AUDIT_MAX_DAYS = 92;
+
+/** The most rows one Audit Center CSV export holds (T-2154, D-22154a); a wider search is refused, never cut short. */
+export const AUDIT_EXPORT_MAX_ROWS = 50_000;
+
+/**
+ * Prisma enum `SensitiveReadKind` (T-2154, D-22154b): a read of personal or pay data that leaves a `sensitive_reads`
+ * row (who, whose, when). An employee's own payslips and documents are not logged; identity numbers keep their own
+ * reveal events (`employee_identity_events`, `vendor_identity_events`).
+ */
+export const SENSITIVE_READ_KINDS = [
+  "CANDIDATE_PROFILE",
+  "CANDIDATE_RESUME",
+  "EMPLOYEE_SALARY",
+  "PAYSLIP",
+  "EMPLOYEE_DOCUMENT",
+  "VENDOR_DOCUMENT",
+  "AUDIT_EXPORT",
+] as const;
+export type SensitiveReadKind = (typeof SENSITIVE_READ_KINDS)[number];
+
+export const SENSITIVE_READ_LABEL: Record<SensitiveReadKind, string> = {
+  CANDIDATE_PROFILE: "Candidate profile opened",
+  CANDIDATE_RESUME: "Candidate resume downloaded",
+  EMPLOYEE_SALARY: "Salary viewed",
+  PAYSLIP: "Payslip opened",
+  EMPLOYEE_DOCUMENT: "Employee document downloaded",
+  VENDOR_DOCUMENT: "Vendor KYC document downloaded",
+  AUDIT_EXPORT: "Audit log exported",
+};

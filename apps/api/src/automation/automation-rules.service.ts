@@ -13,7 +13,7 @@ import {
   type AutomationRuleChangeKind,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { pageArgs } from '../common/pagination.query.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -21,9 +21,12 @@ import {
   conditionProblem,
   parseActions,
   parseConditions,
+  parseSnapshot,
+  ruleSnapshot,
 } from './automation-rule.js';
 import type { CreateAutomationRuleDto } from './dto/create-automation-rule.dto.js';
 import type {
+  AutomationRuleChangePage,
   AutomationRulePage,
   AutomationRuleResponse,
   AutomationRunPage,
@@ -114,7 +117,7 @@ export class AutomationRulesService {
         },
         select: SELECT,
       });
-      await this.log(tx, created.id, 'CREATED', caller);
+      await this.log(tx, created.id, 'CREATED', caller, null, created);
       return created;
     });
     return (await this.respond([row]))[0];
@@ -142,6 +145,7 @@ export class AutomationRulesService {
     this.assertRule(event, conditions, actions);
     if (dto.actions) await this.assertPeople(caller, actions);
     const row = await this.prisma.$transaction(async (tx) => {
+      const before = await lockedRule(tx, caller, id);
       const { count } = await tx.automationRule.updateMany({
         where: { id, archivedAt: null, createdBy: inAgency(caller) },
         data: {
@@ -151,12 +155,13 @@ export class AutomationRulesService {
           actions,
         },
       });
-      if (count === 0) throw new NotFoundException(NOT_FOUND);
-      await this.log(tx, id, 'UPDATED', caller);
-      return tx.automationRule.findUniqueOrThrow({
+      if (count === 0 || !before) throw new NotFoundException(NOT_FOUND);
+      const after = await tx.automationRule.findUniqueOrThrow({
         where: { id },
         select: SELECT,
       });
+      await this.log(tx, id, 'UPDATED', caller, before, after);
+      return after;
     });
     return (await this.respond([row]))[0];
   }
@@ -168,6 +173,7 @@ export class AutomationRulesService {
     active: boolean,
   ): Promise<AutomationRuleResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
+      const before = await lockedRule(tx, caller, id);
       const { count } = await tx.automationRule.updateMany({
         where: {
           id,
@@ -177,14 +183,21 @@ export class AutomationRulesService {
         },
         data: { active },
       });
-      if (count > 0) {
-        await this.log(tx, id, active ? 'RESUMED' : 'PAUSED', caller);
-      }
       const found = await tx.automationRule.findFirst({
         where: { id, archivedAt: null, createdBy: inAgency(caller) },
         select: SELECT,
       });
       if (!found) throw new NotFoundException(NOT_FOUND);
+      if (count > 0 && before) {
+        await this.log(
+          tx,
+          id,
+          active ? 'RESUMED' : 'PAUSED',
+          caller,
+          before,
+          found,
+        );
+      }
       return found;
     });
     return (await this.respond([row]))[0];
@@ -192,16 +205,18 @@ export class AutomationRulesService {
 
   async archive(caller: Caller, id: string): Promise<AutomationRuleResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
+      const before = await lockedRule(tx, caller, id);
       const { count } = await tx.automationRule.updateMany({
         where: { id, archivedAt: null, createdBy: inAgency(caller) },
         data: { active: false, archivedAt: new Date() },
       });
-      if (count === 0) throw new NotFoundException(NOT_FOUND);
-      await this.log(tx, id, 'ARCHIVED', caller);
-      return tx.automationRule.findUniqueOrThrow({
+      if (count === 0 || !before) throw new NotFoundException(NOT_FOUND);
+      const after = await tx.automationRule.findUniqueOrThrow({
         where: { id },
         select: SELECT,
       });
+      await this.log(tx, id, 'ARCHIVED', caller, before, after);
+      return after;
     });
     return (await this.respond([row]))[0];
   }
@@ -255,14 +270,66 @@ export class AutomationRulesService {
     if (active !== ids.length) throw new BadRequestException(INACTIVE_PERSON);
   }
 
+  /** A rule's steps, newest first, each with the rule before and after it (T-2154, NEW-013, D-22154c). */
+  async changes(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<AutomationRuleChangePage> {
+    const rule = await this.prisma.automationRule.findFirst({
+      where: { id, createdBy: inAgency(caller) },
+      select: { id: true },
+    });
+    if (!rule) throw new NotFoundException(NOT_FOUND);
+    const where = { ruleId: id };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.automationRuleChange.findMany({
+        where,
+        select: {
+          id: true,
+          kind: true,
+          before: true,
+          after: true,
+          createdAt: true,
+          changedBy: { select: { name: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.automationRuleChange.count({ where }),
+    ]);
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        before: parseSnapshot(r.before),
+        after: parseSnapshot(r.after),
+        changedByName: r.changedBy.name,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** One step's row, with the rule before (null on create) and after it, in the step's transaction. */
   private async log(
     tx: Prisma.TransactionClient,
     ruleId: string,
     kind: AutomationRuleChangeKind,
     caller: Caller,
+    before: Row | null,
+    after: Row,
   ): Promise<void> {
     await tx.automationRuleChange.create({
-      data: { ruleId, kind, changedById: caller.id },
+      data: {
+        ruleId,
+        kind,
+        changedById: caller.id,
+        before: snapshotJson(before),
+        after: snapshotJson(after),
+      },
     });
   }
 
@@ -305,6 +372,35 @@ export class AutomationRulesService {
       createdAt: row.createdAt.toISOString(),
     }));
   }
+}
+
+/**
+ * The rule row of a step, locked `FOR UPDATE` first so the `before` a step logs is the row it changes (a parallel step
+ * waits). Any archive state: the step itself decides what to refuse. Null when the rule is not the caller's agency's.
+ */
+async function lockedRule(
+  tx: Prisma.TransactionClient,
+  caller: Caller,
+  id: string,
+): Promise<Row | null> {
+  await tx.$queryRaw`SELECT 1 FROM "automation_rules" WHERE "id" = ${id} AND "createdById" IN (SELECT "id" FROM "users" WHERE "agencyId" = ${caller.agencyId}) FOR UPDATE`;
+  return tx.automationRule.findFirst({
+    where: { id, createdBy: inAgency(caller) },
+    select: SELECT,
+  });
+}
+
+/** A row as the JSON a change row keeps; `Prisma.DbNull` for none. */
+function snapshotJson(
+  row: Row | null,
+): Prisma.InputJsonValue | typeof Prisma.DbNull {
+  const snapshot = row && ruleSnapshot(row);
+  if (!snapshot) return Prisma.DbNull;
+  return {
+    ...snapshot,
+    conditions: snapshot.conditions.map((c) => ({ ...c })),
+    actions: snapshot.actions.map((a) => ({ ...a })),
+  };
 }
 
 function toCondition(

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put } from '@nestjs/common';
+import { Body, Controller, Get, Param, Put, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiForbiddenResponse,
@@ -9,8 +9,12 @@ import { APP_SETTINGS_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { PaginationQuery } from '../common/pagination.query.js';
 import { AppSettingsService } from './app-settings.service.js';
-import { AppSettingResponse } from './dto/app-setting.response.js';
+import {
+  AppSettingChangePage,
+  AppSettingResponse,
+} from './dto/app-setting.response.js';
 import { UpdateAppSettingDto } from './dto/update-app-setting.dto.js';
 
 /**
@@ -27,6 +31,19 @@ export class AppSettingsController {
   @ApiForbiddenResponse({ description: 'Only the Owner reads the settings.' })
   getAll(@CurrentUser() user: SessionUser): Promise<AppSettingResponse[]> {
     return this.settings.getAll(user);
+  }
+
+  /** One setting's changes with the value before and after each (T-2154, NEW-013, D-22154c). */
+  @Get(':key/changes')
+  @ApiOkResponse({ type: AppSettingChangePage })
+  @ApiForbiddenResponse({ description: 'Only the Owner reads the settings.' })
+  @ApiNotFoundResponse({ description: 'No setting has this key.' })
+  changes(
+    @CurrentUser() user: SessionUser,
+    @Param('key') key: string,
+    @Query() query: PaginationQuery,
+  ): Promise<AppSettingChangePage> {
+    return this.settings.changes(user, key, query);
   }
 
   @Put(':key')

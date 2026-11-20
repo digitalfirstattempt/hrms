@@ -158,6 +158,7 @@ const CALL =
  */
 const RAW_USERS: Record<string, number> = {
   'attendance/leaves.service.ts': 2,
+  'automation/automation-rules.service.ts': 1,
   'chat/chat.service.ts': 3,
   'employees/employee-identity.service.ts': 1,
   'employees/employees.service.ts': 5,

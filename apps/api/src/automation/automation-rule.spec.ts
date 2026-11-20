@@ -6,9 +6,55 @@ import {
   contextOf,
   parseActions,
   parseConditions,
+  parseSnapshot,
+  ruleSnapshot,
   withContext,
 } from './automation-rule.js';
 import { statusOf, subjectOf } from './automation-runner.service.js';
+
+describe('rule snapshots (T-2154, NEW-013, D-22154c)', () => {
+  const row = {
+    name: 'Tell Deepa',
+    event: 'candidate.created',
+    conditions: [{ field: 'stage', op: 'IN', values: ['DROPPED'] }],
+    actions: [
+      { type: 'NOTIFY', userId: 'u1', text: 'New candidate', dueInDays: null },
+    ],
+    active: false,
+    archivedAt: new Date('2026-11-20T10:00:00Z'),
+  };
+
+  it('keeps every field a step can change, and reads it back the same', () => {
+    const snapshot = ruleSnapshot(row);
+    expect(snapshot).toEqual({
+      name: 'Tell Deepa',
+      event: 'candidate.created',
+      conditions: parseConditions(row.conditions),
+      actions: parseActions(row.actions),
+      active: false,
+      archived: true,
+    });
+    expect(parseSnapshot(JSON.parse(JSON.stringify(snapshot)))).toEqual(
+      snapshot,
+    );
+  });
+
+  it('reads no snapshot from an old row or a malformed one', () => {
+    expect(parseSnapshot(null)).toBeNull();
+    expect(parseSnapshot({ name: 'x' })).toBeNull();
+    expect(
+      parseSnapshot({
+        name: 'x',
+        event: 'nope',
+        conditions: [],
+        actions: [],
+        active: true,
+        archived: false,
+      }),
+    ).toBeNull();
+    expect(ruleSnapshot({ ...row, event: 'nope' })).toBeNull();
+  });
+});
 
 describe('automation rules', () => {
   it('reads stored conditions and drops a malformed one', () => {
