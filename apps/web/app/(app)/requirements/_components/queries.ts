@@ -245,14 +245,14 @@ export function useDecideCommercial(requirementId: string) {
   });
 }
 
-/** Adds or replaces the JD file (`PUT /requirements/:id/jd-file`, multipart; T-2151). */
-export function useUploadJdFile(requirementId: string) {
+/** Adds or replaces the JD file (`PUT /requirements/:id/jd-file`, multipart; T-2151): the detail sheet, and the add form once the create returns the id. */
+export function useUploadJdFile() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (file: File) =>
+    mutationFn: ({ id, file }: { id: string; file: File }) =>
       unwrap(
         api.PUT("/requirements/{id}/jd-file", {
-          params: { path: { id: requirementId } },
+          params: { path: { id } },
           // The generated type says `string` (binary); the real body is the file, sent as multipart.
           body: { file: "" },
           bodySerializer: () => {

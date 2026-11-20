@@ -24,6 +24,7 @@ import {
 } from "@fa/shared";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { errorMessage } from "@/lib/api/errors";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import type { PickerOption } from "@/components/patterns/option-picker";
@@ -39,7 +40,8 @@ import { JobDescriptionWriter } from "./job-description-writer";
 import { statusChoices, statusNeedsRequest } from "./format";
 import { JdFeeSlabs } from "./jd-fee-slabs";
 import { jdBodyOfText, slabRowsOf, slabsOfRows, type JdErrors, type JdText, type SlabRow } from "./jd-fields";
-import { useAskStatus, useCreateRequirement, useUpdateRequirement, type Requirement } from "./queries";
+import { useAskStatus, useCreateRequirement, useUpdateRequirement, useUploadJdFile, type Requirement } from "./queries";
+import { JD_FILE_ACCEPT, jdFileProblem } from "./requirement-jd-file";
 
 /** Largest openings the API takes (`MAX_OPENINGS` in the requirement DTO). */
 const MAX_OPENINGS = 1000;
@@ -86,6 +88,10 @@ function RequirementForm({
   const update = useUpdateRequirement();
   const save = requirement ? update : create;
   const ask = useAskStatus();
+  const upload = useUploadJdFile();
+  // T-2151 (FLOW-012): the add form takes the JD file and uploads it once the create returns the id.
+  const [jdFile, setJdFile] = useState<File | null>(null);
+  const [jdFileError, setJdFileError] = useState<string | null>(null);
   const role = useCurrentUser().role;
   // On hold and Closed need the Owner's approval, so for a Manager they become a request with a reason (T-1734).
   const [reason, setReason] = useState("");
@@ -145,7 +151,9 @@ function RequirementForm({
     setJdErrors("errors" in jd ? jd.errors : {});
     const slabs = withCommercials ? slabsOfRows(slabRows) : null;
     setSlabsError(typeof slabs === "string" ? slabs : null);
-    if (missingClient || feePaise === undefined || missingReason || "errors" in jd || typeof slabs === "string") return;
+    const fileProblem = jdFile ? jdFileProblem(jdFile) : null;
+    setJdFileError(fileProblem);
+    if (missingClient || feePaise === undefined || missingReason || "errors" in jd || typeof slabs === "string" || fileProblem) return;
 
     const fields = {
       title: text("title"),
@@ -181,8 +189,19 @@ function RequirementForm({
         },
       );
     };
+    const onCreated = async (saved: Requirement) => {
+      if (!jdFile) return onSuccess(saved);
+      // The requirement is saved before the file goes up, so a failed upload never loses it.
+      try {
+        const uploaded = await upload.mutateAsync({ id: saved.id, file: jdFile });
+        onSuccess({ ...saved, jdFile: uploaded });
+      } catch (e) {
+        toast.error(`${saved.title} added, but the JD file was not uploaded: ${errorMessage(e)} Open the requirement to add it again.`);
+        onSaved(saved);
+      }
+    };
     if (requirement) update.mutate({ id: requirement.id, body: fields }, { onSuccess: onUpdated });
-    else if (client) create.mutate({ clientId: client.id, ...fields }, { onSuccess });
+    else if (client) create.mutate({ clientId: client.id, ...fields }, { onSuccess: onCreated });
   };
 
   return (
@@ -471,14 +490,29 @@ function RequirementForm({
             </div>
           )}
         </div>
+        {/* An existing requirement adds or replaces its file on the detail sheet (`RequirementJdFile`). */}
+        {!requirement && (
+          <Field id="jdFile" label="JD file" error={jdFileError} hint="PDF, DOC or DOCX, up to 2 MB. Uploaded after the requirement is added.">
+            <Input
+              id="jdFile"
+              type="file"
+              accept={JD_FILE_ACCEPT}
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null;
+                setJdFile(file);
+                setJdFileError(file ? jdFileProblem(file) : null);
+              }}
+            />
+          </Field>
+        )}
         <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? "Saving…" : requirement ? "Save changes" : "Add requirement"}
+        <Button type="submit" disabled={save.isPending || upload.isPending}>
+          {save.isPending || upload.isPending ? "Saving…" : requirement ? "Save changes" : "Add requirement"}
         </Button>
       </SheetFooter>
     </Form>
