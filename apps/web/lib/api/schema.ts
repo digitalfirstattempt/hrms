@@ -2510,7 +2510,7 @@ export interface paths {
         get: operations["RequirementsController_downloadJdFile"];
         put: operations["RequirementsController_uploadJdFile"];
         post?: never;
-        delete?: never;
+        delete: operations["RequirementsController_removeJdFile"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9268,6 +9268,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/requirements/{id}/jd-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalRequirementsController_jdFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/requirements/{id}/jd": {
         parameters: {
             query?: never;
@@ -15136,6 +15152,10 @@ export interface components {
             fromReplacementDays: number | null;
             /** @description Replacement days after the edit (T-1746). */
             toReplacementDays: number | null;
+            /** @description The JD file name before the change (T-2151b). Null = no file; a row that is not a JD file change has null on both sides. */
+            fromJdFileName: string | null;
+            /** @description The JD file name after the change (T-2151b). Null = removed, or not a JD file change. */
+            toJdFileName: string | null;
             changedBy: components["schemas"]["AssigneeSummary"];
             /** Format: date-time */
             createdAt: string;
@@ -22813,6 +22833,12 @@ export interface components {
             type: "YES_NO" | "NUMBER" | "TEXT";
             mandatory: boolean;
         };
+        PortalJdFile: {
+            fileName: string;
+            /** @enum {string} */
+            mimeType: "application/pdf" | "application/msword" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            sizeBytes: number;
+        };
         PortalJobResponse: {
             /** @enum {string} */
             response: "ACCEPTED" | "INTERESTED" | "DECLINED";
@@ -22832,6 +22858,7 @@ export interface components {
             salaryBasis: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME";
             description: string | null;
             prescreenQuestions: components["schemas"]["PortalQuestion"][];
+            jdFile: components["schemas"]["PortalJdFile"] | null;
             myResponse: components["schemas"]["PortalJobResponse"] | null;
         };
         PortalRequirementPage: {
@@ -32224,6 +32251,32 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found, archived or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_removeJdFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, archived, outside your scope, or no JD file. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -50838,6 +50891,44 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found or not shared with you. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalRequirementsController_jdFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The JD file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "application/msword": string;
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, not shared with you, or no JD file. */
             404: {
                 headers: {
                     [name: string]: unknown;

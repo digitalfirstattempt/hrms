@@ -1,10 +1,14 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { MAX_PRESCREEN_QUESTIONS } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
+import { isResumeMimeType } from '../candidates/resume-file.js';
+import { FileStorageService } from '../common/file-storage.service.js';
+import type { StoredFile } from '../common/stored-file-download.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { slabsOf } from '../requirements/requirement-payout-terms.service.js';
@@ -28,6 +32,7 @@ import {
 
 const NOT_FOUND = 'This requirement was not found.';
 const NO_TERM = 'No payout term has been set for you on this job yet.';
+const NO_JD_FILE = 'This requirement has no JD file.';
 const NONE_SHARED = 'No requirements have been shared with you yet.';
 export const TOO_MANY_FOR_ZIP = `You have more than ${JD_ZIP_MAX} available requirements. Download them one at a time.`;
 
@@ -58,6 +63,10 @@ export function portalJob({ showClientName, client, ...job }: JdRow) {
 const requirementSelect = (vendorId: string) =>
   ({
     ...JD_SELECT,
+    // The JD file's details, never its storage key (T-2151b, D-22151b).
+    jdFileName: true,
+    jdFileMimeType: true,
+    jdFileSizeBytes: true,
     // Only this vendor's row: the where is the scope, never another vendor's answer (T-879, D-259).
     vendorResponses: {
       where: { vendorId },
@@ -80,10 +89,21 @@ type PortalRow = Prisma.RequirementGetPayload<{
 function toResponse({
   vendorResponses,
   prescreenQuestions,
+  jdFileName,
+  jdFileMimeType,
+  jdFileSizeBytes,
   ...job
 }: PortalRow): PortalRequirementResponse {
   return {
     ...portalJob(job),
+    jdFile:
+      jdFileName && jdFileMimeType && jdFileSizeBytes
+        ? {
+            fileName: jdFileName,
+            mimeType: jdFileMimeType,
+            sizeBytes: jdFileSizeBytes,
+          }
+        : null,
     prescreenQuestions,
     myResponse: vendorResponses[0] ?? null,
   };
@@ -98,9 +118,12 @@ export type JdDownload = { fileName: string; content: Buffer };
  */
 @Injectable()
 export class VendorPortalRequirementsService {
+  private readonly logger = new Logger(VendorPortalRequirementsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly visibility: VendorVisibilityService,
+    private readonly storage: FileStorageService,
   ) {}
 
   async list(
@@ -213,6 +236,36 @@ export class VendorPortalRequirementsService {
     return {
       fileName: jdFileName(row.title),
       content: Buffer.from(jdText(row), 'utf8'),
+    };
+  }
+
+  /**
+   * The JD file staff attached to a job shared with this vendor (T-2151b, D-22151b), opened for streaming. The job must
+   * pass `visibleTo` like every portal read; a job not shared, closed, archived or without a file is 404.
+   */
+  async jdFile(vendor: VendorSession, id: string): Promise<StoredFile> {
+    const row = await this.prisma.requirement.findFirst({
+      where: { AND: [{ id }, await this.visibility.visibleWhere(vendor)] },
+      select: { jdFileKey: true, jdFileName: true, jdFileMimeType: true },
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    const { jdFileKey, jdFileName, jdFileMimeType } = row;
+    if (!jdFileKey || !jdFileName || !jdFileMimeType) {
+      throw new NotFoundException(NO_JD_FILE);
+    }
+    if (!isResumeMimeType(jdFileMimeType)) {
+      throw new Error(`Requirement ${id} has an unknown JD file type.`);
+    }
+    const file = await this.storage.read(jdFileKey);
+    if (!file) {
+      this.logger.error(`JD file missing for requirement ${id}.`);
+      throw new NotFoundException(NO_JD_FILE);
+    }
+    return {
+      stream: file.stream,
+      fileName: jdFileName,
+      mimeType: jdFileMimeType,
+      sizeBytes: file.size,
     };
   }
 

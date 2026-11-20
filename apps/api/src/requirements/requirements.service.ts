@@ -1206,6 +1206,8 @@ export class RequirementsService {
           toFeePaise: true,
           fromReplacementDays: true,
           toReplacementDays: true,
+          fromJdFileName: true,
+          toJdFileName: true,
           changedBy: STAFF_SELECT,
           createdAt: true,
         },

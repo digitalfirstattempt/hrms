@@ -18,7 +18,9 @@ import {
 import { VendorPortal, VendorSeatAllowed } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
+import { RESUME_MIME_TYPES } from '../candidates/resume-file.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
+import { storedFileDownload } from '../common/stored-file-download.js';
 import { RespondToRequirementDto } from './dto/respond-to-requirement.dto.js';
 import {
   ListPortalRequirementsQuery,
@@ -111,6 +113,25 @@ export class VendorPortalRequirementsController {
     @Body() body: RespondToRequirementDto,
   ): Promise<PortalJobResponse> {
     return this.requirements.respond(vendor, id, body);
+  }
+
+  /** The JD file staff attached to the job (T-2151b, D-22151b), as an attachment. */
+  @VendorSeatAllowed()
+  @Get(':id/jd-file')
+  @ApiProduces(...RESUME_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The JD file, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiNotFoundResponse({
+    description: 'Not found, not shared with you, or no JD file.',
+  })
+  async jdFile(
+    @CurrentVendor() vendor: VendorSession,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(await this.requirements.jdFile(vendor, id));
   }
 
   /** The job description as a plain-text attachment. */

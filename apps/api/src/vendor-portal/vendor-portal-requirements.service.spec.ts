@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { VendorSession } from '../auth/vendor-session.js';
+import type { FileStorageService } from '../common/file-storage.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { ListPortalRequirementsQuery } from './dto/portal-requirement.response.js';
@@ -26,6 +27,9 @@ const job = {
   description: 'Build APIs.\r\nOn call.',
   showClientName: false,
   client: { name: 'Deepa Textiles' },
+  jdFileName: null,
+  jdFileMimeType: null,
+  jdFileSizeBytes: null,
   vendorResponses: [],
 };
 
@@ -34,9 +38,17 @@ const {
   vendorResponses: _unused,
   showClientName: _shown,
   client: _client,
+  jdFileName: _jdName,
+  jdFileMimeType: _jdType,
+  jdFileSizeBytes: _jdSize,
   ...jobFields
 } = job;
-const portalJob = { ...jobFields, clientName: null, myResponse: null };
+const portalJob = {
+  ...jobFields,
+  clientName: null,
+  jdFile: null,
+  myResponse: null,
+};
 
 function query(over: Partial<ListPortalRequirementsQuery> = {}) {
   return Object.assign(
@@ -46,6 +58,7 @@ function query(over: Partial<ListPortalRequirementsQuery> = {}) {
 }
 
 function setup() {
+  const storage = { read: vi.fn() };
   const prisma = {
     requirement: {
       findMany: vi.fn().mockReturnValue('rows-query'),
@@ -56,9 +69,11 @@ function setup() {
   };
   return {
     prisma,
+    storage,
     service: new VendorPortalRequirementsService(
       prisma as unknown as PrismaService,
       visibility,
+      storage as unknown as FileStorageService,
     ),
   };
 }
@@ -92,6 +107,9 @@ describe('VendorPortalRequirementsService.list', () => {
       'client',
       'description',
       'id',
+      'jdFileMimeType',
+      'jdFileName',
+      'jdFileSizeBytes',
       'location',
       'prescreenQuestions',
       'salaryBasis',
@@ -369,5 +387,78 @@ describe('VendorPortalRequirementsService.jdZip contents', () => {
     ).toHaveLength(100);
     prisma.requirement.findMany.mockResolvedValue(many(101));
     await expect(service.jdZip(vendor)).rejects.toThrow(TOO_MANY_FOR_ZIP);
+  });
+});
+
+describe('VendorPortalRequirementsService.jdFile (T-2151b)', () => {
+  const KEY = 'jd/abc.pdf';
+  const withFile = {
+    jdFileKey: KEY,
+    jdFileName: 'Backend-JD.pdf',
+    jdFileMimeType: 'application/pdf',
+  };
+
+  it('streams the file of a job visible to this vendor', async () => {
+    const { prisma, storage, service } = setup();
+    prisma.requirement.findFirst.mockResolvedValue(withFile);
+    storage.read.mockResolvedValue({ stream: 'stream', size: 42 });
+    await expect(service.jdFile(vendor, JOB_ID)).resolves.toEqual({
+      stream: 'stream',
+      fileName: 'Backend-JD.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 42,
+    });
+    expect(prisma.requirement.findFirst).toHaveBeenCalledWith({
+      where: { AND: [{ id: JOB_ID }, VISIBLE] },
+      select: { jdFileKey: true, jdFileName: true, jdFileMimeType: true },
+    });
+    expect(storage.read).toHaveBeenCalledWith(KEY);
+  });
+
+  it('a job not shared with this vendor is 404 and no file is read', async () => {
+    const { prisma, storage, service } = setup();
+    prisma.requirement.findFirst.mockResolvedValue(null);
+    await expect(service.jdFile(vendor, JOB_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(storage.read).not.toHaveBeenCalled();
+  });
+
+  it('a shared job without a file is 404', async () => {
+    const { prisma, service } = setup();
+    prisma.requirement.findFirst.mockResolvedValue({
+      jdFileKey: null,
+      jdFileName: null,
+      jdFileMimeType: null,
+    });
+    await expect(service.jdFile(vendor, JOB_ID)).rejects.toThrow(
+      'This requirement has no JD file.',
+    );
+  });
+
+  it('a file missing from storage is 404', async () => {
+    const { prisma, storage, service } = setup();
+    prisma.requirement.findFirst.mockResolvedValue(withFile);
+    storage.read.mockResolvedValue(null);
+    await expect(service.jdFile(vendor, JOB_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('shows the file details on the job, never the key', async () => {
+    const { prisma, service } = setup();
+    prisma.requirement.findFirst.mockResolvedValue({
+      ...job,
+      jdFileName: 'Backend-JD.pdf',
+      jdFileMimeType: 'application/pdf',
+      jdFileSizeBytes: 1234,
+    });
+    const res = await service.findOne(vendor, JOB_ID);
+    expect(res.jdFile).toEqual({
+      fileName: 'Backend-JD.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 1234,
+    });
+    expect(JSON.stringify(res)).not.toContain('jdFileKey');
   });
 });

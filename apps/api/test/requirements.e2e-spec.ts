@@ -449,6 +449,8 @@ describe('Requirements (e2e)', () => {
         toFeePaise: null,
         fromReplacementDays: null,
         toReplacementDays: null,
+        fromJdFileName: null,
+        toJdFileName: null,
         changedBy: { id: boss.id, name: 'Deepa', role: 'BOSS' },
         createdAt: expect.any(String),
       });

@@ -1,15 +1,16 @@
 "use client";
 
-import { Download, Upload } from "lucide-react";
-import { useRef } from "react";
+import { Download, Trash2, Upload } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { formatFileSize } from "@/lib/file-size";
 import { RESUME_ACCEPT, RESUME_MAX_BYTES } from "@/lib/resume-file";
 import { saveBlob } from "@/lib/save-blob";
-import { useDownloadJdFile, useUploadJdFile, type Requirement } from "./queries";
+import { useDownloadJdFile, useRemoveJdFile, useUploadJdFile, type Requirement } from "./queries";
 
 /** The JD's file types, the same as a resume's (D-025): the API checks the bytes again. */
 export const JD_FILE_ACCEPT = RESUME_ACCEPT;
@@ -24,12 +25,15 @@ export function jdFileProblem(file: { name: string; size: number }): string | nu
 }
 
 /**
- * The JD file (T-2151, Excel FLOW-012): every reader downloads it; `canWrite` roles (Owner, Manager) add or replace it on
- * a requirement that is not archived. The API checks the type, the 2 MB limit and the plan's storage.
+ * The JD file (T-2151, Excel FLOW-012): every reader downloads it; `canWrite` roles (Owner, Manager) add, replace or
+ * remove it (T-2151b) on a requirement that is not archived. The API checks the type, the 2 MB limit and the plan's
+ * storage, and logs every change. Vendors the job is shared with download it from the portal (D-22151b).
  */
 export function RequirementJdFile({ requirement, canWrite }: { requirement: Requirement; canWrite: boolean }) {
   const upload = useUploadJdFile();
   const download = useDownloadJdFile(requirement.id);
+  const remove = useRemoveJdFile(requirement.id);
+  const [confirming, setConfirming] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const file = requirement.jdFile;
 
@@ -44,6 +48,15 @@ export function RequirementJdFile({ requirement, canWrite }: { requirement: Requ
       onError: (e) => toast.error(errorMessage(e)),
     });
   };
+
+  const onRemove = () =>
+    remove.mutate(undefined, {
+      onSuccess: () => {
+        toast.success("JD file removed.");
+        setConfirming(false);
+      },
+      onError: (e) => toast.error(errorMessage(e)),
+    });
 
   return (
     <section aria-labelledby="jd-file-heading" className="grid gap-2">
@@ -79,12 +92,37 @@ export function RequirementJdFile({ requirement, canWrite }: { requirement: Requ
       {canWrite && (
         <div>
           <input ref={input} id="jd-file-input" type="file" accept={JD_FILE_ACCEPT} className="sr-only" aria-label="JD file" onChange={onChoose} />
-          <Button type="button" variant="outline" size="sm" disabled={upload.isPending} onClick={() => input.current?.click()}>
-            <Upload /> {upload.isPending ? "Uploading…" : file ? "Replace JD file" : "Upload JD file"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={upload.isPending} onClick={() => input.current?.click()}>
+              <Upload /> {upload.isPending ? "Uploading…" : file ? "Replace JD file" : "Upload JD file"}
+            </Button>
+            {file && (
+              <Button type="button" variant="ghost" size="sm" disabled={remove.isPending} onClick={() => setConfirming(true)}>
+                <Trash2 /> Remove JD file
+              </Button>
+            )}
+          </div>
           <p className="mt-1 text-xs text-muted-foreground">PDF, DOC or DOCX, up to 2 MB.</p>
         </div>
       )}
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Remove the JD file?</DialogTitle>
+            <DialogDescription>
+              {file?.fileName} is deleted. Staff and vendors can no longer download it. The job text stays, and the change shows in the history.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" disabled={remove.isPending} onClick={onRemove}>
+              {remove.isPending ? "Removing…" : "Remove"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

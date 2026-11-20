@@ -2473,6 +2473,9 @@ model RequirementChange {
   /// Replacement days before and after (T-1746, D-2360). Null = none set; rows written before T-1746 have null on both sides.
   fromReplacementDays Int?
   toReplacementDays   Int?
+  /// The JD file's name before and after (T-2151b, D-22151b). Null = no file; a row that is not a JD file change has null on both sides.
+  fromJdFileName      String?
+  toJdFileName        String?
   changedById         String
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt

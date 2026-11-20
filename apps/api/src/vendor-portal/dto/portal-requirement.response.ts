@@ -10,6 +10,7 @@ import {
   type VendorJobResponseKind,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { RESUME_MIME_TYPES } from '../../candidates/resume-file.js';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 /** A pre-screening question as a vendor sees it: the text, the type and whether it is required. Never the answer key or points (T-881, D-181). */
@@ -38,6 +39,18 @@ export class PortalJobResponse {
   /** When the answer was last given or changed. */
   @ApiProperty({ format: 'date-time' })
   respondedAt: Date;
+}
+
+/** The JD file staff attached to the job (T-2151b, D-22151b): its name, type and size; the file is `GET .../:id/jd-file`. */
+export class PortalJdFile {
+  @ApiProperty()
+  fileName: string;
+
+  @ApiProperty({ enum: RESUME_MIME_TYPES })
+  mimeType: string;
+
+  @ApiProperty()
+  sizeBytes: number;
 }
 
 /**
@@ -79,6 +92,10 @@ export class PortalRequirementResponse {
   /** The live pre-screening questions to answer when the candidate is put forward (T-881, D-181). */
   @ApiProperty({ type: [PortalQuestion] })
   prescreenQuestions: PortalQuestion[];
+
+  /** The JD file staff attached, or null when there is none (T-2151b, D-22151b). */
+  @ApiProperty({ type: PortalJdFile, nullable: true })
+  jdFile: PortalJdFile | null;
 
   /** This vendor's answer, or null when it has not answered (T-879, D-258). */
   @ApiProperty({ type: PortalJobResponse, nullable: true })
