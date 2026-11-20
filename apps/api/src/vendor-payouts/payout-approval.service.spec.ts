@@ -62,6 +62,7 @@ function setup(
     // The approval notice (T-2064): who pays vendors in the agency; none by default.
     user: { findMany: vi.fn().mockResolvedValue([] as object[]) },
     platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+    notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
     notification: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
   };
   const prisma = {

@@ -7,16 +7,26 @@ describe('createNotifications (T-788, D-124)', () => {
   let findMany: ReturnType<typeof vi.fn>;
   let createMany: ReturnType<typeof vi.fn>;
   let offKinds: ReturnType<typeof vi.fn>;
+  let rules: ReturnType<typeof vi.fn>;
+  let createManyAndReturn: ReturnType<typeof vi.fn>;
+  let emails: ReturnType<typeof vi.fn>;
   let db: Parameters<typeof createNotifications>[0];
 
   beforeEach(() => {
     findMany = vi.fn();
     createMany = vi.fn().mockResolvedValue({ count: 1 });
     offKinds = vi.fn().mockResolvedValue([]);
+    rules = vi.fn().mockResolvedValue([]);
+    createManyAndReturn = vi.fn(({ data }: { data: { userId: string }[] }) =>
+      Promise.resolve(data.map((row, i) => ({ id: `n${i}`, ...row }))),
+    );
+    emails = vi.fn().mockResolvedValue({ count: 0 });
     db = {
       user: { findMany },
-      notification: { createMany },
+      notification: { createMany, createManyAndReturn },
       platformNotificationEvent: { findMany: offKinds },
+      notificationEventSetting: { findMany: rules },
+      notificationEmail: { createMany: emails },
     } as unknown as typeof db;
   });
 
@@ -96,5 +106,207 @@ describe('createNotifications (T-788, D-124)', () => {
     );
     await expect(createNotifications(db, [])).resolves.toBe(0);
     expect(findMany).toHaveBeenCalledTimes(1);
+  });
+
+  describe('agency delivery rules (T-2148, D-2148)', () => {
+    const AGENCY = '00000000-0000-4000-8000-0000000000aa';
+    const C = '00000000-0000-4000-8000-000000000003';
+    const rule = (over: object = {}) => ({
+      agencyId: AGENCY,
+      kind: 'EXPENSE_ASKED',
+      inApp: true,
+      email: false,
+      recipientRoles: [],
+      recipientUserIds: [],
+      ccEmails: [],
+      ...over,
+    });
+    const person = (id: string, role: string, over: object = {}) => ({
+      id,
+      name: `Deepa ${id.slice(-1)}`,
+      agencyId: AGENCY,
+      role,
+      archivedAt: null,
+      mutedNotificationKinds: [],
+      ...over,
+    });
+    const row = {
+      userId: A,
+      kind: 'EXPENSE_ASKED' as const,
+      message: 'Deepa logged an expense for your approval: Taxi, ₹1,200.',
+    };
+
+    it('copies the notice to extra recipients, hiding amounts from roles outside finance', async () => {
+      rules.mockResolvedValueOnce([
+        rule({ recipientRoles: ['TL'], recipientUserIds: [C] }),
+      ]);
+      findMany.mockResolvedValueOnce([
+        person(A, 'MANAGER'),
+        person(B, 'TL'),
+        person(C, 'ACCOUNTS'),
+      ]);
+      await expect(createNotifications(db, [row])).resolves.toBe(3);
+      expect(createMany).not.toHaveBeenCalled();
+      expect(createManyAndReturn).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ data: [row] }),
+      );
+      expect(createManyAndReturn).toHaveBeenNthCalledWith(2, {
+        data: [
+          {
+            ...row,
+            userId: B,
+            message:
+              'Copy of a notice to Deepa 1: Deepa logged an expense for your approval: Taxi, ₹ (hidden).',
+          },
+          {
+            ...row,
+            userId: C,
+            message: `Copy of a notice to Deepa 1: ${row.message}`,
+          },
+        ],
+        select: expect.any(Object),
+        skipDuplicates: true,
+      });
+      expect(emails).not.toHaveBeenCalled();
+    });
+
+    it('never copies to an archived person or one already told, and keeps mutes', async () => {
+      rules.mockResolvedValueOnce([
+        rule({ kind: 'TASK_ASSIGNED', recipientRoles: ['TL', 'MANAGER'] }),
+      ]);
+      findMany.mockResolvedValueOnce([
+        person(A, 'MANAGER'),
+        person(B, 'TL', { archivedAt: new Date() }),
+        person(C, 'TL', { mutedNotificationKinds: ['TASK_ASSIGNED'] }),
+      ]);
+      await createNotifications(db, [
+        { userId: A, kind: 'TASK_ASSIGNED', message: 'm' },
+      ]);
+      expect(createManyAndReturn).toHaveBeenCalledTimes(1);
+    });
+
+    it('copies one event once to an extra recipient, whatever each told person reads (cover, reuse)', async () => {
+      rules.mockResolvedValueOnce([
+        rule({ kind: 'CLIENT_COVER', recipientRoles: ['RECRUITER'] }),
+      ]);
+      findMany.mockResolvedValueOnce([
+        person(A, 'RECRUITER'),
+        person(B, 'RECRUITER'),
+        person(C, 'RECRUITER'),
+      ]);
+      const moment = {
+        kind: 'CLIENT_COVER' as const,
+        documentKey: 'client-cover:1:started',
+      };
+      await expect(
+        createNotifications(db, [
+          { ...moment, userId: A, message: 'You cover Deepa 2.' },
+          { ...moment, userId: B, message: 'Deepa 1 covers for you.' },
+        ]),
+      ).resolves.toBe(3);
+      // A and B are each told once in their own words; only C gets a copy, and one.
+      expect(createManyAndReturn).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          data: [
+            {
+              ...moment,
+              userId: C,
+              message: 'Copy of a notice to Deepa 1: You cover Deepa 2.',
+            },
+          ],
+        }),
+      );
+    });
+
+    it('copies each distinct event of one call, and keeps a finance kind to Owner and Accounts', async () => {
+      rules.mockResolvedValueOnce([
+        rule({
+          kind: 'VENDOR_PAYOUT_DUE',
+          recipientRoles: ['RECRUITER', 'ACCOUNTS'],
+        }),
+      ]);
+      const D = '00000000-0000-4000-8000-000000000004';
+      findMany.mockResolvedValueOnce([
+        person(A, 'MANAGER'),
+        person(B, 'RECRUITER'),
+        person(D, 'ACCOUNTS'),
+      ]);
+      const due = (key: string) => ({
+        userId: A,
+        kind: 'VENDOR_PAYOUT_DUE' as const,
+        documentKey: key,
+        message: `Payout ${key} is due.`,
+      });
+      await createNotifications(db, [due('p1'), due('p2')]);
+      expect(createManyAndReturn).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          data: [
+            {
+              ...due('p1'),
+              userId: D,
+              message: 'Copy of a notice to Deepa 1: Payout p1 is due.',
+            },
+            {
+              ...due('p2'),
+              userId: D,
+              message: 'Copy of a notice to Deepa 1: Payout p2 is due.',
+            },
+          ],
+        }),
+      );
+    });
+
+    it('queues an email per written notice, CC with amounts hidden', async () => {
+      rules.mockResolvedValueOnce([
+        rule({ email: true, ccEmails: ['accounts@example.test'] }),
+      ]);
+      findMany.mockResolvedValueOnce([person(A, 'BOSS')]);
+      await createNotifications(db, [row]);
+      expect(emails).toHaveBeenCalledWith({
+        data: [
+          {
+            agencyId: AGENCY,
+            userId: A,
+            kind: 'EXPENSE_ASKED',
+            subject: 'Expense asked',
+            text: 'Deepa logged an expense for your approval: Taxi, ₹ (hidden).',
+            cc: ['accounts@example.test'],
+          },
+        ],
+      });
+    });
+
+    it('in-app off writes a hidden row only when an email needs it', async () => {
+      rules.mockResolvedValueOnce([
+        rule({ kind: 'TASK_ASSIGNED', inApp: false, email: true }),
+      ]);
+      findMany.mockResolvedValueOnce([person(A, 'TL')]);
+      const task = { userId: A, kind: 'TASK_ASSIGNED' as const, message: 'm' };
+      await createNotifications(db, [task]);
+      expect(createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({ data: [{ ...task, hidden: true }] }),
+      );
+      expect(emails).toHaveBeenCalledTimes(1);
+
+      rules.mockResolvedValueOnce([
+        rule({ kind: 'TASK_ASSIGNED', inApp: false, email: false }),
+      ]);
+      findMany.mockResolvedValueOnce([person(A, 'TL')]);
+      createManyAndReturn.mockClear();
+      await expect(createNotifications(db, [task])).resolves.toBe(0);
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it('a required kind keeps its in-app notice even with a stored off', async () => {
+      rules.mockResolvedValueOnce([rule({ inApp: false })]);
+      findMany.mockResolvedValueOnce([person(A, 'MANAGER')]);
+      await expect(createNotifications(db, [row])).resolves.toBe(1);
+      expect(createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({ data: [row] }),
+      );
+    });
   });
 });

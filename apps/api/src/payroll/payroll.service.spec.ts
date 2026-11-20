@@ -163,6 +163,7 @@ describe('PayrollService', () => {
     incentiveEvent: { createMany: ReturnType<typeof vi.fn> };
     notification: { createMany: ReturnType<typeof vi.fn> };
     platformNotificationEvent: { findMany: ReturnType<typeof vi.fn> };
+    notificationEventSetting: { findMany: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     $executeRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
@@ -215,6 +216,7 @@ describe('PayrollService', () => {
       },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       $queryRaw: vi.fn().mockResolvedValue([]),
       $executeRaw: vi.fn(),
       // An array of queries, or an interactive transaction run against the same mocks.

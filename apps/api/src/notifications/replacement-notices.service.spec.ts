@@ -15,6 +15,7 @@ function make(overrides: Record<string, unknown> = {}) {
     },
     user: { findMany: vi.fn().mockResolvedValue([]) },
     platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+    notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
     notification: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
     ...overrides,
   };

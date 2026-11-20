@@ -51,6 +51,7 @@ function setup(existing: number, openJob = true, deps: Deps = {}) {
     jobApplication,
     requirementAssignment: { findMany: assigned },
     platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+    notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
     user: {
       findMany: vi.fn().mockResolvedValue([
         { id: 'u-r', mutedNotificationKinds: [] },

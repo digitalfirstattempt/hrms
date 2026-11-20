@@ -43651,6 +43651,148 @@
         ]
       }
     },
+    "/notification-events": {
+      "get": {
+        "operationId": "NotificationEventsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationEventListResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner."
+          }
+        },
+        "tags": [
+          "NotificationEvents"
+        ]
+      }
+    },
+    "/notification-events/{kind}": {
+      "put": {
+        "operationId": "NotificationEventsController_set",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "TASK_ASSIGNED",
+                "FOLLOW_UP_ASSIGNED",
+                "MEETING_INVITED",
+                "MEETING_RESCHEDULED",
+                "MEETING_CANCELLED",
+                "LEAVE_ASKED",
+                "LEAVE_DECIDED",
+                "LEAVE_CANCELLED",
+                "REWARD_GIVEN",
+                "INTERVIEW_REMINDER",
+                "INCENTIVE_APPROVED",
+                "PAYSLIP_READY",
+                "EXPENSE_ASKED",
+                "EXPENSE_DECIDED",
+                "POLICY_PUBLISHED",
+                "ANNOUNCEMENT_POSTED",
+                "STAGE_CHANGE_ASKED",
+                "STAGE_CHANGE_DECIDED",
+                "REWARD_CLAIMED",
+                "CANDIDATE_JOINED",
+                "REQUIREMENT_AUTO_STATUS",
+                "COLLECTION_ESCALATED",
+                "VENDOR_TICKET_RAISED",
+                "SLA_BREACHED",
+                "INVOICE_OVERDUE",
+                "WRITE_OFF_ASKED",
+                "WRITE_OFF_DECIDED",
+                "DISPUTE_ASKED",
+                "DISPUTE_DECIDED",
+                "REQUIREMENT_APPROVAL_ASKED",
+                "REQUIREMENT_APPROVAL_DECIDED",
+                "VENDOR_DOCUMENT_DUE",
+                "REPLACEMENT_DEADLINE",
+                "INVOICE_APPROVAL_ASKED",
+                "INVOICE_APPROVAL_DECIDED",
+                "AUTOMATION_NOTICE",
+                "AUTOMATION_APPROVAL_ASKED",
+                "AUTOMATION_APPROVAL_DECIDED",
+                "DISBURSEMENT_FAILED",
+                "DISBURSEMENT_REVERSED",
+                "FEE_REVISION_ASKED",
+                "FEE_REVISION_DECIDED",
+                "VENDOR_FILE_SUBMITTED",
+                "RATE_ESCALATION_DUE",
+                "AGREEMENT_RENEWAL_DUE",
+                "PLAN_LIMIT_NOTICE",
+                "SUBSCRIPTION_EXPIRY",
+                "SUBSCRIPTION_EXPIRY_INFO",
+                "PLATFORM_INVOICE_ISSUED",
+                "AGENCY_REQUEST_PENDING",
+                "PLATFORM_INVOICE_OVERDUE",
+                "SUPPORT_REQUEST_RAISED",
+                "SUPPORT_REQUEST_UPDATED",
+                "HEADCOUNT_UNDER_COMMITMENT",
+                "CANDIDATE_SELECTED",
+                "INVOICE_EXPECTED_DUE",
+                "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+                "SHORTFALL_RAISED",
+                "CANDIDATE_REUSED",
+                "SHORTFALL_DECIDED",
+                "JOB_APPLICATION_RECEIVED",
+                "VENDOR_PAYOUT_DUE",
+                "VENDOR_PAYOUT_APPROVED",
+                "VENDOR_PAYOUT_OVERDUE",
+                "REPLACEMENT_OVERDUE",
+                "CLIENT_INQUIRY_ROUTED",
+                "REQUIREMENT_COVER",
+                "CLIENT_COVER",
+                "VENDOR_REGISTERED",
+                "VENDOR_APPROVAL_ASKED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetNotificationEventDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationEventResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid rule: a required kind off in-app, a reminder without email, or a person outside the agency."
+          },
+          "403": {
+            "description": "Only the Owner."
+          }
+        },
+        "tags": [
+          "NotificationEvents"
+        ]
+      }
+    },
     "/usage-analytics": {
       "get": {
         "operationId": "UsageAnalyticsController_own",
@@ -92137,6 +92279,246 @@
         },
         "required": [
           "enabled"
+        ]
+      },
+      "NotificationEventRecipient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ]
+      },
+      "NotificationEventResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "TASK_ASSIGNED",
+              "FOLLOW_UP_ASSIGNED",
+              "MEETING_INVITED",
+              "MEETING_RESCHEDULED",
+              "MEETING_CANCELLED",
+              "LEAVE_ASKED",
+              "LEAVE_DECIDED",
+              "LEAVE_CANCELLED",
+              "REWARD_GIVEN",
+              "INTERVIEW_REMINDER",
+              "INCENTIVE_APPROVED",
+              "PAYSLIP_READY",
+              "EXPENSE_ASKED",
+              "EXPENSE_DECIDED",
+              "POLICY_PUBLISHED",
+              "ANNOUNCEMENT_POSTED",
+              "STAGE_CHANGE_ASKED",
+              "STAGE_CHANGE_DECIDED",
+              "REWARD_CLAIMED",
+              "CANDIDATE_JOINED",
+              "REQUIREMENT_AUTO_STATUS",
+              "COLLECTION_ESCALATED",
+              "VENDOR_TICKET_RAISED",
+              "SLA_BREACHED",
+              "INVOICE_OVERDUE",
+              "WRITE_OFF_ASKED",
+              "WRITE_OFF_DECIDED",
+              "DISPUTE_ASKED",
+              "DISPUTE_DECIDED",
+              "REQUIREMENT_APPROVAL_ASKED",
+              "REQUIREMENT_APPROVAL_DECIDED",
+              "VENDOR_DOCUMENT_DUE",
+              "REPLACEMENT_DEADLINE",
+              "INVOICE_APPROVAL_ASKED",
+              "INVOICE_APPROVAL_DECIDED",
+              "AUTOMATION_NOTICE",
+              "AUTOMATION_APPROVAL_ASKED",
+              "AUTOMATION_APPROVAL_DECIDED",
+              "DISBURSEMENT_FAILED",
+              "DISBURSEMENT_REVERSED",
+              "FEE_REVISION_ASKED",
+              "FEE_REVISION_DECIDED",
+              "VENDOR_FILE_SUBMITTED",
+              "RATE_ESCALATION_DUE",
+              "AGREEMENT_RENEWAL_DUE",
+              "PLAN_LIMIT_NOTICE",
+              "SUBSCRIPTION_EXPIRY",
+              "SUBSCRIPTION_EXPIRY_INFO",
+              "PLATFORM_INVOICE_ISSUED",
+              "AGENCY_REQUEST_PENDING",
+              "PLATFORM_INVOICE_OVERDUE",
+              "SUPPORT_REQUEST_RAISED",
+              "SUPPORT_REQUEST_UPDATED",
+              "HEADCOUNT_UNDER_COMMITMENT",
+              "CANDIDATE_SELECTED",
+              "INVOICE_EXPECTED_DUE",
+              "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+              "SHORTFALL_RAISED",
+              "CANDIDATE_REUSED",
+              "SHORTFALL_DECIDED",
+              "JOB_APPLICATION_RECEIVED",
+              "VENDOR_PAYOUT_DUE",
+              "VENDOR_PAYOUT_APPROVED",
+              "VENDOR_PAYOUT_OVERDUE",
+              "REPLACEMENT_OVERDUE",
+              "CLIENT_INQUIRY_ROUTED",
+              "REQUIREMENT_COVER",
+              "CLIENT_COVER",
+              "VENDOR_REGISTERED",
+              "VENDOR_APPROVAL_ASKED"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean",
+            "description": "A required kind cannot lose its in-app notice."
+          },
+          "platformEnabled": {
+            "type": "boolean",
+            "description": "false = the platform switched this kind off for every agency."
+          },
+          "inApp": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "boolean"
+          },
+          "recipientRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "BOSS",
+                "MANAGER",
+                "TL",
+                "RECRUITER",
+                "ACCOUNTS"
+              ]
+            }
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationEventRecipient"
+            }
+          },
+          "ccEmails": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reminderAfterHours": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "required",
+          "platformEnabled",
+          "inApp",
+          "email",
+          "recipientRoles",
+          "recipients",
+          "ccEmails",
+          "reminderAfterHours"
+        ]
+      },
+      "NotificationEventListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationEventResponse"
+            }
+          },
+          "emailSetUp": {
+            "type": "boolean",
+            "description": "false = SMTP is not set up, so emails are skipped and logged."
+          }
+        },
+        "required": [
+          "items",
+          "emailSetUp"
+        ]
+      },
+      "SetNotificationEventDto": {
+        "type": "object",
+        "properties": {
+          "inApp": {
+            "type": "boolean",
+            "description": "false = no bell notice. A required kind stays on."
+          },
+          "email": {
+            "type": "boolean",
+            "description": "true = every recipient is also emailed."
+          },
+          "recipientRoles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "BOSS",
+                "MANAGER",
+                "TL",
+                "RECRUITER",
+                "ACCOUNTS"
+              ]
+            }
+          },
+          "recipientUserIds": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "ccEmails": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reminderAfterHours": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 168,
+            "description": "Hours before an unread notice is emailed again; null = no reminder."
+          }
+        },
+        "required": [
+          "inApp",
+          "email",
+          "recipientRoles",
+          "recipientUserIds",
+          "ccEmails",
+          "reminderAfterHours"
         ]
       },
       "UsageMonthResponse": {

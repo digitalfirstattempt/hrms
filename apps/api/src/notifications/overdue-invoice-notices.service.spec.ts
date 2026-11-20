@@ -113,6 +113,7 @@ describe('OverdueInvoiceNoticesService.raiseFor', () => {
       invoice: { findMany, fields: {} },
       notification: { createMany },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       user: {
         findUnique: vi
           .fn()

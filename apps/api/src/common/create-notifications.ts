@@ -1,18 +1,91 @@
-import { isRequiredNotificationKind } from '@fa/shared';
+import {
+  NOTIFICATION_KIND_LABEL,
+  hideMoneyAmounts,
+  isRequiredNotificationKind,
+  mayReceiveNotificationCopy,
+  seesNotificationMoney,
+  type NotificationKind,
+  type Role,
+} from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
+
+/** The delegates `createNotifications` needs; pass the caller's transaction client. */
+export type NotificationDb = Pick<
+  Prisma.TransactionClient,
+  | 'user'
+  | 'notification'
+  | 'platformNotificationEvent'
+  | 'notificationEventSetting'
+  | 'notificationEmail'
+>;
+
+type Row = Prisma.NotificationCreateManyInput;
+
+const RULE_SELECT = {
+  agencyId: true,
+  kind: true,
+  inApp: true,
+  email: true,
+  recipientRoles: true,
+  recipientUserIds: true,
+  ccEmails: true,
+} satisfies Prisma.NotificationEventSettingSelect;
+
+type Rule = Prisma.NotificationEventSettingGetPayload<{
+  select: typeof RULE_SELECT;
+}>;
+
+type Person = {
+  id: string;
+  agencyId: string;
+  name: string;
+  role: Role;
+  archivedAt: Date | null;
+  mutedNotificationKinds: NotificationKind[];
+};
+
+/** The subject of a notification email; a reminder says so (T-2148). */
+export function notificationEmailSubject(
+  kind: NotificationKind,
+  reminder: boolean,
+): string {
+  const label = NOTIFICATION_KIND_LABEL[kind];
+  return reminder ? `Reminder: ${label}` : label;
+}
+
+/** The body of a notification email before the runner adds the link: a CC'd mail never shows amounts (D-2148). */
+export function notificationEmailText(message: string, cc: string[]): string {
+  return cc.length > 0 ? hideMoneyAmounts(message) : message;
+}
+
+/** A copied notice names whom it was written to, since its sentence speaks to that person (T-2148, D-2148). */
+export function copyMessage(toName: string, message: string): string {
+  return `Copy of a notice to ${toName}: ${message}`;
+}
+
+/** What makes rows one event: every field but the person and the sentence, in a fixed order. */
+function eventKey(row: Row): string {
+  return JSON.stringify(
+    Object.entries(row)
+      .filter(([field]) => field !== 'userId' && field !== 'message')
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+}
 
 /**
  * The one way to write bell notifications (T-788, D-124). A person's muted kinds (`users.mutedNotificationKinds`)
  * are applied here: a muted kind writes no row for that person. A required kind is never dropped, even if a mute
  * is stored for it. Pass the transaction client from the caller's own `$transaction`, so the notice and the event
- * stay one unit. Returns how many rows were written.
+ * stay one unit. Returns how many bell rows were written.
+ *
+ * The agency's delivery rule for the kind (T-2148, D-2148), when it has one, is applied here too: extra recipients
+ * get one copy per event, never one already told in the call (amounts hidden from roles outside
+ * `NOTIFICATION_MONEY_ROLES`, finance and pay kinds copied only to those roles), in-app off writes a hidden row,
+ * email on queues one `notification_emails` row per written notice; `NotificationEmailRunner` sends it after commit.
  */
 export async function createNotifications(
-  db: Pick<
-    Prisma.TransactionClient,
-    'user' | 'notification' | 'platformNotificationEvent'
-  >,
-  rows: readonly Prisma.NotificationCreateManyInput[],
+  db: NotificationDb,
+  rows: readonly Row[],
   options: { skipDuplicates?: boolean } = {},
 ): Promise<number> {
   if (rows.length === 0) return 0;
@@ -27,8 +100,17 @@ export async function createNotifications(
   );
   const open = rows.filter((row) => !off.has(row.kind));
   if (open.length === 0) return 0;
+  const userIds = [...new Set(open.map((row) => row.userId))];
+  const rules = await db.notificationEventSetting.findMany({
+    where: {
+      kind: { in: [...new Set(open.map((row) => row.kind))] },
+      agency: { users: { some: { id: { in: userIds } } } },
+    },
+    select: RULE_SELECT,
+  });
+  if (rules.length > 0) return withRules(db, open, rules, options);
   const people = await db.user.findMany({
-    where: { id: { in: [...new Set(open.map((row) => row.userId))] } },
+    where: { id: { in: userIds } },
     select: { id: true, mutedNotificationKinds: true },
   });
   const muted = new Map(people.map((p) => [p.id, p.mutedNotificationKinds]));
@@ -43,4 +125,132 @@ export async function createNotifications(
     skipDuplicates: options.skipDuplicates,
   });
   return count;
+}
+
+/** The rule path: extra recipients, in-app switch and the email queue (T-2148, D-2148). */
+async function withRules(
+  db: NotificationDb,
+  open: readonly Row[],
+  rules: readonly Rule[],
+  options: { skipDuplicates?: boolean },
+): Promise<number> {
+  const ruleOf = new Map(rules.map((r) => [`${r.agencyId}:${r.kind}`, r]));
+  const extra = rules.filter(
+    (r) => r.recipientRoles.length > 0 || r.recipientUserIds.length > 0,
+  );
+  const people: Person[] = await db.user.findMany({
+    where: {
+      OR: [
+        { id: { in: [...new Set(open.map((row) => row.userId))] } },
+        ...extra.map((r) => ({
+          agencyId: r.agencyId,
+          archivedAt: null,
+          OR: [
+            { role: { in: r.recipientRoles } },
+            { id: { in: r.recipientUserIds } },
+          ],
+        })),
+      ],
+    },
+    select: {
+      id: true,
+      name: true,
+      agencyId: true,
+      role: true,
+      archivedAt: true,
+      mutedNotificationKinds: true,
+    },
+  });
+  const personOf = new Map(people.map((p) => [p.id, p]));
+  const rule = (row: Row): Rule | undefined => {
+    const agencyId = personOf.get(row.userId)?.agencyId;
+    return agencyId ? ruleOf.get(`${agencyId}:${row.kind}`) : undefined;
+  };
+
+  // Everyone this call already tells, per agency and kind: an extra recipient is never one of them (D-2148).
+  const told = new Map<string, Set<string>>();
+  // One event is the rows that differ only in who they are for and how the sentence speaks to them (a cover tells both
+  // people in their own words); each extra recipient gets one copy of it, whichever of its rows comes first.
+  const events = new Map<string, { row: Row; rule: Rule }>();
+  for (const row of open) {
+    const r = rule(row);
+    if (!r) continue;
+    const at = `${r.agencyId}:${row.kind}`;
+    told.set(at, (told.get(at) ?? new Set()).add(row.userId));
+    const key = `${r.agencyId}:${eventKey(row)}`;
+    if (!events.has(key)) events.set(key, { row, rule: r });
+  }
+  const copies: Row[] = [];
+  for (const { row, rule: r } of events.values()) {
+    const original = told.get(`${r.agencyId}:${row.kind}`);
+    const to = personOf.get(row.userId)?.name ?? 'someone';
+    for (const p of people) {
+      if (original?.has(p.id) || p.agencyId !== r.agencyId || p.archivedAt) {
+        continue;
+      }
+      if (
+        !r.recipientRoles.includes(p.role) &&
+        !r.recipientUserIds.includes(p.id)
+      ) {
+        continue;
+      }
+      // A finance or pay notice reaches only the roles that read finance, whatever the rule says (NEW-012).
+      if (!mayReceiveNotificationCopy(row.kind, p.role)) continue;
+      const message = seesNotificationMoney(p.role)
+        ? row.message
+        : hideMoneyAmounts(row.message);
+      copies.push({
+        ...row,
+        userId: p.id,
+        message: copyMessage(to, message),
+      });
+    }
+  }
+
+  const wanted = (list: readonly Row[]): Row[] =>
+    list
+      .filter(
+        (row) =>
+          isRequiredNotificationKind(row.kind) ||
+          !personOf.get(row.userId)?.mutedNotificationKinds.includes(row.kind),
+      )
+      .flatMap((row) => {
+        const r = rule(row);
+        const inApp = !r || r.inApp || isRequiredNotificationKind(row.kind);
+        if (inApp) return [row];
+        // In-app off: the row is kept hidden only when an email needs it, so a repeat raise is still told once.
+        return r.email ? [{ ...row, hidden: true }] : [];
+      });
+
+  const select = { id: true, userId: true, kind: true, message: true } as const;
+  const written = [
+    ...(await insert(db, wanted(open), select, options.skipDuplicates)),
+    ...(await insert(db, wanted(copies), select, true)),
+  ];
+  const emails: Prisma.NotificationEmailCreateManyInput[] = [];
+  for (const n of written) {
+    const r = ruleOf.get(`${personOf.get(n.userId)?.agencyId}:${n.kind}`);
+    if (!r?.email) continue;
+    emails.push({
+      agencyId: r.agencyId,
+      userId: n.userId,
+      kind: n.kind,
+      subject: notificationEmailSubject(n.kind, false),
+      text: notificationEmailText(n.message, r.ccEmails),
+      cc: r.ccEmails,
+    });
+  }
+  if (emails.length > 0)
+    await db.notificationEmail.createMany({ data: emails });
+  return written.length;
+}
+
+async function insert(
+  db: NotificationDb,
+  data: Row[],
+  select: { id: true; userId: true; kind: true; message: true },
+  skipDuplicates: boolean | undefined,
+) {
+  if (data.length === 0) return [];
+  return db.notification.createManyAndReturn({ data, select, skipDuplicates });
 }

@@ -1,4 +1,7 @@
-import { createNotifications } from '../common/create-notifications.js';
+import {
+  createNotifications,
+  type NotificationDb,
+} from '../common/create-notifications.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
@@ -69,10 +72,7 @@ type Reuse = {
  * references). Archived people and the caller are left out; a person who is both gets one notice per role they hold.
  */
 export async function notifyReuse(
-  db: Pick<
-    Prisma.TransactionClient,
-    'user' | 'notification' | 'platformNotificationEvent'
-  >,
+  db: NotificationDb,
   reuse: Reuse,
 ): Promise<void> {
   if (reuse.earlier.length === 0) return;

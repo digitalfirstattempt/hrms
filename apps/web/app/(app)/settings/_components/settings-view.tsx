@@ -18,6 +18,7 @@ import { AutomationSection } from "./automation-section";
 import { IntegrationsSection } from "./integrations-section";
 import { LeavePolicySection } from "./leave-policy-section";
 import { ManagedElsewhereSection } from "./managed-elsewhere-section";
+import { NotificationEventsSection } from "./notification-events-section";
 import { NotificationPreferencesSection } from "./notification-preferences-section";
 import { PrivacySection } from "./privacy-section";
 import { DataMigrationSection } from "./data-migration-section";
@@ -64,6 +65,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "payroll-cycle", label: "Payroll cycle", node: <PayrollCycleSection /> },
   { id: "configuration", label: "Configuration", node: <ConfigurationSection /> },
   { id: "permissions", label: "Permissions", node: <PermissionsSection /> },
+  { id: "notification-events", label: "Notification events", node: <NotificationEventsSection /> },
   { id: "retention", label: "Data retention", node: <RetentionSection /> },
   { id: "privacy", label: "Candidate privacy", node: <PrivacySection /> },
   { id: "integrations", label: "Integrations and webhooks", node: <IntegrationsSection /> },

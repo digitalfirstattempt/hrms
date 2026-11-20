@@ -67,6 +67,7 @@ describe('RequirementStatusRequestsService (T-1734, Excel FLOW-017)', () => {
       user: { findMany: vi.fn().mockResolvedValue([{ id: id(9) }]) },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       $queryRaw: vi.fn().mockResolvedValue([{ status: 'OPEN' }]),
       $transaction: (arg: unknown) =>
         Array.isArray(arg)

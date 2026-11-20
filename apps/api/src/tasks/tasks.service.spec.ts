@@ -170,6 +170,7 @@ describe('TasksService', () => {
     task: Record<'create' | 'update', ReturnType<typeof vi.fn>>;
     notification: { createMany: ReturnType<typeof vi.fn> };
     platformNotificationEvent: { findMany: ReturnType<typeof vi.fn> };
+    notificationEventSetting: { findMany: ReturnType<typeof vi.fn> };
     user: { findMany: ReturnType<typeof vi.fn> };
     candidate: { findMany: ReturnType<typeof vi.fn> };
   };
@@ -204,6 +205,7 @@ describe('TasksService', () => {
       },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       user: { findMany: vi.fn().mockResolvedValue([]) },
       candidate: { findMany: vi.fn().mockResolvedValue([]) },
     };

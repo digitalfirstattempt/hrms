@@ -116,9 +116,7 @@ describe('Client covers (e2e, T-1901)', () => {
       where: { clientId: s.clientId },
       orderBy: { createdAt: 'asc' },
     });
-    expect(
-      changes.map((c) => `${c.fromManagerId}>${c.toManagerId}`),
-    ).toEqual([
+    expect(changes.map((c) => `${c.fromManagerId}>${c.toManagerId}`)).toEqual([
       `${s.manager.id}>${s.other.id}`,
       `${s.other.id}>${s.manager.id}`,
     ]);
@@ -130,14 +128,16 @@ describe('Client covers (e2e, T-1901)', () => {
     });
     expect(notices.map((n) => `${n.documentKey}=${n.userId}`).sort()).toEqual(
       [
-        `client-cover:${cover.id}:started:to=${s.other.id}`,
-        `client-cover:${cover.id}:started:from=${s.manager.id}`,
-        `client-cover:${cover.id}:ended:to=${s.other.id}`,
-        `client-cover:${cover.id}:ended:from=${s.manager.id}`,
+        `client-cover:${cover.id}:started=${s.other.id}`,
+        `client-cover:${cover.id}:started=${s.manager.id}`,
+        `client-cover:${cover.id}:ended=${s.other.id}`,
+        `client-cover:${cover.id}:ended=${s.manager.id}`,
       ].sort(),
     );
     expect(
-      notices.find((n) => n.documentKey?.endsWith(':ended:from'))?.message,
+      notices.find(
+        (n) => n.documentKey?.endsWith(':ended') && n.userId === s.manager.id,
+      )?.message,
     ).toContain('on the client Deepa Looms has ended. It is back with you.');
   });
 

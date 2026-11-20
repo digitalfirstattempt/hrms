@@ -93,6 +93,7 @@ export class NotificationsService {
     await this.planLimits.raiseFor(caller);
     const where: Prisma.NotificationWhereInput = {
       userId: caller.id,
+      hidden: false,
       ...(query.kind ? { kind: query.kind } : {}),
       ...(query.unread === undefined
         ? {}
@@ -124,14 +125,14 @@ export class NotificationsService {
     await this.vendorPayouts.raiseFor(caller);
     await this.planLimits.raiseFor(caller);
     const count = await this.prisma.notification.count({
-      where: { userId: caller.id, readAt: null },
+      where: { userId: caller.id, readAt: null, hidden: false },
     });
     return { count };
   }
 
   async markRead(caller: Caller, id: string): Promise<NotificationResponse> {
     const found = await this.prisma.notification.findFirst({
-      where: { id, userId: caller.id },
+      where: { id, userId: caller.id, hidden: false },
       select: { readAt: true },
     });
     if (!found) throw new NotFoundException('This notification was not found.');
@@ -145,7 +146,7 @@ export class NotificationsService {
 
   async markAllRead(caller: Caller): Promise<NotificationCount> {
     const { count } = await this.prisma.notification.updateMany({
-      where: { userId: caller.id, readAt: null },
+      where: { userId: caller.id, readAt: null, hidden: false },
       data: { readAt: new Date() },
     });
     return { count };

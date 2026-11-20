@@ -45,6 +45,8 @@ model Agency {
   updatedAt         DateTime     @updatedAt
 
   users                          User[]
+  notificationEventSettings      NotificationEventSetting[]
+  notificationEmails             NotificationEmail[]
   clients                        Client[]
   vendors                        Vendor[]
   vendorRegistrationLinks        VendorRegistrationLink[]
@@ -796,6 +798,8 @@ model User {
   platformAdminChanges   PlatformAdminChange[]       @relation("PlatformAdminTarget")
   platformAdminActs      PlatformAdminChange[]       @relation("PlatformAdminActor")
   platformEventChanges   PlatformNotificationEvent[]
+  notificationEventEdits NotificationEventSetting[]  @relation("NotificationEventSettingUpdatedBy")
+  notificationEmails     NotificationEmail[]
   role                   Role
   /// Reporting line. A TL's team is the users whose reportsToId is that TL.
   reportsToId            String?
@@ -3847,6 +3851,10 @@ model Notification {
   /// The client a `FEE_REVISION_ASKED`, `FEE_REVISION_DECIDED` or `CLIENT_COVER` notice is about, so it opens that client's sheet (T-1016, D-470; T-1901). Null on every other kind.
   clientId       String?
   readAt         DateTime?
+  /// When the reminder email for this unread notice was queued (T-2148, D-2148); null = not reminded. Each notice is reminded once.
+  remindedAt     DateTime?
+  /// true = written only to send its email and to remember it was told, never shown in the bell: the agency switched the kind's in-app notice off and its email on (T-2148, D-2148).
+  hidden         Boolean          @default(false)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
@@ -9532,6 +9540,74 @@ model PlatformNotificationEvent {
   updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@map("platform_notification_events")
+}
+
+/// The agency Owner's (the Super Admin, D-1732) delivery rules for one notification kind (T-2148, D-2148). No row = the
+/// defaults: in-app on, email off, no extra recipients, no CC, no reminder. Read only by `createNotifications` and the
+/// notification email runner, written only by `NotificationEventSettingsService`.
+model NotificationEventSetting {
+  id                 String           @id @default(uuid())
+  agencyId           String
+  kind               NotificationKind
+  /// false = no bell row for this kind (email may still go). A required kind is always true.
+  inApp              Boolean          @default(true)
+  /// true = every recipient of this kind is also emailed through `MailService` (skipped while SMTP is not set up).
+  email              Boolean          @default(false)
+  /// Every active person of these roles in the agency also gets this kind.
+  recipientRoles     Role[]
+  /// These people (active, same agency) also get this kind. Checked when saved and again when sent.
+  recipientUserIds   String[]
+  /// Addresses copied on every email of this kind, lower-case. A copied mail never shows money amounts.
+  ccEmails           String[]
+  /// Hours after which an unread bell notice of this kind is emailed once more as a reminder; null = no reminder.
+  reminderAfterHours Int?
+  updatedById        String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  agency    Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  updatedBy User?  @relation("NotificationEventSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([agencyId, kind])
+  @@index([updatedById])
+  @@map("notification_event_settings")
+}
+
+enum NotificationEmailStatus {
+  PENDING
+  SENT
+  SKIPPED
+  FAILED
+}
+
+/// One notification email (T-2148, D-2148): queued by `createNotifications` (or as a reminder) and sent after the
+/// transaction commits by `NotificationEmailRunner`. Also the send history: status, error sentence and when it went.
+model NotificationEmail {
+  id             String                  @id @default(uuid())
+  agencyId       String
+  userId         String
+  kind           NotificationKind
+  /// The bell notice a reminder is about; null on a first email.
+  notificationId String?
+  reminder       Boolean                 @default(false)
+  subject        String
+  text           String
+  cc             String[]
+  status         NotificationEmailStatus @default(PENDING)
+  /// Why it was skipped or failed, a short sentence that never holds the SMTP password.
+  error          String?
+  sentAt         DateTime?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  /// Cascade: a send log row is disposable and must not block a spec's user delete.
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([userId])
+  @@index([agencyId, createdAt])
+  @@map("notification_emails")
 }
 
 /// The platform's own seller details on its subscription invoices (T-1584, D-816): who the platform bills as, its GSTIN and
