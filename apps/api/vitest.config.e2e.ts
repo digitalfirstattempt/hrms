@@ -17,6 +17,8 @@ const SERIAL_SPECS = [
   // file running beside them saw its accepted version 1 go stale (409) mid-test.
   'test/vendor-agreement-gate.e2e-spec.ts',
   'test/vendor-agreement-pdf.e2e-spec.ts',
+  // Publishing also tells every active vendor in the database (T-2201).
+  'test/vendor-agreement-notices.e2e-spec.ts',
 ];
 
 export default defineConfig({

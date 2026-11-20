@@ -103,6 +103,7 @@ const NOTIFICATION_KIND_DEFS = {
   VENDOR_REJECTED: { label: "Vendor rejected", href: "/vendors/onboarding?state=REJECTED" },
   VENDOR_REPLACEMENT_DEADLINE: { label: "Vendor replacement reminder", href: "/joinings?view=replacements" },
   JOINING_HANDOFF: { label: "Joining handed to you", href: "/joinings?view=pending", required: "You are the onboarding person for a selected candidate: confirm whether they joined." },
+  VENDOR_AGREEMENT_PUBLISHED: { label: "New vendor agreement version", href: "/vendors" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

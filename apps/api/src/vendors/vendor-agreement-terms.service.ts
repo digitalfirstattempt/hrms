@@ -25,6 +25,7 @@ import { AGREEMENT_TOO_LARGE } from './agreement-upload.interceptor.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { findVendorInScope } from './vendor-access.js';
+import { notifyAgreementPublished } from './vendor-agreement-notices.js';
 import {
   vendorAgreementStatus,
   type VendorAgreementStatus,
@@ -38,6 +39,9 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>;
+
+/** Publishing tells every active vendor in batches, which a big platform can take past Prisma's 5 s default. */
+const PUBLISH_TRANSACTION = { timeout: 60_000, maxWait: 10_000 } as const;
 
 const NO_PDF = 'This agreement version has no PDF.';
 const EMPTY_PDF = 'The agreement file is empty.';
@@ -143,7 +147,8 @@ export class VendorAgreementTermsService {
   /**
    * Publishes the next version (T-1652, D-1701), with its PDF when one is sent (T-2066, D-2202). The file is checked
    * (not empty, at most 2 MB, a real PDF by name and first bytes) and stored before the row; it is removed when the
-   * row is not written. A version and its file never change after.
+   * row is not written. A version and its file never change after. Every active vendor of every agency is told in the
+   * same transaction (`notifyAgreementPublished`, T-2201, D-22201).
    */
   async publish(
     caller: Caller,
@@ -159,7 +164,7 @@ export class VendorAgreementTermsService {
         // One publisher at a time, so two requests never take the same version.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('vendor-agreement-terms'))`;
         const { version } = await this.current(tx);
-        return tx.vendorAgreementTerm.create({
+        const row = await tx.vendorAgreementTerm.create({
           data: {
             version: version + 1,
             body: dto.body,
@@ -168,7 +173,10 @@ export class VendorAgreementTermsService {
           },
           select: TERM_SELECT,
         });
-      });
+        // Every active vendor is told in the same transaction, so a version is never in force untold (T-2201).
+        await notifyAgreementPublished(tx, row.version);
+        return row;
+      }, PUBLISH_TRANSACTION);
       return toResponse(created);
     } catch (error) {
       if (pdf) await this.storage.remove(pdf.pdfKey);
