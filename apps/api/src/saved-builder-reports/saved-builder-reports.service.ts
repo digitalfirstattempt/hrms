@@ -173,13 +173,23 @@ export class SavedBuilderReportsService {
     return this.builder.preview(user, saved.dataset, run, now);
   }
 
-  /** Deletes the report from the person's list. The row stays, archived. 404 for anyone else's. */
+  /** Deletes the report from the person's list. The row stays, archived, and so do the schedules that run it. 404 for anyone else's. */
   async remove(user: Caller, id: string, now = new Date()): Promise<void> {
-    const { count } = await this.prisma.savedBuilderReport.updateMany({
-      where: {
-        AND: [{ id }, savedBuilderReportScope(user), { archivedAt: null }],
-      },
-      data: { archivedAt: now },
+    const count = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.savedBuilderReport.updateMany({
+        where: {
+          AND: [{ id }, savedBuilderReportScope(user), { archivedAt: null }],
+        },
+        data: { archivedAt: now },
+      });
+      // Its schedules would fail with SAVED_REPORT_GONE at every due time, so they go with it.
+      if (count > 0) {
+        await tx.scheduledReport.updateMany({
+          where: { builderReportId: id, archivedAt: null },
+          data: { archivedAt: now },
+        });
+      }
+      return count;
     });
     if (count === 0) throw new NotFoundException(NO_SAVED_BUILDER_REPORT);
   }

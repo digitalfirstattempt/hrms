@@ -439,7 +439,7 @@ describe('Saved builder reports (e2e, T-2300)', () => {
       });
       expect(row).toMatchObject({ status: 'SENT', recipientCount: 1 });
 
-      // Archive a saved report that another schedule mails: the run fails with a sentence and sends nothing.
+      // Deleting a saved report archives the schedules that mail it: nothing runs, nothing fails.
       const second = await save(manager, 'Mailed then deleted');
       const made = await post(
         manager,
@@ -451,11 +451,34 @@ describe('Saved builder reports (e2e, T-2300)', () => {
       expect(
         (await del(manager, `/saved-builder-reports/${second.id}`)).status,
       ).toBe(204);
+      const archived = await prisma.scheduledReport.findUnique({
+        where: { id: secondId },
+        select: { archivedAt: true },
+      });
+      expect(archived?.archivedAt).not.toBeNull();
       const mark = sentTo(manager.email).length;
       await runner.runDue(monday.after);
       expect(sentTo(manager.email)).toHaveLength(mark);
+      expect(
+        await prisma.scheduledReportRun.count({ where: { scheduleId: secondId } }),
+      ).toBe(0);
+
+      // A report archived behind the schedule's back still fails with a sentence and sends nothing.
+      const third = await save(manager, 'Archived behind its back');
+      const madeThird = await post(
+        manager,
+        '/scheduled-reports',
+        schedule(third.id, [manager.id]),
+      );
+      const thirdId = (madeThird.body as Schedule).id;
+      await prisma.savedBuilderReport.update({
+        where: { id: third.id },
+        data: { archivedAt: new Date() },
+      });
+      await runner.runDue(monday.after);
+      expect(sentTo(manager.email)).toHaveLength(mark);
       const failed = await prisma.scheduledReportRun.findFirst({
-        where: { scheduleId: secondId },
+        where: { scheduleId: thirdId },
         select: { status: true, error: true },
       });
       expect(failed?.status).toBe('FAILED');
