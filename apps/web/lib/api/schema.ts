@@ -15137,6 +15137,7 @@ export interface components {
             id: string;
             code: number;
             name: string;
+            requiredSubmissionFields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
             sourcingFeePaise?: number | null;
             sourcingFeeBasisPoints?: number | null;
             /** @enum {string|null} */

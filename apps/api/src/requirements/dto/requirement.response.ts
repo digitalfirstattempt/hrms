@@ -1,6 +1,7 @@
 import {
   CLIENT_FEE_CTC_BASES,
   CLIENT_SOURCING_FEE_BASES,
+  CLIENT_SUBMISSION_FIELDS,
   type ClientFeeCtcBasis,
   type ClientSourcingFeeBasis,
   REQUIREMENT_APPROVAL_STATUSES,
@@ -54,6 +55,10 @@ export class RequirementClientSummary {
 
 /** The client of a requirement as a fee role reads it: the identity plus the sourcing fee terms (T-2321). */
 export class RequirementFeeClientSummary extends RequirementClientSummary {
+  /** The extra candidate fields the client requires before a candidate is put forward (T-2322). Every role reads it, read-only. */
+  @ApiProperty({ enum: CLIENT_SUBMISSION_FIELDS, isArray: true })
+  requiredSubmissionFields: string[];
+
   /** The one-time sourcing fee in paise; null when it is a percent or none. Fee roles only. */
   @ApiPropertyOptional({ type: Number, nullable: true })
   sourcingFeePaise?: number | null;

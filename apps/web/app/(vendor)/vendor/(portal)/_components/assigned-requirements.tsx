@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
+import { RequiredFieldsNote } from "@/components/patterns/required-fields-note";
 import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -149,6 +150,11 @@ function RequirementCard({ requirement }: { requirement: AssignedRequirement }) 
           )}
         </div>
       </div>
+      {requirement.requiredSubmissionFields.length > 0 && (
+        <div className="mt-3">
+          <RequiredFieldsNote fields={requirement.requiredSubmissionFields} lead="Required when submitting" />
+        </div>
+      )}
       {requirement.description ? (
         <details className="group mt-3 text-sm">
           <summary className="cursor-pointer text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50">

@@ -147,7 +147,14 @@ const REQUIREMENT_SELECT = {
   createdAt: true,
   archivedAt: true,
   archivedBy: STAFF_SELECT,
-  client: { select: { id: true, code: true, name: true } },
+  client: {
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      requiredSubmissionFields: true,
+    },
+  },
   assignments: {
     select: { createdAt: true, user: STAFF_SELECT, assignedBy: STAFF_SELECT },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -170,6 +177,8 @@ export function requirementSelect(caller: Pick<Caller, 'role'>) {
         id: true,
         code: true,
         name: true,
+        // What the client requires of a candidate before a submission (T-2322): every role, read-only.
+        requiredSubmissionFields: true,
         sourcingFeePaise: fee,
         sourcingFeeBasisPoints: fee,
         sourcingFeeCtcBasis: fee,

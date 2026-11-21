@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { ClientDetailSheet } from "./client-detail-sheet";
 
-const mocks = vi.hoisted(() => ({ perms: {} as Record<string, boolean>, basis: null as string | null, sourcing: null as string | null }));
+const mocks = vi.hoisted(() => ({ role: "MANAGER", perms: {} as Record<string, boolean>, basis: null as string | null, sourcing: null as string | null }));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (s: string) => s }));
-vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "MANAGER" }) }));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
 vi.mock("@/lib/permissions", () => ({ useCan: (m: string, a: string) => mocks.perms[`${m}.${a}`] ?? true }));
 vi.mock("./queries", () => ({
   useClient: () => ({
@@ -32,6 +32,9 @@ vi.mock("./client-fee-edits", () => ({ ClientFeeEdits: () => null }));
 vi.mock("./client-commercial-edits", () => ({ ClientCommercialEdits: () => null }));
 vi.mock("./client-contacts", () => ({ ClientContacts: () => null }));
 vi.mock("./client-covers", () => ({ ClientCovers: () => null }));
+vi.mock("./client-submission-fields", () => ({
+  ClientSubmissionFields: ({ canSet }: { canSet: boolean }) => <p>{canSet ? "Submission fields editable" : "Submission fields read-only"}</p>,
+}));
 vi.mock("./client-agreements", () => ({ ClientAgreements: () => null }));
 vi.mock("./client-gst-certificate", () => ({ ClientGstCertificate: () => null }));
 vi.mock("./client-history", () => ({ ClientHistory: () => null }));
@@ -39,6 +42,7 @@ vi.mock("./client-deployments", () => ({ ClientDeployments: () => null }));
 
 beforeEach(() => {
   installDomPolyfills();
+  mocks.role = "MANAGER";
   mocks.perms = {};
   mocks.basis = null;
   mocks.sourcing = null;
@@ -46,6 +50,23 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const show = () => render(<ClientDetailSheet clientId="c1" onOpenChange={vi.fn()} onEdit={vi.fn()} />);
+
+describe("ClientDetailSheet required submission fields (T-2322)", () => {
+  it("is editable for a Manager and the Owner", () => {
+    show();
+    expect(screen.getByText("Submission fields editable")).toBeTruthy();
+    cleanup();
+    mocks.role = "BOSS";
+    show();
+    expect(screen.getByText("Submission fields editable")).toBeTruthy();
+  });
+
+  it("is read-only for a Team Lead", () => {
+    mocks.role = "TL";
+    show();
+    expect(screen.getByText("Submission fields read-only")).toBeTruthy();
+  });
+});
 
 describe("ClientDetailSheet permissions", () => {
   it("shows Edit, Archive and Approve when all are allowed", () => {

@@ -1044,10 +1044,25 @@ describe('Requirements (e2e)', () => {
         .get(`/api/v1/requirements/${id}`)
         .set('Cookie', recCookie)
         .expect(200);
+      // A Recruiter also reads what the client requires of a candidate (T-2322), never the sourcing terms.
       expect(Object.keys(recOne.body.client).sort()).toEqual([
         'code',
         'id',
         'name',
+        'requiredSubmissionFields',
+      ]);
+      expect(recOne.body.client.requiredSubmissionFields).toEqual([]);
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { requiredSubmissionFields: ['resume', 'expectedCtc'] },
+      });
+      const recWith = await http()
+        .get(`/api/v1/requirements/${id}`)
+        .set('Cookie', recCookie)
+        .expect(200);
+      expect(recWith.body.client.requiredSubmissionFields).toEqual([
+        'resume',
+        'expectedCtc',
       ]);
       expect(one.body).toMatchObject({ priority: 'MEDIUM', location: null });
       const list = await http()

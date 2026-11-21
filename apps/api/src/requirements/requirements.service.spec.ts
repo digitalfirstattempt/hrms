@@ -76,6 +76,7 @@ describe('requirementSelect (T-206)', () => {
         id: true,
         code: true,
         name: true,
+        requiredSubmissionFields: true,
         sourcingFeePaise: fee,
         sourcingFeeBasisPoints: fee,
         sourcingFeeCtcBasis: fee,

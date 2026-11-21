@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AssignedRequirements } from "./assigned-requirements";
+
+const mocks = vi.hoisted(() => ({ fields: [] as string[] }));
+
+vi.mock("@/lib/api/client", () => ({ api: {} }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ searchParams: new URLSearchParams(), setParams: vi.fn() }), pageParam: () => 1 }));
+vi.mock("@/lib/pagination", () => ({ useClampPage: () => undefined }));
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ isMain: false }) }));
+vi.mock("./job-response", () => ({ JobResponse: () => null }));
+vi.mock("./queries", () => ({
+  useAssignedRequirements: () => ({
+    data: {
+      items: [
+        {
+          id: "r1", title: "Cook", clientName: null, location: null, description: null, jdFile: null, myResponse: null,
+          salaryMinPaise: null, salaryMaxPaise: null, salaryBasis: null, prescreenQuestions: [], requiredSubmissionFields: mocks.fields,
+        },
+      ],
+      total: 1, page: 1, pageSize: 20,
+    },
+    isPending: false, error: null, isFetching: false,
+  }),
+  useHasAssignedRequirements: () => true,
+  useDownloadAllJds: () => ({ mutate: vi.fn(), isPending: false }),
+  useDownloadJd: () => ({ mutate: vi.fn(), isPending: false }),
+  useDownloadJdFile: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
+beforeEach(() => {
+  mocks.fields = [];
+});
+afterEach(cleanup);
+
+describe("AssignedRequirements required fields (T-2322)", () => {
+  it("lists what the client requires when submitting", () => {
+    mocks.fields = ["noticePeriod", "resume"];
+    render(<AssignedRequirements />);
+    expect(screen.getByText(/Required when submitting/).parentElement?.textContent).toContain("notice period, resume");
+  });
+
+  it("shows nothing when the client requires no extra field", () => {
+    render(<AssignedRequirements />);
+    expect(screen.queryByText(/Required when submitting/)).toBeNull();
+  });
+});
