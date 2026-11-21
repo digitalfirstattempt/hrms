@@ -273,9 +273,127 @@ describe('the sourcing fee (T-2053, D-2132)', () => {
   });
 
   it('works out the share to the nearest paisa', () => {
-    expect(sourcingAmount({ paise: null, basisPoints: 833 }, 1_234_567)).toBe(
-      102_839,
+    expect(
+      sourcingAmount(
+        { paise: null, basisPoints: 833 },
+        { annualCtcPaise: 1_234_567, feeCtcBasis: null },
+      ),
+    ).toEqual({ paise: 102_839, missing: null });
+  });
+});
+
+describe('the sourcing fee basis (T-2306, D-22306)', () => {
+  const percent = { paise: null, basisPoints: 500 };
+  const joining = {
+    ...base,
+    annualCtcPaise: 36_000_000 as number | null,
+    monthlyTakeHomePaise: 2_000_000 as number | null,
+    sourcing: percent as { paise: number | null; basisPoints: number | null },
+  };
+
+  it('takes the percent of the annual CTC when no basis is set', () => {
+    expect(expectedAmount({ ...joining, feeCtcBasis: null })).toEqual({
+      amountPaise: 1_800_000,
+      basis: 'SOURCING',
+      missing: null,
+    });
+  });
+
+  it('takes the percent of the monthly CTC, to the nearest paisa', () => {
+    expect(expectedAmount({ ...joining, feeCtcBasis: 'MONTHLY_CTC' })).toEqual({
+      amountPaise: 150_000,
+      basis: 'SOURCING',
+      missing: null,
+    });
+    const odd = expectedAmount({
+      ...joining,
+      annualCtcPaise: 1_234_567,
+      feeCtcBasis: 'MONTHLY_CTC',
+    });
+    expect(Number.isInteger(odd.amountPaise)).toBe(true);
+    expect(odd.amountPaise).toBe(
+      Math.round((Math.round(1_234_567 / 12) * 500) / 10000),
     );
+  });
+
+  it('takes the percent of the monthly take-home', () => {
+    expect(expectedAmount({ ...joining, feeCtcBasis: 'TAKE_HOME' })).toEqual({
+      amountPaise: 100_000,
+      basis: 'SOURCING',
+      missing: null,
+    });
+  });
+
+  it('has no amount and names the take-home when it is not entered', () => {
+    expect(
+      expectedAmount({
+        ...joining,
+        feeCtcBasis: 'TAKE_HOME',
+        monthlyTakeHomePaise: null,
+      }),
+    ).toEqual({
+      amountPaise: null,
+      basis: 'SOURCING',
+      missing: 'MONTHLY_TAKE_HOME',
+    });
+    expect(
+      expectedAmount({
+        ...joining,
+        feeCtcBasis: 'MONTHLY_CTC',
+        annualCtcPaise: null,
+      }),
+    ).toEqual({ amountPaise: null, basis: 'SOURCING', missing: 'OFFERED_CTC' });
+  });
+
+  it('ignores the basis for a flat sourcing fee', () => {
+    for (const feeCtcBasis of [null, 'MONTHLY_CTC', 'TAKE_HOME'] as const) {
+      expect(
+        expectedAmount({
+          ...joining,
+          feeCtcBasis,
+          monthlyTakeHomePaise: null,
+          annualCtcPaise: null,
+          sourcing: { paise: 700_000, basisPoints: null },
+        }),
+      ).toEqual({ amountPaise: 700_000, basis: 'SOURCING', missing: null });
+    }
+  });
+
+  it('leaves a client without sourcing fee on its own fee, whatever the basis', () => {
+    expect(
+      expectedAmount({ ...joining, sourcing: null, feeCtcBasis: 'TAKE_HOME' }),
+    ).toMatchObject({ amountPaise: 5_000_000, basis: 'CLIENT' });
+  });
+
+  it('prices the recurring percent fee separately from the sourcing fee', () => {
+    const terms: CommercialTerms = {
+      model: 'PERCENT_OF_CTC',
+      feePaise: null,
+      feeBasisPoints: 1000,
+      minFeePaise: null,
+      feeBase: null,
+      slabs: [],
+      milestones: [],
+    };
+    const without = expectedAmount({
+      ...joining,
+      sourcing: null,
+      clientTerms: terms,
+      feeCtcBasis: 'TAKE_HOME',
+    });
+    expect(without).toEqual({
+      amountPaise: 200_000,
+      basis: 'CLIENT_PERCENT',
+      missing: null,
+    });
+    // With a sourcing fee set, the joining is billed the sourcing fee; the recurring terms are not touched.
+    expect(
+      expectedAmount({
+        ...joining,
+        clientTerms: terms,
+        feeCtcBasis: 'TAKE_HOME',
+      }).amountPaise,
+    ).toBe(100_000);
   });
 });
 

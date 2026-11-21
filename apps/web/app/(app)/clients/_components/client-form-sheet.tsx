@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_CTC_BASES, CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, REPLACEMENT_DEADLINE_MAX_DAYS, ROLE_LABEL, isOwner, type ClientFeeCtcBasis, type ClientFeeModel, type ClientServiceType, type ClientStatus } from "@fa/shared";
+import { CLIENT_FEE_CTC_BASES, feeBasisPhrase, CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, REPLACEMENT_DEADLINE_MAX_DAYS, ROLE_LABEL, isOwner, type ClientFeeCtcBasis, type ClientFeeModel, type ClientServiceType, type ClientStatus } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -296,7 +296,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="AMOUNT">Flat amount</SelectItem>
-                <SelectItem value="PERCENT">Percent of annual CTC</SelectItem>
+                <SelectItem value="PERCENT">Percent of {feeBasisPhrase(feeCtcBasis)}</SelectItem>
               </SelectContent>
             </Select>
           </Field>
@@ -304,7 +304,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
             id="sourcingFee"
             label={sourcingKind === "AMOUNT" ? "One-time sourcing fee (₹)" : "One-time sourcing fee (%)"}
             error={sourcingError}
-            hint="Charged once per joining, apart from the fee above. A Payroll Staffing client's joinings are invoiced at it."
+            hint={`Charged once per joining, apart from the fee above. A Payroll Staffing client's joinings are invoiced at it.${sourcingKind === "PERCENT" ? ` The percent is taken of the ${feeBasisPhrase(feeCtcBasis)} (set under "Fee worked out on").` : ""}`}
           >
             <Input
               key={sourcingKind}

@@ -70,4 +70,32 @@ describe('feeEditOf', () => {
       toSourcingFeeBasisPoints: 833,
     });
   });
+
+  it('records a basis-only change, and a percent with its basis together (T-2306)', () => {
+    const percent = {
+      ...base,
+      sourcingFeePaise: null,
+      sourcingFeeBasisPoints: 500,
+    };
+    expect(
+      feeEditOf(percent, { ...percent, feeCtcBasis: 'TAKE_HOME' }),
+    ).toMatchObject({
+      fromSourcingFeeBasisPoints: 500,
+      toSourcingFeeBasisPoints: 500,
+      fromFeeCtcBasis: 'MONTHLY_CTC',
+      toFeeCtcBasis: 'TAKE_HOME',
+    });
+    expect(
+      feeEditOf(percent, {
+        ...percent,
+        sourcingFeeBasisPoints: 800,
+        feeCtcBasis: null,
+      }),
+    ).toMatchObject({
+      fromSourcingFeeBasisPoints: 500,
+      toSourcingFeeBasisPoints: 800,
+      fromFeeCtcBasis: 'MONTHLY_CTC',
+      toFeeCtcBasis: null,
+    });
+  });
 });
