@@ -330,6 +330,8 @@ describe('Billing due (e2e)', () => {
             basis: string | null;
             replacementEndsOn: string | null;
             replacementOpen: boolean;
+            reminderOn: string;
+            reminderHeld: boolean;
           };
         }
       ).expected;
@@ -345,6 +347,23 @@ describe('Billing due (e2e)', () => {
         replacementEndsOn: addDays(TODAY, 78),
         replacementOpen: true,
       });
+    });
+
+    it('an open replacement period holds the reminder but not a manual raise (T-2310, D-22310)', async () => {
+      const client = await makeClient({ billingDays: 10 });
+      const p = await joined(client, addDays(TODAY, -12));
+      await commercial(p, { feePaise: 4_200_000, replacementDays: 90 });
+      const expected = await expectedOf(client.id);
+      expect(expected).toMatchObject({
+        replacementOpen: true,
+        reminderHeld: true,
+        reminderOn: addDays(TODAY, 79),
+      });
+      const raised = await send('post', cookies.accounts, '/invoices', {
+        clientId: client.id,
+        joiningIds: [p.joining.id],
+      });
+      expect(raised.status, JSON.stringify(raised.body)).toBe(201);
     });
 
     it('an approved JD percent works off the offered CTC (T-1736)', async () => {

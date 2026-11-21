@@ -75695,6 +75695,13 @@
           },
           "replacementOpen": {
             "type": "boolean"
+          },
+          "reminderOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "reminderHeld": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -75705,7 +75712,9 @@
           "dueOn",
           "daysToDue",
           "replacementEndsOn",
-          "replacementOpen"
+          "replacementOpen",
+          "reminderOn",
+          "reminderHeld"
         ]
       },
       "BillingDueResponse": {

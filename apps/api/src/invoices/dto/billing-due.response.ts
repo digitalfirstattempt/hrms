@@ -49,6 +49,14 @@ export class ExpectedInvoiceResponse {
   /** True while today is on or before `replacementEndsOn`. */
   @ApiProperty()
   replacementOpen: boolean;
+
+  /** The day the invoice-due reminder is raised: the due day, or the day after the replacement period ends when later (T-2310, D-22310). */
+  @ApiProperty({ type: String, format: 'date' })
+  reminderOn: string;
+
+  /** True while an open replacement period holds the reminder back. Raising the invoice by hand stays allowed. */
+  @ApiProperty()
+  reminderHeld: boolean;
 }
 
 /**

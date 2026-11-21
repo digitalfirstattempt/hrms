@@ -77,6 +77,43 @@ describe('expectedInvoice', () => {
     ).toBe(false);
   });
 
+  it('holds the reminder while the replacement period is open and releases it the day after (T-2310)', () => {
+    const held = expectedInvoice({ ...base, replacementDays: 60 });
+    expect(held.reminderOn).toBe('2027-01-01');
+    expect(held.reminderHeld).toBe(true);
+    expect(held.dueOn).toBe('2026-12-31');
+    const lastDay = expectedInvoice({
+      ...base,
+      replacementDays: 60,
+      today: '2026-12-31',
+    });
+    expect(lastDay.reminderHeld).toBe(true);
+    const released = expectedInvoice({
+      ...base,
+      replacementDays: 60,
+      today: '2027-01-01',
+    });
+    expect(released.reminderHeld).toBe(false);
+    expect(released.reminderOn).toBe('2027-01-01');
+  });
+  it('does not hold the reminder with no replacement days, an unapproved JD or a period over before the due day (T-2310)', () => {
+    expect(expectedInvoice(base)).toMatchObject({
+      reminderOn: '2026-12-31',
+      reminderHeld: false,
+    });
+    expect(
+      expectedInvoice({
+        ...base,
+        jdApproved: false,
+        replacementDays: 60,
+      }),
+    ).toMatchObject({ reminderHeld: false });
+    expect(expectedInvoice({ ...base, replacementDays: 30 })).toMatchObject({
+      reminderOn: '2026-12-31',
+      reminderHeld: false,
+    });
+  });
+
   it('ignores the JD commercial until the JD is approved', () => {
     const r = expectedInvoice({
       ...base,

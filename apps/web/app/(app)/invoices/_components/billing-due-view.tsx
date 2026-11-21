@@ -191,7 +191,7 @@ function DueRow({ row, onEdit }: { row: BillingDue; onEdit?: (row: BillingDue) =
       </TableCell>
       <TableCell className="hidden whitespace-nowrap tabular lg:table-cell">
         {row.expected.replacementEndsOn ? formatBusinessDate(row.expected.replacementEndsOn) : "—"}
-        {row.expected.replacementEndsOn && <span className="block text-xs text-muted-foreground">{row.expected.replacementOpen ? "Open" : "Over"}</span>}
+        {row.expected.replacementEndsOn && <span className="block text-xs text-muted-foreground">{row.expected.reminderHeld ? `Open, reminder from ${formatBusinessDate(row.expected.reminderOn)}` : row.expected.replacementOpen ? "Open" : "Over"}</span>}
       </TableCell>
       <TableCell className="hidden sm:table-cell">
         <StatusBadge tone={TONE[row.status]}>{MATURITY_STATUS_LABEL[row.status]}</StatusBadge>

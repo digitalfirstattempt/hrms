@@ -20581,6 +20581,9 @@ export interface components {
             /** Format: date */
             replacementEndsOn: string | null;
             replacementOpen: boolean;
+            /** Format: date */
+            reminderOn: string;
+            reminderHeld: boolean;
         };
         BillingDueResponse: {
             /** Format: uuid */
