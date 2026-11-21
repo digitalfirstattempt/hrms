@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { canAskReplacementDays, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_ROLES } from "./requirements.js";
+import { canAskReplacementDays, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_ROLES, requirementFeeBasisPhrase } from "./requirements.js";
+
+describe("requirementFeeBasisPhrase (T-2323)", () => {
+  it("uses the job's basis, else the client's, else annual CTC", () => {
+    expect(requirementFeeBasisPhrase("MONTHLY_TAKE_HOME", "MONTHLY_CTC")).toBe("monthly take-home");
+    expect(requirementFeeBasisPhrase("MONTHLY_CTC", null)).toBe("monthly CTC");
+    expect(requirementFeeBasisPhrase("ANNUAL_CTC", "TAKE_HOME")).toBe("annual CTC");
+    expect(requirementFeeBasisPhrase(null, "TAKE_HOME")).toBe("monthly take-home");
+    expect(requirementFeeBasisPhrase(null, "MONTHLY_CTC")).toBe("monthly CTC");
+    expect(requirementFeeBasisPhrase(null, null)).toBe("annual CTC");
+  });
+});
 import { ROLES, type Role } from "./roles.js";
 
 describe("canSeeRequirementFee (D-022)", () => {

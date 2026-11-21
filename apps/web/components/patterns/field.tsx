@@ -41,7 +41,7 @@ export function Field({
     message && isValidElement<ControlProps>(children) && children.props.id === id ? cloneElement(children, invalidProps(id, message)) : children;
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2">
       <Label htmlFor={id}>
         {label}
         {required && (

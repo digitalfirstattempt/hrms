@@ -1,3 +1,4 @@
+import { feeBasisPhrase, type ClientFeeCtcBasis } from "./clients.js";
 import type { Role } from "./roles.js";
 
 /** Requirement (job opening) status. The API's Prisma enum `RequirementStatus` uses this list. */
@@ -119,6 +120,20 @@ export const REQUIREMENT_SALARY_BASIS_LABEL: Record<RequirementSalaryBasis, stri
   ANNUAL_CTC: "Annual CTC",
   MONTHLY_TAKE_HOME: "Monthly take-home",
 };
+
+/**
+ * What a job's percent fee is a share of, in a sentence ("monthly take-home"): the job's own basis when set, else the
+ * client's fee basis (`feeBasisPhrase`, null = annual CTC). The one resolution the fee row and the fee terms share (T-2323).
+ */
+export function requirementFeeBasisPhrase(
+  override: RequirementSalaryBasis | null | undefined,
+  clientBasis: ClientFeeCtcBasis | null | undefined,
+): string {
+  if (override === "MONTHLY_CTC") return "monthly CTC";
+  if (override === "ANNUAL_CTC") return "annual CTC";
+  if (override === "MONTHLY_TAKE_HOME") return "monthly take-home";
+  return feeBasisPhrase(clientBasis);
+}
 
 /**
  * What an assignment-trail row records (T-208, D-062). The API's Prisma enum

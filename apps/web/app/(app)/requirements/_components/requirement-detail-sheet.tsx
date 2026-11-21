@@ -27,7 +27,8 @@ import { salaryRangeText } from "@/lib/salary";
 import { useCurrentUser } from "@/lib/session";
 import { BroadcastFormSheet } from "../../vendors/_components/broadcast-form-sheet";
 import { canAssignRequirements, canWriteRequirements, filledRuleText } from "./format";
-import { percentText, yearsRange } from "./jd-fields";
+import { FeePercentText } from "./fee-percent-text";
+import { yearsRange } from "./jd-fields";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
 import { RequirementAssignments } from "./requirement-assignments";
 import { RequirementCovers, RequirementReminderButton } from "./requirement-covers";
@@ -154,7 +155,7 @@ function RequirementDetail({
   );
   if (canSeeRequirementFee(me.role)) {
     fields.push(
-      ["Fee percent", req.feePercentBp == null ? null : <span className="tabular">{percentText(req.feePercentBp)} of CTC</span>],
+      ["Fee percent", req.feePercentBp == null ? null : <FeePercentText feePercentBp={req.feePercentBp} feeCtcBasis={req.feeCtcBasis} clientFeeCtcBasis={req.client.feeCtcBasis} />],
     );
   }
   // A Team Lead reads the replacement days too: they ask to change them (T-1746, D-2360).
