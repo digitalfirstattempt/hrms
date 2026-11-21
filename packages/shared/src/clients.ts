@@ -155,3 +155,71 @@ export const CLIENT_NOT_APPROVED_FOR_REQUIREMENT =
 
 /** Most locations one client holds (T-2051, D-2130). */
 export const CLIENT_MAX_LOCATIONS = 50;
+
+/**
+ * Extra candidate fields a client may require before a candidate is put forward to it (T-2316, D-22316, FLOW-029). A fixed
+ * allow-list: a client picks from it, never adds its own field. Keys are the stored values on `clients.requiredSubmissionFields`.
+ */
+export const CLIENT_SUBMISSION_FIELD_LABEL = {
+  currentCtc: "current CTC",
+  expectedCtc: "expected CTC",
+  noticePeriod: "notice period",
+  currentLocation: "current location",
+  dateOfBirth: "date of birth",
+  skills: "skills",
+  resume: "resume",
+} as const;
+export type ClientSubmissionField = keyof typeof CLIENT_SUBMISSION_FIELD_LABEL;
+export const CLIENT_SUBMISSION_FIELDS = Object.keys(CLIENT_SUBMISSION_FIELD_LABEL) as ClientSubmissionField[];
+
+/** Who may set a client's required submission fields (T-2316): the Owner and Managers (a Manager only on their own clients). */
+export const CLIENT_SUBMISSION_FIELD_ROLES = ["BOSS", "MANAGER"] as const;
+
+export function canSetSubmissionFields(role: string): boolean {
+  return (CLIENT_SUBMISSION_FIELD_ROLES as readonly string[]).includes(role);
+}
+
+/** The candidate columns the required-field check reads (the API's Candidate model names). */
+export interface SubmissionFieldCandidate {
+  currentCtcPaise: number | null;
+  expectedCtcPaise: number | null;
+  noticePeriodDays: number | null;
+  currentLocation: string | null;
+  dateOfBirth: Date | string | null;
+  skills: string | null;
+  resumeKey: string | null;
+}
+
+function filled(candidate: SubmissionFieldCandidate, field: ClientSubmissionField): boolean {
+  switch (field) {
+    case "currentCtc":
+      return candidate.currentCtcPaise !== null;
+    case "expectedCtc":
+      return candidate.expectedCtcPaise !== null;
+    case "noticePeriod":
+      return candidate.noticePeriodDays !== null;
+    case "currentLocation":
+      return (candidate.currentLocation ?? "").trim() !== "";
+    case "dateOfBirth":
+      return candidate.dateOfBirth !== null;
+    case "skills":
+      return (candidate.skills ?? "").trim() !== "";
+    case "resume":
+      return candidate.resumeKey !== null;
+  }
+}
+
+/** The required fields the candidate has not filled, in allow-list order. Unknown stored values are ignored. */
+export function missingSubmissionFields(
+  candidate: SubmissionFieldCandidate,
+  required: readonly string[],
+): ClientSubmissionField[] {
+  return CLIENT_SUBMISSION_FIELDS.filter((f) => required.includes(f) && !filled(candidate, f));
+}
+
+/** One sentence naming the first missing field, or null when nothing is missing (T-2316). */
+export function missingSubmissionFieldSentence(missing: readonly ClientSubmissionField[]): string | null {
+  const first = missing[0];
+  if (!first) return null;
+  return `This client needs the candidate's ${CLIENT_SUBMISSION_FIELD_LABEL[first]} before they can be put forward. Add it on the candidate first.`;
+}

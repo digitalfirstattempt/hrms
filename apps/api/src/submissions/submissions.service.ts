@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import {
   CANDIDATE_FIELDS_MAX,
+  missingSubmissionFields,
+  missingSubmissionFieldSentence,
   needsApprovalMessage,
   needsStageApproval,
   STAGE_LABEL,
@@ -387,6 +389,13 @@ export class SubmissionsService {
         vendorId: true,
         submittedByVendorUserId: true,
         customFields: true,
+        currentCtcPaise: true,
+        expectedCtcPaise: true,
+        noticePeriodDays: true,
+        currentLocation: true,
+        dateOfBirth: true,
+        skills: true,
+        resumeKey: true,
       },
     });
     if (!candidate) throw new BadRequestException(NO_CANDIDATE);
@@ -419,7 +428,9 @@ export class SubmissionsService {
         code: true,
         status: true,
         approvalStatus: true,
-        client: { select: { archivedAt: true } },
+        client: {
+          select: { archivedAt: true, requiredSubmissionFields: true },
+        },
       },
     });
     if (!requirement) throw new BadRequestException(NO_REQUIREMENT);
@@ -453,6 +464,15 @@ export class SubmissionsService {
       const missing = missingRequiredSentence(required, candidate.customFields);
       if (missing) throw new BadRequestException(missing);
     }
+    // Extra fields the client requires of every candidate put forward to it (T-2316, D-22316). Runs for the staff path and
+    // the vendor portal alike, and unlike the custom fields above it is not skipped on a published job.
+    const clientMissing = missingSubmissionFieldSentence(
+      missingSubmissionFields(
+        candidate,
+        requirement.client.requiredSubmissionFields,
+      ),
+    );
+    if (clientMissing) throw new BadRequestException(clientMissing);
     const existing = await db.submission.findFirst({
       where: sameJobBlock(candidate.id, requirement.id),
       select: { id: true },

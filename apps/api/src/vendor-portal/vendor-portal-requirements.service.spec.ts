@@ -26,7 +26,7 @@ const job = {
   salaryBasis: 'MONTHLY_CTC',
   description: 'Build APIs.\r\nOn call.',
   showClientName: false,
-  client: { name: 'Deepa Textiles' },
+  client: { name: 'Deepa Textiles', requiredSubmissionFields: ['resume'] },
   jdFileName: null,
   jdFileMimeType: null,
   jdFileSizeBytes: null,
@@ -46,6 +46,7 @@ const {
 const portalJob = {
   ...jobFields,
   clientName: null,
+  requiredSubmissionFields: ['resume'],
   jdFile: null,
   myResponse: null,
 };
@@ -119,7 +120,9 @@ describe('VendorPortalRequirementsService.list', () => {
       'title',
       'vendorResponses',
     ]);
-    expect(args.select.client).toEqual({ select: { name: true } });
+    expect(args.select.client).toEqual({
+      select: { name: true, requiredSubmissionFields: true },
+    });
     // only this vendor's own answer is read
     expect(args.select.vendorResponses).toMatchObject({
       where: { vendorId: VENDOR_ID },
