@@ -21947,6 +21947,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
+                "INCENTIVE_DUE",
+                "INCENTIVE_OVERDUE",
                 "REPLACEMENT_OVERDUE",
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
@@ -44982,6 +44984,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
+                "INCENTIVE_DUE",
+                "INCENTIVE_OVERDUE",
                 "REPLACEMENT_OVERDUE",
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
@@ -45162,6 +45166,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
+                "INCENTIVE_DUE",
+                "INCENTIVE_OVERDUE",
                 "REPLACEMENT_OVERDUE",
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
@@ -45307,6 +45313,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
+                "INCENTIVE_DUE",
+                "INCENTIVE_OVERDUE",
                 "REPLACEMENT_OVERDUE",
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
@@ -69164,6 +69172,8 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
+              "INCENTIVE_DUE",
+              "INCENTIVE_OVERDUE",
               "REPLACEMENT_OVERDUE",
               "CLIENT_INQUIRY_ROUTED",
               "REQUIREMENT_COVER",
@@ -69344,6 +69354,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
+                "INCENTIVE_DUE",
+                "INCENTIVE_OVERDUE",
                 "REPLACEMENT_OVERDUE",
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
@@ -69436,6 +69448,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
+                "INCENTIVE_DUE",
+                "INCENTIVE_OVERDUE",
                 "REPLACEMENT_OVERDUE",
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
@@ -81224,7 +81238,25 @@
           "clientOutstandingPaise": {
             "type": "number"
           },
+          "clientPendingCount": {
+            "type": "number"
+          },
+          "clientPendingPaise": {
+            "type": "number"
+          },
+          "clientPartialCount": {
+            "type": "number"
+          },
           "clientPartialPaise": {
+            "type": "number"
+          },
+          "clientPaidCount": {
+            "type": "number"
+          },
+          "clientPaidPaise": {
+            "type": "number"
+          },
+          "clientOverdueCount": {
             "type": "number"
           },
           "clientOverduePaise": {
@@ -81254,7 +81286,13 @@
         },
         "required": [
           "clientOutstandingPaise",
+          "clientPendingCount",
+          "clientPendingPaise",
+          "clientPartialCount",
           "clientPartialPaise",
+          "clientPaidCount",
+          "clientPaidPaise",
+          "clientOverdueCount",
           "clientOverduePaise",
           "clientReceivedPaise",
           "vendorPayoutsDuePaise",
@@ -85645,6 +85683,8 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
+              "INCENTIVE_DUE",
+              "INCENTIVE_OVERDUE",
               "REPLACEMENT_OVERDUE",
               "CLIENT_INQUIRY_ROUTED",
               "REQUIREMENT_COVER",
@@ -95450,6 +95490,8 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
+              "INCENTIVE_DUE",
+              "INCENTIVE_OVERDUE",
               "REPLACEMENT_OVERDUE",
               "CLIENT_INQUIRY_ROUTED",
               "REQUIREMENT_COVER",
@@ -95605,6 +95647,8 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
+              "INCENTIVE_DUE",
+              "INCENTIVE_OVERDUE",
               "REPLACEMENT_OVERDUE",
               "CLIENT_INQUIRY_ROUTED",
               "REQUIREMENT_COVER",
@@ -95772,6 +95816,8 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
+              "INCENTIVE_DUE",
+              "INCENTIVE_OVERDUE",
               "REPLACEMENT_OVERDUE",
               "CLIENT_INQUIRY_ROUTED",
               "REQUIREMENT_COVER",

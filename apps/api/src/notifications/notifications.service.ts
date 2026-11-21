@@ -20,6 +20,7 @@ import { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.
 import { PlanLimitNoticesService } from './plan-limit-notices.service.js';
 import { VendorDocumentNoticesService } from './vendor-document-notices.service.js';
 import { VendorPayoutNoticesService } from './vendor-payout-notices.service.js';
+import { IncentiveNoticesService } from './incentive-notices.service.js';
 import type { ListNotificationsQuery } from './dto/list-notifications.query.js';
 import type {
   NotificationPreferences,
@@ -77,6 +78,7 @@ export class NotificationsService {
     private readonly expectedInvoices: ExpectedInvoiceNoticesService,
     private readonly vendorDocuments: VendorDocumentNoticesService,
     private readonly vendorPayouts: VendorPayoutNoticesService,
+    private readonly incentives: IncentiveNoticesService,
     private readonly planLimits: PlanLimitNoticesService,
   ) {}
 
@@ -90,6 +92,7 @@ export class NotificationsService {
     await this.expectedInvoices.raiseFor(caller);
     await this.vendorDocuments.raiseFor(caller);
     await this.vendorPayouts.raiseFor(caller);
+    await this.incentives.raiseFor(caller);
     await this.planLimits.raiseFor(caller);
     const where: Prisma.NotificationWhereInput = {
       userId: caller.id,
@@ -123,6 +126,7 @@ export class NotificationsService {
     await this.expectedInvoices.raiseFor(caller);
     await this.vendorDocuments.raiseFor(caller);
     await this.vendorPayouts.raiseFor(caller);
+    await this.incentives.raiseFor(caller);
     await this.planLimits.raiseFor(caller);
     const count = await this.prisma.notification.count({
       where: { userId: caller.id, readAt: null, hidden: false },

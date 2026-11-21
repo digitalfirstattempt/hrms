@@ -730,6 +730,13 @@ describe('PaymentsService.overview', () => {
       invoice: {
         fields: { totalPaise },
         aggregate: vi.fn().mockResolvedValue({ _sum: invoiceSum }),
+        // pending, part paid, paid, overdue: called in that order.
+        count: vi
+          .fn()
+          .mockResolvedValueOnce(1)
+          .mockResolvedValueOnce(2)
+          .mockResolvedValueOnce(3)
+          .mockResolvedValueOnce(4),
       },
       vendorPayout: {
         groupBy: vi.fn().mockResolvedValue(groups),
@@ -768,7 +775,13 @@ describe('PaymentsService.overview', () => {
     await expect(service(prisma).overview(ACCOUNTS)).resolves.toEqual({
       clientOutstandingPaise: 4_000_000,
       // The mock returns one sum for every aggregate, so each split reads the same 5M total, 1M settled.
+      clientPendingCount: 1,
+      clientPendingPaise: 4_000_000,
+      clientPartialCount: 2,
       clientPartialPaise: 4_000_000,
+      clientPaidCount: 3,
+      clientPaidPaise: 5_000_000,
+      clientOverdueCount: 4,
       clientOverduePaise: 4_000_000,
       clientReceivedPaise: 1_000_000,
       vendorPayoutsDuePaise: 700_000,
@@ -784,7 +797,13 @@ describe('PaymentsService.overview', () => {
     const prisma = overviewPrisma({ totalPaise: null, settledPaise: null }, []);
     await expect(service(prisma).overview(ACCOUNTS)).resolves.toEqual({
       clientOutstandingPaise: 0,
+      clientPendingCount: 1,
+      clientPendingPaise: 0,
+      clientPartialCount: 2,
       clientPartialPaise: 0,
+      clientPaidCount: 3,
+      clientPaidPaise: 0,
+      clientOverdueCount: 4,
       clientOverduePaise: 0,
       clientReceivedPaise: 0,
       vendorPayoutsDuePaise: 0,
@@ -803,9 +822,13 @@ describe('PaymentsService.overview', () => {
       id: ME,
       role: 'MANAGER',
     });
-    // All four client sums (owing, part paid, overdue, received) are over the caller's scope.
-    expect(prisma.invoice.aggregate).toHaveBeenCalledTimes(4);
+    // All six client sums (owing, four standings, received) and the four standing counts are over the caller's scope.
+    expect(prisma.invoice.aggregate).toHaveBeenCalledTimes(6);
     for (const call of prisma.invoice.aggregate.mock.calls) {
+      expect(JSON.stringify(call[0])).toContain(ME);
+    }
+    expect(prisma.invoice.count).toHaveBeenCalledTimes(4);
+    for (const call of prisma.invoice.count.mock.calls) {
       expect(JSON.stringify(call[0])).toContain(ME);
     }
     expect(

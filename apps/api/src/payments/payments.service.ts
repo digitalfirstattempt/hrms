@@ -147,19 +147,29 @@ export class PaymentsService {
           AND: [vendorPayoutScope(caller), payoutBucketWhere(bucket, today)],
         },
       });
-    const clientTotals = (
+    // One standing's count and totals, over the caller's scope: the same `where` the invoice list
+    // applies for `?standing=`, so a card's number and its list's total cannot differ (T-2314).
+    const clientStanding = async (
       tx: Prisma.TransactionClient,
       standing: InvoiceStanding,
-    ) =>
-      invoiceTotals(tx, {
+    ) => {
+      const where: Prisma.InvoiceWhereInput = {
         AND: [
           invoiceScope(caller),
           standingWhere(standing, today, this.prisma.invoice.fields),
         ],
-      });
+      };
+      const [totals, count] = await Promise.all([
+        invoiceTotals(tx, where),
+        tx.invoice.count({ where }),
+      ]);
+      return { ...totals, count };
+    };
     const [
       client,
+      pendingClient,
       partial,
+      paidClient,
       overdueClient,
       allIssued,
       vendor,
@@ -173,8 +183,10 @@ export class PaymentsService {
           invoiceTotals(tx, {
             AND: [invoiceScope(caller), owingWhere(this.prisma.invoice.fields)],
           }),
-          clientTotals(tx, 'PART_PAID'),
-          clientTotals(tx, 'OVERDUE'),
+          clientStanding(tx, 'OPEN'),
+          clientStanding(tx, 'PART_PAID'),
+          clientStanding(tx, 'PAID'),
+          clientStanding(tx, 'OVERDUE'),
           invoiceTotals(tx, invoiceScope(caller)),
           payoutTotals(tx, vendorPayoutScope(caller)),
           payoutCount(tx, 'PENDING_APPROVAL'),
@@ -186,7 +198,13 @@ export class PaymentsService {
     );
     return {
       clientOutstandingPaise: client.outstandingPaise,
+      clientPendingCount: pendingClient.count,
+      clientPendingPaise: pendingClient.outstandingPaise,
+      clientPartialCount: partial.count,
       clientPartialPaise: partial.outstandingPaise,
+      clientPaidCount: paidClient.count,
+      clientPaidPaise: paidClient.invoicedPaise,
+      clientOverdueCount: overdueClient.count,
       clientOverduePaise: overdueClient.outstandingPaise,
       clientReceivedPaise: allIssued.invoicedPaise - allIssued.outstandingPaise,
       vendorPayoutsDuePaise: vendor.duePaise,
