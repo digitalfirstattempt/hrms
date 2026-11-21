@@ -10,6 +10,10 @@ import {
   type PaymentMethod,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import {
+  INCENTIVE_JOINING_STATUSES,
+  type IncentiveJoiningStatus,
+} from '../incentive-joining-status.js';
 import { PersonSummary } from '../../common/person-summary.response.js';
 
 /** The candidate whose joining earned a per-joining or percent incentive. */
@@ -60,6 +64,14 @@ export class IncentiveResponse {
   /** The candidate behind it; null for a monthly slab. */
   @ApiProperty({ type: () => IncentiveCandidate, nullable: true })
   candidate: IncentiveCandidate | null;
+
+  /** The joining date of the candidate behind it, `YYYY-MM-DD`; null for a monthly slab (T-2304). */
+  @ApiProperty({ type: String, nullable: true, example: '2026-11-03' })
+  joiningDate: string | null;
+
+  /** Where the placement stands: joined, active, dropped or replaced; null for a monthly slab (T-2304). */
+  @ApiProperty({ enum: INCENTIVE_JOINING_STATUSES, nullable: true })
+  joiningStatus: IncentiveJoiningStatus | null;
 
   /** The month it was earned in, `YYYY-MM`. */
   @ApiProperty({ example: '2026-11' })

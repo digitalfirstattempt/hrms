@@ -578,6 +578,33 @@ describe('Incentives (e2e)', () => {
       );
       const asAnn = await incentives(ann);
       expect(asAnn.items.every((i) => i.feePaise === null)).toBe(true);
+      // T-2304: a recruiter's own rows carry the joining date and where the placement stands, never a fee.
+      const annJoined = asAnn.items.filter((i) => i.candidate !== null);
+      expect(annJoined.length).toBeGreaterThan(0);
+      expect(
+        annJoined.every(
+          (i) =>
+            /^\d{4}-\d{2}-\d{2}$/.test(i.joiningDate ?? '') &&
+            i.joiningStatus === 'JOINED',
+        ),
+      ).toBe(true);
+      expect(
+        asAnn.items
+          .filter((i) => i.candidate === null)
+          .every((i) => i.joiningStatus === null && i.joiningDate === null),
+      ).toBe(true);
+      expect(asAnn.items.every((i) => i.recipient.id === ann.id)).toBe(true);
+      expect(JSON.stringify(asAnn)).not.toMatch(/revenue/i);
+      // Active once a manager confirmed the joiner is working.
+      const active = await prisma.joining.updateMany({
+        where: { submission: { candidateId: annJoined[0]?.candidate?.id } },
+        data: { activeSince: new Date(`${today}T00:00:00Z`) },
+      });
+      expect(active.count).toBe(1);
+      expect(
+        (await incentives(ann)).items.find((i) => i.id === annJoined[0]?.id)
+          ?.joiningStatus,
+      ).toBe('ACTIVE');
       // T-1730: a Team Lead reads their own percent incentives but never the fee (client revenue).
       const asTl = await incentives(tl);
       expect(forPerson(asTl, tl, OWNER_PERCENT).length).toBeGreaterThan(0);

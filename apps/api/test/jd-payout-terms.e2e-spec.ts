@@ -618,7 +618,12 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     const third = await payoutOf(await join(job, { vendorId }));
     await prisma.vendorPayout.update({
       where: { id: third?.id },
-      data: { heldAt: new Date(), heldById: manager.id, holdReason: 'Check' },
+      data: {
+        heldAt: new Date(),
+        heldById: manager.id,
+        holdReason: 'Check',
+        adjustmentPaise: -50_000,
+      },
     });
     // Another vendor's payout on the same job.
     await join(job, { vendorId: otherId });
@@ -633,9 +638,20 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
       receivedPaise: 0,
       duePaise: 0,
       overduePaise: 100_000,
-      heldPaise: 200_000,
+      heldPaise: 150_000,
+      adjustedPaise: -50_000,
       asOf: TODAY,
     });
+    // Never the client's revenue, fee or invoice (FLOW-049, T-2304).
+    expect(JSON.stringify(res.body)).not.toMatch(/fee|revenue|client|invoice/i);
+    const list = await http()
+      .get('/api/v1/vendor-portal/payouts')
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(list.body.items.length).toBe(3);
+    expect(JSON.stringify(list.body)).not.toMatch(
+      /"[a-zA-Z]*(fee|revenue|client)[a-zA-Z]*":/i,
+    );
     // A staff session is not a vendor session.
     expect((await get(c.boss, '/vendor-portal/payouts/earnings')).status).toBe(
       401,
@@ -723,6 +739,10 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
       heldPaise: 0,
       receivedPaise: 0,
     });
+    expect(mine.body.adjustedPaise).toBe(0);
+    expect(JSON.stringify(mine.body)).not.toMatch(
+      /fee|revenue|client|invoice/i,
+    );
     const theirs = await get(c.otherRecruiter, '/incentives/earnings').expect(
       200,
     );
@@ -732,7 +752,23 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
       overduePaise: 0,
       heldPaise: 0,
       receivedPaise: 0,
+      adjustedPaise: 0,
     });
+
+    // An incentive cancelled after approval is money taken back: adjusted, no longer due (T-2304, D-22304).
+    const raised = await prisma.incentive.findFirstOrThrow({
+      where: { ruleId: rule.body.id },
+      select: { id: true },
+    });
+    await post(c.boss, `/incentives/${raised.id}/approve`).expect(200);
+    await post(c.boss, `/incentives/${raised.id}/cancel`, {
+      reason: 'Candidate left',
+    }).expect(200);
+    expect(await earnings(c.recruiter)).toMatchObject({
+      duePaise: 0,
+      adjustedPaise: -100_000,
+    });
+    expect((await earnings(c.otherRecruiter)).adjustedPaise).toBe(0);
   });
 
   it('the payment that settles the invoice raises the receipts-basis incentive once; a later payment or Incentives read adds nothing (T-2222a)', async () => {

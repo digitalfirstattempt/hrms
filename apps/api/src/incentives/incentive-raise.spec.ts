@@ -305,6 +305,7 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
       overduePaise: 0,
       heldPaise: 0,
       receivedPaise: 0,
+      adjustedPaise: 0,
     };
     await new IncentiveRaiseService(
       prisma as unknown as PrismaService,

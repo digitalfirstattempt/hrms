@@ -146,4 +146,29 @@ describe('addPayout (T-2155, FLOW-049, D-22155c)', () => {
         b.heldPaise,
     ).toBe(90_000);
   });
+
+  it('adjusted is the signed adjustments plus the open claw-back, outside the five buckets (T-2304)', () => {
+    const b = bucketsOf({
+      ...base,
+      adjustmentPaise: -10_000,
+      openClawbackPaise: 4_000,
+    });
+    expect(b.adjustedPaise).toBe(-14_000);
+    expect(b.expectedPaise).toBe(90_000);
+  });
+
+  it('adjusted counts a paid payout and skips a cancelled one (T-2304)', () => {
+    expect(
+      bucketsOf({
+        ...base,
+        status: 'PAID',
+        paidPaise: 90_000,
+        adjustmentPaise: -10_000,
+      }).adjustedPaise,
+    ).toBe(-10_000);
+    expect(
+      bucketsOf({ ...base, status: 'CANCELLED', adjustmentPaise: -10_000 })
+        .adjustedPaise,
+    ).toBe(0);
+  });
 });

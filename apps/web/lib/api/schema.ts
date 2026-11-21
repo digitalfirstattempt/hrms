@@ -23552,6 +23552,8 @@ export interface components {
             overduePaise: number;
             /** @description On hold and not paid. */
             heldPaise: number;
+            /** @description Net approved adjustments, clawbacks and liabilities; signed. */
+            adjustedPaise: number;
             /** Format: date */
             asOf: string;
         };
@@ -23913,6 +23915,10 @@ export interface components {
             kind: "PER_JOINING" | "PERCENT_OF_FEE" | "SLAB";
             recipient: components["schemas"]["PersonSummary"];
             candidate: components["schemas"]["IncentiveCandidate"] | null;
+            /** @example 2026-11-03 */
+            joiningDate: string | null;
+            /** @enum {string|null} */
+            joiningStatus: "JOINED" | "ACTIVE" | "DROPPED" | "REPLACED" | null;
             /** @example 2026-11 */
             month: string;
             basisPoints: number | null;
