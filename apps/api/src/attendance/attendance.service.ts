@@ -691,6 +691,52 @@ export class AttendanceService {
   }
 
   /**
+   * Credits comp-off for the days an attendance import just wrote (T-2318, D-22318): a day with a check-out on a
+   * holiday of the person's department earns one credit through `writeCompOff`, like a live check-out. An imported day
+   * is final (an import never sets `checkOutBySignOut`) and is credited at any age. A day with no check-out earns none.
+   * Never fails the import: an error is logged. Returns how many credits were written.
+   */
+  async creditImportedCompOff(
+    days: readonly { userId: string; day: string }[],
+  ): Promise<number> {
+    if (days.length === 0) return 0;
+    try {
+      const wanted = new Set(days.map((d) => `${d.userId}|${d.day}`));
+      const rows = (
+        await this.prisma.attendanceDay.findMany({
+          where: {
+            userId: { in: [...new Set(days.map((d) => d.userId))] },
+            day: {
+              in: [...new Set(days.map((d) => d.day))].map((d) => toDbDate(d)),
+            },
+            importedById: { not: null },
+            checkOutAt: { not: null },
+          },
+          select: SHORTFALL_DAY_SELECT,
+        })
+      ).filter((r) => wanted.has(`${r.user.id}|${fromDbDate(r.day)}`));
+      if (rows.length === 0) return 0;
+      const dates = rows.map((r) => fromDbDate(r.day)).sort();
+      const holidays = await this.holidayWorkOf(
+        rows,
+        dates[0] as string,
+        dates[dates.length - 1] as string,
+      );
+      let credited = 0;
+      for (const row of rows) {
+        const holiday = holidays.get(row.id);
+        if (!holiday) continue;
+        const worked = workedMinutes(row.checkInAt, row.checkOutAt, row.breaks);
+        if (await this.writeCompOff(row, holiday, worked)) credited += 1;
+      }
+      return credited;
+    } catch (error) {
+      this.logger.error('Could not credit comp-off for imported days', error);
+      return 0;
+    }
+  }
+
+  /**
    * The holiday's name of each of `days` (with no comp-off credit yet) that falls on a holiday for its person, from `from`
    * to `to`: one read of the holidays per agency. Each person's department narrows the holidays (`dayRulesFor`).
    */

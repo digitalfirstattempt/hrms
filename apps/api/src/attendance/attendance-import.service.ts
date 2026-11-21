@@ -3,6 +3,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { attendancePeopleScope } from '../common/data-scope.js';
 import { indiaDay, toDbDate } from '../common/date-only.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AttendanceService } from './attendance.service.js';
 import {
   AttendanceCsvError,
   parseAttendanceCsv,
@@ -28,7 +29,10 @@ export const ATTENDANCE_IMPORT_NO_FILE = 'Choose a CSV file.';
  */
 @Injectable()
 export class AttendanceImportService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly attendance: AttendanceService,
+  ) {}
 
   async run(
     caller: Caller,
@@ -58,6 +62,7 @@ export class AttendanceImportService {
     });
     const idByEmail = new Map(people.map((p) => [p.email, p.id]));
 
+    const written: { userId: string; day: string }[] = [];
     const created = await this.prisma.$transaction(async (tx) => {
       const known = parsed.rows.filter((r) => idByEmail.has(r.email));
       for (const row of parsed.rows) {
@@ -92,6 +97,7 @@ export class AttendanceImportService {
           });
           continue;
         }
+        written.push({ userId, day: row.day });
         data.push({
           userId,
           day: toDbDate(row.day),
@@ -107,6 +113,8 @@ export class AttendanceImportService {
       });
       return result.count;
     });
+    // Holiday work earns comp-off like a live check-out (T-2318, D-22318); never fails the import.
+    await this.attendance.creditImportedCompOff(written);
     rejected.sort((a, b) => a.line - b.line);
     return { created, rejected };
   }

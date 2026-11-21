@@ -126,4 +126,74 @@ describe('Attendance CSV import (e2e, T-1911)', () => {
       expect(day.checkOutAt?.toISOString()).toBe('2006-03-07T13:30:00.000Z');
     });
   });
+
+  describe('comp-off for imported holiday work (T-2318, D-22318)', () => {
+    const HOLIDAY = '2006-04-11';
+    const PLAIN = '2006-04-12';
+    const OPEN_HOLIDAY = '2006-04-13';
+    let worker: TestUser;
+    let holidayId: string;
+
+    beforeAll(async () => {
+      worker = await createDeepa('RECRUITER', manager.id, {
+        salaryPaise: SALARY,
+        joiningDate: toDbDate('2000-01-01'),
+      });
+      for (const [date, name] of [
+        [HOLIDAY, 'Import day'],
+        [OPEN_HOLIDAY, 'Open import day'],
+      ] as const) {
+        const res = await http()
+          .post('/api/v1/leave-policy/holidays')
+          .set('Cookie', await sessionFor(boss))
+          .set('X-Requested-With', 'fetch')
+          .send({ date, name, departments: [] });
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        if (date === HOLIDAY) holidayId = res.body.id;
+      }
+    });
+
+    afterAll(async () => {
+      await prisma.compOffCredit.deleteMany({ where: { userId: worker.id } });
+      const holidays = await prisma.holiday.findMany({
+        where: {
+          date: { in: [HOLIDAY, OPEN_HOLIDAY].map((d) => toDbDate(d)) },
+        },
+        select: { id: true },
+      });
+      const ids = holidays.map((h) => h.id);
+      await prisma.leavePolicyChange.deleteMany({
+        where: { subjectId: { in: ids } },
+      });
+      await prisma.holiday.deleteMany({ where: { id: { in: ids } } });
+    });
+
+    it('writes one credit for a holiday day with check-in and check-out, none for a plain day or one with no check-out, and none on re-import', async () => {
+      const csv =
+        'email,date,check_in,check_out\n' +
+        `${worker.email},${HOLIDAY},09:00,19:00\n` +
+        `${worker.email},${PLAIN},09:00,19:00\n` +
+        `${worker.email},${OPEN_HOLIDAY},09:00,\n`;
+      const first = await importCsv(manager, csv);
+      expect(first.status, JSON.stringify(first.body)).toBe(200);
+      expect(first.body.created).toBe(3);
+      const credits = await prisma.compOffCredit.findMany({
+        where: { userId: worker.id },
+        select: { day: true, holidayName: true, halfDays: true },
+      });
+      expect(credits).toHaveLength(1);
+      expect(credits[0]?.day.toISOString().slice(0, 10)).toBe(HOLIDAY);
+      expect(credits[0]?.holidayName).toBe('Import day');
+      expect(credits[0]?.halfDays).toBe(2);
+
+      const again = await importCsv(manager, csv);
+      expect(again.status).toBe(200);
+      expect(again.body.created).toBe(0);
+      expect(again.body.rejected).toHaveLength(3);
+      expect(
+        await prisma.compOffCredit.count({ where: { userId: worker.id } }),
+      ).toBe(1);
+      expect(holidayId).toBeTruthy();
+    });
+  });
 });

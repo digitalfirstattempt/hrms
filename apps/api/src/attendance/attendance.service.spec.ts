@@ -612,6 +612,101 @@ describe('AttendanceService.checkOut: active-hours shortfall (T-1634, T-1726)', 
   });
 });
 
+describe('AttendanceService.creditImportedCompOff (T-2318, D-22318)', () => {
+  const DAY = '2026-10-13';
+  const IMPORTED = (over: { checkOutAt?: Date | null } = {}) => ({
+    id: 'a1',
+    day: new Date(`${DAY}T00:00:00.000Z`),
+    checkInAt: new Date('2026-10-13T03:30:00Z'),
+    checkOutAt:
+      over.checkOutAt === undefined
+        ? new Date('2026-10-13T13:30:00Z')
+        : over.checkOutAt,
+    checkOutBySignOut: false,
+    breaks: [] as { startedAt: Date; endedAt: Date | null }[],
+    compOffCredit: null,
+    user: {
+      id: ME,
+      department: null,
+      employeeType: null,
+      name: 'Deepa',
+      agencyId: caller().agencyId,
+      shiftStartMinute: DAY_SHIFT.shiftStartMinute,
+      shiftEndMinute: DAY_SHIFT.shiftEndMinute,
+      reportsTo: null,
+    },
+  });
+  function setup(
+    rows: ReturnType<typeof IMPORTED>[],
+    holidays: [string, { name: string; departments: string[] }][],
+    count = 1,
+  ) {
+    const prisma = mock();
+    prisma.attendanceDay.findMany.mockResolvedValue(rows);
+    const createMany = vi.fn().mockResolvedValue({ count });
+    Object.assign(prisma, { compOffCredit: { createMany } });
+    const svc = new AttendanceService(
+      prisma as unknown as PrismaService,
+      {
+        agencyRules: vi
+          .fn()
+          .mockResolvedValue({ weeklyOffs: [], holidays: new Map(holidays) }),
+      } as unknown as LeavePolicyService,
+      { get: vi.fn().mockResolvedValue(10) } as unknown as AppSettingsService,
+      rulesOf(10),
+    );
+    return { createMany, svc };
+  }
+  const days = [{ userId: ME, day: DAY }];
+
+  it('writes one credit for a checked-out day on a holiday', async () => {
+    const { createMany, svc } = setup(
+      [IMPORTED()],
+      [[DAY, { name: 'Founders day', departments: [] }]],
+    );
+    expect(await svc.creditImportedCompOff(days)).toBe(1);
+    expect(createMany).toHaveBeenCalledTimes(1);
+    const arg = createMany.mock.calls[0]?.[0];
+    expect(arg.skipDuplicates).toBe(true);
+    expect(arg.data[0]).toMatchObject({
+      attendanceDayId: 'a1',
+      holidayName: 'Founders day',
+      halfDays: 2,
+      workedMinutes: 600,
+    });
+  });
+
+  it('writes none for a day off the holidays, one with no check-out or an empty list', async () => {
+    const plain = setup([IMPORTED()], []);
+    expect(await plain.svc.creditImportedCompOff(days)).toBe(0);
+    expect(plain.createMany).not.toHaveBeenCalled();
+    const open = setup([], [[DAY, { name: 'Founders day', departments: [] }]]);
+    expect(await open.svc.creditImportedCompOff(days)).toBe(0);
+    expect(open.createMany).not.toHaveBeenCalled();
+    expect(await open.svc.creditImportedCompOff([])).toBe(0);
+  });
+
+  it('writes none for a holiday of another department', async () => {
+    const other = setup(
+      [IMPORTED()],
+      [[DAY, { name: 'Sales day', departments: ['sales'] }]],
+    );
+    expect(await other.svc.creditImportedCompOff(days)).toBe(0);
+    expect(other.createMany).not.toHaveBeenCalled();
+  });
+
+  it('counts nothing when the credit already exists (duplicate) and never throws', async () => {
+    const dup = setup(
+      [IMPORTED()],
+      [[DAY, { name: 'Founders day', departments: [] }]],
+      0,
+    );
+    expect(await dup.svc.creditImportedCompOff(days)).toBe(0);
+    dup.createMany.mockRejectedValueOnce(new Error('db down'));
+    expect(await dup.svc.creditImportedCompOff(days)).toBe(0);
+  });
+});
+
 describe('AttendanceService.today', () => {
   it('is ON_LEAVE with no record when approved leave covers the day', async () => {
     const prisma = mock({ onLeave: true });
