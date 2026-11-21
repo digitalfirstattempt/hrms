@@ -21962,6 +21962,9 @@ export interface components {
         };
         PaymentOverviewResponse: {
             clientOutstandingPaise: number;
+            clientPartialPaise: number;
+            clientOverduePaise: number;
+            clientReceivedPaise: number;
             vendorPayoutsDuePaise: number;
             totalPendingPaise: number;
             payoutPendingApprovalCount: number;

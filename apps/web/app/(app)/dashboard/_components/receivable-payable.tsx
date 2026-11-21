@@ -25,6 +25,11 @@ export function ReceivablePayable() {
         <StatCard label="Receivable from clients" icon={ArrowDownLeft} tone="info" value={data && formatPaise(data.clientOutstandingPaise)} error={isError} href="/payments?tab=outstanding" />
         <StatCard label="Payable to vendors" icon={ArrowUpRight} tone="warning" value={data && formatPaise(data.vendorPayoutsDuePaise)} error={isError} href="/payments?tab=vendors" />
       </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <StatCard label="Received from clients" icon={CircleCheck} tone="success" value={data && formatPaise(data.clientReceivedPaise)} error={isError} href="/payments" />
+        <StatCard label="Part paid by clients" icon={Hourglass} tone="warning" value={data && formatPaise(data.clientPartialPaise)} error={isError} href="/payments?tab=outstanding" />
+        <StatCard label="Overdue from clients" icon={TriangleAlert} tone="danger" value={data && formatPaise(data.clientOverduePaise)} error={isError} href="/payments?tab=outstanding" />
+      </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Payouts pending approval" icon={Hourglass} tone="warning" value={data && String(data.payoutPendingApprovalCount)} error={isError} href="/payments?tab=vendors&bucket=PENDING_APPROVAL" />
         <StatCard label="Payouts due" icon={Clock} tone="info" value={data && String(data.payoutDueCount)} error={isError} href="/payments?tab=vendors&bucket=DUE" />

@@ -26,6 +26,9 @@ function show() {
 
 const OVERVIEW = {
   clientOutstandingPaise: 1_180_000,
+  clientPartialPaise: 300_000,
+  clientOverduePaise: 400_000,
+  clientReceivedPaise: 2_200_000,
   vendorPayoutsDuePaise: 5_000_000,
   totalPendingPaise: 6_180_000,
   payoutPendingApprovalCount: 3,
@@ -41,6 +44,9 @@ describe("ReceivablePayable", () => {
     show();
     expect(await screen.findByText(formatPaise(1_180_000))).toBeTruthy();
     expect(screen.getByText(formatPaise(5_000_000))).toBeTruthy();
+    expect(screen.getByText("Received from clients").closest("a")?.textContent).toContain(formatPaise(2_200_000));
+    expect(screen.getByText("Part paid by clients").closest("a")?.textContent).toContain(formatPaise(300_000));
+    expect(screen.getByText("Overdue from clients").closest("a")?.textContent).toContain(formatPaise(400_000));
     expect(screen.getByText("Payouts pending approval").closest("a")?.textContent).toContain("3");
     expect(screen.getByText("Payouts due").closest("a")?.textContent).toContain("4");
     expect(screen.getByText("Payouts overdue").closest("a")?.textContent).toContain("5");
@@ -50,6 +56,9 @@ describe("ReceivablePayable", () => {
     expect(links).toEqual([
       "/payments?tab=outstanding",
       "/payments?tab=vendors",
+      "/payments",
+      "/payments?tab=outstanding",
+      "/payments?tab=outstanding",
       "/payments?tab=vendors&bucket=PENDING_APPROVAL",
       "/payments?tab=vendors&bucket=DUE",
       "/payments?tab=vendors&bucket=OVERDUE",

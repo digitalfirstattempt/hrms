@@ -81188,6 +81188,15 @@
           "clientOutstandingPaise": {
             "type": "number"
           },
+          "clientPartialPaise": {
+            "type": "number"
+          },
+          "clientOverduePaise": {
+            "type": "number"
+          },
+          "clientReceivedPaise": {
+            "type": "number"
+          },
           "vendorPayoutsDuePaise": {
             "type": "number"
           },
@@ -81209,6 +81218,9 @@
         },
         "required": [
           "clientOutstandingPaise",
+          "clientPartialPaise",
+          "clientOverduePaise",
+          "clientReceivedPaise",
           "vendorPayoutsDuePaise",
           "totalPendingPaise",
           "payoutPendingApprovalCount",

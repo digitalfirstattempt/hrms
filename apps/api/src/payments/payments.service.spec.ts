@@ -767,6 +767,10 @@ describe('PaymentsService.overview', () => {
     );
     await expect(service(prisma).overview(ACCOUNTS)).resolves.toEqual({
       clientOutstandingPaise: 4_000_000,
+      // The mock returns one sum for every aggregate, so each split reads the same 5M total, 1M settled.
+      clientPartialPaise: 4_000_000,
+      clientOverduePaise: 4_000_000,
+      clientReceivedPaise: 1_000_000,
       vendorPayoutsDuePaise: 700_000,
       totalPendingPaise: 4_700_000,
       payoutPendingApprovalCount: 3,
@@ -780,6 +784,9 @@ describe('PaymentsService.overview', () => {
     const prisma = overviewPrisma({ totalPaise: null, settledPaise: null }, []);
     await expect(service(prisma).overview(ACCOUNTS)).resolves.toEqual({
       clientOutstandingPaise: 0,
+      clientPartialPaise: 0,
+      clientOverduePaise: 0,
+      clientReceivedPaise: 0,
       vendorPayoutsDuePaise: 0,
       totalPendingPaise: 0,
       payoutPendingApprovalCount: 0,
@@ -796,10 +803,11 @@ describe('PaymentsService.overview', () => {
       id: ME,
       role: 'MANAGER',
     });
-    const invoiceWhere = JSON.stringify(
-      prisma.invoice.aggregate.mock.calls[0]?.[0],
-    );
-    expect(invoiceWhere).toContain(ME);
+    // All four client sums (owing, part paid, overdue, received) are over the caller's scope.
+    expect(prisma.invoice.aggregate).toHaveBeenCalledTimes(4);
+    for (const call of prisma.invoice.aggregate.mock.calls) {
+      expect(JSON.stringify(call[0])).toContain(ME);
+    }
     expect(
       JSON.stringify(prisma.vendorPayout.groupBy.mock.calls[0]?.[0]),
     ).toContain(ME);
