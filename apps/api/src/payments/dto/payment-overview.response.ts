@@ -17,4 +17,20 @@ export class PaymentOverviewResponse {
   /** `clientOutstandingPaise` + `vendorPayoutsDuePaise`. */
   @ApiProperty()
   totalPendingPaise: number;
+
+  /** Payouts waiting for approval: `DUE`, not approved, not held (T-2311, FLOW-050). Over the caller's payout scope. */
+  @ApiProperty()
+  payoutPendingApprovalCount: number;
+
+  /** Payouts `DUE` whose due day is today or later, not held. */
+  @ApiProperty()
+  payoutDueCount: number;
+
+  /** Payouts `DUE` past their due day, not held. */
+  @ApiProperty()
+  payoutOverdueCount: number;
+
+  /** Payouts paid out (`PAID`). */
+  @ApiProperty()
+  payoutReleasedCount: number;
 }

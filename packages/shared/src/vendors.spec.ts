@@ -5,6 +5,8 @@ import {
   canWriteVendorPayouts,
   VENDOR_PAYOUT_APPROVAL_LABEL,
   VENDOR_PAYOUT_APPROVAL_STATES,
+  VENDOR_PAYOUT_BUCKETS,
+  VENDOR_PAYOUT_BUCKET_LABEL,
   VENDOR_AGREEMENT_EVENT_KINDS,
   VENDOR_AGREEMENT_READ_ROLES,
   VENDOR_AGREEMENT_WRITE_ROLES,
@@ -80,6 +82,11 @@ describe("payout approval", () => {
   it("lists the six states with labels", () => {
     expect([...VENDOR_PAYOUT_APPROVAL_STATES]).toEqual(["PENDING", "ELIGIBLE", "APPROVED", "HELD", "PAID", "CANCELLED"]);
     for (const state of VENDOR_PAYOUT_APPROVAL_STATES) expect(VENDOR_PAYOUT_APPROVAL_LABEL[state]).toBeTruthy();
+  });
+
+  it("lists the four payout buckets with labels", () => {
+    expect([...VENDOR_PAYOUT_BUCKETS]).toEqual(["PENDING_APPROVAL", "DUE", "OVERDUE", "RELEASED"]);
+    for (const bucket of VENDOR_PAYOUT_BUCKETS) expect(VENDOR_PAYOUT_BUCKET_LABEL[bucket]).toBeTruthy();
   });
 
   it("lets the Owner and a Manager approve, and Accounts hold but not approve", () => {

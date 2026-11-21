@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { VendorPayoutBucket } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   invoiceScope,
@@ -19,6 +20,7 @@ import { outstandingOf } from '../invoices/gst.js';
 import { invoiceTotals, owingWhere } from '../invoices/invoice-totals.js';
 import { IncentiveRaiseService } from '../incentives/incentive-raise.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { payoutBucketWhere } from '../vendor-payouts/payout-buckets.js';
 import { payoutTotals } from '../vendor-payouts/payout-totals.js';
 import type { PaymentOverviewResponse } from './dto/payment-overview.response.js';
 import type { ListPaymentsQuery } from './dto/list-payments.query.js';
@@ -122,26 +124,51 @@ export class PaymentsService {
   ) {}
 
   /**
-   * The pending amount split in two (T-778, D-103): what clients still owe (`invoiceTotals` over
+   * The pending amount split in two (T-778, D-103), plus the four payout counts (T-2311): what clients still owe (`invoiceTotals` over
    * `invoiceScope` and `owingWhere`, as the Outstanding tab) and what vendors are still owed
    * (`payoutTotals` over `vendorPayoutScope`, as the Vendor payments tab), read in one
    * transaction so the parts and their sum are one moment. No second sum.
    */
-  async overview(caller: Caller): Promise<PaymentOverviewResponse> {
-    const [client, vendor] = await this.prisma.$transaction(
-      async (tx) =>
-        Promise.all([
-          invoiceTotals(tx, {
-            AND: [invoiceScope(caller), owingWhere(this.prisma.invoice.fields)],
-          }),
-          payoutTotals(tx, vendorPayoutScope(caller)),
-        ]),
-      READ_TRANSACTION,
-    );
+  async overview(
+    caller: Caller,
+    now: Date = new Date(),
+  ): Promise<PaymentOverviewResponse> {
+    const today = indiaDay(now);
+    const payoutCount = (
+      tx: Prisma.TransactionClient,
+      bucket: VendorPayoutBucket,
+    ) =>
+      tx.vendorPayout.count({
+        where: {
+          AND: [vendorPayoutScope(caller), payoutBucketWhere(bucket, today)],
+        },
+      });
+    const [client, vendor, pending, due, overdue, released] =
+      await this.prisma.$transaction(
+        async (tx) =>
+          Promise.all([
+            invoiceTotals(tx, {
+              AND: [
+                invoiceScope(caller),
+                owingWhere(this.prisma.invoice.fields),
+              ],
+            }),
+            payoutTotals(tx, vendorPayoutScope(caller)),
+            payoutCount(tx, 'PENDING_APPROVAL'),
+            payoutCount(tx, 'DUE'),
+            payoutCount(tx, 'OVERDUE'),
+            payoutCount(tx, 'RELEASED'),
+          ]),
+        READ_TRANSACTION,
+      );
     return {
       clientOutstandingPaise: client.outstandingPaise,
       vendorPayoutsDuePaise: vendor.duePaise,
       totalPendingPaise: client.outstandingPaise + vendor.duePaise,
+      payoutPendingApprovalCount: pending,
+      payoutDueCount: due,
+      payoutOverdueCount: overdue,
+      payoutReleasedCount: released,
     };
   }
 

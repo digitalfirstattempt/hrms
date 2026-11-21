@@ -1,7 +1,7 @@
 "use client";
 
-import { isAccounts, isOwner } from "@fa/shared";
-import { ArrowDownLeft, ArrowUpRight, Scale } from "lucide-react";
+import { isAccounts, isManager, isOwner } from "@fa/shared";
+import { ArrowDownLeft, ArrowUpRight, CircleCheck, Clock, Hourglass, Scale, TriangleAlert } from "lucide-react";
 import { StatCard } from "@/components/patterns/stat-card";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
@@ -9,13 +9,14 @@ import { DashboardCard } from "./dashboard-card";
 import { usePaymentTotals } from "./manager-queries";
 
 /**
- * Receivable and payable (T-2064, FLOW-050, D-2223), Owner and Accounts: what clients still owe on issued invoices and
- * what vendors are still owed on due payouts. Both figures are `GET /payments/overview`, the same totals the
- * Outstanding and Vendor payments tabs show with no filter, and each links to its list.
+ * Receivable and payable (T-2064, FLOW-050, D-2223; T-2311), Owner, Manager and Accounts: what clients still owe on issued
+ * invoices, what vendors are still owed on due payouts, and the payout counts pending approval, due, overdue and released.
+ * All are `GET /payments/overview` over the caller's scope (a Manager sees their own clients and vendors); each links to
+ * its list, the counts to the vendor payouts of that `bucket`.
  */
 export function ReceivablePayable() {
   const me = useCurrentUser();
-  const allowed = isOwner(me.role) || isAccounts(me.role);
+  const allowed = isOwner(me.role) || isAccounts(me.role) || isManager(me.role);
   const { data, isError } = usePaymentTotals(allowed);
   if (!allowed) return null;
   return (
@@ -23,6 +24,12 @@ export function ReceivablePayable() {
       <div className="grid gap-3 sm:grid-cols-2">
         <StatCard label="Receivable from clients" icon={ArrowDownLeft} tone="info" value={data && formatPaise(data.clientOutstandingPaise)} error={isError} href="/payments?tab=outstanding" />
         <StatCard label="Payable to vendors" icon={ArrowUpRight} tone="warning" value={data && formatPaise(data.vendorPayoutsDuePaise)} error={isError} href="/payments?tab=vendors" />
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Payouts pending approval" icon={Hourglass} tone="warning" value={data && String(data.payoutPendingApprovalCount)} error={isError} href="/payments?tab=vendors&bucket=PENDING_APPROVAL" />
+        <StatCard label="Payouts due" icon={Clock} tone="info" value={data && String(data.payoutDueCount)} error={isError} href="/payments?tab=vendors&bucket=DUE" />
+        <StatCard label="Payouts overdue" icon={TriangleAlert} tone="danger" value={data && String(data.payoutOverdueCount)} error={isError} href="/payments?tab=vendors&bucket=OVERDUE" />
+        <StatCard label="Payouts released" icon={CircleCheck} tone="success" value={data && String(data.payoutReleasedCount)} error={isError} href="/payments?tab=vendors&bucket=RELEASED" />
       </div>
     </DashboardCard>
   );

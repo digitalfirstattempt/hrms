@@ -132,7 +132,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
         }
       />
       <PaymentOverviewStrip />
-      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "payments" ? null : v, page: null, q: null, method: null, standing: null, month: null, status: null, show: null })} className="mb-4">
+      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "payments" ? null : v, page: null, q: null, method: null, standing: null, month: null, status: null, show: null, bucket: null })} className="mb-4">
         <div className="max-w-full overflow-x-auto">
           <TabsList>
             <TabsTrigger value="payments">Payments</TabsTrigger>

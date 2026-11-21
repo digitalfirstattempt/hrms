@@ -720,14 +720,27 @@ describe('PaymentsService.list', () => {
 
 describe('PaymentsService.overview', () => {
   /** A prisma whose invoice sum and vendor payout groups are fixed. */
-  function overviewPrisma(invoiceSum: object, groups: object[]) {
+  function overviewPrisma(
+    invoiceSum: object,
+    groups: object[],
+    counts: number[] = [0, 0, 0, 0],
+  ) {
     const totalPaise = { ref: 'totalPaise' };
     const prisma = {
       invoice: {
         fields: { totalPaise },
         aggregate: vi.fn().mockResolvedValue({ _sum: invoiceSum }),
       },
-      vendorPayout: { groupBy: vi.fn().mockResolvedValue(groups) },
+      vendorPayout: {
+        groupBy: vi.fn().mockResolvedValue(groups),
+        // pending approval, due, overdue, released: called in that order.
+        count: vi
+          .fn()
+          .mockResolvedValueOnce(counts[0])
+          .mockResolvedValueOnce(counts[1])
+          .mockResolvedValueOnce(counts[2])
+          .mockResolvedValueOnce(counts[3]),
+      },
       $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
     };
     return prisma;
@@ -750,11 +763,16 @@ describe('PaymentsService.overview', () => {
     const prisma = overviewPrisma(
       { totalPaise: 5_000_000, settledPaise: 1_000_000 },
       [DUE, PAID],
+      [3, 4, 5, 6],
     );
     await expect(service(prisma).overview(ACCOUNTS)).resolves.toEqual({
       clientOutstandingPaise: 4_000_000,
       vendorPayoutsDuePaise: 700_000,
       totalPendingPaise: 4_700_000,
+      payoutPendingApprovalCount: 3,
+      payoutDueCount: 4,
+      payoutOverdueCount: 5,
+      payoutReleasedCount: 6,
     });
   });
 
@@ -764,6 +782,10 @@ describe('PaymentsService.overview', () => {
       clientOutstandingPaise: 0,
       vendorPayoutsDuePaise: 0,
       totalPendingPaise: 0,
+      payoutPendingApprovalCount: 0,
+      payoutDueCount: 0,
+      payoutOverdueCount: 0,
+      payoutReleasedCount: 0,
     });
   });
 
@@ -781,5 +803,26 @@ describe('PaymentsService.overview', () => {
     expect(
       JSON.stringify(prisma.vendorPayout.groupBy.mock.calls[0]?.[0]),
     ).toContain(ME);
+    // Every one of the four counts is over the same payout scope (T-2311).
+    expect(prisma.vendorPayout.count).toHaveBeenCalledTimes(4);
+    for (const call of prisma.vendorPayout.count.mock.calls) {
+      expect(JSON.stringify(call[0])).toContain(ME);
+    }
+  });
+
+  it('counts each bucket on India today: overdue is before today, due is today or later', async () => {
+    const prisma = overviewPrisma({ totalPaise: 0, settledPaise: 0 }, []);
+    // 2026-11-21 19:00 UTC is already 22 Nov in India.
+    await service(prisma).overview(
+      ACCOUNTS,
+      new Date('2026-11-21T19:00:00.000Z'),
+    );
+    const wheres = prisma.vendorPayout.count.mock.calls.map((c) =>
+      JSON.stringify(c[0]),
+    );
+    expect(wheres[0]).toContain('"approvedAt":null');
+    expect(wheres[1]).toContain('"dueOn":{"gte":"2026-11-22T00:00:00.000Z"}');
+    expect(wheres[2]).toContain('"dueOn":{"lt":"2026-11-22T00:00:00.000Z"}');
+    expect(wheres[3]).toContain('"status":"PAID"');
   });
 });

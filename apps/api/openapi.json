@@ -36012,6 +36012,20 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "bucket",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING_APPROVAL",
+                "DUE",
+                "OVERDUE",
+                "RELEASED"
+              ]
+            }
           }
         ],
         "responses": {
@@ -81179,12 +81193,28 @@
           },
           "totalPendingPaise": {
             "type": "number"
+          },
+          "payoutPendingApprovalCount": {
+            "type": "number"
+          },
+          "payoutDueCount": {
+            "type": "number"
+          },
+          "payoutOverdueCount": {
+            "type": "number"
+          },
+          "payoutReleasedCount": {
+            "type": "number"
           }
         },
         "required": [
           "clientOutstandingPaise",
           "vendorPayoutsDuePaise",
-          "totalPendingPaise"
+          "totalPendingPaise",
+          "payoutPendingApprovalCount",
+          "payoutDueCount",
+          "payoutOverdueCount",
+          "payoutReleasedCount"
         ]
       },
       "RecordPaymentDto": {
