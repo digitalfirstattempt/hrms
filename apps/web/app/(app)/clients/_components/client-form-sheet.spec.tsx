@@ -29,6 +29,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ClientFormSheet", () => {
+  it("shows the sourcing fee kind with the short percent wording and aligned labels (T-2323)", () => {
+    render(<ClientFormSheet client={null} open onOpenChange={() => undefined} onSaved={() => undefined} />);
+    expect(screen.getByText("Sourcing fee as")).toBeTruthy();
+    expect(screen.getByText("Fee worked out on")).toBeTruthy();
+    expect(screen.queryByText(/Percent of monthly take-hom/)).toBeNull();
+  });
+
   it("says a new client was added, never that its fee waits for approval (T-1677)", async () => {
     const user = userEvent.setup();
     render(<ClientFormSheet client={null} open onOpenChange={() => undefined} onSaved={() => undefined} />);

@@ -299,7 +299,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="AMOUNT">Flat amount</SelectItem>
-                <SelectItem value="PERCENT">Percent of {sourcingBasisPhrase(sourcingBasis, feeCtcBasis)}</SelectItem>
+                <SelectItem value="PERCENT">Percent of salary</SelectItem>
               </SelectContent>
             </Select>
           </Field>
