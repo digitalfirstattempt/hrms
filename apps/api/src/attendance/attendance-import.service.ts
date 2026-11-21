@@ -25,7 +25,8 @@ export const ATTENDANCE_IMPORT_NO_FILE = 'Choose a CSV file.';
  * Bulk attendance from a CSV (T-1911, NEW-087, D-1911). Each row becomes one `attendance_days` row for a person inside the
  * caller's `attendancePeopleScope` (the Owner everyone, a Manager their chain); a row for someone outside it, an archived
  * person, an unknown email or a day that already has attendance is left out and named in `rejected`, so an import never
- * changes a day a person checked in for themselves. The caller is stored as `importedById`.
+ * changes a day a person checked in for themselves. The caller is stored as `importedById`. With `dryRun` (T-2319, D-22319)
+ * every check runs the same way and only the write is skipped; `created` is then the count that would be added.
  */
 @Injectable()
 export class AttendanceImportService {
@@ -37,6 +38,7 @@ export class AttendanceImportService {
   async run(
     caller: Caller,
     file: UploadedCsv | undefined,
+    dryRun = false,
     now: Date = new Date(),
   ): Promise<AttendanceImportResponse> {
     if (!file) throw new BadRequestException(ATTENDANCE_IMPORT_NO_FILE);
@@ -106,6 +108,7 @@ export class AttendanceImportService {
           importedById: caller.id,
         });
       }
+      if (dryRun) return data.length;
       // A row written between the read and now is skipped rather than failing the whole file.
       const result = await tx.attendanceDay.createMany({
         data,
@@ -116,6 +119,6 @@ export class AttendanceImportService {
     // Holiday work earns comp-off like a live check-out (T-2318, D-22318); never fails the import.
     await this.attendance.creditImportedCompOff(written);
     rejected.sort((a, b) => a.line - b.line);
-    return { created, rejected };
+    return { created, dryRun, rejected };
   }
 }

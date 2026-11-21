@@ -2965,7 +2965,17 @@
     "/attendance/import": {
       "post": {
         "operationId": "AttendanceController_importDays",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "dryRun",
+            "required": false,
+            "in": "query",
+            "description": "When true, every row is checked and the same result is returned, but no attendance day is written; `created` is the number that would be added.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "description": "A UTF-8 CSV file, at most 500 rows, with a header row naming email, date, check_in and optionally check_out (HH:MM, India time).",
@@ -49415,6 +49425,9 @@
           "created": {
             "type": "number"
           },
+          "dryRun": {
+            "type": "boolean"
+          },
           "rejected": {
             "type": "array",
             "items": {
@@ -49424,6 +49437,7 @@
         },
         "required": [
           "created",
+          "dryRun",
           "rejected"
         ]
       },

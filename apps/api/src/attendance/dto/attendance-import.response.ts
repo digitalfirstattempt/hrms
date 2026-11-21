@@ -15,8 +15,13 @@ export class AttendanceImportProblem {
 
 /** `POST /attendance/import`: what was loaded and what was left out, with a reason for each. */
 export class AttendanceImportResponse {
+  /** Rows loaded; on a dry run, the rows that would be loaded. */
   @ApiProperty()
   created: number;
+
+  /** True when this was a check only (`?dryRun=true`): nothing was written. */
+  @ApiProperty()
+  dryRun: boolean;
 
   @ApiProperty({ type: [AttendanceImportProblem] })
   rejected: AttendanceImportProblem[];

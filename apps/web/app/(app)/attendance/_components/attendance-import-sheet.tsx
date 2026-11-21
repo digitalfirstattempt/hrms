@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { saveBlob } from "@/lib/save-blob";
 import { attendanceErrorReport } from "./attendance-import-report";
 import { previewAttendanceCsv, type ImportPreview } from "./attendance-import-preview";
-import { useImportAttendance, type AttendanceImportResult } from "./queries";
+import { useCheckAttendanceImport, useImportAttendance, type AttendanceImportResult } from "./queries";
 
 const TEMPLATE = "email,date,check_in,check_out\n";
 
@@ -23,6 +23,7 @@ const days = (count: number) => `${count} ${count === 1 ? "day" : "days"}`;
 
 /** The summary line: what was added and what was left out. */
 function importSummary(result: AttendanceImportResult) {
+  if (result.dryRun) return `Check only, nothing was saved: ${days(result.created)} would be added, ${result.rejected.length} would not be imported.`;
   return `${days(result.created)} added, ${result.rejected.length} not imported.`;
 }
 
@@ -32,8 +33,9 @@ function downloadTemplate() {
 
 /**
  * Import attendance days from a CSV file (T-2301, NEW-087, T-1911), in a right-hand sheet. The file is checked in the browser
- * (columns, row count) before it goes; the API has no dry run, so a row's own problems (unknown person, a day that already has
- * attendance, a bad time) are listed after Import with their line and reason, and the good rows are in.
+ * (columns, row count) before it goes. "Check rows" (T-2319, D-22319) sends it with `?dryRun=true`: the API runs every check
+ * (unknown person, a day that already has attendance, out of scope, a bad time) and lists each refused row with its line and
+ * reason, saving nothing. Import then gives the same list and saves the good rows.
  */
 export function AttendanceImportSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
@@ -51,6 +53,7 @@ export function AttendanceImportSheet({ open, onOpenChange }: { open: boolean; o
 
 function ImportForm({ onClose }: { onClose: () => void }) {
   const importDays = useImportAttendance();
+  const checkRows = useCheckAttendanceImport();
   const [fileError, setFileError] = useState<string | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [result, setResult] = useState<AttendanceImportResult | null>(null);
@@ -61,6 +64,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
     setFileError(null);
     setResult(null);
     importDays.reset();
+    checkRows.reset();
     const file = event.target.files?.[0];
     if (!file) {
       setPreview(null);
@@ -69,15 +73,28 @@ function ImportForm({ onClose }: { onClose: () => void }) {
     setPreview(previewAttendanceCsv(await file.text()));
   };
 
-  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const file = new FormData(event.currentTarget).get("file");
+  const chosenFile = (form: HTMLFormElement) => {
+    const file = new FormData(form).get("file");
     if (!(file instanceof File) || file.size === 0) {
       setFileError("Choose a CSV file.");
-      return;
+      return null;
     }
-    if (preview && !preview.ok) return;
+    if (preview && !preview.ok) return null;
     setFileError(null);
+    return file;
+  };
+
+  const onCheck = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const file = event.currentTarget.form ? chosenFile(event.currentTarget.form) : null;
+    if (!file) return;
+    setResult(null);
+    checkRows.mutate(file, { onSuccess: (data) => setResult(data) });
+  };
+
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const file = chosenFile(event.currentTarget);
+    if (!file) return;
     importDays.mutate(file, {
       onSuccess: (data) => {
         setResult(data);
@@ -89,7 +106,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Form error={importDays.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={importDays.error ?? checkRows.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <Field id="attendance-import-file" label="CSV file" required error={fileError}>
           <Input
@@ -123,7 +140,10 @@ function ImportForm({ onClose }: { onClose: () => void }) {
         <Button type="button" variant="outline" onClick={onClose}>
           {result ? "Close" : "Cancel"}
         </Button>
-        <Button type="submit" disabled={importDays.isPending || (preview !== null && !preview.ok)}>
+        <Button type="button" variant="outline" disabled={checkRows.isPending || importDays.isPending || (preview !== null && !preview.ok)} onClick={onCheck}>
+          {checkRows.isPending ? "Checking…" : "Check rows"}
+        </Button>
+        <Button type="submit" disabled={importDays.isPending || checkRows.isPending || (preview !== null && !preview.ok)}>
           {importDays.isPending ? "Importing…" : "Import attendance"}
         </Button>
       </SheetFooter>
@@ -161,7 +181,7 @@ function PreviewTable({ preview }: { preview: Extract<ImportPreview, { ok: true 
           </TableBody>
         </Table>
       </div>
-      <p className="text-xs text-muted-foreground">People, days and times are checked when you import.</p>
+      <p className="text-xs text-muted-foreground">Use Check rows to see people, days and times that would be refused before you import; nothing is saved by a check.</p>
     </section>
   );
 }
@@ -178,7 +198,7 @@ function ImportResult({ result }: { result: AttendanceImportResult }) {
                 <TableRow>
                   <TableHead className="text-overline text-right uppercase">Line</TableHead>
                   <TableHead className="text-overline uppercase">Email</TableHead>
-                  <TableHead className="text-overline uppercase">Why it was not imported</TableHead>
+                  <TableHead className="text-overline uppercase">{result.dryRun ? "Why it would not be imported" : "Why it was not imported"}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
