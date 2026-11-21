@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, feeBasisPhrase, sourcingBasisPhrase, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
+import { CLIENT_FEE_MODEL_LABEL, canSetSubmissionFields, CLIENT_SERVICE_TYPE_LABEL, feeBasisPhrase, sourcingBasisPhrase, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
 import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -27,6 +27,7 @@ import { ClientEscalations } from "./client-escalations";
 import { ClientGstCertificate } from "./client-gst-certificate";
 import { ClientHistory } from "./client-history";
 import { ClientRateEscalations } from "./client-rate-escalations";
+import { ClientSubmissionFields } from "./client-submission-fields";
 import { ClientStatusBadge } from "./client-status-badge";
 import { ContractChip } from "./contract-chip";
 import { useCan } from "@/lib/permissions";
@@ -201,6 +202,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
         {RENEWAL_READ_ROLES.some((r) => r === me.role) && <ClientRateEscalations clientId={client.id} canWrite={canWrite} />}
         {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
         <ClientContacts clientId={client.id} canWrite={canWrite} />
+        <ClientSubmissionFields client={client} canSet={canSetSubmissionFields(me.role) && !archived} />
         {canManage(me.role) && <ClientCovers client={client} canSet={canWrite} />}
         {canReadClientAgreements(me.role) && <ClientGstCertificate clientId={client.id} canWrite={canWrite} />}
         {canReadClientAgreements(me.role) && <ClientAgreements clientId={client.id} canWrite={canWrite} />}

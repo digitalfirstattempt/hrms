@@ -55385,6 +55385,21 @@
           "name": {
             "type": "string"
           },
+          "requiredSubmissionFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "currentCtc",
+                "expectedCtc",
+                "noticePeriod",
+                "currentLocation",
+                "dateOfBirth",
+                "skills",
+                "resume"
+              ]
+            }
+          },
           "sourcingFeePaise": {
             "type": "number",
             "nullable": true
@@ -55414,7 +55429,8 @@
         "required": [
           "id",
           "code",
-          "name"
+          "name",
+          "requiredSubmissionFields"
         ]
       },
       "RequirementAssignmentResponse": {

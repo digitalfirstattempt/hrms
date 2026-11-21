@@ -34,7 +34,7 @@ export function RequirementPicker({ required, ...props }: PickerProps & { requir
       onType={search.setTyped}
       loadError={error}
       isPending={isPending}
-      options={data?.items.map((r) => ({ id: r.id, title: r.title, detail: `${requirementCode(r.code)} · ${r.client.name}` }))}
+      options={data?.items.map((r) => ({ id: r.id, title: r.title, detail: `${requirementCode(r.code)} · ${r.client.name}`, requiredFields: r.client.requiredSubmissionFields }))}
       emptyHint="No open requirements of yours match."
     />
   );

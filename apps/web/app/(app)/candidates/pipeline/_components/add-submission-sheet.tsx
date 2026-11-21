@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { PrescreenAnswers, firstUnanswered, usePrescreenQuestions } from "@/components/patterns/prescreen-answers";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { OptionPicker, useSettledSearch, type PickerOption, type PickerProps } from "@/components/patterns/option-picker";
+import { RequiredFieldsNote } from "@/components/patterns/required-fields-note";
 import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -44,6 +45,8 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
   // Answers to the chosen requirement's pre-screening questions (T-888), by question id.
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [tried, setTried] = useState(false);
+  // The API's one-sentence refusal (a field the client requires is missing on the candidate, T-2316) stays beside the form.
+  const [refused, setRefused] = useState<string | null>(null);
   const questions = usePrescreenQuestions(requirement?.id ?? null);
   // T-1646: a hint only; the API refuses a repeat application and a joined candidate again on save.
   const duplicates = useDuplicateCheck(candidate?.id ?? null, requirement?.id ?? null).data;
@@ -61,6 +64,7 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
     if (!candidate || !requirement) return;
     // The API enforces the same rules; this only saves a round trip. Wait for the questions before sending.
     if (!questions.data || firstUnanswered(questions.data.items, answers)) return;
+    setRefused(null);
     const ids = new Set(questions.data.items.map((q) => q.id));
     create.mutate(
       {
@@ -75,28 +79,38 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
           toast.success(`${saved.candidate.name} added to the pipeline for ${saved.requirement.title}.`);
           onSaved(saved);
         },
-        onError: (e) => toast.error(errorMessage(e)),
+        onError: (e) => setRefused(errorMessage(e)),
       },
     );
   };
 
   return (
     <form onSubmit={onSubmit} className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
-      <CandidatePicker selected={candidate} onSelect={setCandidate} error={errors.candidate} />
+      <CandidatePicker
+        selected={candidate}
+        onSelect={(chosen) => {
+          setCandidate(chosen);
+          setRefused(null);
+        }}
+        error={errors.candidate}
+      />
       <RequirementPicker
         selected={requirement}
         onSelect={(chosen) => {
           setRequirement(chosen);
+          setRefused(null);
           setAnswers({});
           setTried(false);
         }}
         error={errors.requirement}
       />
+      {requirement && <RequiredFieldsNote fields={requirement.requiredFields ?? []} />}
       {duplicates && notInterested && <ErrorNote>{notInterestedMessage(duplicates.lastContactOutcome)}</ErrorNote>}
       {duplicates?.joined && <ErrorNote>This candidate has already joined, so they cannot be put forward again.</ErrorNote>}
       {requirement && duplicates?.alreadyOnThisJob && <ErrorNote>This candidate is already in the pipeline for this requirement.</ErrorNote>}
       {duplicates && <ActiveElsewhereNote others={duplicates.activeElsewhere} hidden={duplicates.activeElsewhereHidden} />}
       <PrescreenAnswers requirementId={requirement?.id ?? null} answers={answers} onChange={setAnswers} showErrors={tried} />
+      {refused && <ErrorNote>{refused}</ErrorNote>}
       <SheetFooter className="flex-row justify-end p-0">
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel

@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 /** Wait after the last keystroke before searching. */
 const SEARCH_DELAY_MS = 250;
 
-export type PickerOption = { id: string; title: string; detail: string };
+/** `requiredFields`: what the option's client requires of a candidate (the requirement picker only, T-2322). */
+export type PickerOption = { id: string; title: string; detail: string; requiredFields?: string[] };
 
 /** The search text, settled `SEARCH_DELAY_MS` after the last keystroke, so typing doesn't call the API per key. */
 export function useSettledSearch() {

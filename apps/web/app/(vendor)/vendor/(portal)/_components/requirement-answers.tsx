@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { RequiredFieldsNote } from "@/components/patterns/required-fields-note";
 import { Field } from "@/components/patterns/field";
 import { useSettledSearch } from "@/components/patterns/option-picker";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,7 @@ import { requirementLabel, withSelected } from "./format";
 import { type AssignedRequirement, PICKER_SIZE, useRequirementChoices } from "./queries";
 
 export type Question = AssignedRequirement["prescreenQuestions"][number];
-export type Choice = { id: string; label: string; questions: Question[] };
+export type Choice = { id: string; label: string; questions: Question[]; requiredFields: string[] };
 
 /** The picker's value for "none": a Select item cannot have an empty value. */
 const NO_REQUIREMENT = "none";
@@ -55,7 +56,7 @@ export function RequirementAnswers({
   const requirements = useRequirementChoices(search.q);
   const live = requirements.data?.items ?? [];
   const choices = withSelected(
-    live.map((item) => ({ id: item.id, label: requirementLabel(item), questions: item.prescreenQuestions })),
+    live.map((item) => ({ id: item.id, label: requirementLabel(item), questions: item.prescreenQuestions, requiredFields: item.requiredSubmissionFields })),
     value,
   );
   const shown = value ? (choices.find((c) => c.id === value.id) ?? value) : null;
@@ -102,6 +103,7 @@ export function RequirementAnswers({
           </SelectContent>
         </Select>
       </Field>
+      {shown && <RequiredFieldsNote fields={shown.requiredFields} lead="Required when submitting" />}
       {shown && shown.questions.length > 0 && (
         <fieldset className="grid min-w-0 gap-3 rounded-md border p-3">
           <legend className="px-1 text-sm font-medium">Questions for this requirement</legend>
