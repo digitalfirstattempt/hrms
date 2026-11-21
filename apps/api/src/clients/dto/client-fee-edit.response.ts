@@ -1,6 +1,8 @@
 import {
   CLIENT_FEE_CTC_BASES,
+  CLIENT_SOURCING_FEE_BASES,
   type ClientFeeCtcBasis,
+  type ClientSourcingFeeBasis,
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
@@ -29,6 +31,13 @@ export class ClientFeeEditResponse {
 
   @ApiProperty({ enum: CLIENT_FEE_CTC_BASES, nullable: true })
   toFeeCtcBasis: ClientFeeCtcBasis | null;
+
+  /** The sourcing fee's own basis before and after (T-2312); null = it followed the fee basis. */
+  @ApiProperty({ enum: CLIENT_SOURCING_FEE_BASES, nullable: true })
+  fromSourcingFeeCtcBasis: ClientSourcingFeeBasis | null;
+
+  @ApiProperty({ enum: CLIENT_SOURCING_FEE_BASES, nullable: true })
+  toSourcingFeeCtcBasis: ClientSourcingFeeBasis | null;
 
   @ApiProperty({ type: String, nullable: true })
   reason: string | null;

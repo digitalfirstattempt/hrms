@@ -5,9 +5,11 @@ import {
   creditDaysFor,
   expectedAmount,
   expectedInvoice,
+  type FeeCtcBasis,
   missingFeeInputMessage,
   percentBase,
   sourcingAmount,
+  type SourcingFee,
 } from './expected-invoice.js';
 
 const base = {
@@ -220,7 +222,15 @@ describe('the sourcing fee (T-2053, D-2132)', () => {
     expect(clientSourcing({ ...staffing, sourcingFeePaise: 100 })).toEqual({
       paise: 100,
       basisPoints: null,
+      ctcBasis: null,
     });
+    expect(
+      clientSourcing({
+        ...staffing,
+        sourcingFeeBasisPoints: 500,
+        sourcingFeeCtcBasis: 'TAKE_HOME',
+      }),
+    ).toMatchObject({ ctcBasis: 'TAKE_HOME' });
   });
 
   it('takes the place of the client fee: flat, or a share of the annual CTC', () => {
@@ -282,13 +292,62 @@ describe('the sourcing fee (T-2053, D-2132)', () => {
   });
 });
 
+describe('the sourcing fee basis of its own (T-2312, D-22312)', () => {
+  const joining = {
+    ...base,
+    annualCtcPaise: 36_000_000 as number | null,
+    monthlyTakeHomePaise: 2_000_000 as number | null,
+  };
+  const percent = (ctcBasis?: SourcingFee['ctcBasis']): SourcingFee => ({
+    paise: null,
+    basisPoints: 500,
+    ctcBasis,
+  });
+  const amount = (sourcing: SourcingFee, feeCtcBasis: FeeCtcBasis) =>
+    expectedAmount({ ...joining, sourcing, feeCtcBasis }).amountPaise;
+
+  it('prices on the fee basis when the client has no sourcing basis (nothing moves for existing rows)', () => {
+    expect(amount(percent(), null)).toBe(1_800_000);
+    expect(amount(percent(null), 'MONTHLY_CTC')).toBe(150_000);
+    expect(amount(percent(null), 'TAKE_HOME')).toBe(100_000);
+  });
+
+  it('keeps its own basis whatever the fee basis is', () => {
+    for (const feeBasis of [null, 'MONTHLY_CTC', 'TAKE_HOME'] as const) {
+      expect(amount(percent('ANNUAL_CTC'), feeBasis)).toBe(1_800_000);
+      expect(amount(percent('MONTHLY_CTC'), feeBasis)).toBe(150_000);
+      expect(amount(percent('TAKE_HOME'), feeBasis)).toBe(100_000);
+    }
+  });
+
+  it('names the take-home of its own basis when it is missing', () => {
+    expect(
+      expectedAmount({
+        ...joining,
+        sourcing: percent('TAKE_HOME'),
+        feeCtcBasis: null,
+        monthlyTakeHomePaise: null,
+      }).missing,
+    ).toBe('MONTHLY_TAKE_HOME');
+  });
+
+  it('does not touch a flat sourcing fee', () => {
+    expect(
+      amount(
+        { paise: 700_000, basisPoints: null, ctcBasis: null },
+        'TAKE_HOME',
+      ),
+    ).toBe(700_000);
+  });
+});
+
 describe('the sourcing fee basis (T-2306, D-22306)', () => {
   const percent = { paise: null, basisPoints: 500 };
   const joining = {
     ...base,
     annualCtcPaise: 36_000_000 as number | null,
     monthlyTakeHomePaise: 2_000_000 as number | null,
-    sourcing: percent as { paise: number | null; basisPoints: number | null },
+    sourcing: percent as SourcingFee,
   };
 
   it('takes the percent of the annual CTC when no basis is set', () => {

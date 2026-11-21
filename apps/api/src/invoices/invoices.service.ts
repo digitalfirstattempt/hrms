@@ -339,6 +339,7 @@ const BILLING_REQUIREMENT_SELECT = {
       serviceType: true,
       sourcingFeePaise: true,
       sourcingFeeBasisPoints: true,
+      sourcingFeeCtcBasis: true,
       feeCtcBasis: true,
       billingDays: true,
       creditDays: true,

@@ -47,8 +47,36 @@ export const CLIENT_FEE_CTC_BASIS_LABEL: Record<ClientFeeCtcBasis, string> = {
 };
 
 /**
- * What a percent fee is a share of, in a sentence ("5% of monthly take-home"): the client's one fee basis, which
- * applies to its percent sourcing fee and its percent recurring fee alike (T-2306, D-22306); null = the annual CTC.
+ * What a client's percent sourcing fee is a share of (T-2312, D-22312): its own basis, apart from the fee basis of the
+ * recurring fee. The API's Prisma enum `ClientSourcingFeeBasis` uses this list. Null on the client = follow the fee basis.
+ */
+export const CLIENT_SOURCING_FEE_BASES = ["ANNUAL_CTC", "MONTHLY_CTC", "TAKE_HOME"] as const;
+export type ClientSourcingFeeBasis = (typeof CLIENT_SOURCING_FEE_BASES)[number];
+
+export const CLIENT_SOURCING_FEE_BASIS_LABEL: Record<ClientSourcingFeeBasis, string> = {
+  ANNUAL_CTC: "Annual CTC",
+  MONTHLY_CTC: "Monthly CTC",
+  TAKE_HOME: "Take-home pay",
+};
+
+/**
+ * What a client's percent sourcing fee is a share of, in a sentence: its own basis when set, else the client's fee
+ * basis (`feeBasisPhrase`), so a client with no sourcing basis keeps pricing on its fee basis (T-2312).
+ */
+export function sourcingBasisPhrase(
+  sourcingBasis: ClientSourcingFeeBasis | null | undefined,
+  feeBasis: ClientFeeCtcBasis | null | undefined,
+): string {
+  if (sourcingBasis === "MONTHLY_CTC") return "monthly CTC";
+  if (sourcingBasis === "TAKE_HOME") return "monthly take-home";
+  if (sourcingBasis === "ANNUAL_CTC") return "annual CTC";
+  return feeBasisPhrase(feeBasis);
+}
+
+/**
+ * What a percent fee is a share of, in a sentence ("5% of monthly take-home"): the client's fee basis of the
+ * recurring fee; the percent sourcing fee follows it only while the client has no sourcing basis of its own (T-2312);
+ * null = the annual CTC.
  */
 export function feeBasisPhrase(basis: ClientFeeCtcBasis | null | undefined): string {
   if (basis === "MONTHLY_CTC") return "monthly CTC";
@@ -133,6 +161,7 @@ export const CLIENT_COMMERCIAL_FIELD_LABEL = {
   sourcingFeePaise: "Sourcing fee",
   sourcingFeeBasisPoints: "Sourcing fee percentage",
   feeCtcBasis: "Fee basis",
+  sourcingFeeCtcBasis: "Sourcing fee basis",
   billingDays: "Billing days",
   creditDays: "Credit days",
   replacementDeadlineDays: "Replacement deadline days",

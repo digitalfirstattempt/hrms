@@ -5,6 +5,8 @@ describe('feeEditOf', () => {
     sourcingFeePaise: 500000 as number | null,
     sourcingFeeBasisPoints: null as number | null,
     feeCtcBasis: 'MONTHLY_CTC' as const,
+    sourcingFeeCtcBasis: null as
+      'ANNUAL_CTC' | 'MONTHLY_CTC' | 'TAKE_HOME' | null,
   };
 
   it('is null when nothing changed', () => {
@@ -19,6 +21,8 @@ describe('feeEditOf', () => {
       toSourcingFeeBasisPoints: null,
       fromFeeCtcBasis: 'MONTHLY_CTC',
       toFeeCtcBasis: 'MONTHLY_CTC',
+      fromSourcingFeeCtcBasis: null,
+      toSourcingFeeCtcBasis: null,
     });
   });
 
@@ -28,6 +32,7 @@ describe('feeEditOf', () => {
         sourcingFeePaise: null,
         sourcingFeeBasisPoints: null,
         feeCtcBasis: 'TAKE_HOME',
+        sourcingFeeCtcBasis: null,
       }),
     ).toEqual({
       fromSourcingFeePaise: 500000,
@@ -36,6 +41,8 @@ describe('feeEditOf', () => {
       toSourcingFeeBasisPoints: null,
       fromFeeCtcBasis: 'MONTHLY_CTC',
       toFeeCtcBasis: 'TAKE_HOME',
+      fromSourcingFeeCtcBasis: null,
+      toSourcingFeeCtcBasis: null,
     });
   });
 
@@ -46,11 +53,13 @@ describe('feeEditOf', () => {
           sourcingFeePaise: null,
           sourcingFeeBasisPoints: null,
           feeCtcBasis: null,
+          sourcingFeeCtcBasis: null,
         },
         {
           sourcingFeePaise: 100,
           sourcingFeeBasisPoints: null,
           feeCtcBasis: null,
+          sourcingFeeCtcBasis: null,
         },
       ),
     ).not.toBeNull();
@@ -96,6 +105,26 @@ describe('feeEditOf', () => {
       toSourcingFeeBasisPoints: 800,
       fromFeeCtcBasis: 'MONTHLY_CTC',
       toFeeCtcBasis: null,
+    });
+  });
+
+  it('records a sourcing basis change with before and after, apart from the fee basis (T-2312)', () => {
+    const percent = {
+      ...base,
+      sourcingFeePaise: null,
+      sourcingFeeBasisPoints: 500,
+    };
+    expect(
+      feeEditOf(percent, { ...percent, sourcingFeeCtcBasis: 'TAKE_HOME' }),
+    ).toEqual({
+      fromSourcingFeePaise: null,
+      toSourcingFeePaise: null,
+      fromSourcingFeeBasisPoints: 500,
+      toSourcingFeeBasisPoints: 500,
+      fromFeeCtcBasis: 'MONTHLY_CTC',
+      toFeeCtcBasis: 'MONTHLY_CTC',
+      fromSourcingFeeCtcBasis: null,
+      toSourcingFeeCtcBasis: 'TAKE_HOME',
     });
   });
 });

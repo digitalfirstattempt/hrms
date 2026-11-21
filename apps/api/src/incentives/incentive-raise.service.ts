@@ -115,6 +115,7 @@ const JOINING_SELECT = {
               serviceType: true,
               sourcingFeePaise: true,
               sourcingFeeBasisPoints: true,
+              sourcingFeeCtcBasis: true,
               feeCtcBasis: true,
             },
           },

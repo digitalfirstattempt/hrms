@@ -16989,6 +16989,8 @@ export interface components {
             feeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
             sourcingFeePaise: number | null;
             sourcingFeeBasisPoints: number | null;
+            /** @enum {string|null} */
+            sourcingFeeCtcBasis: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
             targetJoinings: number | null;
             /** Format: date */
             closingDate: string | null;
@@ -17061,6 +17063,10 @@ export interface components {
             fromFeeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
             /** @enum {string|null} */
             toFeeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            /** @enum {string|null} */
+            fromSourcingFeeCtcBasis: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
+            /** @enum {string|null} */
+            toSourcingFeeCtcBasis: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
             reason: string | null;
             changedBy: components["schemas"]["ClientManager"];
             /** Format: date-time */
@@ -17169,6 +17175,8 @@ export interface components {
             feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
             sourcingFeePaise?: number | null;
             sourcingFeeBasisPoints?: number | null;
+            /** @enum {string|null} */
+            sourcingFeeCtcBasis?: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
             targetJoinings?: number | null;
             /**
              * Format: date
@@ -17226,6 +17234,8 @@ export interface components {
             feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
             sourcingFeePaise?: number | null;
             sourcingFeeBasisPoints?: number | null;
+            /** @enum {string|null} */
+            sourcingFeeCtcBasis?: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
             targetJoinings?: number | null;
             /**
              * Format: date

@@ -3,12 +3,14 @@ import {
   CLIENT_FEE_CTC_BASES,
   CLIENT_FEE_MODELS,
   CLIENT_SERVICE_TYPES,
+  CLIENT_SOURCING_FEE_BASES,
   CLIENT_STATUSES,
   CLIENT_SUBMISSION_FIELDS,
   type ClientApprovalStatus,
   type ClientFeeCtcBasis,
   type ClientFeeModel,
   type ClientServiceType,
+  type ClientSourcingFeeBasis,
   type ClientStatus,
   type Page,
 } from '@fa/shared';
@@ -112,13 +114,17 @@ export class ClientResponse {
   @ApiProperty({ type: Number, nullable: true })
   sourcingFeePaise: number | null;
 
-  /** The sourcing fee as a share of the client's fee basis (`feeCtcBasis`, annual CTC when null), in basis points (T-2053, T-2306); at most one of this and `sourcingFeePaise` is set. Null for a role that may not see fees. */
+  /** The sourcing fee as a share of the client's fee basis (`sourcingFeeCtcBasis`, else `feeCtcBasis`, annual CTC when null), in basis points (T-2053, T-2306, T-2312); at most one of this and `sourcingFeePaise` is set. Null for a role that may not see fees. */
   @ApiProperty({ type: Number, nullable: true, minimum: 1, maximum: 10000 })
   sourcingFeeBasisPoints: number | null;
 
   /** Extra candidate fields this client needs before a candidate is put forward (T-2316): `CLIENT_SUBMISSION_FIELDS` keys. */
   @ApiProperty({ enum: CLIENT_SUBMISSION_FIELDS, isArray: true })
   requiredSubmissionFields: string[];
+
+  /** What the percent sourcing fee is a share of; null = it follows `feeCtcBasis` (T-2312). Null for a role that may not see fees. */
+  @ApiProperty({ enum: CLIENT_SOURCING_FEE_BASES, nullable: true })
+  sourcingFeeCtcBasis: ClientSourcingFeeBasis | null;
 
   @ApiProperty({ type: Number, nullable: true })
   targetJoinings: number | null;
