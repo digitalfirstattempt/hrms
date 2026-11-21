@@ -120,7 +120,9 @@ describe('VendorPortalRequirementsService.list', () => {
       'title',
       'vendorResponses',
     ]);
-    expect(args.select.client).toEqual({ select: { name: true } });
+    expect(args.select.client).toEqual({
+      select: { name: true, requiredSubmissionFields: true },
+    });
     // only this vendor's own answer is read
     expect(args.select.vendorResponses).toMatchObject({
       where: { vendorId: VENDOR_ID },
