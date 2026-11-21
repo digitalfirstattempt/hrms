@@ -5,12 +5,19 @@ import {
   Logger,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import { REPORT_LABEL, canReceiveReport } from '@fa/shared';
+import {
+  BUILDER_DATASET_LABEL,
+  REPORT_LABEL,
+  canReceiveReport,
+  type BuilderDataset,
+} from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { MailSendError, MailService } from '../mail/mail.service.js';
 import { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import { scheduledReportMail } from '../mail/scheduled-report-mail.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { builderRecipientRoles } from '../reports/builder-recipients.js';
+import { ReportBuilderService } from '../reports/report-builder.service.js';
 import { ReportsService } from '../reports/reports.service.js';
 import { latestDue, reportDates } from './schedule-due.js';
 
@@ -26,11 +33,23 @@ const NO_RECIPIENT =
   'None of the people this report goes to can get it any more.';
 const INTERRUPTED =
   'The server stopped before this report was sent. It may not have gone out.';
+const SAVED_REPORT_GONE =
+  'The saved report was deleted, so this schedule sent nothing.';
 const UNKNOWN = 'The report could not be sent.';
 
 const SCHEDULE_SELECT = {
   id: true,
   kind: true,
+  builderReport: {
+    select: {
+      name: true,
+      dataset: true,
+      columns: true,
+      q: true,
+      filter: true,
+      archivedAt: true,
+    },
+  },
   statusFilter: true,
   frequency: true,
   weekday: true,
@@ -70,6 +89,7 @@ export class ScheduledReportRunner implements OnModuleDestroy {
     private readonly reports: ReportsService,
     private readonly mail: MailService,
     private readonly branding: AgencyBrandingService,
+    private readonly builder: ReportBuilderService,
   ) {}
 
   start(): void {
@@ -171,24 +191,61 @@ export class ScheduledReportRunner implements OnModuleDestroy {
     due: Date,
     now: Date,
   ): Promise<{ rowCount: number; recipientCount: number }> {
-    // A client revenue report skips a recipient whose role cannot open it (a TL on Client profitability, say), so
-    // an older schedule or a role change never mails client rates (T-1767, D-2172, Excel FLOW-016).
-    const to = schedule.recipients
-      .filter(
-        (r) =>
-          r.user.archivedAt === null &&
-          canReceiveReport(r.user.role, schedule.kind),
-      )
-      .map((r) => r.user.email);
-    if (to.length === 0) throw new ConflictException(NO_RECIPIENT);
     const { from, to: end } = reportDates(schedule.frequency, due);
-    // The owner's own scope, read fresh: a role change since the schedule was saved applies here.
-    const file = await this.reports.export(
-      schedule.owner,
-      schedule.kind,
-      { from, to: end, status: schedule.statusFilter ?? undefined },
-      now,
-    );
+    const live = schedule.recipients.filter((r) => r.user.archivedAt === null);
+    let title: string;
+    let to: string[];
+    let file: { fileName: string; csv: string; rowCount: number };
+    if (schedule.builderReport) {
+      // A saved builder report (T-2300): the schedule's window overrides the saved period, the columns are the owner's
+      // today, and a recipient whose role is not offered every column is dropped, so a role change never leaks a column.
+      const saved = schedule.builderReport;
+      if (saved.archivedAt !== null) {
+        throw new ConflictException(SAVED_REPORT_GONE);
+      }
+      const dataset = saved.dataset as BuilderDataset;
+      const roles = await builderRecipientRoles(
+        this.prisma,
+        schedule.owner.agencyId,
+        dataset,
+        saved.columns,
+      );
+      to = live
+        .filter((r) => roles.includes(r.user.role))
+        .map((r) => r.user.email);
+      if (to.length === 0) throw new ConflictException(NO_RECIPIENT);
+      title = `${saved.name} (${BUILDER_DATASET_LABEL[dataset]})`;
+      file = await this.builder.csv(
+        schedule.owner,
+        dataset,
+        {
+          columns: saved.columns,
+          from,
+          to: end,
+          q: saved.q ?? undefined,
+          filter: saved.filter ?? undefined,
+        },
+        now,
+      );
+    } else if (schedule.kind) {
+      const kind = schedule.kind;
+      // A client revenue report skips a recipient whose role cannot open it (a TL on Client profitability, say), so
+      // an older schedule or a role change never mails client rates (T-1767, D-2172, Excel FLOW-016).
+      to = live
+        .filter((r) => canReceiveReport(r.user.role, kind))
+        .map((r) => r.user.email);
+      if (to.length === 0) throw new ConflictException(NO_RECIPIENT);
+      title = REPORT_LABEL[kind];
+      // The owner's own scope, read fresh: a role change since the schedule was saved applies here.
+      file = await this.reports.export(
+        schedule.owner,
+        kind,
+        { from, to: end, status: schedule.statusFilter ?? undefined },
+        now,
+      );
+    } else {
+      throw new ConflictException(SAVED_REPORT_GONE);
+    }
     const wording = await this.branding.wording(
       schedule.owner,
       'SCHEDULED_REPORT_EMAIL',
@@ -196,7 +253,7 @@ export class ScheduledReportRunner implements OnModuleDestroy {
     await this.mail.send(
       scheduledReportMail(
         {
-          title: REPORT_LABEL[schedule.kind],
+          title,
           from,
           to: end,
           rowCount: file.rowCount,

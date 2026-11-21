@@ -39803,6 +39803,15 @@
                 "APPLICATION_SOURCES"
               ]
             }
+          },
+          {
+            "name": "builderReportId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -40075,6 +40084,244 @@
         },
         "tags": [
           "SavedReportFilters"
+        ]
+      }
+    },
+    "/saved-builder-reports": {
+      "get": {
+        "operationId": "SavedBuilderReportsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dataset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CANDIDATES",
+                "SUBMISSIONS",
+                "JOININGS",
+                "INVOICES"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedBuilderReportPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role cannot use the builder."
+          }
+        },
+        "tags": [
+          "SavedBuilderReports"
+        ]
+      },
+      "post": {
+        "operationId": "SavedBuilderReportsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSavedBuilderReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedBuilderReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name, columns or filter are not valid."
+          },
+          "403": {
+            "description": "Your role cannot use the builder."
+          },
+          "409": {
+            "description": "The name is taken, or too many reports are saved."
+          }
+        },
+        "tags": [
+          "SavedBuilderReports"
+        ]
+      }
+    },
+    "/saved-builder-reports/{id}/run": {
+      "get": {
+        "operationId": "SavedBuilderReportsController_run",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuilderResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role cannot use the builder."
+          },
+          "404": {
+            "description": "This saved report was not found."
+          }
+        },
+        "tags": [
+          "SavedBuilderReports"
+        ]
+      }
+    },
+    "/saved-builder-reports/{id}": {
+      "get": {
+        "operationId": "SavedBuilderReportsController_find",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedBuilderReportResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role cannot use the builder."
+          },
+          "404": {
+            "description": "This saved report was not found."
+          }
+        },
+        "tags": [
+          "SavedBuilderReports"
+        ]
+      },
+      "delete": {
+        "operationId": "SavedBuilderReportsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "Your role cannot use the builder."
+          },
+          "404": {
+            "description": "This saved report was not found."
+          }
+        },
+        "tags": [
+          "SavedBuilderReports"
         ]
       }
     },
@@ -89616,6 +89863,32 @@
           "pageSize"
         ]
       },
+      "ScheduledBuilderReport": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "CANDIDATES",
+              "SUBMISSIONS",
+              "JOININGS",
+              "INVOICES"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "dataset"
+        ]
+      },
       "ScheduledReportRunSummary": {
         "type": "object",
         "properties": {
@@ -89676,6 +89949,17 @@
               "PLACEMENT_PROFITABILITY",
               "BILLING_DISPUTES",
               "APPLICATION_SOURCES"
+            ],
+            "nullable": true,
+            "description": "The standard report; null for a saved builder report."
+          },
+          "builderReport": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScheduledBuilderReport"
+              }
             ]
           },
           "statusFilter": {
@@ -89737,6 +90021,7 @@
           "id",
           "owner",
           "kind",
+          "builderReport",
           "statusFilter",
           "frequency",
           "weekday",
@@ -89818,7 +90103,13 @@
               "PLACEMENT_PROFITABILITY",
               "BILLING_DISPUTES",
               "APPLICATION_SOURCES"
-            ]
+            ],
+            "description": "A standard report. Send exactly one of `kind` and `builderReportId`."
+          },
+          "builderReportId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "One of your saved custom reports (T-2300)."
           },
           "statusFilter": {
             "type": "string",
@@ -89860,7 +90151,6 @@
           }
         },
         "required": [
-          "kind",
           "frequency",
           "time",
           "recipientIds"
@@ -90035,6 +90325,140 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "SavedBuilderReportResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "CANDIDATES",
+              "SUBMISSIONS",
+              "JOININGS",
+              "INVOICES"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "q": {
+            "type": "string",
+            "nullable": true
+          },
+          "filter": {
+            "type": "string",
+            "nullable": true
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "THIS_MONTH",
+              "LAST_MONTH",
+              "LAST_7_DAYS",
+              "LAST_30_DAYS"
+            ],
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "dataset",
+          "name",
+          "columns",
+          "q",
+          "filter",
+          "period",
+          "createdAt"
+        ]
+      },
+      "SavedBuilderReportPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedBuilderReportResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateSavedBuilderReportDto": {
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "CANDIDATES",
+              "SUBMISSIONS",
+              "JOININGS",
+              "INVOICES"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "columns": {
+            "minItems": 1,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "q": {
+            "type": "string",
+            "nullable": true
+          },
+          "filter": {
+            "type": "string",
+            "nullable": true
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "THIS_MONTH",
+              "LAST_MONTH",
+              "LAST_7_DAYS",
+              "LAST_30_DAYS"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "dataset",
+          "name",
+          "columns"
         ]
       },
       "AuditEventResponse": {

@@ -31,3 +31,13 @@ describe("recipientsText", () => {
     expect(recipientsText([{ name: "A" }, { name: "B" }, { name: "C" }, { name: "D" }])).toBe("A, B and 2 more");
   });
 });
+
+describe("scheduleReportName for a saved report (T-2300)", () => {
+  it("shows the saved report's name", () => {
+    expect(scheduleReportName({ kind: null, statusFilter: null, builderReport: { name: "Open submissions" } })).toBe("Open submissions (saved report)");
+  });
+
+  it("copes with a saved report that is missing", () => {
+    expect(scheduleReportName({ kind: null, statusFilter: null, builderReport: null })).toBe("Saved report");
+  });
+});

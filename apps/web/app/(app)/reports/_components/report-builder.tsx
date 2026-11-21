@@ -15,10 +15,13 @@ import {
   STAGES,
   builderColumnsFor,
   customBuilderColumn,
+  matchPeriod,
+  periodRange,
   type BuilderDataset,
   type BuilderExportFormat,
 } from "@fa/shared";
 import { BarChart3, Download } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { DateRangeFilter } from "@/components/patterns/date-filter";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -31,6 +34,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
 import { useCandidateFields } from "@/lib/candidate-fields";
+import { todayInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
@@ -39,6 +43,8 @@ import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { builderFileName, formatCell, isNumeric } from "./format";
 import { useBuilder, useBuilderDownload } from "./queries";
+import { SavedBuilderReports } from "./saved-builder-reports";
+import { ScheduleFormSheet } from "./schedule-form-sheet";
 
 const ALL = "all";
 
@@ -53,6 +59,7 @@ export function ReportBuilder() {
   const stageLabel = useStageName();
   const me = useCurrentUser();
   const { searchParams, page, setParams } = useListParams();
+  const [scheduling, setScheduling] = useState<string | null>(null);
 
   const dataset = BUILDER_DATASETS.find((d) => d === searchParams.get("dataset")) ?? BUILDER_DATASETS[0];
   // Candidates also offer one column per live custom field (T-986, D-933).
@@ -112,7 +119,25 @@ export function ReportBuilder() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <p className="text-sm text-muted-foreground">Build your own report: choose what to list, narrow it down, then download it as Excel or PDF.</p>
+      <p className="text-sm text-muted-foreground">Build your own report: choose what to list, narrow it down, then download it as Excel or PDF. Save it to open it again later or to email it as a CSV on a schedule.</p>
+
+      <SavedBuilderReports
+        current={{ dataset, columns: chosenKeys, q: q || undefined, filter: filterValue, period: matchPeriod(from || data?.from || "", to || data?.to || "", todayInIndia()) }}
+        onOpen={(report) => {
+          const dates = report.period ? periodRange(report.period, todayInIndia()) : null;
+          setParams({
+            dataset: report.dataset === BUILDER_DATASETS[0] ? null : report.dataset,
+            cols: report.columns.join(","),
+            q: report.q,
+            filter: report.filter,
+            from: dates?.from ?? null,
+            to: dates?.to ?? null,
+            page: null,
+          });
+        }}
+        onSchedule={setScheduling}
+      />
+      <ScheduleFormSheet open={scheduling !== null} onOpenChange={(o) => !o && setScheduling(null)} builderReportId={scheduling ?? undefined} />
 
       <section aria-label="Report setup" className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-xl border bg-card p-4">
         <div className="grid gap-1.5 sm:max-w-xs">

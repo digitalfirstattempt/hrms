@@ -10836,6 +10836,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/saved-builder-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SavedBuilderReportsController_list"];
+        put?: never;
+        post: operations["SavedBuilderReportsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-builder-reports/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SavedBuilderReportsController_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/saved-builder-reports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SavedBuilderReportsController_find"];
+        put?: never;
+        post?: never;
+        delete: operations["SavedBuilderReportsController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit-events": {
         parameters: {
             query?: never;
@@ -24142,6 +24190,13 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        ScheduledBuilderReport: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+        };
         ScheduledReportRunSummary: {
             /** Format: date-time */
             dueAt: string;
@@ -24155,8 +24210,12 @@ export interface components {
             /** Format: uuid */
             id: string;
             owner: components["schemas"]["PersonSummary"];
-            /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
+            /**
+             * @description The standard report; null for a saved builder report.
+             * @enum {string|null}
+             */
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES" | null;
+            builderReport: components["schemas"]["ScheduledBuilderReport"] | null;
             statusFilter: string | null;
             /** @enum {string} */
             frequency: "WEEKLY" | "MONTHLY";
@@ -24193,8 +24252,16 @@ export interface components {
             pageSize: number;
         };
         CreateScheduledReportDto: {
-            /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
+            /**
+             * @description A standard report. Send exactly one of `kind` and `builderReportId`.
+             * @enum {string}
+             */
+            kind?: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
+            /**
+             * Format: uuid
+             * @description One of your saved custom reports (T-2300).
+             */
+            builderReportId?: string;
             /** @description The report’s status or category filter. Empty means all. */
             statusFilter?: string | null;
             /** @enum {string} */
@@ -24245,6 +24312,36 @@ export interface components {
             /** @enum {string|null} */
             period?: "THIS_MONTH" | "LAST_MONTH" | "LAST_7_DAYS" | "LAST_30_DAYS" | null;
             people?: string[];
+        };
+        SavedBuilderReportResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            name: string;
+            columns: string[];
+            q: string | null;
+            filter: string | null;
+            /** @enum {string|null} */
+            period: "THIS_MONTH" | "LAST_MONTH" | "LAST_7_DAYS" | "LAST_30_DAYS" | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SavedBuilderReportPage: {
+            items: components["schemas"]["SavedBuilderReportResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateSavedBuilderReportDto: {
+            /** @enum {string} */
+            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            name: string;
+            columns: string[];
+            q?: string | null;
+            filter?: string | null;
+            /** @enum {string|null} */
+            period?: "THIS_MONTH" | "LAST_MONTH" | "LAST_7_DAYS" | "LAST_30_DAYS" | null;
         };
         AuditEventResponse: {
             /** @description Source and record id, stable for the row. */
@@ -54755,6 +54852,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 kind?: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES" | "APPLICATION_SOURCES";
+                builderReportId?: string;
             };
             header?: never;
             path?: never;
@@ -54958,6 +55056,190 @@ export interface operations {
                 content?: never;
             };
             /** @description This saved filter was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SavedBuilderReportsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                dataset?: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedBuilderReportPage"];
+                };
+            };
+            /** @description Your role cannot use the builder. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SavedBuilderReportsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSavedBuilderReportDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedBuilderReportResponse"];
+                };
+            };
+            /** @description The name, columns or filter are not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role cannot use the builder. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is taken, or too many reports are saved. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SavedBuilderReportsController_run: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuilderResponse"];
+                };
+            };
+            /** @description Your role cannot use the builder. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This saved report was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SavedBuilderReportsController_find: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedBuilderReportResponse"];
+                };
+            };
+            /** @description Your role cannot use the builder. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This saved report was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SavedBuilderReportsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role cannot use the builder. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This saved report was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

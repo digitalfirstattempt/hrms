@@ -22,12 +22,12 @@ const PAGE_SIZE = 6;
  * Owner anyone, a Manager their team) for the chosen report: a revenue report lists only the roles that open it (T-2100,
  * D-2172). The chosen people stay as state across pages and searches.
  */
-export function ScheduleRecipientPicker({ kind, chosen, onChange }: { kind: ReportKind; chosen: ScheduleRecipient[]; onChange: (next: ScheduleRecipient[]) => void }) {
+export function ScheduleRecipientPicker({ kind, builderReportId, chosen, onChange }: { kind?: ReportKind; builderReportId?: string; chosen: ScheduleRecipient[]; onChange: (next: ScheduleRecipient[]) => void }) {
   // Not `SearchBox`: it is a form of its own and this picker sits inside the schedule's form.
   const { typed, setTyped, q } = useSettledSearch();
   const [page, setPage] = useState(1);
-  const { data, error, isPending } = useScheduleRecipients({ q: q || undefined, kind, page, pageSize: PAGE_SIZE }, true);
-  const limited = reportRecipientRoles(kind);
+  const { data, error, isPending } = useScheduleRecipients({ q: q || undefined, kind, builderReportId, page, pageSize: PAGE_SIZE }, true);
+  const limited = kind ? reportRecipientRoles(kind) : null;
   useClampPage(data, setPage);
   const full = chosen.length >= SCHEDULE_MAX_RECIPIENTS;
 
@@ -35,7 +35,7 @@ export function ScheduleRecipientPicker({ kind, chosen, onChange }: { kind: Repo
     onChange(chosen.some((c) => c.id === person.id) ? chosen.filter((c) => c.id !== person.id) : [...chosen, person]);
 
   return (
-    <Field id="recipient-search" name="recipientIds" label="Send to" required hint={`Pick up to ${SCHEDULE_MAX_RECIPIENTS} people. They get the file by email.${limited ? ` This report holds client revenue, so only ${limited.map((r) => ROLE_LABEL[r]).join(", ")} can get it.` : ""}`}>
+    <Field id="recipient-search" name="recipientIds" label="Send to" required hint={`Pick up to ${SCHEDULE_MAX_RECIPIENTS} people. They get the file by email.${limited ? ` This report holds client revenue, so only ${limited.map((r) => ROLE_LABEL[r]).join(", ")} can get it.` : ""}${builderReportId ? " A saved report goes only to people who may use the report builder and read all its columns." : ""}`}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {chosen.length > 0 && (
           <div className="flex flex-wrap gap-1.5">

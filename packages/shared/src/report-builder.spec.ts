@@ -9,7 +9,9 @@ import {
   BUILDER_ROLES,
   BUILDER_SEARCH_HINT,
   builderColumnsFor,
+  canReceiveBuilderReport,
   canUseReportBuilder,
+  SAVED_BUILDER_REPORTS_MAX,
 } from "./report-builder.js";
 import { ROLES } from "./roles.js";
 
@@ -57,5 +59,23 @@ describe("report builder roles", () => {
     // Accounts follow the fee rule (T-1730); the builder itself is closed to them (BUILDER_ROLES).
     expect(has("ACCOUNTS")).toBe(true);
     expect(builderColumnsFor("RECRUITER", "JOININGS").some((c) => c.key === "jobFee")).toBe(false);
+  });
+});
+
+describe("canReceiveBuilderReport", () => {
+  it("is for builder roles only", () => {
+    for (const role of ROLES) {
+      expect(canReceiveBuilderReport(role, "CANDIDATES", ["name"])).toBe(canUseReportBuilder(role));
+    }
+  });
+
+  it("refuses a column the role is not offered", () => {
+    expect(canReceiveBuilderReport("MANAGER", "SUBMISSIONS", ["jobFee"])).toBe(builderColumnsFor("MANAGER", "SUBMISSIONS").some((c) => c.key === "jobFee"));
+    expect(canReceiveBuilderReport("BOSS", "SUBMISSIONS", ["nope"])).toBe(false);
+  });
+
+  it("leaves custom candidate columns to the API, and caps saved reports", () => {
+    expect(canReceiveBuilderReport("BOSS", "CANDIDATES", ["name", "cf:abc"])).toBe(true);
+    expect(SAVED_BUILDER_REPORTS_MAX).toBeGreaterThan(0);
   });
 });

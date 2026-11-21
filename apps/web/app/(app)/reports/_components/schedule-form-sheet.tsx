@@ -1,6 +1,6 @@
 "use client";
 
-import { REPORT_LABEL, REPORT_STATUS_FILTER, SCHEDULE_FREQUENCIES, SCHEDULE_FREQUENCY_LABEL, SCHEDULE_MONTH_DAY_MAX, SCHEDULE_WEEKDAYS, SCHEDULE_WEEKDAY_LABEL, SCHEDULE_WINDOW_LABEL, canReceiveReport, reportsForRole, type ReportKind, type ScheduleFrequency } from "@fa/shared";
+import { BUILDER_DATASET_LABEL, REPORT_LABEL, REPORT_STATUS_FILTER, SCHEDULE_FREQUENCIES, SCHEDULE_FREQUENCY_LABEL, SCHEDULE_MONTH_DAY_MAX, SCHEDULE_WEEKDAYS, SCHEDULE_WEEKDAY_LABEL, SCHEDULE_WINDOW_LABEL, canReceiveReport, canUseReportBuilder, reportsForRole, type ReportKind, type ScheduleFrequency } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -10,14 +10,16 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useCurrentUser } from "@/lib/session";
+import { useSavedBuilderReports } from "./queries";
 import { ScheduleRecipientPicker } from "./schedule-recipient-picker";
 import { useCreateSchedule, type ScheduleRecipient } from "./schedule-queries";
 
 const ALL = "all";
+const SAVED = "saved:";
 const DAYS_OF_MONTH = Array.from({ length: SCHEDULE_MONTH_DAY_MAX }, (_, i) => i + 1);
 
 /** New schedule, in a right-hand sheet (T-811). Owner and Managers only; there is no edit: delete and add again. */
-export function ScheduleFormSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ScheduleFormSheet({ open, onOpenChange, builderReportId }: { open: boolean; onOpenChange: (open: boolean) => void; builderReportId?: string }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
@@ -25,31 +27,36 @@ export function ScheduleFormSheet({ open, onOpenChange }: { open: boolean; onOpe
           <SheetTitle>New schedule</SheetTitle>
           <SheetDescription>Email a report as a CSV on a weekday or a day of the month.</SheetDescription>
         </SheetHeader>
-        {open && <ScheduleForm onCancel={() => onOpenChange(false)} onSaved={() => onOpenChange(false)} />}
+        {open && <ScheduleForm builderReportId={builderReportId} onCancel={() => onOpenChange(false)} onSaved={() => onOpenChange(false)} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-function ScheduleForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
+function ScheduleForm({ builderReportId, onCancel, onSaved }: { builderReportId?: string; onCancel: () => void; onSaved: () => void }) {
   const me = useCurrentUser();
   const create = useCreateSchedule();
   const kinds = reportsForRole(me.role);
 
-  const [kind, setKind] = useState<ReportKind>(kinds[0] ?? "RECRUITER");
+  const savedReports = useSavedBuilderReports();
+  const canBuild = canUseReportBuilder(me.role);
+  // One source: a standard report (its kind) or one of the person's saved custom reports ("saved:<id>", T-2300).
+  const [source, setSource] = useState<string>(builderReportId ? `${SAVED}${builderReportId}` : (kinds[0] ?? "RECRUITER"));
+  const savedId = source.startsWith(SAVED) ? source.slice(SAVED.length) : undefined;
+  const kind: ReportKind = kinds.find((k) => k === source) ?? kinds[0] ?? "RECRUITER";
   const [statusFilter, setStatusFilter] = useState(ALL);
   const [frequency, setFrequency] = useState<ScheduleFrequency>("WEEKLY");
   const [weekday, setWeekday] = useState("1");
   const [dayOfMonth, setDayOfMonth] = useState("1");
   const [time, setTime] = useState("09:00");
   const [recipients, setRecipients] = useState<ScheduleRecipient[]>([]);
-  const filter = REPORT_STATUS_FILTER[kind];
+  const filter = savedId ? undefined : REPORT_STATUS_FILTER[kind];
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     create.mutate(
       {
-        kind,
+        ...(savedId ? { builderReportId: savedId } : { kind }),
         statusFilter: filter && statusFilter !== ALL ? statusFilter : null,
         frequency,
         ...(frequency === "WEEKLY" ? { weekday: Number(weekday) } : { dayOfMonth: Number(dayOfMonth) }),
@@ -70,13 +77,13 @@ function ScheduleForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: ()
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         <Field id="kind" label="Report" required>
           <Select
-            value={kind}
+            value={source}
             onValueChange={(v) => {
-              const next = kinds.find((k) => k === v) ?? kind;
-              setKind(next);
+              setSource(v);
               setStatusFilter(ALL);
-              // A revenue report may not go to everyone (T-2100, D-2172): drop the people it rules out.
-              setRecipients((chosen) => chosen.filter((r) => canReceiveReport(r.role, next)));
+              // A saved report goes only to people who may use the builder; a revenue report only to roles that open it (T-2100, D-2172): drop who is ruled out.
+              const next = kinds.find((k) => k === v);
+              setRecipients((chosen) => chosen.filter((r) => (next ? canReceiveReport(r.role, next) : canUseReportBuilder(r.role))));
             }}
           >
             <SelectTrigger id="kind" className="w-full">
@@ -88,6 +95,12 @@ function ScheduleForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: ()
                   {REPORT_LABEL[k]}
                 </SelectItem>
               ))}
+              {canBuild &&
+                (savedReports.data?.items ?? []).map((r) => (
+                  <SelectItem key={r.id} value={`${SAVED}${r.id}`}>
+                    {r.name} ({BUILDER_DATASET_LABEL[r.dataset]}, saved report)
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
         </Field>
@@ -158,7 +171,7 @@ function ScheduleForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: ()
         <Field id="time" label="At" required hint={`India time. The report covers ${SCHEDULE_WINDOW_LABEL[frequency]}.`}>
           <Input id="time" name="time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
         </Field>
-        <ScheduleRecipientPicker kind={kind} chosen={recipients} onChange={setRecipients} />
+        <ScheduleRecipientPicker kind={savedId ? undefined : kind} builderReportId={savedId} chosen={recipients} onChange={setRecipients} />
         <p className="text-xs text-muted-foreground">The file holds only the rows you can see in this report. If email is not set up on the server, the run shows as failed and nothing is sent.</p>
         <FormErrorNote />
       </div>

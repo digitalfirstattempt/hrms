@@ -14,6 +14,6 @@ import { ReportsService } from './reports.service.js';
   imports: [AppSettingsModule],
   controllers: [ReportsController, ReportBuilderController],
   providers: [ReportsService, ReportBuilderService, JobCapacityService],
-  exports: [ReportsService],
+  exports: [ReportsService, ReportBuilderService],
 })
 export class ReportsModule {}

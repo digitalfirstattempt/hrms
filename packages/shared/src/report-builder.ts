@@ -164,3 +164,19 @@ export type BuilderExportFormat = (typeof BUILDER_EXPORT_FORMATS)[number];
 
 export const BUILDER_EXPORT_LABEL: Record<BuilderExportFormat, string> = { XLSX: "Excel", PDF: "PDF" };
 export const BUILDER_EXPORT_EXTENSION: Record<BuilderExportFormat, string> = { XLSX: "xlsx", PDF: "pdf" };
+
+/** Most saved builder reports one person keeps (T-2300, D-22300). */
+export const SAVED_BUILDER_REPORTS_MAX = 50;
+
+/** Longest name of a saved builder report. */
+export const SAVED_BUILDER_NAME_MAX = 60;
+
+/**
+ * Whether a person with `role` may be mailed a saved builder report of `dataset` with these `columnKeys` (T-2300): the role opens the builder
+ * and is offered every saved column. A column the role is not offered (a custom candidate field it may not read is checked by the API) never goes to them.
+ */
+export function canReceiveBuilderReport(role: Role, dataset: BuilderDataset, columnKeys: readonly string[]): boolean {
+  if (!canUseReportBuilder(role)) return false;
+  const offered = builderColumnsFor(role, dataset);
+  return columnKeys.every((key) => key.startsWith(CUSTOM_COLUMN_PREFIX) || offered.some((c) => c.key === key));
+}
