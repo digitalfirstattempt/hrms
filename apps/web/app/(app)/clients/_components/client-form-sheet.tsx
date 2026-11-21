@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_CTC_BASES, feeBasisPhrase, CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, REPLACEMENT_DEADLINE_MAX_DAYS, ROLE_LABEL, isOwner, type ClientFeeCtcBasis, type ClientFeeModel, type ClientServiceType, type ClientStatus } from "@fa/shared";
+import { CLIENT_FEE_CTC_BASES, CLIENT_SOURCING_FEE_BASES, CLIENT_SOURCING_FEE_BASIS_LABEL, feeBasisPhrase, sourcingBasisPhrase, CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, REPLACEMENT_DEADLINE_MAX_DAYS, ROLE_LABEL, isOwner, type ClientFeeCtcBasis, type ClientFeeModel, type ClientServiceType, type ClientSourcingFeeBasis, type ClientStatus } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   const [feeCtcBasis, setFeeCtcBasis] = useState<ClientFeeCtcBasis | null>(client?.feeCtcBasis ?? null);
   const [sourcingError, setSourcingError] = useState<string | null>(null);
   // A sourcing fee is a flat amount or a percent of the annual CTC, never both (T-2053, D-2132).
+  const [sourcingBasis, setSourcingBasis] = useState<ClientSourcingFeeBasis | null>(client?.sourcingFeeCtcBasis ?? null);
   const [sourcingKind, setSourcingKind] = useState<"AMOUNT" | "PERCENT">(client?.sourcingFeeBasisPoints != null ? "PERCENT" : "AMOUNT");
   const [feeModel, setFeeModel] = useState<ClientFeeModel>(client?.feeModel ?? "PER_JOINING");
   // D-016: the Owner runs a client they leave unassigned, so "Me" is the default.
@@ -123,6 +124,8 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       feeCtcBasis,
       sourcingFeePaise,
       sourcingFeeBasisPoints,
+      // Only a percent sourcing fee has a basis; a flat one clears it.
+      sourcingFeeCtcBasis: sourcingFeeBasisPoints === null ? null : sourcingBasis,
       billingDays: wholeOrNull(text("billingDays")),
       creditDays: wholeOrNull(text("creditDays")),
       targetJoinings: wholeOrNull(text("targetJoinings")),
@@ -296,15 +299,36 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="AMOUNT">Flat amount</SelectItem>
-                <SelectItem value="PERCENT">Percent of {feeBasisPhrase(feeCtcBasis)}</SelectItem>
+                <SelectItem value="PERCENT">Percent of {sourcingBasisPhrase(sourcingBasis, feeCtcBasis)}</SelectItem>
               </SelectContent>
             </Select>
           </Field>
+          {sourcingKind === "PERCENT" && (
+            <Field
+              id="sourcingFeeCtcBasis"
+              label="Sourcing fee worked out on"
+              hint="Apart from the fee basis above: changing one never changes the other fee."
+            >
+              <Select value={sourcingBasis ?? "FOLLOW"} onValueChange={(v) => setSourcingBasis(CLIENT_SOURCING_FEE_BASES.find((b) => b === v) ?? null)}>
+                <SelectTrigger id="sourcingFeeCtcBasis" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="FOLLOW">Same as the fee ({feeBasisPhrase(feeCtcBasis)})</SelectItem>
+                  {CLIENT_SOURCING_FEE_BASES.map((b) => (
+                    <SelectItem key={b} value={b}>
+                      {CLIENT_SOURCING_FEE_BASIS_LABEL[b]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
           <Field
             id="sourcingFee"
             label={sourcingKind === "AMOUNT" ? "One-time sourcing fee (₹)" : "One-time sourcing fee (%)"}
             error={sourcingError}
-            hint={`Charged once per joining, apart from the fee above. A Payroll Staffing client's joinings are invoiced at it.${sourcingKind === "PERCENT" ? ` The percent is taken of the ${feeBasisPhrase(feeCtcBasis)} (set under "Fee worked out on").` : ""}`}
+            hint={`Charged once per joining, apart from the fee above. A Payroll Staffing client's joinings are invoiced at it.${sourcingKind === "PERCENT" ? ` The percent is taken of the ${sourcingBasisPhrase(sourcingBasis, feeCtcBasis)}.` : ""}`}
           >
             <Input
               key={sourcingKind}

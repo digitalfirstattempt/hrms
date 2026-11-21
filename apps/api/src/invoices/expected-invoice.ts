@@ -1,4 +1,9 @@
-import { quoteFee, type CommercialTerms, type FeeSlab } from '@fa/shared';
+import {
+  quoteFee,
+  type ClientSourcingFeeBasis,
+  type CommercialTerms,
+  type FeeSlab,
+} from '@fa/shared';
 import { addDays, daysBetween } from '../common/date-only.js';
 import {
   commercialFor,
@@ -60,6 +65,16 @@ export const FEE_INPUT_LABEL: Record<FeeInput, string> = {
 /** What a JD or client percentage is taken of (`clients.feeCtcBasis`); null = the annual CTC. */
 export type FeeCtcBasis = 'MONTHLY_CTC' | 'TAKE_HOME' | null;
 
+/**
+ * A client's sourcing fee terms: flat in paise or a share in basis points, and (T-2312) the client's own sourcing
+ * basis. A null or left-out `ctcBasis` follows the fee basis of the input, so a client with none prices as before.
+ */
+export type SourcingFee = {
+  paise: number | null;
+  basisPoints: number | null;
+  ctcBasis?: ClientSourcingFeeBasis | null;
+};
+
 /** The fee inputs of an expected invoice (the date inputs are not needed to price it). */
 export type ExpectedFeeInput = {
   jdFeePaise: number | null;
@@ -74,7 +89,7 @@ export type ExpectedFeeInput = {
    * absent: flat in paise or a share of the client's fee basis in basis points (at most one set, T-2306). It takes the place of the
    * client's fee.
    */
-  sourcing?: { paise: number | null; basisPoints: number | null } | null;
+  sourcing?: SourcingFee | null;
   /**
    * The client's commercial terms in force (T-1797, D-2230). A PERCENT_OF_CTC, SLAB or MILESTONE model prices the
    * joining with `quoteFee`; any other model, or none, charges `clientFeePaise` as before.
@@ -94,11 +109,13 @@ export function clientSourcing(client: {
   serviceType: string;
   sourcingFeePaise: number | null;
   sourcingFeeBasisPoints: number | null;
+  sourcingFeeCtcBasis?: ClientSourcingFeeBasis | null;
 }): ExpectedFeeInput['sourcing'] {
   if (client.serviceType !== 'PAYROLL_STAFFING') return null;
   return {
     paise: client.sourcingFeePaise,
     basisPoints: client.sourcingFeeBasisPoints,
+    ctcBasis: client.sourcingFeeCtcBasis ?? null,
   };
 }
 
@@ -126,13 +143,23 @@ export function percentBase(
   };
 }
 
+/** The basis the percent sourcing fee is taken of: its own when set, else the fee basis (null = annual CTC). */
+function sourcingBasisOf(
+  own: ClientSourcingFeeBasis | null | undefined,
+  feeBasis: FeeCtcBasis,
+): FeeCtcBasis {
+  if (own === undefined || own === null) return feeBasis;
+  return own === 'ANNUAL_CTC' ? null : own;
+}
+
 /**
- * The sourcing fee of a joining (T-2306, D-22306): the flat amount, or the share of the client's fee basis (annual CTC,
- * monthly CTC or monthly take-home, `percentBase`). A percent with no basis value yet has no amount, and `missing` names
+ * The sourcing fee of a joining (T-2306, T-2312): the flat amount, or the share of the client's sourcing basis (annual CTC,
+ * monthly CTC or monthly take-home, `percentBase`); with no sourcing basis, the fee basis of the input. Changing either
+ * basis never moves the other fee. A percent with no basis value yet has no amount, and `missing` names
  * the value. Always whole paise.
  */
 export function sourcingAmount(
-  sourcing: { paise: number | null; basisPoints: number | null },
+  sourcing: SourcingFee,
   input: Pick<
     ExpectedFeeInput,
     'annualCtcPaise' | 'feeCtcBasis' | 'monthlyTakeHomePaise'
@@ -141,7 +168,10 @@ export function sourcingAmount(
   { paise: number; missing: null } | { paise: null; missing: FeeInput | null } {
   if (sourcing.paise !== null) return { paise: sourcing.paise, missing: null };
   if (sourcing.basisPoints === null) return { paise: null, missing: null };
-  const base = percentBase(input);
+  const base = percentBase({
+    ...input,
+    feeCtcBasis: sourcingBasisOf(sourcing.ctcBasis, input.feeCtcBasis ?? null),
+  });
   if (base.paise === null) return base;
   return {
     paise: Math.round((base.paise * sourcing.basisPoints) / 10000),
@@ -333,6 +363,7 @@ export type JoiningFeeRow = RateSnapshot &
           serviceType: string;
           sourcingFeePaise: number | null;
           sourcingFeeBasisPoints: number | null;
+          sourcingFeeCtcBasis: ClientSourcingFeeBasis | null;
           feeCtcBasis: FeeCtcBasis;
         };
       };

@@ -759,6 +759,72 @@ describe('Clients (e2e)', () => {
       expect(tlView.body.sourcingFeeBasisPoints).toBeNull();
     });
 
+    it('a percent sourcing fee has its own basis, apart from the fee basis; it is logged and refused without a percent (T-2312)', async () => {
+      const { manager } = await org();
+      // No sourcing basis on a new client: it follows the fee basis, nothing is set.
+      const made = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        feeCtcBasis: 'MONTHLY_CTC',
+        sourcingFeeBasisPoints: 500,
+      }).then((r) => r.expect(201));
+      expect(made.body).toMatchObject({
+        feeCtcBasis: 'MONTHLY_CTC',
+        sourcingFeeCtcBasis: null,
+      });
+      const path = `/clients/${made.body.id}`;
+      // A sourcing basis with no percent sourcing fee is refused, on create and on edit.
+      const message =
+        'Set a percentage sourcing fee before choosing what it is a share of.';
+      const noPercent = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        sourcingFeePaise: 100,
+        sourcingFeeCtcBasis: 'TAKE_HOME',
+      }).then((r) => r.expect(400));
+      expect(noPercent.body.message).toBe(message);
+      await send(manager, 'patch', path, {
+        sourcingFeeBasisPoints: null,
+        sourcingFeePaise: 100,
+        sourcingFeeCtcBasis: 'TAKE_HOME',
+      }).then((r) => r.expect(400));
+      await send(manager, 'patch', path, {
+        sourcingFeeCtcBasis: 'WEEKLY',
+      }).then((r) => r.expect(400));
+      // Setting it changes the sourcing basis only; the fee basis stays.
+      const set = await send(manager, 'patch', path, {
+        sourcingFeeCtcBasis: 'TAKE_HOME',
+      }).then((r) => r.expect(200));
+      expect(set.body).toMatchObject({
+        feeCtcBasis: 'MONTHLY_CTC',
+        sourcingFeeCtcBasis: 'TAKE_HOME',
+      });
+      // Changing the fee basis leaves the sourcing basis alone.
+      const moved = await send(manager, 'patch', path, {
+        feeCtcBasis: null,
+      }).then((r) => r.expect(200));
+      expect(moved.body).toMatchObject({
+        feeCtcBasis: null,
+        sourcingFeeCtcBasis: 'TAKE_HOME',
+      });
+      const edits = await get(manager, `${path}/fee-edits`).then((r) =>
+        r.expect(200),
+      );
+      const log = edits.body.items.find(
+        (e: { fromSourcingFeeCtcBasis: string | null }) =>
+          e.fromSourcingFeeCtcBasis === null,
+      );
+      expect(log).toMatchObject({
+        fromSourcingFeeCtcBasis: null,
+        toSourcingFeeCtcBasis: 'TAKE_HOME',
+        fromFeeCtcBasis: 'MONTHLY_CTC',
+        toFeeCtcBasis: 'MONTHLY_CTC',
+      });
+      // Clearing the basis returns to the fee basis.
+      const cleared = await send(manager, 'patch', path, {
+        sourcingFeeCtcBasis: null,
+      }).then((r) => r.expect(200));
+      expect(cleared.body.sourcingFeeCtcBasis).toBeNull();
+    });
+
     it('stores the CTC fee basis and the one-time sourcing fee apart from the fee (T-1642)', async () => {
       const { manager } = await org();
       const made = await send(manager, 'post', '/clients', {
@@ -2157,7 +2223,11 @@ describe('Clients (e2e)', () => {
           status: 'ON_HOLD',
           approvalStatus: 'PENDING',
         });
-        const requirement = { clientId: made.body.id, title: 'Deepa role', openings: 1 };
+        const requirement = {
+          clientId: made.body.id,
+          title: 'Deepa role',
+          openings: 1,
+        };
         const refused = await send(
           manager,
           'post',
@@ -2278,7 +2348,9 @@ describe('Clients (e2e)', () => {
         ).then((r) => r.expect(200));
         expect(
           trail.body.items[0].changes.map((c: { field: string }) => c.field),
-        ).toEqual(expect.arrayContaining(['commercialModel', 'feeBasisPoints']));
+        ).toEqual(
+          expect.arrayContaining(['commercialModel', 'feeBasisPoints']),
+        );
       });
     });
 

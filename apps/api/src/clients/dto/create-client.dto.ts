@@ -2,11 +2,13 @@ import {
   CLIENT_MAX_LOCATIONS,
   CLIENT_FEE_CTC_BASES,
   CLIENT_FEE_MODELS,
+  CLIENT_SOURCING_FEE_BASES,
   CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
   type ClientFeeCtcBasis,
   type ClientFeeModel,
   type ClientServiceType,
+  type ClientSourcingFeeBasis,
   type ClientStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -265,8 +267,8 @@ export class CreateClientDto {
   sourcingFeePaise?: number | null;
 
   /**
-   * The sourcing fee as a share of the client's fee basis (`feeCtcBasis`: annual CTC by default, monthly CTC or monthly
-   * take-home), in basis points (T-2053, D-2132, T-2306). A client has a flat
+   * The sourcing fee as a share of the client's sourcing basis (`sourcingFeeCtcBasis`, else `feeCtcBasis`), in basis
+   * points (T-2053, D-2132, T-2306, T-2312). A client has a flat
    * (`sourcingFeePaise`) or a percent sourcing fee, never both.
    */
   @ApiPropertyOptional({
@@ -280,6 +282,20 @@ export class CreateClientDto {
   @Min(1, { message: 'The sourcing fee percentage must be above zero.' })
   @Max(10000, { message: 'The sourcing fee percentage cannot pass 100%.' })
   sourcingFeeBasisPoints?: number | null;
+
+  /**
+   * What the percent sourcing fee is a share of, apart from the recurring fee's `feeCtcBasis` (T-2312, D-22312). Null or
+   * left out = follow the fee basis. Refused without a percent sourcing fee.
+   */
+  @ApiPropertyOptional({
+    enum: CLIENT_SOURCING_FEE_BASES,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsIn(CLIENT_SOURCING_FEE_BASES, {
+    message: 'Choose annual CTC, monthly CTC or take-home pay.',
+  })
+  sourcingFeeCtcBasis?: ClientSourcingFeeBasis | null;
 
   @ApiPropertyOptional({
     type: Number,

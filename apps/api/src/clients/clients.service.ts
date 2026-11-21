@@ -14,6 +14,7 @@ import {
   isOwner,
   MANAGEMENT_ROLES,
   type ClientFeeCtcBasis,
+  type ClientSourcingFeeBasis,
   type ClientServiceType,
   type ClientStatus,
 } from '@fa/shared';
@@ -75,6 +76,7 @@ const CLIENT_SELECT = {
   feeCtcBasis: true,
   sourcingFeePaise: true,
   sourcingFeeBasisPoints: true,
+  sourcingFeeCtcBasis: true,
   targetJoinings: true,
   closingDate: true,
   contractStartsOn: true,
@@ -114,6 +116,7 @@ const COMMERCIAL_FIELDS_SELECT = {
   feePaise: true,
   sourcingFeePaise: true,
   sourcingFeeBasisPoints: true,
+  sourcingFeeCtcBasis: true,
   feeCtcBasis: true,
   billingDays: true,
   creditDays: true,
@@ -123,7 +126,8 @@ const COMMERCIAL_FIELDS_SELECT = {
 
 const NOT_FOUND = 'This client was not found.';
 /** The trail row of a client the data import brought over approved (T-2052, D-2171). */
-const IMPORTED_APPROVAL_REASON = 'Imported from the old system, already working.';
+const IMPORTED_APPROVAL_REASON =
+  'Imported from the old system, already working.';
 const CHANGED =
   'This client was changed by someone else. Reload and try again.';
 
@@ -168,6 +172,18 @@ function assertOneSourcingFee(
   }
 }
 
+/** A sourcing basis needs a percent sourcing fee to apply to (T-2312; also a CHECK). */
+function assertSourcingBasisHasPercent(
+  basis: ClientSourcingFeeBasis | null | undefined,
+  basisPoints: number | null | undefined,
+) {
+  if (basis != null && basisPoints == null) {
+    throw new BadRequestException(
+      'Set a percentage sourcing fee before choosing what it is a share of.',
+    );
+  }
+}
+
 /** A location as stored: an absent state or address is null. */
 function locationRow(l: ClientLocationDto) {
   return { city: l.city, state: l.state ?? null, address: l.address ?? null };
@@ -198,6 +214,7 @@ function toResponse(
           feePaise: null,
           sourcingFeePaise: null,
           sourcingFeeBasisPoints: null,
+          sourcingFeeCtcBasis: null,
           feeCtcBasis: null,
         }),
     closingDate: fromDbDate(closingDate),
@@ -336,6 +353,10 @@ export class ClientsService {
     } = dto;
     assertContractOrder(contractStartsOn, contractEndsOn);
     assertOneSourcingFee(dto.sourcingFeePaise, dto.sourcingFeeBasisPoints);
+    assertSourcingBasisHasPercent(
+      dto.sourcingFeeCtcBasis,
+      dto.sourcingFeeBasisPoints,
+    );
     await this.assertServiceTypeAllowed(caller, dto.serviceType, null);
     // The first change row (null -> manager and status) is written with the client (D-062).
     const write = async (tx: Prisma.TransactionClient) => {
@@ -348,7 +369,10 @@ export class ClientsService {
                 approvalDecidedById: caller.id,
                 approvalDecidedAt: new Date(),
               }
-            : { approvalStatus: 'PENDING' as const, status: fields.status ?? 'ON_HOLD' }),
+            : {
+                approvalStatus: 'PENDING' as const,
+                status: fields.status ?? 'ON_HOLD',
+              }),
           agencyId: caller.agencyId,
           managerId,
           createdById: caller.id,
@@ -442,13 +466,14 @@ export class ClientsService {
           feePaise: number | null;
           sourcingFeePaise: number | null;
           sourcingFeeBasisPoints: number | null;
+          sourcingFeeCtcBasis: ClientSourcingFeeBasis | null;
           feeCtcBasis: ClientFeeCtcBasis | null;
           contractStartsOn: string | null;
           contractEndsOn: string | null;
           onboardingOwnerId: string | null;
         }[]
       >`
-        SELECT "managerId", "status", "onboardingOwnerId", "feePaise", "sourcingFeePaise", "sourcingFeeBasisPoints", "feeCtcBasis"::text AS "feeCtcBasis", "contractStartsOn"::text AS "contractStartsOn",
+        SELECT "managerId", "status", "onboardingOwnerId", "feePaise", "sourcingFeePaise", "sourcingFeeBasisPoints", "sourcingFeeCtcBasis"::text AS "sourcingFeeCtcBasis", "feeCtcBasis"::text AS "feeCtcBasis", "contractStartsOn"::text AS "contractStartsOn",
           "contractEndsOn"::text AS "contractEndsOn"
         FROM "clients"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
@@ -480,6 +505,14 @@ export class ClientsService {
         dto.sourcingFeePaise === undefined
           ? before.sourcingFeePaise
           : dto.sourcingFeePaise,
+        dto.sourcingFeeBasisPoints === undefined
+          ? before.sourcingFeeBasisPoints
+          : dto.sourcingFeeBasisPoints,
+      );
+      assertSourcingBasisHasPercent(
+        dto.sourcingFeeCtcBasis === undefined
+          ? before.sourcingFeeCtcBasis
+          : dto.sourcingFeeCtcBasis,
         dto.sourcingFeeBasisPoints === undefined
           ? before.sourcingFeeBasisPoints
           : dto.sourcingFeeBasisPoints,
@@ -832,6 +865,8 @@ export class ClientsService {
           toSourcingFeeBasisPoints: true,
           fromFeeCtcBasis: true,
           toFeeCtcBasis: true,
+          fromSourcingFeeCtcBasis: true,
+          toSourcingFeeCtcBasis: true,
           reason: true,
           changedBy: PERSON,
           createdAt: true,

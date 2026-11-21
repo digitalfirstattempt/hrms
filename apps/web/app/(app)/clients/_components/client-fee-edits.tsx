@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_CTC_BASIS_LABEL } from "@fa/shared";
+import { CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_SOURCING_FEE_BASIS_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
@@ -11,8 +11,10 @@ import { useClampPage } from "@/lib/pagination";
 import { type ClientFeeEdit, useClientFeeEdits } from "./queries";
 
 const paise = (value: number | null) => (value === null ? "not set" : formatPaise(value));
-const percent = (value: number | null) => (value === null ? "not set" : `${basisPointsToPercentInput(value)}% of annual CTC`);
+const percent = (value: number | null) => (value === null ? "not set" : `${basisPointsToPercentInput(value)}%`);
 const basis = (value: ClientFeeEdit["fromFeeCtcBasis"]) => (value === null ? "not set" : CLIENT_FEE_CTC_BASIS_LABEL[value]);
+
+const sourcingBasis = (value: ClientFeeEdit["fromSourcingFeeCtcBasis"]) => (value === null ? "the fee basis" : CLIENT_SOURCING_FEE_BASIS_LABEL[value]);
 
 /** The lines of one fee edit row: only the columns that moved. */
 function changes(edit: ClientFeeEdit): string[] {
@@ -25,6 +27,9 @@ function changes(edit: ClientFeeEdit): string[] {
   }
   if (edit.fromFeeCtcBasis !== edit.toFeeCtcBasis) {
     lines.push(`Fee worked out on: ${basis(edit.fromFeeCtcBasis)} to ${basis(edit.toFeeCtcBasis)}`);
+  }
+  if (edit.fromSourcingFeeCtcBasis !== edit.toSourcingFeeCtcBasis) {
+    lines.push(`Sourcing fee worked out on: ${sourcingBasis(edit.fromSourcingFeeCtcBasis)} to ${sourcingBasis(edit.toSourcingFeeCtcBasis)}`);
   }
   return lines;
 }

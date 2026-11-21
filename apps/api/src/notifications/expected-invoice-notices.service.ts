@@ -99,6 +99,7 @@ export class ExpectedInvoiceNoticesService {
                       serviceType: true,
                       sourcingFeePaise: true,
                       sourcingFeeBasisPoints: true,
+                      sourcingFeeCtcBasis: true,
                       feeCtcBasis: true,
                     },
                   },

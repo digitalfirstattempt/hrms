@@ -62175,6 +62175,15 @@
             "minimum": 1,
             "maximum": 10000
           },
+          "sourcingFeeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "ANNUAL_CTC",
+              "MONTHLY_CTC",
+              "TAKE_HOME"
+            ],
+            "nullable": true
+          },
           "targetJoinings": {
             "type": "number",
             "nullable": true
@@ -62287,6 +62296,7 @@
           "feeCtcBasis",
           "sourcingFeePaise",
           "sourcingFeeBasisPoints",
+          "sourcingFeeCtcBasis",
           "targetJoinings",
           "closingDate",
           "contractStartsOn",
@@ -62473,6 +62483,24 @@
             ],
             "nullable": true
           },
+          "fromSourcingFeeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "ANNUAL_CTC",
+              "MONTHLY_CTC",
+              "TAKE_HOME"
+            ],
+            "nullable": true
+          },
+          "toSourcingFeeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "ANNUAL_CTC",
+              "MONTHLY_CTC",
+              "TAKE_HOME"
+            ],
+            "nullable": true
+          },
           "reason": {
             "type": "string",
             "nullable": true
@@ -62493,6 +62521,8 @@
           "toSourcingFeeBasisPoints",
           "fromFeeCtcBasis",
           "toFeeCtcBasis",
+          "fromSourcingFeeCtcBasis",
+          "toSourcingFeeCtcBasis",
           "reason",
           "changedBy",
           "createdAt"
@@ -62849,6 +62879,15 @@
             "minimum": 1,
             "maximum": 10000
           },
+          "sourcingFeeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "ANNUAL_CTC",
+              "MONTHLY_CTC",
+              "TAKE_HOME"
+            ],
+            "nullable": true
+          },
           "targetJoinings": {
             "type": "number",
             "nullable": true,
@@ -62994,6 +63033,15 @@
             "nullable": true,
             "minimum": 1,
             "maximum": 10000
+          },
+          "sourcingFeeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "ANNUAL_CTC",
+              "MONTHLY_CTC",
+              "TAKE_HOME"
+            ],
+            "nullable": true
           },
           "targetJoinings": {
             "type": "number",
