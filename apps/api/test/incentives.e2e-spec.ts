@@ -25,6 +25,7 @@ import {
   userIds,
   deleteHelperInvoices,
 } from './helpers.js';
+import { deleteInvoices, invoiceJoining } from './payout-invoice-fixture.js';
 
 /** A month long past, so the payroll run can't touch real dev payslips. The file has its own agency (T-1670). */
 const PAY_MONTH = '2005-02';
@@ -44,6 +45,7 @@ describe('Incentives (e2e)', () => {
   let agencyId: string;
   const run = randomUUID().slice(0, 8);
   const candidateIds: string[] = [];
+  const termInvoiceIds: string[] = [];
   const clientIds: string[] = [];
   let requirementIds: string[] = [];
   let boss: TestUser;
@@ -243,6 +245,7 @@ describe('Incentives (e2e)', () => {
     const joinings = { submission: { candidateId: { in: candidateIds } } };
     await prisma.joiningChange.deleteMany({ where: { joining: joinings } });
     await deleteHelperInvoices(prisma);
+    await deleteInvoices(prisma, termInvoiceIds);
     await prisma.joining.deleteMany({ where: joinings });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: { candidateId: { in: candidateIds } } },
@@ -251,6 +254,12 @@ describe('Incentives (e2e)', () => {
       where: { candidateId: { in: candidateIds } },
     });
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
+    await prisma.requirementPayoutTermChange.deleteMany({
+      where: { term: { requirementId: { in: requirementIds } } },
+    });
+    await prisma.requirementPayoutTerm.deleteMany({
+      where: { requirementId: { in: requirementIds } },
+    });
     await prisma.requirement.deleteMany({
       where: { id: { in: requirementIds } },
     });
@@ -1223,6 +1232,169 @@ describe('Incentives (e2e)', () => {
           })
         ).status,
       ).toBe('APPROVED');
+    });
+  });
+  describe('a recruiter term on the job prices the incentive (T-2307, D-22307, FLOW-014)', () => {
+    const TERM_RULE = `Deepa ${run} term rule`;
+
+    async function joinOn(requirementId: string, owner: TestUser) {
+      const candidate = await prisma.candidate.create({
+        data: {
+          agencyId,
+          name: `Deepa ${run} term candidate`,
+          phone: `9${Math.floor(Math.random() * 1e9)
+            .toString()
+            .padStart(9, '0')}`,
+          ownerId: owner.id,
+        },
+        select: { id: true },
+      });
+      candidateIds.push(candidate.id);
+      const submission = await prisma.submission.create({
+        data: {
+          candidateId: candidate.id,
+          requirementId,
+          ownerId: owner.id,
+          stage: 'JOINED',
+          joining: {
+            create: {
+              joiningDate: toDbDate(addDays(today, -20)),
+              createdById: manager.id,
+            },
+          },
+        },
+        select: { joining: { select: { id: true } } },
+      });
+      return submission.joining?.id as string;
+    }
+
+    it('re-prices by the term, keeps the rule where there is none, pays a percent term only on money received, and shows each recruiter only their own', async () => {
+      const termClient = await prisma.client.create({
+        data: {
+          agencyId,
+          name: `Deepa ${run} Term Client`,
+          managerId: manager.id,
+          createdById: boss.id,
+          feePaise: 5_000_000,
+          billingDays: 0,
+        },
+        select: { id: true },
+      });
+      clientIds.push(termClient.id);
+      const job = async (title: string) => {
+        const r = await prisma.requirement.create({
+          data: {
+            clientId: termClient.id,
+            title: `Deepa ${run} ${title}`,
+            openings: 5,
+            createdById: manager.id,
+          },
+          select: { id: true },
+        });
+        requirementIds.push(r.id);
+        return r.id;
+      };
+      const jobA = await job('with terms');
+      const jobB = await job('without terms');
+      await rule(boss, {
+        name: TERM_RULE,
+        roleScope: 'RECRUITER',
+        kind: 'PER_JOINING',
+        amountPaise: 100_000,
+        clientId: termClient.id,
+        activeFrom: lastMonth,
+      });
+      const annOnA = await joinOn(jobA, ann);
+      const beaOnA = await joinOn(jobA, bea);
+      const annOnB = await joinOn(jobB, ann);
+      await prisma.requirementPayoutTerm.createMany({
+        data: [
+          {
+            requirementId: jobA,
+            userId: ann.id,
+            kind: 'FLAT_PER_JOINING',
+            amountPaise: 250_000,
+            updatedById: boss.id,
+          },
+          {
+            requirementId: jobA,
+            userId: bea.id,
+            kind: 'PERCENT_OF_REVENUE',
+            basisPoints: 500,
+            updatedById: boss.id,
+          },
+        ],
+      });
+
+      // Invoiced and unpaid: Bea's percent term raises nothing yet, and shows as her expected pay.
+      const expectedBefore = (await get(bea, '/incentives/earnings')).body
+        .expectedPaise as number;
+      const invoiceId = await invoiceJoining(prisma, {
+        clientId: termClient.id,
+        joiningId: beaOnA,
+        createdById: boss.id,
+        paid: false,
+        agencyId,
+      });
+      termInvoiceIds.push(invoiceId);
+      expect((await post(boss, '/incentives/refresh')).status).toBe(200);
+      const rows = (user: TestUser) =>
+        prisma.incentive.findMany({
+          where: { recipientId: user.id, rule: { name: TERM_RULE } },
+          select: {
+            joiningId: true,
+            kind: true,
+            ratePaise: true,
+            basisPoints: true,
+            feePaise: true,
+            amountPaise: true,
+          },
+        });
+      const annRows = await rows(ann);
+      expect(annRows).toHaveLength(2);
+      expect(annRows.find((r) => r.joiningId === annOnA)).toMatchObject({
+        kind: 'PER_JOINING',
+        ratePaise: 250_000,
+        amountPaise: 250_000,
+      });
+      expect(annRows.find((r) => r.joiningId === annOnB)).toMatchObject({
+        kind: 'PER_JOINING',
+        ratePaise: 100_000,
+        amountPaise: 100_000,
+      });
+      expect(await rows(bea)).toEqual([]);
+      const beaEarnings = await get(bea, '/incentives/earnings');
+      expect(beaEarnings.status).toBe(200);
+      expect(beaEarnings.body.expectedPaise - expectedBefore).toBe(50_000);
+
+      // The client pays in full: Bea's share of the money received is raised, once.
+      await prisma.invoice.update({
+        where: { id: invoiceId },
+        data: { settledPaise: 1_180_000 },
+      });
+      expect((await post(boss, '/incentives/refresh')).status).toBe(200);
+      expect((await post(boss, '/incentives/refresh')).status).toBe(200);
+      expect(await rows(bea)).toEqual([
+        {
+          joiningId: beaOnA,
+          kind: 'PERCENT_OF_FEE',
+          ratePaise: null,
+          basisPoints: 500,
+          feePaise: 1_000_000,
+          amountPaise: 50_000,
+        },
+      ]);
+      expect(await rows(ann)).toHaveLength(2);
+
+      // Each recruiter reads only their own incentives.
+      const asAnn = await incentives(ann);
+      const asBea = await incentives(bea);
+      const mine = (page: IncentivePage) =>
+        page.items.filter((i) => i.ruleName === TERM_RULE);
+      expect(mine(asAnn)).toHaveLength(2);
+      expect(mine(asAnn).every((i) => i.recipient.id === ann.id)).toBe(true);
+      expect(mine(asBea)).toHaveLength(1);
+      expect(mine(asBea).every((i) => i.recipient.id === bea.id)).toBe(true);
     });
   });
 });
