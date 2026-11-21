@@ -7142,7 +7142,7 @@ model ScheduledReport {
   /// A standard report; null for a saved builder report (T-2300): exactly one of `kind` and `builderReportId` is set (CHECK).
   kind         ReportKind?
   builderReportId String?
-  builderReport   SavedBuilderReport? @relation(fields: [builderReportId], references: [id])
+  builderReport   SavedBuilderReport? @relation(fields: [builderReportId], references: [id], onDelete: Restrict)
   /// The report's optional status filter (`REPORT_STATUS_FILTER`), null = none.
   statusFilter String?
   frequency    ScheduleFrequency
