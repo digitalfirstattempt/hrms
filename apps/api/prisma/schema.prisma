@@ -5882,6 +5882,7 @@ model VendorCover {
   toUser    User   @relation("VendorCoverToUser", fields: [toUserId], references: [id])
   createdBy User   @relation("VendorCoverCreatedBy", fields: [createdById], references: [id])
 
+  @@unique([vendorId], map: "vendor_covers_vendorId_live_key", where: raw("(status = ANY (ARRAY['PENDING'::\"RequirementCoverStatus\", 'ACTIVE'::\"RequirementCoverStatus\"]))"))
   @@index([vendorId])
   @@index([fromUserId])
   @@index([toUserId])

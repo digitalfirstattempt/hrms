@@ -191,7 +191,7 @@ describe('SubmissionsService', () => {
           id: REQUIREMENT,
           status: 'OPEN',
           approvalStatus: 'APPROVED',
-          client: { archivedAt: null },
+          client: { archivedAt: null, requiredSubmissionFields: [] },
         }),
       },
       $transaction: vi.fn((arg: unknown) =>
@@ -411,7 +411,7 @@ describe('SubmissionsService', () => {
             id: REQUIREMENT,
             status: 'OPEN',
             approvalStatus: 'APPROVED',
-            client: { archivedAt: null },
+            client: { archivedAt: null, requiredSubmissionFields: [] },
           }),
         },
         submission: {
@@ -522,7 +522,7 @@ describe('SubmissionsService', () => {
       prisma.requirement.findFirst.mockResolvedValueOnce({
         id: REQUIREMENT,
         status: 'ON_HOLD',
-        client: { archivedAt: null },
+        client: { archivedAt: null, requiredSubmissionFields: [] },
       });
       await expect(
         service.create(as('BOSS'), {
@@ -537,7 +537,7 @@ describe('SubmissionsService', () => {
         id: REQUIREMENT,
         status: 'OPEN',
         approvalStatus: 'PENDING',
-        client: { archivedAt: null },
+        client: { archivedAt: null, requiredSubmissionFields: [] },
       });
       await expect(
         service.create(as('BOSS'), {

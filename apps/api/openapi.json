@@ -16698,6 +16698,147 @@
         ]
       }
     },
+    "/clients/{clientId}/submission-fields": {
+      "get": {
+        "operationId": "ClientSubmissionFieldsController_get",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSubmissionFieldsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientSubmissionFields"
+        ]
+      },
+      "put": {
+        "operationId": "ClientSubmissionFieldsController_set",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetClientSubmissionFieldsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSubmissionFieldsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field outside the allowed list."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientSubmissionFields"
+        ]
+      }
+    },
+    "/clients/{clientId}/submission-fields/history": {
+      "get": {
+        "operationId": "ClientSubmissionFieldsController_history",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSubmissionFieldEditPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientSubmissionFields"
+        ]
+      }
+    },
     "/clients/{clientId}/site-billing": {
       "get": {
         "operationId": "ClientSiteBillingController_get",
@@ -62345,6 +62486,21 @@
             "minimum": 1,
             "maximum": 10000
           },
+          "requiredSubmissionFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "currentCtc",
+                "expectedCtc",
+                "noticePeriod",
+                "currentLocation",
+                "dateOfBirth",
+                "skills",
+                "resume"
+              ]
+            }
+          },
           "sourcingFeeCtcBasis": {
             "type": "string",
             "enum": [
@@ -62466,6 +62622,7 @@
           "feeCtcBasis",
           "sourcingFeePaise",
           "sourcingFeeBasisPoints",
+          "requiredSubmissionFields",
           "sourcingFeeCtcBasis",
           "targetJoinings",
           "closingDate",
@@ -64376,6 +64533,142 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "ClientSubmissionFieldsResponse": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "currentCtc",
+                "expectedCtc",
+                "noticePeriod",
+                "currentLocation",
+                "dateOfBirth",
+                "skills",
+                "resume"
+              ]
+            }
+          }
+        },
+        "required": [
+          "fields"
+        ]
+      },
+      "SetClientSubmissionFieldsDto": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "description": "The whole list; an empty list means no extra fields.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "currentCtc",
+                "expectedCtc",
+                "noticePeriod",
+                "currentLocation",
+                "dateOfBirth",
+                "skills",
+                "resume"
+              ]
+            }
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "fields"
+        ]
+      },
+      "ClientSubmissionFieldEditResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "currentCtc",
+                "expectedCtc",
+                "noticePeriod",
+                "currentLocation",
+                "dateOfBirth",
+                "skills",
+                "resume"
+              ]
+            }
+          },
+          "toFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "currentCtc",
+                "expectedCtc",
+                "noticePeriod",
+                "currentLocation",
+                "dateOfBirth",
+                "skills",
+                "resume"
+              ]
+            }
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromFields",
+          "toFields",
+          "reason",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "ClientSubmissionFieldEditPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientSubmissionFieldEditResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "EarlierSiteRateResponse": {
@@ -85365,6 +85658,21 @@
             "type": "string",
             "nullable": true
           },
+          "requiredSubmissionFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "currentCtc",
+                "expectedCtc",
+                "noticePeriod",
+                "currentLocation",
+                "dateOfBirth",
+                "skills",
+                "resume"
+              ]
+            }
+          },
           "location": {
             "type": "string",
             "nullable": true
@@ -85418,6 +85726,7 @@
           "id",
           "title",
           "clientName",
+          "requiredSubmissionFields",
           "location",
           "salaryMinPaise",
           "salaryMaxPaise",
