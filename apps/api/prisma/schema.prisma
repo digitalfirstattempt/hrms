@@ -979,6 +979,7 @@ model User {
   clientsApprovalDecided           Client[]                             @relation("ClientApprovalDecidedBy")
   clientApprovalChangesMade        ClientApprovalChange[]               @relation("ClientApprovalChangeBy")
   clientFeeEditsMade               ClientFeeEdit[]                      @relation("ClientFeeEditBy")
+  clientSubmissionFieldEditsMade   ClientSubmissionFieldEdit[]          @relation("ClientSubmissionFieldEditBy")
   clientCommercialEditsMade        ClientCommercialEdit[]               @relation("ClientCommercialEditBy")
   clientEscalationsRaised          ClientEscalation[]                   @relation("ClientEscalationRaisedBy")
   clientEscalationsResolved        ClientEscalation[]                   @relation("ClientEscalationResolvedBy")
@@ -1622,6 +1623,9 @@ model Client {
   /// client's Manager or a Team Lead under that Manager. Null = the agency's default, else the client's Manager.
   onboardingOwnerId       String?
   createdById             String
+  /// Extra candidate fields this client needs before a candidate is put forward (T-2316, D-22316): keys of
+  /// `CLIENT_SUBMISSION_FIELDS` in @fa/shared. Empty = none.
+  requiredSubmissionFields String[]             @default([])
   archivedAt              DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068). Null while active, and on rows archived before T-461.
   archivedById            String?
@@ -1635,6 +1639,7 @@ model Client {
   approvalDecidedBy        User?                           @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
   approvalChanges          ClientApprovalChange[]
   feeEdits                 ClientFeeEdit[]
+  submissionFieldEdits     ClientSubmissionFieldEdit[]
   commercialEdits          ClientCommercialEdit[]
   requirements             Requirement[]
   contacts                 ClientContact[]
@@ -1914,6 +1919,24 @@ model ClientFeeEdit {
   @@index([changedById])
   @@index([createdAt])
   @@map("client_fee_edits")
+}
+
+/// One change of a client's required submission fields (T-2316, D-22316): the list before and after, who and why.
+model ClientSubmissionFieldEdit {
+  id          String   @id @default(uuid())
+  clientId    String
+  fromFields  String[]
+  toFields    String[]
+  reason      String?
+  changedById String
+  createdAt   DateTime @default(now())
+
+  client    Client @relation(fields: [clientId], references: [id])
+  changedBy User   @relation("ClientSubmissionFieldEditBy", fields: [changedById], references: [id])
+
+  @@index([clientId, createdAt])
+  @@index([changedById])
+  @@map("client_submission_field_edits")
 }
 
 /// One changed commercial field of a client (T-1914, D-1914): who, when, before and after, as text. One row per field.

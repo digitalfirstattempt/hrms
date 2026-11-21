@@ -26,7 +26,7 @@ const job = {
   salaryBasis: 'MONTHLY_CTC',
   description: 'Build APIs.\r\nOn call.',
   showClientName: false,
-  client: { name: 'Deepa Textiles' },
+  client: { name: 'Deepa Textiles', requiredSubmissionFields: ['resume'] },
   jdFileName: null,
   jdFileMimeType: null,
   jdFileSizeBytes: null,
@@ -46,6 +46,7 @@ const {
 const portalJob = {
   ...jobFields,
   clientName: null,
+  requiredSubmissionFields: ['resume'],
   jdFile: null,
   myResponse: null,
 };

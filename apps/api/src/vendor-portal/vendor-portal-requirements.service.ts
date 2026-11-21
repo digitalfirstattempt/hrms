@@ -49,14 +49,19 @@ const JD_SELECT = {
   salaryBasis: true,
   description: true,
   showClientName: true,
-  client: { select: { name: true } },
+  client: { select: { name: true, requiredSubmissionFields: true } },
 } satisfies Prisma.RequirementSelect;
 
 type JdRow = Prisma.RequirementGetPayload<{ select: typeof JD_SELECT }>;
 
 /** The job as a vendor may see it: the client's name only when the requirement shows it, else null. */
 export function portalJob({ showClientName, client, ...job }: JdRow) {
-  return { ...job, clientName: showClientName ? client.name : null };
+  return {
+    ...job,
+    clientName: showClientName ? client.name : null,
+    // The extra candidate fields the client needs (T-2316); the field names only, never anything else of the client.
+    requiredSubmissionFields: client.requiredSubmissionFields,
+  };
 }
 
 /** `JD_SELECT`, the questions and this vendor's own answer: the fields of `PortalRequirementResponse` (`myResponse` is mapped from `vendorResponses`). */

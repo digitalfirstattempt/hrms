@@ -1,4 +1,5 @@
 import {
+  CLIENT_SUBMISSION_FIELDS,
   PAYOUT_TERM_KINDS,
   PRESCREEN_QUESTION_TYPES,
   REQUIREMENT_SALARY_BASES,
@@ -70,6 +71,10 @@ export class PortalRequirementResponse {
   /** The client's name when staff chose to show it on this job (T-2054, D-2151); null when it is hidden (the default). */
   @ApiProperty({ type: String, nullable: true })
   clientName: string | null;
+
+  /** Extra candidate fields the client needs before a candidate is put forward (T-2316): `CLIENT_SUBMISSION_FIELDS` keys. */
+  @ApiProperty({ enum: CLIENT_SUBMISSION_FIELDS, isArray: true })
+  requiredSubmissionFields: string[];
 
   @ApiProperty({ type: String, nullable: true })
   location: string | null;

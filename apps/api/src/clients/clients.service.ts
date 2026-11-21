@@ -75,6 +75,7 @@ const CLIENT_SELECT = {
   feeCtcBasis: true,
   sourcingFeePaise: true,
   sourcingFeeBasisPoints: true,
+  requiredSubmissionFields: true,
   targetJoinings: true,
   closingDate: true,
   contractStartsOn: true,
