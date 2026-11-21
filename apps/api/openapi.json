@@ -85076,6 +85076,10 @@
               "$ref": "#/components/schemas/PortalPayoutSlabTier"
             }
           },
+          "replacementDays": {
+            "type": "integer",
+            "nullable": true
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time"
@@ -85086,6 +85090,7 @@
           "amountPaise",
           "basisPoints",
           "slabs",
+          "replacementDays",
           "updatedAt"
         ]
       },
@@ -87415,6 +87420,11 @@
             "type": "string",
             "example": "2026-12-03"
           },
+          "replacementEndsOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-03-03"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -87482,6 +87492,7 @@
           "adjustmentPaise",
           "paidPaise",
           "dueOn",
+          "replacementEndsOn",
           "status",
           "onHold",
           "paidOn",

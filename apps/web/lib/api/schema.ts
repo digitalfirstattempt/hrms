@@ -22981,6 +22981,7 @@ export interface components {
             amountPaise: number | null;
             basisPoints: number | null;
             slabs: components["schemas"]["PortalPayoutSlabTier"][] | null;
+            replacementDays: number | null;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -23585,6 +23586,8 @@ export interface components {
             paidPaise: number;
             /** @example 2026-12-03 */
             dueOn: string;
+            /** @example 2027-03-03 */
+            replacementEndsOn: string | null;
             /** @enum {string} */
             status: "DUE" | "PAID" | "CANCELLED";
             onHold: boolean;

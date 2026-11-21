@@ -34,6 +34,18 @@ export async function jdTermFor(
 }
 
 /**
+ * The replacement days a vendor payout is guarded for (T-2308, D-22308): the days the job promised
+ * (`requirements.replacementDays`) when it has some, else the vendor's or agreement's days as before; null = no period.
+ * Assumed default, Owner may revise.
+ */
+export function replacementDaysFor(
+  jdDays: number | null | undefined,
+  termDays: number | null | undefined,
+): number | null {
+  return jdDays ?? termDays ?? null;
+}
+
+/**
  * The joinings a closure slab counts for one vendor on one job (D-22155): the vendor's candidates at Joined now on the
  * requirement whose joining date falls in the India month of `joiningDay`, this one included.
  */

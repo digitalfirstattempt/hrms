@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { PayoutTermValues } from '@fa/shared';
-import { jdTermAmountPaise } from './jd-payout-term.js';
+import { jdTermAmountPaise, replacementDaysFor } from './jd-payout-term.js';
+
+describe('replacementDaysFor (T-2308, D-22308)', () => {
+  it('the job days win, else the vendor or agreement days, else none', () => {
+    expect(replacementDaysFor(90, 45)).toBe(90);
+    expect(replacementDaysFor(0, 45)).toBe(0);
+    expect(replacementDaysFor(null, 45)).toBe(45);
+    expect(replacementDaysFor(undefined, 45)).toBe(45);
+    expect(replacementDaysFor(null, null)).toBeNull();
+  });
+});
 
 const none = { amountPaise: null, basisPoints: null, slabs: null };
 

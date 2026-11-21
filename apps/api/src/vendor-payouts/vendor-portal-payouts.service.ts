@@ -39,6 +39,7 @@ const PORTAL_SELECT = {
   adjustmentPaise: true,
   paidPaise: true,
   dueOn: true,
+  replacementEndsOn: true,
   status: true,
   // Only whether it is on hold, never the reason or who held it (T-1720 follow-up).
   heldAt: true,
@@ -119,8 +120,16 @@ type PortalRow = Prisma.VendorPayoutGetPayload<{
 }>;
 
 function toResponse(row: PortalRow): PortalPayoutResponse {
-  const { joining, dueOn, paidOn, liabilities, agreement, heldAt, ...fields } =
-    row;
+  const {
+    joining,
+    dueOn,
+    replacementEndsOn,
+    paidOn,
+    liabilities,
+    agreement,
+    heldAt,
+    ...fields
+  } = row;
   const liability = liabilities[0];
   return {
     ...fields,
@@ -130,6 +139,7 @@ function toResponse(row: PortalRow): PortalPayoutResponse {
     candidateName: joining.submission.candidate.name,
     joiningDate: fromDbDate(joining.joiningDate),
     dueOn: fromDbDate(dueOn),
+    replacementEndsOn: fromDbDate(replacementEndsOn),
     paidOn: fromDbDate(paidOn),
     liability: liability
       ? {

@@ -586,6 +586,54 @@ describe('Vendor replacement liability (e2e)', () => {
     });
   });
 
+  it("a payout raised on a job with its own replacementDays is pro-rated on the job's window and refused after it (T-2308, D-22308)", async () => {
+    const jd = (
+      await prisma.requirement.create({
+        data: {
+          clientId,
+          title: `Deepa ${run} JD days`,
+          createdById: manager.id,
+          replacementDays: 30,
+        },
+        select: { id: true },
+      })
+    ).id;
+    const usual = requirementId;
+    requirementId = jd;
+    let p: PayoutBody;
+    try {
+      p = await payout();
+    } finally {
+      requirementId = usual;
+    }
+    expect(
+      (
+        await record(c.boss, p.id, {
+          reason: 'DROPOUT',
+          droppedOn: '2026-12-04',
+        })
+      ).status,
+    ).toBe(400); // the job's 30 days ended on 2026-12-03, not the vendor's 90
+    expect(
+      (
+        await record(c.boss, p.id, {
+          reason: 'DROPOUT',
+          droppedOn: '2026-11-05',
+        })
+      ).status,
+    ).toBe(201);
+    const live = await prisma.vendorPayoutLiability.findFirstOrThrow({
+      where: { payoutId: p.id },
+      select: { amountPaise: true, periodDays: true, daysServed: true },
+    });
+    // 5,000,000 x 28 / 30.
+    expect(live).toEqual({
+      amountPaise: 4_666_667,
+      periodDays: 30,
+      daysServed: 2,
+    });
+  });
+
   it('refuses a day outside the placement, and a vendor with no replacement period', async () => {
     const p = await payout();
     const bad = (body: object) =>

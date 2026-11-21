@@ -144,6 +144,10 @@ export class PortalPayoutTermResponse {
   @ApiProperty({ type: [PortalPayoutSlabTier], nullable: true })
   slabs: PortalPayoutSlabTier[] | null;
 
+  /** The days the job promises a replacement for (T-2308); the payout is guarded for them. Null = the vendor's own terms decide. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  replacementDays: number | null;
+
   @ApiProperty({ type: String, format: 'date-time' })
   updatedAt: string;
 }

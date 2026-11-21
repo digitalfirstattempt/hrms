@@ -24,6 +24,7 @@ import { payoutAmountPaise, payoutDueOn } from './payout-amount.js';
 import {
   jdTermAmountPaise,
   jdTermFor,
+  replacementDaysFor,
   slabJoiningsInMonth,
   slabMonthWhere,
 } from './jd-payout-term.js';
@@ -180,6 +181,7 @@ async function raiseForJoining(
       submission: {
         select: {
           requirementId: true,
+          requirement: { select: { replacementDays: true } },
           candidate: {
             select: {
               name: true,
@@ -316,9 +318,13 @@ async function raiseForJoining(
       amountPaise,
     };
   }
-  // A job term with no vendor terms: due on the joining day, no replacement period or seat minimum; the client's receipts
+  // A job term with no vendor terms: due on the joining day, no seat minimum, and the job's replacement days if it has any (T-2308); the client's receipts
   // still cap what is paid (T-1711, D-22155).
   const vendorTerms = terms.payoutKind !== null;
+  const replacementDays = replacementDaysFor(
+    joining.submission.requirement.replacementDays,
+    vendorTerms ? terms.replacementDays : null,
+  );
   await tx.vendorPayout.create({
     data: {
       vendorId: vendor.id,
@@ -331,10 +337,11 @@ async function raiseForJoining(
         `${payoutDueOn(joiningDay, vendorTerms ? (terms.payoutDays ?? 0) : 0)}T00:00:00.000Z`,
       ),
       // The period the terms in force guard the placement for (T-995, D-390); none agreed means none.
+      // The job's own replacement days win, else the vendor's or agreement's (T-2308, D-22308).
       replacementEndsOn:
-        !vendorTerms || terms.replacementDays === null
+        replacementDays === null
           ? null
-          : toDbDate(addDays(joiningDay, terms.replacementDays)),
+          : toDbDate(addDays(joiningDay, replacementDays)),
       // The conditions of the terms in force (T-1004, D-970), copied so a later version never moves them.
       needsClientPaid: vendorTerms ? terms.requireClientPaid : true,
       seatEligibleOn:

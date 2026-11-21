@@ -18,6 +18,7 @@ const joining = (over: { ctc?: number | null; vendor?: object | null }) => ({
   joiningDate: new Date('2026-11-03T00:00:00.000Z'),
   annualCtcPaise: over.ctc === undefined ? 60_000_000 : over.ctc,
   submission: {
+    requirement: { replacementDays: null },
     candidate: {
       name: 'Deepa',
       vendor:
@@ -570,6 +571,7 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
     submission: {
       ...joining({ vendor }).submission,
       requirementId: 'r-1',
+      requirement: { replacementDays: null },
     },
   });
   const noTerms = {

@@ -182,7 +182,14 @@ describe('Requirement payout terms: vendor view and no leakage (e2e, T-1791)', (
       basisPoints: null,
     });
     expect(Object.keys(own.body).sort()).toEqual(
-      ['amountPaise', 'basisPoints', 'kind', 'slabs', 'updatedAt'].sort(),
+      [
+        'amountPaise',
+        'basisPoints',
+        'kind',
+        'replacementDays',
+        'slabs',
+        'updatedAt',
+      ].sort(),
     );
     const other = await portal(s.theirs.cookie, path).expect(200);
     expect(other.body).toMatchObject({ kind: 'PERCENT_OF_REVENUE' });
