@@ -207,6 +207,28 @@ export function coveredByOriginal(ruleId: string): Prisma.JoiningWhereInput {
 }
 
 /**
+ * The replacement guard for a term row (T-2317, D-22317): a term row has no rule, so the original's incentive stands
+ * whichever rule (or term) raised it. A joining that replaces a dropped one whose own incentive is still live (open or
+ * paid) earns no term row; a replacement of a seat whose incentive lapsed or was never raised earns its own.
+ */
+export function coveredByOriginalTerm(): Prisma.JoiningWhereInput {
+  return {
+    NOT: {
+      replacementFor: {
+        is: {
+          status: 'FULFILLED',
+          originalJoining: {
+            incentives: {
+              some: { status: { in: ['PENDING', 'APPROVED', 'PAID'] } },
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
+/**
  * A joining whose incentive still counts (T-1748): one that is Joined, or a dropped one whose seat a replacement
  * filled (FULFILLED case), whose held incentive was restored under its original terms.
  */

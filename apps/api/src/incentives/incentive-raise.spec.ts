@@ -160,28 +160,30 @@ describe('IncentiveRaiseService fee', () => {
     requirement: Record<string, unknown>,
     terms: unknown[] = [],
     held: unknown[] = [],
+    rules: unknown[] = [rule],
   ) {
     const created = vi.fn().mockResolvedValue([]);
+    const findJoinings = vi.fn().mockResolvedValue([
+      {
+        id: 'joining',
+        joiningDate: new Date('2026-01-05T00:00:00.000Z'),
+        ...noSnapshot,
+        ...joining,
+        invoiceLines: [],
+        submission: {
+          requirementId: 'req',
+          owner: { ...recruiter(), reportsTo: tl },
+          invoiceLines: [],
+          requirement: { ...jd, ...requirement, client: { ...client } },
+        },
+      },
+    ]);
     const prisma = {
-      incentiveRule: { findMany: vi.fn().mockResolvedValue([rule]) },
+      incentiveRule: { findMany: vi.fn().mockResolvedValue(rules) },
       requirementPayoutTerm: { findMany: vi.fn().mockResolvedValue(terms) },
       incentive: { findMany: vi.fn().mockResolvedValue(held) },
       invoice: { fields: { totalPaise: 'totalPaise' } },
-      joining: {
-        findMany: vi.fn().mockResolvedValue([
-          {
-            id: 'joining',
-            joiningDate: new Date('2026-01-05T00:00:00.000Z'),
-            ...noSnapshot,
-            ...joining,
-            submission: {
-              requirementId: 'req',
-              owner: { ...recruiter(), reportsTo: tl },
-              requirement: { ...jd, ...requirement, client: { ...client } },
-            },
-          },
-        ]),
-      },
+      joining: { findMany: findJoinings },
       $transaction: (fn: (tx: unknown) => unknown) =>
         fn({
           incentive: { createManyAndReturn: created },
@@ -200,13 +202,15 @@ describe('IncentiveRaiseService fee', () => {
     ).raise(new Date('2026-11-05T06:00:00.000Z'));
     if (held.length > 0) {
       expect(created).not.toHaveBeenCalled();
-      return [];
+      return Object.assign([] as { feePaise: number; amountPaise: number }[], {
+        findJoinings,
+      });
     }
     expect(created).toHaveBeenCalledOnce();
     const [{ data }] = created.mock.calls[0] as [
       { data: { feePaise: number; amountPaise: number }[] },
     ];
-    return data;
+    return Object.assign(data, { findJoinings });
   }
 
   const termRow = (over: Record<string, unknown>) => ({
@@ -223,7 +227,8 @@ describe('IncentiveRaiseService fee', () => {
     const data = await raiseOne({}, {}, [termRow({ amountPaise: 250_000 })]);
     expect(data).toHaveLength(1);
     expect(data[0]).toMatchObject({
-      ruleId: 'rule',
+      ruleId: null,
+      ruleName: 'Job term',
       recipientId: 'rec',
       kind: 'PER_JOINING',
       ratePaise: 250_000,
@@ -231,6 +236,89 @@ describe('IncentiveRaiseService fee', () => {
       feePaise: null,
       basisPoints: null,
     });
+  });
+
+  it('pays a term on its own when no rule covers the person: a row with no rule (T-2317, D-22317)', async () => {
+    const data = await raiseOne(
+      {},
+      {},
+      [termRow({ amountPaise: 250_000 })],
+      [],
+      [],
+    );
+    expect(data).toHaveLength(1);
+    expect(data[0]).toMatchObject({
+      ruleId: null,
+      ruleName: 'Job term',
+      amountPaise: 250_000,
+    });
+  });
+
+  it('raises exactly one row for a term however many rules match: the rules leave the joining to the term (T-2317)', async () => {
+    const data = await raiseOne(
+      {},
+      {},
+      [termRow({ amountPaise: 250_000 })],
+      [],
+      [rule, { ...rule, id: 'rule-two', name: 'Second rule' }],
+    );
+    expect(data).toHaveLength(1);
+    expect(data[0]).toMatchObject({ ruleId: null, recipientId: 'rec' });
+  });
+
+  it('applies the replacement guard to the term pass: a replacement of a standing original earns none (T-2317)', async () => {
+    const data = await raiseOne({}, {}, [termRow({ amountPaise: 250_000 })]);
+    const wheres = data.findJoinings.mock.calls.map((call) =>
+      JSON.stringify(call[0]?.where),
+    );
+    const term = wheres.find((w) => w.includes('"payoutTerms"'));
+    expect(term).toContain(
+      '"originalJoining":{"incentives":{"some":{"status":{"in":["PENDING","APPROVED","PAID"]}}}}',
+    );
+  });
+
+  it('holds a closure-slab term until the joining month has ended (T-2317)', async () => {
+    const slabTerm = termRow({
+      kind: 'CLOSURE_SLAB',
+      slabs: [{ fromJoinings: 1, amountPaise: 100_000 }],
+    });
+    // Joined in the current month (today is 2026-11-05): the slab count is not final yet, so nothing is raised.
+    const created = vi.fn().mockResolvedValue([]);
+    const joiningRow = {
+      id: 'joining',
+      joiningDate: new Date('2026-11-01T00:00:00.000Z'),
+      ...noSnapshot,
+      invoiceLines: [],
+      submission: {
+        requirementId: 'req',
+        owner: { ...recruiter(), reportsTo: tl },
+        invoiceLines: [],
+        requirement: { ...jd, client: { ...client } },
+      },
+    };
+    const prisma = {
+      incentiveRule: { findMany: vi.fn().mockResolvedValue([]) },
+      incentive: { findMany: vi.fn().mockResolvedValue([]) },
+      requirementPayoutTerm: {
+        findMany: vi.fn().mockResolvedValue([slabTerm]),
+      },
+      joining: {
+        findMany: vi.fn().mockResolvedValue([joiningRow]),
+        count: vi.fn().mockResolvedValue(1),
+      },
+      invoice: { fields: { totalPaise: 'totalPaise' } },
+      $transaction: (fn: (tx: unknown) => unknown) =>
+        fn({
+          incentive: { createManyAndReturn: created },
+          incentiveEvent: { createMany: vi.fn() },
+        }),
+    };
+    const result = await new IncentiveRaiseService(
+      prisma as unknown as PrismaService,
+      {} as FeeRevisionsService,
+    ).raise(new Date('2026-11-05T06:00:00.000Z'));
+    expect(result.raised).toBe(0);
+    expect(created).not.toHaveBeenCalled();
   });
 
   it('raises the term once per joining and person: a live incentive from another rule stops a second term row (T-2307)', async () => {
@@ -395,6 +483,7 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
     const prisma = {
       incentiveRule: { findMany: vi.fn().mockResolvedValue([rule]) },
       joining: { findMany: findJoinings },
+      incentive: { findMany: vi.fn().mockResolvedValue([]) },
       requirementPayoutTerm: { findMany: vi.fn().mockResolvedValue(terms) },
       invoice: { fields: { totalPaise: 'totalPaise' } },
     };
@@ -533,8 +622,12 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
     },
   };
 
-  function raiser(joinings: unknown[] | Error) {
-    const findRules = vi.fn().mockResolvedValue([rule]);
+  function raiser(
+    joinings: unknown[] | Error,
+    rules: unknown[] = [rule],
+    terms: unknown[] = [],
+  ) {
+    const findRules = vi.fn().mockResolvedValue(rules);
     const findJoinings =
       joinings instanceof Error
         ? vi.fn().mockRejectedValue(joinings)
@@ -544,7 +637,7 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
     const prisma = {
       incentiveRule: { findMany: findRules },
       incentive: { findMany: vi.fn().mockResolvedValue([]) },
-      requirementPayoutTerm: { findMany: vi.fn().mockResolvedValue([]) },
+      requirementPayoutTerm: { findMany: vi.fn().mockResolvedValue(terms) },
       joining: { findMany: findJoinings },
       invoice: { fields: { totalPaise: 'totalPaise' } },
       $transaction: (fn: (tx: unknown) => unknown) =>
@@ -599,6 +692,54 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
       ],
     });
     expect(events).toHaveBeenCalledOnce();
+  });
+
+  it("raises a percent term's own row on the paid invoice, with no rule and the term's share (T-2317)", async () => {
+    const { service, created } = raiser(
+      [
+        {
+          id: 'joining',
+          joiningDate: new Date('2026-11-03T00:00:00.000Z'),
+          invoiceLines: [paid],
+          submission: {
+            requirementId: 'req',
+            owner: recruiter(),
+            invoiceLines: [],
+          },
+        },
+      ],
+      [],
+      [
+        {
+          requirementId: 'req',
+          userId: 'rec',
+          kind: 'PERCENT_OF_REVENUE',
+          amountPaise: null,
+          basisPoints: 500,
+          slabs: null,
+        },
+      ],
+    );
+    const result = await service.raiseOnPayment(
+      agencyId,
+      ['invoice'],
+      new Date('2026-11-20T06:00:00.000Z'),
+    );
+    expect(result.raised).toBe(1);
+    expect(created.mock.calls[0]?.[0]).toMatchObject({
+      skipDuplicates: true,
+      data: [
+        {
+          ruleId: null,
+          ruleName: 'Job term',
+          kind: 'PERCENT_OF_FEE',
+          recipientId: 'rec',
+          basisPoints: 500,
+          feePaise: 1_000_000,
+          amountPaise: 50_000,
+        },
+      ],
+    });
   });
 
   it('reads nothing for no invoice, and never fails the payment: an error leaves it to the next sweep', async () => {
