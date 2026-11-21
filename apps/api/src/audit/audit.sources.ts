@@ -455,7 +455,7 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     table: 'vendor_payout_events',
     area: 'FINANCE',
     actor: '"byId"',
-    action: `'Vendor payout ' || CASE WHEN "kind"::text LIKE 'LIABILITY\\_%' OR "kind"::text IN ('CLAWBACK_RECOVERED', 'REPRICED') THEN replace(lower("kind"::text), '_', ' ') ELSE lower("toStatus"::text) END`,
+    action: `'Vendor payout ' || CASE WHEN "kind"::text LIKE 'LIABILITY\\_%' OR "kind"::text IN ('CLAWBACK_RECOVERED', 'CLAWBACK_OFFSET', 'REPRICED') THEN replace(lower("kind"::text), '_', ' ') ELSE lower("toStatus"::text) END`,
     subject: through('vendor_payouts', 'payoutId', 'vendorId', 'vendors'),
     detail: '"note"',
   },

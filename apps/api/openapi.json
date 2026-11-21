@@ -36537,9 +36537,10 @@
             "description": "The liability or payout was not found."
           },
           "409": {
-            "description": "There is no open claw-back, or the payout is not due or owes too little."
+            "description": "There is no open claw-back left, or the payout is not due or has nothing above what is paid to take."
           }
         },
+        "summary": "Take what fits of an open claw-back off a due payout of the same vendor; the rest carries forward to later payouts (T-2303).",
         "tags": [
           "VendorPayouts"
         ]
@@ -86568,6 +86569,39 @@
           "cumulativePaise"
         ]
       },
+      "LiabilityOffsetResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "payoutCode": {
+            "type": "integer"
+          },
+          "offsetPaise": {
+            "type": "integer"
+          },
+          "balanceAfterPaise": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "$ref": "#/components/schemas/PersonSummary"
+          }
+        },
+        "required": [
+          "id",
+          "payoutCode",
+          "offsetPaise",
+          "balanceAfterPaise",
+          "at",
+          "by"
+        ]
+      },
       "VendorPayoutLiabilityResponse": {
         "type": "object",
         "properties": {
@@ -86668,6 +86702,15 @@
           "nettedIntoPayoutCode": {
             "type": "integer",
             "nullable": true
+          },
+          "remainingPaise": {
+            "type": "integer"
+          },
+          "offsets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiabilityOffsetResponse"
+            }
           }
         },
         "required": [
@@ -86690,7 +86733,9 @@
           "recoveredAt",
           "recoveredBy",
           "recoveryNote",
-          "nettedIntoPayoutCode"
+          "nettedIntoPayoutCode",
+          "remainingPaise",
+          "offsets"
         ]
       },
       "VendorPayoutPaymentResponse": {

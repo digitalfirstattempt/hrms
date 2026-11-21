@@ -585,6 +585,7 @@ enum VendorPayoutEventKind {
   LIABILITY_REJECTED
   CLAWBACK_RECOVERED
   REPRICED
+  CLAWBACK_OFFSET
 }
 
 /// Matches `VENDOR_LIABILITY_REASONS` in @fa/shared (T-851, D-351).
@@ -1179,6 +1180,7 @@ model User {
   vendorPayoutPayments                  VendorPayoutPayment[]                 @relation("VendorPayoutPaymentBy")
   vendorPayoutPaymentReversals          VendorPayoutPayment[]                 @relation("VendorPayoutPaymentReversedBy")
   vendorPayoutAdjustments               VendorPayoutAdjustment[]              @relation("VendorPayoutAdjustmentBy")
+  vendorLiabilityOffsetsMade            VendorPayoutLiabilityOffset[]         @relation("VendorLiabilityOffsetBy")
   vendorLiabilitiesRecorded             VendorPayoutLiability[]               @relation("VendorLiabilityRecordedBy")
   vendorLiabilitiesDecided              VendorPayoutLiability[]               @relation("VendorLiabilityDecidedBy")
   vendorLiabilitiesRecovered            VendorPayoutLiability[]               @relation("VendorLiabilityRecoveredBy")
@@ -6567,17 +6569,18 @@ model VendorPayout {
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
-  vendor      Vendor                     @relation(fields: [vendorId], references: [id])
-  joining     Joining                    @relation(fields: [joiningId], references: [id])
-  agreement   VendorCommercialAgreement? @relation(fields: [agreementId], references: [id])
-  paidBy      User?                      @relation("VendorPayoutPaidBy", fields: [paidById], references: [id])
-  approvedBy  User?                      @relation("VendorPayoutApprovedBy", fields: [approvedById], references: [id])
-  heldBy      User?                      @relation("VendorPayoutHeldBy", fields: [heldById], references: [id])
-  events      VendorPayoutEvent[]
-  tickets     VendorTicket[]
-  payments    VendorPayoutPayment[]
-  adjustments VendorPayoutAdjustment[]
-  liabilities VendorPayoutLiability[]
+  vendor           Vendor                        @relation(fields: [vendorId], references: [id])
+  joining          Joining                       @relation(fields: [joiningId], references: [id])
+  agreement        VendorCommercialAgreement?    @relation(fields: [agreementId], references: [id])
+  paidBy           User?                         @relation("VendorPayoutPaidBy", fields: [paidById], references: [id])
+  approvedBy       User?                         @relation("VendorPayoutApprovedBy", fields: [approvedById], references: [id])
+  heldBy           User?                         @relation("VendorPayoutHeldBy", fields: [heldById], references: [id])
+  events           VendorPayoutEvent[]
+  tickets          VendorTicket[]
+  payments         VendorPayoutPayment[]
+  adjustments      VendorPayoutAdjustment[]
+  liabilityOffsets VendorPayoutLiabilityOffset[]
+  liabilities      VendorPayoutLiability[]
 
   @@unique([joiningId], where: raw("\"status\" <> 'CANCELLED'"))
   @@index([vendorId, status])
@@ -6665,8 +6668,9 @@ model VendorPayoutAdjustment {
   payout VendorPayout @relation(fields: [payoutId], references: [id])
   by     User         @relation("VendorPayoutAdjustmentBy", fields: [byId], references: [id])
 
-  liability       VendorPayoutLiability? @relation("LiabilitySettledBy")
-  nettedLiability VendorPayoutLiability? @relation("LiabilityNettedBy")
+  liability       VendorPayoutLiability?       @relation("LiabilitySettledBy")
+  nettedLiability VendorPayoutLiability?       @relation("LiabilityNettedBy")
+  offset          VendorPayoutLiabilityOffset?
 
   @@index([payoutId, createdAt])
   @@index([byId])
@@ -6706,12 +6710,13 @@ model VendorPayoutLiability {
   createdAt          DateTime              @default(now())
   updatedAt          DateTime              @updatedAt
 
-  payout           VendorPayout            @relation(fields: [payoutId], references: [id])
-  adjustment       VendorPayoutAdjustment? @relation("LiabilitySettledBy", fields: [adjustmentId], references: [id])
-  nettedAdjustment VendorPayoutAdjustment? @relation("LiabilityNettedBy", fields: [nettedAdjustmentId], references: [id])
-  recordedBy       User                    @relation("VendorLiabilityRecordedBy", fields: [recordedById], references: [id])
-  decidedBy        User?                   @relation("VendorLiabilityDecidedBy", fields: [decidedById], references: [id])
-  recoveredBy      User?                   @relation("VendorLiabilityRecoveredBy", fields: [recoveredById], references: [id])
+  payout           VendorPayout                  @relation(fields: [payoutId], references: [id])
+  adjustment       VendorPayoutAdjustment?       @relation("LiabilitySettledBy", fields: [adjustmentId], references: [id])
+  nettedAdjustment VendorPayoutAdjustment?       @relation("LiabilityNettedBy", fields: [nettedAdjustmentId], references: [id])
+  recordedBy       User                          @relation("VendorLiabilityRecordedBy", fields: [recordedById], references: [id])
+  decidedBy        User?                         @relation("VendorLiabilityDecidedBy", fields: [decidedById], references: [id])
+  recoveredBy      User?                         @relation("VendorLiabilityRecoveredBy", fields: [recoveredById], references: [id])
+  offsets          VendorPayoutLiabilityOffset[]
 
   @@unique([payoutId], where: raw("\"status\" <> 'REJECTED'"))
   @@index([recordedById])
@@ -6719,6 +6724,34 @@ model VendorPayoutLiability {
   @@index([recoveredById])
   @@index([status])
   @@map("vendor_payout_liabilities")
+}
+
+/// One step of a claw-back taken off a later payout of the same vendor (T-2303, D-22303): the part that payout could
+/// absorb, and what is still owed after it. Append-only; the claw-back is cleared when `balanceAfterPaise` reaches 0.
+/// The agency is reached through the payout's vendor.
+model VendorPayoutLiabilityOffset {
+  id                String   @id @default(uuid())
+  liabilityId       String
+  /// The payout that took the part.
+  payoutId          String
+  adjustmentId      String   @unique
+  /// Integer paise, above 0 (CHECK).
+  offsetPaise       Int
+  /// What is still to recover after this step, 0 or more (CHECK).
+  balanceAfterPaise Int
+  byId              String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  liability  VendorPayoutLiability  @relation(fields: [liabilityId], references: [id])
+  payout     VendorPayout           @relation(fields: [payoutId], references: [id])
+  adjustment VendorPayoutAdjustment @relation(fields: [adjustmentId], references: [id])
+  by         User                   @relation("VendorLiabilityOffsetBy", fields: [byId], references: [id])
+
+  @@index([liabilityId, createdAt])
+  @@index([payoutId])
+  @@index([byId])
+  @@map("vendor_payout_liability_offsets")
 }
 
 /// How an incentive rule works out an amount (T-783, D-119). Matches `INCENTIVE_RULE_KINDS` in @fa/shared.

@@ -60,6 +60,7 @@ import {
   releasablePaise,
   releaseSchedule,
 } from './payout-release.js';
+import { openClawbackPaise } from './payout-clawback-offset.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
 import {
   approvalTotals,
@@ -381,6 +382,7 @@ function payoutSelect(
         amountPaise: true,
         clawbackPaise: true,
         recoveredAt: true,
+        offsets: { select: { offsetPaise: true } },
       },
       take: 1,
     },
@@ -484,9 +486,7 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
           reason: liabilities[0].reason,
           status: liabilities[0].status,
           amountPaise: liabilities[0].amountPaise,
-          clawbackOpenPaise: liabilities[0].recoveredAt
-            ? 0
-            : (liabilities[0].clawbackPaise ?? 0),
+          clawbackOpenPaise: openClawbackPaise(liabilities[0]),
         }
       : null,
     agreementVersion: agreement?.version ?? null,

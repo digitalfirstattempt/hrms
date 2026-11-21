@@ -73,7 +73,7 @@ export class LiabilityNoteDto {
   note?: string | null;
 }
 
-/** `POST /vendor-payouts/liabilities/:id/net` (T-1080, D-932): the due payout of the same vendor to take the claw-back from. */
+/** `POST /vendor-payouts/liabilities/:id/net` (T-1080, D-932; partial since T-2303, D-22303): the due payout of the same vendor to take what fits of the claw-back from; the balance carries forward. */
 export class NetClawbackDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID('all', { message: 'Choose the payout to net it against.' })

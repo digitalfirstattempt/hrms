@@ -14,6 +14,7 @@ import {
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiOperation,
 } from '@nestjs/swagger';
 import {
   VENDOR_PAYOUT_APPROVE_ROLES,
@@ -226,6 +227,10 @@ export class VendorPayoutsController {
   @Post('liabilities/:id/net')
   @Roles(...VENDOR_LIABILITY_RECORD_ROLES)
   @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Take what fits of an open claw-back off a due payout of the same vendor; the rest carries forward to later payouts (T-2303).',
+  })
   @ApiOkResponse({ type: VendorPayoutLiabilityResponse })
   @ApiNotFoundResponse({
     description: 'The liability or payout was not found.',
@@ -235,7 +240,7 @@ export class VendorPayoutsController {
   })
   @ApiConflictResponse({
     description:
-      'There is no open claw-back, or the payout is not due or owes too little.',
+      'There is no open claw-back left, or the payout is not due or has nothing above what is paid to take.',
   })
   netLiability(
     @CurrentUser() user: SessionUser,

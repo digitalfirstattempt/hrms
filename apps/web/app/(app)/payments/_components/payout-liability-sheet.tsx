@@ -86,7 +86,7 @@ function LiabilityCard({ liability: l, payout, canRecord, canDecide }: { liabili
     }
     step.mutate(
       { id: l.id, step: which, note: note.trim() || undefined },
-      { onSuccess: () => toast.success(which === "approve" ? "Liability approved." : which === "reject" ? "Liability rejected." : "Claw-back marked as recovered."), onError: (e) => toast.error(e.message) },
+      { onSuccess: (r) => toast.success(which === "approve" ? "Liability approved." : which === "reject" ? "Liability rejected." : "Claw-back marked as recovered."), onError: (e) => toast.error(e.message) },
     );
   };
   return (
@@ -109,11 +109,25 @@ function LiabilityCard({ liability: l, payout, canRecord, canDecide }: { liabili
         <span className="text-xs text-muted-foreground tabular">
           {formatPaise(l.reducedPaise ?? 0)} held back from what was owed · {formatPaise(l.clawbackPaise ?? 0)} to take back
           {l.recoveredAt && ` · recovered ${formatBusinessDate(kolkataDay(l.recoveredAt))} by ${l.recoveredBy?.name ?? "someone"}`}
-          {l.nettedIntoPayoutCode !== null && ` · netted into ${vendorPayoutCode(l.nettedIntoPayoutCode)}`}
         </span>
       )}
-      {canRecord && l.status === "APPROVED" && (l.clawbackPaise ?? 0) > 0 && !l.recoveredAt && <NetForm liability={l} payout={payout} />}
-      {((canDecide && l.status === "PROPOSED") || (canRecord && l.status === "APPROVED" && (l.clawbackPaise ?? 0) > 0 && !l.recoveredAt)) && (
+      {l.status === "APPROVED" && l.offsets.length > 0 && (
+        <div className="grid gap-1 rounded-md border p-2" aria-label="Claw-back offsets">
+          <span className="text-xs font-medium">Netted into later payouts</span>
+          <ul className="grid gap-1">
+            {l.offsets.map((o) => (
+              <li key={o.id} className="text-xs text-muted-foreground tabular whitespace-normal">
+                {vendorPayoutCode(o.payoutCode)} · {formatPaise(o.offsetPaise)} taken · {formatPaise(o.balanceAfterPaise)} left · {formatBusinessDate(kolkataDay(o.at))} · {o.by.name}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {l.status === "APPROVED" && (l.clawbackPaise ?? 0) > 0 && (
+        <span className="text-xs tabular">{l.remainingPaise > 0 ? `${formatPaise(l.remainingPaise)} still to recover` : "Nothing left to recover"}</span>
+      )}
+      {canRecord && l.status === "APPROVED" && l.remainingPaise > 0 && !l.recoveredAt && <NetForm liability={l} payout={payout} />}
+      {((canDecide && l.status === "PROPOSED") || (canRecord && l.status === "APPROVED" && l.remainingPaise > 0 && !l.recoveredAt)) && (
         <div className="grid gap-2">
           <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={MAX_LIABILITY_NOTE} placeholder={l.status === "PROPOSED" ? "Note (required to reject)" : "Note, for example the refund reference"} aria-label="Note" autoComplete="off" />
           <div className="flex flex-wrap justify-end gap-2">
@@ -148,7 +162,7 @@ function RecordForm({ payout }: { payout: VendorPayout }) {
     const form = new FormData(event.currentTarget);
     record.mutate(
       { id: payout.id, body: { reason, droppedOn: String(form.get("droppedOn") ?? ""), note: String(form.get("note") ?? "").trim() || null } },
-      { onSuccess: () => toast.success("Liability recorded. It waits for approval.") },
+      { onSuccess: (r) => toast.success("Liability recorded. It waits for approval.") },
     );
   };
   return (
@@ -182,19 +196,21 @@ function RecordForm({ payout }: { payout: VendorPayout }) {
   );
 }
 
-/** Picks one of the vendor's other due payouts to take an open claw-back off, whole (T-1080, D-932). The API checks the rest. */
+/** Picks one of the vendor's other due payouts to take what fits of an open claw-back off; the rest carries forward (T-2303, D-22303). The API checks the rest. */
 function NetForm({ liability: l, payout }: { liability: PayoutLiability; payout: VendorPayout }) {
   const net = useNetClawback();
   const [target, setTarget] = useState("");
   const due = useVendorPayoutList({ vendorId: payout.vendor.id, status: "DUE", pageSize: 50 });
-  const options = (due.data?.items ?? []).filter((p) => p.id !== payout.id && p.outstandingPaise > (l.clawbackPaise ?? 0));
+  const options = (due.data?.items ?? []).filter((p) => p.id !== payout.id && p.outstandingPaise > 1);
+  const chosen = options.find((p) => p.id === target);
+  const takes = chosen ? Math.min(l.remainingPaise, chosen.outstandingPaise - 1) : 0;
   return (
     <div className="grid gap-2 rounded-md border bg-primary-soft p-2">
-      <span className="text-xs text-muted-foreground">Or take it off a later payout of this vendor, once, as an adjustment.</span>
+      <span className="text-xs text-muted-foreground">Or take it off a later payout of this vendor as an adjustment. What does not fit carries forward to the next one.</span>
       <div className="flex flex-wrap items-center gap-2">
         <Select value={target} onValueChange={setTarget}>
           <SelectTrigger className="min-w-0 flex-1" aria-label="Payout to net against">
-            <SelectValue placeholder={options.length === 0 ? "No due payout owes enough" : "Choose a due payout"} />
+            <SelectValue placeholder={options.length === 0 ? "No other due payout to take it" : "Choose a due payout"} />
           </SelectTrigger>
           <SelectContent>
             {options.map((p) => (
@@ -209,11 +225,17 @@ function NetForm({ liability: l, payout }: { liability: PayoutLiability; payout:
           size="sm"
           variant="outline"
           disabled={!target || net.isPending}
-          onClick={() => net.mutate({ id: l.id, payoutId: target }, { onSuccess: () => toast.success("Claw-back netted into the payout."), onError: (e) => toast.error(e.message) })}
+          onClick={() => net.mutate({ id: l.id, payoutId: target }, { onSuccess: (r) => toast.success(r.remainingPaise > 0 ? `Netted. ${formatPaise(r.remainingPaise)} carries forward.` : "Claw-back netted and cleared."), onError: (e) => toast.error(e.message) })}
         >
           Net into payout
         </Button>
       </div>
+      {chosen && (
+        <span className="text-xs text-muted-foreground tabular">
+          Will take {formatPaise(takes)}
+          {l.remainingPaise > takes ? `, ${formatPaise(l.remainingPaise - takes)} carries forward.` : ", clearing the claw-back."}
+        </span>
+      )}
     </div>
   );
 }
