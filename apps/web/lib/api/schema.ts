@@ -15131,11 +15131,17 @@ export interface components {
             page: number;
             pageSize: number;
         };
-        RequirementClientSummary: {
+        RequirementFeeClientSummary: {
             /** Format: uuid */
             id: string;
             code: number;
             name: string;
+            sourcingFeePaise?: number | null;
+            sourcingFeeBasisPoints?: number | null;
+            /** @enum {string|null} */
+            sourcingFeeCtcBasis?: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
+            /** @enum {string|null} */
+            feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
         };
         RequirementAssignmentResponse: {
             user: components["schemas"]["AssigneeSummary"];
@@ -15192,7 +15198,7 @@ export interface components {
             commercialStatus?: "PENDING" | "APPROVED" | "REJECTED";
             commercialNote?: string | null;
             jdFile: components["schemas"]["RequirementJdFileResponse"] | null;
-            client: components["schemas"]["RequirementClientSummary"];
+            client: components["schemas"]["RequirementFeeClientSummary"];
             assignments: components["schemas"]["RequirementAssignmentResponse"][];
             /** Format: date-time */
             createdAt: string;
@@ -15210,6 +15216,12 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        RequirementClientSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
         };
         VacancyClientRow: {
             jobs: number;

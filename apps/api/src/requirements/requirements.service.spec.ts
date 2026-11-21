@@ -68,6 +68,22 @@ describe('requirementSelect (T-206)', () => {
     },
   );
 
+  it.each<Role>([...ROLES])(
+    'selects the client sourcing fee terms only for fee roles, the client identity for all: %s',
+    (role) => {
+      const fee = ['BOSS', 'MANAGER', 'ACCOUNTS'].includes(role);
+      expect(requirementSelect({ role }).client.select).toEqual({
+        id: true,
+        code: true,
+        name: true,
+        sourcingFeePaise: fee,
+        sourcingFeeBasisPoints: fee,
+        sourcingFeeCtcBasis: fee,
+        feeCtcBasis: fee,
+      });
+    },
+  );
+
   it('selects the other new fields for every role', () => {
     expect(requirementSelect({ role: 'RECRUITER' })).toMatchObject({
       priority: true,

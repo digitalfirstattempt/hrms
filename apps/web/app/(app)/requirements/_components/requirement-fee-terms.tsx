@@ -1,6 +1,6 @@
 "use client";
 
-import { canDecideRequirementCommercial, REQUIREMENT_COMMERCIAL_LABEL, REQUIREMENT_SALARY_BASIS_LABEL } from "@fa/shared";
+import { canDecideRequirementCommercial, REQUIREMENT_COMMERCIAL_LABEL, REQUIREMENT_SALARY_BASIS_LABEL, sourcingBasisPhrase } from "@fa/shared";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
+import { basisPointsToPercentInput, formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { slabText } from "./jd-fields";
 import { useDecideCommercial, type Requirement } from "./queries";
@@ -60,6 +61,8 @@ export function RequirementFeeTerms({ requirement, archived }: { requirement: Re
       <p className="text-sm text-muted-foreground">{TEXT[status]}</p>
       {status === "REJECTED" && requirement.commercialNote && <p className="text-sm break-words">Reason: {requirement.commercialNote}</p>}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+        <dt className="text-muted-foreground">Sourcing fee</dt>
+        <dd className="tabular">{sourcingFeeText(requirement.client)}</dd>
         <dt className="text-muted-foreground">Fee basis</dt>
         <dd>{requirement.feeCtcBasis ? REQUIREMENT_SALARY_BASIS_LABEL[requirement.feeCtcBasis] : "Client's basis"}</dd>
         <dt className="text-muted-foreground">Payment terms</dt>
@@ -104,6 +107,14 @@ export function RequirementFeeTerms({ requirement, archived }: { requirement: Re
       </Dialog>
     </section>
   );
+}
+
+/** The client's one-time sourcing fee: flat, or a percent against what it is a share of (T-2321, FLOW-006). */
+function sourcingFeeText(client: Requirement["client"]): string {
+  if (client.sourcingFeePaise != null) return formatPaise(client.sourcingFeePaise);
+  if (client.sourcingFeeBasisPoints == null) return "—";
+  const phrase = sourcingBasisPhrase(client.sourcingFeeCtcBasis, client.feeCtcBasis);
+  return `${basisPointsToPercentInput(client.sourcingFeeBasisPoints)}% of ${phrase}${client.sourcingFeeCtcBasis == null ? " (the fee basis)" : ""}`;
 }
 
 function RejectForm({ title, pending, error, onCancel, onReject }: { title: string; pending: boolean; error: string | null; onCancel: () => void; onReject: (reason: string) => void }) {
