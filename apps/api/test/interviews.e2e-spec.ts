@@ -97,6 +97,7 @@ describe('Interviews (e2e)', () => {
     });
     return {
       boss,
+      manager,
       rec,
       requirement,
       bossCookie: await sessionFor(boss),
@@ -142,6 +143,12 @@ describe('Interviews (e2e)', () => {
 
   afterAll(async () => {
     const mine = { candidate: { ownerId: { in: userIds } } };
+    await prisma.permissionChange.deleteMany({
+      where: { changedById: { in: userIds } },
+    });
+    await prisma.permissionOverride.deleteMany({
+      where: { updatedById: { in: userIds } },
+    });
     await prisma.interviewChange.deleteMany({
       where: { interview: { submission: mine } },
     });
@@ -492,6 +499,89 @@ describe('Interviews (e2e)', () => {
         notes: 'x',
         note: 'y',
       }).expect(404);
+    });
+
+    it('a Manager edit and a line-up move leave before, after, actor, time and reason; a reason is required (T-2305, FLOW-051)', async () => {
+      const { managerCookie, manager, interview } = await scheduled();
+      const path = `/interviews/${interview.id}`;
+      const count = () =>
+        prisma.interviewChange.count({ where: { interviewId: interview.id } });
+      const before = await count();
+      await patch(managerCookie, path, { location: 'Hall A' }).expect(400);
+      await patch(managerCookie, path, {
+        scheduledAt: iso(4 * DAY_MS),
+        rescheduleSide: 'CLIENT',
+      }).expect(400);
+      expect(await count()).toBe(before);
+      const t0 = Date.now();
+      await patch(managerCookie, path, {
+        location: 'Hall A',
+        note: 'Venue changed',
+      }).expect(200);
+      const to = iso(4 * DAY_MS);
+      await patch(managerCookie, path, {
+        scheduledAt: to,
+        note: 'Client panel busy',
+        rescheduleSide: 'CLIENT',
+      }).expect(200);
+      const rows = await prisma.interviewChange.findMany({
+        where: { interviewId: interview.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(rows).toHaveLength(before + 2);
+      const [edit, move] = rows.slice(-2);
+      expect(edit).toMatchObject({
+        changedById: manager.id,
+        fromLocation: null,
+        toLocation: 'Hall A',
+        note: 'Venue changed',
+      });
+      expect(edit.createdAt.getTime()).toBeGreaterThanOrEqual(t0 - 1000);
+      expect(move).toMatchObject({
+        changedById: manager.id,
+        toScheduledAt: new Date(to),
+        note: 'Client panel busy',
+        rescheduleSide: 'CLIENT',
+      });
+      expect(move.fromScheduledAt).not.toBeNull();
+      expect(move.fromScheduledAt!.getTime()).not.toBe(
+        move.toScheduledAt.getTime(),
+      );
+      const log = await get(managerCookie, `${path}/changes`).expect(200);
+      expect(log.body.items[0]).toMatchObject({
+        note: 'Client panel busy',
+        changedBy: { id: manager.id },
+      });
+    });
+
+    it('a Recruiter whose interviews edit is revoked is refused and nothing is logged (T-2305, FLOW-051)', async () => {
+      const { bossCookie, recCookie, rec, interview } = await scheduled();
+      const path = `/interviews/${interview.id}`;
+      await http()
+        .put('/api/v1/permissions')
+        .set('Cookie', bossCookie)
+        .set('X-Requested-With', 'fetch')
+        .send({
+          userId: rec.id,
+          module: 'interviews',
+          action: 'edit',
+          effect: 'DENY',
+        })
+        .expect(200);
+      const count = () =>
+        prisma.interviewChange.count({ where: { interviewId: interview.id } });
+      const before = await count();
+      await patch(recCookie, path, {
+        location: 'Hall B',
+        note: 'Should not land',
+      }).expect(403);
+      await patch(recCookie, path, {
+        scheduledAt: iso(5 * DAY_MS),
+        note: 'Nope',
+        rescheduleSide: 'CANDIDATE',
+      }).expect(403);
+      expect(await count()).toBe(before);
+      expect((await get(recCookie, path).expect(200)).body.location).toBeNull();
     });
 
     it('a move needs a reason and who asked, and both are logged and shown (T-1751, Excel FLOW-033)', async () => {
