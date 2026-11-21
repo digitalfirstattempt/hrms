@@ -64,7 +64,7 @@ export type ExpectedFeeInput = {
   annualCtcPaise: number | null;
   /**
    * The client's one-time sourcing fee when it bills joinings by it (a Payroll Staffing client, T-2053, D-2132), else
-   * absent: flat in paise or a share of the annual CTC in basis points (at most one set). It takes the place of the
+   * absent: flat in paise or a share of the client's fee basis in basis points (at most one set, T-2306). It takes the place of the
    * client's fee.
    */
   sourcing?: { paise: number | null; basisPoints: number | null } | null;
@@ -95,17 +95,6 @@ export function clientSourcing(client: {
   };
 }
 
-/** The sourcing fee of a joining: the flat amount, or the share of the annual CTC (null while the CTC is not known). */
-export function sourcingAmount(
-  sourcing: { paise: number | null; basisPoints: number | null },
-  annualCtcPaise: number | null,
-): number | null {
-  if (sourcing.paise !== null) return sourcing.paise;
-  if (sourcing.basisPoints === null) return null;
-  if (annualCtcPaise === null || annualCtcPaise <= 0) return null;
-  return Math.round((annualCtcPaise * sourcing.basisPoints) / 10000);
-}
-
 /**
  * The amount a JD or client percentage is taken of (D-2230): the annual CTC, the monthly CTC (the annual CTC over 12,
  * to the nearest paisa) or the monthly take-home. `missing` names the joining value that is not entered yet.
@@ -126,6 +115,29 @@ export function percentBase(
   if (ctc === null || ctc <= 0) return { paise: null, missing: 'OFFERED_CTC' };
   return {
     paise: input.feeCtcBasis === 'MONTHLY_CTC' ? Math.round(ctc / 12) : ctc,
+    missing: null,
+  };
+}
+
+/**
+ * The sourcing fee of a joining (T-2306, D-22306): the flat amount, or the share of the client's fee basis (annual CTC,
+ * monthly CTC or monthly take-home, `percentBase`). A percent with no basis value yet has no amount, and `missing` names
+ * the value. Always whole paise.
+ */
+export function sourcingAmount(
+  sourcing: { paise: number | null; basisPoints: number | null },
+  input: Pick<
+    ExpectedFeeInput,
+    'annualCtcPaise' | 'feeCtcBasis' | 'monthlyTakeHomePaise'
+  >,
+):
+  { paise: number; missing: null } | { paise: null; missing: FeeInput | null } {
+  if (sourcing.paise !== null) return { paise: sourcing.paise, missing: null };
+  if (sourcing.basisPoints === null) return { paise: null, missing: null };
+  const base = percentBase(input);
+  if (base.paise === null) return base;
+  return {
+    paise: Math.round((base.paise * sourcing.basisPoints) / 10000),
     missing: null,
   };
 }
@@ -252,12 +264,8 @@ export function expectedAmount(input: ExpectedFeeInput): FeeAmount {
     sourcing &&
     (sourcing.paise !== null || sourcing.basisPoints !== null)
   ) {
-    const amountPaise = sourcingAmount(sourcing, input.annualCtcPaise);
-    return {
-      amountPaise,
-      basis: 'SOURCING',
-      missing: amountPaise === null ? 'OFFERED_CTC' : null,
-    };
+    const fee = sourcingAmount(sourcing, input);
+    return { amountPaise: fee.paise, basis: 'SOURCING', missing: fee.missing };
   }
   if (jdFeePaise !== null) {
     return { amountPaise: jdFeePaise, basis: 'JD_FLAT', missing: null };

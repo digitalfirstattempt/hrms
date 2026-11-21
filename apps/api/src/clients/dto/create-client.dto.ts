@@ -237,7 +237,10 @@ export class CreateClientDto {
   @Max(INT_MAX, { message: 'The fee is too large.' })
   feePaise?: number | null;
 
-  /** What a CTC-based fee is taken of: monthly CTC or take-home pay (T-1642). */
+  /**
+   * What a percent fee is taken of: monthly CTC or take-home pay; null = annual CTC (T-1642). The one basis serves the
+   * percent sourcing fee and the percent recurring fee (T-2306, D-22306).
+   */
   @ApiPropertyOptional({
     enum: CLIENT_FEE_CTC_BASES,
     nullable: true,
@@ -262,7 +265,8 @@ export class CreateClientDto {
   sourcingFeePaise?: number | null;
 
   /**
-   * The sourcing fee as a share of the placed person's annual CTC, in basis points (T-2053, D-2132). A client has a flat
+   * The sourcing fee as a share of the client's fee basis (`feeCtcBasis`: annual CTC by default, monthly CTC or monthly
+   * take-home), in basis points (T-2053, D-2132, T-2306). A client has a flat
    * (`sourcingFeePaise`) or a percent sourcing fee, never both.
    */
   @ApiPropertyOptional({

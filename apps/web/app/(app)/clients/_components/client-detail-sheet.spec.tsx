@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { ClientDetailSheet } from "./client-detail-sheet";
 
-const mocks = vi.hoisted(() => ({ perms: {} as Record<string, boolean> }));
+const mocks = vi.hoisted(() => ({ perms: {} as Record<string, boolean>, basis: null as string | null }));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (s: string) => s }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "MANAGER" }) }));
 vi.mock("@/lib/permissions", () => ({ useCan: (m: string, a: string) => mocks.perms[`${m}.${a}`] ?? true }));
@@ -14,7 +14,7 @@ vi.mock("./queries", () => ({
       id: "c1", code: 1, name: "Deepa Foods", status: "ACTIVE", approvalStatus: "PENDING", archivedAt: null, archivedBy: null,
       manager: { id: "u1", name: "Deepa" }, industry: null, city: null, state: null, address: null, gstin: null,
       locations: [{ city: "Pune", state: "Maharashtra", address: "Hinjewadi" }, { city: "Nashik", state: null, address: null }],
-      serviceType: "PERMANENT", feePaise: null, sourcingFeePaise: null, sourcingFeeBasisPoints: 833, feeModel: "PERCENT", billingDays: null, creditDays: null, targetJoinings: null,
+      serviceType: "PERMANENT", feePaise: null, sourcingFeePaise: null, sourcingFeeBasisPoints: 833, feeCtcBasis: mocks.basis, feeModel: "PERCENT", billingDays: null, creditDays: null, targetJoinings: null,
       contractStartsOn: null, contractEndsOn: null, contractEndsInDays: null, closingDate: null, createdAt: "2026-01-01T00:00:00.000Z",
       approvalDecidedBy: null, approvalDecidedAt: null, approvalReason: null,
     },
@@ -88,5 +88,15 @@ describe("ClientDetailSheet sourcing fee (T-2053)", () => {
   it("shows a percent sourcing fee as a share of the annual CTC", () => {
     show();
     expect(screen.getByText("8.33% of annual CTC")).toBeTruthy();
+  });
+
+  it("names the client's fee basis next to the percent (T-2306)", () => {
+    mocks.basis = "TAKE_HOME";
+    show();
+    expect(screen.getByText("8.33% of monthly take-home")).toBeTruthy();
+    cleanup();
+    mocks.basis = "MONTHLY_CTC";
+    show();
+    expect(screen.getByText("8.33% of monthly CTC")).toBeTruthy();
   });
 });

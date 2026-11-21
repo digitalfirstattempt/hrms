@@ -111,7 +111,7 @@ export class ClientResponse {
   @ApiProperty({ type: Number, nullable: true })
   sourcingFeePaise: number | null;
 
-  /** The sourcing fee as a share of the annual CTC, in basis points (T-2053); at most one of this and `sourcingFeePaise` is set. Null for a role that may not see fees. */
+  /** The sourcing fee as a share of the client's fee basis (`feeCtcBasis`, annual CTC when null), in basis points (T-2053, T-2306); at most one of this and `sourcingFeePaise` is set. Null for a role that may not see fees. */
   @ApiProperty({ type: Number, nullable: true, minimum: 1, maximum: 10000 })
   sourcingFeeBasisPoints: number | null;
 

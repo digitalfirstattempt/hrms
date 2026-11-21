@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
+import { CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, feeBasisPhrase, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
 import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -136,7 +136,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
       client.sourcingFeePaise !== null ? (
         <span className="tabular">{formatPaise(client.sourcingFeePaise)}</span>
       ) : client.sourcingFeeBasisPoints !== null ? (
-        <span className="tabular">{basisPointsToPercentInput(client.sourcingFeeBasisPoints)}% of annual CTC</span>
+        <span className="tabular">{basisPointsToPercentInput(client.sourcingFeeBasisPoints)}% of {feeBasisPhrase(client.feeCtcBasis)}</span>
       ) : null,
     ],
     ["Billing days", client.billingDays === null ? null : <span className="tabular">{client.billingDays}</span>],

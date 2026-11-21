@@ -141,6 +141,7 @@ describe('Invoices (e2e)', () => {
     serviceType?: 'RECRUITMENT' | 'PAYROLL_STAFFING' | 'BOTH';
     sourcingFeePaise?: number | null;
     sourcingFeeBasisPoints?: number | null;
+    feeCtcBasis?: 'MONTHLY_CTC' | 'TAKE_HOME' | null;
   };
 
   /** A client with a GSTIN in the company's state, an address and a ₹36,000 fee unless told otherwise. */
@@ -163,6 +164,7 @@ describe('Invoices (e2e)', () => {
         serviceType: options.serviceType ?? 'RECRUITMENT',
         sourcingFeePaise: options.sourcingFeePaise ?? null,
         sourcingFeeBasisPoints: options.sourcingFeeBasisPoints ?? null,
+        feeCtcBasis: options.feeCtcBasis ?? null,
         createdById: boss.id,
       },
       select: { id: true, name: true },
@@ -180,6 +182,7 @@ describe('Invoices (e2e)', () => {
       requirementFee?: number | null;
       title?: string;
       annualCtcPaise?: number | null;
+      monthlyTakeHomePaise?: number | null;
     } = {},
   ) {
     const name = `Deepa ${randomUUID().slice(0, 8)}`;
@@ -221,6 +224,7 @@ describe('Invoices (e2e)', () => {
         joiningDate: toDbDate(options.joiningDate ?? addDays(TODAY, -5)),
         billingDays: billingDays ?? 0,
         annualCtcPaise: options.annualCtcPaise ?? null,
+        monthlyTakeHomePaise: options.monthlyTakeHomePaise ?? null,
         createdById: manager.id,
       },
       select: { id: true },
@@ -1198,6 +1202,39 @@ describe('Invoices (e2e)', () => {
       const invoice = await raised(client.id, [p.joiningId]);
       expect(invoice.lines.map((l) => l.feePaise)).toEqual([1_800_000]);
       expect(invoice.totalPaise).toBe(2_124_000);
+    });
+
+    it('bills the percent sourcing fee of the monthly CTC or the monthly take-home, in whole paise (T-2306)', async () => {
+      const monthly = await makeClient({
+        serviceType: 'PAYROLL_STAFFING',
+        feePaise: 90_000,
+        sourcingFeeBasisPoints: 500,
+        feeCtcBasis: 'MONTHLY_CTC',
+      });
+      // 5% of one month of ₹3,60,000 a year = ₹1,500.
+      const m = await placement(monthly, { annualCtcPaise: 36_000_000 });
+      const invoice = await raised(monthly.id, [m.joiningId]);
+      expect(invoice.lines.map((l) => l.feePaise)).toEqual([150_000]);
+
+      const takeHome = await makeClient({
+        serviceType: 'PAYROLL_STAFFING',
+        feePaise: 90_000,
+        sourcingFeeBasisPoints: 500,
+        feeCtcBasis: 'TAKE_HOME',
+      });
+      const t = await placement(takeHome, { annualCtcPaise: 36_000_000 });
+      const refused = await raise(cookies.accounts, takeHome.id, [t.joiningId]);
+      expect(refused.status).toBe(400);
+      expect(refused.body.message).toBe(
+        `The fee for ${t.name} is worked out from the offered monthly take-home, which is not on the joining. Enter it on the joining first.`,
+      );
+      const withPay = await placement(takeHome, {
+        annualCtcPaise: 36_000_000,
+        monthlyTakeHomePaise: 2_000_333,
+      });
+      // 5% of ₹20,003.33 = ₹1,000.1665, to the nearest paisa.
+      const paid = await raised(takeHome.id, [withPay.joiningId]);
+      expect(paid.lines.map((l) => l.feePaise)).toEqual([100_017]);
     });
 
     it('a percent sourcing fee with no CTC on the joining has no amount yet: the raise is refused', async () => {

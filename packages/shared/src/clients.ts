@@ -47,6 +47,16 @@ export const CLIENT_FEE_CTC_BASIS_LABEL: Record<ClientFeeCtcBasis, string> = {
 };
 
 /**
+ * What a percent fee is a share of, in a sentence ("5% of monthly take-home"): the client's one fee basis, which
+ * applies to its percent sourcing fee and its percent recurring fee alike (T-2306, D-22306); null = the annual CTC.
+ */
+export function feeBasisPhrase(basis: ClientFeeCtcBasis | null | undefined): string {
+  if (basis === "MONTHLY_CTC") return "monthly CTC";
+  if (basis === "TAKE_HOME") return "monthly take-home";
+  return "annual CTC";
+}
+
+/**
  * Who may read a client's fee edit history (T-1721 fix, Excel FLOW-016: client revenue is for management and finance
  * only). The service checks the role itself, so a `clients.view` grant to a Recruiter or a default for a TL never opens it.
  */
