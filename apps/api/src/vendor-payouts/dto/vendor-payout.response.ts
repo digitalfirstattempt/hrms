@@ -227,6 +227,17 @@ export class VendorPayoutResponse {
   @ApiProperty()
   liabilityToRecord: boolean;
 
+  /**
+   * The claw-back the vendor still owes on other payouts, offered on a `DUE` payout (T-2320, D-22320); null when none or
+   * the payout is not due. Nothing is deducted until it is netted.
+   */
+  @ApiProperty({ type: 'integer', nullable: true })
+  vendorOpenClawbackPaise: number | null;
+
+  /** The liability to net from with the "Net now" button (the oldest with a balance), or null. */
+  @ApiProperty({ format: 'uuid', nullable: true, type: String })
+  openClawbackLiabilityId: string | null;
+
   /** The live replacement liability (T-851), or null. */
   @ApiProperty({ type: VendorPayoutLiabilitySummary, nullable: true })
   liability: VendorPayoutLiabilitySummary | null;

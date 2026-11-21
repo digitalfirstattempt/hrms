@@ -40,6 +40,7 @@ import {
   remainingClawbackPaise,
 } from './payout-clawback-offset.js';
 import { LIABILITY_SELECT, liabilityResponse } from './payout-liability.js';
+import { notifyLiabilityClawback } from './payout-liability-notices.js';
 import { PAYOUT_CHANGED } from './payout-sync.js';
 import { lockPayout } from './vendor-payouts.service.js';
 
@@ -169,6 +170,13 @@ export class PayoutLiabilityService {
           },
           select: { id: true },
         });
+        await notifyLiabilityClawback(
+          tx,
+          caller,
+          row.id,
+          'PROPOSED',
+          amountPaise,
+        );
         return row.id;
       });
     } catch (error) {
@@ -325,6 +333,15 @@ export class PayoutLiabilityService {
         },
       });
       if (decided.count === 0) throw new ConflictException(LIABILITY_CHANGED);
+      if (clawbackPaise > 0) {
+        await notifyLiabilityClawback(
+          tx,
+          caller,
+          id,
+          'APPROVED',
+          clawbackPaise,
+        );
+      }
       await tx.vendorPayoutEvent.create({
         data: {
           payoutId: found.payoutId,

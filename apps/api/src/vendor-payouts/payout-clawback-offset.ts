@@ -48,3 +48,33 @@ export function offsetAmountPaise(
 ): number {
   return Math.max(Math.min(remainingPaise, roomPaise), 0);
 }
+
+/** One approved liability of a vendor, with what the open-balance helper needs (T-2320). */
+export interface VendorLiabilityBalanceRow {
+  id: string;
+  payoutId: string;
+  clawbackPaise: number | null;
+  recoveredAt: Date | null;
+  offsets: readonly { offsetPaise: number }[];
+}
+
+/**
+ * The claw-back a vendor still owes across its approved, unrecovered liabilities, as offered on a new due payout
+ * (T-2320, D-22320): the sum of every open balance, and the oldest liability with a balance to net from. The payout
+ * itself is left out (a payout never nets against its own liability). Rows come oldest first; nothing is deducted.
+ */
+export function vendorOpenClawback(
+  rows: readonly VendorLiabilityBalanceRow[],
+  targetPayoutId: string,
+): { openPaise: number; liabilityId: string | null } {
+  let openPaise = 0;
+  let liabilityId: string | null = null;
+  for (const row of rows) {
+    if (row.payoutId === targetPayoutId) continue;
+    const open = openClawbackPaise(row);
+    if (open <= 0) continue;
+    openPaise += open;
+    liabilityId ??= row.id;
+  }
+  return { openPaise, liabilityId };
+}

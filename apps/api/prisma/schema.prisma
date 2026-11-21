@@ -3965,6 +3965,8 @@ enum NotificationKind {
   VENDOR_REPLACEMENT_DEADLINE
   JOINING_HANDOFF
   VENDOR_AGREEMENT_PUBLISHED
+  VENDOR_CLAWBACK_PROPOSED
+  VENDOR_CLAWBACK_APPROVED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

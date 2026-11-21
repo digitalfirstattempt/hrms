@@ -4,7 +4,54 @@ import {
   offsetRoomPaise,
   openClawbackPaise,
   remainingClawbackPaise,
+  vendorOpenClawback,
 } from './payout-clawback-offset.js';
+
+describe('vendorOpenClawback (T-2320)', () => {
+  const row = (
+    id: string,
+    payoutId: string,
+    clawbackPaise: number,
+    offsets: number[] = [],
+    recoveredAt: Date | null = null,
+  ) => ({
+    id,
+    payoutId,
+    clawbackPaise,
+    recoveredAt,
+    offsets: offsets.map((offsetPaise) => ({ offsetPaise })),
+  });
+
+  it('sums open balances after partial offsets and names the oldest liability', () => {
+    expect(
+      vendorOpenClawback(
+        [row('a', 'p1', 1000, [400]), row('b', 'p2', 500)],
+        'p9',
+      ),
+    ).toEqual({ openPaise: 1100, liabilityId: 'a' });
+  });
+
+  it('leaves out recovered, fully netted and the target payout own liability', () => {
+    expect(
+      vendorOpenClawback(
+        [
+          row('a', 'p1', 1000, [], new Date()),
+          row('b', 'p2', 500, [500]),
+          row('c', 'p9', 700),
+          row('d', 'p3', 300),
+        ],
+        'p9',
+      ),
+    ).toEqual({ openPaise: 300, liabilityId: 'd' });
+  });
+
+  it('is zero with nothing open', () => {
+    expect(vendorOpenClawback([], 'p9')).toEqual({
+      openPaise: 0,
+      liabilityId: null,
+    });
+  });
+});
 
 describe('claw-back offset money', () => {
   it('works out what is left after the steps taken', () => {
