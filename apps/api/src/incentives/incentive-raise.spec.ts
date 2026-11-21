@@ -159,11 +159,13 @@ describe('IncentiveRaiseService fee', () => {
     joining: Record<string, unknown>,
     requirement: Record<string, unknown>,
     terms: unknown[] = [],
+    held: unknown[] = [],
   ) {
     const created = vi.fn().mockResolvedValue([]);
     const prisma = {
       incentiveRule: { findMany: vi.fn().mockResolvedValue([rule]) },
       requirementPayoutTerm: { findMany: vi.fn().mockResolvedValue(terms) },
+      incentive: { findMany: vi.fn().mockResolvedValue(held) },
       invoice: { fields: { totalPaise: 'totalPaise' } },
       joining: {
         findMany: vi.fn().mockResolvedValue([
@@ -196,6 +198,10 @@ describe('IncentiveRaiseService fee', () => {
       prisma as unknown as PrismaService,
       revisions,
     ).raise(new Date('2026-11-05T06:00:00.000Z'));
+    if (held.length > 0) {
+      expect(created).not.toHaveBeenCalled();
+      return [];
+    }
     expect(created).toHaveBeenCalledOnce();
     const [{ data }] = created.mock.calls[0] as [
       { data: { feePaise: number; amountPaise: number }[] },
@@ -227,6 +233,16 @@ describe('IncentiveRaiseService fee', () => {
     });
   });
 
+  it('raises the term once per joining and person: a live incentive from another rule stops a second term row (T-2307)', async () => {
+    const data = await raiseOne(
+      {},
+      {},
+      [termRow({ amountPaise: 250_000 })],
+      [{ joiningId: 'joining', recipientId: 'rec' }],
+    );
+    expect(data).toHaveLength(0);
+  });
+
   it("leaves another person's term and a different job's term out: the rule prices it", async () => {
     const data = await raiseOne({}, {}, []);
     expect(data[0]).toMatchObject({
@@ -251,6 +267,7 @@ describe('IncentiveRaiseService fee', () => {
     };
     const prisma = {
       incentiveRule: { findMany: vi.fn().mockResolvedValue([rule]) },
+      incentive: { findMany: vi.fn().mockResolvedValue([]) },
       requirementPayoutTerm: {
         findMany: vi
           .fn()
@@ -526,6 +543,7 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
     const events = vi.fn();
     const prisma = {
       incentiveRule: { findMany: findRules },
+      incentive: { findMany: vi.fn().mockResolvedValue([]) },
       requirementPayoutTerm: { findMany: vi.fn().mockResolvedValue([]) },
       joining: { findMany: findJoinings },
       invoice: { fields: { totalPaise: 'totalPaise' } },
