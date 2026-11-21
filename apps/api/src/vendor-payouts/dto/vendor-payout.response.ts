@@ -517,6 +517,10 @@ export class PortalPayoutResponse {
   @ApiProperty({ example: '2026-12-03' })
   dueOn: string;
 
+  /** The last day of the replacement period stored on the payout (T-2308: the job's days, else the vendor's); null = none. */
+  @ApiProperty({ type: String, nullable: true, example: '2027-03-03' })
+  replacementEndsOn: string | null;
+
   @ApiProperty({ enum: VENDOR_PAYOUT_STATUSES })
   status: VendorPayoutStatus;
 

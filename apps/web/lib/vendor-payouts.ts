@@ -22,6 +22,11 @@ export function describePayoutTerms(terms: { kind: VendorPayoutKind | null; basi
   return days === null ? rate : `${rate}, ${describePayoutDays(days)}`;
 }
 
+/** The replacement period on a payout, in words: "Replacement period ends 3 Mar 2027"; `null` when it has none (T-2308). */
+export function describeReplacementEnd(endsOn: string | null): string | null {
+  return endsOn === null ? null : `Replacement period ends ${formatBusinessDate(endsOn)}`;
+}
+
 /** The API's `PortalPayoutLiability`, the fields the lines below read. */
 type PortalLiabilityFacts = { reasonLabel: string; droppedOn: string; amountPaise: number; heldBackPaise: number; clawbackPaise: number; clawbackOpenPaise: number; recoveredOn: string | null };
 

@@ -22,6 +22,7 @@ const payout = (over: Partial<PortalPayout>): PortalPayout => ({
   adjustmentPaise: 0,
   paidPaise: 0,
   dueOn: "2026-12-03",
+  replacementEndsOn: null,
   status: "DUE",
   onHold: false,
   paidOn: null,

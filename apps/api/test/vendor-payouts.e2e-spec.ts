@@ -781,6 +781,7 @@ describe('Vendor payouts (e2e)', () => {
         adjustmentPaise: 0,
         paidPaise: 0,
         dueOn: '2026-12-03',
+        replacementEndsOn: null,
         status: 'DUE',
         paidOn: null,
         method: null,

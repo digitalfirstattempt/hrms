@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describePayoutDays, describePayoutTerms, portalLiabilityText } from "./vendor-payouts";
+import { describePayoutDays, describePayoutTerms, describeReplacementEnd, portalLiabilityText } from "./vendor-payouts";
 
 describe("describePayoutDays", () => {
   it("says when a payout falls due", () => {
@@ -20,6 +20,13 @@ describe("describePayoutTerms", () => {
     expect(describePayoutTerms({ kind: null, basisPoints: null, flatPaise: null, days: null })).toBeNull();
     expect(describePayoutTerms({ kind: "FLAT", basisPoints: null, flatPaise: null, days: 5 })).toBeNull();
     expect(describePayoutTerms({ kind: "FLAT", basisPoints: null, flatPaise: 100_000, days: null })).toBe("₹1,000 flat");
+  });
+});
+
+describe("describeReplacementEnd", () => {
+  it("words the day the replacement period ends, and is null with none", () => {
+    expect(describeReplacementEnd("2027-03-03")).toBe("Replacement period ends 3 Mar 2027");
+    expect(describeReplacementEnd(null)).toBeNull();
   });
 });
 

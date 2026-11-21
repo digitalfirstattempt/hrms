@@ -20,7 +20,7 @@ import { formatBusinessDate } from "@/lib/datetime";
 import { pageParam, useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
-import { describePayoutTerms, portalLiabilityText } from "@/lib/vendor-payouts";
+import { describePayoutTerms, describeReplacementEnd, portalLiabilityText } from "@/lib/vendor-payouts";
 import { useDownloadPayoutAgreement, usePortalPayoutEarnings, usePortalPayouts, type PortalPayout } from "./queries";
 
 /**
@@ -105,6 +105,7 @@ export function PayoutRow({ payout }: { payout: PortalPayout }) {
       <p className="text-xs text-muted-foreground">
         <span className="font-mono">{vendorPayoutCode(payout.code)}</span> · Joined {formatBusinessDate(payout.joiningDate)} ·{" "}
         {describePayoutTerms({ kind: payout.kind, basisPoints: payout.basisPoints, flatPaise: payout.flatPaise, days: null })}
+        {describeReplacementEnd(payout.replacementEndsOn) && <> · {describeReplacementEnd(payout.replacementEndsOn)}</>}
       </p>
       {payout.agreementVersion !== null && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

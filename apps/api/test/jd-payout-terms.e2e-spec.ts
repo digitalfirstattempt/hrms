@@ -153,6 +153,7 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
         amountPaise: true,
         jdTermKind: true,
         dueOn: true,
+        replacementEndsOn: true,
       },
     });
 
@@ -253,6 +254,7 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
       where: { vendorId: { in: vendorIds } },
     });
     const req = { requirement: { clientId } };
+    await prisma.vendorRequirement.deleteMany({ where: req });
     await prisma.requirementPayoutTermChange.deleteMany({ where: req });
     await prisma.requirementPayoutTerm.deleteMany({ where: req });
     const joinings = { submission: { candidateId: { in: candidateIds } } };
@@ -309,6 +311,67 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
       amountPaise: 5_000_000,
       jdTermKind: null,
     });
+  });
+
+  it("a vendor joining on a job with its own replacementDays is guarded for the job's days; a job term alone gets them; no job days falls back to the vendor's; a later change to the job's days moves nothing (T-2308, D-22308)", async () => {
+    const vendorId = await vendor('Days', {
+      payoutKind: 'FLAT',
+      payoutFlatPaise: 5_000_000,
+      payoutDays: 30,
+      replacementDays: 45,
+    });
+    const termOnlyVendor = await vendor('TermOnly');
+    const jd = await requirement('JdDays');
+    const plain = await requirement('NoJdDays');
+    await prisma.requirement.update({
+      where: { id: jd },
+      data: { replacementDays: 90 },
+    });
+    await term(jd, vendorId, { amountPaise: 1_200_000 });
+    await term(jd, termOnlyVendor, { amountPaise: 900_000 });
+
+    const ownJoining = await join(jd, { vendorId });
+    const own = await payoutOf(ownJoining);
+    expect(own?.replacementEndsOn?.toISOString().slice(0, 10)).toBe(
+      '2027-02-01',
+    );
+    const termOnly = await payoutOf(
+      await join(jd, { vendorId: termOnlyVendor }),
+    );
+    expect(termOnly?.replacementEndsOn?.toISOString().slice(0, 10)).toBe(
+      '2027-02-01',
+    );
+    const fallback = await payoutOf(await join(plain, { vendorId }));
+    expect(fallback?.replacementEndsOn?.toISOString().slice(0, 10)).toBe(
+      '2026-12-18',
+    );
+
+    await prisma.requirement.update({
+      where: { id: jd },
+      data: { replacementDays: 60 },
+    });
+    const after = await payoutOf(ownJoining);
+    expect(after?.replacementEndsOn?.toISOString().slice(0, 10)).toBe(
+      '2027-02-01',
+    );
+
+    // The vendor sees the end day on its payout and the days on its term for the shared job, and nothing of the client.
+    await prisma.vendorRequirement.create({
+      data: { vendorId, requirementId: jd, assignedById: manager.id },
+    });
+    const cookie = await vendorCookie(vendorId);
+    const payouts = await get(cookie, '/vendor-portal/payouts').expect(200);
+    const row = (
+      payouts.body.items as { id: string; replacementEndsOn: string | null }[]
+    ).find((p) => p.id === own!.id);
+    expect(row?.replacementEndsOn).toBe('2027-02-01');
+    const portalTerm = await get(
+      cookie,
+      `/vendor-portal/requirements/${jd}/payout-term`,
+    );
+    expect(portalTerm.status).toBe(200);
+    expect(portalTerm.body.replacementDays).toBe(60);
+    expect(JSON.stringify(portalTerm.body)).not.toMatch(/client|feePaise/i);
   });
 
   it("a closure slab pays every joining of the month the tier the vendor's joinings on the job reach, nothing below the first tier", async () => {

@@ -178,7 +178,7 @@ export class VendorPortalRequirementsService {
   ): Promise<PortalPayoutTermResponse> {
     const job = await this.prisma.requirement.findFirst({
       where: { AND: [{ id }, await this.visibility.visibleWhere(vendor)] },
-      select: { id: true },
+      select: { id: true, replacementDays: true },
     });
     if (!job) throw new NotFoundException(NOT_FOUND);
     const term = await this.prisma.requirementPayoutTerm.findFirst({
@@ -197,6 +197,7 @@ export class VendorPortalRequirementsService {
       amountPaise: term.amountPaise,
       basisPoints: term.basisPoints,
       slabs: slabsOf(term.slabs),
+      replacementDays: job.replacementDays,
       updatedAt: term.updatedAt.toISOString(),
     };
   }
