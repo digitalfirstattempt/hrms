@@ -368,94 +368,106 @@ export class IncentiveRaiseService {
     rule: RuleRow,
     today: string,
   ): Promise<RaiseResult> {
-    const joinings = await this.prisma.joining.findMany({
-      where: {
-        AND: [
-          JOINED_JOINING,
-          { joiningDate: { gte: rule.activeFrom, lte: toDbDate(today) } },
-          // A rule counts only the joinings of its own agency's clients (T-1500, D-780), also when it names no client.
-          {
-            submission: {
-              requirement: { client: { agencyId: rule.agencyId } },
-            },
-          },
-          ...(rule.clientId
-            ? [{ submission: { requirement: { clientId: rule.clientId } } }]
-            : []),
-          {
-            incentives: {
-              none: { ruleId: rule.id, status: { not: 'LAPSED' } },
-            },
-          },
-          // The replacement of a dropped placement whose incentive stands earns none (T-1747, FLOW-048).
-          coveredByOriginal(rule.id),
-        ],
-      },
-      select: JOINING_SELECT,
-      orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
-      take: RAISE_BATCH,
-    });
-    // The fee and terms in force today, not the column, which can lag a later-dated revision (D-337).
-    const terms =
-      rule.kind === 'PERCENT_OF_FEE'
-        ? await this.revisions.applyInForce(
-            joinings.map((j) => j.submission.requirement.client),
-            today,
-          )
-        : null;
-    const recruiterTerms = await loadRecruiterTerms(
-      this.prisma,
-      termPairs(joinings),
-    );
+    let raised = 0;
     let noFee = 0;
-    const data: Prisma.IncentiveCreateManyInput[] = [];
-    for (const joining of joinings) {
-      const { owner, requirement } = joining.submission;
-      const recipient = recipientOf(rule.roleScope, owner);
-      if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
-      const joiningDay = fromDbDate(joining.joiningDate);
-      const dueOn = incentiveDueOn(joiningDay, requirement.client.billingDays);
-      if (dueOn > today) continue;
-      // The job's term for this person prices the joining, as its own row (`raiseTerms`, T-2317).
-      if (
-        recruiterTerms.has(
-          termKey(joining.submission.requirementId, recipient.id),
-        )
-      ) {
-        continue;
-      }
-      let amountPaise: number | null;
-      let feePaise: number | null = null;
-      if (rule.kind === 'PERCENT_OF_FEE') {
-        // The fee the joining is invoiced at (`expectedAmount`, T-2151, D-2455): the commercial copied at Joined, so a
-        // later JD fee edit waiting for approval never moves it, else the live approved JD, else the client's terms.
-        feePaise = expectedAmount(
-          joiningFeeInput(joining, terms?.get(requirement.client.id) ?? null),
-        ).amountPaise;
-        if (!feePaise || feePaise < 1 || rule.basisPoints === null) {
-          noFee += 1;
+    let cursor: string | undefined;
+    // Page on, so joinings a term covers (skipped, never given a row here) cannot starve newer ones (T-2317).
+    for (;;) {
+      const joinings = await this.prisma.joining.findMany({
+        where: {
+          AND: [
+            JOINED_JOINING,
+            { joiningDate: { gte: rule.activeFrom, lte: toDbDate(today) } },
+            // A rule counts only the joinings of its own agency's clients (T-1500, D-780), also when it names no client.
+            {
+              submission: {
+                requirement: { client: { agencyId: rule.agencyId } },
+              },
+            },
+            ...(rule.clientId
+              ? [{ submission: { requirement: { clientId: rule.clientId } } }]
+              : []),
+            {
+              incentives: {
+                none: { ruleId: rule.id, status: { not: 'LAPSED' } },
+              },
+            },
+            // The replacement of a dropped placement whose incentive stands earns none (T-1747, FLOW-048).
+            coveredByOriginal(rule.id),
+          ],
+        },
+        select: JOINING_SELECT,
+        orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
+        take: RAISE_BATCH,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      // The fee and terms in force today, not the column, which can lag a later-dated revision (D-337).
+      const terms =
+        rule.kind === 'PERCENT_OF_FEE'
+          ? await this.revisions.applyInForce(
+              joinings.map((j) => j.submission.requirement.client),
+              today,
+            )
+          : null;
+      const recruiterTerms = await loadRecruiterTerms(
+        this.prisma,
+        termPairs(joinings),
+      );
+      const data: Prisma.IncentiveCreateManyInput[] = [];
+      for (const joining of joinings) {
+        const { owner, requirement } = joining.submission;
+        const recipient = recipientOf(rule.roleScope, owner);
+        if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
+        const joiningDay = fromDbDate(joining.joiningDate);
+        const dueOn = incentiveDueOn(
+          joiningDay,
+          requirement.client.billingDays,
+        );
+        if (dueOn > today) continue;
+        // The job's term for this person prices the joining, as its own row (`raiseTerms`, T-2317).
+        if (
+          recruiterTerms.has(
+            termKey(joining.submission.requirementId, recipient.id),
+          )
+        ) {
           continue;
         }
-        amountPaise = percentOfFeePaise(feePaise, rule.basisPoints);
-      } else {
-        amountPaise = rule.amountPaise;
+        let amountPaise: number | null;
+        let feePaise: number | null = null;
+        if (rule.kind === 'PERCENT_OF_FEE') {
+          // The fee the joining is invoiced at (`expectedAmount`, T-2151, D-2455): the commercial copied at Joined, so a
+          // later JD fee edit waiting for approval never moves it, else the live approved JD, else the client's terms.
+          feePaise = expectedAmount(
+            joiningFeeInput(joining, terms?.get(requirement.client.id) ?? null),
+          ).amountPaise;
+          if (!feePaise || feePaise < 1 || rule.basisPoints === null) {
+            noFee += 1;
+            continue;
+          }
+          amountPaise = percentOfFeePaise(feePaise, rule.basisPoints);
+        } else {
+          amountPaise = rule.amountPaise;
+        }
+        if (amountPaise === null || amountPaise < 1) continue;
+        data.push({
+          ruleId: rule.id,
+          recipientId: recipient.id,
+          joiningId: joining.id,
+          month: toDbDate(monthStartOf(joiningDay)),
+          ruleName: rule.name,
+          kind: rule.kind,
+          basisPoints: rule.kind === 'PERCENT_OF_FEE' ? rule.basisPoints : null,
+          ratePaise: rule.kind === 'PER_JOINING' ? rule.amountPaise : null,
+          feePaise,
+          amountPaise,
+          dueOn: toDbDate(dueOn),
+        });
       }
-      if (amountPaise === null || amountPaise < 1) continue;
-      data.push({
-        ruleId: rule.id,
-        recipientId: recipient.id,
-        joiningId: joining.id,
-        month: toDbDate(monthStartOf(joiningDay)),
-        ruleName: rule.name,
-        kind: rule.kind,
-        basisPoints: rule.kind === 'PERCENT_OF_FEE' ? rule.basisPoints : null,
-        ratePaise: rule.kind === 'PER_JOINING' ? rule.amountPaise : null,
-        feePaise,
-        amountPaise,
-        dueOn: toDbDate(dueOn),
-      });
+      raised += await this.insert(data);
+      if (joinings.length < RAISE_BATCH) break;
+      cursor = joinings[joinings.length - 1]?.id;
     }
-    return { raised: await this.insert(data), noFee };
+    return { raised, noFee };
   }
 
   /**
@@ -474,94 +486,103 @@ export class IncentiveRaiseService {
       ...paidLineWhere(today, this.prisma.invoice.fields),
       ...(invoiceIds ? { invoiceId: { in: invoiceIds } } : {}),
     };
-    const joinings = await this.prisma.joining.findMany({
-      where: {
-        AND: [
-          JOINED_JOINING,
-          { joiningDate: { gte: rule.activeFrom, lte: toDbDate(today) } },
-          {
-            submission: {
-              requirement: { client: { agencyId: rule.agencyId } },
+    let raised = 0;
+    let noFee = 0;
+    let cursor: string | undefined;
+    // Page on, so joinings a term covers (skipped, never given a row here) cannot starve newer ones (T-2317).
+    for (;;) {
+      const joinings = await this.prisma.joining.findMany({
+        where: {
+          AND: [
+            JOINED_JOINING,
+            { joiningDate: { gte: rule.activeFrom, lte: toDbDate(today) } },
+            {
+              submission: {
+                requirement: { client: { agencyId: rule.agencyId } },
+              },
             },
-          },
-          ...(rule.clientId
-            ? [{ submission: { requirement: { clientId: rule.clientId } } }]
-            : []),
-          {
-            OR: [
-              { invoiceLines: { some: paidLine } },
-              { submission: { invoiceLines: { some: paidLine } } },
-            ],
-          },
-          {
-            incentives: {
-              none: { ruleId: rule.id, status: { not: 'LAPSED' } },
+            ...(rule.clientId
+              ? [{ submission: { requirement: { clientId: rule.clientId } } }]
+              : []),
+            {
+              OR: [
+                { invoiceLines: { some: paidLine } },
+                { submission: { invoiceLines: { some: paidLine } } },
+              ],
             },
-          },
-          coveredByOriginal(rule.id),
-        ],
-      },
-      select: {
-        id: true,
-        joiningDate: true,
-        invoiceLines: RECEIPT_LINE,
-        submission: {
-          select: {
-            requirementId: true,
-            owner: { select: PERSON_CHAIN },
-            invoiceLines: RECEIPT_LINE,
+            {
+              incentives: {
+                none: { ruleId: rule.id, status: { not: 'LAPSED' } },
+              },
+            },
+            coveredByOriginal(rule.id),
+          ],
+        },
+        select: {
+          id: true,
+          joiningDate: true,
+          invoiceLines: RECEIPT_LINE,
+          submission: {
+            select: {
+              requirementId: true,
+              owner: { select: PERSON_CHAIN },
+              invoiceLines: RECEIPT_LINE,
+            },
           },
         },
-      },
-      orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
-      take: RAISE_BATCH,
-    });
-    const recruiterTerms = await loadRecruiterTerms(
-      this.prisma,
-      termPairs(joinings),
-    );
-    let noFee = 0;
-    const data: Prisma.IncentiveCreateManyInput[] = [];
-    for (const joining of joinings) {
-      const recipient = recipientOf(rule.roleScope, joining.submission.owner);
-      if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
-      // A job term for this person is its own row (`raiseTerms`, T-2317).
-      if (
-        recruiterTerms.has(
-          termKey(joining.submission.requirementId, recipient.id),
-        )
-      ) {
-        continue;
-      }
-      const line =
-        joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
-      const basisPoints = rule.basisPoints;
-      if (!line || basisPoints === null) continue;
-      const feePaise = receivedFeePaise(line.feePaise, line.invoice);
-      const amountPaise = percentOfFeePaise(feePaise, basisPoints);
-      if (feePaise < 1 || amountPaise < 1) {
-        noFee += 1;
-        continue;
-      }
-      const lastReceipt = line.invoice.payments[0];
-      data.push({
-        ruleId: rule.id,
-        recipientId: recipient.id,
-        joiningId: joining.id,
-        month: toDbDate(monthStartOf(fromDbDate(joining.joiningDate))),
-        ruleName: rule.name,
-        kind: 'PERCENT_OF_FEE',
-        basisPoints,
-        feePaise,
-        amountPaise,
-        dueOn: toDbDate(
-          lastReceipt
-            ? receiptDueOn(fromDbDate(lastReceipt.receivedOn))
-            : today,
-        ),
+        orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
+        take: RAISE_BATCH,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
+      const recruiterTerms = await loadRecruiterTerms(
+        this.prisma,
+        termPairs(joinings),
+      );
+      const data: Prisma.IncentiveCreateManyInput[] = [];
+      for (const joining of joinings) {
+        const recipient = recipientOf(rule.roleScope, joining.submission.owner);
+        if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
+        // A job term for this person is its own row (`raiseTerms`, T-2317).
+        if (
+          recruiterTerms.has(
+            termKey(joining.submission.requirementId, recipient.id),
+          )
+        ) {
+          continue;
+        }
+        const line =
+          joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
+        const basisPoints = rule.basisPoints;
+        if (!line || basisPoints === null) continue;
+        const feePaise = receivedFeePaise(line.feePaise, line.invoice);
+        const amountPaise = percentOfFeePaise(feePaise, basisPoints);
+        if (feePaise < 1 || amountPaise < 1) {
+          noFee += 1;
+          continue;
+        }
+        const lastReceipt = line.invoice.payments[0];
+        data.push({
+          ruleId: rule.id,
+          recipientId: recipient.id,
+          joiningId: joining.id,
+          month: toDbDate(monthStartOf(fromDbDate(joining.joiningDate))),
+          ruleName: rule.name,
+          kind: 'PERCENT_OF_FEE',
+          basisPoints,
+          feePaise,
+          amountPaise,
+          dueOn: toDbDate(
+            lastReceipt
+              ? receiptDueOn(fromDbDate(lastReceipt.receivedOn))
+              : today,
+          ),
+        });
+      }
+      raised += await this.insert(data);
+      if (joinings.length < RAISE_BATCH) break;
+      cursor = joinings[joinings.length - 1]?.id;
     }
-    return { raised: await this.insert(data), noFee };
+    return { raised, noFee };
   }
 
   /**
