@@ -100,7 +100,7 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
       {gate && !interested && <ErrorNote>{notInterestedMessage(gate.lastContactOutcome)}</ErrorNote>}
       {interested && (
         <RequirementPicker
-            selected={requirement}
+          selected={requirement}
           onSelect={(chosen) => {
             setRequirement(chosen);
             setRefused(null);
