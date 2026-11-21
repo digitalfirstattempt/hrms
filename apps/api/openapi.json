@@ -55350,7 +55350,7 @@
           "pageSize"
         ]
       },
-      "RequirementClientSummary": {
+      "RequirementFeeClientSummary": {
         "type": "object",
         "properties": {
           "id": {
@@ -55362,6 +55362,31 @@
           },
           "name": {
             "type": "string"
+          },
+          "sourcingFeePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "sourcingFeeBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "sourcingFeeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "ANNUAL_CTC",
+              "MONTHLY_CTC",
+              "TAKE_HOME"
+            ],
+            "nullable": true
+          },
+          "feeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "TAKE_HOME"
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -55577,7 +55602,7 @@
             ]
           },
           "client": {
-            "$ref": "#/components/schemas/RequirementClientSummary"
+            "$ref": "#/components/schemas/RequirementFeeClientSummary"
           },
           "assignments": {
             "type": "array",
@@ -55682,6 +55707,26 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "RequirementClientSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
         ]
       },
       "VacancyClientRow": {

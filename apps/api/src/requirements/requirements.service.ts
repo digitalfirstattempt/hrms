@@ -164,6 +164,18 @@ export function requirementSelect(caller: Pick<Caller, 'role'>) {
   const fee = canSeeRequirementFee(caller.role);
   return {
     ...REQUIREMENT_SELECT,
+    // The client's sourcing fee and the basis it is a share of (T-2321): fee roles only, like the fee.
+    client: {
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        sourcingFeePaise: fee,
+        sourcingFeeBasisPoints: fee,
+        sourcingFeeCtcBasis: fee,
+        feeCtcBasis: fee,
+      },
+    },
     feePaise: fee,
     feePercentBp: fee,
     // The rest of the fee override and its approval (T-2151, D-2451): fee roles only, like the fee.

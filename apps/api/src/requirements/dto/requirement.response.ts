@@ -1,4 +1,8 @@
 import {
+  CLIENT_FEE_CTC_BASES,
+  CLIENT_SOURCING_FEE_BASES,
+  type ClientFeeCtcBasis,
+  type ClientSourcingFeeBasis,
   REQUIREMENT_APPROVAL_STATUSES,
   REQUIREMENT_COMMERCIAL_STATUSES,
   REQUIREMENT_FILLED_RULES,
@@ -46,6 +50,25 @@ export class RequirementClientSummary {
 
   @ApiProperty()
   name: string;
+}
+
+/** The client of a requirement as a fee role reads it: the identity plus the sourcing fee terms (T-2321). */
+export class RequirementFeeClientSummary extends RequirementClientSummary {
+  /** The one-time sourcing fee in paise; null when it is a percent or none. Fee roles only. */
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  sourcingFeePaise?: number | null;
+
+  /** The sourcing fee as a share of its basis, in basis points; null when flat or none. Fee roles only. */
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  sourcingFeeBasisPoints?: number | null;
+
+  /** What the percent sourcing fee is a share of; null = it follows the client's `feeCtcBasis`. Fee roles only. */
+  @ApiPropertyOptional({ enum: CLIENT_SOURCING_FEE_BASES, nullable: true })
+  sourcingFeeCtcBasis?: ClientSourcingFeeBasis | null;
+
+  /** The client's recurring-fee basis; null = annual CTC. Fee roles only. */
+  @ApiPropertyOptional({ enum: CLIENT_FEE_CTC_BASES, nullable: true })
+  feeCtcBasis?: ClientFeeCtcBasis | null;
 }
 
 /** A staff member on an assignment: the assignee or who assigned them. */
@@ -215,8 +238,8 @@ export class RequirementResponse {
   @ApiProperty({ type: RequirementJdFileResponse, nullable: true })
   jdFile: RequirementJdFileResponse | null;
 
-  @ApiProperty({ type: RequirementClientSummary })
-  client: RequirementClientSummary;
+  @ApiProperty({ type: RequirementFeeClientSummary })
+  client: RequirementFeeClientSummary;
 
   /** Oldest first. A requirement has at most `MAX_ASSIGNEES` (50). */
   @ApiProperty({ type: [RequirementAssignmentResponse] })

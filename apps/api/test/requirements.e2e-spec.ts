@@ -1022,6 +1022,33 @@ describe('Requirements (e2e)', () => {
         .set('Cookie', recCookie)
         .expect(200);
       expect(one.body).not.toHaveProperty('feePaise');
+      // The client's sourcing fee terms follow the fee (T-2321): fee roles read them, others get id, code, name.
+      await prisma.client.update({
+        where: { id: client.id },
+        data: {
+          sourcingFeeBasisPoints: 500,
+          sourcingFeeCtcBasis: 'TAKE_HOME',
+          feeCtcBasis: 'MONTHLY_CTC',
+        },
+      });
+      const feeOne = await http()
+        .get(`/api/v1/requirements/${id}`)
+        .set('Cookie', managerCookie)
+        .expect(200);
+      expect(feeOne.body.client).toMatchObject({
+        sourcingFeeBasisPoints: 500,
+        sourcingFeeCtcBasis: 'TAKE_HOME',
+        feeCtcBasis: 'MONTHLY_CTC',
+      });
+      const recOne = await http()
+        .get(`/api/v1/requirements/${id}`)
+        .set('Cookie', recCookie)
+        .expect(200);
+      expect(Object.keys(recOne.body.client).sort()).toEqual([
+        'code',
+        'id',
+        'name',
+      ]);
       expect(one.body).toMatchObject({ priority: 'MEDIUM', location: null });
       const list = await http()
         .get('/api/v1/requirements')
