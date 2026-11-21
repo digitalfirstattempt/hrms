@@ -10,6 +10,8 @@ import {
   type AppSettingKey,
   type AppSettingValue,
   type SettingDefinition,
+  MANAGER_APP_SETTING_KEYS,
+  canChangeAppSetting,
   canManageAppSettings,
   settingValueError,
 } from '@fa/shared';
@@ -89,7 +91,28 @@ export class AppSettingsService {
   }
 
   /**
-   * Owner only. Checks `value` against the key's definition (400), then writes the setting and one
+   * The Manager-editable settings (T-2309, D-22309): the line-up keys only, in registry order, for the
+   * Interviews > Line-up panel. Bounded by `MANAGER_APP_SETTING_KEYS`, so not paged.
+   */
+  async getLineup(
+    caller: Pick<Caller, 'agencyId'>,
+  ): Promise<AppSettingResponse[]> {
+    const keys = Object.keys(this.definitions).filter((k) =>
+      MANAGER_APP_SETTING_KEYS.some((m) => m === k),
+    );
+    const rows = await this.prisma.appSetting.findMany({
+      where: { agencyId: caller.agencyId, key: { in: keys } },
+      select: SELECT,
+    });
+    const byKey = new Map(rows.map((row) => [row.key, row]));
+    return keys.map((key) =>
+      this.toResponse(key, this.definitions[key], byKey.get(key) ?? null),
+    );
+  }
+
+  /**
+   * The Owner, or a Manager for the line-up keys (T-2309, `canChangeAppSetting`), otherwise 403 before the key
+   * is even looked up. Checks `value` against the key's definition (400), then writes the setting and one
    * `app_setting_changes` row in one transaction. A write that leaves the value as it is writes
    * nothing. A per-key advisory lock keeps two writes at once in a clean from/to chain.
    */
@@ -98,7 +121,7 @@ export class AppSettingsService {
     key: string,
     value: unknown,
   ): Promise<AppSettingResponse> {
-    if (!canManageAppSettings(caller.role)) {
+    if (!canChangeAppSetting(caller.role, key)) {
       throw new ForbiddenException('You do not have permission to do this.');
     }
     const def = this.definition(key);

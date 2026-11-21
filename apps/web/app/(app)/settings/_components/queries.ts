@@ -17,6 +17,18 @@ export function useAppSettings() {
 }
 
 /**
+ * The two line-up settings (`GET /settings/app/lineup`, T-2309, D-22309): open to the Owner and Managers, who may
+ * change exactly these keys. Under `[settings, app]`, so `useSetAppSetting` refreshes it.
+ */
+export function useLineupSettings(enabled: boolean) {
+  return useQuery({
+    queryKey: [SETTINGS, "app", "lineup"],
+    queryFn: () => unwrap(api.GET("/settings/app/lineup")),
+    enabled,
+  });
+}
+
+/**
  * One setting's changes, newest first, with the value before and after each (`GET /settings/app/:key/changes`,
  * T-2154, T-2212). Read only while the row's list is open; under `[settings, app]`, so a save refreshes it.
  */
@@ -42,6 +54,8 @@ export function useSetAppSetting() {
         queryClient.invalidateQueries({ queryKey: [SETTINGS, "app"] }),
         queryClient.invalidateQueries({ queryKey: ["invoices", "company-settings"] }),
         queryClient.invalidateQueries({ queryKey: ["invoices", "billable"] }),
+        // The line-up statuses decide what the Interviews line-up counts and sheet show (T-2309).
+        queryClient.invalidateQueries({ queryKey: ["interviews"] }),
       ]),
   });
 }

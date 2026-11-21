@@ -980,6 +980,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/app/lineup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AppSettingsController_getLineup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/app/{key}": {
         parameters: {
             query?: never;
@@ -28305,6 +28321,32 @@ export interface operations {
             };
         };
     };
+    AppSettingsController_getLineup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSettingResponse"][];
+                };
+            };
+            /** @description Only the Owner and Managers read the line-up settings. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     AppSettingsController_set: {
         parameters: {
             query?: never;
@@ -28335,7 +28377,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Only the Owner changes the settings. */
+            /** @description Only the Owner changes the settings; a Manager only the line-up ones. */
             403: {
                 headers: {
                     [name: string]: unknown;
