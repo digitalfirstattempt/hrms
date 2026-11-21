@@ -243,6 +243,11 @@ describe('Incentives (e2e)', () => {
     const payslips = { userId: { in: userIds } };
     await deleteAgencyPayroll(prisma, agencyId);
     const joinings = { submission: { candidateId: { in: candidateIds } } };
+    await prisma.replacementCase.deleteMany({
+      where: {
+        OR: [{ originalJoining: joinings }, { replacementJoining: joinings }],
+      },
+    });
     await prisma.joiningChange.deleteMany({ where: { joining: joinings } });
     await deleteHelperInvoices(prisma);
     await deleteInvoices(prisma, termInvoiceIds);
@@ -1234,8 +1239,12 @@ describe('Incentives (e2e)', () => {
       ).toBe('APPROVED');
     });
   });
-  describe('a recruiter term on the job prices the incentive (T-2307, D-22307, FLOW-014)', () => {
+  describe('a recruiter term on the job prices the incentive (T-2307, D-22307, FLOW-014; T-2317, D-22317)', () => {
     const TERM_RULE = `Deepa ${run} term rule`;
+    let termClientId: string;
+    let jobA: string;
+    let annOnA: string;
+    let beaOnA: string;
 
     async function joinOn(requirementId: string, owner: TestUser) {
       const candidate = await prisma.candidate.create({
@@ -1281,6 +1290,7 @@ describe('Incentives (e2e)', () => {
         select: { id: true },
       });
       clientIds.push(termClient.id);
+      termClientId = termClient.id;
       const job = async (title: string) => {
         const r = await prisma.requirement.create({
           data: {
@@ -1294,7 +1304,7 @@ describe('Incentives (e2e)', () => {
         requirementIds.push(r.id);
         return r.id;
       };
-      const jobA = await job('with terms');
+      jobA = await job('with terms');
       const jobB = await job('without terms');
       await rule(boss, {
         name: TERM_RULE,
@@ -1304,8 +1314,8 @@ describe('Incentives (e2e)', () => {
         clientId: termClient.id,
         activeFrom: lastMonth,
       });
-      const annOnA = await joinOn(jobA, ann);
-      const beaOnA = await joinOn(jobA, bea);
+      annOnA = await joinOn(jobA, ann);
+      beaOnA = await joinOn(jobA, bea);
       const annOnB = await joinOn(jobB, ann);
       await prisma.requirementPayoutTerm.createMany({
         data: [
@@ -1338,10 +1348,16 @@ describe('Incentives (e2e)', () => {
       });
       termInvoiceIds.push(invoiceId);
       expect((await post(boss, '/incentives/refresh')).status).toBe(200);
+      // The term's row has no rule (T-2317); a joining without a term keeps the rule's row.
       const rows = (user: TestUser) =>
         prisma.incentive.findMany({
-          where: { recipientId: user.id, rule: { name: TERM_RULE } },
+          where: {
+            recipientId: user.id,
+            joiningId: { in: [annOnA, beaOnA, annOnB] },
+          },
           select: {
+            ruleId: true,
+            ruleName: true,
             joiningId: true,
             kind: true,
             ratePaise: true,
@@ -1353,11 +1369,14 @@ describe('Incentives (e2e)', () => {
       const annRows = await rows(ann);
       expect(annRows).toHaveLength(2);
       expect(annRows.find((r) => r.joiningId === annOnA)).toMatchObject({
+        ruleId: null,
+        ruleName: 'Job term',
         kind: 'PER_JOINING',
         ratePaise: 250_000,
         amountPaise: 250_000,
       });
       expect(annRows.find((r) => r.joiningId === annOnB)).toMatchObject({
+        ruleName: TERM_RULE,
         kind: 'PER_JOINING',
         ratePaise: 100_000,
         amountPaise: 100_000,
@@ -1376,6 +1395,8 @@ describe('Incentives (e2e)', () => {
       expect((await post(boss, '/incentives/refresh')).status).toBe(200);
       expect(await rows(bea)).toEqual([
         {
+          ruleId: null,
+          ruleName: 'Job term',
           joiningId: beaOnA,
           kind: 'PERCENT_OF_FEE',
           ratePaise: null,
@@ -1390,11 +1411,124 @@ describe('Incentives (e2e)', () => {
       const asAnn = await incentives(ann);
       const asBea = await incentives(bea);
       const mine = (page: IncentivePage) =>
-        page.items.filter((i) => i.ruleName === TERM_RULE);
+        page.items.filter(
+          (i) => i.ruleName === TERM_RULE || i.ruleName === 'Job term',
+        );
       expect(mine(asAnn)).toHaveLength(2);
       expect(mine(asAnn).every((i) => i.recipient.id === ann.id)).toBe(true);
       expect(mine(asBea)).toHaveLength(1);
       expect(mine(asBea).every((i) => i.recipient.id === bea.id)).toBe(true);
+    });
+
+    it('raises one row for a term however many rules match the person, and a second sweep adds none (T-2317)', async () => {
+      await rule(boss, {
+        name: `${TERM_RULE} two`,
+        roleScope: 'RECRUITER',
+        kind: 'PER_JOINING',
+        amountPaise: 50_000,
+        clientId: termClientId,
+        activeFrom: lastMonth,
+      });
+      expect((await post(boss, '/incentives/refresh')).status).toBe(200);
+      expect((await post(boss, '/incentives/refresh')).status).toBe(200);
+      const live = await prisma.incentive.findMany({
+        where: {
+          recipientId: ann.id,
+          joiningId: annOnA,
+          status: { not: 'LAPSED' },
+        },
+        select: { ruleId: true, amountPaise: true },
+      });
+      expect(live).toEqual([{ ruleId: null, amountPaise: 250_000 }]);
+    });
+
+    it('holds a term row on a drop and a replacement of the standing original earns none (T-2317, FLOW-048)', async () => {
+      const jobR = await prisma.requirement.create({
+        data: {
+          clientId: termClientId,
+          title: `Deepa ${run} replacement job`,
+          openings: 3,
+          // An approved JD with a replacement clause, so the drop is owed a replacement.
+          approvalStatus: 'APPROVED',
+          replacementDays: 3650,
+          createdById: manager.id,
+        },
+        select: { id: true },
+      });
+      requirementIds.push(jobR.id);
+      await prisma.requirementPayoutTerm.create({
+        data: {
+          requirementId: jobR.id,
+          userId: ann.id,
+          kind: 'FLAT_PER_JOINING',
+          amountPaise: 300_000,
+          updatedById: boss.id,
+        },
+      });
+      const original = await joinOn(jobR.id, ann);
+      expect((await post(boss, '/incentives/refresh')).status).toBe(200);
+      const termRow = async (joiningId: string) =>
+        prisma.incentive.findMany({
+          where: { joiningId, recipientId: ann.id },
+          select: {
+            id: true,
+            ruleId: true,
+            status: true,
+            heldAt: true,
+            amountPaise: true,
+          },
+        });
+      const [originalRow] = await termRow(original);
+      expect(originalRow).toMatchObject({
+        ruleId: null,
+        status: 'PENDING',
+        heldAt: null,
+        amountPaise: 300_000,
+      });
+
+      // The drop holds the term row, which has no rule, like any other.
+      const originalSubmission = await prisma.joining.findUniqueOrThrow({
+        where: { id: original },
+        select: { submissionId: true },
+      });
+      expect(
+        (
+          await post(
+            manager,
+            `/submissions/${originalSubmission.submissionId}/move`,
+            { stage: 'DROPPED' },
+          )
+        ).status,
+      ).toBe(200);
+      expect((await termRow(original))[0]?.heldAt).not.toBeNull();
+
+      // The replacement raises its own term row until it is linked, then that row lapses and the original is released.
+      const opened = await post(manager, '/replacement-cases', {
+        joiningId: original,
+      });
+      expect(opened.status, JSON.stringify(opened.body)).toBe(201);
+      const replacement = await joinOn(jobR.id, ann);
+      expect((await post(boss, '/incentives/refresh')).status).toBe(200);
+      expect(await termRow(replacement)).toHaveLength(1);
+      const linked = await post(
+        manager,
+        `/replacement-cases/${opened.body.id}/link`,
+        { replacementJoiningId: replacement },
+      );
+      expect(linked.status, JSON.stringify(linked.body)).toBe(200);
+      expect((await termRow(original))[0]).toMatchObject({
+        status: 'PENDING',
+        heldAt: null,
+      });
+      expect((await termRow(replacement)).map((r) => r.status)).toEqual([
+        'LAPSED',
+      ]);
+
+      // The original's incentive stands, so a later sweep raises nothing for the replacement.
+      expect((await post(boss, '/incentives/refresh')).status).toBe(200);
+      expect(
+        (await termRow(replacement)).filter((r) => r.status !== 'LAPSED'),
+      ).toEqual([]);
     });
   });
 });

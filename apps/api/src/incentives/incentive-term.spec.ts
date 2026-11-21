@@ -3,6 +3,7 @@ import type { PayoutTermValues } from '@fa/shared';
 import {
   isReceiptTerm,
   loadRecruiterTerms,
+  termHolders,
   termJoiningPrice,
   termKey,
   termReceiptPaise,
@@ -107,5 +108,39 @@ describe('loadRecruiterTerms', () => {
       [],
     );
     expect(findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('termHolders (T-2317)', () => {
+  const rec = { id: 'rec', role: 'RECRUITER', archivedAt: null };
+  const lead = { id: 'tl', role: 'TL', archivedAt: null };
+  const owner = { ...rec, reportsTo: lead };
+  const terms = new Map<string, PayoutTermValues>([
+    [termKey('r1', 'rec'), flat],
+    [termKey('r1', 'tl'), flat],
+  ]);
+
+  it('is the Recruiter and their Team Lead where the job holds a term for each', () => {
+    expect(termHolders('r1', owner, terms).map((h) => h.person.id)).toEqual([
+      'rec',
+      'tl',
+    ]);
+    expect(
+      termHolders('r1', owner, new Map([[termKey('r1', 'tl'), flat]])).map(
+        (h) => h.person.id,
+      ),
+    ).toEqual(['tl']);
+  });
+
+  it('is nobody on another job, for an archived person, or when the owner is not a Recruiter', () => {
+    expect(termHolders('r2', owner, terms)).toEqual([]);
+    expect(
+      termHolders(
+        'r1',
+        { ...owner, archivedAt: new Date(), reportsTo: null },
+        terms,
+      ),
+    ).toEqual([]);
+    expect(termHolders('r1', { ...owner, role: 'TL' }, terms)).toEqual([]);
   });
 });

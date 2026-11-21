@@ -6893,7 +6893,8 @@ model Incentive {
   id           String            @id @default(uuid())
   /// Human code, shown as INC-0001.
   code         Int               @unique @default(autoincrement())
-  ruleId       String
+  /// Null for a recruiter job term no global rule covers (T-2317, D-22317): one such row per joining and recruiter.
+  ruleId       String?
   recipientId  String
   /// The joining that earned it; null for a SLAB row (CHECK).
   joiningId    String?
@@ -6934,7 +6935,7 @@ model Incentive {
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 
-  rule       IncentiveRule    @relation(fields: [ruleId], references: [id])
+  rule       IncentiveRule?   @relation(fields: [ruleId], references: [id], onDelete: Restrict)
   recipient  User             @relation("IncentiveRecipient", fields: [recipientId], references: [id])
   joining    Joining?         @relation(fields: [joiningId], references: [id], onDelete: Restrict)
   approvedBy User?            @relation("IncentiveApprovedBy", fields: [approvedById], references: [id])
@@ -6944,6 +6945,7 @@ model Incentive {
 
   @@unique([ruleId, joiningId], where: raw("\"joiningId\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
   @@unique([ruleId, recipientId, month], where: raw("\"joiningId\" IS NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([joiningId, recipientId], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
   @@index([recipientId, month])
   @@index([status, month])
   @@index([ruleId])

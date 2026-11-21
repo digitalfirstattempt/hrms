@@ -10,13 +10,44 @@ import { slabsOf } from '../requirements/requirement-payout-terms.service.js';
 import { jdTermAmountPaise } from '../vendor-payouts/jd-payout-term.js';
 
 /**
- * Recruiter terms on a job (T-2307, D-22307, FLOW-014): a term the job holds for a person replaces the global
- * incentive rule's pay for that person on that job. Keyed `requirementId|userId`.
+ * Recruiter terms on a job (T-2307, T-2317, D-22307, D-22317, FLOW-014): a term the job holds for a person pays that
+ * person on that job as its own incentive row, with no rule. Keyed `requirementId|userId`.
  */
 export type RecruiterTerms = Map<string, PayoutTermValues>;
 
 export function termKey(requirementId: string, userId: string): string {
   return `${requirementId}|${userId}`;
+}
+
+/** The `ruleName` copy on a term row, which has no rule (T-2317, D-22317). */
+export const TERM_RULE_NAME = 'Job term';
+
+/** Someone who can hold a job term: a person of the reporting line of a submission's owner. */
+type TermHolder = {
+  id: string;
+  role: string;
+  archivedAt: Date | null;
+};
+
+/**
+ * The people a joining's job term pays (T-2317): the submission's owner when they are a Recruiter, and their Team
+ * Lead, each only when the job holds a term for them. An owner who is not a Recruiter, and an archived person, earn
+ * nothing. Each is paired with their term.
+ */
+export function termHolders(
+  requirementId: string,
+  owner: TermHolder & { reportsTo: TermHolder | null },
+  terms: RecruiterTerms,
+): { person: TermHolder; term: PayoutTermValues }[] {
+  if (owner.role !== 'RECRUITER') return [];
+  const candidates: TermHolder[] = [owner];
+  if (owner.reportsTo?.role === 'TL') candidates.push(owner.reportsTo);
+  const holders: { person: TermHolder; term: PayoutTermValues }[] = [];
+  for (const person of candidates) {
+    const term = terms.get(termKey(requirementId, person.id));
+    if (term && person.archivedAt === null) holders.push({ person, term });
+  }
+  return holders;
 }
 
 /** The terms the jobs in `pairs` hold for the people in `pairs`, in one read. */

@@ -27,11 +27,13 @@ import {
   slabAmountPaise,
   slabRatePaise,
 } from './incentive-amount.js';
-import { coveredByOriginal } from './incentive-sync.js';
+import { coveredByOriginal, coveredByOriginalTerm } from './incentive-sync.js';
 import {
   isReceiptTerm,
   loadRecruiterTerms,
   slabJoiningsWhere,
+  TERM_RULE_NAME,
+  termHolders,
   termJoiningPrice,
   termKey,
   termReceiptPaise,
@@ -248,47 +250,34 @@ export class IncentiveRaiseService {
         result.noFee += one.noFee;
       }
     }
+    for (const one of await this.raiseTerms(today)) {
+      result.raised += one.raised;
+      result.noFee += one.noFee;
+    }
     return result;
   }
 
   /**
-   * The raises one rule makes (T-2307, D-22307): the rule's own pay, and a Recruiter's job term in its place. A term of
-   * the flat or slab kind prices the joining per joining (a receipts rule has a per-joining pass for these too), a percent
-   * of revenue term only on the client money received (a receipts rule's own pass reads the term, every other rule
-   * gets a receipts pass that takes only joinings with such a term).
+   * The raises one rule makes. A joining whose Recruiter (or Team Lead) holds a job term is left to the term sweep
+   * (`raiseTerms`, T-2317, D-22317): a rule never prices it, so a term is priced once however many rules match.
    */
   private async raiseRule(rule: RuleRow, today: string, invoiceIds?: string[]) {
     if (invoiceIds) {
-      return [
-        await this.raiseOnReceipts(
-          rule,
-          today,
-          invoiceIds,
-          !this.onReceipts(rule),
-        ),
-      ];
+      // A payment only matters to a receipts rule; the term sweep reads the same invoices separately.
+      return this.onReceipts(rule)
+        ? [await this.raiseOnReceipts(rule, today, invoiceIds)]
+        : [];
     }
-    if (rule.kind === 'SLAB') {
-      return [
-        await this.raiseSlab(rule, today),
-        await this.raiseOnReceipts(rule, today, undefined, true),
-      ];
-    }
+    if (rule.kind === 'SLAB') return [await this.raiseSlab(rule, today)];
     if (this.onReceipts(rule)) {
-      return [
-        await this.raiseOnReceipts(rule, today, undefined, false),
-        await this.raisePerJoining(rule, today, true),
-      ];
+      return [await this.raiseOnReceipts(rule, today, undefined)];
     }
-    return [
-      await this.raisePerJoining(rule, today, false),
-      await this.raiseOnReceipts(rule, today, undefined, true),
-    ];
+    return [await this.raisePerJoining(rule, today)];
   }
 
   /**
-   * The (joining, person) pairs that already hold a live incentive from any rule. A term prices a joining once for its
-   * Recruiter whichever rules cover them, so a second rule never raises the term again (T-2307).
+   * The (joining, person) pairs that already hold a live incentive from any rule or term, so the term sweep never
+   * writes a second row for a person (T-2307, T-2317).
    */
   private async paidPairs(joiningIds: string[]): Promise<Set<string>> {
     if (joiningIds.length === 0) return new Set();
@@ -363,6 +352,10 @@ export class IncentiveRaiseService {
           result.noFee += one.noFee;
         }
       }
+      for (const one of await this.raiseTerms(today, agencyId, invoiceIds)) {
+        result.raised += one.raised;
+        result.noFee += one.noFee;
+      }
     } catch (error) {
       this.logger.warn(
         `Receipts incentives were not raised on payment; the next sweep raises them. ${String(error)}`,
@@ -374,7 +367,6 @@ export class IncentiveRaiseService {
   private async raisePerJoining(
     rule: RuleRow,
     today: string,
-    termOnly: boolean,
   ): Promise<RaiseResult> {
     const joinings = await this.prisma.joining.findMany({
       where: {
@@ -389,9 +381,6 @@ export class IncentiveRaiseService {
           },
           ...(rule.clientId
             ? [{ submission: { requirement: { clientId: rule.clientId } } }]
-            : []),
-          ...(termOnly
-            ? [{ submission: { requirement: PER_JOINING_TERM } }]
             : []),
           {
             incentives: {
@@ -408,7 +397,7 @@ export class IncentiveRaiseService {
     });
     // The fee and terms in force today, not the column, which can lag a later-dated revision (D-337).
     const terms =
-      rule.kind === 'PERCENT_OF_FEE' && !termOnly
+      rule.kind === 'PERCENT_OF_FEE'
         ? await this.revisions.applyInForce(
             joinings.map((j) => j.submission.requirement.client),
             today,
@@ -418,8 +407,6 @@ export class IncentiveRaiseService {
       this.prisma,
       termPairs(joinings),
     );
-    const slabCounts = new Map<string, number>();
-    const paid = await this.paidPairs(joinings.map((j) => j.id));
     let noFee = 0;
     const data: Prisma.IncentiveCreateManyInput[] = [];
     for (const joining of joinings) {
@@ -429,37 +416,14 @@ export class IncentiveRaiseService {
       const joiningDay = fromDbDate(joining.joiningDate);
       const dueOn = incentiveDueOn(joiningDay, requirement.client.billingDays);
       if (dueOn > today) continue;
-      const term = recruiterTerms.get(
-        termKey(joining.submission.requirementId, recipient.id),
-      );
-      if (term) {
-        // The job's term for this person replaces the rule's pay (T-2307); a percent term is raised on receipts only.
-        if (isReceiptTerm(term)) continue;
-        if (paid.has(`${joining.id}|${recipient.id}`)) continue;
-        const price = await this.termPrice(
-          term,
-          joining.submission.requirementId,
-          recipient.id,
-          joiningDay,
-          slabCounts,
-        );
-        if (!price) continue;
-        data.push({
-          ruleId: rule.id,
-          recipientId: recipient.id,
-          joiningId: joining.id,
-          month: toDbDate(monthStartOf(joiningDay)),
-          ruleName: rule.name,
-          kind: 'PER_JOINING',
-          basisPoints: null,
-          ratePaise: price.ratePaise,
-          feePaise: null,
-          amountPaise: price.amountPaise,
-          dueOn: toDbDate(dueOn),
-        });
+      // The job's term for this person prices the joining, as its own row (`raiseTerms`, T-2317).
+      if (
+        recruiterTerms.has(
+          termKey(joining.submission.requirementId, recipient.id),
+        )
+      ) {
         continue;
       }
-      if (termOnly) continue;
       let amountPaise: number | null;
       let feePaise: number | null = null;
       if (rule.kind === 'PERCENT_OF_FEE') {
@@ -505,7 +469,6 @@ export class IncentiveRaiseService {
     rule: RuleRow,
     today: string,
     invoiceIds: string[] | undefined,
-    termOnly: boolean,
   ): Promise<RaiseResult> {
     const paidLine: Prisma.InvoiceLineWhereInput = {
       ...paidLineWhere(today, this.prisma.invoice.fields),
@@ -524,7 +487,6 @@ export class IncentiveRaiseService {
           ...(rule.clientId
             ? [{ submission: { requirement: { clientId: rule.clientId } } }]
             : []),
-          ...(termOnly ? [{ submission: { requirement: RECEIPT_TERM } }] : []),
           {
             OR: [
               { invoiceLines: { some: paidLine } },
@@ -558,27 +520,25 @@ export class IncentiveRaiseService {
       this.prisma,
       termPairs(joinings),
     );
-    const paid = await this.paidPairs(joinings.map((j) => j.id));
     let noFee = 0;
     const data: Prisma.IncentiveCreateManyInput[] = [];
     for (const joining of joinings) {
       const recipient = recipientOf(rule.roleScope, joining.submission.owner);
       if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
-      const term = recruiterTerms.get(
-        termKey(joining.submission.requirementId, recipient.id),
-      );
-      // One term row per joining and person, whichever rule raised it first (T-2307).
-      if (term && paid.has(`${joining.id}|${recipient.id}`)) continue;
-      // A flat or slab term is a per-joining price (`raisePerJoining`); a joining with none and a pass for terms only is not ours.
-      if (term ? !isReceiptTerm(term) : termOnly) continue;
+      // A job term for this person is its own row (`raiseTerms`, T-2317).
+      if (
+        recruiterTerms.has(
+          termKey(joining.submission.requirementId, recipient.id),
+        )
+      ) {
+        continue;
+      }
       const line =
         joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
-      const basisPoints = term ? term.basisPoints : rule.basisPoints;
+      const basisPoints = rule.basisPoints;
       if (!line || basisPoints === null) continue;
       const feePaise = receivedFeePaise(line.feePaise, line.invoice);
-      const amountPaise = term
-        ? termReceiptPaise(term, feePaise)
-        : percentOfFeePaise(feePaise, basisPoints);
+      const amountPaise = percentOfFeePaise(feePaise, basisPoints);
       if (feePaise < 1 || amountPaise < 1) {
         noFee += 1;
         continue;
@@ -602,6 +562,184 @@ export class IncentiveRaiseService {
       });
     }
     return { raised: await this.insert(data), noFee };
+  }
+
+  /**
+   * The job terms' own incentives (T-2317, D-22317, FLOW-014): a recruiter's term pays on its own, with no rule, so
+   * it never depends on a global rule covering the person. One `PENDING` row per joining and person (`ruleId` null,
+   * `ruleName` "Job term"; `paidPairs`, the partial unique index and `skipDuplicates` keep it to one however many
+   * rules match). The holders are the submission's Recruiter and their Team Lead where the job holds a term for them
+   * (`termHolders`). A flat term prices a matured joining; a closure-slab term waits for the joining's month to end,
+   * as a slab rule does; a percent-of-revenue term is raised only on client money received. The replacement of a
+   * dropped placement whose incentive stands earns none (`coveredByOriginalTerm`). Joinings of the last
+   * `INCENTIVE_LOOKBACK_MONTHS` months are read, in id pages. `invoiceIds` limits the receipts pass to those invoices
+   * (`raiseOnPayment`) and skips the per-joining one.
+   */
+  private async raiseTerms(
+    today: string,
+    agencyId?: string,
+    invoiceIds?: string[],
+  ): Promise<RaiseResult[]> {
+    const thisMonth = monthStartOf(today);
+    const from = lookbackStart(thisMonth);
+    const base: Prisma.JoiningWhereInput[] = [
+      JOINED_JOINING,
+      { joiningDate: { gte: toDbDate(from), lte: toDbDate(today) } },
+      ...(agencyId
+        ? [{ submission: { requirement: { client: { agencyId } } } }]
+        : []),
+      coveredByOriginalTerm(),
+    ];
+    const results: RaiseResult[] = [];
+    if (!invoiceIds) {
+      const data: Prisma.IncentiveCreateManyInput[] = [];
+      const slabCounts = new Map<string, number>();
+      let cursor: string | undefined;
+      for (;;) {
+        const joinings = await this.prisma.joining.findMany({
+          where: {
+            AND: [...base, { submission: { requirement: PER_JOINING_TERM } }],
+          },
+          select: JOINING_SELECT,
+          orderBy: { id: 'asc' },
+          take: RAISE_BATCH,
+          ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        });
+        const terms = await loadRecruiterTerms(
+          this.prisma,
+          termPairs(joinings),
+        );
+        const paid = await this.paidPairs(joinings.map((j) => j.id));
+        for (const joining of joinings) {
+          const { owner, requirement, requirementId } = joining.submission;
+          const joiningDay = fromDbDate(joining.joiningDate);
+          const dueOn = incentiveDueOn(
+            joiningDay,
+            requirement.client.billingDays,
+          );
+          if (dueOn > today) continue;
+          for (const { person, term } of termHolders(
+            requirementId,
+            owner,
+            terms,
+          )) {
+            if (isReceiptTerm(term)) continue;
+            if (paid.has(`${joining.id}|${person.id}`)) continue;
+            // A closure slab counts the month's joinings, so it waits for the month to end.
+            if (
+              term.kind === 'CLOSURE_SLAB' &&
+              monthStartOf(joiningDay) >= thisMonth
+            ) {
+              continue;
+            }
+            const price = await this.termPrice(
+              term,
+              requirementId,
+              person.id,
+              joiningDay,
+              slabCounts,
+            );
+            if (!price) continue;
+            data.push({
+              ruleId: null,
+              recipientId: person.id,
+              joiningId: joining.id,
+              month: toDbDate(monthStartOf(joiningDay)),
+              ruleName: TERM_RULE_NAME,
+              kind: 'PER_JOINING',
+              basisPoints: null,
+              ratePaise: price.ratePaise,
+              feePaise: null,
+              amountPaise: price.amountPaise,
+              dueOn: toDbDate(dueOn),
+            });
+          }
+        }
+        if (joinings.length < RAISE_BATCH) break;
+        cursor = joinings[joinings.length - 1]?.id;
+      }
+      results.push({ raised: await this.insert(data), noFee: 0 });
+    }
+    const paidLine: Prisma.InvoiceLineWhereInput = {
+      ...paidLineWhere(today, this.prisma.invoice.fields),
+      ...(invoiceIds ? { invoiceId: { in: invoiceIds } } : {}),
+    };
+    const receiptData: Prisma.IncentiveCreateManyInput[] = [];
+    let noFee = 0;
+    let cursor: string | undefined;
+    for (;;) {
+      const joinings = await this.prisma.joining.findMany({
+        where: {
+          AND: [
+            ...base,
+            { submission: { requirement: RECEIPT_TERM } },
+            {
+              OR: [
+                { invoiceLines: { some: paidLine } },
+                { submission: { invoiceLines: { some: paidLine } } },
+              ],
+            },
+          ],
+        },
+        select: {
+          id: true,
+          joiningDate: true,
+          invoiceLines: RECEIPT_LINE,
+          submission: {
+            select: {
+              requirementId: true,
+              owner: { select: PERSON_CHAIN },
+              invoiceLines: RECEIPT_LINE,
+            },
+          },
+        },
+        orderBy: { id: 'asc' },
+        take: RAISE_BATCH,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      const terms = await loadRecruiterTerms(this.prisma, termPairs(joinings));
+      const paid = await this.paidPairs(joinings.map((j) => j.id));
+      for (const joining of joinings) {
+        const line =
+          joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
+        if (!line) continue;
+        for (const { person, term } of termHolders(
+          joining.submission.requirementId,
+          joining.submission.owner,
+          terms,
+        )) {
+          if (!isReceiptTerm(term) || term.basisPoints === null) continue;
+          if (paid.has(`${joining.id}|${person.id}`)) continue;
+          const feePaise = receivedFeePaise(line.feePaise, line.invoice);
+          const amountPaise = termReceiptPaise(term, feePaise);
+          if (feePaise < 1 || amountPaise < 1) {
+            noFee += 1;
+            continue;
+          }
+          const lastReceipt = line.invoice.payments[0];
+          receiptData.push({
+            ruleId: null,
+            recipientId: person.id,
+            joiningId: joining.id,
+            month: toDbDate(monthStartOf(fromDbDate(joining.joiningDate))),
+            ruleName: TERM_RULE_NAME,
+            kind: 'PERCENT_OF_FEE',
+            basisPoints: term.basisPoints,
+            feePaise,
+            amountPaise,
+            dueOn: toDbDate(
+              lastReceipt
+                ? receiptDueOn(fromDbDate(lastReceipt.receivedOn))
+                : today,
+            ),
+          });
+        }
+      }
+      if (joinings.length < RAISE_BATCH) break;
+      cursor = joinings[joinings.length - 1]?.id;
+    }
+    results.push({ raised: await this.insert(receiptData), noFee });
+    return results;
   }
 
   /**
@@ -639,9 +777,8 @@ export class IncentiveRaiseService {
       },
     } satisfies Prisma.InvoiceLineWhereInput;
     for (const rule of rules) {
-      // A receipts rule pays on receipts itself; any other rule only where the job holds a percent-of-revenue term (T-2307).
-      const termOnly = !this.onReceipts(rule);
-      if (!termOnly && rule.basisPoints === null) continue;
+      // Only a receipts rule pays on receipts; a job's percent term is forecast apart from the rules (T-2317).
+      if (!this.onReceipts(rule) || rule.basisPoints === null) continue;
       let cursor: string | undefined;
       for (;;) {
         const joinings = await this.prisma.joining.findMany({
@@ -660,9 +797,6 @@ export class IncentiveRaiseService {
               },
               ...(rule.clientId
                 ? [{ submission: { requirement: { clientId: rule.clientId } } }]
-                : []),
-              ...(termOnly
-                ? [{ submission: { requirement: RECEIPT_TERM } }]
                 : []),
               {
                 OR: [
@@ -704,13 +838,15 @@ export class IncentiveRaiseService {
           );
           if (recipient?.id !== person.id) continue;
           if (!creatorCovers(rule.createdBy, recipient)) continue;
-          const term = recruiterTerms.get(
-            termKey(joining.submission.requirementId, recipient.id),
-          );
-          // The same split as the raise: a percent term pays on receipts, a flat or slab term per joining, no term the rule.
-          if (term ? !isReceiptTerm(term) : termOnly) continue;
-          const basisPoints = term ? term.basisPoints : rule.basisPoints;
-          if (basisPoints === null) continue;
+          // A job term for this person is its own row, forecast below (T-2317).
+          if (
+            recruiterTerms.has(
+              termKey(joining.submission.requirementId, recipient.id),
+            )
+          ) {
+            continue;
+          }
+          const basisPoints = rule.basisPoints;
           // The line the raise would read: the joining's own, else the selection's.
           const line =
             joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
@@ -730,15 +866,10 @@ export class IncentiveRaiseService {
             {
               status: 'PENDING',
               heldAt: null,
-              amountPaise: term
-                ? termReceiptPaise(
-                    term,
-                    receivedFeePaise(line.feePaise, line.invoice),
-                  )
-                : percentOfFeePaise(
-                    receivedFeePaise(line.feePaise, line.invoice),
-                    basisPoints,
-                  ),
+              amountPaise: percentOfFeePaise(
+                receivedFeePaise(line.feePaise, line.invoice),
+                basisPoints,
+              ),
               dueOn: lastReceipt
                 ? receiptDueOn(fromDbDate(lastReceipt.receivedOn))
                 : today,
@@ -750,6 +881,105 @@ export class IncentiveRaiseService {
         if (joinings.length < FORECAST_BATCH) break;
         cursor = joinings[joinings.length - 1]?.id;
       }
+    }
+
+    await this.forecastTerms(person, today, owingLine, buckets);
+  }
+
+  /**
+   * What the person's percent-of-revenue job terms will pay (T-2317): the one forecast per joining and person whatever
+   * the rules (a term row has no rule), on the same filters as the term pass of `raiseTerms`, so a raised row counts only
+   * as that row (`paidPairs`).
+   */
+  private async forecastTerms(
+    person: { id: string; agencyId: string },
+    today: string,
+    owingLine: Prisma.InvoiceLineWhereInput,
+    buckets: EarningsBuckets,
+  ): Promise<void> {
+    const from = lookbackStart(monthStartOf(today));
+    let cursor: string | undefined;
+    for (;;) {
+      const joinings = await this.prisma.joining.findMany({
+        where: {
+          AND: [
+            JOINED_JOINING,
+            { joiningDate: { gte: toDbDate(from), lte: toDbDate(today) } },
+            {
+              submission: {
+                requirement: { client: { agencyId: person.agencyId } },
+                owner: { OR: [{ id: person.id }, { reportsToId: person.id }] },
+              },
+            },
+            { submission: { requirement: RECEIPT_TERM } },
+            {
+              OR: [
+                { invoiceLines: { some: owingLine } },
+                { submission: { invoiceLines: { some: owingLine } } },
+              ],
+            },
+            coveredByOriginalTerm(),
+          ],
+        },
+        select: {
+          id: true,
+          invoiceLines: RECEIPT_LINE,
+          submission: {
+            select: {
+              requirementId: true,
+              owner: { select: PERSON_CHAIN },
+              invoiceLines: RECEIPT_LINE,
+            },
+          },
+        },
+        orderBy: { id: 'asc' },
+        take: FORECAST_BATCH,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      const terms = await loadRecruiterTerms(this.prisma, termPairs(joinings));
+      const paid = await this.paidPairs(joinings.map((j) => j.id));
+      for (const joining of joinings) {
+        const line =
+          joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
+        if (!line) continue;
+        for (const holder of termHolders(
+          joining.submission.requirementId,
+          joining.submission.owner,
+          terms,
+        )) {
+          const { term } = holder;
+          if (holder.person.id !== person.id) continue;
+          if (!isReceiptTerm(term) || term.basisPoints === null) continue;
+          if (paid.has(`${joining.id}|${person.id}`)) continue;
+          if (!invoicePaid(line.invoice)) {
+            buckets.expectedPaise += receiptsForecastPaise(
+              line.feePaise,
+              line.invoice,
+              term.basisPoints,
+            );
+            continue;
+          }
+          const lastReceipt = line.invoice.payments[0];
+          addIncentive(
+            buckets,
+            {
+              status: 'PENDING',
+              heldAt: null,
+              amountPaise: termReceiptPaise(
+                term,
+                receivedFeePaise(line.feePaise, line.invoice),
+              ),
+              dueOn: lastReceipt
+                ? receiptDueOn(fromDbDate(lastReceipt.receivedOn))
+                : today,
+              clientPaid: true,
+            },
+            today,
+          );
+        }
+      }
+      if (joinings.length < FORECAST_BATCH) break;
+      cursor = joinings[joinings.length - 1]?.id;
     }
   }
 
@@ -787,9 +1017,6 @@ export class IncentiveRaiseService {
       this.prisma,
       termPairs(joinings),
     );
-    const slabCounts = new Map<string, number>();
-    const termRows: Prisma.IncentiveCreateManyInput[] = [];
-    const paid = await this.paidPairs(joinings.map((j) => j.id));
     for (const joining of joinings) {
       const { owner, requirement } = joining.submission;
       const recipient = recipientOf(rule.roleScope, owner);
@@ -797,35 +1024,12 @@ export class IncentiveRaiseService {
       const joiningDay = fromDbDate(joining.joiningDate);
       const month = monthStartOf(joiningDay);
       const dueOn = incentiveDueOn(joiningDay, requirement.client.billingDays);
-      const term = recruiterTerms.get(
-        termKey(joining.submission.requirementId, recipient.id),
-      );
-      if (term) {
-        // The job's term replaces the slab for this person (T-2307): not counted in the month's slab, priced by the term
-        // per joining once the month has ended and its joinings matured; a percent term is raised on receipts.
-        if (isReceiptTerm(term) || dueOn > today) continue;
-        if (paid.has(`${joining.id}|${recipient.id}`)) continue;
-        const price = await this.termPrice(
-          term,
-          joining.submission.requirementId,
-          recipient.id,
-          joiningDay,
-          slabCounts,
-        );
-        if (!price) continue;
-        termRows.push({
-          ruleId: rule.id,
-          recipientId: recipient.id,
-          joiningId: joining.id,
-          month: toDbDate(month),
-          ruleName: rule.name,
-          kind: 'PER_JOINING',
-          basisPoints: null,
-          ratePaise: price.ratePaise,
-          feePaise: null,
-          amountPaise: price.amountPaise,
-          dueOn: toDbDate(dueOn),
-        });
+      // The job's term for this person prices the joining, as its own row (`raiseTerms`, T-2317): not counted in the slab.
+      if (
+        recruiterTerms.has(
+          termKey(joining.submission.requirementId, recipient.id),
+        )
+      ) {
         continue;
       }
       const key = `${recipient.id}|${month}`;
@@ -837,7 +1041,7 @@ export class IncentiveRaiseService {
         groups.set(key, { recipient, month, count: 1, dueOn });
       }
     }
-    const data: Prisma.IncentiveCreateManyInput[] = [...termRows];
+    const data: Prisma.IncentiveCreateManyInput[] = [];
     for (const group of groups.values()) {
       if (group.dueOn > today) continue;
       const ratePaise = slabRatePaise(rule.slabs, group.count);

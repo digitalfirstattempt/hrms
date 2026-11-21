@@ -4,6 +4,7 @@ import {
   LEFT_JOINED_REASON,
   REPLACEMENT_SEAT_REASON,
   coveredByOriginal,
+  coveredByOriginalTerm,
   lapseIncentives,
   lapseReplacementIncentives,
   releaseIncentiveHold,
@@ -125,5 +126,35 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
     expect(where).toContain('"status":"FULFILLED"');
     expect(where).toContain('"ruleId":"r-1"');
     expect(where).toContain('"PAID"');
+  });
+
+  it('the term raise filter covers a replacement of a seat whose incentive stands, whichever rule raised it (T-2317)', () => {
+    const where = JSON.stringify(coveredByOriginalTerm());
+    expect(where).toContain('"replacementFor"');
+    expect(where).toContain('"status":"FULFILLED"');
+    expect(where).not.toContain('ruleId');
+    expect(where).toContain('"PAID"');
+  });
+
+  it('holds and releases a term row, which has no rule, the same way (T-2317)', async () => {
+    tx.incentive.findMany.mockResolvedValue([
+      { id: 'term-1', status: 'PENDING' },
+    ]);
+    await lapseIncentives(db, move('JOINED', 'DROPPED'));
+    expect(
+      JSON.stringify(tx.incentive.findMany.mock.calls[0][0].where),
+    ).not.toContain('ruleId');
+    expect(tx.incentive.updateMany.mock.calls[0][0].data).toMatchObject({
+      status: 'PENDING',
+      holdReason: DROP_HOLD_REASON,
+    });
+    vi.clearAllMocks();
+    tx.incentive.findMany.mockResolvedValue([{ id: 'term-1' }]);
+    tx.incentive.updateMany.mockResolvedValue({ count: 1 });
+    expect(await releaseIncentiveHold(db, { joiningId: 'j-1' }, 'u-1')).toBe(1);
+    expect(tx.incentive.updateMany.mock.calls[0][0].data).toEqual({
+      heldAt: null,
+      holdReason: null,
+    });
   });
 });
