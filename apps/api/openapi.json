@@ -2646,6 +2646,33 @@
         ]
       }
     },
+    "/settings/app/lineup": {
+      "get": {
+        "operationId": "AppSettingsController_getLineup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppSettingResponse"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Managers read the line-up settings."
+          }
+        },
+        "tags": [
+          "AppSettings"
+        ]
+      }
+    },
     "/settings/app/{key}": {
       "put": {
         "operationId": "AppSettingsController_set",
@@ -2684,7 +2711,7 @@
             "description": "The value does not fit this setting."
           },
           "403": {
-            "description": "Only the Owner changes the settings."
+            "description": "Only the Owner changes the settings; a Manager only the line-up ones."
           },
           "404": {
             "description": "No setting has this key."

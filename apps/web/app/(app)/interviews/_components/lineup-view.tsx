@@ -14,6 +14,7 @@ import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { LineupCounts } from "@/components/patterns/lineup-counts";
 import { InterviewTable } from "./interview-table";
+import { LineupSettings } from "./lineup-settings";
 import { BREAKDOWN_BY, LineupBreakdown } from "./lineup-breakdown";
 import type { Interview } from "./queries";
 
@@ -66,6 +67,7 @@ export function LineupView({ enabled, onEdit }: { enabled: boolean; onEdit: (int
           This week
         </Button>
       </div>
+      <LineupSettings />
       {counts.error ? <LoadError error={counts.error} /> : counts.data ? <LineupCounts counts={counts.data} /> : <Skeleton className="h-5 w-64" />}
       <Tabs value={kind} onValueChange={(v) => setParams({ lineup: v === "RESCHEDULED" ? v : null, page: null })}>
         <TabsList aria-label="Line-up kind">

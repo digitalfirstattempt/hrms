@@ -18,7 +18,22 @@ export function canManageAppSettings(role: Role): boolean {
   return APP_SETTINGS_ROLES.some((r) => r === role);
 }
 
-/** What one setting is: its kind, default and the words the Configuration screen shows. */
+/**
+ * The only settings a Manager may also change (T-2309, D-22309, FLOW-032: "Manager configures; recruiter
+ * updates"): the line-up sheet's two keys. Every other setting stays Owner-only (D-072).
+ */
+export const MANAGER_APP_SETTING_KEYS = [
+  "interviews.lineupKeepHistory",
+  "interviews.lineupStatuses",
+] as const;
+
+/** Whether this role may change this one setting: the Owner any key, a Manager only `MANAGER_APP_SETTING_KEYS`. */
+export function canChangeAppSetting(role: Role, key: string): boolean {
+  if (canManageAppSettings(role)) return true;
+  return role === "MANAGER" && MANAGER_APP_SETTING_KEYS.some((k) => k === key);
+}
+
+/** What one setting is:its kind, default and the words the Configuration screen shows. */
 export type SettingDefinition = {
   label: string;
   description: string;

@@ -3,6 +3,8 @@ import {
   APP_SETTINGS,
   LINEUP_STATUS_SETS,
   APP_SETTING_KEY_PATTERN,
+  MANAGER_APP_SETTING_KEYS,
+  canChangeAppSetting,
   canManageAppSettings,
   isAppSettingKey,
   settingValueError,
@@ -159,5 +161,24 @@ describe("APP_SETTINGS", () => {
 describe("canManageAppSettings", () => {
   it("is the Owner only", () => {
     expect(ROLES.filter(canManageAppSettings)).toEqual(["BOSS"]);
+  });
+});
+
+describe("canChangeAppSetting (T-2309, D-22309)", () => {
+  const keys = Object.keys(APP_SETTINGS);
+  it("lets the Owner change every key", () => {
+    expect(keys.every((k) => canChangeAppSetting("BOSS", k))).toBe(true);
+  });
+  it("lets a Manager change exactly the two line-up keys", () => {
+    expect(keys.filter((k) => canChangeAppSetting("MANAGER", k)).sort()).toEqual([
+      "interviews.lineupKeepHistory",
+      "interviews.lineupStatuses",
+    ]);
+    expect([...MANAGER_APP_SETTING_KEYS].every(isAppSettingKey)).toBe(true);
+  });
+  it("lets no one else change any key", () => {
+    for (const role of ROLES.filter((r) => r !== "BOSS" && r !== "MANAGER")) {
+      expect(keys.some((k) => canChangeAppSetting(role, k))).toBe(false);
+    }
   });
 });

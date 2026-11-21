@@ -18,7 +18,8 @@ import {
 import { UpdateAppSettingDto } from './dto/update-app-setting.dto.js';
 
 /**
- * Admin-configurable settings (T-740, D-072). Owner only, read and write. One set per agency (T-1500, D-780):
+ * Admin-configurable settings (T-740, D-072). Owner only, read and write, except the two line-up keys a
+ * Manager may also read and change (T-2309, D-22309). One set per agency (T-1500, D-780):
  * the caller's own agency, never a request value.
  */
 @Controller('settings/app')
@@ -46,12 +47,28 @@ export class AppSettingsController {
     return this.settings.changes(user, key, query);
   }
 
+  /** The two line-up settings a Manager may change (T-2309, D-22309). Declared before `:key` routes. */
+  @Get('lineup')
+  @Roles('BOSS', 'MANAGER')
+  @ApiOkResponse({ type: AppSettingResponse, isArray: true })
+  @ApiForbiddenResponse({
+    description: 'Only the Owner and Managers read the line-up settings.',
+  })
+  getLineup(@CurrentUser() user: SessionUser): Promise<AppSettingResponse[]> {
+    return this.settings.getLineup(user);
+  }
+
+  /** The Owner changes any setting; a Manager only the line-up keys (the service decides per key). */
   @Put(':key')
+  @Roles('BOSS', 'MANAGER')
   @ApiOkResponse({ type: AppSettingResponse })
   @ApiBadRequestResponse({
     description: 'The value does not fit this setting.',
   })
-  @ApiForbiddenResponse({ description: 'Only the Owner changes the settings.' })
+  @ApiForbiddenResponse({
+    description:
+      'Only the Owner changes the settings; a Manager only the line-up ones.',
+  })
   @ApiNotFoundResponse({ description: 'No setting has this key.' })
   set(
     @CurrentUser() user: SessionUser,

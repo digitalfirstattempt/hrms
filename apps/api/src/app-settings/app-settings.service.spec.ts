@@ -168,6 +168,28 @@ describe('AppSettingsService.set', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('lets a Manager change a line-up key (T-2309)', async () => {
+    const { service } = setup(row('interviews.lineupKeepHistory', true));
+    DEFINITIONS['interviews.lineupKeepHistory'] = {
+      type: 'boolean',
+      default: true,
+      label: 'Keep',
+      description: 'Keep.',
+    };
+    await expect(
+      service.set(MANAGER, 'interviews.lineupKeepHistory', false),
+    ).resolves.toBeDefined();
+    delete DEFINITIONS['interviews.lineupKeepHistory'];
+  });
+
+  it('refuses a Manager on any other key with 403, even an unknown one', async () => {
+    const { service, prisma } = setup();
+    await expect(
+      service.set(MANAGER, 'nope.nothing', true),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('is a 404 for an unknown key and writes nothing', async () => {
     const { service, prisma } = setup();
     await expect(
