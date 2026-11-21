@@ -96,6 +96,7 @@ const NOTIFICATION_KIND_DEFS = {
   CLIENT_INQUIRY_ROUTED: { label: "Client inquiry for you", href: "/clients/prospects?tab=inquiries", required: "A client inquiry, or a rule that routes them, was handed to you." },
   REQUIREMENT_COVER: { label: "Job cover started or ended", href: "/requirements", required: "It tells you a job was handed to you or back to you for a cover." },
   CLIENT_COVER: { label: "Client cover started or ended", href: "/clients", required: "It tells you a client was handed to you or back to you for a cover." },
+  VENDOR_COVER: { label: "Vendor cover started or ended", href: "/vendors", required: "It tells you a vendor was handed to you or back to you for a cover." },
   VENDOR_REGISTERED: { label: "Vendor registered", href: "/vendors/onboarding?state=NOT_SUBMITTED" },
   VENDOR_APPROVAL_ASKED: { label: "Vendor submitted for approval", href: "/vendors/onboarding?state=SUBMITTED", required: "A vendor is waiting for you to review it." },
   VENDOR_CORRECTION_ASKED: { label: "Vendor correction asked", href: "/vendors/onboarding?state=CORRECTION" },
