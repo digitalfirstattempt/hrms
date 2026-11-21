@@ -38,7 +38,7 @@ describe("notification event roles", () => {
     expect(ROLES.filter((r) => mayReceiveNotificationCopy("INVOICE_OVERDUE", r)).sort()).toEqual(["ACCOUNTS", "BOSS", "MANAGER"]);
     expect(ROLES.filter((r) => mayReceiveNotificationCopy("VENDOR_PAYOUT_DUE", r)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
     expect(ROLES.filter((r) => mayReceiveNotificationCopy("PAYSLIP_READY", r)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
-    for (const k of ["INCENTIVE_DUE", "INCENTIVE_OVERDUE"] as const) {
+    for (const k of ["INCENTIVE_DUE", "INCENTIVE_OVERDUE", "VENDOR_CLAWBACK_PROPOSED", "VENDOR_CLAWBACK_APPROVED"] as const) {
       expect(ROLES.filter((r) => mayReceiveNotificationCopy(k, r)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
     }
     expect(ROLES.filter((r) => mayReceiveNotificationCopy("TASK_ASSIGNED", r))).toEqual([...ROLES]);

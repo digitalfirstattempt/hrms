@@ -38,7 +38,7 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import type { ReasonStep } from "./payout-approval-dialog";
-import { useApprovePayoutStep, useVendorPayoutList, type PayoutApprovalStep, type VendorPayout } from "./queries";
+import { useApprovePayoutStep, useNetClawback, useVendorPayoutList, type PayoutApprovalStep, type VendorPayout } from "./queries";
 
 const ALL = "all";
 
@@ -277,6 +277,9 @@ export function VendorPaymentsTab({
                         <span className="block max-w-56 text-xs whitespace-normal text-muted-foreground">Dropped {formatBusinessDate(payout.droppedInPeriodOn)}, inside the replacement period</span>
                       </span>
                     )}
+                    {payout.status === "DUE" && payout.vendorOpenClawbackPaise !== null && payout.openClawbackLiabilityId !== null && (
+                      <OpenClawbackOffer payoutId={payout.id} liabilityId={payout.openClawbackLiabilityId} openPaise={payout.vendorOpenClawbackPaise} canNet={canRecordLiability} />
+                    )}
                     {payout.liability && payout.liability.status !== "REJECTED" && (
                       <span className="mt-1 block">
                         <VendorLiabilityBadge liability={payout.liability} />
@@ -360,5 +363,30 @@ export function VendorPaymentsTab({
         </div>
       )}
     </div>
+  );
+}
+
+/** The vendor's open claw-back offered on a due payout (T-2320, D-22320): shown to read roles, netted only on a click. */
+function OpenClawbackOffer({ payoutId, liabilityId, openPaise, canNet }: { payoutId: string; liabilityId: string; openPaise: number; canNet: boolean }) {
+  const net = useNetClawback();
+  return (
+    <span className="mt-1 block max-w-56 text-xs whitespace-normal">
+      <span className="block text-muted-foreground">Open claw-back {formatPaise(openPaise)} for this vendor</span>
+      {canNet && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={net.isPending}
+          onClick={() =>
+            net.mutate(
+              { id: liabilityId, payoutId },
+              { onSuccess: (r) => toast.success(r.remainingPaise > 0 ? `Netted. ${formatPaise(r.remainingPaise)} carries forward.` : "Claw-back netted and cleared."), onError: (e) => toast.error(e.message) },
+            )
+          }
+        >
+          Net now
+        </Button>
+      )}
+    </span>
   );
 }

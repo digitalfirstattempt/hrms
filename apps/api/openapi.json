@@ -22102,7 +22102,9 @@
                 "VENDOR_REJECTED",
                 "VENDOR_REPLACEMENT_DEADLINE",
                 "JOINING_HANDOFF",
-                "VENDOR_AGREEMENT_PUBLISHED"
+                "VENDOR_AGREEMENT_PUBLISHED",
+                "VENDOR_CLAWBACK_PROPOSED",
+                "VENDOR_CLAWBACK_APPROVED"
               ]
             }
           }
@@ -45298,7 +45300,9 @@
                 "VENDOR_REJECTED",
                 "VENDOR_REPLACEMENT_DEADLINE",
                 "JOINING_HANDOFF",
-                "VENDOR_AGREEMENT_PUBLISHED"
+                "VENDOR_AGREEMENT_PUBLISHED",
+                "VENDOR_CLAWBACK_PROPOSED",
+                "VENDOR_CLAWBACK_APPROVED"
               ],
               "type": "string"
             }
@@ -45481,7 +45485,9 @@
                 "VENDOR_REJECTED",
                 "VENDOR_REPLACEMENT_DEADLINE",
                 "JOINING_HANDOFF",
-                "VENDOR_AGREEMENT_PUBLISHED"
+                "VENDOR_AGREEMENT_PUBLISHED",
+                "VENDOR_CLAWBACK_PROPOSED",
+                "VENDOR_CLAWBACK_APPROVED"
               ]
             }
           },
@@ -45629,7 +45635,9 @@
                 "VENDOR_REJECTED",
                 "VENDOR_REPLACEMENT_DEADLINE",
                 "JOINING_HANDOFF",
-                "VENDOR_AGREEMENT_PUBLISHED"
+                "VENDOR_AGREEMENT_PUBLISHED",
+                "VENDOR_CLAWBACK_PROPOSED",
+                "VENDOR_CLAWBACK_APPROVED"
               ],
               "type": "string"
             }
@@ -69689,7 +69697,9 @@
               "VENDOR_REJECTED",
               "VENDOR_REPLACEMENT_DEADLINE",
               "JOINING_HANDOFF",
-              "VENDOR_AGREEMENT_PUBLISHED"
+              "VENDOR_AGREEMENT_PUBLISHED",
+              "VENDOR_CLAWBACK_PROPOSED",
+              "VENDOR_CLAWBACK_APPROVED"
             ]
           },
           "message": {
@@ -69872,7 +69882,9 @@
                 "VENDOR_REJECTED",
                 "VENDOR_REPLACEMENT_DEADLINE",
                 "JOINING_HANDOFF",
-                "VENDOR_AGREEMENT_PUBLISHED"
+                "VENDOR_AGREEMENT_PUBLISHED",
+                "VENDOR_CLAWBACK_PROPOSED",
+                "VENDOR_CLAWBACK_APPROVED"
               ]
             }
           }
@@ -69967,7 +69979,9 @@
                 "VENDOR_REJECTED",
                 "VENDOR_REPLACEMENT_DEADLINE",
                 "JOINING_HANDOFF",
-                "VENDOR_AGREEMENT_PUBLISHED"
+                "VENDOR_AGREEMENT_PUBLISHED",
+                "VENDOR_CLAWBACK_PROPOSED",
+                "VENDOR_CLAWBACK_APPROVED"
               ]
             }
           }
@@ -86318,7 +86332,9 @@
               "VENDOR_REJECTED",
               "VENDOR_REPLACEMENT_DEADLINE",
               "JOINING_HANDOFF",
-              "VENDOR_AGREEMENT_PUBLISHED"
+              "VENDOR_AGREEMENT_PUBLISHED",
+              "VENDOR_CLAWBACK_PROPOSED",
+              "VENDOR_CLAWBACK_APPROVED"
             ]
           },
           "label": {
@@ -87043,6 +87059,15 @@
           "liabilityToRecord": {
             "type": "boolean"
           },
+          "vendorOpenClawbackPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "openClawbackLiabilityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "liability": {
             "nullable": true,
             "type": "object",
@@ -87243,6 +87268,8 @@
           "vendor",
           "droppedInPeriodOn",
           "liabilityToRecord",
+          "vendorOpenClawbackPaise",
+          "openClawbackLiabilityId",
           "liability",
           "candidate",
           "joiningDate",
@@ -96126,7 +96153,9 @@
               "VENDOR_REJECTED",
               "VENDOR_REPLACEMENT_DEADLINE",
               "JOINING_HANDOFF",
-              "VENDOR_AGREEMENT_PUBLISHED"
+              "VENDOR_AGREEMENT_PUBLISHED",
+              "VENDOR_CLAWBACK_PROPOSED",
+              "VENDOR_CLAWBACK_APPROVED"
             ]
           },
           "label": {
@@ -96284,7 +96313,9 @@
               "VENDOR_REJECTED",
               "VENDOR_REPLACEMENT_DEADLINE",
               "JOINING_HANDOFF",
-              "VENDOR_AGREEMENT_PUBLISHED"
+              "VENDOR_AGREEMENT_PUBLISHED",
+              "VENDOR_CLAWBACK_PROPOSED",
+              "VENDOR_CLAWBACK_APPROVED"
             ]
           },
           "label": {
@@ -96454,7 +96485,9 @@
               "VENDOR_REJECTED",
               "VENDOR_REPLACEMENT_DEADLINE",
               "JOINING_HANDOFF",
-              "VENDOR_AGREEMENT_PUBLISHED"
+              "VENDOR_AGREEMENT_PUBLISHED",
+              "VENDOR_CLAWBACK_PROPOSED",
+              "VENDOR_CLAWBACK_APPROVED"
             ]
           },
           "label": {

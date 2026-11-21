@@ -60,7 +60,11 @@ import {
   releasablePaise,
   releaseSchedule,
 } from './payout-release.js';
-import { openClawbackPaise } from './payout-clawback-offset.js';
+import {
+  openClawbackPaise,
+  vendorOpenClawback,
+  type VendorLiabilityBalanceRow,
+} from './payout-clawback-offset.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
 import {
   approvalTotals,
@@ -424,7 +428,11 @@ export function releasedOf(
   return Math.max(fields.paidPaise, releasablePaise(owed, invoice, fields));
 }
 
-function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
+function toResponse(
+  row: PayoutRow,
+  today: string,
+  balances: ReadonlyMap<string, VendorLiabilityBalanceRow[]>,
+): VendorPayoutResponse {
   const {
     joining,
     dueOn,
@@ -473,9 +481,16 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
       ),
     };
   }
+  // A new due payout is offered the vendor's open claw-back; nothing is taken until someone nets it (T-2320, D-22320).
+  const offered =
+    fields.status === 'DUE'
+      ? vendorOpenClawback(balances.get(vendor.id) ?? [], fields.id)
+      : { openPaise: 0, liabilityId: null };
   return {
     ...fields,
     vendor,
+    vendorOpenClawbackPaise: offered.openPaise > 0 ? offered.openPaise : null,
+    openClawbackLiabilityId: offered.openPaise > 0 ? offered.liabilityId : null,
     droppedInPeriodOn: fromDbDate(droppedInPeriodOn),
     liabilityToRecord:
       droppedInPeriodOn !== null &&
@@ -519,6 +534,48 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     heldAt: heldAt?.toISOString() ?? null,
     createdAt: createdAt.toISOString(),
   };
+}
+
+/**
+ * The approved, unrecovered liabilities of the vendors of the `DUE` rows given, in the caller's payout scope (so a
+ * claw-back the caller could not net is never offered), oldest first, keyed by vendor (T-2320, D-22320).
+ */
+async function openBalances(
+  db: Pick<PrismaService, 'vendorPayoutLiability'>,
+  caller: Caller,
+  rows: readonly PayoutRow[],
+): Promise<Map<string, VendorLiabilityBalanceRow[]>> {
+  const vendorIds = [
+    ...new Set(rows.filter((r) => r.status === 'DUE').map((r) => r.vendor.id)),
+  ];
+  const byVendor = new Map<string, VendorLiabilityBalanceRow[]>();
+  if (vendorIds.length === 0) return byVendor;
+  const found = await db.vendorPayoutLiability.findMany({
+    where: {
+      status: 'APPROVED',
+      recoveredAt: null,
+      clawbackPaise: { gt: 0 },
+      payout: {
+        AND: [{ vendorId: { in: vendorIds } }, vendorPayoutScope(caller)],
+      },
+    },
+    select: {
+      id: true,
+      payoutId: true,
+      clawbackPaise: true,
+      recoveredAt: true,
+      offsets: { select: { offsetPaise: true } },
+      payout: { select: { vendorId: true } },
+    },
+    orderBy: [{ decidedAt: 'asc' }, { id: 'asc' }],
+    take: 500,
+  });
+  for (const { payout, ...row } of found) {
+    const list = byVendor.get(payout.vendorId) ?? [];
+    list.push(row);
+    byVendor.set(payout.vendorId, list);
+  }
+  return byVendor;
 }
 
 /**
@@ -587,8 +644,9 @@ export class VendorPayoutsService {
           ]),
         READ_TRANSACTION,
       );
+    const balances = await openBalances(this.prisma, caller, rows);
     return {
-      items: rows.map((row) => toResponse(row, today)),
+      items: rows.map((row) => toResponse(row, today, balances)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -1284,6 +1342,10 @@ export class VendorPayoutsService {
       select: payoutSelect(caller, today, this.prisma.invoice.fields),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(row, today);
+    return toResponse(
+      row,
+      today,
+      await openBalances(this.prisma, caller, [row]),
+    );
   }
 }
