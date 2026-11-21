@@ -5,14 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { AddSubmissionSheet } from "./add-submission-sheet";
 
-const mocks = vi.hoisted(() => ({ mutate: vi.fn(), required: [] as string[] }));
+const mocks = vi.hoisted(() => ({ mutate: vi.fn(), required: [] as string[], outcome: "INTERESTED" as string }));
 
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("@/lib/api/errors", () => ({ errorMessage: (e: Error) => e.message }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("./queries", () => ({
   useCreateSubmission: () => ({ mutate: mocks.mutate, isPending: false }),
-  useDuplicateCheck: () => ({ data: undefined }),
+  useDuplicateCheck: (candidateId: string | null) => ({
+    data: candidateId ? { lastContactOutcome: mocks.outcome, joined: false, alreadyOnThisJob: false, activeElsewhere: [], activeElsewhereHidden: 0 } : undefined,
+  }),
   useCandidateOptions: () => ({ data: { items: [{ id: "cand1", name: "Deepa", code: 1, currentCompany: null }] }, error: null, isPending: false }),
 }));
 vi.mock("@/components/patterns/prescreen-answers", () => ({
@@ -44,6 +46,7 @@ beforeEach(() => {
   installDomPolyfills();
   mocks.mutate.mockReset();
   mocks.required = [];
+  mocks.outcome = "INTERESTED";
 });
 afterEach(cleanup);
 
@@ -55,6 +58,7 @@ describe("AddSubmissionSheet required fields (T-2322)", () => {
     const user = userEvent.setup();
     show();
     expect(screen.queryByText(/This client requires/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Pick Candidate Deepa" }));
     await user.click(screen.getByRole("button", { name: "Pick requirement" }));
     expect(screen.getByText(/This client requires/).parentElement?.textContent).toContain("current CTC, resume");
   });
@@ -62,6 +66,7 @@ describe("AddSubmissionSheet required fields (T-2322)", () => {
   it("shows no note when the client requires nothing extra", async () => {
     const user = userEvent.setup();
     show();
+    await user.click(screen.getByRole("button", { name: "Pick Candidate Deepa" }));
     await user.click(screen.getByRole("button", { name: "Pick requirement" }));
     expect(screen.queryByText(/This client requires/)).toBeNull();
   });
@@ -77,5 +82,14 @@ describe("AddSubmissionSheet required fields (T-2322)", () => {
     await user.click(screen.getByRole("button", { name: "Add to pipeline" }));
     expect(screen.getByText(sentence)).toBeTruthy();
     expect(screen.getAllByRole("alert").some((a) => a.textContent === sentence)).toBe(true);
+  });
+
+  it("shows the requirement step only once the candidate's latest contact is Interested", async () => {
+    mocks.outcome = "NOT_INTERESTED";
+    const user = userEvent.setup();
+    show();
+    expect(screen.queryByRole("button", { name: "Pick requirement" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Pick Candidate Deepa" }));
+    expect(screen.queryByRole("button", { name: "Pick requirement" })).toBeNull();
   });
 });
