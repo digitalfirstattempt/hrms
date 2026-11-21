@@ -21981,8 +21981,15 @@ export interface components {
         };
         PaymentOverviewResponse: {
             clientOutstandingPaise: number;
+            clientPartialPaise: number;
+            clientOverduePaise: number;
+            clientReceivedPaise: number;
             vendorPayoutsDuePaise: number;
             totalPendingPaise: number;
+            payoutPendingApprovalCount: number;
+            payoutDueCount: number;
+            payoutOverdueCount: number;
+            payoutReleasedCount: number;
         };
         RecordPaymentDto: {
             /** Format: uuid */
@@ -52233,6 +52240,7 @@ export interface operations {
                 eligibility?: "ELIGIBLE" | "NOT_YET_DUE" | "BLOCKED" | "SETTLED" | "CANCELLED";
                 approval?: "PENDING" | "ELIGIBLE" | "APPROVED" | "HELD" | "PAID" | "CANCELLED";
                 liabilityToRecord?: boolean;
+                bucket?: "PENDING_APPROVAL" | "DUE" | "OVERDUE" | "RELEASED";
             };
             header?: never;
             path?: never;

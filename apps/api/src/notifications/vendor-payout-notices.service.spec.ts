@@ -148,4 +148,82 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
       payoutDueKey(row(PAYOUT_NOTICE_PAGE).id, '2026-11-10'),
     );
   });
+
+  describe('who is told (T-2311, T-2108: the Owner is told by design)', () => {
+    function build() {
+      const prisma = {
+        vendorPayout: { findMany: vi.fn().mockResolvedValue([row(1)]) },
+        notification: {
+          findMany: vi.fn().mockResolvedValue([]),
+          createMany: vi.fn().mockResolvedValue({ count: 0 }),
+        },
+        user: { findMany: vi.fn().mockResolvedValue([]) },
+        platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+        notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
+      };
+      const service = new VendorPayoutNoticesService(
+        prisma as unknown as PrismaService,
+      );
+      return { prisma, service };
+    }
+    const written = (prisma: ReturnType<typeof build>['prisma']) =>
+      prisma.notification.createMany.mock.calls.flatMap(
+        (call) =>
+          (call[0] as { data: { kind: string; userId: string }[] }).data,
+      );
+
+    // The row has a receipt on 10 Nov, so its part falls due on 17 Nov.
+    it.each(['BOSS', 'ACCOUNTS', 'MANAGER'] as const)(
+      'tells a %s of a due payout, and of an overdue one once its day passed',
+      async (role) => {
+        const { prisma, service } = build();
+        await service.raiseFor(
+          { id: 'u1', agencyId: 'a', role },
+          new Date('2026-11-12T06:00:00Z'),
+        );
+        expect(written(prisma).map((n) => n.kind)).toEqual([
+          'VENDOR_PAYOUT_DUE',
+        ]);
+        const later = build();
+        await later.service.raiseFor(
+          { id: 'u1', agencyId: 'a', role },
+          new Date('2026-11-20T06:00:00Z'),
+        );
+        expect(written(later.prisma).map((n) => n.kind)).toEqual([
+          'VENDOR_PAYOUT_OVERDUE',
+        ]);
+      },
+    );
+
+    it("reads the Owner's and Accounts' payouts agency-wide and a Manager's through their own vendors", async () => {
+      for (const [role, expected] of [
+        ['BOSS', { vendor: { agencyId: 'a' } }],
+        ['ACCOUNTS', { vendor: { agencyId: 'a' } }],
+        ['MANAGER', { vendor: { ownerId: 'u1' } }],
+      ] as const) {
+        const { prisma, service } = build();
+        await service.raiseFor(
+          { id: 'u1', agencyId: 'a', role },
+          new Date('2026-11-12T06:00:00Z'),
+        );
+        const where = prisma.vendorPayout.findMany.mock.calls[0]![0].where as {
+          AND: unknown[];
+        };
+        expect(where.AND[0]).toEqual(expected);
+      }
+    });
+
+    it.each(['TL', 'RECRUITER'] as const)(
+      'tells a %s nothing and reads nothing',
+      async (role) => {
+        const { prisma, service } = build();
+        await service.raiseFor(
+          { id: 'u1', agencyId: 'a', role },
+          new Date('2026-11-20T06:00:00Z'),
+        );
+        expect(prisma.vendorPayout.findMany).not.toHaveBeenCalled();
+        expect(prisma.notification.createMany).not.toHaveBeenCalled();
+      },
+    );
+  });
 });

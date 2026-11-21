@@ -9,6 +9,8 @@ import {
   VENDOR_COMMISSION_ELIGIBILITY_LABEL,
   VENDOR_PAYOUT_APPROVAL_LABEL,
   VENDOR_PAYOUT_APPROVAL_STATES,
+  VENDOR_PAYOUT_BUCKETS,
+  VENDOR_PAYOUT_BUCKET_LABEL,
   VENDOR_PAYOUT_STATUSES,
   VENDOR_PAYOUT_STATUS_LABEL,
 } from "@fa/shared";
@@ -100,6 +102,7 @@ export function VendorPaymentsTab({
   const status = VENDOR_PAYOUT_STATUSES.find((s) => s === searchParams.get("status"));
   const eligibility = VENDOR_COMMISSION_ELIGIBILITIES.find((e) => e === searchParams.get("eligibility"));
   const approval = VENDOR_PAYOUT_APPROVAL_STATES.find((a) => a === searchParams.get("approval"));
+  const bucket = VENDOR_PAYOUT_BUCKETS.find((b) => b === searchParams.get("bucket"));
   const liabilityToRecord = searchParams.get("liabilityToRecord") === "true";
   const step = useApprovePayoutStep();
   const isBoss = isOwner(useCurrentUser().role);
@@ -109,9 +112,9 @@ export function VendorPaymentsTab({
       { onSuccess: () => toast.success(`${vendorPayoutCode(payout.code)} ${STEP_DONE[which]}`), onError: (e) => toast.error(e.message) },
     );
   const showActions = canWrite || canApprove || canHold || canRecordLiability || canDecideLiability;
-  const { data, isPending, error, isFetching } = useVendorPayoutList({ q: q || undefined, status, eligibility, approval, liabilityToRecord: liabilityToRecord || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useVendorPayoutList({ q: q || undefined, status, eligibility, approval, bucket, liabilityToRecord: liabilityToRecord || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
-  const filtered = Boolean(q || status || eligibility || approval || liabilityToRecord);
+  const filtered = Boolean(q || status || eligibility || approval || bucket || liabilityToRecord);
   const today = todayInIndia();
 
   return (
@@ -152,6 +155,19 @@ export function VendorPaymentsTab({
             {VENDOR_PAYOUT_APPROVAL_STATES.map((a) => (
               <SelectItem key={a} value={a}>
                 {VENDOR_PAYOUT_APPROVAL_LABEL[a]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={bucket ?? ALL} onValueChange={(v) => setParams({ bucket: v === ALL ? null : v, page: null })}>
+          <SelectTrigger className="w-full sm:w-44" aria-label="Filter by payout bucket">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All buckets</SelectItem>
+            {VENDOR_PAYOUT_BUCKETS.map((b) => (
+              <SelectItem key={b} value={b}>
+                {VENDOR_PAYOUT_BUCKET_LABEL[b]}
               </SelectItem>
             ))}
           </SelectContent>

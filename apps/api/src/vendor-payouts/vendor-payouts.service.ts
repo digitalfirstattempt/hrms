@@ -67,6 +67,7 @@ import {
   commissionTotals,
   payoutTotals,
 } from './payout-totals.js';
+import { payoutBucketWhere } from './payout-buckets.js';
 import type { PayoutApprovalReasonDto } from './dto/payout-approval-reason.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
@@ -555,6 +556,7 @@ export class VendorPayoutsService {
     if (query.approval) {
       filters.push(approvalWhere(query.approval, today, fields));
     }
+    if (query.bucket) filters.push(payoutBucketWhere(query.bucket, today));
     if (query.status) filters.push({ status: query.status });
     if (query.liabilityToRecord) filters.push(LIABILITY_TO_RECORD_WHERE);
     if (query.q) {

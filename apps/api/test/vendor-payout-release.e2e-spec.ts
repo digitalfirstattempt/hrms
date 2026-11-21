@@ -357,4 +357,76 @@ describe('Vendor payout release from receipts (e2e)', () => {
       },
     ]);
   });
+
+  it('the overdue notice reaches the Owner, Accounts and the vendor Manager, and not another Manager or a Recruiter (T-2311)', async () => {
+    const day = addDays(TODAY, -12);
+    const id = await payout(590_000, day);
+    const key = `payout-overdue:${id}:${day}`;
+    const later = new Date(Date.now() + 900_000);
+    for (const person of [boss, accounts, manager, other, recruiter]) {
+      await notices.raiseFor(person, later);
+    }
+    const told = await prisma.notification.findMany({
+      where: { documentKey: key },
+      select: { userId: true, kind: true },
+    });
+    expect(told.map((n) => n.userId).sort()).toEqual(
+      [boss.id, accounts.id, manager.id].sort(),
+    );
+    expect(told.every((n) => n.kind === 'VENDOR_PAYOUT_OVERDUE')).toBe(true);
+  });
+
+  it('the overview counts pending approval, due, overdue and released payouts, and the bucket filter lists the same rows within each role scope (T-2311)', async () => {
+    const pending = await payout();
+    const overdue = await payout();
+    await prisma.vendorPayout.update({
+      where: { id: overdue },
+      data: { dueOn: toDbDate(addDays(TODAY, -3)) },
+    });
+    const due = await payout();
+    await prisma.vendorPayout.update({
+      where: { id: due },
+      data: { dueOn: toDbDate(addDays(TODAY, 5)) },
+    });
+    // Fully collected releases the whole payout, so approving and paying it makes it PAID.
+    const released = await payout(1_180_000);
+    await post(c.manager, `/vendor-payouts/${released}/approve`).expect(200);
+    await pay(c.boss, released).expect(200);
+    const count = async (cookie: string, bucket: string) =>
+      (
+        await get(
+          cookie,
+          `/vendor-payouts?vendorId=${vendorId}&bucket=${bucket}&pageSize=100`,
+        ).expect(200)
+      ).body;
+    for (const cookie of [c.boss, c.accounts, c.manager]) {
+      const overview = (await get(cookie, '/payments/overview').expect(200))
+        .body;
+      for (const [field, bucket, mine] of [
+        ['payoutPendingApprovalCount', 'PENDING_APPROVAL', pending],
+        ['payoutDueCount', 'DUE', due],
+        ['payoutOverdueCount', 'OVERDUE', overdue],
+        ['payoutReleasedCount', 'RELEASED', released],
+      ] as const) {
+        const listed = await count(cookie, bucket);
+        expect(listed.items.map((p: { id: string }) => p.id)).toContain(mine);
+        // This agency holds only this spec's payouts, so the card's count is the list's total.
+        expect(overview[field]).toBe(listed.total);
+      }
+    }
+    expect(
+      (await count(c.boss, 'OVERDUE')).items.map((p: { id: string }) => p.id),
+    ).not.toContain(due);
+    // Another Manager owns no vendor here, so sees no payout and a zero card; a Recruiter has no access.
+    const otherCookie = await sessionFor(other);
+    const none = (await get(otherCookie, '/payments/overview').expect(200))
+      .body;
+    expect(none.payoutPendingApprovalCount).toBe(0);
+    expect(none.payoutDueCount).toBe(0);
+    expect(none.payoutOverdueCount).toBe(0);
+    expect(none.payoutReleasedCount).toBe(0);
+    await get(otherCookie, '/vendor-payouts?bucket=DUE').expect(200);
+    await get(await sessionFor(recruiter), '/payments/overview').expect(403);
+    await get(c.boss, '/vendor-payouts?bucket=NOPE').expect(400);
+  });
 });

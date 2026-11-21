@@ -817,6 +817,7 @@ describe('Payments (e2e)', () => {
   describe('GET /payments/overview', () => {
     type Overview = {
       clientOutstandingPaise: number;
+      clientReceivedPaise: number;
       vendorPayoutsDuePaise: number;
       totalPendingPaise: number;
     };
@@ -917,8 +918,9 @@ describe('Payments (e2e)', () => {
       await payoutFor(await vendorOf(otherManager.id), 450_000);
 
       const after = await overview(cookies.manager);
-      expect(after).toEqual({
+      expect(after).toMatchObject({
         clientOutstandingPaise: before.clientOutstandingPaise + 3_248_000,
+        clientReceivedPaise: before.clientReceivedPaise + 1_000_000,
         vendorPayoutsDuePaise: before.vendorPayoutsDuePaise + 700_000,
         totalPendingPaise: before.totalPendingPaise + 3_948_000,
       });
@@ -937,8 +939,9 @@ describe('Payments (e2e)', () => {
 
       // Settling the invoice in full takes it out of the client part; the vendor part stays.
       await recorded(inv.id, { amountPaise: 3_248_000 });
-      expect(await overview(cookies.manager)).toEqual({
+      expect(await overview(cookies.manager)).toMatchObject({
         clientOutstandingPaise: before.clientOutstandingPaise,
+        clientReceivedPaise: before.clientReceivedPaise + 4_248_000,
         vendorPayoutsDuePaise: before.vendorPayoutsDuePaise + 700_000,
         totalPendingPaise:
           before.clientOutstandingPaise +

@@ -10,6 +10,18 @@ export class PaymentOverviewResponse {
   @ApiProperty()
   clientOutstandingPaise: number;
 
+  /** Of that, what is still owed on part-paid invoices (some settled, not yet due), T-2311, FLOW-050. */
+  @ApiProperty()
+  clientPartialPaise: number;
+
+  /** Of that, what is still owed on invoices past their due date. */
+  @ApiProperty()
+  clientOverduePaise: number;
+
+  /** Received so far on issued invoices (cash plus TDS settled), whether or not they are fully paid. */
+  @ApiProperty()
+  clientReceivedPaise: number;
+
   /** First Attempt still owes vendors: the Vendor payments tab's due total (payouts in status DUE). */
   @ApiProperty()
   vendorPayoutsDuePaise: number;
@@ -17,4 +29,20 @@ export class PaymentOverviewResponse {
   /** `clientOutstandingPaise` + `vendorPayoutsDuePaise`. */
   @ApiProperty()
   totalPendingPaise: number;
+
+  /** Payouts waiting for approval: `DUE`, not approved, not held (T-2311, FLOW-050). Over the caller's payout scope. */
+  @ApiProperty()
+  payoutPendingApprovalCount: number;
+
+  /** Payouts `DUE` whose due day is today or later, not held. */
+  @ApiProperty()
+  payoutDueCount: number;
+
+  /** Payouts `DUE` past their due day, not held. */
+  @ApiProperty()
+  payoutOverdueCount: number;
+
+  /** Payouts paid out (`PAID`). */
+  @ApiProperty()
+  payoutReleasedCount: number;
 }

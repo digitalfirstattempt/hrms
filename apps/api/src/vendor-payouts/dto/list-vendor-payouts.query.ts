@@ -1,8 +1,10 @@
 import {
   VENDOR_COMMISSION_ELIGIBILITIES,
   VENDOR_PAYOUT_APPROVAL_STATES,
+  VENDOR_PAYOUT_BUCKETS,
   VENDOR_PAYOUT_STATUSES,
   type VendorPayoutApprovalState,
+  type VendorPayoutBucket,
   type VendorCommissionEligibility,
   type VendorPayoutStatus,
 } from '@fa/shared';
@@ -60,4 +62,10 @@ export class ListVendorPayoutsQuery extends PaginationQuery {
   @Transform(({ value }) => value === true || value === 'true')
   @IsBoolean()
   liabilityToRecord?: boolean;
+
+  /** The dashboard card's bucket (T-2311, FLOW-050): pending approval, due, overdue or released; ANDs with the rest. */
+  @ApiPropertyOptional({ enum: VENDOR_PAYOUT_BUCKETS })
+  @IsOptional()
+  @IsIn(VENDOR_PAYOUT_BUCKETS, { message: 'Choose a valid payout bucket.' })
+  bucket?: VendorPayoutBucket;
 }

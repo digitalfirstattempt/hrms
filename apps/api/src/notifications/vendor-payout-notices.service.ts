@@ -99,7 +99,8 @@ export function payoutNotices(
 /**
  * Raises vendor payout due and overdue notices (T-1711, D-2222; T-2064, D-2223). Time has no write to hang a notice on and the API has no
  * scheduler, so the recipient's own bell check calls `raiseFor` (the pattern of the vendor document notices). The
- * Owner, Accounts and a Manager (the payouts of the vendors they manage) are told, through `vendorPayoutScope`, and the
+ * Owner (every payout in the agency, by design: T-2311, D-22311, T-2108's default), Accounts (the same) and a Manager (the
+ * payouts of the vendors they manage) are told, both kinds, through `vendorPayoutScope`, and the
  * receipts are read through the caller's `invoiceScope`. A payout that is held, paid or cancelled gives none. The
  * unique index `(userId, documentKey)` with `payoutDueKey` / `payoutOverdueKey` makes each once per payout, receipt day
  * and person.

@@ -132,6 +132,20 @@ export const VENDOR_PAYOUT_APPROVAL_LABEL: Record<VendorPayoutApprovalState, str
   CANCELLED: "Cancelled",
 };
 
+/**
+ * The dashboard card's four payout buckets (T-2311, FLOW-050): the counts of `GET /payments/overview` and the `bucket`
+ * filter of `GET /vendor-payouts` that lists the same rows.
+ */
+export const VENDOR_PAYOUT_BUCKETS = ["PENDING_APPROVAL", "DUE", "OVERDUE", "RELEASED"] as const;
+export type VendorPayoutBucket = (typeof VENDOR_PAYOUT_BUCKETS)[number];
+
+export const VENDOR_PAYOUT_BUCKET_LABEL: Record<VendorPayoutBucket, string> = {
+  PENDING_APPROVAL: "Pending approval",
+  DUE: "Due",
+  OVERDUE: "Overdue",
+  RELEASED: "Released",
+};
+
 /** Longest reason text on a hold or a revoked approval. */
 export const MAX_PAYOUT_APPROVAL_REASON = 500;
 
