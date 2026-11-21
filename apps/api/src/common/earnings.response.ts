@@ -22,6 +22,16 @@ export class EarningsSummaryResponse {
   @ApiProperty({ description: 'On hold and not paid.' })
   heldPaise: number;
 
+  /**
+   * Net approved adjustments (T-2304, FLOW-049, D-22304): signed paise, negative when money was taken back. It is shown
+   * beside the five buckets and is not one of them. For a vendor: the signed adjustments on its live payouts plus any
+   * approved clawback not yet recovered. For a recruiter: minus the incentives cancelled after approval.
+   */
+  @ApiProperty({
+    description: 'Net approved adjustments, clawbacks and liabilities; signed.',
+  })
+  adjustedPaise: number;
+
   /** The India day the buckets were worked out for, `YYYY-MM-DD`. */
   @ApiProperty({ type: String, format: 'date' })
   asOf: string;

@@ -87246,6 +87246,10 @@
             "type": "number",
             "description": "On hold and not paid."
           },
+          "adjustedPaise": {
+            "type": "number",
+            "description": "Net approved adjustments, clawbacks and liabilities; signed."
+          },
           "asOf": {
             "type": "string",
             "format": "date"
@@ -87257,6 +87261,7 @@
           "duePaise",
           "overduePaise",
           "heldPaise",
+          "adjustedPaise",
           "asOf"
         ]
       },
@@ -88669,6 +88674,21 @@
               }
             ]
           },
+          "joiningDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-03"
+          },
+          "joiningStatus": {
+            "type": "string",
+            "enum": [
+              "JOINED",
+              "ACTIVE",
+              "DROPPED",
+              "REPLACED"
+            ],
+            "nullable": true
+          },
           "month": {
             "type": "string",
             "example": "2026-11"
@@ -88774,6 +88794,8 @@
           "kind",
           "recipient",
           "candidate",
+          "joiningDate",
+          "joiningStatus",
           "month",
           "basisPoints",
           "ratePaise",

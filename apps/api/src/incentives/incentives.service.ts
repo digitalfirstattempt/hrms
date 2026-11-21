@@ -33,6 +33,7 @@ import type {
   IncentiveResponse,
   IncentiveTotals,
 } from './dto/incentive.response.js';
+import { joiningStatusOf } from './incentive-joining-status.js';
 import { IncentiveRaiseService } from './incentive-raise.service.js';
 import { COUNTED_JOINING, INCENTIVE_CHANGED } from './incentive-sync.js';
 import { createNotifications } from '../common/create-notifications.js';
@@ -68,6 +69,14 @@ export function incentiveSelect(caller: Caller) {
     recipient: { select: PERSON_SELECT },
     joining: {
       select: {
+        joiningDate: true,
+        activeSince: true,
+        droppedOn: true,
+        replacementCases: {
+          where: { status: 'FULFILLED' },
+          take: 1,
+          select: { id: true },
+        },
         submission: {
           select: {
             candidate: { select: { id: true, code: true, name: true } },
@@ -115,6 +124,8 @@ function toResponse(row: IncentiveRow): IncentiveResponse {
     ...fields,
     onHold: heldAt !== null,
     candidate: joining?.submission.candidate ?? null,
+    joiningDate: joining ? fromDbDate(joining.joiningDate) : null,
+    joiningStatus: joining ? joiningStatusOf(joining) : null,
     month: fromDbDate(month).slice(0, 7),
     feePaise: feePaise ?? null,
     dueOn: fromDbDate(dueOn),
@@ -141,7 +152,7 @@ export class IncentivesService {
   ) {}
 
   /**
-   * The caller's own incentives (recipient = the caller, whatever their scope) in five buckets tied to the client's
+   * The caller's own incentives (recipient = the caller, whatever their scope) in five buckets (and a signed adjusted figure, T-2304) tied to the client's
    * receipts (T-2155, Excel FLOW-049, D-22155c, `addIncentive`). Every row is read in id batches so the sums never depend
    * on a page. Nobody else's money is read: a Manager or the Owner gets their own (usually none). Expected also holds
    * what receipts-basis rules will pay on the caller's invoiced joinings not raised yet (T-2222, D-22222).
@@ -201,6 +212,16 @@ export class IncentivesService {
     }
     // Receipts-basis rules raise only on a sweep after the client pays: what they will pay on invoiced joinings counts too.
     await this.raiser.forecastOnReceipts(caller, today, buckets);
+    // An incentive cancelled after it was approved is money taken back: the adjusted figure (T-2304, D-22304).
+    const reversed = await this.prisma.incentive.aggregate({
+      where: {
+        recipientId: caller.id,
+        status: 'CANCELLED',
+        approvedAt: { not: null },
+      },
+      _sum: { amountPaise: true },
+    });
+    buckets.adjustedPaise = -(reversed._sum.amountPaise ?? 0);
     return { ...buckets, asOf: today };
   }
 

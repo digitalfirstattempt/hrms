@@ -30,6 +30,9 @@ import { useApproveIncentive, useIncentives, useMyIncentiveEarnings, type Incent
 
 const ALL = "all";
 
+/** Where a recruiter's placement stands (T-2304, FLOW-049). */
+const JOINING_STATUS_LABEL: Record<NonNullable<Incentive["joiningStatus"]>, string> = { JOINED: "Joined", ACTIVE: "Active", DROPPED: "Dropped", REPLACED: "Replaced" };
+
 /**
  * "Incentives" (T-783, D-119): what each person in the caller's scope has earned, newest due day first, with what is
  * pending, approved and paid over every match (the API's `totals`). A Manager or the Owner approves, rejects and cancels;
@@ -115,6 +118,8 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
               <TableRow>
                 <TableHead className="text-overline uppercase">Person</TableHead>
                 <TableHead className="text-overline uppercase">Rule</TableHead>
+                <TableHead className="text-overline uppercase">Joined on</TableHead>
+                <TableHead className="text-overline uppercase">Placement</TableHead>
                 <TableHead className="text-overline uppercase">Month</TableHead>
                 <TableHead className="text-overline uppercase">Due on</TableHead>
                 <TableHead className="text-overline text-right uppercase">Amount</TableHead>
@@ -142,6 +147,8 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
                         {describeIncentive({ ...incentive, feePaise: showFee ? incentive.feePaise : null })}
                       </span>
                     </TableCell>
+                    <TableCell className="whitespace-nowrap">{incentive.joiningDate ? formatBusinessDate(incentive.joiningDate) : "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap">{incentive.joiningStatus ? JOINING_STATUS_LABEL[incentive.joiningStatus] : "—"}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatMonth(incentive.month)}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatBusinessDate(incentive.dueOn)}</TableCell>
                     <TableCell className="text-right whitespace-nowrap">

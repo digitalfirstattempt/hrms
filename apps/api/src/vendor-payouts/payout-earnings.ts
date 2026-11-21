@@ -8,6 +8,8 @@ export type EarningsBuckets = {
   duePaise: number;
   overduePaise: number;
   heldPaise: number;
+  /** Signed net of approved adjustments, clawbacks and liabilities (T-2304); beside the buckets, not one of them. */
+  adjustedPaise: number;
 };
 
 export function emptyBuckets(): EarningsBuckets {
@@ -17,6 +19,7 @@ export function emptyBuckets(): EarningsBuckets {
     duePaise: 0,
     overduePaise: 0,
     heldPaise: 0,
+    adjustedPaise: 0,
   };
 }
 
@@ -28,6 +31,8 @@ export type PayoutForEarnings = {
   basisPoints: number | null;
   amountPaise: number;
   adjustmentPaise: number;
+  /** The approved liability's claw-back still to recover (T-2304); 0 when none or recovered. */
+  openClawbackPaise?: number;
   paidPaise: number;
   /** The payout's own due day (joining + the vendor's payout days), `YYYY-MM-DD`. */
   dueOn: string;
@@ -49,7 +54,7 @@ export type PayoutForEarnings = {
  * day (receipt plus 7 days), the payout's own due day and its seat day is before `today`, and due otherwise. A payout
  * that does not wait for the client and has no client invoice yet has no cap (`releasedNow` is null), so all it owes is
  * due or overdue by its own due and seat days. Payments are set against the earliest releases first. A cancelled payout
- * counts nowhere.
+ * counts nowhere. `adjustedPaise` is the signed adjustment plus the open claw-back taken off, over every live payout (T-2304).
  */
 export function addPayout(
   buckets: EarningsBuckets,
@@ -57,6 +62,8 @@ export function addPayout(
   today: string,
 ): void {
   if (payout.status === 'CANCELLED') return;
+  buckets.adjustedPaise +=
+    payout.adjustmentPaise - Math.max(0, payout.openClawbackPaise ?? 0);
   const paid = Math.max(0, payout.paidPaise);
   buckets.receivedPaise += paid;
   if (payout.status === 'PAID') return;

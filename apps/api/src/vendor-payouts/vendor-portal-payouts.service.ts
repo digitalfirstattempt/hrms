@@ -98,6 +98,12 @@ const EARNINGS_SELECT = {
   dueOn: true,
   seatEligibleOn: true,
   needsClientPaid: true,
+  // The approved liability's claw-back still to recover counts in `adjustedPaise` (T-2304).
+  liabilities: {
+    where: { status: 'APPROVED', recoveredAt: null },
+    take: 1,
+    select: { clawbackPaise: true },
+  },
   joining: {
     select: {
       invoiceLines: EARNINGS_LINE,
@@ -199,6 +205,7 @@ export class VendorPortalPayoutsService {
           buckets,
           {
             ...row,
+            openClawbackPaise: row.liabilities[0]?.clawbackPaise ?? 0,
             dueOn: fromDbDate(row.dueOn),
             seatEligibleOn: row.seatEligibleOn
               ? fromDbDate(row.seatEligibleOn)
