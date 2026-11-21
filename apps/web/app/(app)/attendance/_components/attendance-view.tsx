@@ -1,14 +1,16 @@
 "use client";
 
 import { ROLE_LABEL, canAccess, findNavItem, isAttendanceLead } from "@fa/shared";
-import { CalendarPlus, Lock } from "lucide-react";
+import { CalendarPlus, Lock, Upload } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useListParams } from "@/lib/list-params";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { AttendanceImportSheet } from "./attendance-import-sheet";
 import { LeaveFormSheet } from "./leave-form-sheet";
 import { LeaveList } from "./leave-list";
 import { MyAttendance } from "./my-attendance";
@@ -29,6 +31,8 @@ export function AttendanceView() {
   const item = findNavItem("attendance", me.role);
   const { get, setParams } = useListParams();
   const [asking, setAsking] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const canImport = useCan("attendance", "create");
   if (!item) return null;
   if (!canAccess(me.role, item)) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
@@ -44,9 +48,16 @@ export function AttendanceView() {
         title={item.title}
         description="Check in when you start work and check out when you finish. Ask for leave here too."
         actions={
-          <Button onClick={() => setAsking(true)}>
-            <CalendarPlus /> Ask for leave
-          </Button>
+          <>
+            {canImport && (
+              <Button variant="outline" onClick={() => setImporting(true)}>
+                <Upload /> Import attendance
+              </Button>
+            )}
+            <Button onClick={() => setAsking(true)}>
+              <CalendarPlus /> Ask for leave
+            </Button>
+          </>
         }
       />
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "mine" ? null : v, page: null, q: null, view: null, month: null })} className="mb-4">
@@ -63,6 +74,7 @@ export function AttendanceView() {
       {tab === "live" && <PresenceBoard />}
       {tab === "shortfalls" && <ShortfallBoard />}
       {tab === "leave" && <LeaveList lead={lead} />}
+      {canImport && <AttendanceImportSheet open={importing} onOpenChange={setImporting} />}
       <LeaveFormSheet
         open={asking}
         onOpenChange={setAsking}
