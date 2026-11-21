@@ -26,7 +26,13 @@ function show() {
 
 const OVERVIEW = {
   clientOutstandingPaise: 1_180_000,
+  clientPendingCount: 7,
+  clientPendingPaise: 480_000,
+  clientPartialCount: 2,
   clientPartialPaise: 300_000,
+  clientPaidCount: 9,
+  clientPaidPaise: 2_200_000,
+  clientOverdueCount: 1,
   clientOverduePaise: 400_000,
   clientReceivedPaise: 2_200_000,
   vendorPayoutsDuePaise: 5_000_000,
@@ -44,9 +50,11 @@ describe("ReceivablePayable", () => {
     show();
     expect(await screen.findByText(formatPaise(1_180_000))).toBeTruthy();
     expect(screen.getByText(formatPaise(5_000_000))).toBeTruthy();
-    expect(screen.getByText("Received from clients").closest("a")?.textContent).toContain(formatPaise(2_200_000));
-    expect(screen.getByText("Part paid by clients").closest("a")?.textContent).toContain(formatPaise(300_000));
-    expect(screen.getByText("Overdue from clients").closest("a")?.textContent).toContain(formatPaise(400_000));
+    const card = (label: string) => screen.getByText(label).closest("a")?.textContent ?? "";
+    expect(card("Pending from clients")).toContain(`7 invoices · ${formatPaise(480_000)}`);
+    expect(card("Part paid by clients")).toContain(`2 invoices · ${formatPaise(300_000)}`);
+    expect(card("Received from clients")).toContain(`9 invoices · ${formatPaise(2_200_000)}`);
+    expect(card("Overdue from clients")).toContain(`1 invoice · ${formatPaise(400_000)}`);
     expect(screen.getByText("Payouts pending approval").closest("a")?.textContent).toContain("3");
     expect(screen.getByText("Payouts due").closest("a")?.textContent).toContain("4");
     expect(screen.getByText("Payouts overdue").closest("a")?.textContent).toContain("5");
@@ -56,9 +64,10 @@ describe("ReceivablePayable", () => {
     expect(links).toEqual([
       "/payments?tab=outstanding",
       "/payments?tab=vendors",
-      "/payments",
-      "/payments?tab=outstanding",
-      "/payments?tab=outstanding",
+      "/payments?tab=outstanding&standing=OPEN",
+      "/payments?tab=outstanding&standing=PART_PAID",
+      "/invoices?standing=PAID",
+      "/payments?tab=outstanding&standing=OVERDUE",
       "/payments?tab=vendors&bucket=PENDING_APPROVAL",
       "/payments?tab=vendors&bucket=DUE",
       "/payments?tab=vendors&bucket=OVERDUE",

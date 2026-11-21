@@ -1,0 +1,3 @@
+-- AlterEnum
+ALTER TYPE "NotificationKind" ADD VALUE 'INCENTIVE_DUE';
+ALTER TYPE "NotificationKind" ADD VALUE 'INCENTIVE_OVERDUE';

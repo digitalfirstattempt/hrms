@@ -983,6 +983,27 @@ describe('Payments (e2e)', () => {
       }
     });
 
+    // T-2314: each client card's count and amount equal the invoice list filtered by the same standing.
+    it('matches the invoice list per standing, for every role that reads it', async () => {
+      const cards = [
+        ['OPEN', 'clientPendingCount', 'clientPendingPaise', 'outstandingPaise'],
+        ['PART_PAID', 'clientPartialCount', 'clientPartialPaise', 'outstandingPaise'],
+        ['PAID', 'clientPaidCount', 'clientPaidPaise', 'invoicedPaise'],
+        ['OVERDUE', 'clientOverdueCount', 'clientOverduePaise', 'outstandingPaise'],
+      ] as const;
+      for (const cookie of [cookies.boss, cookies.accounts, cookies.manager]) {
+        const view = (await get(cookie, '/payments/overview').expect(200))
+          .body as Record<string, number>;
+        for (const [standing, count, paise, total] of cards) {
+          const list = (
+            await get(cookie, `/invoices?standing=${standing}&pageSize=1`).expect(200)
+          ).body;
+          expect(view[count]).toBe(list.total);
+          expect(view[paise]).toBe(list[total]);
+        }
+      }
+    });
+
     it('is 403 for a TL and a Recruiter, and needs a session (401)', async () => {
       await get(cookies.tl, '/payments/overview').expect(403);
       await get(cookies.recruiter, '/payments/overview').expect(403);

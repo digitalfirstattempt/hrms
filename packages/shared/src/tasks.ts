@@ -92,6 +92,8 @@ const NOTIFICATION_KIND_DEFS = {
   VENDOR_PAYOUT_DUE: { label: "Vendor payout due", href: "/payments?tab=vendors" },
   VENDOR_PAYOUT_APPROVED: { label: "Vendor payout approved", href: "/payments?tab=vendors", required: "A vendor payout was approved and waits for payment." },
   VENDOR_PAYOUT_OVERDUE: { label: "Vendor payout overdue", href: "/payments?tab=vendors" },
+  INCENTIVE_DUE: { label: "Incentive due", href: "/incentives" },
+  INCENTIVE_OVERDUE: { label: "Incentive overdue", href: "/incentives" },
   REPLACEMENT_OVERDUE: { label: "Replacement deadline missed", href: "/joinings?view=replacements", required: "A replacement deadline passed; decide whether the vendor owes a liability." },
   CLIENT_INQUIRY_ROUTED: { label: "Client inquiry for you", href: "/clients/prospects?tab=inquiries", required: "A client inquiry, or a rule that routes them, was handed to you." },
   REQUIREMENT_COVER: { label: "Job cover started or ended", href: "/requirements", required: "It tells you a job was handed to you or back to you for a cover." },

@@ -10,11 +10,35 @@ export class PaymentOverviewResponse {
   @ApiProperty()
   clientOutstandingPaise: number;
 
-  /** Of that, what is still owed on part-paid invoices (some settled, not yet due), T-2311, FLOW-050. */
+  /** Invoices with standing OPEN (issued, nothing settled, not yet due): how many, T-2314, FLOW-050. Counts and amounts use `standingWhere` over the caller's scope, as `GET /invoices?standing=`. */
+  @ApiProperty()
+  clientPendingCount: number;
+
+  /** What is still owed on them (their totals). */
+  @ApiProperty()
+  clientPendingPaise: number;
+
+  /** Invoices with standing PART_PAID (some settled, not yet due). */
+  @ApiProperty()
+  clientPartialCount: number;
+
+  /** What is still owed on part-paid invoices. T-2311. */
   @ApiProperty()
   clientPartialPaise: number;
 
-  /** Of that, what is still owed on invoices past their due date. */
+  /** Invoices with standing PAID (settled in full). */
+  @ApiProperty()
+  clientPaidCount: number;
+
+  /** Their invoiced totals. */
+  @ApiProperty()
+  clientPaidPaise: number;
+
+  /** Invoices with standing OVERDUE (something owed, due date before today). */
+  @ApiProperty()
+  clientOverdueCount: number;
+
+  /** What is still owed on overdue invoices. */
   @ApiProperty()
   clientOverduePaise: number;
 
