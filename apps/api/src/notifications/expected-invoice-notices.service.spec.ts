@@ -14,6 +14,7 @@ function row(
   creditDays: number | null,
   approvalStatus = 'APPROVED',
   id = 'j1',
+  replacementDays: number | null = null,
 ) {
   return {
     id,
@@ -25,7 +26,7 @@ function row(
       requirement: {
         feePaise: null,
         feePercentBp: null,
-        replacementDays: null,
+        replacementDays,
         approvalStatus,
         client: { name: 'Acme', feePaise: 5_000_000, creditDays },
       },
@@ -115,6 +116,33 @@ describe('ExpectedInvoiceNoticesService', () => {
     const { service, prisma } = build([row('2026-11-11', 30)]);
     expect(await service.raiseFor(BOSS, NOW)).toBe(0);
     expect(prisma.notification.createMany).not.toHaveBeenCalled();
+  });
+
+  // Joining 2026-11-01 plus 60 replacement days ends 2026-12-31; the due day is 2026-12-11 (T-2310, D-22310).
+  it('holds the reminder while the replacement period is open', async () => {
+    const { service, prisma } = build([
+      row('2026-11-01', 30, 'APPROVED', 'j1', 60),
+    ]);
+    expect(await service.raiseFor(BOSS, NOW)).toBe(0);
+    expect(prisma.notification.createMany).not.toHaveBeenCalled();
+  });
+
+  it('still holds it on the last day of the period', async () => {
+    const { service, prisma } = build([
+      row('2026-11-01', 30, 'APPROVED', 'j1', 60),
+    ]);
+    await service.raiseFor(BOSS, new Date('2026-12-31T06:00:00Z'));
+    expect(written(prisma)).toHaveLength(0);
+  });
+
+  it('raises it the day after the period ends', async () => {
+    const { service, prisma } = build([
+      row('2026-11-01', 30, 'APPROVED', 'j1', 60),
+    ]);
+    await service.raiseFor(BOSS, new Date('2027-01-01T06:00:00Z'));
+    const [notice] = written(prisma);
+    expect(notice?.documentKey).toBe('expected-invoice:j1');
+    expect(notice?.message).toContain('2026-12-11');
   });
 
   it('uses the default credit days when the client has none', async () => {

@@ -42,7 +42,8 @@ export function expectedInvoiceMessage(
  * Follow-up reminder for the expected client invoice (T-1736, FLOW-039, D-1737): once a Joined placement's expected due
  * day (maturity plus the client's credit days) is reached and it is still on no invoice, the people who bill it are told
  * once (`documentKey` `expected-invoice:<joining id>`, unique per person). Raised in the person's own bell check, like
- * the overdue-invoice notice.
+ * the overdue-invoice notice. An open replacement period of the joining holds the reminder: it is raised the day after the
+ * period ends, if the due day has passed by then (T-2310, D-22310). Raising the invoice by hand is never held.
  */
 @Injectable()
 export class ExpectedInvoiceNoticesService {
@@ -132,7 +133,8 @@ export class ExpectedInvoiceNoticesService {
           ),
           today,
         });
-        if (expected.dueOn > today) return [];
+        // An open replacement period holds the reminder until the day after it ends (T-2310, D-22310).
+        if (expected.dueOn > today || expected.reminderOn > today) return [];
         return [
           {
             userId: caller.id,

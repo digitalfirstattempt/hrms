@@ -21,6 +21,13 @@ export type ExpectedInvoice = {
   daysToDue: number;
   replacementEndsOn: string | null;
   replacementOpen: boolean;
+  /**
+   * The day the invoice-due reminder is raised (T-2310, D-22310): the due day, or the day after the replacement period
+   * ends when that is later. Manual raising is never held.
+   */
+  reminderOn: string;
+  /** True while the replacement period delays the reminder past its due day and it is not raised yet. */
+  reminderHeld: boolean;
 };
 
 /**
@@ -395,6 +402,12 @@ export function expectedInvoice(
     replacementDays === null
       ? null
       : addDays(input.joiningDate, replacementDays);
+  const replacementOpen =
+    replacementEndsOn !== null && replacementEndsOn >= input.today;
+  // The reminder waits for the day after the period ends (T-2310, D-22310); a period over before the due day holds nothing.
+  const releaseOn =
+    replacementEndsOn === null ? dueOn : addDays(replacementEndsOn, 1);
+  const reminderOn = releaseOn > dueOn ? releaseOn : dueOn;
   return {
     amountPaise,
     basis,
@@ -403,7 +416,8 @@ export function expectedInvoice(
     dueOn,
     daysToDue: daysBetween(input.today, dueOn),
     replacementEndsOn,
-    replacementOpen:
-      replacementEndsOn !== null && replacementEndsOn >= input.today,
+    replacementOpen,
+    reminderOn,
+    reminderHeld: reminderOn > dueOn && reminderOn > input.today,
   };
 }
