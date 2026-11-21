@@ -334,13 +334,13 @@ describe('Replacement cases (e2e)', () => {
     const done = linked.body as CaseBody;
     expect(done.status).toBe('FULFILLED');
     expect(done.daysLeft).toBeNull();
-    // The original period (90 days from 2026-11-03) restarts from the replacement's joining date.
+    // The period restarts from the replacement's joining date, on the JD's replacement days (3650 here), not the vendor's own 90 (T-2308, D-22308).
     const originalPayout = await prisma.vendorPayout.findFirstOrThrow({
       where: { joining: { id: original.joiningId } },
       select: { replacementEndsOn: true },
     });
     expect(originalPayout.replacementEndsOn).not.toBeNull();
-    expect(done.replacementEndsOn).toBe(addDays('2026-12-01', 90));
+    expect(done.replacementEndsOn).toBe(addDays('2026-12-01', 3650));
     // Closed: a second link or a cancel is a 409.
     await post(c.manager, `/replacement-cases/${body.id}/link`, {
       replacementJoiningId: replacement.joiningId,

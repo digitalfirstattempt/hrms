@@ -246,6 +246,7 @@ describe('Vendor job visibility (e2e)', () => {
         'location',
         'myResponse',
         'prescreenQuestions',
+        'requiredSubmissionFields',
         'salaryBasis',
         'salaryMaxPaise',
         'salaryMinPaise',
