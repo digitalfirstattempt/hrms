@@ -1,6 +1,6 @@
 "use client";
 
-import { canViewVendorOnboarding, canWriteVendors, VENDOR_REGISTRATION_SOURCE_LABEL, VENDOR_SPECIALTY_LABEL } from "@fa/shared";
+import { canManage, canViewVendorOnboarding, canWriteVendors, VENDOR_REGISTRATION_SOURCE_LABEL, VENDOR_SPECIALTY_LABEL } from "@fa/shared";
 import { Archive, ListChecks, Pencil, ScrollText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -28,6 +28,7 @@ import { VendorVerification } from "./vendor-verification";
 import { VendorAgreementBadge } from "./vendor-agreement-badge";
 import { VendorVerificationBadge } from "./vendor-verification-badge";
 import { VendorLogin } from "./vendor-login";
+import { VendorCovers } from "./vendor-covers";
 import { VendorRecruiter } from "./vendor-recruiter";
 import { VendorPayouts } from "./vendor-payouts";
 import { VendorRequirements } from "./vendor-requirements";
@@ -178,6 +179,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
           ))}
         </dl>
         {canWriteVendors(me.role) && <VendorRecruiter vendor={vendor} canWrite={canWrite} />}
+        {canManage(me.role) && <VendorCovers vendor={vendor} canSet={canWrite && vendor.recruiter !== null} />}
         <VendorVerification vendor={vendor} canWrite={canWrite} />
         <VendorDocumentRequests vendor={vendor} canWrite={canWrite} />
         <VendorIdentity vendor={vendor} canWrite={canWrite} />

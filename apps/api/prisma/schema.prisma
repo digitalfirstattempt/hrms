@@ -1204,6 +1204,9 @@ model User {
   vendorRecruiterChangesMade            VendorRecruiterChange[]               @relation("VendorRecruiterChangeBy")
   vendorRecruiterChangesFrom            VendorRecruiterChange[]               @relation("VendorRecruiterChangeFrom")
   vendorRecruiterChangesTo              VendorRecruiterChange[]               @relation("VendorRecruiterChangeTo")
+  vendorCoversFrom                      VendorCover[]                         @relation("VendorCoverFromUser")
+  vendorCoversTo                        VendorCover[]                         @relation("VendorCoverToUser")
+  vendorCoversCreated                   VendorCover[]                         @relation("VendorCoverCreatedBy")
   createdVendors                        Vendor[]                              @relation("VendorCreatedBy")
   vendorRegistrationLinksIssued         VendorRegistrationLink[]              @relation("VendorRegistrationLinkCreatedBy")
   vendorRegistrationLinksManaged        VendorRegistrationLink[]              @relation("VendorRegistrationLinkOwner")
@@ -3939,6 +3942,7 @@ enum NotificationKind {
   CLIENT_INQUIRY_ROUTED
   REQUIREMENT_COVER
   CLIENT_COVER
+  VENDOR_COVER
   VENDOR_REGISTERED
   VENDOR_APPROVAL_ASKED
   VENDOR_CORRECTION_ASKED
@@ -5794,6 +5798,7 @@ model Vendor {
   owner                 User                         @relation("VendorOwner", fields: [ownerId], references: [id])
   recruiter             User?                        @relation("VendorRecruiter", fields: [recruiterId], references: [id])
   recruiterChanges      VendorRecruiterChange[]
+  covers                VendorCover[]
   createdBy             User                         @relation("VendorCreatedBy", fields: [createdById], references: [id])
   draft                 VendorOnboardingDraft?       @relation("VendorFromDraft")
   logins                VendorUser[]
@@ -5843,6 +5848,33 @@ model Vendor {
   @@index([createdAt])
   @@index([agencyId])
   @@map("vendors")
+}
+
+/// Temporary cover of a vendor's mapped recruiter (T-2315, D-22315, Excel FLOW-052): `toUser` is the vendor's recruiter from `startsOn` to `endsOn` (India days) and `fromUser` gets it back the day after. One PENDING or ACTIVE cover per vendor (partial unique index in the migration).
+model VendorCover {
+  id          String                 @id @default(uuid())
+  vendorId    String
+  fromUserId  String
+  toUserId    String
+  startsOn    DateTime               @db.Date
+  endsOn      DateTime               @db.Date
+  status      RequirementCoverStatus @default(PENDING)
+  createdById String
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  vendor    Vendor @relation(fields: [vendorId], references: [id])
+  fromUser  User   @relation("VendorCoverFromUser", fields: [fromUserId], references: [id])
+  toUser    User   @relation("VendorCoverToUser", fields: [toUserId], references: [id])
+  createdBy User   @relation("VendorCoverCreatedBy", fields: [createdById], references: [id])
+
+  @@index([vendorId])
+  @@index([fromUserId])
+  @@index([toUserId])
+  @@index([createdById])
+  @@index([status, startsOn])
+  @@index([status, endsOn])
+  @@map("vendor_covers")
 }
 
 /// One change of the recruiter a vendor is mapped to (T-1902, D-1735): who, when, from and to. Append-only.

@@ -795,3 +795,32 @@ export function useSetVendorRecruiter(vendorId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
   });
 }
+
+export type VendorCover = components["schemas"]["VendorCoverResponse"];
+
+/** One page of a vendor's recruiter covers, newest first (`GET /vendors/:id/covers`, Owner and Manager, T-2315). */
+export function useVendorCovers(vendorId: string, page: number) {
+  return useQuery({
+    queryKey: [VENDORS, "covers", vendorId, page],
+    queryFn: () => unwrap(api.GET("/vendors/{id}/covers", { params: { path: { id: vendorId }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Sets up a recruiter cover (`POST /vendors/:id/covers`). A cover that starts today re-maps the vendor, so the module refreshes. */
+export function useCreateVendorCover(vendorId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: components["schemas"]["CreateVendorCoverDto"]) => unwrap(api.POST("/vendors/{id}/covers", { params: { path: { id: vendorId } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
+  });
+}
+
+/** Ends a recruiter cover now (`POST /vendors/:id/covers/:coverId/cancel`). */
+export function useCancelVendorCover(vendorId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (coverId: string) => unwrap(api.POST("/vendors/{id}/covers/{coverId}/cancel", { params: { path: { id: vendorId, coverId } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
+  });
+}

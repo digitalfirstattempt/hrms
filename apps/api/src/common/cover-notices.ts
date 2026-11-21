@@ -7,10 +7,11 @@ import { fromDbDate, sentenceDay } from './date-only.js';
 
 type Person = { id: string; name: string };
 
-/** What a cover moved, as the notice names it: a job or a client (T-1901, D-2302). */
+/** What a cover moved, as the notice names it: a job, a client or a vendor (T-1901, D-2302). */
 export type CoverSubject =
   | { kind: 'REQUIREMENT_COVER'; title: string }
-  | { kind: 'CLIENT_COVER'; name: string; clientId: string };
+  | { kind: 'CLIENT_COVER'; name: string; clientId: string }
+  | { kind: 'VENDOR_COVER'; name: string };
 
 export type CoverNotice = {
   id: string;
@@ -19,10 +20,21 @@ export type CoverNotice = {
   endsOn: Date;
 };
 
+const COVER_KEY_PREFIX = {
+  REQUIREMENT_COVER: 'requirement-cover',
+  CLIENT_COVER: 'client-cover',
+  VENDOR_COVER: 'vendor-cover',
+} as const;
+
 function what(subject: CoverSubject): string {
-  return subject.kind === 'CLIENT_COVER'
-    ? `the client ${subject.name}`
-    : `the job ${subject.title}`;
+  switch (subject.kind) {
+    case 'CLIENT_COVER':
+      return `the client ${subject.name}`;
+    case 'VENDOR_COVER':
+      return `the vendor ${subject.name}`;
+    case 'REQUIREMENT_COVER':
+      return `the job ${subject.title}`;
+  }
 }
 
 /**
@@ -43,7 +55,7 @@ export function coverNoticeRows(
     kind: subject.kind,
     clientId: subject.kind === 'CLIENT_COVER' ? subject.clientId : null,
   };
-  const documentKey = `${subject.kind === 'CLIENT_COVER' ? 'client-cover' : 'requirement-cover'}:${cover.id}:${moment}`;
+  const documentKey = `${COVER_KEY_PREFIX[subject.kind]}:${cover.id}:${moment}`;
   if (moment === 'started') {
     return [
       {

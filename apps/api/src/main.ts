@@ -12,6 +12,7 @@ import { NotificationEmailRunner } from './notification-events/notification-emai
 import { ShortfallSweepRunner } from './attendance/shortfall-sweep-runner.js';
 import { RequirementCoverRunner } from './requirements/requirement-cover-runner.js';
 import { ClientCoverRunner } from './clients/client-cover-runner.js';
+import { VendorCoverRunner } from './vendors/vendor-cover-runner.js';
 import { RetentionRunner } from './retention/retention-runner.js';
 import { SubscriptionsRunner } from './subscriptions/subscriptions-runner.js';
 import { ScheduledReportRunner } from './scheduled-reports/scheduled-report-runner.js';
@@ -44,6 +45,8 @@ async function bootstrap() {
   app.get(RequirementCoverRunner).start();
   // Starts and ends client-manager covers (T-1901); tests never start it.
   app.get(ClientCoverRunner).start();
+  // Starts and ends vendor recruiter covers (T-2315); tests never start it.
+  app.get(VendorCoverRunner).start();
   // The hourly replacement deadline reminders (T-1719); tests never start it.
   app.get(ReplacementNoticeRunner).start();
   // The minute tick that sends notification emails and queues unread reminders (T-2148); tests never start it.

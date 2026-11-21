@@ -14,6 +14,9 @@ import { VendorDraftsController } from './vendor-drafts.controller.js';
 import { VendorDraftsService } from './vendor-drafts.service.js';
 import { VendorRecruitersController } from './vendor-recruiters.controller.js';
 import { VendorRecruitersService } from './vendor-recruiters.service.js';
+import { VendorCoverRunner } from './vendor-cover-runner.js';
+import { VendorCoversController } from './vendor-covers.controller.js';
+import { VendorCoversService } from './vendor-covers.service.js';
 import { VendorSeatsController } from './vendor-seats.controller.js';
 import { VendorSeatsService } from './vendor-seats.service.js';
 import { VendorsController } from './vendors.controller.js';
@@ -26,6 +29,7 @@ import { LimitsModule } from '../limits/limits.module.js';
     VendorAgreementTermsController,
     VendorDraftsController,
     VendorRecruitersController,
+    VendorCoversController,
     VendorsController,
     VendorSeatsController,
   ],
@@ -33,6 +37,8 @@ import { LimitsModule } from '../limits/limits.module.js';
     VendorsService,
     VendorSeatsService,
     VendorRecruitersService,
+    VendorCoversService,
+    VendorCoverRunner,
     VendorDraftsService,
     VendorAgreementTermsService,
     VendorPerformanceService,
@@ -49,6 +55,7 @@ import { LimitsModule } from '../limits/limits.module.js';
     VendorDocumentsService,
     VendorAgreementTermsService,
     VendorsService,
+    VendorCoverRunner,
   ],
 })
 export class VendorsModule {}

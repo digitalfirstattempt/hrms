@@ -21951,6 +21951,7 @@
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
                 "CLIENT_COVER",
+                "VENDOR_COVER",
                 "VENDOR_REGISTERED",
                 "VENDOR_APPROVAL_ASKED",
                 "VENDOR_CORRECTION_ASKED",
@@ -31845,6 +31846,164 @@
         },
         "tags": [
           "VendorRecruiters"
+        ]
+      }
+    },
+    "/vendors/{id}/covers": {
+      "get": {
+        "operationId": "VendorCoversController_list",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorCoverPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner or a Manager."
+          },
+          "404": {
+            "description": "Not found or not yours."
+          }
+        },
+        "tags": [
+          "VendorCovers"
+        ]
+      },
+      "post": {
+        "operationId": "VendorCoversController_create",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVendorCoverDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorCoverResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dates or person not allowed."
+          },
+          "404": {
+            "description": "Not found or not a vendor in your scope."
+          },
+          "409": {
+            "description": "The vendor already has a cover."
+          }
+        },
+        "tags": [
+          "VendorCovers"
+        ]
+      }
+    },
+    "/vendors/{id}/covers/{coverId}/cancel": {
+      "post": {
+        "operationId": "VendorCoversController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "coverId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorCoverResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not your cover."
+          },
+          "409": {
+            "description": "Already finished."
+          }
+        },
+        "tags": [
+          "VendorCovers"
         ]
       }
     },
@@ -44986,6 +45145,7 @@
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
                 "CLIENT_COVER",
+                "VENDOR_COVER",
                 "VENDOR_REGISTERED",
                 "VENDOR_APPROVAL_ASKED",
                 "VENDOR_CORRECTION_ASKED",
@@ -45166,6 +45326,7 @@
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
                 "CLIENT_COVER",
+                "VENDOR_COVER",
                 "VENDOR_REGISTERED",
                 "VENDOR_APPROVAL_ASKED",
                 "VENDOR_CORRECTION_ASKED",
@@ -45311,6 +45472,7 @@
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
                 "CLIENT_COVER",
+                "VENDOR_COVER",
                 "VENDOR_REGISTERED",
                 "VENDOR_APPROVAL_ASKED",
                 "VENDOR_CORRECTION_ASKED",
@@ -69168,6 +69330,7 @@
               "CLIENT_INQUIRY_ROUTED",
               "REQUIREMENT_COVER",
               "CLIENT_COVER",
+              "VENDOR_COVER",
               "VENDOR_REGISTERED",
               "VENDOR_APPROVAL_ASKED",
               "VENDOR_CORRECTION_ASKED",
@@ -69348,6 +69511,7 @@
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
                 "CLIENT_COVER",
+                "VENDOR_COVER",
                 "VENDOR_REGISTERED",
                 "VENDOR_APPROVAL_ASKED",
                 "VENDOR_CORRECTION_ASKED",
@@ -69440,6 +69604,7 @@
                 "CLIENT_INQUIRY_ROUTED",
                 "REQUIREMENT_COVER",
                 "CLIENT_COVER",
+                "VENDOR_COVER",
                 "VENDOR_REGISTERED",
                 "VENDOR_APPROVAL_ASKED",
                 "VENDOR_CORRECTION_ASKED",
@@ -82757,6 +82922,105 @@
           "recruiter"
         ]
       },
+      "VendorCoverResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromUser": {
+            "$ref": "#/components/schemas/AssigneeSummary"
+          },
+          "toUser": {
+            "$ref": "#/components/schemas/AssigneeSummary"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACTIVE",
+              "ENDED",
+              "CANCELLED"
+            ]
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/AssigneeSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromUser",
+          "toUser",
+          "startsOn",
+          "endsOn",
+          "status",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "VendorCoverPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorCoverResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateVendorCoverDto": {
+        "type": "object",
+        "properties": {
+          "toUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-20"
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-27"
+          }
+        },
+        "required": [
+          "toUserId",
+          "startsOn",
+          "endsOn"
+        ]
+      },
       "VendorPage": {
         "type": "object",
         "properties": {
@@ -85649,6 +85913,7 @@
               "CLIENT_INQUIRY_ROUTED",
               "REQUIREMENT_COVER",
               "CLIENT_COVER",
+              "VENDOR_COVER",
               "VENDOR_REGISTERED",
               "VENDOR_APPROVAL_ASKED",
               "VENDOR_CORRECTION_ASKED",
@@ -95454,6 +95719,7 @@
               "CLIENT_INQUIRY_ROUTED",
               "REQUIREMENT_COVER",
               "CLIENT_COVER",
+              "VENDOR_COVER",
               "VENDOR_REGISTERED",
               "VENDOR_APPROVAL_ASKED",
               "VENDOR_CORRECTION_ASKED",
@@ -95609,6 +95875,7 @@
               "CLIENT_INQUIRY_ROUTED",
               "REQUIREMENT_COVER",
               "CLIENT_COVER",
+              "VENDOR_COVER",
               "VENDOR_REGISTERED",
               "VENDOR_APPROVAL_ASKED",
               "VENDOR_CORRECTION_ASKED",
@@ -95776,6 +96043,7 @@
               "CLIENT_INQUIRY_ROUTED",
               "REQUIREMENT_COVER",
               "CLIENT_COVER",
+              "VENDOR_COVER",
               "VENDOR_REGISTERED",
               "VENDOR_APPROVAL_ASKED",
               "VENDOR_CORRECTION_ASKED",
