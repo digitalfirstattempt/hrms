@@ -2,6 +2,7 @@
 
 import { VENDOR_STEP_STATUS_LABEL, VENDOR_TYPE_LABEL, VENDOR_VERIFICATION_STEP_LABEL, type VendorPortalOnboardingState, type VendorStepStatus } from "@fa/shared";
 import { Check, Send, X } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
@@ -11,7 +12,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/errors";
 import { Skeleton } from "@/components/ui/skeleton";
-import { usePortalVerification, useSubmitForApproval, type PortalSubmissionCheck } from "./queries";
+import { SubmitConfirmDialog } from "./submit-confirm-dialog";
+import { usePortalAgreement, usePortalVerification, useSubmitForApproval, type PortalSubmissionCheck } from "./queries";
 
 const STEP_TONE: Record<VendorStepStatus, Tone> = { PENDING: "neutral", VERIFIED: "success", FAILED: "danger" };
 
@@ -77,10 +79,16 @@ function CheckItem({ ready, children }: { ready: boolean; children: React.ReactN
 
 /**
  * Submit for approval (T-2067, D-2290): shown while the vendor has not submitted. The button is on only when every
- * document of its type is uploaded and the agreement in force is accepted; the API checks both again.
+ * document of its type is uploaded and the agreement in force is accepted; the API checks both again. The button opens a
+ * confirmation (T-2302, D-22302) that names what is sent and the agreement version accepted; only Confirm calls the API.
  */
 function SubmitForApproval({ check }: { check: PortalSubmissionCheck }) {
   const submit = useSubmitForApproval();
+  const agreement = usePortalAgreement(true);
+  const [open, setOpen] = useState(false);
+  const version = agreement.data?.acceptedVersion;
+  const documents = check.documents.map((d) => d.label).join(", ");
+  const description = `You are submitting your registration for approval with these documents received: ${documents || "none required"}. ${version ? `Vendor agreement version ${version} accepted.` : "Vendor agreement accepted."} First Attempt starts its review after this.`;
   return (
     <div className="grid gap-3 rounded-md border p-3">
       <p className="text-sm font-medium">Before you submit</p>
@@ -95,9 +103,23 @@ function SubmitForApproval({ check }: { check: PortalSubmissionCheck }) {
       {!check.canSubmit && <p className="text-xs text-muted-foreground">A missing document is one we have not received or asked you to correct. Send it under Documents we asked for.</p>}
       {submit.error && <ErrorNote>{errorMessage(submit.error)}</ErrorNote>}
       <div>
-        <Button type="button" disabled={!check.canSubmit || submit.isPending} onClick={() => submit.mutate(undefined, { onSuccess: () => toast.success("Submitted for approval.") })}>
+        <Button type="button" disabled={!check.canSubmit || submit.isPending} onClick={() => setOpen(true)}>
           <Send /> Submit for approval
         </Button>
+        <SubmitConfirmDialog
+          open={open}
+          onOpenChange={setOpen}
+          title="Submit for approval?"
+          description={description}
+          confirmLabel="Confirm and submit"
+          pending={submit.isPending}
+          onConfirm={() =>
+            submit.mutate(undefined, {
+              onSuccess: () => toast.success("Submitted for approval."),
+              onSettled: () => setOpen(false),
+            })
+          }
+        />
       </div>
     </div>
   );
