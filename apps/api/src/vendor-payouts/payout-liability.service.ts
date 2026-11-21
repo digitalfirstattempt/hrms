@@ -34,6 +34,11 @@ import type {
   RejectLiabilityDto,
 } from './dto/record-liability.dto.js';
 import type { VendorPayoutLiabilityResponse } from './dto/vendor-payout.response.js';
+import {
+  offsetAmountPaise,
+  offsetRoomPaise,
+  remainingClawbackPaise,
+} from './payout-clawback-offset.js';
 import { LIABILITY_SELECT, liabilityResponse } from './payout-liability.js';
 import { PAYOUT_CHANGED } from './payout-sync.js';
 import { lockPayout } from './vendor-payouts.service.js';
@@ -370,7 +375,10 @@ export class PayoutLiabilityService {
     return this.read(id);
   }
 
-  /** Marks the open claw-back of an approved liability as received. */
+  /**
+   * Marks what is still open of the claw-back as received by hand. Parts already netted into later payouts stay as they
+   * are (T-2303): the liability row is locked, so this and a net cannot both take the same balance.
+   */
   async recover(
     caller: Caller,
     id: string,
@@ -380,6 +388,7 @@ export class PayoutLiabilityService {
     const found = await this.find(caller, id);
     await this.prisma.$transaction(async (tx) => {
       const locked = await lockPayout(tx, found.payoutId);
+      await lockLiability(tx, id);
       const recovered = await tx.vendorPayoutLiability.updateMany({
         where: {
           id,
@@ -414,10 +423,12 @@ export class PayoutLiabilityService {
   }
 
   /**
-   * Nets the open claw-back of an approved liability against a due payout of the same vendor (T-1080, D-932), once: the
-   * claw-back comes off what that payout still owes as a negative adjustment (the one adjustment mechanism: payout row
-   * locked, `adjustmentPaise` in step, approval taken back) and is marked recovered in the same transaction. Whole or
-   * nothing: the target must still owe more than the claw-back after what is paid, so no payout invariant is touched.
+   * Takes what fits of an open claw-back off a due payout of the same vendor and carries the rest forward (T-2303,
+   * D-22303, superseding the whole-or-nothing rule of D-932). The part is `min(balance, room)`: the target never owes
+   * less than one paisa above what is paid, so it stays due. It comes off as a negative adjustment (the one adjustment
+   * mechanism: target row locked, `adjustmentPaise` in step, approval taken back) with an offset row that keeps the
+   * balance after it. The liability row is locked after the target, so two nets on different payouts cannot both spend
+   * the same balance; the claw-back is marked recovered only when the balance reaches 0.
    */
   async net(
     caller: Caller,
@@ -449,58 +460,78 @@ export class PayoutLiabilityService {
           'Only a payout that is still due can take the claw-back.',
         );
       }
+      await lockLiability(tx, id);
       const liability = await tx.vendorPayoutLiability.findUnique({
         where: { id },
-        select: { status: true, clawbackPaise: true, recoveredAt: true },
+        select: {
+          status: true,
+          clawbackPaise: true,
+          recoveredAt: true,
+          offsets: { select: { offsetPaise: true } },
+        },
       });
-      const clawbackPaise = liability?.clawbackPaise ?? 0;
       if (
         liability?.status !== 'APPROVED' ||
         liability.recoveredAt ||
-        clawbackPaise <= 0
+        (liability.clawbackPaise ?? 0) <= 0
       ) {
         throw new ConflictException(
           'There is no open claw-back on this liability.',
         );
       }
-      const owes = locked.amountPaise + locked.adjustmentPaise;
-      if (owes - clawbackPaise <= locked.paidPaise) {
+      const remaining = remainingClawbackPaise(
+        liability.clawbackPaise,
+        liability.offsets,
+      );
+      const room = offsetRoomPaise(locked);
+      const offset = offsetAmountPaise(remaining, room);
+      if (remaining <= 0) {
         throw new ConflictException(
-          `This payout still owes ${formatRupees(Math.max(owes - locked.paidPaise, 0))}, which does not cover the ${formatRupees(clawbackPaise)} claw-back. Pick a larger payout or mark it recovered by hand.`,
+          'There is no open claw-back on this liability.',
         );
       }
+      if (offset <= 0) {
+        throw new ConflictException(
+          `This payout owes nothing more than it has been paid (${formatRupees(Math.max(locked.amountPaise + locked.adjustmentPaise - locked.paidPaise, 0))} still owed), so it cannot take any of the ${formatRupees(remaining)} claw-back. Pick another payout or mark it recovered by hand.`,
+        );
+      }
+      const balance = remaining - offset;
       const adjustment = await tx.vendorPayoutAdjustment.create({
         data: {
           payoutId: target.id,
-          amountPaise: -clawbackPaise,
+          amountPaise: -offset,
           reason: `Claw-back netted from ${sourceCode}.`,
           byId: caller.id,
         },
         select: { id: true },
       });
-      const claimed = await tx.vendorPayoutLiability.updateMany({
-        where: {
-          id,
-          status: 'APPROVED',
-          recoveredAt: null,
-          clawbackPaise: { gt: 0 },
-        },
+      await tx.vendorPayoutLiabilityOffset.create({
         data: {
-          recoveredAt: now,
-          recoveredById: caller.id,
-          recoveryNote:
-            `Netted against ${targetCode}${dto.note ? `. ${dto.note}` : ''}`.slice(
-              0,
-              MAX_LIABILITY_NOTE,
-            ),
-          nettedAdjustmentId: adjustment.id,
+          liabilityId: id,
+          payoutId: target.id,
+          adjustmentId: adjustment.id,
+          offsetPaise: offset,
+          balanceAfterPaise: balance,
+          byId: caller.id,
         },
+        select: { id: true },
       });
-      if (claimed.count === 0) throw new ConflictException(LIABILITY_CHANGED);
+      const noteText = `Netted ${formatRupees(offset)} against ${targetCode}${dto.note ? `. ${dto.note}` : ''}`;
+      if (balance === 0) {
+        const claimed = await tx.vendorPayoutLiability.updateMany({
+          where: { id, status: 'APPROVED', recoveredAt: null },
+          data: {
+            recoveredAt: now,
+            recoveredById: caller.id,
+            recoveryNote: noteText.slice(0, MAX_LIABILITY_NOTE),
+          },
+        });
+        if (claimed.count === 0) throw new ConflictException(LIABILITY_CHANGED);
+      }
       await tx.vendorPayout.update({
         where: { id: target.id },
         data: {
-          adjustmentPaise: locked.adjustmentPaise - clawbackPaise,
+          adjustmentPaise: locked.adjustmentPaise - offset,
           approvedAt: null,
           approvedById: null,
         },
@@ -525,7 +556,7 @@ export class PayoutLiabilityService {
           kind: 'ADJUSTED',
           fromStatus: 'DUE',
           toStatus: 'DUE',
-          note: `-${formatRupees(clawbackPaise)}: claw-back netted from ${sourceCode}`,
+          note: `-${formatRupees(offset)}: claw-back netted from ${sourceCode}`,
           byId: caller.id,
         },
         select: { id: true },
@@ -533,10 +564,10 @@ export class PayoutLiabilityService {
       await tx.vendorPayoutEvent.create({
         data: {
           payoutId: found.payoutId,
-          kind: 'CLAWBACK_RECOVERED',
+          kind: 'CLAWBACK_OFFSET',
           fromStatus: source.status,
           toStatus: source.status,
-          note: `Netted against ${targetCode}${dto.note ? `. ${dto.note}` : ''}`,
+          note: `${formatRupees(offset)} netted against ${targetCode}, ${formatRupees(balance)} still to recover${dto.note ? `. ${dto.note}` : ''}`,
           byId: caller.id,
         },
         select: { id: true },
@@ -565,6 +596,14 @@ export class PayoutLiabilityService {
     });
     return liabilityResponse(row);
   }
+}
+
+/** Locks the liability row for the rest of the transaction, so a balance is spent by one writer at a time (T-2303). */
+async function lockLiability(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<void> {
+  await tx.$queryRaw`SELECT "id" FROM "vendor_payout_liabilities" WHERE "id" = ${id} FOR UPDATE`;
 }
 
 function vpyCode(code: number): string {

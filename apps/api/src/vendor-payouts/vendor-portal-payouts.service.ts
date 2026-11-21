@@ -11,6 +11,7 @@ import type {
   PortalPayoutPage,
   PortalPayoutResponse,
 } from './dto/vendor-payout.response.js';
+import { openClawbackPaise } from './payout-clawback-offset.js';
 import { payoutTotals } from './payout-totals.js';
 import { addPayout, emptyBuckets } from './payout-earnings.js';
 import type { EarningsSummaryResponse } from '../common/earnings.response.js';
@@ -59,6 +60,7 @@ const PORTAL_SELECT = {
       reducedPaise: true,
       clawbackPaise: true,
       recoveredAt: true,
+      offsets: { select: { offsetPaise: true } },
     },
   },
 } satisfies Prisma.VendorPayoutSelect;
@@ -131,9 +133,7 @@ function toResponse(row: PortalRow): PortalPayoutResponse {
           amountPaise: liability.amountPaise,
           heldBackPaise: liability.reducedPaise ?? 0,
           clawbackPaise: liability.clawbackPaise ?? 0,
-          clawbackOpenPaise: liability.recoveredAt
-            ? 0
-            : (liability.clawbackPaise ?? 0),
+          clawbackOpenPaise: openClawbackPaise(liability),
           recoveredOn: liability.recoveredAt
             ? indiaDay(liability.recoveredAt)
             : null,

@@ -1,6 +1,7 @@
 import { fromDbDate } from '../common/date-only.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { remainingClawbackPaise } from './payout-clawback-offset.js';
 import type { VendorPayoutLiabilityResponse } from './dto/vendor-payout.response.js';
 
 /** The fields of `VendorPayoutLiabilityResponse` (T-851, D-351). */
@@ -25,6 +26,17 @@ export const LIABILITY_SELECT = {
   recoveredBy: { select: PERSON_SELECT },
   recoveryNote: true,
   nettedAdjustment: { select: { payout: { select: { code: true } } } },
+  offsets: {
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      offsetPaise: true,
+      balanceAfterPaise: true,
+      createdAt: true,
+      payout: { select: { code: true } },
+      by: { select: PERSON_SELECT },
+    },
+  },
 } satisfies Prisma.VendorPayoutLiabilitySelect;
 
 type LiabilityRow = Prisma.VendorPayoutLiabilityGetPayload<{
@@ -40,11 +52,23 @@ export function liabilityResponse(
     decidedAt,
     recoveredAt,
     nettedAdjustment,
+    offsets,
     ...rest
   } = row;
   return {
     ...rest,
     nettedIntoPayoutCode: nettedAdjustment?.payout.code ?? null,
+    remainingPaise: recoveredAt
+      ? 0
+      : remainingClawbackPaise(rest.clawbackPaise, offsets),
+    offsets: offsets.map((o) => ({
+      id: o.id,
+      payoutCode: o.payout.code,
+      offsetPaise: o.offsetPaise,
+      balanceAfterPaise: o.balanceAfterPaise,
+      at: o.createdAt.toISOString(),
+      by: o.by,
+    })),
     droppedOn: fromDbDate(droppedOn) as string,
     recordedAt: createdAt.toISOString(),
     decidedAt: decidedAt?.toISOString() ?? null,

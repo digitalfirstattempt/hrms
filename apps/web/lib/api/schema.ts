@@ -9853,6 +9853,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Take what fits of an open claw-back off a due payout of the same vendor; the rest carries forward to later payouts (T-2303). */
         post: operations["VendorPayoutsController_netLiability"];
         delete?: never;
         options?: never;
@@ -23370,6 +23371,16 @@ export interface components {
             releasedPaise: number;
             cumulativePaise: number;
         };
+        LiabilityOffsetResponse: {
+            /** Format: uuid */
+            id: string;
+            payoutCode: number;
+            offsetPaise: number;
+            balanceAfterPaise: number;
+            /** Format: date-time */
+            at: string;
+            by: components["schemas"]["PersonSummary"];
+        };
         VendorPayoutLiabilityResponse: {
             /** Format: uuid */
             id: string;
@@ -23399,6 +23410,8 @@ export interface components {
             recoveredBy: components["schemas"]["PersonSummary"] | null;
             recoveryNote: string | null;
             nettedIntoPayoutCode: number | null;
+            remainingPaise: number;
+            offsets: components["schemas"]["LiabilityOffsetResponse"][];
         };
         VendorPayoutPaymentResponse: {
             /** Format: uuid */
@@ -52512,7 +52525,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description There is no open claw-back, or the payout is not due or owes too little. */
+            /** @description There is no open claw-back left, or the payout is not due or has nothing above what is paid to take. */
             409: {
                 headers: {
                     [name: string]: unknown;

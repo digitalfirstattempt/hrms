@@ -235,6 +235,10 @@ export class VendorStatementService {
                 decidedAt: true,
                 recoveredAt: true,
                 reason: true,
+                offsets: {
+                  orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+                  select: { id: true, offsetPaise: true, createdAt: true },
+                },
               },
             },
             updatedAt: true,
@@ -357,13 +361,26 @@ export class VendorStatementService {
           detail: VENDOR_LIABILITY_REASON_LABEL[liability.reason],
           amountPaise: -clawbackPaise,
         });
-        if (liability.recoveredAt) {
+        // Each part netted into a later payout is its own recovery (T-2303, D-22303); what was marked received by hand is the rest.
+        for (const offset of liability.offsets) {
+          lines.push({
+            ...base,
+            key: `RECOVERY:${offset.id}`,
+            date: indiaDay(offset.createdAt),
+            kind: 'RECOVERY',
+            amountPaise: offset.offsetPaise,
+          });
+        }
+        const byHandPaise =
+          clawbackPaise -
+          liability.offsets.reduce((sum, o) => sum + o.offsetPaise, 0);
+        if (liability.recoveredAt && byHandPaise > 0) {
           lines.push({
             ...base,
             key: `RECOVERY:${liability.id}`,
             date: indiaDay(liability.recoveredAt),
             kind: 'RECOVERY',
-            amountPaise: clawbackPaise,
+            amountPaise: byHandPaise,
           });
         }
       }

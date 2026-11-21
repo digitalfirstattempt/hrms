@@ -110,6 +110,7 @@ export const VENDOR_PAYOUT_EVENT_KINDS = [
   "LIABILITY_REJECTED",
   "CLAWBACK_RECOVERED",
   "REPRICED",
+  "CLAWBACK_OFFSET",
 ] as const;
 export type VendorPayoutEventKind = (typeof VENDOR_PAYOUT_EVENT_KINDS)[number];
 

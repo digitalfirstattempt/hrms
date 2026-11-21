@@ -237,6 +237,9 @@ describe('Vendor claw-back netting (e2e)', () => {
     });
     const joiningIds = joinings.map((j) => j.id);
     const where = { payout: { vendorId: { in: vendorIds } } };
+    await prisma.vendorPayoutLiabilityOffset.deleteMany({
+      where: { liability: where },
+    });
     await prisma.vendorPayoutLiability.deleteMany({ where });
     await prisma.vendorPayoutPayment.deleteMany({ where });
     await prisma.vendorPayoutAdjustment.deleteMany({ where });
@@ -304,10 +307,20 @@ describe('Vendor claw-back netting (e2e)', () => {
       select: { code: true },
     });
     expect(done.body).toMatchObject({
-      nettedIntoPayoutCode: nextRow.code,
       recoveredBy: { id: accounts.id },
     });
     expect(done.body.recoveredAt).not.toBeNull();
+    expect(done.body).toMatchObject({
+      remainingPaise: 0,
+      offsets: [
+        {
+          payoutCode: nextRow.code,
+          offsetPaise: 4_888_889,
+          balanceAfterPaise: 0,
+          by: { id: accounts.id },
+        },
+      ],
+    });
     expect(await reread(next.id)).toMatchObject({
       status: 'DUE',
       adjustmentPaise: -4_888_889,
@@ -330,7 +343,7 @@ describe('Vendor claw-back netting (e2e)', () => {
     expect((await reread(third.id)).adjustmentPaise).toBe(0);
   });
 
-  it('refuses a paid target, another vendor and a target that owes too little', async () => {
+  it('refuses a paid target and another vendor', async () => {
     const { id } = await openClawback();
     const paidTarget = await payout();
     expect((await pay(c.accounts, paidTarget.id)).status).toBe(200);
@@ -363,20 +376,120 @@ describe('Vendor claw-back netting (e2e)', () => {
       where: { id: foreign.id },
       data: { vendorId },
     });
+  });
 
+  it('applies what fits, carries the balance to the next payout and clears it there', async () => {
+    const { p, id } = await openClawback();
+    // Nothing is taken by approving: a later payout is untouched until a net.
+    const a = await payout();
+    const b = await payout();
+    const c3 = await payout();
+    expect(await reread(a.id)).toMatchObject({ adjustmentPaise: 0 });
+    // Payout A owes 3,000,000 after a cut, so it takes 2,999,999 and stays due above what is paid.
+    await post(c.accounts, `/vendor-payouts/${a.id}/adjust`, {
+      amountPaise: -2_000_000,
+      reason: 'Test cut.',
+    }).expect(200);
+    const first = await net(c.accounts, id, a.id);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(first.body).toMatchObject({
+      remainingPaise: 1_888_890,
+      recoveredAt: null,
+      offsets: [{ offsetPaise: 2_999_999, balanceAfterPaise: 1_888_890 }],
+    });
+    expect(await reread(a.id)).toMatchObject({
+      status: 'DUE',
+      adjustmentPaise: -4_999_999,
+      outstandingPaise: 1,
+    });
+    expect((await reread(p.id)).liability?.clawbackOpenPaise).toBe(1_888_890);
+    // The same payout cannot take more: nothing above what is paid is left.
+    expect((await net(c.accounts, id, a.id)).status).toBe(409);
+
+    const second = await net(c.boss, id, b.id);
+    expect(second.status, JSON.stringify(second.body)).toBe(200);
+    expect(second.body).toMatchObject({ remainingPaise: 0 });
+    expect(second.body.recoveredAt).not.toBeNull();
+    expect(
+      second.body.offsets.map(
+        (o: { balanceAfterPaise: number }) => o.balanceAfterPaise,
+      ),
+    ).toEqual([1_888_890, 0]);
+    expect((await reread(b.id)).adjustmentPaise).toBe(-1_888_890);
+    expect((await reread(c3.id)).adjustmentPaise).toBe(0);
+    expect((await reread(p.id)).liability?.clawbackOpenPaise).toBe(0);
+    await expectConsistent(a.id);
+    await expectConsistent(b.id);
+
+    // Whole claw-back accounted for, in integer paise, and a third net is refused.
+    const rows = await prisma.vendorPayoutLiabilityOffset.findMany({
+      where: { liabilityId: id },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(rows.reduce((sum, r) => sum + r.offsetPaise, 0)).toBe(4_888_889);
+    const adj = await prisma.vendorPayoutAdjustment.aggregate({
+      where: { id: { in: rows.map((r) => r.adjustmentId) } },
+      _sum: { amountPaise: true },
+    });
+    expect(adj._sum.amountPaise).toBe(-4_888_889);
+    expect((await net(c.accounts, id, c3.id)).status).toBe(409);
+    expect((await reread(c3.id)).adjustmentPaise).toBe(0);
+
+    // Audit: an ADJUSTED row on each target, one CLAWBACK_OFFSET row per step on the source, each with the actor.
+    const adjusted = await prisma.vendorPayoutEvent.findMany({
+      where: {
+        payoutId: { in: [a.id, b.id] },
+        kind: 'ADJUSTED',
+        byId: { in: [accounts.id, boss.id] },
+      },
+    });
+    expect(adjusted.length).toBeGreaterThanOrEqual(2);
+    const steps = await prisma.vendorPayoutEvent.findMany({
+      where: { payoutId: p.id, kind: 'CLAWBACK_OFFSET' },
+      orderBy: [{ createdAt: 'asc' }, { seq: 'asc' }],
+    });
+    expect(steps.map((e) => e.byId)).toEqual([accounts.id, boss.id]);
+
+    // The history shows the offsets and the balance.
+    const ledger = await get(c.accounts, `/vendor-payouts/${p.id}/ledger`);
+    expect(ledger.status).toBe(200);
+    expect(ledger.body.liabilities[0].offsets).toHaveLength(2);
+  });
+
+  it('marks only what is left by hand after a part was netted', async () => {
+    const { id } = await openClawback();
     const small = await payout();
     await post(c.accounts, `/vendor-payouts/${small.id}/adjust`, {
       amountPaise: -200_000,
       reason: 'Test cut.',
     }).expect(200);
-    const refused = await net(c.accounts, id, small.id);
-    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
-    expect((await reread(small.id)).adjustmentPaise).toBe(-200_000);
-    // Still open, so it can be recovered by hand.
-    expect(
-      (await post(c.accounts, `/vendor-payouts/liabilities/${id}/recover`))
-        .status,
-    ).toBe(200);
+    const part = await net(c.accounts, id, small.id);
+    expect(part.status, JSON.stringify(part.body)).toBe(200);
+    expect(part.body).toMatchObject({ remainingPaise: 88_890 });
+    expect((await reread(small.id)).adjustmentPaise).toBe(-4_999_999);
+    const done = await post(
+      c.accounts,
+      `/vendor-payouts/liabilities/${id}/recover`,
+    );
+    expect(done.status).toBe(200);
+    expect(done.body).toMatchObject({ remainingPaise: 0 });
+    expect(done.body.offsets).toHaveLength(1);
+    expect((await net(c.accounts, id, (await payout()).id)).status).toBe(409);
+  });
+
+  it('keeps a liability out of reach of other roles and of a manager who does not run the vendor', async () => {
+    const { id, p } = await openClawback();
+    const next = await payout();
+    const recruiter = await createDeepa('RECRUITER', manager.id);
+    const rc = await sessionFor(recruiter);
+    expect((await net(c.other, id, next.id)).status).toBe(403);
+    expect((await net(rc, id, next.id)).status).toBe(403);
+    expect((await net(c.tl, id, next.id)).status).toBe(403);
+    expect((await reread(next.id)).adjustmentPaise).toBe(0);
+    // Outside the manager's own vendors the payout and its history are 404, not 403.
+    expect((await get(c.other, `/vendor-payouts/${p.id}/ledger`)).status).toBe(
+      404,
+    );
   });
 
   it('nets a claw-back at most once when two nets race against different payouts', async () => {

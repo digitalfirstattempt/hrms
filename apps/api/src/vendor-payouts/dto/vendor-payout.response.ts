@@ -88,6 +88,29 @@ export class VendorPayoutInvoice {
   standing: InvoiceStanding;
 }
 
+/** One step of a claw-back taken off a later payout of the same vendor (T-2303, D-22303). */
+export class LiabilityOffsetResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** The VPY number of the payout that took the part. */
+  @ApiProperty({ type: 'integer' })
+  payoutCode: number;
+
+  @ApiProperty({ type: 'integer' })
+  offsetPaise: number;
+
+  /** What was still to recover after this step. */
+  @ApiProperty({ type: 'integer' })
+  balanceAfterPaise: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  at: string;
+
+  @ApiProperty({ type: PersonSummary })
+  by: PersonSummary;
+}
+
 /** A replacement liability on a payout (T-851, F-118, D-351): what the vendor owes back and how it was settled. */
 export class VendorPayoutLiabilityResponse {
   @ApiProperty({ format: 'uuid' })
@@ -152,6 +175,14 @@ export class VendorPayoutLiabilityResponse {
   /** The VPY number of the payout the claw-back was netted into; null when recovered by hand or still open (T-1080). */
   @ApiProperty({ type: 'integer', nullable: true })
   nettedIntoPayoutCode: number | null;
+
+  /** The claw-back still to recover after every offset; 0 when cleared (T-2303). */
+  @ApiProperty({ type: 'integer' })
+  remainingPaise: number;
+
+  /** Each part taken off a later payout, oldest first (T-2303). */
+  @ApiProperty({ type: [LiabilityOffsetResponse] })
+  offsets: LiabilityOffsetResponse[];
 }
 
 /** The live liability of a payout on the payments list: its state and the claw-back still to recover. */

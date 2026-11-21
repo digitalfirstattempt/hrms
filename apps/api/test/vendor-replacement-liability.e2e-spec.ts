@@ -362,6 +362,8 @@ describe('Vendor replacement liability (e2e)', () => {
     expect(approved.body).toMatchObject({
       reducedPaise: 0,
       clawbackPaise: 4_888_889,
+      remainingPaise: 4_888_889,
+      offsets: [],
     });
     expect(await reread(p.id)).toMatchObject({
       status: 'PAID',
