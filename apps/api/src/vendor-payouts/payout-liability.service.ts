@@ -389,6 +389,16 @@ export class PayoutLiabilityService {
     await this.prisma.$transaction(async (tx) => {
       const locked = await lockPayout(tx, found.payoutId);
       await lockLiability(tx, id);
+      const open = await tx.vendorPayoutLiability.findUnique({
+        where: { id },
+        select: {
+          clawbackPaise: true,
+          offsets: { select: { offsetPaise: true } },
+        },
+      });
+      const clearedPaise = open
+        ? remainingClawbackPaise(open.clawbackPaise, open.offsets)
+        : 0;
       const recovered = await tx.vendorPayoutLiability.updateMany({
         where: {
           id,
@@ -413,7 +423,7 @@ export class PayoutLiabilityService {
           kind: 'CLAWBACK_RECOVERED',
           fromStatus: locked.status,
           toStatus: locked.status,
-          note: dto.note ?? null,
+          note: `Recovered ${formatRupees(clearedPaise)} by hand${dto.note ? `. ${dto.note}` : ''}`,
           byId: caller.id,
         },
         select: { id: true },

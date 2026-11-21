@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { indiaDay } from './../src/common/date-only.js';
+import { formatRupees } from './../src/payments/rupees.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -475,6 +476,38 @@ describe('Vendor claw-back netting (e2e)', () => {
     expect(done.body).toMatchObject({ remainingPaise: 0 });
     expect(done.body.offsets).toHaveLength(1);
     expect((await net(c.accounts, id, (await payout()).id)).status).toBe(409);
+    // The hand recovery states what it cleared, so offsets plus that amount equal the claw-back.
+    const ev = await prisma.vendorPayoutEvent.findFirstOrThrow({
+      where: { payout: { vendorId }, kind: 'CLAWBACK_RECOVERED' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(ev.note).toContain(formatRupees(88_890));
+  });
+
+  it('never takes more than the claw-back when a net races a hand recovery or two nets race', async () => {
+    const { id } = await openClawback();
+    const a = await payout();
+    const b = await payout();
+    const [r1, r2, r3] = await Promise.all([
+      net(c.accounts, id, a.id),
+      net(c.boss, id, b.id),
+      post(c.accounts, `/vendor-payouts/liabilities/${id}/recover`),
+    ]);
+    // Exactly one of the three took the balance; the others were refused, never a 5xx.
+    const statuses = [r1.status, r2.status, r3.status];
+    expect(statuses.filter((x) => x === 200)).toHaveLength(1);
+    expect(statuses.filter((x) => x === 409)).toHaveLength(2);
+    const row = await prisma.vendorPayoutLiability.findUniqueOrThrow({
+      where: { id },
+      include: { offsets: true },
+    });
+    const sum = row.offsets.reduce((t, o) => t + o.offsetPaise, 0);
+    expect(sum).toBeLessThanOrEqual(row.clawbackPaise ?? 0);
+    expect(row.recoveredAt).not.toBeNull();
+    const recovers = await prisma.vendorPayoutEvent.count({
+      where: { payoutId: row.payoutId, kind: 'CLAWBACK_RECOVERED' },
+    });
+    expect(recovers).toBe(r3.status === 200 ? 1 : 0);
   });
 
   it('keeps a liability out of reach of other roles and of a manager who does not run the vendor', async () => {
