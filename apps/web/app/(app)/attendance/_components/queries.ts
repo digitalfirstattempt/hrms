@@ -19,7 +19,9 @@ export type AttendanceListParams = NonNullable<operations["AttendanceController_
 export type TeamAttendanceParams = NonNullable<operations["AttendanceController_team"]["parameters"]["query"]>;
 export type PresenceParams = NonNullable<operations["AttendanceController_presenceBoard"]["parameters"]["query"]>;
 export type LeaveListParams = NonNullable<operations["LeavesController_list"]["parameters"]["query"]>;
-export type Shortfall = components["schemas"]["ShortfallResponse"];
+export type AttendanceImportResult = components["schemas"]["AttendanceImportResponse"];
+export type AttendanceImportProblem = components["schemas"]["AttendanceImportProblem"];
+export type Shortfall =components["schemas"]["ShortfallResponse"];
 export type ShortfallListParams = NonNullable<operations["ShortfallsController_list"]["parameters"]["query"]>;
 
 /**
@@ -159,6 +161,26 @@ export function useChangeLeave() {
       if (action === "approve") return unwrap(api.POST("/leaves/{id}/approve", { params, body: { note: note || null } }));
       return unwrap(api.POST("/leaves/{id}/cancel", { params, body: { note: note || null } }));
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+  });
+}
+
+/** Imports attendance days from a CSV file (`POST /attendance/import`, multipart field `file`). Rejected rows come back in the result, not as an error. */
+export function useImportAttendance() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) =>
+      unwrap(
+        api.POST("/attendance/import", {
+          // The generated type only knows the field exists; the real body is the form below. No Content-Type: the browser adds the boundary.
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
   });
 }
