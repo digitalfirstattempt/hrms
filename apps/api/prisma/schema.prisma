@@ -89,6 +89,7 @@ model Agency {
   candidateFields                CandidateField[]
   scheduledReports               ScheduledReport[]
   savedReportFilters             SavedReportFilter[]
+  savedBuilderReports            SavedBuilderReport[]
   dataBackups                    DataBackup[]
   incentiveRules                 IncentiveRule[]
   permissionOverrides            PermissionOverride[]
@@ -1150,6 +1151,7 @@ model User {
   invoiceEmailsSent                     InvoiceEmail[]                        @relation("InvoiceEmailSentBy")
   scheduledReports                      ScheduledReport[]                     @relation("ScheduledReportOwner")
   savedReportFilters                    SavedReportFilter[]                   @relation("SavedReportFilterOwner")
+  savedBuilderReports                   SavedBuilderReport[]                  @relation("SavedBuilderReportOwner")
   scheduledReportRecipients             ScheduledReportRecipient[]
   offerLetterEmailsSent                 OfferLetterEmail[]                    @relation("OfferLetterEmailSentBy")
   companySettingsEdits                  CompanySettings[]                     @relation("CompanySettingsUpdatedBy")
@@ -7137,7 +7139,10 @@ model ScheduledReport {
   agencyId     String
   agency       Agency            @relation(fields: [agencyId], references: [id])
   ownerId      String
-  kind         ReportKind
+  /// A standard report; null for a saved builder report (T-2300): exactly one of `kind` and `builderReportId` is set (CHECK).
+  kind         ReportKind?
+  builderReportId String?
+  builderReport   SavedBuilderReport? @relation(fields: [builderReportId], references: [id])
   /// The report's optional status filter (`REPORT_STATUS_FILTER`), null = none.
   statusFilter String?
   frequency    ScheduleFrequency
@@ -7157,6 +7162,7 @@ model ScheduledReport {
   @@index([ownerId])
   @@index([archivedAt, paused])
   @@index([agencyId])
+  @@index([builderReportId])
   @@map("scheduled_reports")
 }
 
@@ -7202,6 +7208,34 @@ model SavedReportFilter {
   @@index([ownerId, kind, archivedAt])
   @@index([agencyId])
   @@map("saved_report_filters")
+}
+
+/// A saved custom report builder definition (T-2300, D-22300): dataset, columns and filters, private to its owner.
+model SavedBuilderReport {
+  id         String       @id @default(uuid())
+  agencyId   String
+  agency     Agency       @relation(fields: [agencyId], references: [id])
+  ownerId    String
+  owner      User         @relation("SavedBuilderReportOwner", fields: [ownerId], references: [id])
+  /// A `BuilderDataset` of @fa/shared.
+  dataset    String
+  name       String
+  /// Column keys in display order.
+  columns    String[]
+  q          String?
+  /// The dataset's stage or standing.
+  filter     String?
+  /// A relative period, resolved to dates on every run; null = this month so far.
+  period     SavedPeriod?
+  archivedAt DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  schedules ScheduledReport[]
+
+  @@index([ownerId, dataset, archivedAt])
+  @@index([agencyId])
+  @@map("saved_builder_reports")
 }
 
 /// A staff member a schedule mails. The address is read from the user when the report is sent.

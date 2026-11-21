@@ -82,6 +82,7 @@ import { AutomationModule } from './automation/automation.module.js';
 import { RetentionModule } from './retention/retention.module.js';
 import { ScheduledReportsModule } from './scheduled-reports/scheduled-reports.module.js';
 import { SavedReportFiltersModule } from './saved-report-filters/saved-report-filters.module.js';
+import { SavedBuilderReportsModule } from './saved-builder-reports/saved-builder-reports.module.js';
 import { PrescreeningModule } from './prescreening/prescreening.module.js';
 import { RequirementsModule } from './requirements/requirements.module.js';
 import { StageRequestsModule } from './stage-requests/stage-requests.module.js';
@@ -179,6 +180,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     ReportsModule,
     ScheduledReportsModule,
     SavedReportFiltersModule,
+    SavedBuilderReportsModule,
     AuditModule,
     DataRecoveryModule,
     DataMigrationModule,

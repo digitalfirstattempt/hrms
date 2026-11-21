@@ -34,9 +34,22 @@ import { trimOrNull } from '../../common/text.js';
  * own list in the service.
  */
 export class CreateScheduledReportDto {
-  @ApiProperty({ enum: REPORT_KINDS })
+  @ApiPropertyOptional({
+    enum: REPORT_KINDS,
+    description:
+      'A standard report. Send exactly one of `kind` and `builderReportId`.',
+  })
+  @IsOptional()
   @IsIn(REPORT_KINDS, { message: 'Choose a report.' })
-  kind: ReportKind;
+  kind?: ReportKind;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'One of your saved custom reports (T-2300).',
+  })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a saved report.' })
+  builderReportId?: string;
 
   @ApiPropertyOptional({
     type: String,
@@ -109,4 +122,10 @@ export class ScheduleRecipientsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(REPORT_KINDS, { message: 'Choose a report.' })
   kind?: ReportKind;
+
+  /** A saved builder report: keeps only the people who may read all its columns (T-2300). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a saved report.' })
+  builderReportId?: string;
 }

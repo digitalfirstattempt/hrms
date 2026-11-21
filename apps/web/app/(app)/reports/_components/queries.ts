@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RECRUITER_COMPARE_MIN, SAVED_FILTERS_PER_REPORT_MAX, type BuilderDataset, type ReportKind, type SavedFilterTab } from "@fa/shared";
+import { RECRUITER_COMPARE_MIN, SAVED_BUILDER_REPORTS_MAX, SAVED_FILTERS_PER_REPORT_MAX, type BuilderDataset, type ReportKind, type SavedFilterTab } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -129,6 +129,37 @@ export function useDeleteSavedFilter() {
   return useMutation({
     mutationFn: (id: string) => unwrap(api.DELETE("/report-filters/{id}", { params: { path: { id } } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: SAVED_FILTERS }),
+  });
+}
+
+export type SavedBuilderReport = components["schemas"]["SavedBuilderReportResponse"];
+export type SaveBuilderReportBody = components["schemas"]["CreateSavedBuilderReportDto"];
+
+const SAVED_BUILDER = ["reports", "saved-builder"] as const;
+
+/** The signed-in person's own saved builder reports (`GET /saved-builder-reports`, T-2300); at most `SAVED_BUILDER_REPORTS_MAX`, so one page. */
+export function useSavedBuilderReports() {
+  return useQuery({
+    queryKey: [...SAVED_BUILDER, "list"],
+    queryFn: () => unwrap(api.GET("/saved-builder-reports", { params: { query: { page: 1, pageSize: SAVED_BUILDER_REPORTS_MAX } } })),
+  });
+}
+
+/** Saves the report on screen under a name (`POST /saved-builder-reports`). */
+export function useSaveBuilderReport() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SaveBuilderReportBody) => unwrap(api.POST("/saved-builder-reports", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: SAVED_BUILDER }),
+  });
+}
+
+/** Removes one saved builder report from the list (`DELETE /saved-builder-reports/:id`); a schedule of it then stops sending. */
+export function useDeleteSavedBuilderReport() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.DELETE("/saved-builder-reports/{id}", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: SAVED_BUILDER }),
   });
 }
 

@@ -308,6 +308,16 @@ export function savedReportFilterScope(
   return { ownerId: user.id, ...inAgency(user) };
 }
 
+/**
+ * Saved builder reports (T-2300, D-22300): private to the person who saved them, like saved filters. Whether the
+ * caller may still use the builder is the route's permission; the saved row only ever opens for its owner.
+ */
+export function savedBuilderReportScope(
+  user: Caller,
+): Prisma.SavedBuilderReportWhereInput {
+  return { ownerId: user.id, ...inAgency(user) };
+}
+
 /** Submissions: Manager via requirement → client; TL and Recruiter by `ownerId`. */
 export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
   switch (user.role) {

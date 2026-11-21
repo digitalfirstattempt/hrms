@@ -1,5 +1,7 @@
 import {
+  BUILDER_DATASETS,
   REPORT_KINDS,
+  type BuilderDataset,
   SCHEDULE_FREQUENCIES,
   SCHEDULE_RUN_STATUSES,
   type Page,
@@ -28,6 +30,18 @@ export class ScheduledReportRunSummary {
   recipientCount: number | null;
 }
 
+/** The saved builder report a schedule mails (T-2300). */
+export class ScheduledBuilderReport {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ enum: BUILDER_DATASETS })
+  dataset: BuilderDataset;
+}
+
 export class ScheduledReportResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -35,8 +49,15 @@ export class ScheduledReportResponse {
   @ApiProperty({ type: PersonSummary })
   owner: PersonSummary;
 
-  @ApiProperty({ enum: REPORT_KINDS })
-  kind: ReportKind;
+  @ApiProperty({
+    enum: REPORT_KINDS,
+    nullable: true,
+    description: 'The standard report; null for a saved builder report.',
+  })
+  kind: ReportKind | null;
+
+  @ApiProperty({ type: ScheduledBuilderReport, nullable: true })
+  builderReport: ScheduledBuilderReport | null;
 
   @ApiProperty({ type: String, nullable: true })
   statusFilter: string | null;

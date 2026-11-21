@@ -8,17 +8,25 @@ import {
 import {
   REPORT_STATUS_FILTER,
   canOpenReport,
+  canUseReportBuilder,
+  type BuilderDataset,
+  type Role,
   reportRecipientRoles,
   type ReportKind,
 } from '@fa/shared';
 import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { inAgency } from '../common/agency.js';
-import { peopleScope, scheduledReportScope } from '../common/data-scope.js';
+import {
+  peopleScope,
+  savedBuilderReportScope,
+  scheduledReportScope,
+} from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { builderRecipientRoles } from '../reports/builder-recipients.js';
 import type {
   CreateScheduledReportDto,
   ScheduleRecipientsQuery,
@@ -43,6 +51,7 @@ const NOT_FOUND = 'This schedule was not found.';
 const SELECT = {
   id: true,
   kind: true,
+  builderReport: { select: { id: true, name: true, dataset: true } },
   statusFilter: true,
   frequency: true,
   weekday: true,
@@ -76,6 +85,14 @@ function toResponse(row: Row, now: Date): ScheduledReportResponse {
     id: row.id,
     owner: row.owner,
     kind: row.kind,
+    builderReport: row.builderReport
+      ? {
+          id: row.builderReport.id,
+          name: row.builderReport.name,
+          // Written only from a checked `BuilderDataset` (`SavedBuilderReportsService.create`).
+          dataset: row.builderReport.dataset as BuilderDataset,
+        }
+      : null,
     statusFilter: row.statusFilter,
     frequency: row.frequency,
     weekday: row.weekday,
@@ -140,10 +157,14 @@ export class ScheduledReportsService {
     user: Caller,
     query: ScheduleRecipientsQuery,
   ): Promise<ScheduleRecipientPage> {
+    const builderRoles = query.builderReportId
+      ? await this.builderRoles(user, query.builderReportId)
+      : null;
     const where: Prisma.UserWhereInput = {
       AND: [
         this.reach(user),
         { archivedAt: null },
+        ...(builderRoles ? [{ role: { in: builderRoles } }] : []),
         ...(query.kind ? [recipientRoleFilter(query.kind)] : []),
         ...(query.q
           ? [{ name: { contains: query.q, mode: 'insensitive' as const } }]
@@ -167,12 +188,21 @@ export class ScheduledReportsService {
     dto: CreateScheduledReportDto,
     now = new Date(),
   ): Promise<ScheduledReportResponse> {
-    if (!canOpenReport(user.role, dto.kind)) {
-      throw new ForbiddenException('You do not have permission to do this.');
+    if ((dto.kind === undefined) === (dto.builderReportId === undefined)) {
+      throw new BadRequestException(
+        'Choose a report or one of your saved reports.',
+      );
     }
     const statusFilter = dto.statusFilter ?? null;
+    if (dto.builderReportId !== undefined) {
+      return this.createBuilder(user, dto, dto.builderReportId, now);
+    }
+    const kind = dto.kind;
+    if (kind === undefined || !canOpenReport(user.role, kind)) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
     if (statusFilter !== null) {
-      const allowed = REPORT_STATUS_FILTER[dto.kind];
+      const allowed = REPORT_STATUS_FILTER[kind];
       if (!allowed) {
         throw new BadRequestException('This report has no status filter.');
       }
@@ -180,13 +210,17 @@ export class ScheduledReportsService {
         throw new BadRequestException(`Choose a valid ${allowed.noun}.`);
       }
     }
-    await this.assertRecipients(user, dto.recipientIds, dto.kind);
+    await this.assertRecipients(
+      user,
+      dto.recipientIds,
+      recipientRoleFilter(kind),
+    );
     const weekly = dto.frequency === 'WEEKLY';
     const created = await this.prisma.scheduledReport.create({
       data: {
         agencyId: user.agencyId,
         ownerId: user.id,
-        kind: dto.kind,
+        kind,
         statusFilter,
         frequency: dto.frequency,
         weekday: weekly ? (dto.weekday ?? null) : null,
@@ -200,6 +234,64 @@ export class ScheduledReportsService {
       select: SELECT,
     });
     return toResponse(created, now);
+  }
+
+  /**
+   * A schedule of one of the caller's saved builder reports (T-2300, D-22300): the saved report must be the caller's own
+   * and live (404 otherwise), the caller must still use the builder (403), and every recipient must hold a role that is
+   * offered all its columns (`builderRecipientRoles`). The standard report's status filter does not apply.
+   */
+  private async createBuilder(
+    user: Caller,
+    dto: CreateScheduledReportDto,
+    builderReportId: string,
+    now: Date,
+  ): Promise<ScheduledReportResponse> {
+    if (!canUseReportBuilder(user.role)) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
+    if (dto.statusFilter) {
+      throw new BadRequestException('A saved report has its own filter.');
+    }
+    const roles = await this.builderRoles(user, builderReportId);
+    await this.assertRecipients(user, dto.recipientIds, {
+      role: { in: roles },
+    });
+    const weekly = dto.frequency === 'WEEKLY';
+    const created = await this.prisma.scheduledReport.create({
+      data: {
+        agencyId: user.agencyId,
+        ownerId: user.id,
+        builderReportId,
+        frequency: dto.frequency,
+        weekday: weekly ? (dto.weekday ?? null) : null,
+        dayOfMonth: weekly ? null : (dto.dayOfMonth ?? null),
+        sendMinute: parseShiftTime(dto.time),
+        activeFrom: now,
+        recipients: {
+          create: dto.recipientIds.map((userId) => ({ userId })),
+        },
+      },
+      select: SELECT,
+    });
+    return toResponse(created, now);
+  }
+
+  /** The roles that may get the caller's saved report: 404 for one that is not theirs or is archived. */
+  private async builderRoles(user: Caller, id: string): Promise<Role[]> {
+    const saved = await this.prisma.savedBuilderReport.findFirst({
+      where: {
+        AND: [{ id }, savedBuilderReportScope(user), { archivedAt: null }],
+      },
+      select: { dataset: true, columns: true },
+    });
+    if (!saved) throw new NotFoundException('This saved report was not found.');
+    return builderRecipientRoles(
+      this.prisma,
+      user.agencyId,
+      saved.dataset as BuilderDataset,
+      saved.columns,
+    );
   }
 
   /** Stops the sending without losing the schedule. 409 when it is already paused. */
@@ -306,14 +398,14 @@ export class ScheduledReportsService {
   private async assertRecipients(
     user: Caller,
     ids: string[],
-    kind: ReportKind,
+    roleFilter: Prisma.UserWhereInput,
   ): Promise<void> {
     const found = await this.prisma.user.count({
       where: {
         AND: [
           { id: { in: ids } },
           { archivedAt: null },
-          recipientRoleFilter(kind),
+          roleFilter,
           this.reach(user),
         ],
       },

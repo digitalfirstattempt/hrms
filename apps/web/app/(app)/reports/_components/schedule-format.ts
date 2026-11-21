@@ -1,7 +1,9 @@
 import { REPORT_LABEL, REPORT_STATUS_FILTER, SCHEDULE_WEEKDAY_LABEL, type ReportKind } from "@fa/shared";
 
 /** The report a schedule sends, with its status or category filter when it has one: "Client performance, Active". */
-export function scheduleReportName(schedule: { kind: ReportKind; statusFilter: string | null }): string {
+export function scheduleReportName(schedule: { kind: ReportKind | null; statusFilter: string | null; builderReport?: { name: string } | null }): string {
+  // A saved custom report (T-2300) shows its own name; it has no status filter.
+  if (schedule.kind === null) return schedule.builderReport ? `${schedule.builderReport.name} (saved report)` : "Saved report";
   const filter = REPORT_STATUS_FILTER[schedule.kind];
   const label = schedule.statusFilter && filter ? filter.label[schedule.statusFilter] : null;
   return label ? `${REPORT_LABEL[schedule.kind]}, ${label}` : REPORT_LABEL[schedule.kind];

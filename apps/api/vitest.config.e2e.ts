@@ -19,6 +19,10 @@ const SERIAL_SPECS = [
   'test/vendor-agreement-pdf.e2e-spec.ts',
   // Publishing also tells every active vendor in the database (T-2201).
   'test/vendor-agreement-notices.e2e-spec.ts',
+  // `ScheduledReportRunner.runDue` runs every due schedule in the database, so two files that drive it would send and
+  // fail each other's schedules (T-2300).
+  'test/scheduled-reports.e2e-spec.ts',
+  'test/saved-builder-reports.e2e-spec.ts',
 ];
 
 export default defineConfig({

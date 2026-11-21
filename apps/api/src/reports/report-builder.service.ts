@@ -24,6 +24,7 @@ import {
   type BuilderFilters,
   type BuilderRow,
 } from './report-builder.js';
+import { csvCell, csvField } from './report-csv.js';
 import { reportPdf } from './report-pdf.js';
 import { reportWindow, type Caller } from './report-metrics.js';
 import { reportXlsx } from './report-xlsx.js';
@@ -120,6 +121,45 @@ export class ReportBuilderService {
     };
   }
 
+  /**
+   * Every matching row as CSV for a scheduled mail (T-2300), as `user`. Same row cap as a download: a bigger match is a
+   * 400 sentence, never cut short. The CSV has the column labels and the rows, no totals row.
+   */
+  async csv(
+    user: Caller,
+    dataset: BuilderDataset,
+    query: Pick<ExportBuilderQuery, 'columns' | 'from' | 'to' | 'q' | 'filter'>,
+    now = new Date(),
+  ): Promise<{ fileName: string; csv: string; rowCount: number }> {
+    const columns = await this.columns(user, dataset, query.columns);
+    const filters = this.filters(dataset, query, now);
+    const def = BUILDER_DATASET_DEFS[dataset];
+    const fee = columns.some((c) => c.key === 'jobFee');
+    const today = indiaDay(now);
+    const rows = await this.prisma.$transaction(async (db) => {
+      const total = await def.count(db, user, filters, today);
+      if (total > BUILDER_EXPORT_MAX_ROWS) {
+        throw new BadRequestException(
+          `This report has ${total} rows and a download holds at most ${BUILDER_EXPORT_MAX_ROWS}. Narrow the dates or filters, then download again.`,
+        );
+      }
+      return def.find(
+        db,
+        user,
+        filters,
+        { skip: 0, take: BUILDER_EXPORT_MAX_ROWS },
+        today,
+        fee,
+      );
+    }, READ_TRANSACTION);
+    const table = rows.map((row) => cells(row, columns));
+    return {
+      fileName: `${BUILDER_DATASET_LABEL[dataset].toLowerCase()}-${filters.from}-to-${filters.to}.csv`,
+      csv: builderCsv(columns, table),
+      rowCount: table.length,
+    };
+  }
+
   private render(
     format: BuilderExportFormat,
     file: {
@@ -144,7 +184,7 @@ export class ReportBuilderService {
    * may not read, is a 400: the list offered to the caller is `builderColumnsFor`, and nothing
    * outside it is ever selected.
    */
-  private async columns(
+  async columns(
     user: Caller,
     dataset: BuilderDataset,
     keys: string[],
@@ -177,6 +217,15 @@ export class ReportBuilderService {
       filter: builderFilterValue(dataset, query.filter),
     };
   }
+}
+
+/** A builder CSV: the labels then every row (no totals row), CRLF line ends, UTF-8 byte-order mark, like `reportCsv`. */
+function builderCsv(columns: ReportColumn[], table: ReportCell[][]): string {
+  const lines = [
+    columns.map((c) => csvField(c.label)),
+    ...table.map((row) => row.map((cell, i) => csvCell(columns[i], cell))),
+  ];
+  return '﻿' + lines.map((l) => l.join(',')).join('\r\n') + '\r\n';
 }
 
 /** The row's values for the chosen columns, in column order. */

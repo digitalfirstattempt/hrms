@@ -216,4 +216,35 @@ describe('ReportBuilderService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  describe('csv (scheduled mail, T-2300)', () => {
+    it('writes the labels and no totals row, with the preview total as its row count', async () => {
+      const { service } = setup(0);
+      const file = await service.csv(
+        caller('BOSS'),
+        'CANDIDATES',
+        { columns: ['code', 'name'] },
+        NOW,
+      );
+      expect(file.rowCount).toBe(0);
+      expect(file.csv).toBe('\uFEFFCode,Name\r\n');
+      expect(file.fileName).toBe('candidates-2026-10-01-to-2026-10-15.csv');
+    });
+
+    it('refuses a match over the row cap and a column the role may not read', async () => {
+      const { service, db } = setup(BUILDER_EXPORT_MAX_ROWS + 1);
+      await expect(
+        service.csv(caller('BOSS'), 'CANDIDATES', { columns: ['name'] }, NOW),
+      ).rejects.toThrow(/at most/);
+      expect(db.candidate.findMany).not.toHaveBeenCalled();
+      await expect(
+        service.csv(
+          caller('RECRUITER'),
+          'SUBMISSIONS',
+          { columns: ['jobFee'] },
+          NOW,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
 });
