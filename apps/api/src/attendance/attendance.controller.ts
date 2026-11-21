@@ -34,6 +34,7 @@ import {
   type UploadedCsv,
 } from './attendance-import.service.js';
 import { AttendanceImportResponse } from './dto/attendance-import.response.js';
+import { ImportAttendanceQuery } from './dto/import-attendance.query.js';
 import {
   AttendanceExportService,
   type AttendanceCsv,
@@ -95,6 +96,7 @@ export class AttendanceController {
   /**
    * Loads attendance days from a CSV (T-1911, D-1911): columns `email`, `date`, `check_in`, optional `check_out`. Owner and
    * Manager, for the people their attendance scope covers; the rest of the file loads when a row is refused.
+   * `?dryRun=true` (T-2319, D-22319) runs every check and returns the same result without writing a row.
    */
   @Post('import')
   @HttpCode(200)
@@ -117,8 +119,9 @@ export class AttendanceController {
   importDays(
     @CurrentUser() user: SessionUser,
     @UploadedFile() file: UploadedCsv | undefined,
+    @Query() query: ImportAttendanceQuery,
   ): Promise<AttendanceImportResponse> {
-    return this.imports.run(user, file);
+    return this.imports.run(user, file, query.dryRun === true);
   }
 
   /**

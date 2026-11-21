@@ -184,3 +184,21 @@ export function useImportAttendance() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
   });
 }
+
+/** Checks an attendance CSV without saving anything (`POST /attendance/import?dryRun=true`, T-2319): the same rejected rows as the import, no days written. */
+export function useCheckAttendanceImport() {
+  return useMutation({
+    mutationFn: (file: File) =>
+      unwrap(
+        api.POST("/attendance/import", {
+          params: { query: { dryRun: true } },
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
+  });
+}

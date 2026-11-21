@@ -86,3 +86,28 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+// T-2319, D-22319: "Check rows" lists the refused rows without saving anything; Import then gives the same list.
+test("Check rows shows the row errors and saves nothing, then Import shows the same errors", async ({ page }) => {
+  const errors = consoleErrors(page);
+  await signInAs(page, "BOSS");
+  const person = userFor("RECRUITER").email;
+  const day = uniqueDay();
+  const csv = `email,date,check_in,check_out\n${person},${day},09:30,18:00\n${person},not-a-date,09:30,18:00\n`;
+
+  const sheet = await openSheet(page);
+  await choose(page, csv);
+  await sheet.getByRole("button", { name: "Check rows" }).click();
+  const result = sheet.getByRole("region", { name: "Import result" });
+  await expect(result).toContainText("nothing was saved");
+  await expect(result).toContainText("1 day would be added, 1 would not be imported.");
+  const bad = result.getByRole("row").filter({ hasText: "Enter the date as YYYY-MM-DD." });
+  await expect(bad).toContainText("3");
+  await expect(bad).toContainText(person);
+
+  // Nothing was written: the real import still adds the good row and lists the same bad one.
+  await sheet.getByRole("button", { name: "Import attendance" }).click();
+  await expect(result).toContainText("1 day added, 1 not imported.");
+  await expect(result.getByRole("row").filter({ hasText: "Enter the date as YYYY-MM-DD." })).toContainText("3");
+  expect(errors).toEqual([]);
+});

@@ -13418,6 +13418,7 @@ export interface components {
         };
         AttendanceImportResponse: {
             created: number;
+            dryRun: boolean;
             rejected: components["schemas"]["AttendanceImportProblem"][];
         };
         StartBreakDto: {
@@ -28691,7 +28692,10 @@ export interface operations {
     };
     AttendanceController_importDays: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description When true, every row is checked and the same result is returned, but no attendance day is written; `created` is the number that would be added. */
+                dryRun?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
