@@ -1,7 +1,9 @@
 import {
   INTERVIEW_OUTCOMES,
+  INTERVIEW_RESULT_FILTERS,
   INTERVIEW_STATUSES,
   type InterviewOutcome,
+  type InterviewResultFilter,
   type InterviewStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -41,6 +43,15 @@ export class ListInterviewsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(INTERVIEW_OUTCOMES, { message: 'Choose a valid outcome.' })
   outcome?: InterviewOutcome;
+
+  /**
+   * The interview tracker's result filter (T-2332, FLOW-033 and FLOW-034): Selected, Rejected, Not
+   * interested or Hold (a Completed interview with that result), or Pending (Scheduled, past, no result).
+   */
+  @ApiPropertyOptional({ enum: INTERVIEW_RESULT_FILTERS })
+  @IsOptional()
+  @IsIn(INTERVIEW_RESULT_FILTERS, { message: 'Choose a valid result.' })
+  result?: InterviewResultFilter;
 
   @ApiPropertyOptional({ enum: INTERVIEW_LINEUPS })
   @IsOptional()

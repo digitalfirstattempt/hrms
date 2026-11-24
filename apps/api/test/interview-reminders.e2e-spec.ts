@@ -461,4 +461,77 @@ describe('Interview reminders (e2e)', () => {
       expect(await followUps(t.recCookie)).toEqual([]);
     });
   });
+
+  describe('next-day reminder of an interview with no result (T-2332, FLOW-033)', () => {
+    const pendings = async (cookie: string) => {
+      await get(cookie, '/notifications/unread-count').expect(200);
+      const res = await get(
+        cookie,
+        '/notifications?kind=INTERVIEW_PENDING_OUTCOME',
+      ).expect(200);
+      return res.body.items as Item[];
+    };
+
+    /** An interview booked ahead, then moved in the database to `daysAgo` days back (the API refuses a past time). */
+    async function past(t: Awaited<ReturnType<typeof team>>, daysAgo: number) {
+      const { submissionId, candidateName } = await submit(
+        t.recCookie,
+        t.requirement.id,
+      );
+      const interviewId = await schedule(t.recCookie, submissionId, 60);
+      await prisma.interview.update({
+        where: { id: interviewId },
+        data: {
+          scheduledAt: new Date(Date.now() - daysAgo * 24 * 60 * MINUTE_MS),
+        },
+      });
+      return { interviewId, candidateName };
+    }
+
+    it('reminds the recruiter and their Team Lead once, and nobody else', async () => {
+      const t = await team();
+      const { candidateName, interviewId } = await past(t, 1);
+      const forRec = await pendings(t.recCookie);
+      const forTl = await pendings(t.tlCookie);
+      for (const items of [forRec, forTl]) {
+        expect(items).toHaveLength(1);
+        expect(items[0]?.message).toContain('Result pending');
+        expect(items[0]?.message).toContain(candidateName);
+      }
+      expect(await pendings(t.otherCookie)).toEqual([]);
+      expect(await pendings(t.recCookie)).toHaveLength(1);
+      const listed = await get(
+        t.recCookie,
+        '/interviews?result=PENDING',
+      ).expect(200);
+      expect(listed.body.items.map((i: { id: string }) => i.id)).toContain(
+        interviewId,
+      );
+    });
+
+    it('raises none when a result exists, the date is ahead, the interview is cancelled or it is over three days old', async () => {
+      const t = await team();
+      const withResult = await past(t, 1);
+      const cancelled = await past(t, 1);
+      const old = await past(t, 5);
+      await send('patch', t.recCookie, `/interviews/${cancelled.interviewId}`, {
+        status: 'CANCELLED',
+        note: 'Outcome noted',
+      }).expect(200);
+      await send(
+        'patch',
+        t.recCookie,
+        `/interviews/${withResult.interviewId}`,
+        {
+          result: 'HOLD',
+          note: 'Waiting on budget',
+        },
+      ).expect(200);
+      // Booked ahead and left there: not pending yet.
+      const { submissionId } = await submit(t.recCookie, t.requirement.id);
+      await schedule(t.recCookie, submissionId, 3 * 24 * 60);
+      expect(await pendings(t.recCookie)).toEqual([]);
+      expect(old.interviewId).toBeTruthy();
+    });
+  });
 });

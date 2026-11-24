@@ -1,4 +1,4 @@
-import type { InterviewOutcome } from "@fa/shared";
+import type { InterviewOutcome, InterviewResultFilter } from "@fa/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -15,13 +15,20 @@ export type LineupFilter = Pick<ListQuery, "when" | "from" | "to" | "candidateId
 export const INTERVIEWS = "interviews";
 
 /**
- * One page of interviews (`GET /interviews?when=`, narrowed to one dashboard-donut `outcome` when given, T-776). Read by the Interviews page and the dashboard card, so it lives here and not in a module's `_components`;
+ * One page of interviews (`GET /interviews?when=`, narrowed to one dashboard-donut `outcome` when given, T-776, or to one `result` or Pending, T-2332; a result is searched across every date, so pass no `when` with it). Read by the Interviews page and the dashboard card, so it lives here and not in a module's `_components`;
  * its key starts with the slug, so `useScheduleInterview` and `useUpdateInterview` (interviews/_components/queries.ts) invalidate it.
  */
-export function useInterviews(when: When, page: number, pageSize: number, enabled = true, outcome?: InterviewOutcome) {
+export function useInterviews(
+  when: When | undefined,
+  page: number,
+  pageSize: number,
+  enabled = true,
+  outcome?: InterviewOutcome,
+  result?: InterviewResultFilter,
+) {
   return useQuery({
-    queryKey: [INTERVIEWS, "list", { when, page, pageSize, outcome }],
-    queryFn: () => unwrap(api.GET("/interviews", { params: { query: { when, page, pageSize, outcome } } })),
+    queryKey: [INTERVIEWS, "list", { when, page, pageSize, outcome, result }],
+    queryFn: () => unwrap(api.GET("/interviews", { params: { query: { when, page, pageSize, outcome, result } } })),
     placeholderData: keepPreviousData,
     enabled,
   });

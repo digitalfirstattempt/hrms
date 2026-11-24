@@ -4,6 +4,8 @@ import {
   InterviewRemindersService,
   followUpInterviews,
   followUpMessage,
+  pendingOutcomeInterviews,
+  pendingOutcomeMessage,
   dueInterviews,
   reminderMessage,
 } from './interview-reminders.service.js';
@@ -288,7 +290,8 @@ describe('InterviewRemindersService follow-up', () => {
           },
           changes: [{ rescheduleSide: 'CANDIDATE', note: 'Travelling' }],
         },
-      ]);
+      ])
+      .mockResolvedValueOnce([]);
     const service = new InterviewRemindersService(
       {
         interview: { findMany },
@@ -316,5 +319,51 @@ describe('InterviewRemindersService follow-up', () => {
       ],
       skipDuplicates: true,
     });
+  });
+});
+
+describe('pendingOutcomeInterviews (T-2332)', () => {
+  const caller = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(1),
+  };
+
+  it('is a still-scheduled interview with no result dated before today, within three days', () => {
+    const where = pendingOutcomeInterviews(
+      { ...caller, role: 'RECRUITER' },
+      NOW,
+    );
+    const today = new Date('2026-10-30T18:30:00Z');
+    expect(where).toMatchObject({
+      status: 'SCHEDULED',
+      result: null,
+      scheduledAt: {
+        gte: new Date(today.getTime() - 3 * 24 * 3600 * 1000),
+        lt: today,
+      },
+    });
+    expect(JSON.stringify(where)).toContain(id(1));
+  });
+
+  it('adds the Team Lead team and leaves it out for a Recruiter', () => {
+    expect(
+      JSON.stringify(pendingOutcomeInterviews({ ...caller, role: 'TL' }, NOW)),
+    ).toContain('reportsToId');
+    expect(
+      JSON.stringify(
+        pendingOutcomeInterviews({ ...caller, role: 'RECRUITER' }, NOW),
+      ),
+    ).not.toContain('reportsToId');
+  });
+
+  it('words the reminder with the candidate, job, client and date', () => {
+    expect(
+      pendingOutcomeMessage(
+        new Date('2026-10-30T05:30:00Z'),
+        'Deepa',
+        'Telecaller',
+        'Deepa Textiles',
+      ),
+    ).toContain('Result pending: Deepa for Telecaller (Deepa Textiles)');
   });
 });

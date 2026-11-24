@@ -22091,6 +22091,7 @@
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+                "INTERVIEW_PENDING_OUTCOME",
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
@@ -23378,6 +23379,21 @@
             }
           },
           {
+            "name": "result",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SELECTED",
+                "REJECTED",
+                "NOT_INTERESTED",
+                "HOLD",
+                "PENDING"
+              ]
+            }
+          },
+          {
             "name": "lineup",
             "required": false,
             "in": "query",
@@ -23558,6 +23574,21 @@
             }
           },
           {
+            "name": "result",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SELECTED",
+                "REJECTED",
+                "NOT_INTERESTED",
+                "HOLD",
+                "PENDING"
+              ]
+            }
+          },
+          {
             "name": "lineup",
             "required": false,
             "in": "query",
@@ -23696,6 +23727,21 @@
                 "COMPLETED",
                 "NO_SHOW",
                 "SELECTED"
+              ]
+            }
+          },
+          {
+            "name": "result",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SELECTED",
+                "REJECTED",
+                "NOT_INTERESTED",
+                "HOLD",
+                "PENDING"
               ]
             }
           },
@@ -45289,6 +45335,7 @@
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+                "INTERVIEW_PENDING_OUTCOME",
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
@@ -45474,6 +45521,7 @@
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+                "INTERVIEW_PENDING_OUTCOME",
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
@@ -45624,6 +45672,7 @@
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+                "INTERVIEW_PENDING_OUTCOME",
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
@@ -69751,6 +69800,7 @@
               "CANDIDATE_SELECTED",
               "INVOICE_EXPECTED_DUE",
               "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+              "INTERVIEW_PENDING_OUTCOME",
               "SHORTFALL_RAISED",
               "CANDIDATE_REUSED",
               "SHORTFALL_DECIDED",
@@ -69936,6 +69986,7 @@
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+                "INTERVIEW_PENDING_OUTCOME",
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
@@ -70033,6 +70084,7 @@
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+                "INTERVIEW_PENDING_OUTCOME",
                 "SHORTFALL_RAISED",
                 "CANDIDATE_REUSED",
                 "SHORTFALL_DECIDED",
@@ -71611,6 +71663,9 @@
             ],
             "nullable": true
           },
+          "pending": {
+            "type": "boolean"
+          },
           "submission": {
             "$ref": "#/components/schemas/InterviewSubmissionSummary"
           },
@@ -71637,6 +71692,7 @@
           "originalTimeSet",
           "rescheduleSide",
           "result",
+          "pending",
           "submission",
           "createdBy",
           "createdAt"
@@ -86386,6 +86442,7 @@
               "CANDIDATE_SELECTED",
               "INVOICE_EXPECTED_DUE",
               "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+              "INTERVIEW_PENDING_OUTCOME",
               "SHORTFALL_RAISED",
               "CANDIDATE_REUSED",
               "SHORTFALL_DECIDED",
@@ -96207,6 +96264,7 @@
               "CANDIDATE_SELECTED",
               "INVOICE_EXPECTED_DUE",
               "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+              "INTERVIEW_PENDING_OUTCOME",
               "SHORTFALL_RAISED",
               "CANDIDATE_REUSED",
               "SHORTFALL_DECIDED",
@@ -96367,6 +96425,7 @@
               "CANDIDATE_SELECTED",
               "INVOICE_EXPECTED_DUE",
               "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+              "INTERVIEW_PENDING_OUTCOME",
               "SHORTFALL_RAISED",
               "CANDIDATE_REUSED",
               "SHORTFALL_DECIDED",
@@ -96539,6 +96598,7 @@
               "CANDIDATE_SELECTED",
               "INVOICE_EXPECTED_DUE",
               "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+              "INTERVIEW_PENDING_OUTCOME",
               "SHORTFALL_RAISED",
               "CANDIDATE_REUSED",
               "SHORTFALL_DECIDED",

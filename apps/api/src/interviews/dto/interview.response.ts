@@ -91,6 +91,10 @@ export class InterviewResponse {
   @ApiProperty({ enum: INTERVIEW_RESULTS, nullable: true })
   result: InterviewResult | null;
 
+  /** Scheduled, the time has passed and no result is recorded: the explicit Pending state (T-2332, D-22332). */
+  @ApiProperty()
+  pending: boolean;
+
   @ApiProperty({ type: InterviewSubmissionSummary })
   submission: InterviewSubmissionSummary;
 
