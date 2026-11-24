@@ -77,6 +77,14 @@ export class CompanySettingsResponse {
   @ApiProperty({ example: 'FA/26-27/0001' })
   nextInvoiceNumber: string;
 
+  /** The staffing invoice prefix: the Owner's setting `invoices.staffingNumberPrefix` (T-2336, D-22336). */
+  @ApiProperty({ example: 'SI' })
+  staffingNumberPrefix: string;
+
+  /** The number the next staffing invoice dated today gets, from the staffing series' own counter. Only shown. */
+  @ApiProperty({ example: 'SI/26-27/0001' })
+  nextStaffingInvoiceNumber: string;
+
   /** What is still missing before an invoice can be raised, in words (GSTIN, state, legal name, ...). Empty when ready. */
   @ApiProperty({ type: [String] })
   missing: string[];

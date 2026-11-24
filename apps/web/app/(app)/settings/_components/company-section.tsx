@@ -55,6 +55,8 @@ function GstSetup({ settings }: { settings: CompanySettings }) {
     ["GST rate", `${settings.gstRatePercent}%`],
     ["Number prefix", settings.numberPrefix],
     ["Next invoice number", settings.nextInvoiceNumber],
+    ["Staffing number prefix", settings.staffingNumberPrefix],
+    ["Next staffing invoice number", settings.nextStaffingInvoiceNumber],
   ];
   return (
     <div className="grid gap-3 rounded-xl border bg-card p-4" aria-labelledby="gst-setup-heading" role="group">

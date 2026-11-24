@@ -19759,6 +19759,10 @@ export interface components {
             numberPrefix: string;
             /** @example FA/26-27/0001 */
             nextInvoiceNumber: string;
+            /** @example SI */
+            staffingNumberPrefix: string;
+            /** @example SI/26-27/0001 */
+            nextStaffingInvoiceNumber: string;
             missing: string[];
             /** Format: date-time */
             updatedAt: string | null;

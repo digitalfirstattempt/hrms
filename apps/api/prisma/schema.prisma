@@ -5451,7 +5451,7 @@ model Invoice {
   depositEntries        ClientDepositEntry[]
   draft                 InvoiceDraft?
 
-  @@unique([agencyId, financialYear, seq])
+  @@unique([agencyId, financialYear, kind, seq])
   @@unique([agencyId, number])
   @@unique([clientId, billingMonth, siteKey], where: raw("\"kind\" = 'STAFFING' AND \"status\" = 'ISSUED' AND NOT \"supplementary\""))
   @@index([clientId])
@@ -5463,7 +5463,7 @@ model Invoice {
   @@map("invoices")
 }
 
-/// The counter of the statutory invoice number, one row per financial year (T-512, D-097). Raising an invoice runs
+/// The counter of the statutory invoice number, one row per financial year and invoice kind (T-512, D-097, T-2336). Raising an invoice runs
 /// `INSERT ... ON CONFLICT ("financialYear") DO UPDATE SET "lastSeq" = "lastSeq" + 1 RETURNING "lastSeq"` in the raise
 /// transaction: the row lock queues raises of one year and a rollback gives the number back. The first raise of a year
 /// creates its row, so each 1 April starts again at 1 with no job.
@@ -5473,11 +5473,13 @@ model InvoiceSeries {
   agencyId      String
   agency        Agency   @relation(fields: [agencyId], references: [id])
   financialYear String
+  /// The series: placement invoices and staffing invoices count apart (T-2336, D-22336).
+  kind          InvoiceKind @default(PLACEMENT)
   /// The last `seq` handed out (CHECK > 0).
   lastSeq       Int
   updatedAt     DateTime @updatedAt
 
-  @@id([agencyId, financialYear])
+  @@id([agencyId, financialYear, kind])
   @@index([agencyId])
   @@map("invoice_series")
 }

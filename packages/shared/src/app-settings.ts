@@ -185,6 +185,17 @@ export const APP_SETTINGS = {
     description:
       "The start of every invoice number, as in FA/26-27/0001. The serial keeps counting within the financial year when the prefix changes, so there is no gap. An invoice already raised keeps its number.",
   },
+  "invoices.staffingNumberPrefix": {
+    type: "text",
+    default: "SI",
+    maxLength: 4,
+    multiline: false,
+    pattern: INVOICE_PREFIX_PATTERN,
+    patternMessage: "Use 1 to 4 capital letters or digits, such as SI.",
+    label: "Staffing invoice number prefix",
+    description:
+      "The start of every staffing invoice number, as in SI/26-27/0001. Staffing invoices count in their own series, apart from placement invoices. Keep it different from the invoice number prefix, so no two invoices share a number. An invoice already raised keeps its number.",
+  },
   "invoices.requireApproval": {
     type: "boolean",
     default: false,

@@ -2352,7 +2352,7 @@ describe('Invoices (e2e)', () => {
       });
       expect(seqs.map((r) => r.seq)).toEqual([1, 2, 3, 4]);
       const series = await prisma.invoiceSeries.findFirstOrThrow({
-        where: { financialYear: '2015-16' },
+        where: { financialYear: '2015-16', kind: 'PLACEMENT' },
       });
       expect(series.lastSeq).toBe(4);
     });

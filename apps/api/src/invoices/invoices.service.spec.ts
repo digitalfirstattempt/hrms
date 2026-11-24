@@ -804,6 +804,7 @@ describe('InvoicesService.raise: the statutory number (D-097)', () => {
     expect(aggregate.where).toEqual({
       agencyId: ACCOUNTS.agencyId,
       financialYear: '2025-26',
+      kind: 'PLACEMENT',
     });
   });
 
