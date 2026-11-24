@@ -91,6 +91,7 @@ export function incentiveSelect(caller: Caller) {
     joiningCount: true,
     amountPaise: true,
     dueOn: true,
+    receiptOn: true,
     status: true,
     heldAt: true,
     holdReason: true,
@@ -114,6 +115,7 @@ function toResponse(row: IncentiveRow): IncentiveResponse {
     joining,
     month,
     dueOn,
+    receiptOn,
     paidOn,
     createdAt,
     feePaise,
@@ -129,6 +131,7 @@ function toResponse(row: IncentiveRow): IncentiveResponse {
     month: fromDbDate(month).slice(0, 7),
     feePaise: feePaise ?? null,
     dueOn: fromDbDate(dueOn),
+    receiptOn: fromDbDate(receiptOn),
     paidOn: fromDbDate(paidOn),
     createdAt: createdAt.toISOString(),
   };
@@ -176,6 +179,7 @@ export class IncentivesService {
           heldAt: true,
           amountPaise: true,
           dueOn: true,
+          receiptOn: true,
           joining: {
             select: {
               invoiceLines: EARNINGS_LINE,
@@ -200,9 +204,12 @@ export class IncentivesService {
             heldAt: row.heldAt,
             amountPaise: row.amountPaise,
             dueOn: fromDbDate(row.dueOn),
-            clientPaid: row.joining
-              ? line !== null && invoicePaid(line.invoice)
-              : null,
+            // A receipt row is client money already received, whatever the rest of the invoice is (T-2333).
+            clientPaid: row.receiptOn
+              ? true
+              : row.joining
+                ? line !== null && invoicePaid(line.invoice)
+                : null,
           },
           today,
         );

@@ -1,6 +1,7 @@
 import {
   incentiveDueOn,
   percentOfFeePaise,
+  receiptsReleaseSchedule,
   slabAmountPaise,
   slabRatePaise,
 } from './incentive-amount.js';
@@ -68,5 +69,67 @@ describe('incentiveDueOn', () => {
   it('is the joining date when the client has no billing days', () => {
     expect(incentiveDueOn('2026-11-03', null)).toBe('2026-11-03');
     expect(incentiveDueOn('2026-11-03', 0)).toBe('2026-11-03');
+  });
+});
+
+describe('receiptsReleaseSchedule (T-2333, FLOW-046/047)', () => {
+  const invoice = { totalPaise: 1_180_000, offsetPaise: 0 };
+  const tenPercent = (fee: number) => percentOfFeePaise(fee, 1000);
+
+  it('releases a part per receipt, summing to the whole, each due receipt + 7', () => {
+    const parts = receiptsReleaseSchedule(
+      1_000_000,
+      invoice,
+      [
+        { receivedOn: '2026-11-15', paise: 590_000 },
+        { receivedOn: '2026-11-10', paise: 590_000 },
+      ],
+      tenPercent,
+    );
+    expect(parts.map((p) => p.receivedOn)).toEqual([
+      '2026-11-10',
+      '2026-11-15',
+    ]);
+    expect(parts.map((p) => p.dueOn)).toEqual(['2026-11-17', '2026-11-22']);
+    expect(parts.map((p) => p.amountPaise)).toEqual([50_000, 50_000]);
+    expect(parts.reduce((a, p) => a + p.feePaise, 0)).toBe(1_000_000);
+  });
+
+  it('rounds down so the parts never overpay the whole', () => {
+    const parts = receiptsReleaseSchedule(
+      1_000_001,
+      { totalPaise: 3, offsetPaise: 0 },
+      [
+        { receivedOn: '2026-11-01', paise: 1 },
+        { receivedOn: '2026-11-02', paise: 1 },
+        { receivedOn: '2026-11-03', paise: 1 },
+      ],
+      tenPercent,
+    );
+    expect(parts.reduce((a, p) => a + p.amountPaise, 0)).toBeLessThanOrEqual(
+      tenPercent(1_000_001),
+    );
+    expect(parts.every((p) => p.amountPaise >= 0)).toBe(true);
+  });
+
+  it('leaves credit notes and write-offs out and caps over-collection', () => {
+    const credited = receiptsReleaseSchedule(
+      1_000_000,
+      { totalPaise: 1_180_000, offsetPaise: 590_000 },
+      [{ receivedOn: '2026-11-10', paise: 590_000 }],
+      tenPercent,
+    );
+    // Only cash counts: a share of the fee relative to the invoice total.
+    expect(credited[0]?.amountPaise).toBe(50_000);
+    const over = receiptsReleaseSchedule(
+      1_000_000,
+      invoice,
+      [
+        { receivedOn: '2026-11-10', paise: 1_180_000 },
+        { receivedOn: '2026-11-11', paise: 500_000 },
+      ],
+      tenPercent,
+    );
+    expect(over.map((p) => p.amountPaise)).toEqual([100_000, 0]);
   });
 });

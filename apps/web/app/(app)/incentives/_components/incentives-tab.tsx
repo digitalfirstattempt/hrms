@@ -150,7 +150,10 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
                     <TableCell className="whitespace-nowrap">{incentive.joiningDate ? formatBusinessDate(incentive.joiningDate) : "—"}</TableCell>
                     <TableCell className="whitespace-nowrap">{incentive.joiningStatus ? JOINING_STATUS_LABEL[incentive.joiningStatus] : "—"}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatMonth(incentive.month)}</TableCell>
-                    <TableCell className="whitespace-nowrap">{formatBusinessDate(incentive.dueOn)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {formatBusinessDate(incentive.dueOn)}
+                      {incentive.receiptOn && <span className="mt-1 block text-xs text-muted-foreground">Receipt {formatBusinessDate(incentive.receiptOn)}</span>}
+                    </TableCell>
                     <TableCell className="text-right whitespace-nowrap">
                       <span className="block font-medium tabular">{formatPaise(incentive.amountPaise)}</span>
                     </TableCell>
