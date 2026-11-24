@@ -12,6 +12,7 @@ import {
   INTERVIEW_RESULT_MOVE,
   LINEUP_STATUS_SETS,
   interviewResultNeedsReason,
+  isInterviewPending,
   needsStageApproval,
   type InterviewDetail,
   type InterviewMode,
@@ -29,7 +30,10 @@ import {
 } from '../common/data-scope.js';
 import { indiaDay, indiaDayRange, indiaDayStart } from '../common/date-only.js';
 import { weekStartOf } from '../dashboard/periods.js';
-import { interviewOutcomeWhere } from '../common/interview-outcome.js';
+import {
+  interviewOutcomeWhere,
+  interviewResultFilterWhere,
+} from '../common/interview-outcome.js';
 import {
   LIVE_SUBMISSION,
   SUBMISSION_BRIEF_SELECT,
@@ -195,6 +199,13 @@ function toResponse(row: InterviewRow): InterviewResponse {
       row.originalScheduledAt ?? row.scheduledAt
     ).toISOString(),
     originalTimeSet: originalTimeSetOf(row),
+    pending: isInterviewPending(
+      row.status,
+      row.scheduledAt,
+      row.result,
+      new Date(),
+      row.timeSet,
+    ),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -709,6 +720,9 @@ export class InterviewsService {
     } else if (time.list) filters.push(time.list);
     if (query.status) filters.push({ status: query.status });
     if (query.outcome) filters.push(interviewOutcomeWhere(query.outcome));
+    if (query.result) {
+      filters.push(interviewResultFilterWhere(query.result, new Date()));
+    }
     if (query.submissionId) filters.push({ submissionId: query.submissionId });
     if (query.candidateId) {
       filters.push({ submission: { candidateId: query.candidateId } });

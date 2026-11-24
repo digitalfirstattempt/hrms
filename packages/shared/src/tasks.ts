@@ -85,6 +85,7 @@ const NOTIFICATION_KIND_DEFS = {
   CANDIDATE_SELECTED: { label: "Candidate selected", href: "/candidates" },
   INVOICE_EXPECTED_DUE: { label: "Expected invoice due", href: "/invoices/billing-due" },
   INTERVIEW_RESCHEDULE_FOLLOW_UP: { label: "Rescheduled interview", href: "/interviews" },
+  INTERVIEW_PENDING_OUTCOME: { label: "Interview result pending", href: "/interviews?result=PENDING" },
   SHORTFALL_RAISED: { label: "Hours shortfall", href: "/attendance?tab=shortfalls", required: "Someone who reports to you finished a day under the active-hours target and waits for your decision." },
   CANDIDATE_REUSED: { label: "Candidate reused on another job", href: "/candidates" },
   SHORTFALL_DECIDED: { label: "Hours shortfall decided", href: "/attendance", required: "It tells you the decision on a day you finished under the active-hours target." },

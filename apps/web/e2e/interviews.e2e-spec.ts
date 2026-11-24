@@ -53,3 +53,17 @@ test("a Manager schedules an interview for today and sees it on the dashboard an
   await day.getByRole("button", { name: new RegExp(candidateName) }).click();
   await expect(page.getByRole("dialog", { name: `Round 1: ${candidateName}` })).toBeVisible();
 });
+
+test("the result filter covers Rejected, Not interested, Hold and Pending, and clears (T-2332)", async ({ page }) => {
+  await signInAs(page, "MANAGER");
+  await page.goto("/interviews?result=PENDING");
+  const filter = page.getByRole("group", { name: "Filter by result" });
+  for (const name of ["Selected", "Rejected", "Not interested", "Hold", "Pending"]) {
+    await expect(filter.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  await expect(filter.getByRole("button", { name: "Pending", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await filter.getByRole("button", { name: "Rejected", exact: true }).click();
+  await expect(page).toHaveURL(/result=REJECTED/);
+  await filter.getByRole("button", { name: /Clear/ }).click();
+  await expect(page).not.toHaveURL(/result=/);
+});

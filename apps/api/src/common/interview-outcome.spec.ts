@@ -1,6 +1,9 @@
 import { INTERVIEW_OUTCOMES } from '@fa/shared';
 import { describe, expect, it } from 'vitest';
-import { interviewOutcomeWhere } from './interview-outcome.js';
+import {
+  interviewOutcomeWhere,
+  interviewResultFilterWhere,
+} from './interview-outcome.js';
 
 describe('interviewOutcomeWhere', () => {
   it('uses the status for Scheduled and No show', () => {
@@ -25,5 +28,35 @@ describe('interviewOutcomeWhere', () => {
         status: 'CANCELLED',
       });
     }
+  });
+});
+
+describe('interviewResultFilterWhere (T-2332)', () => {
+  const now = new Date('2026-12-10T10:00:00Z');
+  it('maps each recorded result to a Completed interview with it', () => {
+    for (const result of [
+      'SELECTED',
+      'REJECTED',
+      'NOT_INTERESTED',
+      'HOLD',
+    ] as const) {
+      expect(interviewResultFilterWhere(result, now)).toEqual({
+        status: 'COMPLETED',
+        result,
+      });
+    }
+  });
+  it('maps Pending to a past Scheduled interview with no result', () => {
+    expect(interviewResultFilterWhere('PENDING', now)).toEqual({
+      status: 'SCHEDULED',
+      result: null,
+      OR: [
+        { timeSet: true, scheduledAt: { lt: now } },
+        {
+          timeSet: false,
+          scheduledAt: { lt: new Date('2026-12-09T10:00:00Z') },
+        },
+      ],
+    });
   });
 });

@@ -336,4 +336,68 @@ describe('Interview results (e2e)', () => {
     expect(back.status, JSON.stringify(back.body)).toBe(200);
     expect(back.body).toMatchObject({ status: 'SCHEDULED', result: null });
   });
+
+  describe('result filter and Pending (T-2332, FLOW-033 and FLOW-034)', () => {
+    const ids = async (cookie: string, result?: string) => {
+      const res = await get(
+        cookie,
+        `/interviews${result ? `?result=${result}` : ''}`,
+      ).expect(200);
+      return (res.body.items as { id: string; pending: boolean }[]).map(
+        (i) => i.id,
+      );
+    };
+
+    it.each(['SELECTED', 'REJECTED', 'NOT_INTERESTED', 'HOLD'] as const)(
+      'lists a round with result %s under that filter only',
+      async (result) => {
+        const s = await scheduled();
+        await patch(s.managerCookie, `/interviews/${s.interviewId}`, {
+          result,
+          note: 'Salary too low for Deepa',
+        }).expect(200);
+        expect(await ids(s.managerCookie, result)).toEqual([s.interviewId]);
+        for (const other of [
+          'SELECTED',
+          'REJECTED',
+          'NOT_INTERESTED',
+          'HOLD',
+          'PENDING',
+        ].filter((r) => r !== result)) {
+          expect(await ids(s.managerCookie, other)).toEqual([]);
+        }
+        expect(await ids(s.managerCookie)).toEqual([s.interviewId]);
+      },
+    );
+
+    it('shows a past scheduled round with no result as Pending, and a future or finished one not', async () => {
+      const s = await scheduled();
+      // Booked ahead: not pending.
+      expect(await ids(s.managerCookie, 'PENDING')).toEqual([]);
+      const before = await get(
+        s.managerCookie,
+        `/interviews/${s.interviewId}`,
+      ).expect(200);
+      expect(before.body.pending).toBe(false);
+      await prisma.interview.update({
+        where: { id: s.interviewId },
+        data: { scheduledAt: new Date(Date.now() - 24 * 3600 * 1000) },
+      });
+      expect(await ids(s.managerCookie, 'PENDING')).toEqual([s.interviewId]);
+      const after = await get(
+        s.managerCookie,
+        `/interviews/${s.interviewId}`,
+      ).expect(200);
+      expect(after.body.pending).toBe(true);
+      await patch(s.managerCookie, `/interviews/${s.interviewId}`, {
+        result: 'SELECTED',
+      }).expect(200);
+      expect(await ids(s.managerCookie, 'PENDING')).toEqual([]);
+    });
+
+    it('refuses an unknown result (400)', async () => {
+      const s = await scheduled();
+      await get(s.managerCookie, '/interviews?result=MAYBE').expect(400);
+    });
+  });
 });

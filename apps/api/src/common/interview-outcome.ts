@@ -1,4 +1,4 @@
-import type { InterviewOutcome } from '@fa/shared';
+import type { InterviewOutcome, InterviewResultFilter } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /** Stages that make a completed interview count as Selected (T-776, D-107): Selected, and Joined after it. */
@@ -30,4 +30,33 @@ export function interviewOutcomeWhere(
         submission: { stage: { in: [...SELECTED_STAGES] } },
       };
   }
+}
+
+/**
+ * The `result` filter of `GET /interviews` (T-2332, FLOW-033 and FLOW-034, D-22332). A recorded
+ * result is a Completed interview with that result. Pending is derived, never stored: Scheduled,
+ * no result, and the time has passed (a day-only interview once its whole day has). Compose it
+ * with `AND` like `interviewOutcomeWhere`.
+ */
+export function interviewResultFilterWhere(
+  filter: InterviewResultFilter,
+  now: Date,
+): Prisma.InterviewWhereInput {
+  if (filter === 'PENDING') return pendingInterviewWhere(now);
+  return { status: 'COMPLETED', result: filter };
+}
+
+/** Scheduled with no result and past: the explicit Pending state (T-2332). */
+export function pendingInterviewWhere(now: Date): Prisma.InterviewWhereInput {
+  return {
+    status: 'SCHEDULED',
+    result: null,
+    OR: [
+      { timeSet: true, scheduledAt: { lt: now } },
+      {
+        timeSet: false,
+        scheduledAt: { lt: new Date(now.getTime() - 24 * 3600 * 1000) },
+      },
+    ],
+  };
 }

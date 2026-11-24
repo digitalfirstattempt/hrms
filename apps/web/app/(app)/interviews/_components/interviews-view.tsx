@@ -1,6 +1,13 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, INTERVIEW_OUTCOMES, INTERVIEW_OUTCOME_LABEL, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
+import {
+  DEFAULT_PAGE_SIZE,
+  INTERVIEW_OUTCOMES,
+  INTERVIEW_OUTCOME_LABEL,
+  INTERVIEW_RESULT_FILTERS,
+  INTERVIEW_RESULT_FILTER_LABEL,
+  ROLE_LABEL, canAccess, findNavItem,
+} from "@fa/shared";
 import { CalendarDays, Lock, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -35,6 +42,7 @@ const WHEN_EMPTY: Record<When, string> = {
 /**
  * Interviews (T-305, D-037): rounds by when (India time), scheduled from the pipeline and re-done from here.
  * `?when=WEEK&week=<Monday>` is the week calendar (T-766); no `week` is this week.
+ * `?result=` (Selected, Rejected, Not interested, Hold or Pending, T-2332) lists that result on every date; changing the tab clears it.
  * `?outcome=` narrows a list to one dashboard donut segment (T-776); changing the tab clears it.
  * `?when=LINEUP` is the line-up sheet (T-1714) with its own `from`, `to` and `lineup` keys.
  */
@@ -46,6 +54,7 @@ export function InterviewsView() {
   const when = view === "WEEK" || view === "LINEUP" ? "UPCOMING" : view;
   const list = view !== "WEEK" && view !== "LINEUP";
   const outcome = INTERVIEW_OUTCOMES.find((o) => o === searchParams.get("outcome"));
+  const result = INTERVIEW_RESULT_FILTERS.find((r) => r === searchParams.get("result"));
   const rawWeek = searchParams.get("week") ?? "";
   const thisWeek = mondayOf(todayInIndia());
   const week = isDay(rawWeek) ? mondayOf(rawWeek) : thisWeek;
@@ -53,7 +62,7 @@ export function InterviewsView() {
   const allowed = item !== undefined && canAccess(me.role, item);
 
   useOpenCreateFromUrl(allowed, () => setSheet({}));
-  const { data, isPending, error, isFetching } = useInterviews(when, page, DEFAULT_PAGE_SIZE, allowed && list, outcome);
+  const { data, isPending, error, isFetching } = useInterviews(result ? undefined : when, page, DEFAULT_PAGE_SIZE, allowed && list, outcome, result);
 
   const go = (nextView: View, nextPage = 1, extra: ParamChanges = {}) =>
     setParams({ when: nextView === "UPCOMING" ? null : nextView, page: nextPage > 1 ? String(nextPage) : null, week: null, from: null, to: null, lineup: null, by: null, ...extra });
@@ -80,7 +89,7 @@ export function InterviewsView() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <Tabs value={view} onValueChange={(v) => go(VIEWS.find((w) => w === v) ?? "UPCOMING", 1, { outcome: null })}>
+        <Tabs value={view} onValueChange={(v) => go(VIEWS.find((w) => w === v) ?? "UPCOMING", 1, { outcome: null, result: null })}>
           <TabsList>
             {VIEWS.map((v) => (
               <TabsTrigger key={v} value={v}>
@@ -96,6 +105,30 @@ export function InterviewsView() {
             <Button variant="outline" size="sm" onClick={() => setParams({ outcome: null, page: null })}>
               <X /> Clear<span className="sr-only"> {INTERVIEW_OUTCOME_LABEL[outcome]} filter</span>
             </Button>
+          </div>
+        )}
+        {list && (
+          <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Filter by result">
+            <span className="text-muted-foreground">Result</span>
+            {INTERVIEW_RESULT_FILTERS.map((r) => (
+              <Button
+                key={r}
+                size="sm"
+                variant={result === r ? "default" : "outline"}
+                aria-pressed={result === r}
+                onClick={() => setParams({ result: result === r ? null : r, page: null })}
+              >
+                {INTERVIEW_RESULT_FILTER_LABEL[r]}
+              </Button>
+            ))}
+            {result && (
+              <>
+                <span className="text-muted-foreground">on every date</span>
+                <Button variant="outline" size="sm" onClick={() => setParams({ result: null, page: null })}>
+                  <X /> Clear<span className="sr-only"> {INTERVIEW_RESULT_FILTER_LABEL[result]} filter</span>
+                </Button>
+              </>
+            )}
           </div>
         )}
         {list && lineup.data && <LineupCounts counts={lineup.data} />}
@@ -114,7 +147,13 @@ export function InterviewsView() {
         ) : data.items.length === 0 ? (
           <EmptyState
             icon={CalendarDays}
-            title={outcome ? `No ${INTERVIEW_OUTCOME_LABEL[outcome].toLowerCase()} interviews here.` : WHEN_EMPTY[when]}
+            title={
+              result
+                ? `No ${INTERVIEW_RESULT_FILTER_LABEL[result].toLowerCase()} interviews.`
+                : outcome
+                  ? `No ${INTERVIEW_OUTCOME_LABEL[outcome].toLowerCase()} interviews here.`
+                  : WHEN_EMPTY[when]
+            }
             hint="Schedule a round for any candidate in the pipeline."
           />
         ) : (

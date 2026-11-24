@@ -70,3 +70,32 @@ export const INTERVIEW_OUTCOME_LABEL: Record<InterviewOutcome, string> = {
   NO_SHOW: "No show",
   SELECTED: "Selected",
 };
+
+/**
+ * The interview tracker's `?result=` filter (T-2332, Excel FLOW-033 and FLOW-034): each recorded interview result, and
+ * Pending. Pending is not a stored status: it is a Scheduled interview whose time has passed with no result recorded
+ * (D-22332).
+ */
+export const INTERVIEW_RESULT_FILTERS = ["SELECTED", "REJECTED", "NOT_INTERESTED", "HOLD", "PENDING"] as const;
+export type InterviewResultFilter = (typeof INTERVIEW_RESULT_FILTERS)[number];
+
+export const INTERVIEW_RESULT_FILTER_LABEL: Record<InterviewResultFilter, string> = {
+  SELECTED: "Selected",
+  REJECTED: "Rejected",
+  NOT_INTERESTED: "Not interested",
+  HOLD: "Hold",
+  PENDING: "Pending",
+};
+
+/** True when a Scheduled interview's time has passed with no result recorded: the explicit Pending state (T-2332). */
+export function isInterviewPending(
+  status: InterviewStatus,
+  scheduledAt: Date | string,
+  result: string | null,
+  now: Date = new Date(),
+  timeSet = true,
+): boolean {
+  // A day-only interview (no time known) is pending once its whole India day has passed.
+  const end = new Date(scheduledAt).getTime() + (timeSet ? 0 : 24 * 3600 * 1000);
+  return status === "SCHEDULED" && result === null && end < now.getTime();
+}

@@ -93,6 +93,44 @@ export function followUpInterviews(
   };
 }
 
+/** The sentence for an interview whose date passed with no result recorded (T-2332, FLOW-033). */
+export function pendingOutcomeMessage(
+  scheduledAt: Date,
+  candidate: string,
+  job: string,
+  client: string,
+): string {
+  return `Result pending: ${candidate} for ${job} (${client}) was interviewed on ${KOLKATA_STAMP.format(scheduledAt)}. Record the result, a no show or a new time.`;
+}
+
+/**
+ * The interviews to remind about the next day (T-2332, Excel FLOW-033, D-22332): still scheduled
+ * with a date before today (India) and no result, no more than `FOLLOW_UP_LOOKBACK_DAYS` days
+ * back, on a submission the caller owns or whose owner reports to the caller (Team Lead). A
+ * result, a new time, a no show or a cancel takes it out of this list.
+ */
+export function pendingOutcomeInterviews(
+  caller: Caller,
+  now: Date,
+): Prisma.InterviewWhereInput {
+  const today = indiaDayRange(indiaDay(now)).gte;
+  const since = new Date(
+    today.getTime() - FOLLOW_UP_LOOKBACK_DAYS * 24 * 3600 * 1000,
+  );
+  const owners: Prisma.SubmissionWhereInput[] = [{ ownerId: caller.id }];
+  if (isTeamLead(caller.role)) {
+    owners.push({ owner: { reportsToId: caller.id, archivedAt: null } });
+  }
+  return {
+    status: 'SCHEDULED',
+    result: null,
+    scheduledAt: { gte: since, lt: today },
+    submission: {
+      AND: [LIVE_SUBMISSION, { stage: { not: 'DROPPED' } }, { OR: owners }],
+    },
+  };
+}
+
 /**
  * The interviews whose reminder is due for `caller` (T-770, D-104): scheduled, starting within
  * `leadMinutes` (the Owner's setting `interviews.reminderLeadMinutes`, T-789), candidate on the board and not dropped, and the caller owns the submission or is the
@@ -160,6 +198,7 @@ export class InterviewRemindersService {
       await this.raiseDue(caller, interviews);
     }
     await this.raiseFollowUps(caller);
+    await this.raisePendingOutcome(caller);
   }
 
   private async raiseDue(
@@ -239,5 +278,42 @@ export class InterviewRemindersService {
     });
     if (rows.length === 0) return;
     await createNotifications(this.prisma, rows, { skipDuplicates: true });
+  }
+
+  /** The next-day reminder for an interview with no result; once per interview and person (unique index). */
+  private async raisePendingOutcome(caller: Caller): Promise<void> {
+    const interviews = await this.prisma.interview.findMany({
+      where: pendingOutcomeInterviews(caller, new Date()),
+      select: {
+        id: true,
+        scheduledAt: true,
+        submission: {
+          select: {
+            candidate: { select: { name: true } },
+            requirement: {
+              select: { title: true, client: { select: { name: true } } },
+            },
+          },
+        },
+      },
+      orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
+      take: MAX_PER_CHECK,
+    });
+    if (interviews.length === 0) return;
+    await createNotifications(
+      this.prisma,
+      interviews.map((interview) => ({
+        userId: caller.id,
+        kind: 'INTERVIEW_PENDING_OUTCOME' as const,
+        interviewId: interview.id,
+        message: pendingOutcomeMessage(
+          interview.scheduledAt,
+          interview.submission.candidate.name,
+          interview.submission.requirement.title,
+          interview.submission.requirement.client.name,
+        ),
+      })),
+      { skipDuplicates: true },
+    );
   }
 }

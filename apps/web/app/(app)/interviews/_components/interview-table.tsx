@@ -60,7 +60,7 @@ export function InterviewTable({
               </TableCell>
               <TableCell className="tabular">{interview.round}</TableCell>
               <TableCell>
-                <InterviewStatusBadge status={interview.status} />
+                <InterviewStatusBadge status={interview.status} pending={interview.pending} />
                 {interview.result && <p className="mt-1 text-xs text-muted-foreground">{INTERVIEW_RESULT_LABEL[interview.result]}</p>}
               </TableCell>
               <TableCell>
