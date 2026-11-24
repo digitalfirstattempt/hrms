@@ -8,6 +8,7 @@ import { addDays, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { AttendanceRulesService } from '../attendance-rules/attendance-rules.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { PresencePage } from './dto/presence.response.js';
 import type { PresenceQuery } from './dto/presence.query.js';
@@ -26,6 +27,8 @@ export const ACTIVITY_WRITE_EVERY_MS = 30_000;
 function selectFor(now: Date) {
   const today = indiaDay(now);
   return {
+    department: true,
+    employeeType: true,
     shiftStartMinute: true,
     shiftEndMinute: true,
     presence: { select: { lastActiveAt: true } },
@@ -52,6 +55,8 @@ export interface PresenceInfo {
   status: PresenceStatus;
   lastActiveAt: Date | null;
   breakStartedAt: Date | null;
+  /** The inactivity threshold this person's status was derived with (scoped attendance rule, T-2331). */
+  idleMinutes: number;
 }
 
 function infoOf(
@@ -76,6 +81,7 @@ function infoOf(
     }),
     lastActiveAt,
     breakStartedAt: openDay ? (openBreak?.startedAt ?? null) : null,
+    idleMinutes,
   };
 }
 
@@ -93,6 +99,7 @@ export class PresenceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
+    private readonly rules: AttendanceRulesService,
   ) {}
 
   /**
@@ -132,10 +139,6 @@ export class PresenceService {
   ): Promise<Map<string, PresenceInfo>> {
     const result = new Map<string, PresenceInfo>();
     if (ids.length === 0 || !isAttendanceLead(caller.role)) return result;
-    const idleMinutes = await this.settings.get(
-      'presence.idleMinutes',
-      caller.agencyId,
-    );
     const rows = await this.prisma.user.findMany({
       where: {
         AND: [
@@ -146,8 +149,16 @@ export class PresenceService {
       },
       select: { id: true, ...selectFor(now) },
     });
+    const rules = await this.rules.rulesFor(caller.agencyId, rows);
+    const agencyIdle = await this.settings.get(
+      'presence.idleMinutes',
+      caller.agencyId,
+    );
     for (const { id, ...row } of rows) {
-      result.set(id, infoOf(row, idleMinutes, now));
+      result.set(
+        id,
+        infoOf(row, rules.get(id)?.idleMinutes.value ?? agencyIdle, now),
+      );
     }
     return result;
   }
@@ -166,10 +177,6 @@ export class PresenceService {
       filters.push({ name: { contains: query.q, mode: 'insensitive' } });
     }
     const where: Prisma.UserWhereInput = { AND: filters };
-    const idleMinutes = await this.settings.get(
-      'presence.idleMinutes',
-      caller.agencyId,
-    );
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.user.findMany({
         where,
@@ -179,14 +186,24 @@ export class PresenceService {
       }),
       this.prisma.user.count({ where }),
     ]);
+    // The agency threshold is the page's default; each person's own comes from their scoped rules (T-2331, D-22331).
+    const [idleMinutes, rules] = await Promise.all([
+      this.settings.get('presence.idleMinutes', caller.agencyId),
+      this.rules.rulesFor(caller.agencyId, rows),
+    ]);
     return {
       items: rows.map((row) => {
-        const info = infoOf(row, idleMinutes, now);
+        const info = infoOf(
+          row,
+          rules.get(row.id)?.idleMinutes.value ?? idleMinutes,
+          now,
+        );
         return {
           person: { id: row.id, name: row.name, role: row.role },
           status: info.status,
           lastActiveAt: info.lastActiveAt?.toISOString() ?? null,
           breakStartedAt: info.breakStartedAt?.toISOString() ?? null,
+          idleMinutes: info.idleMinutes,
         };
       }),
       total,

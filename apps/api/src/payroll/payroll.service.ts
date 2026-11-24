@@ -17,6 +17,7 @@ import {
   EMPLOYER_CONTRIBUTION_COMPONENTS_MAX,
   TAX_REGIMES,
   TAX_SLABS_MAX,
+  type AttendanceOvertimeField,
   type TaxRegime,
   findNavItem,
   netPayPaise,
@@ -59,6 +60,7 @@ import {
 } from './deductions.js';
 import { workedMinutes } from '../attendance/attendance-day.js';
 import { computeEarnings } from './earnings.js';
+import { AttendanceRulesService } from '../attendance-rules/attendance-rules.service.js';
 import { overtimeMinutesIn, overtimePaise } from './overtime.js';
 import { EmployeeIdentityService } from '../employees/employee-identity.service.js';
 import { statutoryReturnCsv } from './statutory-csv.js';
@@ -343,6 +345,7 @@ export class PayrollService {
     private readonly settings: AppSettingsService,
     private readonly leavePolicy: LeavePolicyService,
     private readonly identity: EmployeeIdentityService,
+    private readonly attendanceRules: AttendanceRulesService,
   ) {}
 
   /**
@@ -922,6 +925,7 @@ export class PayrollService {
         id: true,
         name: true,
         role: true,
+        department: true,
         employeeType: true,
         taxRegime: true,
         salaryPaise: true,
@@ -964,15 +968,31 @@ export class PayrollService {
     const workingDays = workingDaysIn(period.first, period.last, rules);
 
     // Overtime minutes per person from the checked-out days of a monthly period (T-1911). A weekly payslip is gross only (D-093).
-    const overtimeMinutes: Map<string, number> =
-      weekStart || pay.overtimeMultiplierBp === null
-        ? new Map()
-        : await this.overtimeMinutesOf(
-            people.map((p) => p.id),
-            period.first,
-            period.last,
-            pay.overtimeStandardMinutes,
-          );
+    // Scoped attendance rules set overtime first (employee > group > department), then the cycle policy decides (T-2331, D-22331).
+    const scopedOvertime = weekStart
+      ? new Map<string, Record<AttendanceOvertimeField, number | null>>()
+      : await this.attendanceRules.overtimeFor(caller.agencyId, people);
+    const overtimeOf = (userId: string) => {
+      const scoped = scopedOvertime.get(userId);
+      return {
+        multiplierBp: scoped?.overtimeMultiplierBp ?? pay.overtimeMultiplierBp,
+        standardMinutes:
+          scoped?.overtimeStandardMinutes ?? pay.overtimeStandardMinutes,
+      };
+    };
+    const overtimePeople = people.filter(
+      (p) => overtimeOf(p.id).multiplierBp !== null,
+    );
+    const overtimeMinutes: Map<string, number> = weekStart
+      ? new Map()
+      : await this.overtimeMinutesOf(
+          overtimePeople.map((p) => ({
+            userId: p.id,
+            standardMinutes: overtimeOf(p.id).standardMinutes,
+          })),
+          period.first,
+          period.last,
+        );
 
     // Approved incentives each monthly-paid person is owed go on the payslip as one earning line (T-783, D-119).
     // A weekly payslip is gross only (D-093), so those people are paid their incentives by hand.
@@ -1108,8 +1128,8 @@ export class PayrollService {
         person.salaryPaise,
         overtimeMins,
         workingDays,
-        pay.overtimeStandardMinutes,
-        pay.overtimeMultiplierBp,
+        overtimeOf(person.id).standardMinutes,
+        overtimeOf(person.id).multiplierBp,
       );
       // Overtime is pay on top of the salary like incentives, so it moves tax and deductions the same way.
       const incentivePaise = (incentive?.totalPaise ?? 0) + overtimePay;
@@ -1522,13 +1542,16 @@ export class PayrollService {
    * past the policy's standard day, day by day. Bounded by the run's size x 31 days.
    */
   private async overtimeMinutesOf(
-    userIds: readonly string[],
+    people: readonly { userId: string; standardMinutes: number }[],
     first: string,
     last: string,
-    standardMinutes: number,
   ): Promise<Map<string, number>> {
     const result = new Map<string, number>();
-    if (userIds.length === 0) return result;
+    if (people.length === 0) return result;
+    const userIds = people.map((p) => p.userId);
+    const standardOf = new Map(
+      people.map((p) => [p.userId, p.standardMinutes]),
+    );
     const days = await this.prisma.attendanceDay.findMany({
       where: {
         userId: { in: [...userIds] },
@@ -1550,7 +1573,10 @@ export class PayrollService {
       worked.set(d.userId, own);
     }
     for (const [userId, minutes] of worked) {
-      result.set(userId, overtimeMinutesIn(minutes, standardMinutes));
+      result.set(
+        userId,
+        overtimeMinutesIn(minutes, standardOf.get(userId) ?? 0),
+      );
     }
     return result;
   }

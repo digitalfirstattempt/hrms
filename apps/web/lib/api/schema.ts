@@ -1012,6 +1012,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/attendance-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AttendanceRulesController_list"];
+        put?: never;
+        post: operations["AttendanceRulesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance-rules/effective": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AttendanceRulesController_effective"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance-rules/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AttendanceRulesController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/permissions/me": {
         parameters: {
             query?: never;
@@ -1390,54 +1438,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ShortfallsController_reject"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/attendance-rules": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AttendanceRulesController_list"];
-        put?: never;
-        post: operations["AttendanceRulesController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/attendance-rules/effective": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AttendanceRulesController_effective"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/attendance-rules/{id}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AttendanceRulesController_archive"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13293,6 +13293,87 @@ export interface components {
             /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
             value: boolean | number | string;
         };
+        PolicyScopePerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        AttendanceRuleResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            scopeKind: "EMPLOYEE" | "EMPLOYEE_TYPE" | "DEPARTMENT" | "AGENCY";
+            department: string | null;
+            /** @enum {string|null} */
+            employeeType: "FULL_TIME" | "INTERN" | null;
+            person: components["schemas"]["PolicyScopePerson"] | null;
+            activeHoursTargetMinutes: number | null;
+            lunchAllowanceMinutes: number | null;
+            teaAllowanceMinutes: number | null;
+            lateGraceMinutes: number | null;
+            halfDayThresholdMinutes: number | null;
+            idleMinutes: number | null;
+            overtimeStandardMinutes: number | null;
+            overtimeMultiplierBp: number | null;
+            reason: string;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            archivedAt: string | null;
+            archivedByName: string | null;
+        };
+        AttendanceRulePage: {
+            items: components["schemas"]["AttendanceRuleResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ResolvedRuleValue: {
+            value: number;
+            /** @enum {string} */
+            scopeKind: "EMPLOYEE" | "EMPLOYEE_TYPE" | "DEPARTMENT" | "AGENCY";
+        };
+        EffectiveAttendanceRulesResponse: {
+            person: components["schemas"]["PolicyScopePerson"];
+            activeHoursTargetMinutes: components["schemas"]["ResolvedRuleValue"];
+            lunchAllowanceMinutes: components["schemas"]["ResolvedRuleValue"];
+            teaAllowanceMinutes: components["schemas"]["ResolvedRuleValue"];
+            lateGraceMinutes: components["schemas"]["ResolvedRuleValue"];
+            halfDayThresholdMinutes: components["schemas"]["ResolvedRuleValue"];
+            idleMinutes: components["schemas"]["ResolvedRuleValue"];
+            overtimeStandardMinutes: number | null;
+            overtimeMultiplierBp: number | null;
+        };
+        CreateAttendanceRuleDto: {
+            /**
+             * @description Who the rules apply to: one employee, an employee group (employee type), a department, or the whole agency.
+             * @default AGENCY
+             * @enum {string}
+             */
+            scopeKind: "EMPLOYEE" | "EMPLOYEE_TYPE" | "DEPARTMENT" | "AGENCY";
+            /** @description The department, as on the employee profile (any case). */
+            department?: string | null;
+            /** @enum {string|null} */
+            employeeType?: "FULL_TIME" | "INTERN" | null;
+            /** Format: uuid */
+            userId?: string | null;
+            /** @description Daily active-hours target in minutes; 0 turns it off. */
+            activeHoursTargetMinutes?: number | null;
+            lunchAllowanceMinutes?: number | null;
+            teaAllowanceMinutes?: number | null;
+            /** @description Minutes after the shift start a check-in still counts as on time. */
+            lateGraceMinutes?: number | null;
+            /** @description A checked-out day with fewer worked minutes counts as a half day (T-2190); 0 = half the shift. */
+            halfDayThresholdMinutes?: number | null;
+            /** @description Minutes of no activity before the person shows as Idle and the web app starts an automatic break (T-2331). */
+            idleMinutes?: number | null;
+            /** @description Worked minutes in a day before overtime counts (T-2331); overrides the payroll policy. */
+            overtimeStandardMinutes?: number | null;
+            /** @description Overtime pay in basis points of the hourly rate (T-2331): 15000 pays 1.5 times; overrides the payroll policy. */
+            overtimeMultiplierBp?: number | null;
+            reason: string;
+        };
         MyPermission: {
             /** @enum {string} */
             module: "clients" | "requirements" | "candidates" | "requirement_history" | "vendors" | "invoices" | "payments" | "payroll" | "payroll_disbursements" | "reports" | "report_builder" | "interviews" | "joinings" | "joining_billing" | "leads" | "expenses" | "tasks" | "employees" | "employee_history" | "employee_salary" | "employee_documents" | "employee_identity" | "assets" | "deployments" | "deployment_settlement" | "attendance" | "leaves" | "attendance_shortfalls" | "accounting";
@@ -13519,6 +13600,7 @@ export interface components {
             lastActiveAt: string | null;
             /** Format: date-time */
             breakStartedAt: string | null;
+            idleMinutes: number;
         };
         PresencePage: {
             items: components["schemas"]["PresenceResponse"][];
@@ -13667,75 +13749,6 @@ export interface components {
         RejectShortfallDto: {
             /** @example No approved reason for the missing hours. */
             note: string;
-        };
-        PolicyScopePerson: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-        };
-        AttendanceRuleResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            scopeKind: "EMPLOYEE" | "EMPLOYEE_TYPE" | "DEPARTMENT" | "AGENCY";
-            department: string | null;
-            /** @enum {string|null} */
-            employeeType: "FULL_TIME" | "INTERN" | null;
-            person: components["schemas"]["PolicyScopePerson"] | null;
-            activeHoursTargetMinutes: number | null;
-            lunchAllowanceMinutes: number | null;
-            teaAllowanceMinutes: number | null;
-            lateGraceMinutes: number | null;
-            halfDayThresholdMinutes: number | null;
-            reason: string;
-            createdByName: string;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            archivedAt: string | null;
-            archivedByName: string | null;
-        };
-        AttendanceRulePage: {
-            items: components["schemas"]["AttendanceRuleResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        ResolvedRuleValue: {
-            value: number;
-            /** @enum {string} */
-            scopeKind: "EMPLOYEE" | "EMPLOYEE_TYPE" | "DEPARTMENT" | "AGENCY";
-        };
-        EffectiveAttendanceRulesResponse: {
-            person: components["schemas"]["PolicyScopePerson"];
-            activeHoursTargetMinutes: components["schemas"]["ResolvedRuleValue"];
-            lunchAllowanceMinutes: components["schemas"]["ResolvedRuleValue"];
-            teaAllowanceMinutes: components["schemas"]["ResolvedRuleValue"];
-            lateGraceMinutes: components["schemas"]["ResolvedRuleValue"];
-            halfDayThresholdMinutes: components["schemas"]["ResolvedRuleValue"];
-        };
-        CreateAttendanceRuleDto: {
-            /**
-             * @description Who the rules apply to: one employee, an employee group (employee type), a department, or the whole agency.
-             * @default AGENCY
-             * @enum {string}
-             */
-            scopeKind: "EMPLOYEE" | "EMPLOYEE_TYPE" | "DEPARTMENT" | "AGENCY";
-            /** @description The department, as on the employee profile (any case). */
-            department?: string | null;
-            /** @enum {string|null} */
-            employeeType?: "FULL_TIME" | "INTERN" | null;
-            /** Format: uuid */
-            userId?: string | null;
-            /** @description Daily active-hours target in minutes; 0 turns it off. */
-            activeHoursTargetMinutes?: number | null;
-            lunchAllowanceMinutes?: number | null;
-            teaAllowanceMinutes?: number | null;
-            /** @description Minutes after the shift start a check-in still counts as on time. */
-            lateGraceMinutes?: number | null;
-            /** @description A checked-out day with fewer worked minutes counts as a half day (T-2190); 0 = half the shift. */
-            halfDayThresholdMinutes?: number | null;
-            reason: string;
         };
         LeaveTypeResponse: {
             /** Format: uuid */
@@ -28558,6 +28571,159 @@ export interface operations {
             };
         };
     };
+    AttendanceRulesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceRulePage"];
+                };
+            };
+            /** @description Only the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceRulesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAttendanceRuleDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceRuleResponse"];
+                };
+            };
+            /** @description Invalid input, no rule set, or the whole agency. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such active person. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Changed at the same time, or full. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceRulesController_effective: {
+        parameters: {
+            query: {
+                userId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectiveAttendanceRulesResponse"];
+                };
+            };
+            /** @description Only the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such active person. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AttendanceRulesController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceRuleResponse"];
+                };
+            };
+            /** @description Only the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such live rule set. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     PermissionsController_mine: {
         parameters: {
             query?: never;
@@ -29415,159 +29581,6 @@ export interface operations {
             };
             /** @description No longer pending. */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AttendanceRulesController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                archived?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceRulePage"];
-                };
-            };
-            /** @description Only the Owner. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AttendanceRulesController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateAttendanceRuleDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceRuleResponse"];
-                };
-            };
-            /** @description Invalid input, no rule set, or the whole agency. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Only the Owner. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No such active person. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Changed at the same time, or full. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AttendanceRulesController_effective: {
-        parameters: {
-            query: {
-                userId: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EffectiveAttendanceRulesResponse"];
-                };
-            };
-            /** @description Only the Owner. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No such active person. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AttendanceRulesController_archive: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceRuleResponse"];
-                };
-            };
-            /** @description Only the Owner. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No such live rule set. */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

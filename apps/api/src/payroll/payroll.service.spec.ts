@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
+import type { AttendanceRulesService } from '../attendance-rules/attendance-rules.service.js';
 import type { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -238,6 +239,9 @@ describe('PayrollService', () => {
       } as unknown as AppSettingsService,
       { rules } as unknown as LeavePolicyService,
       {} as unknown as EmployeeIdentityService,
+      {
+        overtimeFor: vi.fn().mockResolvedValue(new Map()),
+      } as unknown as AttendanceRulesService,
     );
   });
 

@@ -220,6 +220,69 @@ describe('Scoped attendance and payroll policies (e2e, T-2149)', () => {
       ).toEqual({ [sales.id]: 300, [ops.id]: 420 });
     });
 
+    it('scope the inactivity threshold and overtime like the other values, with 400 outside the limits (T-2331, D-22331)', async () => {
+      const dev = await createDeepa('RECRUITER', manager.id, {
+        department: 'Support',
+      });
+      const devOwn = await createDeepa('RECRUITER', manager.id, {
+        department: 'Support',
+      });
+      const other = await createDeepa('RECRUITER', manager.id, {
+        department: 'Billing',
+      });
+      const body = {
+        scopeKind: 'DEPARTMENT',
+        department: 'Support',
+        idleMinutes: 2,
+        overtimeMultiplierBp: 20_000,
+        reason: 'Support watches the queue',
+      };
+      for (const bad of [
+        { idleMinutes: 0 },
+        { idleMinutes: 121 },
+        { overtimeStandardMinutes: 59 },
+        { overtimeStandardMinutes: 961 },
+        { overtimeMultiplierBp: 9_999 },
+        { overtimeMultiplierBp: 30_001 },
+      ]) {
+        const res = await post(boss, '/attendance-rules', { ...body, ...bad });
+        expect(res.status, JSON.stringify(bad)).toBe(400);
+      }
+      expect((await post(boss, '/attendance-rules', body)).status).toBe(201);
+      const own = await post(boss, '/attendance-rules', {
+        scopeKind: 'EMPLOYEE',
+        userId: devOwn.id,
+        idleMinutes: 30,
+        overtimeStandardMinutes: 420,
+        reason: 'Works the long queue',
+      });
+      expect(own.status, JSON.stringify(own.body)).toBe(201);
+      expect(own.body).toMatchObject({
+        idleMinutes: 30,
+        overtimeStandardMinutes: 420,
+        overtimeMultiplierBp: null,
+      });
+      const effective = async (user: TestUser) =>
+        (await get(boss, `/attendance-rules/effective?userId=${user.id}`)).body;
+      expect(await effective(dev)).toMatchObject({
+        idleMinutes: { value: 2, scopeKind: 'DEPARTMENT' },
+        overtimeStandardMinutes: null,
+        overtimeMultiplierBp: 20_000,
+      });
+      // The employee beats the department per value: its idle and standard day, the department's multiplier.
+      expect(await effective(devOwn)).toMatchObject({
+        idleMinutes: { value: 30, scopeKind: 'EMPLOYEE' },
+        overtimeStandardMinutes: 420,
+        overtimeMultiplierBp: 20_000,
+      });
+      // Billing keeps the agency's 5 minutes and the payroll policy for overtime.
+      expect(await effective(other)).toMatchObject({
+        idleMinutes: { value: 5, scopeKind: 'AGENCY' },
+        overtimeStandardMinutes: null,
+        overtimeMultiplierBp: null,
+      });
+    });
+
     it('replacing a scope archives its old set, and archiving falls back to the next scope', async () => {
       const person = await createDeepa('RECRUITER', manager.id, {
         department: 'Finance',
@@ -602,6 +665,94 @@ describe('Scoped attendance and payroll policies (e2e, T-2149)', () => {
       );
       const onMonth = await pay('2006-03-01', 'UTRT2191MONTH');
       expect(onMonth.status, JSON.stringify(onMonth.body)).toBe(201);
+      await prisma.payrollCyclePolicy.deleteMany({ where: { agencyId } });
+    });
+
+    it('scoped overtime from the attendance rules wins over the payroll policy (T-2331, D-22331)', async () => {
+      await prisma.payrollCyclePolicy.deleteMany({ where: { agencyId } });
+      const mk = (department: string) =>
+        createDeepa('RECRUITER', manager.id, {
+          salaryPaise: 2_200_000,
+          joiningDate: toDbDate('2000-01-01'),
+          department,
+        });
+      const fromPolicy = await mk('Ot Plain');
+      const fromRule = await mk('Ot Rule');
+      const ruleOnly = await mk('Ot Multiplier');
+      // The agency version pays overtime at 1.5 times after a 480-minute day.
+      await prisma.payrollCyclePolicy.create({
+        data: {
+          agencyId,
+          version: 1,
+          scopeKind: 'AGENCY',
+          scopeValue: '',
+          effectiveFrom: toDbDate('2005-01-01'),
+          cycleStartDay: 1,
+          overtimeMultiplierBp: 15_000,
+          reason: 'e2e overtime',
+          createdById: boss.id,
+        },
+      });
+      await prisma.attendanceRuleOverride.createMany({
+        data: [
+          // A 420-minute standard day, paid at twice the rate.
+          {
+            agencyId,
+            scopeKind: 'DEPARTMENT',
+            scopeValue: 'ot rule',
+            scopeLabel: 'Ot Rule',
+            overtimeStandardMinutes: 420,
+            overtimeMultiplierBp: 20_000,
+            reason: 'e2e overtime',
+            createdById: boss.id,
+          },
+          // Only the multiplier: the standard day stays the policy's 480.
+          {
+            agencyId,
+            scopeKind: 'DEPARTMENT',
+            scopeValue: 'ot multiplier',
+            scopeLabel: 'Ot Multiplier',
+            overtimeMultiplierBp: 10_000,
+            reason: 'e2e overtime',
+            createdById: boss.id,
+          },
+        ],
+      });
+      // 09:00 to 19:00 on a weekday: 600 worked minutes.
+      for (const user of [fromPolicy, fromRule, ruleOnly]) {
+        await prisma.attendanceDay.create({
+          data: {
+            userId: user.id,
+            day: toDbDate('2005-09-14'),
+            checkInAt: new Date('2005-09-14T09:00:00+05:30'),
+            checkOutAt: new Date('2005-09-14T19:00:00+05:30'),
+          },
+        });
+      }
+      const res = await post(accounts, '/payslips/run', { month: '2005-09' });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const slips = await prisma.payslip.findMany({
+        where: {
+          userId: { in: [fromPolicy.id, fromRule.id, ruleOnly.id] },
+          month: toDbDate('2005-09-01'),
+        },
+        select: {
+          userId: true,
+          earnings: { select: { name: true, value: true, amountPaise: true } },
+        },
+      });
+      const overtime = (id: string) =>
+        slips
+          .find((s) => s.userId === id)
+          ?.earnings.find((e) => e.name === 'Overtime');
+      expect(overtime(fromPolicy.id)?.value).toBe(120);
+      expect(overtime(fromRule.id)?.value).toBe(180);
+      expect(overtime(ruleOnly.id)?.value).toBe(120);
+      // 2x on 180 minutes beats the policy's 1.5x on 120; 1x on 120 is below it.
+      const paise = (id: string) => overtime(id)?.amountPaise ?? 0;
+      expect(paise(fromRule.id)).toBeGreaterThan(paise(fromPolicy.id));
+      expect(paise(ruleOnly.id)).toBeLessThan(paise(fromPolicy.id));
+      await prisma.attendanceRuleOverride.deleteMany({ where: { agencyId } });
       await prisma.payrollCyclePolicy.deleteMany({ where: { agencyId } });
     });
   });

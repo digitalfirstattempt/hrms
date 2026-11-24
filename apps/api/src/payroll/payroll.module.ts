@@ -1,5 +1,6 @@
 import { AgencyBrandingModule } from '../agency-branding/agency-branding.module.js';
 import { Module } from '@nestjs/common';
+import { AttendanceRulesModule } from '../attendance-rules/attendance-rules.module.js';
 import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { EmployeesModule } from '../employees/employees.module.js';
 import { LeavePolicyModule } from '../leave-policy/leave-policy.module.js';
@@ -11,6 +12,7 @@ import { PayrollService } from './payroll.service.js';
   imports: [
     AgencyBrandingModule,
     AppSettingsModule,
+    AttendanceRulesModule,
     EmployeesModule,
     LeavePolicyModule,
   ],

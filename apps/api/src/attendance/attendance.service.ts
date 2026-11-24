@@ -311,6 +311,7 @@ export class AttendanceService {
     record: RecordRow | null,
     now: Date,
   ): Promise<TodayAttendanceResponse> {
+    const rules = await this.rules.rulesOf(caller.agencyId, caller.id);
     const leave = await this.prisma.leaveRequest.findFirst({
       where: { AND: [{ userId: caller.id }, approvedLeaveOn(toDbDate(day))] },
       select: LEAVE_COVER_SELECT,
@@ -328,20 +329,11 @@ export class AttendanceService {
       ...shiftTimes(shift),
       status: attendanceStatus(record, onFullLeave(leave, date)),
       leaveHalf: leave !== null && isHalfOn(leave, date),
-      record: record
-        ? toRecord(
-            record,
-            now,
-            allowancesOf(await this.rules.rulesOf(caller.agencyId, caller.id)),
-          )
-        : null,
+      record: record ? toRecord(record, now, allowancesOf(rules)) : null,
       breakStartedAt: onBreak?.startedAt.toISOString() ?? null,
       breakAuto: onBreak?.auto ?? false,
       breakCategory: onBreak?.category ?? 'BREAK',
-      idleMinutes: await this.settings.get(
-        'presence.idleMinutes',
-        caller.agencyId,
-      ),
+      idleMinutes: rules.idleMinutes.value,
     };
   }
 

@@ -31,7 +31,7 @@ export function PresenceBoard() {
         <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name" label="Search people" />
         {data && (
           <p className="text-sm text-muted-foreground">
-            Idle means no activity for {data.idleMinutes} {data.idleMinutes === 1 ? "minute" : "minutes"} while checked in. Updates every 30 seconds.
+            Idle means no activity for {data.idleMinutes} {data.idleMinutes === 1 ? "minute" : "minutes"} while checked in (a department, group or person may have their own threshold). Updates every 30 seconds.
           </p>
         )}
       </div>

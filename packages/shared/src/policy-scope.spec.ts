@@ -6,6 +6,7 @@ import {
   ATTENDANCE_RULE_SETTING,
   departmentKey,
   mostSpecific,
+  resolveOvertimeScoped,
   resolveScoped,
   scopesOf,
   type PolicySubject,
@@ -76,5 +77,22 @@ describe("policy scope (T-2149)", () => {
       expect(ATTENDANCE_RULE_LIMITS[field]).toEqual({ min: def.min, max: def.max });
     }
     expect(APP_SETTINGS["attendance.lateGraceMinutes"].default).toBe(0);
+  });
+
+  it("sets the inactivity threshold per scope within the agency setting's limits (T-2331)", () => {
+    expect(ATTENDANCE_RULE_FIELDS).toContain("idleMinutes");
+    expect(ATTENDANCE_RULE_SETTING.idleMinutes).toBe("presence.idleMinutes");
+  });
+
+  it("resolves overtime per field, null where no scope sets it so the payroll policy decides (T-2331)", () => {
+    const rows = [
+      { scopeKind: "DEPARTMENT" as const, scopeValue: "sales team", overtimeStandardMinutes: 420, overtimeMultiplierBp: 20_000 },
+      { scopeKind: "EMPLOYEE" as const, scopeValue: "u-1", overtimeStandardMinutes: null, overtimeMultiplierBp: 15_000 },
+    ];
+    expect(resolveOvertimeScoped(rows, deepa)).toEqual({ overtimeStandardMinutes: 420, overtimeMultiplierBp: 15_000 });
+    expect(resolveOvertimeScoped(rows, { ...deepa, id: "u-2", department: "Accounts" })).toEqual({
+      overtimeStandardMinutes: null,
+      overtimeMultiplierBp: null,
+    });
   });
 });

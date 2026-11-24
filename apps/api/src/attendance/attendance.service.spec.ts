@@ -120,13 +120,18 @@ function mock(
 }
 
 /** Scoped attendance rules (T-2149) as the agency values: every value `value`, the late grace `grace`. */
-const rulesOf = (value: number, grace = 0): AttendanceRulesService => {
+const rulesOf = (
+  value: number,
+  grace = 0,
+  idle = value,
+): AttendanceRulesService => {
   const rules: AttendanceRules = {
     activeHoursTargetMinutes: { value, scopeKind: 'AGENCY' },
     lunchAllowanceMinutes: { value, scopeKind: 'AGENCY' },
     teaAllowanceMinutes: { value, scopeKind: 'AGENCY' },
     lateGraceMinutes: { value: grace, scopeKind: 'AGENCY' },
     halfDayThresholdMinutes: { value: 0, scopeKind: 'AGENCY' },
+    idleMinutes: { value: idle, scopeKind: 'DEPARTMENT' },
   };
   return {
     rulesOf: vi.fn().mockResolvedValue(rules),
@@ -136,14 +141,14 @@ const rulesOf = (value: number, grace = 0): AttendanceRulesService => {
   } as unknown as AttendanceRulesService;
 };
 
-const service = (prisma: object, grace = 0) =>
+const service = (prisma: object, grace = 0, idle = 10) =>
   new AttendanceService(
     prisma as unknown as PrismaService,
     {
       rules: vi.fn().mockResolvedValue({ weeklyOffs: [], holidays: new Map() }),
     } as unknown as LeavePolicyService,
     { get: vi.fn().mockResolvedValue(10) } as unknown as AppSettingsService,
-    rulesOf(10, grace),
+    rulesOf(10, grace, idle),
   );
 
 describe('AttendanceService.checkIn (D-033)', () => {
@@ -1182,6 +1187,11 @@ describe('AttendanceService.today: breaks in the hours (T-818, D-156)', () => {
     expect(result.record?.breakMinutes).toBe(45);
     expect(result.idleMinutes).toBe(10);
     expect(result.breakAuto).toBe(false);
+  });
+
+  it("returns the person's own inactivity threshold from their rules (T-2331)", async () => {
+    const result = await service(mock(), 0, 2).today(caller(), NOW);
+    expect(result.idleMinutes).toBe(2);
   });
 });
 

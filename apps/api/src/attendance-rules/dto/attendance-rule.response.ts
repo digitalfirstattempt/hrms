@@ -42,6 +42,18 @@ export class AttendanceRuleResponse {
   @ApiProperty({ type: Number, nullable: true })
   halfDayThresholdMinutes: number | null;
 
+  /** Minutes of no activity before Idle and the web auto break (T-2331). */
+  @ApiProperty({ type: Number, nullable: true })
+  idleMinutes: number | null;
+
+  /** Worked minutes in a day before overtime counts; null = the payroll policy decides (T-2331). */
+  @ApiProperty({ type: Number, nullable: true })
+  overtimeStandardMinutes: number | null;
+
+  /** Overtime pay in basis points of the hourly rate; null = the payroll policy decides (T-2331). */
+  @ApiProperty({ type: Number, nullable: true })
+  overtimeMultiplierBp: number | null;
+
   @ApiProperty()
   reason: string;
 
@@ -101,4 +113,14 @@ export class EffectiveAttendanceRulesResponse {
 
   @ApiProperty({ type: ResolvedRuleValue })
   halfDayThresholdMinutes: ResolvedRuleValue;
+
+  @ApiProperty({ type: ResolvedRuleValue })
+  idleMinutes: ResolvedRuleValue;
+
+  /** Null: no scope sets it, so the payroll cycle policy (then the payroll default) decides (T-2331). */
+  @ApiProperty({ type: Number, nullable: true })
+  overtimeStandardMinutes: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  overtimeMultiplierBp: number | null;
 }
