@@ -5057,6 +5057,7 @@ model LeaveRequest {
   @@index([leaveTypeId])
   @@index([status])
   @@index([startDate])
+  @@index([userId, status, startDate, endDate])
   @@index([endDate])
   @@map("leave_requests")
 }
