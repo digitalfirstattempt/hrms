@@ -241,7 +241,7 @@ describe('Payroll staffing invoice (e2e)', () => {
       status: 'ISSUED',
       lineCount: 3,
     });
-    expect(res.body.number).toMatch(/^FA\/\d{2}-\d{2}\/\d{4,5}$/);
+    expect(res.body.number).toMatch(/^SI\/\d{2}-\d{2}\/\d{4,5}$/);
     expect(
       res.body.lines.map((l: { site: string | null; lineKind: string }) => [
         l.site,

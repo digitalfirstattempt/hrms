@@ -65,6 +65,9 @@ describe('Employees (e2e)', () => {
     await prisma.leaveRequest.deleteMany({
       where: { userId: { in: userIds } },
     });
+    await prisma.loginWindow.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     await prisma.attendanceDay.deleteMany({
       where: { userId: { in: userIds } },
     });
@@ -1322,7 +1325,7 @@ describe('Employees (e2e)', () => {
     });
 
     it('a check-in wins over approved leave on the same day', async () => {
-      const { tlA, recA } = await branch();
+      const { manager, tlA, recA } = await branch();
       const today = toDbDate(indiaDay(new Date()));
       await prisma.leaveRequest.create({
         data: {
@@ -1336,6 +1339,16 @@ describe('Employees (e2e)', () => {
           )),
           reason: 'Family function',
           status: 'APPROVED',
+        },
+      });
+      // A whole day of leave blocks sign-in unless a login window covers it (T-2330).
+      await prisma.loginWindow.create({
+        data: {
+          userId: recA.id,
+          startDate: today,
+          endDate: today,
+          reason: 'Urgent month-end work',
+          grantedById: manager.id,
         },
       });
       // Signing in on a whole day of leave does not check in (T-818); the button does.
