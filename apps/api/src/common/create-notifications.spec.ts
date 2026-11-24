@@ -32,15 +32,13 @@ describe('createNotifications (T-788, D-124)', () => {
 
   it('writes nothing for a kind the platform switched off (T-1633)', async () => {
     offKinds.mockResolvedValueOnce([{ kind: 'TASK_ASSIGNED' }]);
-    findMany.mockResolvedValueOnce([{ id: A, mutedNotificationKinds: [] }]);
     await createNotifications(db, [
       { userId: A, kind: 'TASK_ASSIGNED', message: 'm' },
     ]);
     expect(createMany).not.toHaveBeenCalled();
   });
 
-  it('writes a row for a person who muted nothing', async () => {
-    findMany.mockResolvedValueOnce([{ id: A, mutedNotificationKinds: [] }]);
+  it('writes a row for each recipient', async () => {
     const rows = [{ userId: A, kind: 'TASK_ASSIGNED' as const, message: 'm' }];
     await expect(createNotifications(db, rows)).resolves.toBe(1);
     expect(createMany).toHaveBeenCalledWith({
@@ -49,53 +47,21 @@ describe('createNotifications (T-788, D-124)', () => {
     });
   });
 
-  it('writes no row for a kind the person muted, and keeps the others', async () => {
-    findMany.mockResolvedValueOnce([
-      { id: A, mutedNotificationKinds: ['MEETING_INVITED'] },
-      { id: B, mutedNotificationKinds: [] },
-    ]);
-    await createNotifications(db, [
-      { userId: A, kind: 'MEETING_INVITED', message: 'm' },
-      { userId: B, kind: 'MEETING_INVITED', message: 'm' },
-      { userId: A, kind: 'TASK_ASSIGNED', message: 'm' },
-    ]);
+  it('writes a row for every person even when a mute is still stored (T-2335, D-22335)', async () => {
+    const rows = [
+      { userId: A, kind: 'MEETING_INVITED' as const, message: 'm' },
+      { userId: B, kind: 'MEETING_INVITED' as const, message: 'm' },
+      { userId: A, kind: 'TASK_ASSIGNED' as const, message: 'm' },
+    ];
+    await expect(createNotifications(db, rows)).resolves.toBe(1);
     expect(createMany).toHaveBeenCalledWith({
-      data: [
-        { userId: B, kind: 'MEETING_INVITED', message: 'm' },
-        { userId: A, kind: 'TASK_ASSIGNED', message: 'm' },
-      ],
+      data: rows,
       skipDuplicates: undefined,
     });
-  });
-
-  it('writes nothing, not even an empty insert, when every row is muted', async () => {
-    findMany.mockResolvedValueOnce([
-      { id: A, mutedNotificationKinds: ['INTERVIEW_REMINDER'] },
-    ]);
-    await expect(
-      createNotifications(db, [
-        { userId: A, kind: 'INTERVIEW_REMINDER', message: 'm' },
-      ]),
-    ).resolves.toBe(0);
-    expect(createMany).not.toHaveBeenCalled();
-  });
-
-  it('never drops a required kind, even when a mute is stored for it', async () => {
-    findMany.mockResolvedValueOnce([
-      { id: A, mutedNotificationKinds: ['LEAVE_ASKED', 'REWARD_GIVEN'] },
-    ]);
-    const rows = [
-      { userId: A, kind: 'LEAVE_ASKED' as const, message: 'm' },
-      { userId: A, kind: 'REWARD_GIVEN' as const, message: 'm' },
-    ];
-    await createNotifications(db, rows);
-    expect(createMany).toHaveBeenCalledWith(
-      expect.objectContaining({ data: rows }),
-    );
+    expect(findMany).not.toHaveBeenCalled();
   });
 
   it('passes skipDuplicates through and does nothing for no rows', async () => {
-    findMany.mockResolvedValueOnce([{ id: A, mutedNotificationKinds: [] }]);
     await createNotifications(
       db,
       [{ userId: A, kind: 'INTERVIEW_REMINDER', message: 'm' }],
@@ -105,7 +71,7 @@ describe('createNotifications (T-788, D-124)', () => {
       expect.objectContaining({ skipDuplicates: true }),
     );
     await expect(createNotifications(db, [])).resolves.toBe(0);
-    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(createMany).toHaveBeenCalledTimes(1);
   });
 
   describe('agency delivery rules (T-2148, D-2148)', () => {
@@ -127,7 +93,6 @@ describe('createNotifications (T-788, D-124)', () => {
       agencyId: AGENCY,
       role,
       archivedAt: null,
-      mutedNotificationKinds: [],
       ...over,
     });
     const row = {
@@ -171,14 +136,13 @@ describe('createNotifications (T-788, D-124)', () => {
       expect(emails).not.toHaveBeenCalled();
     });
 
-    it('never copies to an archived person or one already told, and keeps mutes', async () => {
+    it('never copies to an archived person or one already told', async () => {
       rules.mockResolvedValueOnce([
         rule({ kind: 'TASK_ASSIGNED', recipientRoles: ['TL', 'MANAGER'] }),
       ]);
       findMany.mockResolvedValueOnce([
         person(A, 'MANAGER'),
         person(B, 'TL', { archivedAt: new Date() }),
-        person(C, 'TL', { mutedNotificationKinds: ['TASK_ASSIGNED'] }),
       ]);
       await createNotifications(db, [
         { userId: A, kind: 'TASK_ASSIGNED', message: 'm' },

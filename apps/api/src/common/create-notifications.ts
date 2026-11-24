@@ -44,7 +44,6 @@ type Person = {
   name: string;
   role: Role;
   archivedAt: Date | null;
-  mutedNotificationKinds: NotificationKind[];
 };
 
 /** The subject of a notification email; a reminder says so (T-2148). */
@@ -76,9 +75,8 @@ function eventKey(row: Row): string {
 }
 
 /**
- * The one way to write bell notifications (T-788, D-124). A person's muted kinds (`users.mutedNotificationKinds`)
- * are applied here: a muted kind writes no row for that person. A required kind is never dropped, even if a mute
- * is stored for it. Pass the transaction client from the caller's own `$transaction`, so the notice and the event
+ * The one way to write bell notifications (T-788, D-124). A person cannot mute a kind (T-2335, D-22335): only the
+ * Owner's per-kind settings switch alerts on or off, so every row reaches its person. Pass the transaction client from the caller's own `$transaction`, so the notice and the event
  * stay one unit. Returns how many bell rows were written.
  *
  * The agency's delivery rule for the kind (T-2148, D-2148), when it has one, is applied here too: extra recipients
@@ -113,19 +111,8 @@ export async function createNotifications(
     select: RULE_SELECT,
   });
   if (rules.length > 0) return withRules(db, open, rules, options);
-  const people = await db.user.findMany({
-    where: { id: { in: userIds } },
-    select: { id: true, mutedNotificationKinds: true },
-  });
-  const muted = new Map(people.map((p) => [p.id, p.mutedNotificationKinds]));
-  const wanted = open.filter(
-    (row) =>
-      isRequiredNotificationKind(row.kind) ||
-      !muted.get(row.userId)?.includes(row.kind),
-  );
-  if (wanted.length === 0) return 0;
   const { count } = await db.notification.createMany({
-    data: wanted,
+    data: open,
     skipDuplicates: options.skipDuplicates,
   });
   return count;
@@ -162,7 +149,6 @@ async function withRules(
       agencyId: true,
       role: true,
       archivedAt: true,
-      mutedNotificationKinds: true,
     },
   });
   const personOf = new Map(people.map((p) => [p.id, p]));
@@ -221,19 +207,13 @@ async function withRules(
   }
 
   const wanted = (list: readonly Row[]): Row[] =>
-    list
-      .filter(
-        (row) =>
-          isRequiredNotificationKind(row.kind) ||
-          !personOf.get(row.userId)?.mutedNotificationKinds.includes(row.kind),
-      )
-      .flatMap((row) => {
-        const r = rule(row);
-        const inApp = !r || r.inApp || isRequiredNotificationKind(row.kind);
-        if (inApp) return [row];
-        // In-app off: the row is kept hidden only when an email needs it, so a repeat raise is still told once.
-        return r.email ? [{ ...row, hidden: true }] : [];
-      });
+    list.flatMap((row) => {
+      const r = rule(row);
+      const inApp = !r || r.inApp || isRequiredNotificationKind(row.kind);
+      if (inApp) return [row];
+      // In-app off: the row is kept hidden only when an email needs it, so a repeat raise is still told once.
+      return r.email ? [{ ...row, hidden: true }] : [];
+    });
 
   const select = { id: true, userId: true, kind: true, message: true } as const;
   const written = [

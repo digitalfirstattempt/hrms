@@ -302,7 +302,7 @@ describe('Vendor files waiting (e2e)', () => {
     expect(before).toHaveLength(2);
   });
 
-  it('a muted kind writes no notice for that person', async () => {
+  it('a stored former mute hides nothing (T-2335)', async () => {
     await prisma.user.update({
       where: { id: manager.id },
       data: { mutedNotificationKinds: ['VENDOR_FILE_SUBMITTED'] },
@@ -313,9 +313,10 @@ describe('Vendor files waiting (e2e)', () => {
     const open = (
       list.body.items as { id: string; kind: string; status: string }[]
     ).find((r) => r.kind === 'AGREEMENT')!;
+    await markRead(manager.id);
     await markRead(boss.id);
     await send(a.cookie, open.id, PDF).expect(201);
-    expect(await notices(c.manager, `Deepa ${run} a`)).toHaveLength(2);
+    expect(await notices(c.manager, `Deepa ${run} a`)).toHaveLength(3);
     expect(await notices(c.boss, `Deepa ${run} a`)).toHaveLength(3);
   });
 

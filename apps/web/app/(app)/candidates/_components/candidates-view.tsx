@@ -109,6 +109,14 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const minAge = ageParam(searchParams.get("ageFrom"));
   const maxAge = ageParam(searchParams.get("ageTo"));
   // An upside-down range from the URL drops the highest age instead of asking the API for a 400.
+  const dateParam = (name: string) => {
+    const value = searchParams.get(name);
+    return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
+  };
+  const createdFrom = dateParam("createdFrom");
+  const createdTo = dateParam("createdTo");
+  // An upside-down date range from the URL drops the end date instead of asking the API for a 400 (T-2335).
+  const createdRange = createdFrom && createdTo && createdFrom > createdTo ? { createdFrom } : { createdFrom, createdTo };
   const ageRange = minAge !== undefined && maxAge !== undefined && minAge > maxAge ? { minAge } : { minAge, maxAge };
 
   // `"new"` = the add form; a candidate = its edit form.
@@ -139,6 +147,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     source,
     gender,
     ...ageRange,
+    ...createdRange,
     ...custom,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
@@ -154,11 +163,13 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
       location: String(form.get("location") ?? "").trim(),
       ageFrom: String(form.get("ageFrom") ?? "").trim(),
       ageTo: String(form.get("ageTo") ?? "").trim(),
+      createdFrom: String(form.get("createdFrom") ?? "").trim(),
+      createdTo: String(form.get("createdTo") ?? "").trim(),
       page: null,
     });
   };
 
-  const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || custom.customField);
+  const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
   const addButton = (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add candidate
@@ -293,6 +304,31 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               aria-label="Highest age"
               className="tabular w-full sm:w-28"
               onBlur={(e) => e.currentTarget.form?.requestSubmit()}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <Input
+              key={`created-from-${createdFrom}`}
+              form={SEARCH_FORM}
+              name="createdFrom"
+              type="date"
+              max={createdTo}
+              defaultValue={createdFrom ?? ""}
+              aria-label="Added from"
+              className="w-full sm:w-40"
+              onChange={(e) => e.currentTarget.form?.requestSubmit()}
+            />
+            <span className="text-muted-foreground">to</span>
+            <Input
+              key={`created-to-${createdTo}`}
+              form={SEARCH_FORM}
+              name="createdTo"
+              type="date"
+              min={createdFrom}
+              defaultValue={createdTo ?? ""}
+              aria-label="Added to"
+              className="w-full sm:w-40"
+              onChange={(e) => e.currentTarget.form?.requestSubmit()}
             />
           </div>
         </div>

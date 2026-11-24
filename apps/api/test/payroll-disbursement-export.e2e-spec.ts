@@ -353,7 +353,7 @@ describe('Disbursement reconciliation export and alerts (T-1024, e2e)', () => {
       expect((await noticesOf(paid.body.id)).length).toBe(notices.length);
     });
 
-    it('cannot be muted, and shows in the person’s bell', async () => {
+    it('shows in the person’s bell', async () => {
       await prisma.user.update({
         where: { id: otherAccounts.id },
         data: { mutedNotificationKinds: ['DISBURSEMENT_FAILED'] },

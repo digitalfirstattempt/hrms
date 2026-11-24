@@ -11,6 +11,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   candidateSearch,
   CandidatesService,
+  createdFilters,
   EMAIL_TAKEN,
   PHONE_TAKEN,
 } from './candidates.service.js';
@@ -950,5 +951,34 @@ describe('CandidatesService.downloadResume', () => {
         candidateId: id,
       },
     });
+  });
+});
+
+describe('createdFilters (T-2335, ORG-028)', () => {
+  it('adds no clause without dates', () => {
+    expect(createdFilters(undefined, undefined)).toEqual([]);
+  });
+
+  it('starts the from day at 00:00 IST and ends the to day where the next India day starts', () => {
+    expect(createdFilters('2026-03-10', '2026-03-10')).toEqual([
+      {
+        createdAt: {
+          gte: new Date('2026-03-09T18:30:00.000Z'),
+          lt: new Date('2026-03-10T18:30:00.000Z'),
+        },
+      },
+    ]);
+    expect(createdFilters('2026-03-10', undefined)).toEqual([
+      { createdAt: { gte: new Date('2026-03-09T18:30:00.000Z') } },
+    ]);
+    expect(createdFilters(undefined, '2026-03-10')).toEqual([
+      { createdAt: { lt: new Date('2026-03-10T18:30:00.000Z') } },
+    ]);
+  });
+
+  it('refuses from after to with 400', () => {
+    expect(() => createdFilters('2026-03-11', '2026-03-10')).toThrow(
+      BadRequestException,
+    );
   });
 });

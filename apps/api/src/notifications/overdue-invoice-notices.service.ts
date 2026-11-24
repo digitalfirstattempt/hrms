@@ -70,12 +70,6 @@ export class OverdueInvoiceNoticesService {
     const today = indiaDay(new Date());
     const where = unnoticedOverdue(caller, today, this.prisma.invoice.fields);
     if (!where) return;
-    // A muted kind writes no row, so the same invoices would come back on every check: stop here.
-    const person = await this.prisma.user.findUnique({
-      where: { id: caller.id },
-      select: { mutedNotificationKinds: true },
-    });
-    if (person?.mutedNotificationKinds.includes('INVOICE_OVERDUE')) return;
     const invoices = await this.prisma.invoice.findMany({
       where,
       select: { id: true, number: true, clientName: true, dueDate: true },

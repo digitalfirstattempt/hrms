@@ -93,13 +93,11 @@ describe('unnoticedOverdue', () => {
 describe('OverdueInvoiceNoticesService.raiseFor', () => {
   let findMany: ReturnType<typeof vi.fn>;
   let createMany: ReturnType<typeof vi.fn>;
-  let muted: string[];
   let service: OverdueInvoiceNoticesService;
 
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    muted = [];
     findMany = vi.fn().mockResolvedValue([
       {
         id: id(10),
@@ -115,12 +113,7 @@ describe('OverdueInvoiceNoticesService.raiseFor', () => {
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
       notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       user: {
-        findUnique: vi
-          .fn()
-          .mockImplementation(() => ({ mutedNotificationKinds: muted })),
-        findMany: vi
-          .fn()
-          .mockResolvedValue([{ id: id(1), mutedNotificationKinds: muted }]),
+        findMany: vi.fn().mockResolvedValue([{ id: id(1) }]),
       },
     } as unknown as PrismaService);
   });
@@ -151,16 +144,6 @@ describe('OverdueInvoiceNoticesService.raiseFor', () => {
       agencyId: '00000000-0000-4000-8000-000000000001',
       id: id(1),
       role: 'RECRUITER',
-    });
-    expect(findMany).not.toHaveBeenCalled();
-  });
-
-  it('does not read invoices when the person muted the kind', async () => {
-    muted = ['INVOICE_OVERDUE'];
-    await service.raiseFor({
-      agencyId: '00000000-0000-4000-8000-000000000001',
-      id: id(1),
-      role: 'MANAGER',
     });
     expect(findMany).not.toHaveBeenCalled();
   });

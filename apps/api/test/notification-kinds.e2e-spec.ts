@@ -142,23 +142,20 @@ describe('Notification kinds (e2e)', () => {
     });
 
   describe('payslip ready', () => {
-    it('puts one bell item on a person when their payslip is written, none for a muted person, and not again on a repeat run', async () => {
-      const muted = await send(
-        'put',
-        mutingRecruiter,
-        '/notifications/preferences',
-        { muted: ['PAYSLIP_READY'] },
-      );
-      expect(muted.status, JSON.stringify(muted.body)).toBe(200);
+    it('puts one bell item on a person when their payslip is written, even with a former mute stored, and not again on a repeat run', async () => {
+      await prisma.user.update({
+        where: { id: mutingRecruiter.id },
+        data: { mutedNotificationKinds: ['PAYSLIP_READY'] },
+      });
 
       await runMonth(MONTH, async (status, body) => {
         expect(status, JSON.stringify(body)).toBe(200);
         expect(
           (await bell(recruiter, 'PAYSLIP_READY')).map((n) => n.message),
         ).toEqual(['Your payslip for March 2004 is ready.']);
-        // The payslip is written for the person who muted the notice; only the bell item is not.
+        // A mute stored before T-2335 no longer hides the notice (D-22335).
         expect(await slips(mutingRecruiter, MONTH)).toBe(1);
-        expect(await bell(mutingRecruiter, 'PAYSLIP_READY')).toEqual([]);
+        expect(await bell(mutingRecruiter, 'PAYSLIP_READY')).toHaveLength(1);
         // Accounts cannot open My payslips, so their link would be "No access".
         expect(await slips(accounts, MONTH)).toBe(1);
         expect(await bell(accounts, 'PAYSLIP_READY')).toEqual([]);
@@ -181,16 +178,10 @@ describe('Notification kinds (e2e)', () => {
       expect(await bell(recruiter, 'PAYSLIP_READY')).toHaveLength(1);
     });
 
-    it('lets the person mute it in Settings, but not an approval kind', async () => {
-      const prefs = await get(recruiter, '/notifications/preferences');
-      expect(prefs.status).toBe(200);
-      const refused = await send(
-        'put',
-        recruiter,
-        '/notifications/preferences',
-        { muted: ['EXPENSE_DECIDED'] },
+    it('has no personal mute endpoint (T-2335)', async () => {
+      expect((await get(recruiter, '/notifications/preferences')).status).toBe(
+        404,
       );
-      expect(refused.status).toBe(400);
     });
   });
 
@@ -289,26 +280,20 @@ describe('Notification kinds (e2e)', () => {
       expect(await bell(manager, 'ANNOUNCEMENT_POSTED')).toEqual([]);
     });
 
-    it('lets a person mute announcements', async () => {
+    it('a former mute no longer hides an announcement (T-2335)', async () => {
+      await prisma.user.update({
+        where: { id: mutingRecruiter.id },
+        data: { mutedNotificationKinds: ['ANNOUNCEMENT_POSTED'] },
+      });
       const before = (await bell(mutingRecruiter, 'ANNOUNCEMENT_POSTED'))
         .length;
-      const saved = await send(
-        'put',
-        mutingRecruiter,
-        '/notifications/preferences',
-        {
-          muted: ['ANNOUNCEMENT_POSTED'],
-        },
-      );
-      expect(saved.status).toBe(200);
       await send('post', manager, '/announcements', {
         title: `Update ${randomUUID()}`,
         body: 'Again.',
       });
       expect(await bell(mutingRecruiter, 'ANNOUNCEMENT_POSTED')).toHaveLength(
-        before,
+        before + 1,
       );
-      expect(await bell(recruiter, 'ANNOUNCEMENT_POSTED')).toHaveLength(2);
     });
   });
 });

@@ -170,15 +170,6 @@ describe('Overdue invoice notices (e2e)', () => {
     expect(await bell(cookies.boss)).toEqual([]);
   });
 
-  it('writes nothing for a person who muted the kind', async () => {
-    const muted = await createDeepa('MANAGER', boss.id);
-    await prisma.user.update({
-      where: { id: muted.id },
-      data: { mutedNotificationKinds: ['INVOICE_OVERDUE'] },
-    });
-    expect(await bell(await sessionFor(muted))).toEqual([]);
-  });
-
   it('sends no notice while the invoice has a live dispute, and sends it once the dispute ends (T-1174)', async () => {
     const lone = await createDeepa('MANAGER', boss.id);
     const client = await prisma.client.create({

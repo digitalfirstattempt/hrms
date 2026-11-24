@@ -5,23 +5,13 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  Put,
   Query,
-  Body,
 } from '@nestjs/common';
-import {
-  ApiBadRequestResponse,
-  ApiNotFoundResponse,
-  ApiOkResponse,
-} from '@nestjs/swagger';
+import { ApiNotFoundResponse, ApiOkResponse } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { PassiveRequest } from '../auth/passive-request.decorator.js';
 import { ListNotificationsQuery } from './dto/list-notifications.query.js';
-import {
-  NotificationPreferences,
-  SetNotificationPreferencesDto,
-} from './dto/notification-preferences.dto.js';
 import {
   NotificationCount,
   NotificationPage,
@@ -52,28 +42,6 @@ export class NotificationsController {
   @ApiOkResponse({ type: NotificationCount })
   unreadCount(@CurrentUser() user: SessionUser): Promise<NotificationCount> {
     return this.notifications.unreadCount(user);
-  }
-
-  /** The kinds the caller turned off (T-788, D-124). Always the caller's own. */
-  @Get('preferences')
-  @ApiOkResponse({ type: NotificationPreferences })
-  preferences(
-    @CurrentUser() user: SessionUser,
-  ): Promise<NotificationPreferences> {
-    return this.notifications.preferences(user);
-  }
-
-  /** Replaces the caller's muted kinds. 400 when the list holds a required kind. */
-  @Put('preferences')
-  @ApiOkResponse({ type: NotificationPreferences })
-  @ApiBadRequestResponse({
-    description: 'A required kind cannot be turned off.',
-  })
-  setPreferences(
-    @CurrentUser() user: SessionUser,
-    @Body() dto: SetNotificationPreferencesDto,
-  ): Promise<NotificationPreferences> {
-    return this.notifications.setPreferences(user, dto);
   }
 
   /** Marks every unread notification read; the body says how many changed. */
