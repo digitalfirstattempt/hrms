@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { EMPLOYER_CONTRIBUTION_READ_ROLES, MUTABLE_NOTIFICATION_KINDS, NOTIFICATION_KIND_LABEL, ROLE_LABEL, ROLES, canManageAppSettings } from "@fa/shared";
+import { EMPLOYER_CONTRIBUTION_READ_ROLES, ROLE_LABEL, ROLES, canManageAppSettings } from "@fa/shared";
 import { expect, test } from "@playwright/test";
 import { consoleErrors, handled } from "./console";
 import { API_URL, WRITE_HEADERS } from "./env";
@@ -104,32 +104,12 @@ test("a person changes their password; a wrong current one is refused and other 
   expect(errors.filter(handled(400))).toEqual([]);
 });
 
-test("a person turns a notification kind off and on; the choice is kept on reload", async ({ page }) => {
+test("a person has no Notifications section: alerts are switched only by the Owner (T-2335)", async ({ page }) => {
   const errors = consoleErrors(page);
   await signInAsNewPerson(page, "MANAGER");
-  const label = NOTIFICATION_KIND_LABEL[MUTABLE_NOTIFICATION_KINDS[0]];
-
   await page.goto("/settings");
-  const section = page.getByRole("region", { name: "Notifications" });
-  const box = () => section.getByRole("checkbox", { name: label, exact: true });
-  await expect(box()).toBeChecked();
-
-  const saved = page.waitForResponse((r) => r.url().endsWith("/notifications/preferences") && r.request().method() === "PUT");
-  await box().click(); // the box follows the saved list, so `uncheck()` (which checks the state at once) would race the save
-  expect((await saved).ok(), "mute saved").toBe(true);
-  await page.reload();
-  await expect(box()).not.toBeChecked();
-
-  const restored = page.waitForResponse((r) => r.url().endsWith("/notifications/preferences") && r.request().method() === "PUT");
-  await box().click();
-  expect((await restored).ok(), "unmute saved").toBe(true);
-  await page.reload();
-  await expect(box()).toBeChecked();
-
-  // A kind that asks someone to act or tells them a decision stays on and cannot be unticked.
-  const required = await section.locator("input[type=checkbox]:disabled").all();
-  expect(required.length, "some kinds are required").toBeGreaterThan(0);
-  for (const checkbox of required) await expect(checkbox).toBeChecked();
+  await expect(page.getByRole("region", { name: "Your profile" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Notifications" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

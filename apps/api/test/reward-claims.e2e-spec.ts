@@ -287,19 +287,16 @@ describe('Reward claims (e2e, T-815)', () => {
     expect(await notices(ann, 'REWARD_CLAIMED')).toEqual([]);
     expect(await notices(manager, 'REWARD_CLAIMED')).toHaveLength(before + 1);
 
-    // The Owner mutes the kind: the claim still works and writes no row for them.
+    // A stored former mute no longer hides the notice from the Owner (T-2335, D-22335).
     const bossBefore = (await notices(boss, 'REWARD_CLAIMED')).length;
-    expect(
-      (
-        await send('put', boss, '/notifications/preferences', {
-          muted: ['REWARD_CLAIMED'],
-        })
-      ).status,
-    ).toBe(200);
+    await prisma.user.update({
+      where: { id: boss.id },
+      data: { mutedNotificationKinds: ['REWARD_CLAIMED'] },
+    });
     const muted = await claimed(bea, boss);
     expect((await handOver(boss, muted.id)).status).toBe(200);
-    expect(await notices(boss, 'REWARD_CLAIMED')).toHaveLength(bossBefore);
-    // A giver who did not mute still hears it.
+    expect(await notices(boss, 'REWARD_CLAIMED')).toHaveLength(bossBefore + 1);
+    // Another giver hears it too.
     await claimed(bea, manager);
     expect(await notices(manager, 'REWARD_CLAIMED')).toHaveLength(before + 2);
   });

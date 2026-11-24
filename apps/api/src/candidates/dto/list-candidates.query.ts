@@ -14,16 +14,20 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsIn,
   IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
   IsUUID,
   Max,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 import { trimOrNull } from '../../common/text.js';
 import { MAX_NOTICE_PERIOD_DAYS } from './create-candidate.dto.js';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * `q` matches the name, email or current company (ignoring case), the phone number (by its
@@ -113,6 +117,20 @@ export class ListCandidatesQuery extends PaginationQuery {
     message: `The highest age can be at most ${CANDIDATE_AGE_MAX}.`,
   })
   maxAge?: number;
+
+  /** Candidates added on or after this India day, `YYYY-MM-DD` (T-2335, ORG-028). */
+  @ApiPropertyOptional({ type: String, format: 'date' })
+  @IsOptional()
+  @Matches(DATE, { message: 'Enter the from date as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real from date.' })
+  createdFrom?: string;
+
+  /** Candidates added on or before this India day, `YYYY-MM-DD`; with `createdFrom`, both inclusive (T-2335, ORG-028). */
+  @ApiPropertyOptional({ type: String, format: 'date' })
+  @IsOptional()
+  @Matches(DATE, { message: 'Enter the to date as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real to date.' })
+  createdTo?: string;
 
   /** A live custom field (`GET /candidate-fields`) to filter by; needs `customValue` (T-986). */
   @ApiPropertyOptional({ format: 'uuid' })

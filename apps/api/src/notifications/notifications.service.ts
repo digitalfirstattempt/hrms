@@ -1,14 +1,5 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import {
-  NOTIFICATION_KIND_LABEL,
-  NOTIFICATION_KINDS,
-  isRequiredNotificationKind,
-  slaClockOfKey,
-} from '@fa/shared';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { slaClockOfKey } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -22,10 +13,6 @@ import { VendorDocumentNoticesService } from './vendor-document-notices.service.
 import { VendorPayoutNoticesService } from './vendor-payout-notices.service.js';
 import { IncentiveNoticesService } from './incentive-notices.service.js';
 import type { ListNotificationsQuery } from './dto/list-notifications.query.js';
-import type {
-  NotificationPreferences,
-  SetNotificationPreferencesDto,
-} from './dto/notification-preferences.dto.js';
 import type {
   NotificationCount,
   NotificationPage,
@@ -154,34 +141,5 @@ export class NotificationsService {
       data: { readAt: new Date() },
     });
     return { count };
-  }
-
-  /** The caller's own muted kinds. */
-  async preferences(caller: Caller): Promise<NotificationPreferences> {
-    const me = await this.prisma.user.findUniqueOrThrow({
-      where: { id: caller.id },
-      select: { mutedNotificationKinds: true },
-    });
-    return { muted: me.mutedNotificationKinds };
-  }
-
-  /** Replaces the caller's muted kinds. A required kind cannot be muted: 400, nothing stored. */
-  async setPreferences(
-    caller: Caller,
-    dto: SetNotificationPreferencesDto,
-  ): Promise<NotificationPreferences> {
-    const required = dto.muted.filter(isRequiredNotificationKind);
-    if (required.length > 0) {
-      const names = required.map((kind) => NOTIFICATION_KIND_LABEL[kind]);
-      throw new BadRequestException(
-        `You cannot turn off ${names.join(', ')}: they ask you to act or tell you a decision.`,
-      );
-    }
-    const muted = NOTIFICATION_KINDS.filter((kind) => dto.muted.includes(kind));
-    await this.prisma.user.update({
-      where: { id: caller.id },
-      data: { mutedNotificationKinds: muted },
-    });
-    return { muted };
   }
 }

@@ -645,7 +645,7 @@ describe('Attendance and leave (e2e, T-402)', () => {
       expect(await notifications(otherTl)).toEqual([]);
     });
 
-    it('a muted kind is not written, a required kind always is (T-788, D-124)', async () => {
+    it('a stored former mute hides nothing: every kind is written (T-2335, D-22335)', async () => {
       const { tl, recruiter } = await org();
       // The TL turned off cancellations; a mute stored for the approval request itself is ignored.
       await prisma.user.update({
@@ -657,8 +657,9 @@ describe('Attendance and leave (e2e, T-402)', () => {
         await sessionFor(recruiter),
         `/leaves/${leave.id}/cancel`,
       ).expect(200);
-      expect((await notifications(tl)).map((n) => n.kind)).toEqual([
+      expect((await notifications(tl)).map((n) => n.kind).sort()).toEqual([
         'LEAVE_ASKED',
+        'LEAVE_CANCELLED',
       ]);
     });
 

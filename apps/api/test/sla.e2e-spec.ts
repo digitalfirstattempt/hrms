@@ -377,7 +377,7 @@ describe('Recruitment SLA (e2e)', () => {
     expect(await notices(other.recruiter)).toHaveLength(0);
   });
 
-  it('a feedback breach notifies, a muted kind does not', async () => {
+  it('a feedback breach notifies, and a stored former mute hides nothing (T-2335)', async () => {
     const o = await org();
     const s = await submission(o, 'CV_SUBMITTED', 5);
     await interview(s, o, 30);
@@ -392,6 +392,6 @@ describe('Recruitment SLA (e2e)', () => {
     );
     expect(forRecruiter[0].message).toContain('round 1');
     expect(forRecruiter[0].slaClock).toBe('FEEDBACK');
-    expect(await notices(o.tl)).toHaveLength(0);
+    expect(await notices(o.tl)).toHaveLength(1);
   });
 });

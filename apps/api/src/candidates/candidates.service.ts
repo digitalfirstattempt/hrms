@@ -8,7 +8,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import {
+  addDays,
+  fromDbDate,
+  indiaDay,
+  indiaDayStart,
+  toDbDate,
+} from '../common/date-only.js';
 import {
   candidateScope,
   candidateWriteScope,
@@ -279,6 +285,31 @@ export function ageFilters(
   return [{ dateOfBirth: born }];
 }
 
+/**
+ * The `createdAt` bounds for "added between" (T-2335, ORG-028): both India days inclusive, so `from` starts at 00:00 IST
+ * and `to` ends where the next India day starts. 400 when `from` is after `to`.
+ */
+export function createdFilters(
+  from: string | undefined,
+  to: string | undefined,
+): Prisma.CandidateWhereInput[] {
+  if (!from && !to) return [];
+  if (from && to && from > to) {
+    throw new BadRequestException({
+      statusCode: 400,
+      message: [CREATED_ORDER],
+      error: 'Bad Request',
+      fields: { createdTo: [CREATED_ORDER] },
+    });
+  }
+  const added: Prisma.DateTimeFilter = {};
+  if (from) added.gte = indiaDayStart(from);
+  if (to) added.lt = indiaDayStart(addDays(to, 1));
+  return [{ createdAt: added }];
+}
+
+const CREATED_ORDER = 'The from date cannot be after the to date.';
+
 const AGE_ORDER = 'The lowest age cannot be above the highest age.';
 
 export type ResumeDownload = {
@@ -325,6 +356,7 @@ export class CandidatesService {
     if (query.source) filters.push({ source: query.source });
     if (query.gender) filters.push({ gender: query.gender });
     filters.push(...ageFilters(query.minAge, query.maxAge, new Date()));
+    filters.push(...createdFilters(query.createdFrom, query.createdTo));
     if (query.stage || query.status || query.clientId) {
       // One submission the caller can see matches both, so "Interview at Deepa Foods" is one application (T-2048).
       const submission: Prisma.SubmissionWhereInput[] = [

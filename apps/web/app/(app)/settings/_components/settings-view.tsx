@@ -21,7 +21,6 @@ import { LeavePolicySection } from "./leave-policy-section";
 import { ManagedElsewhereSection } from "./managed-elsewhere-section";
 import { NotificationEmailLogSection } from "./notification-email-log-section";
 import { NotificationEventsSection } from "./notification-events-section";
-import { NotificationPreferencesSection } from "./notification-preferences-section";
 import { PrivacySection } from "./privacy-section";
 import { DataMigrationSection } from "./data-migration-section";
 import { DataRecoverySection } from "./data-recovery-section";
@@ -39,13 +38,12 @@ import { TwoStepSection } from "./two-step-section";
 
 type Section = { id: string; label: string; node: ReactNode };
 
-/** What every signed-in person has (T-787, T-788): who they are, their own password and which bell kinds they get. */
+/** What every signed-in person has (T-787, T-788): who they are, their own password and sign-in security (alert on and off is the Owner's, T-2335). */
 const PERSONAL_SECTIONS: readonly Section[] = [
   { id: "profile", label: "Your profile", node: <ProfileSection /> },
   { id: "password", label: "Change password", node: <PasswordSection /> },
   { id: "two-step", label: "Two-step verification", node: <TwoStepSection /> },
   { id: "security", label: "Devices and sign-ins", node: <SessionSecuritySection /> },
-  { id: "notifications", label: "Notifications", node: <NotificationPreferencesSection /> },
   { id: "automation-approvals", label: "Approvals for you", node: <AutomationApprovalsSection /> },
 ];
 

@@ -238,7 +238,7 @@ describe('Rate escalation due notices (e2e)', () => {
     );
   });
 
-  it('does not write a notice to a person who muted the kind, and never to an archived Manager', async () => {
+  it('writes a notice even with a former mute stored, and never to an archived Manager', async () => {
     const o = await org();
     await prisma.user.update({
       where: { id: o.manager.id },
@@ -252,7 +252,7 @@ describe('Rate escalation due notices (e2e)', () => {
       data: { archivedAt: new Date() },
     });
     await run();
-    expect(await noticesFor(o.manager.id, o.client.name)).toHaveLength(0);
+    expect(await noticesFor(o.manager.id, o.client.name)).toHaveLength(1);
     expect(await noticesFor(o.boss.id, o.client.name)).toHaveLength(1);
     expect(await noticesFor(gone.manager.id, gone.client.name)).toHaveLength(0);
     expect(await noticesFor(gone.boss.id, gone.client.name)).toHaveLength(1);

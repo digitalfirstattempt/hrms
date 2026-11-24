@@ -127,9 +127,7 @@ describe('VendorPayoutsService approval steps', () => {
 
   it('tells the Owners and Accounts who pay vendors, in the same transaction, never the approver (T-2064)', async () => {
     const { tx, service } = setup({ status: 'DUE' });
-    tx.user.findMany.mockResolvedValue([
-      { id: 'acc-1', mutedNotificationKinds: ['VENDOR_PAYOUT_APPROVED'] },
-    ]);
+    tx.user.findMany.mockResolvedValue([{ id: 'acc-1' }]);
     tx.vendorPayout.findUniqueOrThrow
       .mockResolvedValueOnce(factsFor(LOCKED))
       .mockResolvedValueOnce(factsFor(LOCKED))
@@ -138,7 +136,6 @@ describe('VendorPayoutsService approval steps', () => {
     expect(tx.user.findMany.mock.calls[0][0].where.AND).toContainEqual({
       role: { in: ['BOSS', 'ACCOUNTS'] },
     });
-    // Required: a mute does not drop it.
     expect(tx.notification.createMany).toHaveBeenCalledWith({
       data: [
         {
