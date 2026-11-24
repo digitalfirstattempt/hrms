@@ -179,6 +179,18 @@ describe('DeductionComponentsService', () => {
   });
 
   describe('create', () => {
+    beforeEach(() => {
+      prisma.deductionComponent.findFirst.mockResolvedValue(null);
+    });
+
+    it('is 409 when another series already uses the name', async () => {
+      prisma.deductionComponent.findFirst.mockResolvedValue({ id: 'other' });
+      await expect(create({ effectiveFrom: '2027-01-01' })).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.deductionComponent.create).not.toHaveBeenCalled();
+    });
+
     it('writes the component and its audit row in one transaction', async () => {
       await create();
       const data = prisma.deductionComponent.create.mock.calls[0][0].data;

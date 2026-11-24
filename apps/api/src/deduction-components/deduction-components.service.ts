@@ -249,6 +249,7 @@ export class DeductionComponentsService {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
         await this.lock(tx);
+        await this.assertNameFree(tx, caller.agencyId, fields.name, null);
         const series = await tx.deductionComponent.groupBy({
           by: ['seriesId'],
           where: { agencyId: caller.agencyId, archivedAt: null },
@@ -341,6 +342,14 @@ export class DeductionComponentsService {
         };
         const message = payComponentFieldsError(next);
         if (message) throw new BadRequestException(message);
+        if (next.name !== from.name) {
+          await this.assertNameFree(
+            tx,
+            caller.agencyId,
+            next.name,
+            found.seriesId,
+          );
+        }
         const today = indiaDay(new Date());
         const latestFrom = fromDbDate(current.effectiveFrom);
         if (JSON.stringify(next) === JSON.stringify(from)) {
@@ -464,6 +473,25 @@ export class DeductionComponentsService {
       row,
       fromDbDate(row.effectiveFrom) <= indiaDay(new Date()),
     );
+  }
+
+  /** One live series per name: a second series with the same name would apply twice in payroll. */
+  private async assertNameFree(
+    tx: Prisma.TransactionClient,
+    agencyId: string,
+    name: string,
+    ownSeriesId: string | null,
+  ): Promise<void> {
+    const clash = await tx.deductionComponent.findFirst({
+      where: {
+        agencyId,
+        name,
+        archivedAt: null,
+        ...(ownSeriesId ? { seriesId: { not: ownSeriesId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (clash) throw new ConflictException(DUPLICATE);
   }
 
   private lock(tx: Prisma.TransactionClient) {
