@@ -1636,6 +1636,19 @@ export class InvoicesService {
         : 'invoices.numberPrefix',
       caller.agencyId,
     );
+    // An agency that set the placement prefix to the staffing default (or the reverse) before the difference check
+    // existed would otherwise number both series alike and hit the unique number; refuse, naming the fix.
+    const otherNumberPrefix = await this.settings.get(
+      invoiceKind === 'STAFFING'
+        ? 'invoices.numberPrefix'
+        : 'invoices.staffingNumberPrefix',
+      caller.agencyId,
+    );
+    if (otherNumberPrefix === numberPrefix) {
+      throw new BadRequestException(
+        'The placement and staffing invoice prefixes are the same. Change one in Settings before raising this invoice.',
+      );
+    }
     const gst = gstSplit(
       subtotalPaise,
       gstRatePercent,

@@ -135,17 +135,27 @@ export class AppSettingsService {
         : key === 'invoices.staffingNumberPrefix'
           ? 'invoices.numberPrefix'
           : null;
-    if (
-      otherPrefix &&
-      (await this.get(otherPrefix, caller.agencyId)) === next
-    ) {
-      throw new BadRequestException(
-        'The placement and staffing invoice prefixes must be different.',
-      );
-    }
-
     const row = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`app_settings:${caller.agencyId}:${key}`}))`;
+      // Lock this key and, for a prefix, the other prefix too (always in key order, so two writes cannot
+      // deadlock), so the difference check below sees a settled other value.
+      const lockKeys = (otherPrefix ? [key, otherPrefix] : [key]).sort();
+      for (const lockKey of lockKeys) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`app_settings:${caller.agencyId}:${lockKey}`}))`;
+      }
+      if (otherPrefix) {
+        const other = await tx.appSetting.findUnique({
+          where: {
+            agencyId_key: { agencyId: caller.agencyId, key: otherPrefix },
+          },
+          select: { value: true },
+        });
+        const otherDef = this.definition(otherPrefix);
+        if (this.effective(otherPrefix, otherDef, other?.value) === next) {
+          throw new BadRequestException(
+            'The placement and staffing invoice prefixes must be different.',
+          );
+        }
+      }
       const current = await tx.appSetting.findUnique({
         where: { agencyId_key: { agencyId: caller.agencyId, key } },
         select: SELECT,
