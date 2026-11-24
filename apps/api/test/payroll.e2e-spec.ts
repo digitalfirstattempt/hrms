@@ -518,8 +518,9 @@ describe('Payroll (e2e)', () => {
         false,
       );
 
+      // An edit is a new version (T-2337): its audit row hangs on that version, so read the whole series.
       const log = await prisma.deductionComponentChange.findMany({
-        where: { componentId: id },
+        where: { component: { seriesId: id } },
         orderBy: { createdAt: 'asc' },
       });
       expect(log.map((c) => c.action)).toEqual([

@@ -358,4 +358,78 @@ describe('componentsFor (T-752, D-085)', () => {
       ),
     ).toEqual(['mgr']);
   });
+
+  describe('department scope (T-2337, D-22337)', () => {
+    const sales = { ...recruiter, department: ' Sales ' };
+
+    it('applies a component with no departments to everyone, whatever their department', () => {
+      const list = [component('a')];
+      expect(ids(componentsFor(list, recruiter))).toEqual(['a']);
+      expect(ids(componentsFor(list, sales))).toEqual(['a']);
+    });
+
+    it('matches the person department by key, without case or extra spaces', () => {
+      const list = [component('s', { appliesToDepartments: ['sales'] })];
+      expect(ids(componentsFor(list, sales))).toEqual(['s']);
+      expect(
+        ids(componentsFor(list, { ...recruiter, department: 'SALES' })),
+      ).toEqual(['s']);
+    });
+
+    it('drops it for another department and for a person with none', () => {
+      const list = [component('s', { appliesToDepartments: ['sales'] })];
+      expect(
+        ids(componentsFor(list, { ...recruiter, department: 'Ops' })),
+      ).toEqual([]);
+      expect(ids(componentsFor(list, recruiter))).toEqual([]);
+      expect(
+        ids(componentsFor(list, { ...recruiter, department: null })),
+      ).toEqual([]);
+    });
+
+    it('combines with roles: all lists must hold the person', () => {
+      const list = [
+        component('s', {
+          appliesToDepartments: ['sales'],
+          appliesToRoles: ['MANAGER'],
+        }),
+      ];
+      expect(ids(componentsFor(list, sales))).toEqual([]);
+    });
+
+    it('an override beats the department scope', () => {
+      const list = [component('s', { appliesToDepartments: ['sales'] })];
+      const rate = {
+        componentId: 's',
+        exempt: false,
+        kind: 'FLAT_PAISE' as const,
+        value: 1,
+        capPaise: null,
+      };
+      expect(
+        ids(componentsFor(list, { ...recruiter, department: 'Ops' }, [rate])),
+      ).toEqual(['s']);
+      expect(
+        ids(
+          componentsFor(list, sales, [
+            { ...rate, exempt: true, kind: null, value: null },
+          ]),
+        ),
+      ).toEqual([]);
+    });
+
+    it('an override follows the series, so it holds on a later version', () => {
+      const v2 = component('v2', { seriesId: 'v1' });
+      const [only] = componentsFor([v2], recruiter, [
+        {
+          componentId: 'v1',
+          exempt: false,
+          kind: 'FLAT_PAISE',
+          value: 7,
+          capPaise: null,
+        },
+      ]);
+      expect(only).toMatchObject({ id: 'v2', value: 7 });
+    });
+  });
 });

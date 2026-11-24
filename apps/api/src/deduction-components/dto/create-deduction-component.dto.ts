@@ -2,21 +2,30 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   DEDUCTION_CATEGORIES,
   EMPLOYEE_TYPES,
+  HOLIDAY_DEPARTMENTS_MAX,
+  POLICY_SCOPE_DEPARTMENT_MAX,
   ROLES,
   type DeductionCategory,
   type EmployeeType,
   type Role,
 } from '@fa/shared';
+import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayUnique,
   IsArray,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
+  IsString,
+  Matches,
   Max,
+  MaxLength,
   Min,
   ValidateIf,
 } from 'class-validator';
+import { squashEach } from '../../common/text.js';
 import {
   CreatePayComponentDto,
   PAY_INT_MAX,
@@ -57,4 +66,34 @@ export class CreateDeductionComponentDto extends CreatePayComponentDto {
   @ArrayUnique({ message: 'List each employee type once.' })
   @IsIn(EMPLOYEE_TYPES, { each: true, message: 'Choose valid employee types.' })
   appliesToEmployeeTypes?: EmployeeType[];
+
+  /**
+   * Only people of one of these departments pay it, matched without case or extra spaces (T-2337, D-22337).
+   * Leave out or empty for every department. A person's own override still wins.
+   */
+  @ApiPropertyOptional({ type: [String], maxItems: HOLIDAY_DEPARTMENTS_MAX })
+  @IsOptional()
+  @Transform(squashEach)
+  @IsArray({ message: 'Departments must be a list.' })
+  @ArrayMaxSize(HOLIDAY_DEPARTMENTS_MAX, {
+    message: `Name at most ${HOLIDAY_DEPARTMENTS_MAX} departments.`,
+  })
+  @IsString({ each: true, message: 'Enter each department as text.' })
+  @IsNotEmpty({ each: true, message: 'Enter a name for each department.' })
+  @MaxLength(POLICY_SCOPE_DEPARTMENT_MAX, {
+    each: true,
+    message: `Keep each department under ${POLICY_SCOPE_DEPARTMENT_MAX} characters.`,
+  })
+  appliesToDepartments?: string[];
+
+  /**
+   * First day (YYYY-MM-DD) this version is in force (T-2337, D-22337). On create, left out = from the start (every
+   * payroll month). On an edit, left out = the first day of next month; never before today, so a generated cycle keeps its rule.
+   */
+  @ApiPropertyOptional({ type: String, format: 'date', example: '2026-12-01' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'Enter the effective date as YYYY-MM-DD.',
+  })
+  effectiveFrom?: string;
 }

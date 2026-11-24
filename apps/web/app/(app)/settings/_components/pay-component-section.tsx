@@ -12,7 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { describeApplies, describeRate } from "@/lib/deductions";
+import { formatBusinessDate } from "@/lib/datetime";
+import { describeApplies, describeRate, describeVersion } from "@/lib/deductions";
 import { useClampPage } from "@/lib/pagination";
 import type { PagedQuery, PayComponent } from "./pay-component-types";
 
@@ -43,7 +44,8 @@ export function PayComponentSection({ noun, title, description, icon, emptyHint,
   const [editing, setEditing] = useState<{ component: PayComponent | null } | null>(null);
   const [archiving, setArchiving] = useState<PayComponent | null>(null);
   const archive = useArchive();
-  const full = (data?.total ?? 0) >= max;
+  // A versioned list counts rows, not components, so only the API says when the limit is reached (T-2337).
+  const full = !data?.items.some((c) => c.version !== undefined) && (data?.total ?? 0) >= max;
   const headingId = `${noun}s-heading`;
 
   const onArchive = () => {
@@ -93,6 +95,7 @@ export function PayComponentSection({ noun, title, description, icon, emptyHint,
                     {PAY_COMPONENT_KIND_LABEL[component.kind]}: {describeRate({ ...component, yearlyCapPaise: component.yearlyCapPaise ?? null })}
                     {component.appliesToRoles && <span> · Applies to: {describeApplies(component)}</span>}
                   </p>
+                  {component.version !== undefined && <p className="text-xs text-muted-foreground">{describeVersion(component, formatBusinessDate)}</p>}
                 </div>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => setEditing({ component })} aria-label={`Edit ${component.name}`}>

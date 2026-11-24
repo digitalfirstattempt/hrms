@@ -289,8 +289,12 @@ describe('Statutory returns export (e2e)', () => {
       },
       select: { id: true, name: true },
     });
+    const employeePfId = randomUUID();
     const employeePf = await prisma.deductionComponent.create({
       data: {
+        id: employeePfId,
+        seriesId: employeePfId,
+        effectiveFrom: new Date('2000-01-01'),
         agencyId,
         name: `Employee PF ${tag}`,
         kind: 'PERCENT_OF_GROSS',

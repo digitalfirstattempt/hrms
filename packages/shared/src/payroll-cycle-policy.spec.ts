@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { deductionVersionsForCycle } from "./payroll.js";
 import {
   cycleDates,
   cyclePolicyForCycle,
@@ -100,5 +101,24 @@ describe("payroll cycle policy", () => {
     const late = [...w.slice(0, 1), { effectiveFrom: "2026-10-28", cycleStartDay: 26 }];
     expect(cyclePolicyForCycle(late, "2026-11")?.cycleStartDay).toBe(1);
     expect(cyclePolicyInForce(late, "2026-11-01")?.cycleStartDay).toBe(26);
+  });
+});
+
+describe("deductionVersionsForCycle (T-2337, D-22337)", () => {
+  const v = (seriesId: string, effectiveFrom: string, value: number) => ({ seriesId, effectiveFrom, value });
+  const list = [v("pf", "2026-01-01", 1200), v("pf", "2026-11-01", 1000), v("pt", "2026-12-01", 20000)];
+
+  it("picks the version in force on the month's first day, so an earlier month keeps the old one", () => {
+    expect(deductionVersionsForCycle(list, "2026-10").map((x) => x.value)).toEqual([1200]);
+    expect(deductionVersionsForCycle(list, "2026-11").map((x) => x.value)).toEqual([1000]);
+  });
+
+  it("leaves out a series that starts after the month and adds it from its first month", () => {
+    expect(deductionVersionsForCycle(list, "2026-11").some((x) => x.seriesId === "pt")).toBe(false);
+    expect(deductionVersionsForCycle(list, "2026-12").map((x) => x.value)).toEqual([1000, 20000]);
+  });
+
+  it("does not depend on the order of the versions", () => {
+    expect(deductionVersionsForCycle([...list].reverse(), "2026-11").map((x) => x.value)).toEqual([1000]);
   });
 });

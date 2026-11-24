@@ -45,6 +45,35 @@ export const BASIS_POINTS_MAX = 10_000;
 /** Most deduction components that may exist at once (archived ones don't count): they all print on one payslip page. */
 export const DEDUCTION_COMPONENTS_MAX = 12;
 
+/** Most versions one deduction component may have (T-2337, D-22337), so the payroll read stays bounded. */
+export const DEDUCTION_VERSIONS_MAX = 50;
+
+/** The `effectiveFrom` of a component's first version when none is given: it applies to every payroll month (T-2337, D-22337). */
+export const DEDUCTION_FROM_THE_START = "2000-01-01";
+
+/** One version of a deduction component, as far as picking the one in force needs (T-2337, D-22337). */
+export interface DeductionVersion {
+  seriesId: string;
+  /** `YYYY-MM-DD`. */
+  effectiveFrom: string;
+}
+
+/**
+ * The version of each component series in force for payroll month `month` (`YYYY-MM`): per series, the latest
+ * `effectiveFrom` on or before the month's first day. A series with no such version is left out (it starts later),
+ * so a past cycle keeps the rule that was in force then. Order of first appearance is kept.
+ */
+export function deductionVersionsForCycle<T extends DeductionVersion>(versions: readonly T[], month: string): T[] {
+  const day = `${month}-01`;
+  const best = new Map<string, T>();
+  for (const v of versions) {
+    if (v.effectiveFrom > day) continue;
+    const cur = best.get(v.seriesId);
+    if (!cur || v.effectiveFrom > cur.effectiveFrom) best.set(v.seriesId, v);
+  }
+  return [...best.values()];
+}
+
 /** The statutory kind of a deduction (T-1340, D-1123). Mirrors the Prisma enum; the portal upload layouts read the employee PF share by it. */
 export const DEDUCTION_CATEGORIES = ["EMPLOYEE_PF", "OTHER"] as const;
 export type DeductionCategory = (typeof DEDUCTION_CATEGORIES)[number];

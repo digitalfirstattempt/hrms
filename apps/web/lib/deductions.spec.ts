@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basisPointsToPercentText, describeChanges, describeRate, percentTextToBasisPoints } from "./deductions";
+import { basisPointsToPercentText, departmentsError, describeApplies, describeChanges, describeRate, describeVersion, effectiveFromError, parseDepartments, percentTextToBasisPoints } from "./deductions";
 
 describe("basisPointsToPercentText", () => {
   it.each([
@@ -66,5 +66,46 @@ describe("describeChanges", () => {
 
   it("says resumed when a paused one comes back", () => {
     expect(describeChanges({ ...base, active: false }, base)).toEqual(["Resumed"]);
+  });
+});
+
+describe("department scope and versions (T-2337)", () => {
+  it("parses typed departments into unique keys", () => {
+    expect(parseDepartments(" Sales, sales ,Field  Ops,, ")).toEqual(["sales", "field ops"]);
+    expect(parseDepartments("")).toEqual([]);
+  });
+
+  it("flags too many or too long departments", () => {
+    expect(departmentsError("Sales")).toBeNull();
+    expect(departmentsError(Array.from({ length: 51 }, (_, i) => `d${i}`).join(","))).toMatch(/at most 50/);
+    expect(departmentsError("x".repeat(81))).toMatch(/under 80/);
+  });
+
+  it("checks the effective date: empty is fine, a past day is not on an edit", () => {
+    expect(effectiveFromError("", "2026-11-24", true)).toBeNull();
+    expect(effectiveFromError("2026-12-01", "2026-11-24", true)).toBeNull();
+    expect(effectiveFromError("2026-11-23", "2026-11-24", true)).toMatch(/today or a later day/);
+    expect(effectiveFromError("2026-11-23", "2026-11-24", false)).toBeNull();
+    expect(effectiveFromError("2026-13-45", "2026-11-24", false)).toBe("Enter a real date.");
+  });
+
+  it("says who a deduction applies to, departments included", () => {
+    expect(describeApplies({})).toBe("Everyone");
+    expect(describeApplies({ appliesToRoles: ["MANAGER"], appliesToDepartments: ["sales", "ops"] })).toBe("Manager · sales, ops");
+  });
+
+  it("describes a version", () => {
+    const fmt = (d: string) => `on ${d}`;
+    expect(describeVersion({ version: 2, effectiveFrom: "2026-12-01", inForce: false }, fmt)).toBe("Version 2 · from on 2026-12-01 · Not in force");
+    expect(describeVersion({ version: 1, effectiveFrom: "2000-01-01", inForce: true }, fmt)).toBe("Version 1 · from the start · In force");
+    expect(describeVersion({}, fmt)).toBe("");
+  });
+
+  it("lists a new effective date and department change in the log", () => {
+    const base = { name: "PF", kind: "FLAT_PAISE" as const, value: 100, capPaise: null, active: true, sortOrder: 0 };
+    expect(describeChanges({ ...base, appliesToDepartments: [] }, { ...base, appliesToDepartments: ["sales"], effectiveFrom: "2026-12-01" })).toEqual([
+      "Applies to: Everyone → sales",
+      "Effective from: 2026-12-01",
+    ]);
   });
 });

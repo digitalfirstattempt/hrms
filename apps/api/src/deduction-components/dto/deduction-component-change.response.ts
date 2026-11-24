@@ -31,6 +31,14 @@ export class DeductionFieldsResponse extends PayComponentFieldsResponse {
 
   @ApiProperty({ enum: EMPLOYEE_TYPES, isArray: true })
   appliesToEmployeeTypes: EmployeeType[];
+
+  /** Empty on rows written before department scope existed (T-2337). */
+  @ApiProperty({ type: [String] })
+  appliesToDepartments: string[];
+
+  /** The version's first day, `YYYY-MM-DD`; null on rows written before versions existed (T-2337). */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  effectiveFrom: string | null;
 }
 
 export class DeductionChangeActor extends PayComponentChangeActor {}

@@ -676,8 +676,12 @@ describe('Tenant data isolation (e2e)', () => {
 
   it('per-person deduction exceptions and their log stay inside the agency (T-1674)', async () => {
     // Inactive, so no payroll run in this file applies it.
+    const componentId = randomUUID();
     const component = await prisma.deductionComponent.create({
       data: {
+        id: componentId,
+        seriesId: componentId,
+        effectiveFrom: new Date('2000-01-01'),
         agencyId: otherAgencyId,
         name: `Beta loan ${run}`,
         kind: 'FLAT_PAISE',
@@ -696,10 +700,11 @@ describe('Tenant data isolation (e2e)', () => {
     type Rows = { items: { id: string; user: { id: string } }[] };
 
     const ownList = await get(b.boss, '/deduction-overrides?pageSize=100');
-    expect((ownList.body as Rows).items.map((x) => x.id)).toContain(
-      overrideId,
+    expect((ownList.body as Rows).items.map((x) => x.id)).toContain(overrideId);
+    const ownLog = await get(
+      b.boss,
+      '/deduction-overrides/changes?pageSize=100',
     );
-    const ownLog = await get(b.boss, '/deduction-overrides/changes?pageSize=100');
     expect((ownLog.body as Rows).items.map((x) => x.user.id)).toContain(
       b.recruiter.id,
     );

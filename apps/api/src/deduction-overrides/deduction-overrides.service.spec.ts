@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { DeductionOverridesService } from './deduction-overrides.service.js';
 
@@ -28,9 +28,11 @@ const row = {
 describe('DeductionOverridesService', () => {
   let prisma: {
     deductionOverride: Record<
-      'findMany' | 'count' | 'findFirst' | 'update',
+      'findMany' | 'count' | 'findFirst' | 'update' | 'create',
       ReturnType<typeof vi.fn>
     >;
+    user: { findFirst: ReturnType<typeof vi.fn> };
+    deductionComponent: { findFirst: ReturnType<typeof vi.fn> };
     deductionOverrideChange: Record<
       'create' | 'findMany' | 'count',
       ReturnType<typeof vi.fn>
@@ -46,6 +48,13 @@ describe('DeductionOverridesService', () => {
         count: vi.fn().mockResolvedValue(1),
         findFirst: vi.fn().mockResolvedValue(row),
         update: vi.fn().mockResolvedValue({ ...row, value: 700 }),
+        create: vi.fn().mockResolvedValue(row),
+      },
+      user: { findFirst: vi.fn().mockResolvedValue({ id: PERSON }) },
+      deductionComponent: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({ id: 'c1', seriesId: 'series-1' }),
       },
       deductionOverrideChange: {
         create: vi.fn(),
@@ -135,6 +144,37 @@ describe('DeductionOverridesService', () => {
       );
       expect(prisma.deductionOverride.update).not.toHaveBeenCalled();
       expect(prisma.deductionOverrideChange.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('create across versions (T-2337)', () => {
+    const dto = {
+      userId: PERSON,
+      componentId: 'c1-v2',
+      exempt: true,
+    };
+
+    it('refuses a second exception for another version of the same component', async () => {
+      // An exception already follows the series (it was made on version 1).
+      prisma.deductionOverride.findFirst.mockResolvedValue({ id: ID });
+      await expect(service.create(caller, dto)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.deductionOverride.findFirst).toHaveBeenCalledWith({
+        where: {
+          userId: PERSON,
+          archivedAt: null,
+          component: { seriesId: 'series-1' },
+        },
+        select: { id: true },
+      });
+      expect(prisma.deductionOverride.create).not.toHaveBeenCalled();
+    });
+
+    it('writes it when the series has none', async () => {
+      prisma.deductionOverride.findFirst.mockResolvedValue(null);
+      await service.create(caller, dto);
+      expect(prisma.deductionOverride.create).toHaveBeenCalledTimes(1);
     });
   });
 });
