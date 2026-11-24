@@ -15,6 +15,7 @@ const payout = (over: Partial<PortalPayout>): PortalPayout => ({
   code: 1,
   candidateName: "Deepa",
   joiningDate: "2026-11-03",
+  joiningStatus: "ACTIVE",
   kind: "FLAT",
   basisPoints: null,
   flatPaise: 500_000,
@@ -49,5 +50,14 @@ describe("PayoutRow", () => {
   it("shows no On hold badge for a payout that is not held", () => {
     render(<PayoutRow payout={payout({})} />);
     expect(screen.queryByText("On hold")).toBeNull();
+  });
+
+  it.each([
+    ["ACTIVE", "Active"],
+    ["DROPPED", "Dropped"],
+    ["REPLACED", "Replaced"],
+  ] as const)("shows the joining status %s as %s (T-2334, FLOW-049)", (joiningStatus, label) => {
+    render(<PayoutRow payout={payout({ joiningStatus })} />);
+    expect(screen.getByText(label)).toBeTruthy();
   });
 });

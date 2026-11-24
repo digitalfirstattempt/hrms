@@ -11,6 +11,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { IncentiveRaiseService } from '../incentives/incentive-raise.service.js';
+import { notifyReceiptPosted } from './receipt-notices.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AllocateReceiptDto } from './dto/allocate-receipt.dto.js';
 import type { CreateReceiptDto } from './dto/create-receipt.dto.js';
@@ -211,6 +212,7 @@ export class ReceiptsService {
           asInputs(dto.allocations),
         );
       }
+      await notifyReceiptPosted(tx, caller, receipt.id);
       return receipt.id;
     });
     if (dto.allocations?.length) {

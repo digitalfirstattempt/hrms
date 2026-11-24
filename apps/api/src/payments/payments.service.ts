@@ -23,6 +23,7 @@ import {
   standingWhere,
 } from '../invoices/invoice-totals.js';
 import { IncentiveRaiseService } from '../incentives/incentive-raise.service.js';
+import { notifyReceiptPosted } from './receipt-notices.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { payoutBucketWhere } from '../vendor-payouts/payout-buckets.js';
 import { payoutTotals } from '../vendor-payouts/payout-totals.js';
@@ -333,6 +334,7 @@ export class PaymentsService {
           },
         ],
       );
+      await notifyReceiptPosted(tx, caller, receipt.id);
       return paymentId as string;
     });
     await this.incentives.raiseOnPayment(caller.agencyId, [invoice.id], now);

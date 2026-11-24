@@ -55,6 +55,7 @@ export const NOTIFICATION_FINANCE_KINDS = [
   "INCENTIVE_OVERDUE",
   "VENDOR_CLAWBACK_PROPOSED",
   "VENDOR_CLAWBACK_APPROVED",
+  "RECEIPT_POSTED",
 ] as const satisfies readonly NotificationKind[];
 
 export function isFinanceNotificationKind(kind: NotificationKind): boolean {
@@ -76,6 +77,7 @@ export const NOTIFICATION_CLIENT_FINANCE_KINDS = [
   "INVOICE_OVERDUE",
   "FEE_REVISION_ASKED",
   "FEE_REVISION_DECIDED",
+  "RECEIPT_POSTED",
 ] as const satisfies readonly (typeof NOTIFICATION_FINANCE_KINDS)[number][];
 
 export function isClientFinanceNotificationKind(kind: NotificationKind): boolean {

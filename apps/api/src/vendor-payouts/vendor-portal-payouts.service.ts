@@ -1,5 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { VENDOR_LIABILITY_REASON_LABEL } from '@fa/shared';
+import {
+  VENDOR_LIABILITY_REASON_LABEL,
+  type PayoutJoiningStatus,
+} from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { vendorPayoutPortalScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay } from '../common/date-only.js';
@@ -29,6 +32,13 @@ const PORTAL_SELECT = {
   joining: {
     select: {
       joiningDate: true,
+      // Only whether the person dropped and whether a replacement joined, never the case or the client (T-2334, FLOW-049).
+      droppedOn: true,
+      replacementCases: {
+        where: { status: 'FULFILLED', replacementJoiningId: { not: null } },
+        take: 1,
+        select: { id: true },
+      },
       submission: { select: { candidate: { select: { name: true } } } },
     },
   },
@@ -119,6 +129,15 @@ type PortalRow = Prisma.VendorPayoutGetPayload<{
   select: typeof PORTAL_SELECT;
 }>;
 
+/** Replaced once a replacement joined, Dropped after a drop with none yet, else Active (T-2334, D-22334). */
+export function joiningStatusOf(joining: {
+  droppedOn: Date | null;
+  replacementCases: readonly unknown[];
+}): PayoutJoiningStatus {
+  if (joining.replacementCases.length > 0) return 'REPLACED';
+  return joining.droppedOn ? 'DROPPED' : 'ACTIVE';
+}
+
 function toResponse(row: PortalRow): PortalPayoutResponse {
   const {
     joining,
@@ -138,6 +157,7 @@ function toResponse(row: PortalRow): PortalPayoutResponse {
     hasAgreementPdf: Boolean(agreement?.pdfKey),
     candidateName: joining.submission.candidate.name,
     joiningDate: fromDbDate(joining.joiningDate),
+    joiningStatus: joiningStatusOf(joining),
     dueOn: fromDbDate(dueOn),
     replacementEndsOn: fromDbDate(replacementEndsOn),
     paidOn: fromDbDate(paidOn),

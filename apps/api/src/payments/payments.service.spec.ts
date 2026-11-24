@@ -7,6 +7,9 @@ import type { IncentiveRaiseService } from '../incentives/incentive-raise.servic
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { PaymentsService } from './payments.service.js';
 
+const { notified } = vi.hoisted(() => ({ notified: vi.fn() }));
+vi.mock('./receipt-notices.js', () => ({ notifyReceiptPosted: notified }));
+
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const INVOICE = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const PAYMENT = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
@@ -154,6 +157,7 @@ describe('PaymentsService.record', () => {
   });
 
   it('raises the receipts-basis incentives of the invoice once the payment commits, and not when it fails (T-2222a)', async () => {
+    notified.mockClear();
     const { prisma, tx } = prismaWith({
       status: 'ISSUED',
       totalPaise: 4_248_000,
@@ -164,6 +168,8 @@ describe('PaymentsService.record', () => {
     vi.spyOn(svc, 'findOne').mockResolvedValue({} as never);
     await svc.record(ACCOUNTS, dto, NOW);
     expect(tx.payment.create).toHaveBeenCalledTimes(1);
+    // The receipt notice is written in the same transaction (T-2334, FLOW-050).
+    expect(notified).toHaveBeenCalledTimes(1);
     expect(incentives.raiseOnPayment).toHaveBeenCalledWith(
       ACCOUNTS.agencyId,
       [INVOICE],
@@ -180,6 +186,8 @@ describe('PaymentsService.record', () => {
       service(paid, after).record(ACCOUNTS, dto, NOW),
     ).rejects.toThrow(BadRequestException);
     expect(after.raiseOnPayment).not.toHaveBeenCalled();
+    // A refused payment raised no second notice.
+    expect(notified).toHaveBeenCalledTimes(1);
   });
 
   it('is 404 for an invoice outside the caller scope, with the scope in the query', async () => {
