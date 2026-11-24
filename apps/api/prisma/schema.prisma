@@ -6991,6 +6991,9 @@ model Incentive {
   amountPaise  Int
   /// Joining date + the client's billing days (SLAB: the latest of the month's joinings).
   dueOn        DateTime          @db.Date
+  /// The client receipt day this row releases (T-2333, D-22333, FLOW-046/047): set on a receipts-basis row, one row per
+  /// receipt day, due that day + 7. Null on every other row (flat, per-joining, slab, legacy paid-in-full receipts).
+  receiptOn    DateTime?         @db.Date
   status       IncentiveStatus   @default(PENDING)
   approvedById String?
   approvedAt   DateTime?
@@ -7020,9 +7023,11 @@ model Incentive {
   payslip    Payslip?         @relation(fields: [payslipId], references: [id])
   events     IncentiveEvent[]
 
-  @@unique([ruleId, joiningId], where: raw("\"joiningId\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([ruleId, joiningId], where: raw("\"joiningId\" IS NOT NULL AND \"receiptOn\" IS NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([ruleId, joiningId, receiptOn], where: raw("\"joiningId\" IS NOT NULL AND \"receiptOn\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
   @@unique([ruleId, recipientId, month], where: raw("\"joiningId\" IS NULL AND \"status\" <> 'LAPSED'"))
-  @@unique([joiningId, recipientId], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([joiningId, recipientId], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"receiptOn\" IS NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([joiningId, recipientId, receiptOn], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"receiptOn\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
   @@index([recipientId, month])
   @@index([status, month])
   @@index([ruleId])

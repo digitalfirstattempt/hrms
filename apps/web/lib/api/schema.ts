@@ -24182,6 +24182,8 @@ export interface components {
             amountPaise: number;
             /** @example 2026-12-03 */
             dueOn: string;
+            /** @example 2026-12-01 */
+            receiptOn: string | null;
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED" | "LAPSED";
             onHold: boolean;

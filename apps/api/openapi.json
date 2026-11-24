@@ -89948,6 +89948,11 @@
             "type": "string",
             "example": "2026-12-03"
           },
+          "receiptOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-01"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -90035,6 +90040,7 @@
           "joiningCount",
           "amountPaise",
           "dueOn",
+          "receiptOn",
           "status",
           "onHold",
           "holdReason",

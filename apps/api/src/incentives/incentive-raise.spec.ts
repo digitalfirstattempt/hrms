@@ -445,10 +445,16 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
   };
   const owed: Invoice = {
     totalPaise: 1_180_000,
-    settledPaise: 590_000,
+    settledPaise: 0,
     offsetPaise: 0,
   };
-  const line = (invoice: Invoice, payments: { receivedOn: Date }[] = []) => ({
+  type Pay = { receivedOn: Date; amountPaise: number; tdsPaise: number };
+  const pay = (day: string, amountPaise: number): Pay => ({
+    receivedOn: new Date(`${day}T00:00:00.000Z`),
+    amountPaise,
+    tdsPaise: 0,
+  });
+  const line = (invoice: Invoice, payments: Pay[] = []) => ({
     feePaise: 1_000_000,
     invoice: { ...invoice, payments },
   });
@@ -458,7 +464,7 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
       owner?: unknown;
       invoice?: Invoice;
       selection?: boolean;
-      payments?: { receivedOn: Date }[];
+      payments?: Pay[];
     } = {},
   ) => ({
     id,
@@ -510,7 +516,7 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
     expect(total).toBe(200_000);
     // A joining with a live incentive of the rule is left out by the query, so a raised one is never counted twice.
     expect(JSON.stringify(findJoinings.mock.calls[0]?.[0])).toContain(
-      '"none":{"ruleId":"rule","status":{"not":"LAPSED"}}',
+      '"none":{"ruleId":"rule","receiptOn":null,"status":{"not":"LAPSED"}}',
     );
   });
 
@@ -542,11 +548,11 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
     const { findJoinings, buckets } = await forecast([
       joining('recent', {
         invoice: full,
-        payments: [{ receivedOn: new Date('2026-11-18T00:00:00.000Z') }],
+        payments: [pay('2026-11-18', 1_180_000)],
       }),
       joining('old', {
         invoice: { ...full, offsetPaise: 590_000 },
-        payments: [{ receivedOn: new Date('2026-11-01T00:00:00.000Z') }],
+        payments: [pay('2026-11-01', 590_000)],
       }),
     ]);
     expect(buckets).toMatchObject({
@@ -559,6 +565,25 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
     const where = JSON.stringify(findJoinings.mock.calls[0]?.[0]?.where);
     expect(where).toContain('"offsetPaise":{"lt":"totalPaise"}');
     expect(where).not.toContain('settledPaise');
+  });
+
+  it('splits a partly collected invoice: the unpaid share expected, each receipt due or overdue by its own receipt plus 7 (T-2333)', async () => {
+    const { buckets } = await forecast([
+      joining('a', {
+        invoice: {
+          totalPaise: 1_180_000,
+          settledPaise: 590_000 + 295_000,
+          offsetPaise: 0,
+        },
+        payments: [pay('2026-11-01', 590_000), pay('2026-11-18', 295_000)],
+      }),
+    ]);
+    // 10% of the fee: 50,000 on the 1st (overdue since 8 Nov), 25,000 on the 18th (due 25 Nov), 25,000 not yet paid.
+    expect(buckets).toMatchObject({
+      expectedPaise: 25_000,
+      overduePaise: 50_000,
+      duePaise: 25_000,
+    });
   });
 
   it("forecasts a percent term at the term's share instead of the rule's, and drops a flat term's joining (T-2307)", async () => {
@@ -586,7 +611,7 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
             settledPaise: 1_180_000,
             offsetPaise: 0,
           },
-          payments: [{ receivedOn: new Date('2026-11-18T00:00:00.000Z') }],
+          payments: [pay('2026-11-18', 1_180_000)],
         }),
       ],
       undefined,
@@ -618,7 +643,13 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
       totalPaise: 1_180_000,
       settledPaise: 1_180_000,
       offsetPaise: 0,
-      payments: [{ receivedOn: new Date('2026-11-18T00:00:00.000Z') }],
+      payments: [
+        {
+          receivedOn: new Date('2026-11-18T00:00:00.000Z'),
+          amountPaise: 1_180_000,
+          tdsPaise: 0,
+        },
+      ],
     },
   };
 
@@ -626,6 +657,7 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
     joinings: unknown[] | Error,
     rules: unknown[] = [rule],
     terms: unknown[] = [],
+    existing: unknown[] = [],
   ) {
     const findRules = vi.fn().mockResolvedValue(rules);
     const findJoinings =
@@ -636,7 +668,7 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
     const events = vi.fn();
     const prisma = {
       incentiveRule: { findMany: findRules },
-      incentive: { findMany: vi.fn().mockResolvedValue([]) },
+      incentive: { findMany: vi.fn().mockResolvedValue(existing) },
       requirementPayoutTerm: { findMany: vi.fn().mockResolvedValue(terms) },
       joining: { findMany: findJoinings },
       invoice: { fields: { totalPaise: 'totalPaise' } },
@@ -676,7 +708,7 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
     const where = JSON.stringify(findJoinings.mock.calls[0]?.[0]?.where);
     expect(where).toContain('"invoiceId":{"in":["invoice"]}');
     expect(where).toContain(
-      '"none":{"ruleId":"rule","status":{"not":"LAPSED"}}',
+      '"none":{"ruleId":"rule","receiptOn":null,"status":{"not":"LAPSED"}}',
     );
     expect(created.mock.calls[0]?.[0]).toMatchObject({
       skipDuplicates: true,
@@ -688,10 +720,139 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
           feePaise: 1_000_000,
           amountPaise: 100_000,
           dueOn: new Date('2026-11-25T00:00:00.000Z'),
+          receiptOn: new Date('2026-11-18T00:00:00.000Z'),
         },
       ],
     });
     expect(events).toHaveBeenCalledOnce();
+  });
+
+  const partial = (payments: unknown[], settledPaise: number) => ({
+    id: 'joining',
+    joiningDate: new Date('2026-11-03T00:00:00.000Z'),
+    invoiceLines: [
+      {
+        feePaise: 1_000_000,
+        invoice: {
+          totalPaise: 1_180_000,
+          settledPaise,
+          offsetPaise: 0,
+          payments,
+        },
+      },
+    ],
+    submission: { requirementId: 'req', owner: recruiter(), invoiceLines: [] },
+  });
+  const pay = (day: string, amountPaise: number) => ({
+    receivedOn: new Date(`${day}T00:00:00.000Z`),
+    amountPaise,
+    tdsPaise: 0,
+  });
+  const now = new Date('2026-11-20T06:00:00.000Z');
+  const heldDay = (day: string | null) => ({
+    joiningId: 'joining',
+    recipientId: 'rec',
+    receiptOn: day ? new Date(`${day}T00:00:00.000Z`) : null,
+  });
+
+  it('raises a row on a partial receipt for the collected share, due the receipt day plus 7 (T-2333)', async () => {
+    const { service, created } = raiser([
+      partial([pay('2026-11-10', 590_000)], 590_000),
+    ]);
+    const result = await service.raiseOnPayment(agencyId, ['invoice'], now);
+    expect(result.raised).toBe(1);
+    expect(created.mock.calls[0]?.[0].data).toMatchObject([
+      {
+        feePaise: 500_000,
+        amountPaise: 50_000,
+        dueOn: new Date('2026-11-17T00:00:00.000Z'),
+        receiptOn: new Date('2026-11-10T00:00:00.000Z'),
+      },
+    ]);
+  });
+
+  it('raises one row per receipt day that sum to the whole, each due its own receipt plus 7 (T-2333)', async () => {
+    const { service, created } = raiser([
+      partial(
+        [pay('2026-11-10', 590_000), pay('2026-11-15', 590_000)],
+        1_180_000,
+      ),
+    ]);
+    await service.raiseOnPayment(agencyId, ['invoice'], now);
+    const data = created.mock.calls[0]?.[0].data as {
+      amountPaise: number;
+      dueOn: Date;
+    }[];
+    expect(data.map((d) => d.amountPaise)).toEqual([50_000, 50_000]);
+    expect(data.map((d) => d.dueOn.toISOString().slice(0, 10))).toEqual([
+      '2026-11-17',
+      '2026-11-22',
+    ]);
+  });
+
+  it('raises only the receipt days it does not hold yet, and nothing on a re-sweep (T-2333)', async () => {
+    const payments = [pay('2026-11-10', 590_000), pay('2026-11-15', 590_000)];
+    const first = raiser(
+      [partial(payments, 1_180_000)],
+      [rule],
+      [],
+      [heldDay('2026-11-10')],
+    );
+    await first.service.raiseOnPayment(agencyId, ['invoice'], now);
+    expect(first.created.mock.calls[0]?.[0].data).toHaveLength(1);
+    expect(first.created.mock.calls[0]?.[0].data[0]).toMatchObject({
+      receiptOn: new Date('2026-11-15T00:00:00.000Z'),
+    });
+    const again = raiser(
+      [partial(payments, 1_180_000)],
+      [rule],
+      [],
+      [heldDay('2026-11-10'), heldDay('2026-11-15')],
+    );
+    const result = await again.service.raiseOnPayment(
+      agencyId,
+      ['invoice'],
+      now,
+    );
+    expect(result.raised).toBe(0);
+  });
+
+  it('leaves a joining a whole-joining row already covers alone (T-2333)', async () => {
+    const { service, created } = raiser(
+      [partial([pay('2026-11-10', 1_180_000)], 1_180_000)],
+      [rule],
+      [],
+      [heldDay(null)],
+    );
+    const result = await service.raiseOnPayment(agencyId, ['invoice'], now);
+    expect(result.raised).toBe(0);
+    expect(created).not.toHaveBeenCalled();
+  });
+
+  it("raises a percent term's rows per receipt too (T-2333)", async () => {
+    const { service, created } = raiser(
+      [partial([pay('2026-11-10', 590_000)], 590_000)],
+      [],
+      [
+        {
+          requirementId: 'req',
+          userId: 'rec',
+          kind: 'PERCENT_OF_REVENUE',
+          amountPaise: null,
+          basisPoints: 500,
+          slabs: null,
+        },
+      ],
+    );
+    await service.raiseOnPayment(agencyId, ['invoice'], now);
+    expect(created.mock.calls[0]?.[0].data).toMatchObject([
+      {
+        ruleId: null,
+        feePaise: 500_000,
+        amountPaise: 25_000,
+        receiptOn: new Date('2026-11-10T00:00:00.000Z'),
+      },
+    ]);
   });
 
   it("raises a percent term's own row on the paid invoice, with no rule and the term's share (T-2317)", async () => {

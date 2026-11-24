@@ -721,7 +721,7 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     );
   });
 
-  it('a receipts-basis incentive is raised only once the client has paid, on the money received; each recruiter sees only their own', async () => {
+  it('a receipts-basis incentive is raised on each receipt for the share collected, each due its receipt plus 7 (T-2333); each recruiter sees only their own', async () => {
     expect(
       (
         await post(c.boss, '/incentive-rules', {
@@ -758,7 +758,14 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     const incentives = () =>
       prisma.incentive.findMany({
         where: { ruleId: rule.body.id },
-        select: { recipientId: true, amountPaise: true, feePaise: true },
+        orderBy: { receiptOn: 'asc' },
+        select: {
+          recipientId: true,
+          amountPaise: true,
+          feePaise: true,
+          dueOn: true,
+          receiptOn: true,
+        },
       });
 
     // Invoiced, unpaid: not raised, but the rule's share of the line is the recruiter's Expected (T-2222, D-22222).
@@ -773,32 +780,53 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     });
     expect((await earnings(c.otherRecruiter)).expectedPaise).toBe(0);
 
-    // Part paid: nothing raised yet, still expected on the whole line.
-    await receive(invoiceId, 590_000);
-    await post(c.boss, '/incentives/refresh').expect(200);
-    expect(await incentives()).toEqual([]);
-    expect((await earnings(c.recruiter)).expectedPaise).toBe(100_000);
-
-    // Paid in full, before any sweep: not raised yet, but already the recruiter's Due, never in no bucket.
-    await receive(invoiceId, 590_000);
-    expect(await incentives()).toEqual([]);
-    expect(await earnings(c.recruiter)).toMatchObject({
-      expectedPaise: 0,
-      duePaise: 100_000,
-      overduePaise: 0,
-    });
-
-    // The sweep raises it: 10% of the ₹10,000 fee received, counted once.
+    // Part paid 10 days ago: the collected half is released at once, due that receipt + 7 (overdue now), the rest expected.
+    const firstDay = addDays(TODAY, -10);
+    await receive(invoiceId, 590_000, firstDay);
     await post(c.boss, '/incentives/refresh').expect(200);
     expect(await incentives()).toEqual([
-      { recipientId: recruiter.id, amountPaise: 100_000, feePaise: 1_000_000 },
+      {
+        recipientId: recruiter.id,
+        amountPaise: 50_000,
+        feePaise: 500_000,
+        dueOn: toDbDate(addDays(firstDay, 7)),
+        receiptOn: toDbDate(firstDay),
+      },
+    ]);
+    expect(await earnings(c.recruiter)).toMatchObject({
+      expectedPaise: 50_000,
+      overduePaise: 50_000,
+      duePaise: 0,
+    });
+
+    // Paid in full today, before any sweep: the second part is already the recruiter's Due, never in no bucket.
+    await receive(invoiceId, 590_000);
+    expect(await incentives()).toHaveLength(1);
+    expect(await earnings(c.recruiter)).toMatchObject({
+      expectedPaise: 0,
+      duePaise: 50_000,
+      overduePaise: 50_000,
+    });
+
+    // The sweep raises the second part: one row per receipt, 10% of the fee in all, counted once.
+    await post(c.boss, '/incentives/refresh').expect(200);
+    await post(c.boss, '/incentives/refresh').expect(200);
+    expect(await incentives()).toEqual([
+      expect.objectContaining({ amountPaise: 50_000 }),
+      {
+        recipientId: recruiter.id,
+        amountPaise: 50_000,
+        feePaise: 500_000,
+        dueOn: toDbDate(addDays(TODAY, 7)),
+        receiptOn: toDbDate(TODAY),
+      },
     ]);
 
     const mine = await get(c.recruiter, '/incentives/earnings').expect(200);
     expect(mine.body).toMatchObject({
       expectedPaise: 0,
-      duePaise: 100_000,
-      overduePaise: 0,
+      duePaise: 50_000,
+      overduePaise: 50_000,
       heldPaise: 0,
       receivedPaise: 0,
     });
@@ -820,7 +848,7 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
 
     // An incentive cancelled after approval is money taken back: adjusted, no longer due (T-2304, D-22304).
     const raised = await prisma.incentive.findFirstOrThrow({
-      where: { ruleId: rule.body.id },
+      where: { ruleId: rule.body.id, receiptOn: toDbDate(TODAY) },
       select: { id: true },
     });
     await post(c.boss, `/incentives/${raised.id}/approve`).expect(200);
@@ -829,7 +857,7 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     }).expect(200);
     expect(await earnings(c.recruiter)).toMatchObject({
       duePaise: 0,
-      adjustedPaise: -100_000,
+      adjustedPaise: -50_000,
     });
     expect((await earnings(c.otherRecruiter)).adjustedPaise).toBe(0);
   });
@@ -867,23 +895,43 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
       agencyId,
     });
     invoiceIds.push(firstInvoice);
+    const earlier = addDays(TODAY, -3);
+    await prisma.invoice.update({
+      where: { id: firstInvoice },
+      data: { invoiceDate: toDbDate(addDays(TODAY, -5)) },
+    });
     await post(c.accounts, '/payments', {
       invoiceId: firstInvoice,
       amountPaise: 590_000,
-      receivedOn: TODAY,
+      receivedOn: earlier,
       method: 'BANK_TRANSFER',
     }).expect(201);
-    expect(await ofJoining(first)).toEqual([]);
+    // The first part is raised by that payment alone (T-2333): half the fee, 5% of it.
+    expect(await ofJoining(first)).toEqual([
+      {
+        recipientId: recruiter.id,
+        amountPaise: 25_000,
+        feePaise: 500_000,
+        events: [{ kind: 'RAISED' }],
+      },
+    ]);
     const receipt = await post(c.accounts, '/receipts', {
       clientId,
       amountPaise: 590_000,
       receivedOn: TODAY,
       method: 'BANK_TRANSFER',
     }).expect(201);
-    expect(await ofJoining(first)).toEqual([]);
+    expect(await ofJoining(first)).toHaveLength(1);
     await post(c.accounts, `/receipts/${receipt.body.id}/allocate`, {
       allocations: [{ invoiceId: firstInvoice, amountPaise: 590_000 }],
     }).expect(200);
+    const part = {
+      recipientId: recruiter.id,
+      amountPaise: 25_000,
+      feePaise: 500_000,
+      events: [{ kind: 'RAISED' }],
+    };
+    expect(await ofJoining(first)).toEqual([part, part]);
     const raised = [
       {
         recipientId: recruiter.id,
@@ -892,7 +940,6 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
         events: [{ kind: 'RAISED' }],
       },
     ];
-    expect(await ofJoining(first)).toEqual(raised);
 
     // Paid in one go with a new receipt and its allocation: raised at once, nobody opened Incentives.
     const second = await join(job, {
@@ -925,7 +972,7 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     }).expect(400);
     await get(c.boss, '/incentives').expect(200);
     await post(c.boss, '/incentives/refresh').expect(200);
-    expect(await ofJoining(first)).toEqual(raised);
+    expect(await ofJoining(first)).toEqual([part, part]);
     expect(await ofJoining(second)).toEqual(raised);
     expect(
       (await get(c.recruiter, '/incentives/earnings').expect(200)).body

@@ -23,7 +23,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   incentiveDueOn,
   percentOfFeePaise,
-  receivedFeePaise,
+  receiptsReleaseSchedule,
   slabAmountPaise,
   slabRatePaise,
 } from './incentive-amount.js';
@@ -38,14 +38,9 @@ import {
   termKey,
   termReceiptPaise,
 } from './incentive-term.js';
-import { paidLineWhere } from '../vendor-payouts/commission-engine.js';
-import { receiptDueOn } from '../vendor-payouts/payout-release.js';
+import type { InvoiceReceipt } from '../vendor-payouts/payout-release.js';
 import type { EarningsBuckets } from '../vendor-payouts/payout-earnings.js';
-import {
-  addIncentive,
-  invoicePaid,
-  receiptsForecastPaise,
-} from './incentive-earnings.js';
+import { addIncentive, receiptsForecastPaise } from './incentive-earnings.js';
 
 /** Joinings one rule reads in one sweep. A sweep that reaches it carries on at the next one (oldest first). */
 const RAISE_BATCH = 2000;
@@ -154,7 +149,7 @@ const RULE_SELECT = {
 
 type RuleRow = Prisma.IncentiveRuleGetPayload<{ select: typeof RULE_SELECT }>;
 
-/** The placement's live invoice line with what its invoice collected and its last receipt (T-2155). */
+/** The placement's live invoice line with what its invoice collected and every live receipt on it (T-2155, T-2333). */
 const RECEIPT_LINE = {
   where: { archivedAt: null, invoice: { status: 'ISSUED' } },
   select: {
@@ -166,15 +161,48 @@ const RECEIPT_LINE = {
         offsetPaise: true,
         payments: {
           where: { archivedAt: null },
-          orderBy: { receivedOn: 'desc' },
-          select: { receivedOn: true },
-          take: 1,
+          orderBy: { receivedOn: 'asc' },
+          select: { receivedOn: true, amountPaise: true, tdsPaise: true },
         },
       },
     },
   },
   take: 1,
 } as const satisfies Prisma.Joining$invoiceLinesArgs;
+
+/**
+ * An invoice line of an issued invoice that has money received on it and something really owed after credits and
+ * write-offs (T-2333, FLOW-046): a receipts incentive releases on each receipt, not only when the invoice is paid in full.
+ */
+function receivedLineWhere(
+  fields: Prisma.InvoiceFieldRefs,
+  invoiceIds?: string[],
+): Prisma.InvoiceLineWhereInput {
+  return {
+    archivedAt: null,
+    ...(invoiceIds ? { invoiceId: { in: invoiceIds } } : {}),
+    invoice: {
+      status: 'ISSUED',
+      offsetPaise: { lt: fields.totalPaise },
+      payments: { some: { archivedAt: null } },
+    },
+  };
+}
+
+/** The line's live receipts as the release schedule reads them: cash and TDS per receipt. */
+function receiptsOf(line: {
+  invoice: {
+    payments: { receivedOn: Date; amountPaise: number; tdsPaise: number }[];
+  };
+}): InvoiceReceipt[] {
+  return line.invoice.payments.map((p) => ({
+    receivedOn: fromDbDate(p.receivedOn) as string,
+    paise: p.amountPaise + p.tdsPaise,
+  }));
+}
+
+/** What a person already holds on a joining: a whole-joining row (no receipt day) or the receipt days raised. */
+type RaisedReceipts = Map<string, { whole: boolean; days: Set<string> }>;
 
 /** What a sweep did. */
 export type RaiseResult = { raised: number; noFee: number };
@@ -287,6 +315,59 @@ export class IncentiveRaiseService {
       select: { joiningId: true, recipientId: true },
     });
     return new Set(rows.map((r) => `${r.joiningId}|${r.recipientId}`));
+  }
+
+  /**
+   * What the joinings already hold, by `joiningId|recipientId` (T-2333): a row with no receipt day covers the whole
+   * joining (a flat row, or a receipts row from before the per-receipt release), a row with one covers that day.
+   * `ruleId` limits it to one rule's rows (a rule's sweep); none reads every live row (the term sweep).
+   */
+  private async raisedReceipts(
+    joiningIds: string[],
+    ruleId?: string,
+  ): Promise<RaisedReceipts> {
+    const held: RaisedReceipts = new Map();
+    if (joiningIds.length === 0) return held;
+    const rows = await this.prisma.incentive.findMany({
+      where: {
+        joiningId: { in: joiningIds },
+        status: { not: 'LAPSED' },
+        ...(ruleId ? { ruleId } : {}),
+      },
+      select: { joiningId: true, recipientId: true, receiptOn: true },
+    });
+    for (const row of rows) {
+      const key = `${row.joiningId}|${row.recipientId}`;
+      const entry = held.get(key) ?? { whole: false, days: new Set<string>() };
+      if (row.receiptOn) entry.days.add(fromDbDate(row.receiptOn) as string);
+      else entry.whole = true;
+      held.set(key, entry);
+    }
+    return held;
+  }
+
+  /** Adds the receipt days not raised yet as incentives the sweep will raise: due, or overdue past `receipt + 7` (T-2333). */
+  private addUnraised(
+    buckets: EarningsBuckets,
+    parts: { receivedOn: string; dueOn: string; amountPaise: number }[],
+    mine: { whole: boolean; days: Set<string> } | undefined,
+    today: string,
+  ): void {
+    if (mine?.whole) return;
+    for (const part of parts) {
+      if (mine?.days.has(part.receivedOn) || part.amountPaise < 1) continue;
+      addIncentive(
+        buckets,
+        {
+          status: 'PENDING',
+          heldAt: null,
+          amountPaise: part.amountPaise,
+          dueOn: part.dueOn,
+          clientPaid: true,
+        },
+        today,
+      );
+    }
   }
 
   /** A percent rule paid on receipts. */
@@ -472,10 +553,11 @@ export class IncentiveRaiseService {
   }
 
   /**
-   * A percent rule paid on receipts (T-2155, D-22155b): one `PENDING` incentive per joining whose client invoice line is
-   * on an invoice with nothing outstanding (`paidLineWhere`, the vendor payout's "client has paid"), for the share of the
-   * line's fee the client paid in cash and TDS (`receivedFeePaise`: credit notes and write-offs are not money), due seven
-   * days after the last receipt (FLOW-047). Partial receipts raise nothing yet; the maturity of the joining is not needed.
+   * A percent rule paid on receipts (T-2155, D-22155b; per receipt T-2333, D-22333, FLOW-046/047): one `PENDING`
+   * incentive per client receipt day on the joining's invoice line, for the share of the line's fee that receipt adds
+   * (`receiptsReleaseSchedule`: cash and TDS, credit notes and write-offs are not money, floor-rounded, never above the
+   * whole), due seven days after that receipt. A partial receipt releases its share at once; a day already raised
+   * (`receiptOn`) is skipped, so a sweep never raises one twice. The maturity of the joining is not needed.
    * `invoiceIds` limits it to the lines of those invoices (`raiseOnPayment`).
    */
   private async raiseOnReceipts(
@@ -483,10 +565,7 @@ export class IncentiveRaiseService {
     today: string,
     invoiceIds: string[] | undefined,
   ): Promise<RaiseResult> {
-    const paidLine: Prisma.InvoiceLineWhereInput = {
-      ...paidLineWhere(today, this.prisma.invoice.fields),
-      ...(invoiceIds ? { invoiceId: { in: invoiceIds } } : {}),
-    };
+    const paidLine = receivedLineWhere(this.prisma.invoice.fields, invoiceIds);
     let raised = 0;
     let noFee = 0;
     let cursor: string | undefined;
@@ -513,7 +592,11 @@ export class IncentiveRaiseService {
             },
             {
               incentives: {
-                none: { ruleId: rule.id, status: { not: 'LAPSED' } },
+                none: {
+                  ruleId: rule.id,
+                  receiptOn: null,
+                  status: { not: 'LAPSED' },
+                },
               },
             },
             coveredByOriginal(rule.id),
@@ -539,6 +622,10 @@ export class IncentiveRaiseService {
         this.prisma,
         termPairs(joinings),
       );
+      const held = await this.raisedReceipts(
+        joinings.map((j) => j.id),
+        rule.id,
+      );
       const data: Prisma.IncentiveCreateManyInput[] = [];
       for (const joining of joinings) {
         const recipient = recipientOf(rule.roleScope, joining.submission.owner);
@@ -555,29 +642,34 @@ export class IncentiveRaiseService {
           joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
         const basisPoints = rule.basisPoints;
         if (!line || basisPoints === null) continue;
-        const feePaise = receivedFeePaise(line.feePaise, line.invoice);
-        const amountPaise = percentOfFeePaise(feePaise, basisPoints);
-        if (feePaise < 1 || amountPaise < 1) {
-          noFee += 1;
-          continue;
+        const mine = held.get(`${joining.id}|${recipient.id}`);
+        if (mine?.whole) continue;
+        const parts = receiptsReleaseSchedule(
+          line.feePaise,
+          line.invoice,
+          receiptsOf(line),
+          (fee) => percentOfFeePaise(fee, basisPoints),
+        );
+        for (const part of parts) {
+          if (mine?.days.has(part.receivedOn)) continue;
+          if (part.feePaise < 1 || part.amountPaise < 1) {
+            noFee += 1;
+            continue;
+          }
+          data.push({
+            ruleId: rule.id,
+            recipientId: recipient.id,
+            joiningId: joining.id,
+            month: toDbDate(monthStartOf(fromDbDate(joining.joiningDate))),
+            ruleName: rule.name,
+            kind: 'PERCENT_OF_FEE',
+            basisPoints,
+            feePaise: part.feePaise,
+            amountPaise: part.amountPaise,
+            dueOn: toDbDate(part.dueOn),
+            receiptOn: toDbDate(part.receivedOn),
+          });
         }
-        const lastReceipt = line.invoice.payments[0];
-        data.push({
-          ruleId: rule.id,
-          recipientId: recipient.id,
-          joiningId: joining.id,
-          month: toDbDate(monthStartOf(fromDbDate(joining.joiningDate))),
-          ruleName: rule.name,
-          kind: 'PERCENT_OF_FEE',
-          basisPoints,
-          feePaise,
-          amountPaise,
-          dueOn: toDbDate(
-            lastReceipt
-              ? receiptDueOn(fromDbDate(lastReceipt.receivedOn))
-              : today,
-          ),
-        });
       }
       raised += await this.insert(data);
       if (joinings.length < RAISE_BATCH) break;
@@ -682,10 +774,7 @@ export class IncentiveRaiseService {
       }
       results.push({ raised: await this.insert(data), noFee: 0 });
     }
-    const paidLine: Prisma.InvoiceLineWhereInput = {
-      ...paidLineWhere(today, this.prisma.invoice.fields),
-      ...(invoiceIds ? { invoiceId: { in: invoiceIds } } : {}),
-    };
+    const paidLine = receivedLineWhere(this.prisma.invoice.fields, invoiceIds);
     const receiptData: Prisma.IncentiveCreateManyInput[] = [];
     let noFee = 0;
     let cursor: string | undefined;
@@ -720,7 +809,7 @@ export class IncentiveRaiseService {
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
       const terms = await loadRecruiterTerms(this.prisma, termPairs(joinings));
-      const paid = await this.paidPairs(joinings.map((j) => j.id));
+      const held = await this.raisedReceipts(joinings.map((j) => j.id));
       for (const joining of joinings) {
         const line =
           joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
@@ -731,30 +820,34 @@ export class IncentiveRaiseService {
           terms,
         )) {
           if (!isReceiptTerm(term) || term.basisPoints === null) continue;
-          if (paid.has(`${joining.id}|${person.id}`)) continue;
-          const feePaise = receivedFeePaise(line.feePaise, line.invoice);
-          const amountPaise = termReceiptPaise(term, feePaise);
-          if (feePaise < 1 || amountPaise < 1) {
-            noFee += 1;
-            continue;
+          const mine = held.get(`${joining.id}|${person.id}`);
+          if (mine?.whole) continue;
+          const parts = receiptsReleaseSchedule(
+            line.feePaise,
+            line.invoice,
+            receiptsOf(line),
+            (fee) => termReceiptPaise(term, fee),
+          );
+          for (const part of parts) {
+            if (mine?.days.has(part.receivedOn)) continue;
+            if (part.feePaise < 1 || part.amountPaise < 1) {
+              noFee += 1;
+              continue;
+            }
+            receiptData.push({
+              ruleId: null,
+              recipientId: person.id,
+              joiningId: joining.id,
+              month: toDbDate(monthStartOf(fromDbDate(joining.joiningDate))),
+              ruleName: TERM_RULE_NAME,
+              kind: 'PERCENT_OF_FEE',
+              basisPoints: term.basisPoints,
+              feePaise: part.feePaise,
+              amountPaise: part.amountPaise,
+              dueOn: toDbDate(part.dueOn),
+              receiptOn: toDbDate(part.receivedOn),
+            });
           }
-          const lastReceipt = line.invoice.payments[0];
-          receiptData.push({
-            ruleId: null,
-            recipientId: person.id,
-            joiningId: joining.id,
-            month: toDbDate(monthStartOf(fromDbDate(joining.joiningDate))),
-            ruleName: TERM_RULE_NAME,
-            kind: 'PERCENT_OF_FEE',
-            basisPoints: term.basisPoints,
-            feePaise,
-            amountPaise,
-            dueOn: toDbDate(
-              lastReceipt
-                ? receiptDueOn(fromDbDate(lastReceipt.receivedOn))
-                : today,
-            ),
-          });
         }
       }
       if (joinings.length < RAISE_BATCH) break;
@@ -828,7 +921,11 @@ export class IncentiveRaiseService {
               },
               {
                 incentives: {
-                  none: { ruleId: rule.id, status: { not: 'LAPSED' } },
+                  none: {
+                    ruleId: rule.id,
+                    receiptOn: null,
+                    status: { not: 'LAPSED' },
+                  },
                 },
               },
               coveredByOriginal(rule.id),
@@ -853,6 +950,10 @@ export class IncentiveRaiseService {
           this.prisma,
           termPairs(joinings),
         );
+        const held = await this.raisedReceipts(
+          joinings.map((j) => j.id),
+          rule.id,
+        );
         for (const joining of joinings) {
           const recipient = recipientOf(
             rule.roleScope,
@@ -873,30 +974,22 @@ export class IncentiveRaiseService {
           const line =
             joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
           if (!line) continue;
-          if (!invoicePaid(line.invoice)) {
-            buckets.expectedPaise += receiptsForecastPaise(
+          // What is still to be collected is expected; each receipt day not raised yet is what `raiseOnReceipts` will
+          // raise for it, due 7 days after it (T-2333).
+          buckets.expectedPaise += receiptsForecastPaise(
+            line.feePaise,
+            line.invoice,
+            basisPoints,
+          );
+          this.addUnraised(
+            buckets,
+            receiptsReleaseSchedule(
               line.feePaise,
               line.invoice,
-              basisPoints,
-            );
-            continue;
-          }
-          // Paid in full: what `raiseOnReceipts` will raise, bucketed as that incentive will be.
-          const lastReceipt = line.invoice.payments[0];
-          addIncentive(
-            buckets,
-            {
-              status: 'PENDING',
-              heldAt: null,
-              amountPaise: percentOfFeePaise(
-                receivedFeePaise(line.feePaise, line.invoice),
-                basisPoints,
-              ),
-              dueOn: lastReceipt
-                ? receiptDueOn(fromDbDate(lastReceipt.receivedOn))
-                : today,
-              clientPaid: true,
-            },
+              receiptsOf(line),
+              (fee) => percentOfFeePaise(fee, basisPoints),
+            ),
+            held.get(`${joining.id}|${person.id}`),
             today,
           );
         }
@@ -959,7 +1052,7 @@ export class IncentiveRaiseService {
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
       const terms = await loadRecruiterTerms(this.prisma, termPairs(joinings));
-      const paid = await this.paidPairs(joinings.map((j) => j.id));
+      const held = await this.raisedReceipts(joinings.map((j) => j.id));
       for (const joining of joinings) {
         const line =
           joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
@@ -972,30 +1065,22 @@ export class IncentiveRaiseService {
           const { term } = holder;
           if (holder.person.id !== person.id) continue;
           if (!isReceiptTerm(term) || term.basisPoints === null) continue;
-          if (paid.has(`${joining.id}|${person.id}`)) continue;
-          if (!invoicePaid(line.invoice)) {
-            buckets.expectedPaise += receiptsForecastPaise(
+          const mine = held.get(`${joining.id}|${person.id}`);
+          if (mine?.whole) continue;
+          buckets.expectedPaise += receiptsForecastPaise(
+            line.feePaise,
+            line.invoice,
+            term.basisPoints,
+          );
+          this.addUnraised(
+            buckets,
+            receiptsReleaseSchedule(
               line.feePaise,
               line.invoice,
-              term.basisPoints,
-            );
-            continue;
-          }
-          const lastReceipt = line.invoice.payments[0];
-          addIncentive(
-            buckets,
-            {
-              status: 'PENDING',
-              heldAt: null,
-              amountPaise: termReceiptPaise(
-                term,
-                receivedFeePaise(line.feePaise, line.invoice),
-              ),
-              dueOn: lastReceipt
-                ? receiptDueOn(fromDbDate(lastReceipt.receivedOn))
-                : today,
-              clientPaid: true,
-            },
+              receiptsOf(line),
+              (fee) => termReceiptPaise(term, fee),
+            ),
+            mine,
             today,
           );
         }

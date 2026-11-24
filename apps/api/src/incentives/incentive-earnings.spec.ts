@@ -27,6 +27,10 @@ describe('addIncentive (T-2155, FLOW-049, D-22155c)', () => {
     expect(bucketOf({ ...base, status: 'PAID' }).receivedPaise).toBe(5_000);
     expect(bucketOf({ ...base, heldAt: new Date() }).heldPaise).toBe(5_000);
     expect(bucketOf({ ...base, clientPaid: false }).expectedPaise).toBe(5_000);
+    // A raised receipt row (T-2333) is passed clientPaid true even on a part-paid invoice: due or overdue, never expected.
+    expect(
+      bucketOf({ ...base, clientPaid: true, dueOn: '2026-11-25' }).duePaise,
+    ).toBe(5_000);
     expect(bucketOf(base).duePaise).toBe(5_000);
     expect(bucketOf(base, '2026-11-21').overduePaise).toBe(5_000);
     expect(
@@ -84,14 +88,14 @@ describe('receiptsForecastPaise (T-2222, D-22222)', () => {
   it("is the rule's share of the line while the invoice is still owed", () => {
     const owed = { totalPaise: 1_180_000, settledPaise: 0, offsetPaise: 0 };
     expect(receiptsForecastPaise(1_000_000, owed, 1_000)).toBe(100_000);
-    // Part paid: still the whole line, the raise waits for the whole invoice (D-22155a).
+    // Part paid: what the client paid is released per receipt, so only the unpaid half is still expected (T-2333).
     expect(
       receiptsForecastPaise(
         1_000_000,
         { ...owed, settledPaise: 590_000 },
         1_000,
       ),
-    ).toBe(100_000);
+    ).toBe(50_000);
   });
 
   it('is 0 once the invoice is paid or cleared by credits, or with no fee', () => {

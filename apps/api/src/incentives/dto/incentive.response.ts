@@ -100,6 +100,10 @@ export class IncentiveResponse {
   @ApiProperty({ example: '2026-12-03' })
   dueOn: string;
 
+  /** `YYYY-MM-DD`: the client receipt day a receipts-basis row releases, due that day + 7 (T-2333); null on other rows. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-01' })
+  receiptOn: string | null;
+
   @ApiProperty({ enum: INCENTIVE_STATUSES })
   status: IncentiveStatus;
 

@@ -1,5 +1,9 @@
 import { MAX_INCENTIVE_BASIS_POINTS, MAX_INCENTIVE_PAISE } from '@fa/shared';
 import { addDays } from '../common/date-only.js';
+import {
+  receiptDueOn,
+  type InvoiceReceipt,
+} from '../vendor-payouts/payout-release.js';
 
 /** One tier of a slab rule: from this many joinings in a month, each joining pays `amountPaise`. */
 export type SlabTier = { fromJoinings: number; amountPaise: number };
@@ -74,4 +78,59 @@ export function incentiveDueOn(
   billingDays: number | null,
 ): string {
   return addDays(joiningDay, billingDays ?? 0);
+}
+
+/** One client receipt day's part of a receipts-basis incentive (T-2333, D-22333). */
+export type ReceiptShare = {
+  /** `YYYY-MM-DD` the client paid. */
+  receivedOn: string;
+  /** `YYYY-MM-DD`: `receivedOn` plus 7 days (FLOW-047). */
+  dueOn: string;
+  /** The part of the invoice line's fee this receipt day adds to the share received. */
+  feePaise: number;
+  /** The part of the incentive this receipt day releases (never negative). */
+  amountPaise: number;
+};
+
+/**
+ * A receipts-basis incentive released receipt by receipt (T-2333, FLOW-046/047), as `releaseSchedule` does for a vendor
+ * payout: each receipt day adds its cash and TDS to what was collected before it; `receivedFeePaise` on the running total
+ * gives the share of the line's fee received so far and `amountOf` turns that fee into the incentive, so the parts
+ * add up to what the total received pays, never more (floor-rounded, over-collection capped, credit notes and write-offs
+ * left out). Each part falls due 7 days after its receipt. Receipts in any order; one part per day.
+ */
+export function receiptsReleaseSchedule(
+  linePaise: number,
+  invoice: { totalPaise: number; offsetPaise: number },
+  receipts: readonly InvoiceReceipt[],
+  amountOf: (receivedFeePaise: number) => number,
+): ReceiptShare[] {
+  const byDay = new Map<string, number>();
+  for (const r of receipts) {
+    byDay.set(r.receivedOn, (byDay.get(r.receivedOn) ?? 0) + r.paise);
+  }
+  let collected = 0;
+  let feeBefore = 0;
+  let amountBefore = 0;
+  return [...byDay.keys()].sort().map((receivedOn) => {
+    collected += byDay.get(receivedOn) ?? 0;
+    const fee = Math.max(
+      feeBefore,
+      receivedFeePaise(linePaise, {
+        totalPaise: invoice.totalPaise,
+        settledPaise: collected + invoice.offsetPaise,
+        offsetPaise: invoice.offsetPaise,
+      }),
+    );
+    const amount = Math.max(amountBefore, amountOf(fee));
+    const share = {
+      receivedOn,
+      dueOn: receiptDueOn(receivedOn),
+      feePaise: fee - feeBefore,
+      amountPaise: amount - amountBefore,
+    };
+    feeBefore = fee;
+    amountBefore = amount;
+    return share;
+  });
 }

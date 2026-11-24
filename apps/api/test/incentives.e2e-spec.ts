@@ -24,6 +24,7 @@ import {
   useOwnAgency,
   userIds,
   deleteHelperInvoices,
+  createPaymentRow,
 } from './helpers.js';
 import { deleteInvoices, invoiceJoining } from './payout-invoice-fixture.js';
 
@@ -250,7 +251,11 @@ describe('Incentives (e2e)', () => {
     });
     await prisma.joiningChange.deleteMany({ where: { joining: joinings } });
     await deleteHelperInvoices(prisma);
+    await prisma.payment.deleteMany({
+      where: { invoiceId: { in: termInvoiceIds } },
+    });
     await deleteInvoices(prisma, termInvoiceIds);
+    await prisma.receipt.deleteMany({ where: { clientId: { in: clientIds } } });
     await prisma.joining.deleteMany({ where: joinings });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: { candidateId: { in: candidateIds } } },
@@ -1387,6 +1392,15 @@ describe('Incentives (e2e)', () => {
       expect(beaEarnings.body.expectedPaise - expectedBefore).toBe(50_000);
 
       // The client pays in full: Bea's share of the money received is raised, once.
+      await createPaymentRow(prisma, {
+        data: {
+          invoiceId,
+          amountPaise: 1_180_000,
+          receivedOn: toDbDate(indiaDay(new Date())),
+          method: 'BANK_TRANSFER',
+          recordedById: accounts.id,
+        },
+      });
       await prisma.invoice.update({
         where: { id: invoiceId },
         data: { settledPaise: 1_180_000 },
