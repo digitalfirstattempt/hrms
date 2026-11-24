@@ -6,11 +6,18 @@ vi.mock('./payout-totals.js', () => ({
   payoutTotals: vi.fn().mockResolvedValue({}),
 }));
 
-const row = (over: { status: string; heldAt: Date | null }) => ({
+const row = (over: {
+  status: string;
+  heldAt: Date | null;
+  droppedOn?: Date | null;
+  replacementCases?: { id: string }[];
+}) => ({
   id: 'p-1',
   code: 'VP-0001',
   joining: {
     joiningDate: new Date('2026-11-03T00:00:00.000Z'),
+    droppedOn: over.droppedOn ?? null,
+    replacementCases: over.replacementCases ?? [],
     submission: { candidate: { name: 'Deepa' } },
   },
   kind: 'FLAT',
@@ -27,7 +34,8 @@ const row = (over: { status: string; heldAt: Date | null }) => ({
   vendorInvoiceNo: null,
   agreement: null,
   liabilities: [],
-  ...over,
+  status: over.status,
+  heldAt: over.heldAt,
 });
 
 function listOf(rows: object[]) {
@@ -63,5 +71,27 @@ describe('VendorPortalPayoutsService on hold', () => {
       row({ status: 'CANCELLED', heldAt: new Date() }),
     ]);
     expect(page.items.map((i) => i.onHold)).toEqual([false, false]);
+  });
+});
+
+describe('VendorPortalPayoutsService joining status (T-2334, FLOW-049)', () => {
+  it('shows Active, Dropped or Replaced, and no case or client detail', async () => {
+    const page = await listOf([
+      row({ status: 'DUE', heldAt: null }),
+      row({ status: 'DUE', heldAt: null, droppedOn: new Date('2026-12-01') }),
+      row({
+        status: 'DUE',
+        heldAt: null,
+        droppedOn: new Date('2026-12-01'),
+        replacementCases: [{ id: 'rc-1' }],
+      }),
+    ]);
+    expect(page.items.map((i) => i.joiningStatus)).toEqual([
+      'ACTIVE',
+      'DROPPED',
+      'REPLACED',
+    ]);
+    expect(page.items[2]).not.toHaveProperty('replacementCases');
+    expect(page.items[2]).not.toHaveProperty('droppedOn');
   });
 });

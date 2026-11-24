@@ -22116,7 +22116,8 @@
                 "JOINING_HANDOFF",
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
-                "VENDOR_CLAWBACK_APPROVED"
+                "VENDOR_CLAWBACK_APPROVED",
+                "RECEIPT_POSTED"
               ]
             }
           }
@@ -45314,7 +45315,8 @@
                 "JOINING_HANDOFF",
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
-                "VENDOR_CLAWBACK_APPROVED"
+                "VENDOR_CLAWBACK_APPROVED",
+                "RECEIPT_POSTED"
               ],
               "type": "string"
             }
@@ -45499,7 +45501,8 @@
                 "JOINING_HANDOFF",
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
-                "VENDOR_CLAWBACK_APPROVED"
+                "VENDOR_CLAWBACK_APPROVED",
+                "RECEIPT_POSTED"
               ]
             }
           },
@@ -45649,7 +45652,8 @@
                 "JOINING_HANDOFF",
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
-                "VENDOR_CLAWBACK_APPROVED"
+                "VENDOR_CLAWBACK_APPROVED",
+                "RECEIPT_POSTED"
               ],
               "type": "string"
             }
@@ -69777,7 +69781,8 @@
               "JOINING_HANDOFF",
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
-              "VENDOR_CLAWBACK_APPROVED"
+              "VENDOR_CLAWBACK_APPROVED",
+              "RECEIPT_POSTED"
             ]
           },
           "message": {
@@ -69962,7 +69967,8 @@
                 "JOINING_HANDOFF",
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
-                "VENDOR_CLAWBACK_APPROVED"
+                "VENDOR_CLAWBACK_APPROVED",
+                "RECEIPT_POSTED"
               ]
             }
           }
@@ -70059,7 +70065,8 @@
                 "JOINING_HANDOFF",
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
-                "VENDOR_CLAWBACK_APPROVED"
+                "VENDOR_CLAWBACK_APPROVED",
+                "RECEIPT_POSTED"
               ]
             }
           }
@@ -86422,7 +86429,8 @@
               "JOINING_HANDOFF",
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
-              "VENDOR_CLAWBACK_APPROVED"
+              "VENDOR_CLAWBACK_APPROVED",
+              "RECEIPT_POSTED"
             ]
           },
           "label": {
@@ -88238,6 +88246,14 @@
             "type": "string",
             "example": "2026-11-03"
           },
+          "joiningStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DROPPED",
+              "REPLACED"
+            ]
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -88331,6 +88347,7 @@
           "code",
           "candidateName",
           "joiningDate",
+          "joiningStatus",
           "kind",
           "basisPoints",
           "flatPaise",
@@ -96243,7 +96260,8 @@
               "JOINING_HANDOFF",
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
-              "VENDOR_CLAWBACK_APPROVED"
+              "VENDOR_CLAWBACK_APPROVED",
+              "RECEIPT_POSTED"
             ]
           },
           "label": {
@@ -96403,7 +96421,8 @@
               "JOINING_HANDOFF",
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
-              "VENDOR_CLAWBACK_APPROVED"
+              "VENDOR_CLAWBACK_APPROVED",
+              "RECEIPT_POSTED"
             ]
           },
           "label": {
@@ -96575,7 +96594,8 @@
               "JOINING_HANDOFF",
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
-              "VENDOR_CLAWBACK_APPROVED"
+              "VENDOR_CLAWBACK_APPROVED",
+              "RECEIPT_POSTED"
             ]
           },
           "label": {

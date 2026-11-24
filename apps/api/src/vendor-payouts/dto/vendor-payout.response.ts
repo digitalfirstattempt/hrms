@@ -1,5 +1,7 @@
 import {
   INVOICE_STANDINGS,
+  PAYOUT_JOINING_STATUSES,
+  type PayoutJoiningStatus,
   VENDOR_COMMISSION_BLOCKERS,
   VENDOR_COMMISSION_ELIGIBILITIES,
   VENDOR_PAYOUT_APPROVAL_STATES,
@@ -504,6 +506,10 @@ export class PortalPayoutResponse {
 
   @ApiProperty({ example: '2026-11-03' })
   joiningDate: string;
+
+  /** Active, Dropped or Replaced (T-2334, FLOW-049): derived from the placement's drop and replacement case; no client or case detail. */
+  @ApiProperty({ enum: PAYOUT_JOINING_STATUSES })
+  joiningStatus: PayoutJoiningStatus;
 
   @ApiProperty({ enum: VENDOR_PAYOUT_KINDS })
   kind: VendorPayoutKind;

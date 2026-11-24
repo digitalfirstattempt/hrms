@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, PAYMENT_METHOD_LABEL } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, PAYMENT_METHOD_LABEL, PAYOUT_JOINING_STATUS_LABEL, type PayoutJoiningStatus } from "@fa/shared";
 import { Download, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -72,6 +72,8 @@ export function MyPayouts() {
   );
 }
 
+const JOINING_TONE: Record<PayoutJoiningStatus, "success" | "danger" | "info"> = { ACTIVE: "success", DROPPED: "danger", REPLACED: "info" };
+
 export function PayoutRow({ payout }: { payout: PortalPayout }) {
   const paid = payout.status === "PAID" && payout.paidOn !== null;
   const download = useDownloadPayoutAgreement();
@@ -81,6 +83,7 @@ export function PayoutRow({ payout }: { payout: PortalPayout }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">{payout.candidateName}</span>
         <span className="flex items-center gap-2">
+          <StatusBadge tone={JOINING_TONE[payout.joiningStatus]}>{PAYOUT_JOINING_STATUS_LABEL[payout.joiningStatus]}</StatusBadge>
           {payout.onHold && <StatusBadge tone="warning">On hold</StatusBadge>}
           <VendorPayoutStatusBadge status={payout.status} />
         </span>

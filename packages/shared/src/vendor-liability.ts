@@ -66,3 +66,17 @@ export function liabilityAmountPaise(
   const unserved = Math.max(0, periodDays - daysServed);
   return Math.min(amountPaise, Math.floor((amountPaise * unserved * 2 + periodDays) / (periodDays * 2)));
 }
+
+/**
+ * Where a placed candidate stands, as the vendor portal shows it on each payout (T-2334, FLOW-049, D-22334, recommended,
+ * Owner may revise). Derived, never stored: `ACTIVE` until the person drops (`joinings.droppedOn`), `DROPPED` after a drop
+ * with no replacement yet, `REPLACED` once the replacement case's candidate has joined.
+ */
+export const PAYOUT_JOINING_STATUSES = ["ACTIVE", "DROPPED", "REPLACED"] as const;
+export type PayoutJoiningStatus = (typeof PAYOUT_JOINING_STATUSES)[number];
+
+export const PAYOUT_JOINING_STATUS_LABEL: Record<PayoutJoiningStatus, string> = {
+  ACTIVE: "Active",
+  DROPPED: "Dropped",
+  REPLACED: "Replaced",
+};
