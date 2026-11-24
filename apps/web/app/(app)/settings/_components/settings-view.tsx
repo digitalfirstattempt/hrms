@@ -94,7 +94,7 @@ export function SettingsView() {
     <>
       <PageHeader
         title="Settings"
-        description={owner ? "Your own profile, password and notifications, then the choices that set how the agency's rules work. A change applies at once and is logged." : readsCosts ? "See your profile, change your password and choose your notifications. You can read the agency branding and employer costs but not change them." : "See your profile, change your password and choose your notifications."}
+        description={owner ? "Your own profile and password, then the choices that set how the agency's rules work. A change applies at once and is logged." : readsCosts ? "See your profile, change your password. You can read the agency branding and employer costs but not change them." : "See your profile and change your password."}
       />
       <nav aria-label="On this page" className="mb-6 flex flex-wrap gap-2">
         {sections.map(({ id, label }) => (
