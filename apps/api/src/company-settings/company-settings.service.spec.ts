@@ -10,10 +10,17 @@ function service(
   prisma: { companySettings?: object; [key: string]: unknown },
   prefix = 'FA',
   rate = '18',
+  staffingPrefix = 'SI',
 ) {
   const settings = {
     get: vi.fn((key: string) =>
-      Promise.resolve(key === 'invoices.gstRatePercent' ? rate : prefix),
+      Promise.resolve(
+        key === 'invoices.gstRatePercent'
+          ? rate
+          : key === 'invoices.staffingNumberPrefix'
+            ? staffingPrefix
+            : prefix,
+      ),
     ),
   };
   // `update` runs in a transaction: the mock hands the same delegates to its callback.
@@ -100,13 +107,35 @@ describe('CompanySettingsService', () => {
     expect(findUnique).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          agencyId_financialYear: {
+          agencyId_financialYear_kind: {
             agencyId: AGENCY.agencyId,
             financialYear: '2026-27',
+            kind: 'PLACEMENT',
           },
         },
       }),
     );
+  });
+
+  it('counts the next staffing number in its own series, apart from the placement one (T-2336)', async () => {
+    const findUnique = vi.fn(
+      (args: { where: { agencyId_financialYear_kind: { kind: string } } }) =>
+        Promise.resolve(
+          args.where.agencyId_financialYear_kind.kind === 'STAFFING'
+            ? { lastSeq: 2 }
+            : { lastSeq: 41 },
+        ),
+    );
+    const prisma = {
+      companySettings: { findUnique: vi.fn().mockResolvedValue(STORED) },
+      invoiceSeries: { findUnique },
+    };
+    const result = await service(prisma, 'AB1', '5', 'ST').get(AGENCY, NOW);
+    expect(result).toMatchObject({
+      nextInvoiceNumber: 'AB1/26-27/0042',
+      staffingNumberPrefix: 'ST',
+      nextStaffingInvoiceNumber: 'ST/26-27/0003',
+    });
   });
 
   it('numbers the next invoice in the new financial year from 1 April, India time', async () => {

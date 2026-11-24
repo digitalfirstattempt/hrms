@@ -43,7 +43,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
-import { Prisma } from '../generated/prisma/client.js';
+import { Prisma, type InvoiceKind } from '../generated/prisma/client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { priceRevenuePayouts } from '../vendor-payouts/payout-sync.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -1628,8 +1628,12 @@ export class InvoicesService {
         await this.settings.get('invoices.gstRatePercent', caller.agencyId),
       ),
     );
+    // Each kind counts in its own series with its own prefix (T-2336, D-22336).
+    const invoiceKind = input.extra?.kind ?? 'PLACEMENT';
     const numberPrefix = await this.settings.get(
-      'invoices.numberPrefix',
+      invoiceKind === 'STAFFING'
+        ? 'invoices.staffingNumberPrefix'
+        : 'invoices.numberPrefix',
       caller.agencyId,
     );
     const gst = gstSplit(
@@ -1670,11 +1674,17 @@ export class InvoicesService {
         if (approval?.approvalStatus !== 'APPROVED') {
           throw new ConflictException(CLIENT_NOT_APPROVED_MESSAGE);
         }
-        const seq = await this.nextSeq(tx, caller.agencyId, financialYear);
+        const seq = await this.nextSeq(
+          tx,
+          caller.agencyId,
+          financialYear,
+          invoiceKind,
+        );
         await this.assertNotBackdated(
           tx,
           caller.agencyId,
           financialYear,
+          invoiceKind,
           invoiceDate,
         );
         const created = await tx.invoice.create({
@@ -1747,11 +1757,12 @@ export class InvoicesService {
     tx: Prisma.TransactionClient,
     agencyId: string,
     financialYear: string,
+    kind: InvoiceKind,
   ): Promise<number> {
     const [row] = await tx.$queryRaw<{ lastSeq: number }[]>`
-      INSERT INTO "invoice_series" ("agencyId", "financialYear", "lastSeq", "updatedAt")
-      VALUES (${agencyId}, ${financialYear}, 1, CURRENT_TIMESTAMP)
-      ON CONFLICT ("agencyId", "financialYear")
+      INSERT INTO "invoice_series" ("agencyId", "financialYear", "kind", "lastSeq", "updatedAt")
+      VALUES (${agencyId}, ${financialYear}, ${kind}::"InvoiceKind", 1, CURRENT_TIMESTAMP)
+      ON CONFLICT ("agencyId", "financialYear", "kind")
       DO UPDATE SET "lastSeq" = "invoice_series"."lastSeq" + 1, "updatedAt" = CURRENT_TIMESTAMP
       RETURNING "lastSeq"`;
     if (!row) throw new Error('The invoice counter returned no number.');
@@ -1760,17 +1771,18 @@ export class InvoicesService {
 
   /**
    * Numbers and dates move together (D-097): an invoice cannot be dated before the latest invoice
-   * of its financial year, void ones included (a void keeps its number). Read after `nextSeq` has
+   * of its financial year and series (kind), void ones included (a void keeps its number). Read after `nextSeq` has
    * the counter row locked, so a concurrent raise's invoice is already committed and visible.
    */
   private async assertNotBackdated(
     tx: Prisma.TransactionClient,
     agencyId: string,
     financialYear: string,
+    kind: InvoiceKind,
     invoiceDate: string,
   ): Promise<void> {
     const latest = await tx.invoice.aggregate({
-      where: { agencyId, financialYear },
+      where: { agencyId, financialYear, kind },
       _max: { invoiceDate: true },
     });
     const latestDay = fromDbDate(latest._max.invoiceDate);

@@ -202,6 +202,26 @@ describe('Per-agency settings (e2e)', () => {
       expect(await value(cy.BOSS, 'invoices.numberPrefix')).toBe('YPY');
     });
 
+    it('keeps the staffing invoice prefix per agency and refuses it equal to the placement prefix (T-2336)', async () => {
+      expect(await value(cx.BOSS, 'invoices.staffingNumberPrefix')).toBe('SI');
+      const set = await send(
+        'put',
+        cx.BOSS,
+        '/settings/app/invoices.staffingNumberPrefix',
+        { value: 'XSI' },
+      );
+      expect(set.status, JSON.stringify(set.body)).toBe(200);
+      expect(await value(cx.BOSS, 'invoices.staffingNumberPrefix')).toBe('XSI');
+      expect(await value(cy.BOSS, 'invoices.staffingNumberPrefix')).toBe('SI');
+      const same = await send(
+        'put',
+        cx.BOSS,
+        '/settings/app/invoices.staffingNumberPrefix',
+        { value: 'XPX' },
+      );
+      expect(same.status).toBe(400);
+    });
+
     it('is read per agency by the code that uses it (the clients contract alert)', async () => {
       await send('put', cx.BOSS, '/settings/app/clients.contractAlertDays', {
         value: 7,

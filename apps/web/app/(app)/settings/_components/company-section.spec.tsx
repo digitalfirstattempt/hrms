@@ -29,6 +29,8 @@ const settings = (over: Record<string, unknown> = {}) => ({
   gstRatePercent: 18,
   numberPrefix: "FA",
   nextInvoiceNumber: "FA/26-27/0005",
+  staffingNumberPrefix: "SI",
+  nextStaffingInvoiceNumber: "SI/26-27/0001",
   missing: [] as string[],
   updatedAt: "2026-10-29T06:00:00.000Z",
   ...over,

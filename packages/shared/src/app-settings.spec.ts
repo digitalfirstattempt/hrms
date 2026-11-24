@@ -182,3 +182,14 @@ describe("canChangeAppSetting (T-2309, D-22309)", () => {
     }
   });
 });
+
+describe("staffing invoice prefix (T-2336)", () => {
+  it("ships SI, different from the placement prefix, and refuses lower case", () => {
+    expect(APP_SETTINGS["invoices.staffingNumberPrefix"].default).toBe("SI");
+    expect(APP_SETTINGS["invoices.staffingNumberPrefix"].default).not.toBe(
+      APP_SETTINGS["invoices.numberPrefix"].default,
+    );
+    expect(settingValueError(APP_SETTINGS["invoices.staffingNumberPrefix"], "si")).not.toBeNull();
+    expect(settingValueError(APP_SETTINGS["invoices.staffingNumberPrefix"], "ST1")).toBeNull();
+  });
+});

@@ -128,6 +128,21 @@ export class AppSettingsService {
     const message = settingValueError(def, value);
     if (message) throw new BadRequestException(message);
     const next = value as Json;
+    // The two invoice number prefixes must differ, so a placement and a staffing invoice never share a number (T-2336).
+    const otherPrefix =
+      key === 'invoices.numberPrefix'
+        ? 'invoices.staffingNumberPrefix'
+        : key === 'invoices.staffingNumberPrefix'
+          ? 'invoices.numberPrefix'
+          : null;
+    if (
+      otherPrefix &&
+      (await this.get(otherPrefix, caller.agencyId)) === next
+    ) {
+      throw new BadRequestException(
+        'The placement and staffing invoice prefixes must be different.',
+      );
+    }
 
     const row = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`app_settings:${caller.agencyId}:${key}`}))`;

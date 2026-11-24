@@ -72808,6 +72808,14 @@
             "type": "string",
             "example": "FA/26-27/0001"
           },
+          "staffingNumberPrefix": {
+            "type": "string",
+            "example": "SI"
+          },
+          "nextStaffingInvoiceNumber": {
+            "type": "string",
+            "example": "SI/26-27/0001"
+          },
           "missing": {
             "type": "array",
             "items": {
@@ -72839,6 +72847,8 @@
           "gstRatePercent",
           "numberPrefix",
           "nextInvoiceNumber",
+          "staffingNumberPrefix",
+          "nextStaffingInvoiceNumber",
           "missing",
           "updatedAt"
         ]

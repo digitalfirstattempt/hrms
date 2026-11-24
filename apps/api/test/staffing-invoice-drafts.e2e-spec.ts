@@ -354,6 +354,13 @@ describe('Staffing invoice drafts (e2e)', () => {
     );
     expect(issued.status, JSON.stringify(issued.body)).toBe(201);
     expect(issued.body.kind).toBe('STAFFING');
+    // Staffing invoices count in their own series with their own prefix (T-2336, D-22336).
+    expect(issued.body.number).toMatch(/^SI\/\d{2}-\d{2}\/0001$/);
+    const series = await prisma.invoiceSeries.findMany({
+      where: { agencyId },
+      select: { kind: true, lastSeq: true },
+    });
+    expect(series).toEqual([{ kind: 'STAFFING', lastSeq: 1 }]);
     expect(
       issued.body.lines.map((l: { lineKind: string }) => l.lineKind),
     ).toContain('ADJUSTMENT');

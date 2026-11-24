@@ -232,7 +232,13 @@ export class CompanySettingsService {
     );
     const financialYear = financialYearOf(indiaDay(now));
     const series = await this.prisma.invoiceSeries.findUnique({
-      where: { agencyId_financialYear: { agencyId, financialYear } },
+      where: {
+        agencyId_financialYear_kind: {
+          agencyId,
+          financialYear,
+          kind: 'PLACEMENT',
+        },
+      },
       select: { lastSeq: true },
     });
     const nextInvoiceNumber = invoiceNumber(
@@ -240,10 +246,31 @@ export class CompanySettingsService {
       (series?.lastSeq ?? 0) + 1,
       numberPrefix,
     );
+    const staffingPrefix = await this.settings.get(
+      'invoices.staffingNumberPrefix',
+      agencyId,
+    );
+    const staffingSeries = await this.prisma.invoiceSeries.findUnique({
+      where: {
+        agencyId_financialYear_kind: {
+          agencyId,
+          financialYear,
+          kind: 'STAFFING',
+        },
+      },
+      select: { lastSeq: true },
+    });
+    const nextStaffingInvoiceNumber = invoiceNumber(
+      financialYear,
+      (staffingSeries?.lastSeq ?? 0) + 1,
+      staffingPrefix,
+    );
     const derived = {
       gstRatePercent,
       numberPrefix,
       nextInvoiceNumber,
+      staffingNumberPrefix: staffingPrefix,
+      nextStaffingInvoiceNumber,
     };
     if (!row) {
       return {

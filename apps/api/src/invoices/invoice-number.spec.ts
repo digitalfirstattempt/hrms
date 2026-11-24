@@ -75,3 +75,13 @@ describe('invoiceNumberForFile', () => {
     expect(invoiceNumberForFile('FA/26-27/0001')).toBe('FA-26-27-0001');
   });
 });
+
+describe('staffing series (T-2336)', () => {
+  it('a staffing prefix gives a number apart from the placement one with the same serial', () => {
+    const placement = invoiceNumber('2026-27', 1, 'FA');
+    const staffing = invoiceNumber('2026-27', 1, 'SI');
+    expect(staffing).toBe('SI/26-27/0001');
+    expect(staffing).not.toBe(placement);
+    expect(staffing.length).toBeLessThanOrEqual(MAX_INVOICE_NUMBER_LENGTH);
+  });
+});
