@@ -32,6 +32,34 @@ const NOTHING = { id: { in: [] } };
 /** 10 Oct 2026, 12:00 in India. */
 const NOW = new Date('2026-10-10T06:30:00Z');
 
+/** A deduction component fixture as a version row in force from the start (T-2337, D-22337). */
+function withVersion<T extends { id: string }>(row: T) {
+  return {
+    seriesId: row.id,
+    effectiveFrom: new Date('2000-01-01'),
+    active: true,
+    appliesToDepartments: [],
+    ...row,
+  };
+}
+
+function mockComponents(
+  prisma: { deductionComponent: { findMany: ReturnType<typeof vi.fn> } },
+  rows: ({ id: string } & Record<string, unknown>)[],
+) {
+  prisma.deductionComponent.findMany.mockResolvedValue(rows.map(withVersion));
+}
+
+/** Overrides as the run reads them: the component's series rides on the row. */
+function mockOverrides(
+  prisma: { deductionOverride: { findMany: ReturnType<typeof vi.fn> } },
+  rows: ({ componentId: string } & Record<string, unknown>)[],
+) {
+  prisma.deductionOverride.findMany.mockResolvedValue(
+    rows.map((r) => ({ ...r, component: { seriesId: r.componentId } })),
+  );
+}
+
 describe('monthBounds', () => {
   it('gives the first and last day as UTC midnights', () => {
     expect(monthBounds('2024-02')).toEqual({
@@ -815,18 +843,115 @@ describe('PayrollService', () => {
         sortOrder: 1,
       };
 
-      it('reads only active, unarchived components in payslip order', async () => {
+      describe('versions and departments (T-2337, D-22337)', () => {
+        const V1 = {
+          ...FLAT,
+          effectiveFrom: new Date('2026-01-01'),
+        };
+        const V2 = {
+          ...FLAT,
+          id: 'c-flat-2',
+          seriesId: 'c-flat',
+          value: 30_000,
+          effectiveFrom: new Date('2026-10-01'),
+        };
+        const slipDeductions = () =>
+          prisma.payslipDeduction.createMany.mock.calls.map((call) => call[0]);
+
+        it('a past month keeps the version in force then, a later month uses the new one', async () => {
+          prisma.deductionComponent.findMany.mockResolvedValue(
+            [V1, V2].map(withVersion),
+          );
+          prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+          prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+          await service.run(as('BOSS'), '2026-09', NOW);
+          expect(slipDeductions()[0]).toEqual({
+            data: [
+              expect.objectContaining({
+                componentId: 'c-flat',
+                amountPaise: 20_000,
+              }),
+            ],
+          });
+          prisma.payslipDeduction.createMany.mockClear();
+          prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+          await service.run(as('BOSS'), '2026-10', NOW);
+          expect(slipDeductions()[0]).toEqual({
+            data: [
+              expect.objectContaining({
+                componentId: 'c-flat-2',
+                amountPaise: 30_000,
+              }),
+            ],
+          });
+        });
+
+        it('skips a component whose first version starts after the month', async () => {
+          prisma.deductionComponent.findMany.mockResolvedValue(
+            [V2, { ...V1, id: 'other', seriesId: 'other', name: 'Other' }].map(
+              withVersion,
+            ),
+          );
+          prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+          prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+          await service.run(as('BOSS'), '2026-09', NOW);
+          expect(slipDeductions()[0].data).toHaveLength(1);
+          expect(slipDeductions()[0].data[0]).toMatchObject({
+            componentId: 'other',
+          });
+        });
+
+        it('an override on the series holds across versions', async () => {
+          prisma.deductionComponent.findMany.mockResolvedValue(
+            [V1, V2].map(withVersion),
+          );
+          prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+          mockOverrides(prisma, [
+            {
+              userId: 'a',
+              componentId: 'c-flat',
+              exempt: true,
+              kind: null,
+              value: null,
+              capPaise: null,
+            },
+          ]);
+          prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+          await service.run(as('BOSS'), '2026-10', NOW);
+          expect(prisma.payslipDeduction.createMany).not.toHaveBeenCalled();
+        });
+
+        it('a department component hits only that department', async () => {
+          prisma.deductionComponent.findMany.mockResolvedValue(
+            [{ ...V1, appliesToDepartments: ['sales'] }].map(withVersion),
+          );
+          prisma.user.findMany.mockResolvedValue([
+            { ...person('sales', 1_000_000), department: ' Sales ' },
+            { ...person('ops', 1_000_000), department: 'Ops' },
+            { ...person('none', 1_000_000), department: null },
+          ]);
+          prisma.payslip.createManyAndReturn.mockResolvedValue(
+            created('sales', 'ops', 'none'),
+          );
+          await service.run(as('BOSS'), '2026-10', NOW);
+          expect(slipDeductions()[0]).toEqual({
+            data: [expect.objectContaining({ payslipId: 'slip-sales' })],
+          });
+        });
+      });
+
+      it('reads every unarchived version in payslip order and uses the one in force', async () => {
         await service.run(as('BOSS'), '2026-10', NOW);
         expect(prisma.deductionComponent.findMany).toHaveBeenCalledWith(
           expect.objectContaining({
-            where: { agencyId: AGENCY, archivedAt: null, active: true },
+            where: { agencyId: AGENCY, archivedAt: null },
             orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
           }),
         );
       });
 
       it('copies each component as a line, with the total on the payslip', async () => {
-        prisma.deductionComponent.findMany.mockResolvedValue([PF, FLAT]);
+        mockComponents(prisma, [PF, FLAT]);
         prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
         await service.run(as('BOSS'), '2026-10', NOW);
@@ -871,7 +996,7 @@ describe('PayrollService', () => {
       it('holds a component to what is left of its yearly ceiling (T-753, D-079)', async () => {
         // Professional tax 200.00 a month, at most 2,500.00 a year; 2,400.00 already taken this year.
         const PT = { ...FLAT, yearlyCapPaise: 250_000 };
-        prisma.deductionComponent.findMany.mockResolvedValue([PT]);
+        mockComponents(prisma, [PT]);
         prisma.user.findMany.mockResolvedValue([
           person('a', 1_000_000),
           person('b', 1_000_000),
@@ -902,9 +1027,7 @@ describe('PayrollService', () => {
       });
 
       it('takes the yearly ceiling in full for a person with no payslip yet this year', async () => {
-        prisma.deductionComponent.findMany.mockResolvedValue([
-          { ...FLAT, yearlyCapPaise: 25_000 },
-        ]);
+        mockComponents(prisma, [{ ...FLAT, yearlyCapPaise: 25_000 }]);
         prisma.user.findMany.mockResolvedValue([person('new', 1_000_000)]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('new'));
         const result = await service.run(as('BOSS'), '2026-10', NOW);
@@ -917,12 +1040,12 @@ describe('PayrollService', () => {
       });
 
       it('writes lines only for the people they apply to, leaving the others with none', async () => {
-        prisma.deductionComponent.findMany.mockResolvedValue([FLAT]);
+        mockComponents(prisma, [FLAT]);
         prisma.user.findMany.mockResolvedValue([
           person('with', 1_000_000),
           person('exempt', 1_000_000),
         ]);
-        prisma.deductionOverride.findMany.mockResolvedValue([
+        mockOverrides(prisma, [
           {
             userId: 'exempt',
             componentId: 'c-flat',
@@ -943,7 +1066,7 @@ describe('PayrollService', () => {
 
       it('refuses with 409 and writes nothing when another run moved the yearly totals meanwhile', async () => {
         const PT = { ...FLAT, yearlyCapPaise: 250_000 };
-        prisma.deductionComponent.findMany.mockResolvedValue([PT]);
+        mockComponents(prisma, [PT]);
         prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
         prisma.$queryRaw
           .mockResolvedValueOnce([
@@ -961,7 +1084,7 @@ describe('PayrollService', () => {
       });
 
       it('takes no lock when no component has a yearly ceiling', async () => {
-        prisma.deductionComponent.findMany.mockResolvedValue([PF, FLAT]);
+        mockComponents(prisma, [PF, FLAT]);
         prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
         await service.run(as('BOSS'), '2026-10', NOW);
@@ -969,7 +1092,7 @@ describe('PayrollService', () => {
       });
 
       it('does not read the year at all when no component has a yearly ceiling', async () => {
-        prisma.deductionComponent.findMany.mockResolvedValue([PF, FLAT]);
+        mockComponents(prisma, [PF, FLAT]);
         prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
         await service.run(as('BOSS'), '2026-10', NOW);
@@ -978,15 +1101,12 @@ describe('PayrollService', () => {
 
       it('skips a component that does not apply to the person, and honours an override (T-752, D-085)', async () => {
         const MANAGERS_ONLY = { ...FLAT, appliesToRoles: ['MANAGER'] };
-        prisma.deductionComponent.findMany.mockResolvedValue([
-          PF,
-          MANAGERS_ONLY,
-        ]);
+        mockComponents(prisma, [PF, MANAGERS_ONLY]);
         prisma.user.findMany.mockResolvedValue([
           person('a', 1_000_000),
           person('b', 1_000_000),
         ]);
-        prisma.deductionOverride.findMany.mockResolvedValue([
+        mockOverrides(prisma, [
           // a is exempt from PF; b is forced onto the manager-only flat amount at a different rate.
           {
             userId: 'a',
@@ -1036,7 +1156,7 @@ describe('PayrollService', () => {
       });
 
       it('holds a percentage to its cap', async () => {
-        prisma.deductionComponent.findMany.mockResolvedValue([PF]);
+        mockComponents(prisma, [PF]);
         prisma.user.findMany.mockResolvedValue([person('a', 5_000_000)]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
         await service.run(as('BOSS'), '2026-10', NOW);
@@ -1048,7 +1168,7 @@ describe('PayrollService', () => {
       });
 
       it('writes no payslip when deductions pass the gross, names the person and still writes the others', async () => {
-        prisma.deductionComponent.findMany.mockResolvedValue([FLAT]);
+        mockComponents(prisma, [FLAT]);
         prisma.user.findMany.mockResolvedValue([
           person('low', 15_000),
           person('ok', 100_000),
@@ -1095,7 +1215,7 @@ describe('PayrollService', () => {
       });
 
       it('writes nothing when every payslip would be negative', async () => {
-        prisma.deductionComponent.findMany.mockResolvedValue([FLAT]);
+        mockComponents(prisma, [FLAT]);
         prisma.user.findMany.mockResolvedValue([person('low', 15_000)]);
         const result = await service.run(as('BOSS'), '2026-10', NOW);
         expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -1118,7 +1238,7 @@ describe('PayrollService', () => {
       });
 
       it('lets deductions equal the gross: net 0 is not negative', async () => {
-        prisma.deductionComponent.findMany.mockResolvedValue([FLAT]);
+        mockComponents(prisma, [FLAT]);
         prisma.user.findMany.mockResolvedValue([person('a', 20_000)]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
         const result = await service.run(as('BOSS'), '2026-10', NOW);
@@ -1222,7 +1342,7 @@ describe('PayrollService', () => {
         prisma.leaveRequest.findMany.mockResolvedValue([
           leave('2026-10-05', '2026-10-30', 40),
         ]);
-        prisma.deductionComponent.findMany.mockResolvedValue([
+        mockComponents(prisma, [
           {
             id: 'c-flat',
             name: 'Professional tax',
@@ -1392,7 +1512,7 @@ describe('PayrollService', () => {
 
       it('lets earnings cover deductions that pass the gross', async () => {
         prisma.earningComponent.findMany.mockResolvedValue([CONVEYANCE]);
-        prisma.deductionComponent.findMany.mockResolvedValue([FLAT_DEDUCTION]);
+        mockComponents(prisma, [FLAT_DEDUCTION]);
         // Gross 150.00 < deduction 200.00, but 1,600.00 of earnings are added.
         prisma.user.findMany.mockResolvedValue([person('a', 15_000)]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
@@ -1404,7 +1524,7 @@ describe('PayrollService', () => {
         prisma.earningComponent.findMany.mockResolvedValue([
           { ...CONVEYANCE, value: 1_000 },
         ]);
-        prisma.deductionComponent.findMany.mockResolvedValue([FLAT_DEDUCTION]);
+        mockComponents(prisma, [FLAT_DEDUCTION]);
         prisma.user.findMany.mockResolvedValue([person('a', 15_000)]);
         const result = await service.run(as('BOSS'), '2026-10', NOW);
         expect(result).toMatchObject({ created: 0, negativeNet: 1 });
@@ -1558,7 +1678,7 @@ describe('PayrollService', () => {
 
       it('does not make a payslip negative: deductions are held to pay, contributions are not in it', async () => {
         prisma.employerContributionComponent.findMany.mockResolvedValue([PF]);
-        prisma.deductionComponent.findMany.mockResolvedValue([
+        mockComponents(prisma, [
           {
             id: 'c',
             name: 'Tax',
@@ -2296,7 +2416,7 @@ describe('PayrollService', () => {
 
       it("works each component out on a month's pay and splits it across the Mondays of the month", async () => {
         // October 2026 has four Mondays (5, 12, 19, 26): a month's pay is 4 x 9,000.00 = 36,000.00.
-        prisma.deductionComponent.findMany.mockResolvedValue([PF, FLAT]);
+        mockComponents(prisma, [PF, FLAT]);
         prisma.earningComponent.findMany.mockResolvedValue([BONUS]);
         prisma.employerContributionComponent.findMany.mockResolvedValue([
           EMPLOYER,
@@ -2344,9 +2464,7 @@ describe('PayrollService', () => {
 
       it('gives the paise a flat amount leaves over to the last week, so the weeks add up to the month', async () => {
         // November 2026 has five Mondays; 200.03 does not split evenly.
-        prisma.deductionComponent.findMany.mockResolvedValue([
-          { ...FLAT, value: 20_003 },
-        ]);
+        mockComponents(prisma, [{ ...FLAT, value: 20_003 }]);
         prisma.user.findMany.mockResolvedValue([weekly('a', 900_000)]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
         const later = new Date('2026-12-10T06:30:00Z');
@@ -2369,9 +2487,7 @@ describe('PayrollService', () => {
 
       it("holds a percent component to its cap on the month's amount, then splits it", async () => {
         // 12% of 36,000.00 is 4,320.00, held to 1,800.00 a month: 450.00 a week.
-        prisma.deductionComponent.findMany.mockResolvedValue([
-          { ...PF, capPaise: 180_000 },
-        ]);
+        mockComponents(prisma, [{ ...PF, capPaise: 180_000 }]);
         prisma.user.findMany.mockResolvedValue([weekly('a', 900_000)]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
         await service.runWeekly(as('BOSS'), WEEK, NOW);
@@ -2384,15 +2500,12 @@ describe('PayrollService', () => {
           id: 'c-mgr',
           appliesToRoles: ['MANAGER'],
         };
-        prisma.deductionComponent.findMany.mockResolvedValue([
-          MANAGERS_ONLY,
-          FLAT,
-        ]);
+        mockComponents(prisma, [MANAGERS_ONLY, FLAT]);
         prisma.user.findMany.mockResolvedValue([
           weekly('a', 900_000),
           weekly('b', 900_000),
         ]);
-        prisma.deductionOverride.findMany.mockResolvedValue([
+        mockOverrides(prisma, [
           {
             userId: 'b',
             componentId: 'c-flat',
@@ -2421,9 +2534,7 @@ describe('PayrollService', () => {
       });
 
       it("holds the week's share to what is left of the yearly ceiling, leaving out only this week", async () => {
-        prisma.deductionComponent.findMany.mockResolvedValue([
-          { ...FLAT, yearlyCapPaise: 250_000 },
-        ]);
+        mockComponents(prisma, [{ ...FLAT, yearlyCapPaise: 250_000 }]);
         prisma.user.findMany.mockResolvedValue([weekly('a', 900_000)]);
         prisma.$queryRaw.mockResolvedValue([
           { userId: 'a', componentId: 'c-flat', paid: 248_000 },
@@ -2442,9 +2553,7 @@ describe('PayrollService', () => {
 
       it("names a person whose deductions pass the week's pay and writes no payslip for them", async () => {
         // 40,000.00 a month is 10,000.00 a week, more than the 9,000.00 salary.
-        prisma.deductionComponent.findMany.mockResolvedValue([
-          { ...FLAT, value: 4_000_000 },
-        ]);
+        mockComponents(prisma, [{ ...FLAT, value: 4_000_000 }]);
         prisma.user.findMany.mockResolvedValue([weekly('a', 900_000)]);
         const result = await service.runWeekly(as('BOSS'), WEEK, NOW);
         expect(result).toMatchObject({
@@ -2738,7 +2847,7 @@ describe('PayrollService', () => {
     });
 
     it('still works out unpaid leave, an exempting override and an employer share together', async () => {
-      prisma.deductionComponent.findMany.mockResolvedValue([PF]);
+      mockComponents(prisma, [PF]);
       prisma.employerContributionComponent.findMany.mockResolvedValue([
         EMPLOYER,
       ]);
@@ -2757,7 +2866,7 @@ describe('PayrollService', () => {
           halfDays: 4,
         },
       ]);
-      prisma.deductionOverride.findMany.mockResolvedValue([
+      mockOverrides(prisma, [
         {
           userId: 'a',
           componentId: 'c-pf',

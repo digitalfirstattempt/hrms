@@ -211,13 +211,24 @@ export class DeductionOverridesService {
               agencyId: caller.agencyId,
               archivedAt: null,
             },
-            select: { id: true },
+            select: { id: true, seriesId: true },
           }),
         ]);
         if (!person) throw new NotFoundException('This person was not found.');
         if (!component) {
           throw new NotFoundException('This deduction was not found.');
         }
+        // An override follows the component's series (T-2337, D-22337), so a second one on another
+        // version of the same component is the same exception twice.
+        const sameSeries = await tx.deductionOverride.findFirst({
+          where: {
+            userId: dto.userId,
+            archivedAt: null,
+            component: { seriesId: component.seriesId },
+          },
+          select: { id: true },
+        });
+        if (sameSeries) throw new ConflictException(DUPLICATE);
         const created = await tx.deductionOverride.create({
           data: {
             userId: dto.userId,

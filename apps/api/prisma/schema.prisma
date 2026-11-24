@@ -4207,6 +4207,14 @@ model DeductionComponent {
   appliesToRoles         Role[]            @default([])
   /// Only people of one of these employee types pay it; empty = every type (T-752, D-085).
   appliesToEmployeeTypes EmployeeType[]    @default([])
+  /// Only people of one of these departments pay it (`departmentKey` of `users.department`); empty = every department (T-2337, D-22337).
+  appliesToDepartments   String[]          @default([])
+  /// First day (India business date) this version is in force; a payroll cycle uses the version in force on its month (T-2337, D-22337).
+  effectiveFrom          DateTime          @db.Date
+  /// 1 for the first version of a component, +1 for each later version (T-2337).
+  version                Int               @default(1)
+  /// Groups the versions of one component; the id of its first version. Overrides and payslip history follow the series.
+  seriesId               String
   active                 Boolean           @default(true)
   /// Order on the payslip, lowest first.
   sortOrder              Int               @default(0)
@@ -4220,7 +4228,8 @@ model DeductionComponent {
   lines     PayslipDeduction[]
   overrides DeductionOverride[]
 
-  @@unique([agencyId, name], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([agencyId, name, effectiveFrom], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([seriesId, version])
   @@index([createdById])
   @@index([agencyId])
   @@map("deduction_components")

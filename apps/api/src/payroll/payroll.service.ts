@@ -13,6 +13,8 @@ import {
   canManageEmployeeIdentity,
   canSeeSalary,
   DEDUCTION_COMPONENTS_MAX,
+  DEDUCTION_VERSIONS_MAX,
+  deductionVersionsForCycle,
   EARNING_COMPONENTS_MAX,
   EMPLOYER_CONTRIBUTION_COMPONENTS_MAX,
   TAX_REGIMES,
@@ -57,6 +59,7 @@ import {
   componentsFor,
   computeDeductions,
   financialYearOf,
+  type DeductionOverrideRule,
 } from './deductions.js';
 import { workedMinutes } from '../attendance/attendance-day.js';
 import { computeEarnings } from './earnings.js';
@@ -254,6 +257,23 @@ const NO_COST = {
 };
 
 const NOT_FOUND = 'This payslip was not found.';
+
+/** The columns the run reads of each deduction component version (T-2337, D-22337). */
+const DEDUCTION_PAYROLL_SELECT = {
+  id: true,
+  seriesId: true,
+  effectiveFrom: true,
+  name: true,
+  kind: true,
+  value: true,
+  capPaise: true,
+  yearlyCapPaise: true,
+  appliesToRoles: true,
+  appliesToEmployeeTypes: true,
+  appliesToDepartments: true,
+  active: true,
+  sortOrder: true,
+} satisfies Prisma.DeductionComponentSelect;
 
 /** A subject no scoped version reaches: picks the agency-wide version alone. */
 const NOBODY = { id: '', department: null, employeeType: 'FULL_TIME' as const };
@@ -660,7 +680,7 @@ export class PayrollService {
    */
   private async assertYearlyTotalsUnchanged(
     tx: Prisma.TransactionClient,
-    components: readonly { id: string; yearlyCapPaise: number | null }[],
+    components: readonly { seriesId: string; yearlyCapPaise: number | null }[],
     userIds: readonly string[],
     period: Pick<RunPeriod, 'month' | 'weekStart'>,
     before: ReadonlyMap<string, ReadonlyMap<string, number>>,
@@ -687,29 +707,31 @@ export class PayrollService {
    */
   private async paidThisYear(
     db: Pick<Prisma.TransactionClient, '$queryRaw'>,
-    components: readonly { id: string; yearlyCapPaise: number | null }[],
+    components: readonly { seriesId: string; yearlyCapPaise: number | null }[],
     userIds: readonly string[],
     { month, weekStart }: Pick<RunPeriod, 'month' | 'weekStart'>,
   ): Promise<Map<string, Map<string, number>>> {
+    // Keyed by series: what earlier versions of a component took counts against the yearly ceiling (T-2337).
     const capped = components
       .filter((c) => c.yearlyCapPaise !== null)
-      .map((c) => c.id);
+      .map((c) => c.seriesId);
     const byPerson = new Map<string, Map<string, number>>();
     if (capped.length === 0 || userIds.length === 0) return byPerson;
     const year = financialYearOf(month);
     const rows = await db.$queryRaw<
       { userId: string; componentId: string; paid: number }[]
     >`
-      SELECT p."userId", d."componentId", SUM(d."amountPaise")::int AS paid
+      SELECT p."userId", c."seriesId" AS "componentId", SUM(d."amountPaise")::int AS paid
       FROM payslip_deductions d
+      JOIN deduction_components c ON c."id" = d."componentId"
       JOIN payslips p ON p."id" = d."payslipId"
       WHERE p."archivedAt" IS NULL
         AND p."month" >= ${year.start}::date AND p."month" < ${year.end}::date
         AND NOT (p."month" = ${`${month}-01`}::date
           AND p."weekStart" IS NOT DISTINCT FROM ${weekStart}::date)
-        AND d."componentId" = ANY(${capped}::text[])
+        AND c."seriesId" = ANY(${capped}::text[])
         AND p."userId" = ANY(${[...userIds]}::text[])
-      GROUP BY p."userId", d."componentId"`;
+      GROUP BY p."userId", c."seriesId"`;
     for (const row of rows) {
       const own = byPerson.get(row.userId) ?? new Map<string, number>();
       own.set(row.componentId, row.paid);
@@ -860,22 +882,21 @@ export class PayrollService {
   ): Promise<PayrollRunResponse> {
     const { month, weekStart, share, pay } = period;
     const monthDate = toDbDate(`${month}-01`);
-    const components = await this.prisma.deductionComponent.findMany({
-      where: { agencyId: caller.agencyId, archivedAt: null, active: true },
-      select: {
-        id: true,
-        name: true,
-        kind: true,
-        value: true,
-        capPaise: true,
-        yearlyCapPaise: true,
-        appliesToRoles: true,
-        appliesToEmployeeTypes: true,
-        sortOrder: true,
-      },
+    // Every version, then the one in force for this month per component (T-2337, D-22337): a past
+    // cycle keeps the rule of its time. A component whose version in force is switched off is skipped.
+    const versions = await this.prisma.deductionComponent.findMany({
+      where: { agencyId: caller.agencyId, archivedAt: null },
+      select: DEDUCTION_PAYROLL_SELECT,
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-      take: DEDUCTION_COMPONENTS_MAX,
+      take: DEDUCTION_COMPONENTS_MAX * DEDUCTION_VERSIONS_MAX,
     });
+    const components = deductionVersionsForCycle(
+      versions.map((v) => ({
+        ...v,
+        effectiveFrom: fromDbDate(v.effectiveFrom),
+      })),
+      month,
+    ).filter((c) => c.active);
     const earningComponents = await this.prisma.earningComponent.findMany({
       where: { agencyId: caller.agencyId, archivedAt: null, active: true },
       select: {
@@ -1015,7 +1036,7 @@ export class PayrollService {
       where: { archivedAt: null, userId: { in: people.map((p) => p.id) } },
       select: {
         userId: true,
-        componentId: true,
+        component: { select: { seriesId: true } },
         exempt: true,
         kind: true,
         value: true,
@@ -1054,10 +1075,14 @@ export class PayrollService {
       ).map((row) => row.userId),
     );
     const settledNames: string[] = [];
-    const overridesByPerson = new Map<string, typeof overrides>();
+    const overridesByPerson = new Map<string, DeductionOverrideRule[]>();
     for (const override of overrides) {
       const list = overridesByPerson.get(override.userId) ?? [];
-      list.push(override);
+      // An override follows the component's series, so it holds across versions.
+      list.push({
+        ...override,
+        componentId: override.component.seriesId,
+      });
       overridesByPerson.set(override.userId, list);
     }
     // TDS on salary (T-751, D-134): monthly payslips only, for people whose regime has rules entered.

@@ -1,5 +1,6 @@
 import {
   BASIS_POINTS_MAX,
+  departmentKey,
   type DeductionKind,
   type EmployeeType,
   type Role,
@@ -73,7 +74,9 @@ export interface DeductionResult<C> {
  * its `share`: each month's amount is split across the weeks before the yearly ceiling, and the payslip's
  * own gross is that gross's share (the weekly salary).
  */
-export function computeDeductions<C extends DeductionRule & { id: string }>(
+export function computeDeductions<
+  C extends DeductionRule & { id: string; seriesId?: string },
+>(
   components: readonly C[],
   grossPaise: number,
   paidThisYear: ReadonlyMap<string, number> = new Map(),
@@ -87,7 +90,7 @@ export function computeDeductions<C extends DeductionRule & { id: string }>(
       amountPaise: heldToYearlyCap(
         shareOfMonth(deductionAmount(component, grossPaise), share),
         component.yearlyCapPaise,
-        paidThisYear.get(component.id) ?? 0,
+        paidThisYear.get(component.seriesId ?? component.id) ?? 0,
       ),
     }))
     .filter((line) => line.amountPaise > 0);
@@ -114,16 +117,23 @@ export function financialYearOf(month: string): { start: string; end: string } {
 export interface DeductionSubject {
   role: Role;
   employeeType: EmployeeType;
+  /** `users.department`; null = none (then only components for every department apply, T-2337). */
+  department?: string | null;
 }
 
 /** A component's applicability: empty lists mean everyone. */
 export interface DeductionApplicability {
   appliesToRoles: readonly Role[];
   appliesToEmployeeTypes: readonly EmployeeType[];
+  /** Department keys (`departmentKey`); empty = every department (T-2337, D-22337). */
+  appliesToDepartments?: readonly string[];
+  /** The component series this version belongs to; overrides follow it. Defaults to the component's own id. */
+  seriesId?: string;
 }
 
 /** One person's override of one component: exempt, or a rate that replaces the component's (T-752, D-085). */
 export interface DeductionOverrideRule {
+  /** The component's series id (the id of its first version; an unversioned component's own id). */
   componentId: string;
   exempt: boolean;
   kind: DeductionKind | null;
@@ -147,7 +157,7 @@ export function componentsFor<
   const byComponent = new Map(overrides.map((o) => [o.componentId, o]));
   const result: C[] = [];
   for (const component of components) {
-    const override = byComponent.get(component.id);
+    const override = byComponent.get(component.seriesId ?? component.id);
     if (override) {
       if (override.exempt) continue;
       if (override.kind !== null && override.value !== null) {
@@ -166,7 +176,12 @@ export function componentsFor<
     const typesOk =
       component.appliesToEmployeeTypes.length === 0 ||
       component.appliesToEmployeeTypes.includes(person.employeeType);
-    if (rolesOk && typesOk) result.push(component);
+    const departments = component.appliesToDepartments ?? [];
+    const departmentOk =
+      departments.length === 0 ||
+      (person.department != null &&
+        departments.includes(departmentKey(person.department)));
+    if (rolesOk && typesOk && departmentOk) result.push(component);
   }
   return result;
 }

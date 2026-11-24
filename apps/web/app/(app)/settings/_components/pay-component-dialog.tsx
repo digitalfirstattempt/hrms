@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { basisPointsToPercentText, percentTextToBasisPoints } from "@/lib/deductions";
+import { basisPointsToPercentText, departmentsError, effectiveFromError, parseDepartments, percentTextToBasisPoints } from "@/lib/deductions";
+import { todayInIndia } from "@/lib/datetime";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import type { PayComponent, PayComponentBody, SaveMutation } from "./pay-component-types";
 
@@ -30,6 +31,8 @@ type Props = {
   applicability?: boolean;
   /** A deduction carries a statutory kind: the EPFO file reads the employee PF share by it (T-1340, D-1123). */
   statutoryKind?: boolean;
+  /** A deduction is effective-dated and may be limited to departments (T-2337, D-22337): an edit makes a new version. */
+  versioned?: boolean;
   placeholders: { percent: string; flat: string; cap: string; yearlyCap: string };
   create: SaveMutation<PayComponentBody>;
   update: SaveMutation<{ id: string; body: PayComponentBody }>;
@@ -44,7 +47,7 @@ export function PayComponentDialog({ open, component, onOpenChange, ...form }: P
   );
 }
 
-function PayComponentForm({ component, onDone, noun, action, activeLabel, yearlyLimit, applicability = false, statutoryKind = false, placeholders, create, update }: Omit<Props, "open" | "onOpenChange"> & { onDone: () => void }) {
+function PayComponentForm({ component, onDone, noun, action, activeLabel, yearlyLimit, applicability = false, statutoryKind = false, versioned = false, placeholders, create, update }: Omit<Props, "open" | "onOpenChange"> & { onDone: () => void }) {
   const mutation = component ? update : create;
 
   const [name, setName] = useState(component?.name ?? "");
@@ -55,6 +58,8 @@ function PayComponentForm({ component, onDone, noun, action, activeLabel, yearly
   const [category, setCategory] = useState<DeductionCategory>(component?.category ?? "OTHER");
   const [roles, setRoles] = useState<Role[]>(component?.appliesToRoles ?? []);
   const [types, setTypes] = useState<EmployeeType[]>(component?.appliesToEmployeeTypes ?? []);
+  const [departments, setDepartments] = useState((component?.appliesToDepartments ?? []).join(", "));
+  const [effectiveFrom, setEffectiveFrom] = useState("");
   const [order, setOrder] = useState(String(component?.sortOrder ?? 0));
   const [active, setActive] = useState(component ? component.active : true);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -76,10 +81,16 @@ function PayComponentForm({ component, onDone, noun, action, activeLabel, yearly
     if (yearlyCapPaise === undefined || yearlyCapPaise === 0) found.yearlyCapPaise = "Enter an amount in rupees above 0, or leave it empty for no yearly limit.";
     const sortOrder = Number(order);
     if (order.trim() === "" || !Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 1000) found.sortOrder = "Enter a whole number from 0 to 1000.";
+    if (versioned) {
+      const departmentProblem = departmentsError(departments);
+      if (departmentProblem) found.departments = departmentProblem;
+      const dateProblem = effectiveFromError(effectiveFrom, todayInIndia(), component !== null);
+      if (dateProblem) found.effectiveFrom = dateProblem;
+    }
     setErrors(found);
     if (Object.keys(found).length > 0 || !amount || capPaise === undefined || yearlyCapPaise === undefined) return;
 
-    const body: PayComponentBody = { name: name.trim(), kind, value: amount, capPaise, active, sortOrder, ...(yearlyLimit ? { yearlyCapPaise } : {}), ...(statutoryKind ? { category } : {}), ...(applicability ? { appliesToRoles: roles, appliesToEmployeeTypes: types } : {}) };
+    const body: PayComponentBody = { name: name.trim(), kind, value: amount, capPaise, active, sortOrder, ...(yearlyLimit ? { yearlyCapPaise } : {}), ...(statutoryKind ? { category } : {}), ...(applicability ? { appliesToRoles: roles, appliesToEmployeeTypes: types } : {}), ...(versioned ? { appliesToDepartments: parseDepartments(departments), ...(effectiveFrom ? { effectiveFrom } : {}) } : {}) };
     const done = () => {
       toast.success(component ? `${Noun} saved.` : `${Noun} added.`);
       onDone();
@@ -93,7 +104,9 @@ function PayComponentForm({ component, onDone, noun, action, activeLabel, yearly
       <DialogHeader>
         <DialogTitle>{component ? `Edit ${noun}` : `Add ${noun}`}</DialogTitle>
         <DialogDescription>
-          {action} gross pay on every payslip written from now on. Payslips already issued keep the amounts they have.
+          {versioned && component
+            ? `${action} gross pay from the day you choose. A change is saved as a new version; payroll for earlier months keeps the rule it used.`
+            : `${action} gross pay on every payslip written from now on. Payslips already issued keep the amounts they have.`}
         </DialogDescription>
       </DialogHeader>
       <Field id="name" label="Name" required error={errors.name} hint="As printed on the payslip.">
@@ -146,6 +159,16 @@ function PayComponentForm({ component, onDone, noun, action, activeLabel, yearly
         <>
           <ChoiceGroup legend="Applies to roles" hint="Tick none for every role." options={ROLES} labels={ROLE_LABEL} chosen={roles} onChange={setRoles} />
           <ChoiceGroup legend="Applies to employee types" hint="Tick none for every type." options={EMPLOYEE_TYPES} labels={EMPLOYEE_TYPE_LABEL} chosen={types} onChange={setTypes} />
+        </>
+      )}
+      {versioned && (
+        <>
+          <Field id="departments" label="Applies to departments" error={errors.departments} hint="Optional. Separate with commas, as on the employee profile. Leave empty for every department. A person's own exception still wins.">
+            <Input id="departments" value={departments} onChange={(event) => setDepartments(event.target.value)} placeholder="Sales, Operations" />
+          </Field>
+          <Field id="effectiveFrom" label="Effective from" error={errors.effectiveFrom} hint={component ? "Optional. Leave empty for the first day of next month. Today or later." : "Optional. Leave empty to apply to every payroll month."}>
+            <Input id="effectiveFrom" type="date" min={component ? todayInIndia() : undefined} value={effectiveFrom} onChange={(event) => setEffectiveFrom(event.target.value)} />
+          </Field>
         </>
       )}
       <div className="grid gap-4 sm:grid-cols-2">

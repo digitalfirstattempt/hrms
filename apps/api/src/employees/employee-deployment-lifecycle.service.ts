@@ -8,6 +8,9 @@ import {
 } from '@nestjs/common';
 import {
   canSeeSettlement,
+  DEDUCTION_COMPONENTS_MAX,
+  DEDUCTION_VERSIONS_MAX,
+  deductionVersionsForCycle,
   EARNING_COMPONENTS_MAX,
   TAX_SLABS_MAX,
   type DeploymentEventKind,
@@ -726,6 +729,7 @@ export class EmployeeDeploymentLifecycleService {
       where: { id: userId },
       select: {
         role: true,
+        department: true,
         employeeType: true,
         salaryPaise: true,
         paymentFrequency: true,
@@ -795,11 +799,13 @@ export class EmployeeDeploymentLifecycleService {
         archivedAt: null,
       },
     });
-    const [components, overrides] = await Promise.all([
+    const [versions, overrideRows] = await Promise.all([
       tx.deductionComponent.findMany({
-        where: { agencyId: caller.agencyId, archivedAt: null, active: true },
+        where: { agencyId: caller.agencyId, archivedAt: null },
         select: {
           id: true,
+          seriesId: true,
+          effectiveFrom: true,
           name: true,
           kind: true,
           value: true,
@@ -807,14 +813,16 @@ export class EmployeeDeploymentLifecycleService {
           yearlyCapPaise: true,
           appliesToRoles: true,
           appliesToEmployeeTypes: true,
+          appliesToDepartments: true,
+          active: true,
         },
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-        take: 12,
+        take: DEDUCTION_COMPONENTS_MAX * DEDUCTION_VERSIONS_MAX,
       }),
       tx.deductionOverride.findMany({
         where: { archivedAt: null, userId },
         select: {
-          componentId: true,
+          component: { select: { seriesId: true } },
           exempt: true,
           kind: true,
           value: true,
@@ -822,6 +830,18 @@ export class EmployeeDeploymentLifecycleService {
         },
       }),
     ]);
+    // The version of each component in force for the exit month (T-2337, D-22337); overrides follow the series.
+    const components = deductionVersionsForCycle(
+      versions.map((v) => ({
+        ...v,
+        effectiveFrom: fromDbDate(v.effectiveFrom),
+      })),
+      monthStart.slice(0, 7),
+    ).filter((c) => c.active);
+    const overrides = overrideRows.map(({ component, ...rest }) => ({
+      ...rest,
+      componentId: component.seriesId,
+    }));
     const earningComponents = await tx.earningComponent.findMany({
       where: { agencyId: caller.agencyId, archivedAt: null, active: true },
       select: { id: true, name: true, kind: true, value: true, capPaise: true },
@@ -832,9 +852,15 @@ export class EmployeeDeploymentLifecycleService {
       userId,
     ) ?? { ids: [], totalPaise: 0 };
     const year = financialYearOf(monthStart.slice(0, 7));
-    const cappedIds = components
-      .filter((c) => c.yearlyCapPaise !== null)
-      .map((c) => c.id);
+    const cappedSeries = new Set(
+      components
+        .filter((c) => c.yearlyCapPaise !== null)
+        .map((c) => c.seriesId),
+    );
+    const seriesOfVersion = new Map(versions.map((v) => [v.id, v.seriesId]));
+    const cappedIds = versions
+      .filter((v) => cappedSeries.has(v.seriesId))
+      .map((v) => v.id);
     const paidThisYear = new Map<string, number>();
     if (cappedIds.length > 0) {
       const rows = await tx.payslipDeduction.groupBy({
@@ -850,8 +876,14 @@ export class EmployeeDeploymentLifecycleService {
         _sum: { amountPaise: true },
       });
       for (const row of rows) {
-        if (row.componentId) {
-          paidThisYear.set(row.componentId, row._sum.amountPaise ?? 0);
+        const series = row.componentId
+          ? seriesOfVersion.get(row.componentId)
+          : undefined;
+        if (series) {
+          paidThisYear.set(
+            series,
+            (paidThisYear.get(series) ?? 0) + (row._sum.amountPaise ?? 0),
+          );
         }
       }
     }

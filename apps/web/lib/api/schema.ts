@@ -19854,6 +19854,13 @@ export interface components {
             category: "EMPLOYEE_PF" | "OTHER";
             appliesToRoles: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
             appliesToEmployeeTypes: ("FULL_TIME" | "INTERN")[];
+            appliesToDepartments: string[];
+            /** Format: date */
+            effectiveFrom: string;
+            version: number;
+            /** Format: uuid */
+            seriesId: string;
+            inForce: boolean;
         };
         DeductionComponentPage: {
             items: components["schemas"]["DeductionComponentResponse"][];
@@ -19874,6 +19881,9 @@ export interface components {
             category: "EMPLOYEE_PF" | "OTHER";
             appliesToRoles: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
             appliesToEmployeeTypes: ("FULL_TIME" | "INTERN")[];
+            appliesToDepartments: string[];
+            /** Format: date */
+            effectiveFrom: string | null;
         };
         DeductionChangeActor: {
             /** Format: uuid */
@@ -19913,6 +19923,12 @@ export interface components {
             category?: "EMPLOYEE_PF" | "OTHER";
             appliesToRoles?: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
             appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
+            appliesToDepartments?: string[];
+            /**
+             * Format: date
+             * @example 2026-12-01
+             */
+            effectiveFrom?: string;
         };
         UpdateDeductionComponentDto: {
             name?: string;
@@ -19930,6 +19946,12 @@ export interface components {
             category?: "EMPLOYEE_PF" | "OTHER";
             appliesToRoles?: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
             appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
+            appliesToDepartments?: string[];
+            /**
+             * Format: date
+             * @example 2026-12-01
+             */
+            effectiveFrom?: string;
         };
         RejectionReasonResponse: {
             /** Format: uuid */

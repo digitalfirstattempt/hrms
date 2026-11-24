@@ -73225,6 +73225,26 @@
                 "INTERN"
               ]
             }
+          },
+          "appliesToDepartments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "version": {
+            "type": "number"
+          },
+          "seriesId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "inForce": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -73239,7 +73259,12 @@
           "yearlyCapPaise",
           "category",
           "appliesToRoles",
-          "appliesToEmployeeTypes"
+          "appliesToEmployeeTypes",
+          "appliesToDepartments",
+          "effectiveFrom",
+          "version",
+          "seriesId",
+          "inForce"
         ]
       },
       "DeductionComponentPage": {
@@ -73327,6 +73352,17 @@
                 "INTERN"
               ]
             }
+          },
+          "appliesToDepartments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "required": [
@@ -73339,7 +73375,9 @@
           "yearlyCapPaise",
           "category",
           "appliesToRoles",
-          "appliesToEmployeeTypes"
+          "appliesToEmployeeTypes",
+          "appliesToDepartments",
+          "effectiveFrom"
         ]
       },
       "DeductionChangeActor": {
@@ -73497,6 +73535,18 @@
                 "INTERN"
               ]
             }
+          },
+          "appliesToDepartments": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-01"
           }
         },
         "required": [
@@ -73574,6 +73624,18 @@
                 "INTERN"
               ]
             }
+          },
+          "appliesToDepartments": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-01"
           }
         }
       },

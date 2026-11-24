@@ -13,6 +13,12 @@ export type PayComponent = {
   /** Deductions only (T-752, D-085): empty = everyone. */
   appliesToRoles?: Role[];
   appliesToEmployeeTypes?: EmployeeType[];
+  /** Deductions only (T-2337, D-22337): department keys; empty = every department. */
+  appliesToDepartments?: string[];
+  /** Deductions only (T-2337): the version's first day (`YYYY-MM-DD`), its number and whether it is in force today. */
+  effectiveFrom?: string | null;
+  version?: number;
+  inForce?: boolean;
   active: boolean;
   sortOrder: number;
 };
@@ -27,6 +33,9 @@ export type PayComponentBody = {
   category?: DeductionCategory;
   appliesToRoles?: Role[];
   appliesToEmployeeTypes?: EmployeeType[];
+  appliesToDepartments?: string[];
+  /** Deductions only: left out = from the start on add, next month on edit (T-2337). */
+  effectiveFrom?: string;
   active: boolean;
   sortOrder: number;
 };
