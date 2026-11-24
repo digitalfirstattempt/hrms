@@ -119,6 +119,7 @@ export const ATTENDANCE_RULE_FIELDS = [
   "teaAllowanceMinutes",
   "lateGraceMinutes",
   "halfDayThresholdMinutes",
+  "idleMinutes",
 ] as const;
 export type AttendanceRuleField = (typeof ATTENDANCE_RULE_FIELDS)[number];
 
@@ -128,6 +129,7 @@ export const ATTENDANCE_RULE_FIELD_LABEL: Record<AttendanceRuleField, string> = 
   teaAllowanceMinutes: "Tea break allowance (minutes)",
   lateGraceMinutes: "Late mark grace (minutes)",
   halfDayThresholdMinutes: "Half-day threshold (minutes, 0 = half the shift)",
+  idleMinutes: "Inactivity before Idle and auto break (minutes)",
 };
 
 /** The `APP_SETTINGS` key each attendance rule falls back to. */
@@ -137,6 +139,7 @@ export const ATTENDANCE_RULE_SETTING = {
   teaAllowanceMinutes: "attendance.teaAllowanceMinutes",
   lateGraceMinutes: "attendance.lateGraceMinutes",
   halfDayThresholdMinutes: "attendance.halfDayThresholdMinutes",
+  idleMinutes: "presence.idleMinutes",
 } as const satisfies Record<AttendanceRuleField, AppSettingKey>;
 
 /** The limits of each rule, the same as its agency setting. */
@@ -146,7 +149,43 @@ export const ATTENDANCE_RULE_LIMITS: Record<AttendanceRuleField, { min: number; 
   teaAllowanceMinutes: { min: 0, max: 240 },
   lateGraceMinutes: { min: 0, max: LATE_GRACE_MINUTES_MAX },
   halfDayThresholdMinutes: { min: 0, max: 1440 },
+  idleMinutes: { min: 1, max: 120 },
 };
+
+/**
+ * The overtime values a scope may set (T-2331, D-22331, NEW-018). They have no `attendance.*` agency setting: the payroll cycle
+ * policy version in force (then the payroll default) is the baseline, so a scope value only overrides it. A null is not set.
+ */
+export const ATTENDANCE_OVERTIME_FIELDS = ["overtimeStandardMinutes", "overtimeMultiplierBp"] as const;
+export type AttendanceOvertimeField = (typeof ATTENDANCE_OVERTIME_FIELDS)[number];
+
+export const ATTENDANCE_OVERTIME_FIELD_LABEL: Record<AttendanceOvertimeField, string> = {
+  overtimeStandardMinutes: "Overtime starts after (minutes worked in a day)",
+  overtimeMultiplierBp: "Overtime pay multiplier (basis points, 15000 = 1.5 times)",
+};
+
+export const ATTENDANCE_OVERTIME_LIMITS: Record<AttendanceOvertimeField, { min: number; max: number }> = {
+  overtimeStandardMinutes: { min: 60, max: 960 },
+  overtimeMultiplierBp: { min: 10_000, max: 30_000 },
+};
+
+/**
+ * Per overtime field: the value of the most specific row that reaches `subject` and sets it, else null (the payroll policy
+ * decides). The same order as `resolveScoped`: employee > group > department.
+ */
+export function resolveOvertimeScoped<R extends PolicyScope & { [F in AttendanceOvertimeField]: number | null }>(
+  rows: readonly R[],
+  subject: PolicySubject,
+): Record<AttendanceOvertimeField, number | null> {
+  const reaching = rows
+    .filter((r) => scopeReaches(r, subject))
+    .sort((a, b) => scopeRank(a.scopeKind) - scopeRank(b.scopeKind));
+  const out = {} as Record<AttendanceOvertimeField, number | null>;
+  for (const field of ATTENDANCE_OVERTIME_FIELDS) {
+    out[field] = reaching.find((r) => r[field] !== null)?.[field] ?? null;
+  }
+  return out;
+}
 
 /** Whether `value` is an employee type, for a scope value read from a form. */
 export function isEmployeeType(value: string): value is EmployeeType {

@@ -1,12 +1,16 @@
 "use client";
 
 import {
+  ATTENDANCE_OVERTIME_FIELDS,
+  ATTENDANCE_OVERTIME_FIELD_LABEL,
+  ATTENDANCE_OVERTIME_LIMITS,
   ATTENDANCE_RULE_FIELDS,
   ATTENDANCE_RULE_FIELD_LABEL,
   ATTENDANCE_RULE_LIMITS,
   DEFAULT_PAGE_SIZE,
   PAYROLL_CYCLE_REASON_MAX,
   POLICY_SCOPE_LABEL,
+  type AttendanceOvertimeField,
   type AttendanceRuleField,
   type PolicyScopeKind,
 } from "@fa/shared";
@@ -39,7 +43,15 @@ const HEADING = "attendance-rules-heading";
 /** A scope for these rules is never the whole agency: that is the Configuration rows. */
 const KINDS: readonly PolicyScopeKind[] = ["DEPARTMENT", "EMPLOYEE_TYPE", "EMPLOYEE"];
 const START: PolicyScopeState = { kind: "DEPARTMENT", department: "", employeeType: "FULL_TIME", person: null };
-const EMPTY_VALUES: Record<AttendanceRuleField, string> = {
+/** Every value a rule set may carry: the attendance values, then overtime (T-2331). */
+const FIELDS = [...ATTENDANCE_RULE_FIELDS, ...ATTENDANCE_OVERTIME_FIELDS] as const;
+type FormField = AttendanceRuleField | AttendanceOvertimeField;
+const LABEL: Record<FormField, string> = { ...ATTENDANCE_RULE_FIELD_LABEL, ...ATTENDANCE_OVERTIME_FIELD_LABEL };
+const LIMITS: Record<FormField, { min: number; max: number }> = { ...ATTENDANCE_RULE_LIMITS, ...ATTENDANCE_OVERTIME_LIMITS };
+const EMPTY_VALUES: Record<FormField, string> = {
+  idleMinutes: "",
+  overtimeStandardMinutes: "",
+  overtimeMultiplierBp: "",
   activeHoursTargetMinutes: "",
   lunchAllowanceMinutes: "",
   teaAllowanceMinutes: "",
@@ -49,13 +61,13 @@ const EMPTY_VALUES: Record<AttendanceRuleField, string> = {
 
 /** A rule set's values in a line: only what it sets. */
 function valuesLine(row: AttendanceRule): string {
-  const parts = ATTENDANCE_RULE_FIELDS.filter((f) => row[f] !== null).map((f) => `${ATTENDANCE_RULE_FIELD_LABEL[f]}: ${row[f]}`);
+  const parts = FIELDS.filter((f) => row[f] !== null).map((f) => `${LABEL[f]}: ${row[f]}`);
   return parts.join(" · ");
 }
 
 /**
- * "Attendance rules" (T-2149, D-2149, ORG-058, ORG-061, NEW-018): the active-hours target, lunch and tea allowances and the late
- * mark grace for a department, an employee group or one employee. A blank value is not set here and falls to the next scope, then
+ * "Attendance rules" (T-2149, D-2149, ORG-058, ORG-061, NEW-018): the active-hours target, lunch and tea allowances, the late
+ * mark grace, the half-day threshold, the inactivity (Idle and auto break) threshold and overtime for a department, an employee group or one employee. A blank value is not set here and falls to the next scope, then
  * to the agency's Configuration row. Owner only. The web resolves nothing: "Check one person" prints the API's values and sources.
  */
 export function AttendanceRulesSection() {
@@ -72,9 +84,9 @@ export function AttendanceRulesSection() {
   const [checkPerson, setCheckPerson] = useState<PickerOption | null>(null);
   const effective = useEffectiveAttendanceRules(checkPerson?.id ?? null);
 
-  const anyValue = ATTENDANCE_RULE_FIELDS.some((f) => values[f].trim() !== "");
+  const anyValue = FIELDS.some((f) => values[f].trim() !== "");
   const onAdd = () => {
-    const numbers = Object.fromEntries(ATTENDANCE_RULE_FIELDS.map((f) => [f, values[f].trim() === "" ? null : Number(values[f])]));
+    const numbers = Object.fromEntries(FIELDS.map((f) => [f, values[f].trim() === "" ? null : Number(values[f])]));
     add.mutate(
       { ...numbers, ...scopeBody(scope), reason },
       {
@@ -94,7 +106,7 @@ export function AttendanceRulesSection() {
           Attendance rules
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          Give a department, an employee group or one employee their own hours target, break allowances or late grace. A blank value
+          Give a department, an employee group or one employee their own hours target, break allowances, late grace, inactivity threshold or overtime. A blank value
           keeps the next rule: employee, then group, then department, then the agency&apos;s Configuration. Saving a scope again replaces
           its rules.
         </p>
@@ -102,13 +114,13 @@ export function AttendanceRulesSection() {
       <Form error={add.error} className="grid gap-4 rounded-xl border bg-card p-4" onSubmit={onAdd}>
         <PolicyScopeFields idPrefix="attendance-rule" value={scope} onChange={setScope} kinds={KINDS} />
         <div className="grid gap-4 sm:grid-cols-2">
-          {ATTENDANCE_RULE_FIELDS.map((field) => (
-            <Field key={field} id={`attendance-rule-${field}`} name={field} label={ATTENDANCE_RULE_FIELD_LABEL[field]} hint="Blank keeps the next rule.">
+          {FIELDS.map((field) => (
+            <Field key={field} id={`attendance-rule-${field}`} name={field} label={LABEL[field]} hint={field.startsWith("overtime") ? "Blank keeps the payroll policy." : "Blank keeps the next rule."}>
               <Input
                 id={`attendance-rule-${field}`}
                 type="number"
-                min={ATTENDANCE_RULE_LIMITS[field].min}
-                max={ATTENDANCE_RULE_LIMITS[field].max}
+                min={LIMITS[field].min}
+                max={LIMITS[field].max}
                 value={values[field]}
                 onChange={(event) => setValues({ ...values, [field]: event.target.value })}
               />
@@ -177,6 +189,12 @@ export function AttendanceRulesSection() {
               <li key={field}>
                 {ATTENDANCE_RULE_FIELD_LABEL[field]}: <span className="font-medium tabular-nums">{effective.data[field].value}</span>{" "}
                 <span className="text-muted-foreground">({POLICY_SCOPE_LABEL[effective.data[field].scopeKind]})</span>
+              </li>
+            ))}
+            {ATTENDANCE_OVERTIME_FIELDS.map((field) => (
+              <li key={field}>
+                {ATTENDANCE_OVERTIME_FIELD_LABEL[field]}:{" "}
+                <span className="font-medium tabular-nums">{effective.data[field] ?? "payroll policy"}</span>
               </li>
             ))}
           </ul>

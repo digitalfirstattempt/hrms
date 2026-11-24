@@ -82,6 +82,9 @@ describe('Live team presence (e2e, T-798, F-054)', () => {
     await prisma.attendanceDay.deleteMany({
       where: { userId: { in: userIds } },
     });
+    await prisma.attendanceRuleOverride.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
@@ -250,5 +253,47 @@ describe('Live team presence (e2e, T-798, F-054)', () => {
     await get(await sessionFor(manager), '/settings/app').expect(403);
     const board = await get(await sessionFor(boss), '/attendance/presence');
     expect(board.body.idleMinutes).toBe(5);
+  });
+
+  it('a department rule gives its people their own idle threshold, on the board and in their today view (T-2331)', async () => {
+    const { boss, manager } = await org();
+    const department = `Idle ${randomUUID()}`;
+    const quick = await createDeepa('RECRUITER', manager.id, {
+      name: `Deepa ${randomUUID()}`,
+      department,
+    });
+    const plain = await createDeepa('RECRUITER', manager.id, {
+      name: `Deepa ${randomUUID()}`,
+    });
+    await prisma.attendanceRuleOverride.create({
+      data: {
+        agencyId: boss.agencyId,
+        scopeKind: 'DEPARTMENT',
+        scopeValue: department.toLowerCase(),
+        scopeLabel: department,
+        idleMinutes: 2,
+        reason: 'e2e idle',
+        createdById: boss.id,
+      },
+    });
+    for (const person of [quick, plain]) {
+      await sessionFor(person);
+      await forgetCheckIns(prisma, person);
+      await post(await sessionFor(person), '/attendance/check-in').expect(200);
+      // Quiet for 3 minutes: Online under the agency's 5, Idle under the department's 2.
+      await ageActivity(person, 3);
+    }
+    expect((await boardRow(manager, quick))?.status).toBe('IDLE');
+    expect((await boardRow(manager, plain))?.status).toBe('ONLINE');
+    const row = await get(
+      await sessionFor(manager),
+      `/attendance/presence?q=${encodeURIComponent(quick.name)}`,
+    ).expect(200);
+    expect(row.body.items[0].idleMinutes).toBe(2);
+    expect(row.body.idleMinutes).toBe(5);
+    const today = await get(await sessionFor(quick), '/attendance/today');
+    expect(today.body.idleMinutes).toBe(2);
+    const own = await get(await sessionFor(plain), '/attendance/today');
+    expect(own.body.idleMinutes).toBe(5);
   });
 });

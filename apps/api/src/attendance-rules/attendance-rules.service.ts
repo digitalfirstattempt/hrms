@@ -5,11 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  ATTENDANCE_OVERTIME_FIELDS,
   ATTENDANCE_RULE_FIELDS,
   ATTENDANCE_RULE_OVERRIDES_MAX,
   ATTENDANCE_RULE_SETTING,
   isEmployeeType,
+  resolveOvertimeScoped,
   resolveScoped,
+  type AttendanceOvertimeField,
   type AttendanceRuleField,
   type PolicySubject,
   type ScopedValue,
@@ -53,6 +56,9 @@ const SELECT = {
   teaAllowanceMinutes: true,
   lateGraceMinutes: true,
   halfDayThresholdMinutes: true,
+  idleMinutes: true,
+  overtimeStandardMinutes: true,
+  overtimeMultiplierBp: true,
   reason: true,
   createdAt: true,
   createdBy: { select: { name: true } },
@@ -70,6 +76,9 @@ const RESOLVE_SELECT = {
   teaAllowanceMinutes: true,
   lateGraceMinutes: true,
   halfDayThresholdMinutes: true,
+  idleMinutes: true,
+  overtimeStandardMinutes: true,
+  overtimeMultiplierBp: true,
 } satisfies Prisma.AttendanceRuleOverrideSelect;
 
 const RACE = 'These rules changed at the same time. Try again.';
@@ -89,6 +98,9 @@ function toResponse(row: Row): AttendanceRuleResponse {
     teaAllowanceMinutes: row.teaAllowanceMinutes,
     lateGraceMinutes: row.lateGraceMinutes,
     halfDayThresholdMinutes: row.halfDayThresholdMinutes,
+    idleMinutes: row.idleMinutes,
+    overtimeStandardMinutes: row.overtimeStandardMinutes,
+    overtimeMultiplierBp: row.overtimeMultiplierBp,
     reason: row.reason,
     createdByName: row.createdBy.name,
     createdAt: row.createdAt.toISOString(),
@@ -151,7 +163,11 @@ export class AttendanceRulesService {
         'Whole-agency attendance rules are set in the attendance settings.',
       );
     }
-    if (ATTENDANCE_RULE_FIELDS.every((f) => (dto[f] ?? null) === null)) {
+    if (
+      [...ATTENDANCE_RULE_FIELDS, ...ATTENDANCE_OVERTIME_FIELDS].every(
+        (f) => (dto[f] ?? null) === null,
+      )
+    ) {
       throw new BadRequestException('Set at least one rule for this scope.');
     }
     try {
@@ -183,6 +199,9 @@ export class AttendanceRulesService {
             teaAllowanceMinutes: dto.teaAllowanceMinutes ?? null,
             lateGraceMinutes: dto.lateGraceMinutes ?? null,
             halfDayThresholdMinutes: dto.halfDayThresholdMinutes ?? null,
+            idleMinutes: dto.idleMinutes ?? null,
+            overtimeStandardMinutes: dto.overtimeStandardMinutes ?? null,
+            overtimeMultiplierBp: dto.overtimeMultiplierBp ?? null,
             reason: dto.reason,
             createdById: caller.id,
           },
@@ -226,7 +245,15 @@ export class AttendanceRulesService {
       person.id,
     );
     if (!rules) throw new NotFoundException('This person was not found.');
-    return { person: { id: person.id, name: person.name }, ...rules };
+    const overtime = (await this.overtimeFor(caller.agencyId, [person])).get(
+      person.id,
+    );
+    return {
+      person: { id: person.id, name: person.name },
+      ...rules,
+      overtimeStandardMinutes: overtime?.overtimeStandardMinutes ?? null,
+      overtimeMultiplierBp: overtime?.overtimeMultiplierBp ?? null,
+    };
   }
 
   /**
@@ -239,7 +266,7 @@ export class AttendanceRulesService {
   ): Promise<Map<string, AttendanceRules>> {
     const out = new Map<string, AttendanceRules>();
     if (subjects.length === 0) return out;
-    const [target, lunch, tea, grace, halfDay, rows] = await Promise.all([
+    const [target, lunch, tea, grace, halfDay, idle, rows] = await Promise.all([
       this.settings.get(
         ATTENDANCE_RULE_SETTING.activeHoursTargetMinutes,
         agencyId,
@@ -254,11 +281,8 @@ export class AttendanceRulesService {
         ATTENDANCE_RULE_SETTING.halfDayThresholdMinutes,
         agencyId,
       ),
-      this.prisma.attendanceRuleOverride.findMany({
-        where: { agencyId, archivedAt: null, OR: scopesWhere(subjects) },
-        select: RESOLVE_SELECT,
-        take: ATTENDANCE_RULE_OVERRIDES_MAX,
-      }),
+      this.settings.get(ATTENDANCE_RULE_SETTING.idleMinutes, agencyId),
+      this.liveRows(agencyId, subjects),
     ]);
     const agency = {
       activeHoursTargetMinutes: target,
@@ -266,12 +290,41 @@ export class AttendanceRulesService {
       teaAllowanceMinutes: tea,
       lateGraceMinutes: grace,
       halfDayThresholdMinutes: halfDay,
+      idleMinutes: idle,
     };
     for (const subject of subjects) {
       out.set(
         subject.id,
         resolveScoped(ATTENDANCE_RULE_FIELDS, agency, rows, subject),
       );
+    }
+    return out;
+  }
+
+  private liveRows(agencyId: string, subjects: readonly PolicySubject[]) {
+    return this.prisma.attendanceRuleOverride.findMany({
+      where: { agencyId, archivedAt: null, OR: scopesWhere(subjects) },
+      select: RESOLVE_SELECT,
+      take: ATTENDANCE_RULE_OVERRIDES_MAX,
+    });
+  }
+
+  /**
+   * The scoped overtime values of each of `subjects` (T-2331, D-22331): per value the most specific scope that sets it, or
+   * null where none does and the payroll cycle policy decides. One read of the live rule sets that can reach them.
+   */
+  async overtimeFor(
+    agencyId: string,
+    subjects: readonly PolicySubject[],
+  ): Promise<Map<string, Record<AttendanceOvertimeField, number | null>>> {
+    const out = new Map<
+      string,
+      Record<AttendanceOvertimeField, number | null>
+    >();
+    if (subjects.length === 0) return out;
+    const rows = await this.liveRows(agencyId, subjects);
+    for (const subject of subjects) {
+      out.set(subject.id, resolveOvertimeScoped(rows, subject));
     }
     return out;
   }

@@ -1,4 +1,8 @@
-import { ATTENDANCE_RULE_LIMITS, PAYROLL_CYCLE_REASON_MAX } from '@fa/shared';
+import {
+  ATTENDANCE_OVERTIME_LIMITS,
+  ATTENDANCE_RULE_LIMITS,
+  PAYROLL_CYCLE_REASON_MAX,
+} from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -14,6 +18,7 @@ import { PolicyScopeDto } from '../../common/policy-scope.js';
 import { trim } from '../../common/text.js';
 
 const L = ATTENDANCE_RULE_LIMITS;
+const O = ATTENDANCE_OVERTIME_LIMITS;
 
 /**
  * `POST /attendance-rules` (T-2149, D-2149). Owner only. Sets the rules of one department, employee group or employee;
@@ -112,6 +117,63 @@ export class CreateAttendanceRuleDto extends PolicyScopeDto {
     message: `The half-day threshold is at most ${L.halfDayThresholdMinutes.max} minutes.`,
   })
   halfDayThresholdMinutes?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: L.idleMinutes.min,
+    maximum: L.idleMinutes.max,
+    description:
+      'Minutes of no activity before the person shows as Idle and the web app starts an automatic break (T-2331).',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'The inactivity threshold must be a whole number.' })
+  @Min(L.idleMinutes.min, {
+    message: `The inactivity threshold cannot be below ${L.idleMinutes.min}.`,
+  })
+  @Max(L.idleMinutes.max, {
+    message: `The inactivity threshold is at most ${L.idleMinutes.max}.`,
+  })
+  idleMinutes?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: O.overtimeStandardMinutes.min,
+    maximum: O.overtimeStandardMinutes.max,
+    description:
+      'Worked minutes in a day before overtime counts (T-2331); overrides the payroll policy.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'The overtime start must be a whole number.' })
+  @Min(O.overtimeStandardMinutes.min, {
+    message: `The overtime start cannot be below ${O.overtimeStandardMinutes.min}.`,
+  })
+  @Max(O.overtimeStandardMinutes.max, {
+    message: `The overtime start is at most ${O.overtimeStandardMinutes.max}.`,
+  })
+  overtimeStandardMinutes?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: O.overtimeMultiplierBp.min,
+    maximum: O.overtimeMultiplierBp.max,
+    description:
+      'Overtime pay in basis points of the hourly rate (T-2331): 15000 pays 1.5 times; overrides the payroll policy.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'The overtime multiplier must be a whole number.' })
+  @Min(O.overtimeMultiplierBp.min, {
+    message: `The overtime multiplier cannot be below ${O.overtimeMultiplierBp.min}.`,
+  })
+  @Max(O.overtimeMultiplierBp.max, {
+    message: `The overtime multiplier is at most ${O.overtimeMultiplierBp.max}.`,
+  })
+  overtimeMultiplierBp?: number | null;
 
   @ApiProperty({ maxLength: PAYROLL_CYCLE_REASON_MAX })
   @Transform(trim)

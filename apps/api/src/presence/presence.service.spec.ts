@@ -1,6 +1,7 @@
 import type { Role } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { attendancePeopleScope } from '../common/data-scope.js';
+import type { AttendanceRulesService } from '../attendance-rules/attendance-rules.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   ACTIVITY_WRITE_EVERY_MS,
@@ -19,7 +20,11 @@ const caller = (role: Role) => ({
 const NOW = new Date('2026-10-13T04:15:00Z');
 const TODAY = new Date('2026-10-13T00:00:00.000Z');
 
-function setup(rows: object[] = [], upsert = vi.fn().mockResolvedValue({})) {
+function setup(
+  rows: object[] = [],
+  upsert = vi.fn().mockResolvedValue({}),
+  idleOf: Record<string, number> = {},
+) {
   const findMany = vi.fn().mockResolvedValue(rows);
   const prisma = {
     userPresence: { upsert },
@@ -30,6 +35,18 @@ function setup(rows: object[] = [], upsert = vi.fn().mockResolvedValue({})) {
   const service = new PresenceService(
     prisma as unknown as PrismaService,
     settings as unknown as AppSettingsService,
+    {
+      rulesFor: vi.fn((_agency: string, people: { id: string }[]) =>
+        Promise.resolve(
+          new Map(
+            people.map((p) => [
+              p.id,
+              { idleMinutes: { value: idleOf[p.id] ?? 10 } },
+            ]),
+          ),
+        ),
+      ),
+    } as unknown as AttendanceRulesService,
   );
   return { service, prisma, findMany, upsert, settings };
 }
@@ -192,5 +209,30 @@ describe('PresenceService.list', () => {
       status: 'ONLINE',
       breakStartedAt: null,
     });
+  });
+
+  it("derives each person's status with their own scoped inactivity threshold (T-2331)", async () => {
+    // Quiet for 3 minutes: Online under the agency's 10, Idle under a 2-minute department rule.
+    const quiet = {
+      presence: { lastActiveAt: new Date(NOW.getTime() - 3 * 60_000) },
+    };
+    const { service } = setup(
+      [
+        person({ ...quiet, id: OTHER, name: 'Deepa', role: 'RECRUITER' }),
+        person({ ...quiet, id: ME, name: 'Asha', role: 'RECRUITER' }),
+      ],
+      undefined,
+      { [OTHER]: 2 },
+    );
+    const page = await service.list(
+      caller('MANAGER'),
+      { page: 1, pageSize: 25 },
+      NOW,
+    );
+    expect(page.idleMinutes).toBe(10);
+    expect(page.items.map((i) => [i.status, i.idleMinutes])).toEqual([
+      ['IDLE', 2],
+      ['ONLINE', 10],
+    ]);
   });
 });

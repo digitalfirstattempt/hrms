@@ -2724,6 +2724,185 @@
         ]
       }
     },
+    "/attendance-rules": {
+      "get": {
+        "operationId": "AttendanceRulesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRulePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner."
+          }
+        },
+        "tags": [
+          "AttendanceRules"
+        ]
+      },
+      "post": {
+        "operationId": "AttendanceRulesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAttendanceRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRuleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, no rule set, or the whole agency."
+          },
+          "403": {
+            "description": "Only the Owner."
+          },
+          "404": {
+            "description": "No such active person."
+          },
+          "409": {
+            "description": "Changed at the same time, or full."
+          }
+        },
+        "tags": [
+          "AttendanceRules"
+        ]
+      }
+    },
+    "/attendance-rules/effective": {
+      "get": {
+        "operationId": "AttendanceRulesController_effective",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectiveAttendanceRulesResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner."
+          },
+          "404": {
+            "description": "No such active person."
+          }
+        },
+        "tags": [
+          "AttendanceRules"
+        ]
+      }
+    },
+    "/attendance-rules/{id}/archive": {
+      "post": {
+        "operationId": "AttendanceRulesController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRuleResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner."
+          },
+          "404": {
+            "description": "No such live rule set."
+          }
+        },
+        "tags": [
+          "AttendanceRules"
+        ]
+      }
+    },
     "/permissions/me": {
       "get": {
         "operationId": "PermissionsController_mine",
@@ -3961,185 +4140,6 @@
         },
         "tags": [
           "Shortfalls"
-        ]
-      }
-    },
-    "/attendance-rules": {
-      "get": {
-        "operationId": "AttendanceRulesController_list",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "archived",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": false,
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AttendanceRulePage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner."
-          }
-        },
-        "tags": [
-          "AttendanceRules"
-        ]
-      },
-      "post": {
-        "operationId": "AttendanceRulesController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAttendanceRuleDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AttendanceRuleResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid input, no rule set, or the whole agency."
-          },
-          "403": {
-            "description": "Only the Owner."
-          },
-          "404": {
-            "description": "No such active person."
-          },
-          "409": {
-            "description": "Changed at the same time, or full."
-          }
-        },
-        "tags": [
-          "AttendanceRules"
-        ]
-      }
-    },
-    "/attendance-rules/effective": {
-      "get": {
-        "operationId": "AttendanceRulesController_effective",
-        "parameters": [
-          {
-            "name": "userId",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EffectiveAttendanceRulesResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner."
-          },
-          "404": {
-            "description": "No such active person."
-          }
-        },
-        "tags": [
-          "AttendanceRules"
-        ]
-      }
-    },
-    "/attendance-rules/{id}/archive": {
-      "post": {
-        "operationId": "AttendanceRulesController_archive",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AttendanceRuleResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner."
-          },
-          "404": {
-            "description": "No such live rule set."
-          }
-        },
-        "tags": [
-          "AttendanceRules"
         ]
       }
     },
@@ -48912,6 +48912,320 @@
           "value"
         ]
       },
+      "PolicyScopePerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "AttendanceRuleResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scopeKind": {
+            "type": "string",
+            "enum": [
+              "EMPLOYEE",
+              "EMPLOYEE_TYPE",
+              "DEPARTMENT",
+              "AGENCY"
+            ]
+          },
+          "department": {
+            "type": "string",
+            "nullable": true
+          },
+          "employeeType": {
+            "type": "string",
+            "enum": [
+              "FULL_TIME",
+              "INTERN"
+            ],
+            "nullable": true
+          },
+          "person": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PolicyScopePerson"
+              }
+            ]
+          },
+          "activeHoursTargetMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "lunchAllowanceMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "teaAllowanceMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "lateGraceMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "halfDayThresholdMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "idleMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "overtimeStandardMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "overtimeMultiplierBp": {
+            "type": "number",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "archivedByName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "scopeKind",
+          "department",
+          "employeeType",
+          "person",
+          "activeHoursTargetMinutes",
+          "lunchAllowanceMinutes",
+          "teaAllowanceMinutes",
+          "lateGraceMinutes",
+          "halfDayThresholdMinutes",
+          "idleMinutes",
+          "overtimeStandardMinutes",
+          "overtimeMultiplierBp",
+          "reason",
+          "createdByName",
+          "createdAt",
+          "archivedAt",
+          "archivedByName"
+        ]
+      },
+      "AttendanceRulePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceRuleResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ResolvedRuleValue": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number"
+          },
+          "scopeKind": {
+            "type": "string",
+            "enum": [
+              "EMPLOYEE",
+              "EMPLOYEE_TYPE",
+              "DEPARTMENT",
+              "AGENCY"
+            ]
+          }
+        },
+        "required": [
+          "value",
+          "scopeKind"
+        ]
+      },
+      "EffectiveAttendanceRulesResponse": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/PolicyScopePerson"
+          },
+          "activeHoursTargetMinutes": {
+            "$ref": "#/components/schemas/ResolvedRuleValue"
+          },
+          "lunchAllowanceMinutes": {
+            "$ref": "#/components/schemas/ResolvedRuleValue"
+          },
+          "teaAllowanceMinutes": {
+            "$ref": "#/components/schemas/ResolvedRuleValue"
+          },
+          "lateGraceMinutes": {
+            "$ref": "#/components/schemas/ResolvedRuleValue"
+          },
+          "halfDayThresholdMinutes": {
+            "$ref": "#/components/schemas/ResolvedRuleValue"
+          },
+          "idleMinutes": {
+            "$ref": "#/components/schemas/ResolvedRuleValue"
+          },
+          "overtimeStandardMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "overtimeMultiplierBp": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "person",
+          "activeHoursTargetMinutes",
+          "lunchAllowanceMinutes",
+          "teaAllowanceMinutes",
+          "lateGraceMinutes",
+          "halfDayThresholdMinutes",
+          "idleMinutes",
+          "overtimeStandardMinutes",
+          "overtimeMultiplierBp"
+        ]
+      },
+      "CreateAttendanceRuleDto": {
+        "type": "object",
+        "properties": {
+          "scopeKind": {
+            "type": "string",
+            "enum": [
+              "EMPLOYEE",
+              "EMPLOYEE_TYPE",
+              "DEPARTMENT",
+              "AGENCY"
+            ],
+            "default": "AGENCY",
+            "description": "Who the rules apply to: one employee, an employee group (employee type), a department, or the whole agency."
+          },
+          "department": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "The department, as on the employee profile (any case)."
+          },
+          "employeeType": {
+            "type": "string",
+            "enum": [
+              "FULL_TIME",
+              "INTERN"
+            ],
+            "nullable": true
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "activeHoursTargetMinutes": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 1440,
+            "description": "Daily active-hours target in minutes; 0 turns it off."
+          },
+          "lunchAllowanceMinutes": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 240
+          },
+          "teaAllowanceMinutes": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 240
+          },
+          "lateGraceMinutes": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 240,
+            "description": "Minutes after the shift start a check-in still counts as on time."
+          },
+          "halfDayThresholdMinutes": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 1440,
+            "description": "A checked-out day with fewer worked minutes counts as a half day (T-2190); 0 = half the shift."
+          },
+          "idleMinutes": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 120,
+            "description": "Minutes of no activity before the person shows as Idle and the web app starts an automatic break (T-2331)."
+          },
+          "overtimeStandardMinutes": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 60,
+            "maximum": 960,
+            "description": "Worked minutes in a day before overtime counts (T-2331); overrides the payroll policy."
+          },
+          "overtimeMultiplierBp": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 10000,
+            "maximum": 30000,
+            "description": "Overtime pay in basis points of the hourly rate (T-2331): 15000 pays 1.5 times; overrides the payroll policy."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
       "MyPermission": {
         "type": "object",
         "properties": {
@@ -49859,13 +50173,17 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "idleMinutes": {
+            "type": "number"
           }
         },
         "required": [
           "person",
           "status",
           "lastActiveAt",
-          "breakStartedAt"
+          "breakStartedAt",
+          "idleMinutes"
         ]
       },
       "PresencePage": {
@@ -50389,270 +50707,6 @@
         },
         "required": [
           "note"
-        ]
-      },
-      "PolicyScopePerson": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ]
-      },
-      "AttendanceRuleResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "scopeKind": {
-            "type": "string",
-            "enum": [
-              "EMPLOYEE",
-              "EMPLOYEE_TYPE",
-              "DEPARTMENT",
-              "AGENCY"
-            ]
-          },
-          "department": {
-            "type": "string",
-            "nullable": true
-          },
-          "employeeType": {
-            "type": "string",
-            "enum": [
-              "FULL_TIME",
-              "INTERN"
-            ],
-            "nullable": true
-          },
-          "person": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PolicyScopePerson"
-              }
-            ]
-          },
-          "activeHoursTargetMinutes": {
-            "type": "number",
-            "nullable": true
-          },
-          "lunchAllowanceMinutes": {
-            "type": "number",
-            "nullable": true
-          },
-          "teaAllowanceMinutes": {
-            "type": "number",
-            "nullable": true
-          },
-          "lateGraceMinutes": {
-            "type": "number",
-            "nullable": true
-          },
-          "halfDayThresholdMinutes": {
-            "type": "number",
-            "nullable": true
-          },
-          "reason": {
-            "type": "string"
-          },
-          "createdByName": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "archivedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "archivedByName": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "scopeKind",
-          "department",
-          "employeeType",
-          "person",
-          "activeHoursTargetMinutes",
-          "lunchAllowanceMinutes",
-          "teaAllowanceMinutes",
-          "lateGraceMinutes",
-          "halfDayThresholdMinutes",
-          "reason",
-          "createdByName",
-          "createdAt",
-          "archivedAt",
-          "archivedByName"
-        ]
-      },
-      "AttendanceRulePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttendanceRuleResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "ResolvedRuleValue": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "number"
-          },
-          "scopeKind": {
-            "type": "string",
-            "enum": [
-              "EMPLOYEE",
-              "EMPLOYEE_TYPE",
-              "DEPARTMENT",
-              "AGENCY"
-            ]
-          }
-        },
-        "required": [
-          "value",
-          "scopeKind"
-        ]
-      },
-      "EffectiveAttendanceRulesResponse": {
-        "type": "object",
-        "properties": {
-          "person": {
-            "$ref": "#/components/schemas/PolicyScopePerson"
-          },
-          "activeHoursTargetMinutes": {
-            "$ref": "#/components/schemas/ResolvedRuleValue"
-          },
-          "lunchAllowanceMinutes": {
-            "$ref": "#/components/schemas/ResolvedRuleValue"
-          },
-          "teaAllowanceMinutes": {
-            "$ref": "#/components/schemas/ResolvedRuleValue"
-          },
-          "lateGraceMinutes": {
-            "$ref": "#/components/schemas/ResolvedRuleValue"
-          },
-          "halfDayThresholdMinutes": {
-            "$ref": "#/components/schemas/ResolvedRuleValue"
-          }
-        },
-        "required": [
-          "person",
-          "activeHoursTargetMinutes",
-          "lunchAllowanceMinutes",
-          "teaAllowanceMinutes",
-          "lateGraceMinutes",
-          "halfDayThresholdMinutes"
-        ]
-      },
-      "CreateAttendanceRuleDto": {
-        "type": "object",
-        "properties": {
-          "scopeKind": {
-            "type": "string",
-            "enum": [
-              "EMPLOYEE",
-              "EMPLOYEE_TYPE",
-              "DEPARTMENT",
-              "AGENCY"
-            ],
-            "default": "AGENCY",
-            "description": "Who the rules apply to: one employee, an employee group (employee type), a department, or the whole agency."
-          },
-          "department": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80,
-            "description": "The department, as on the employee profile (any case)."
-          },
-          "employeeType": {
-            "type": "string",
-            "enum": [
-              "FULL_TIME",
-              "INTERN"
-            ],
-            "nullable": true
-          },
-          "userId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "activeHoursTargetMinutes": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 0,
-            "maximum": 1440,
-            "description": "Daily active-hours target in minutes; 0 turns it off."
-          },
-          "lunchAllowanceMinutes": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 0,
-            "maximum": 240
-          },
-          "teaAllowanceMinutes": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 0,
-            "maximum": 240
-          },
-          "lateGraceMinutes": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 0,
-            "maximum": 240,
-            "description": "Minutes after the shift start a check-in still counts as on time."
-          },
-          "halfDayThresholdMinutes": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 0,
-            "maximum": 1440,
-            "description": "A checked-out day with fewer worked minutes counts as a half day (T-2190); 0 = half the shift."
-          },
-          "reason": {
-            "type": "string",
-            "maxLength": 200
-          }
-        },
-        "required": [
-          "reason"
         ]
       },
       "LeaveTypeResponse": {

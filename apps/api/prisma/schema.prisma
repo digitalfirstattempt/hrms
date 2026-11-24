@@ -4609,6 +4609,12 @@ model AttendanceRuleOverride {
   lateGraceMinutes         Int?
   /// A worked day under this many minutes counts as a half day (T-2190, D-22190); 0 = half the person's shift.
   halfDayThresholdMinutes  Int?
+  /// Minutes of no activity before Idle and the web auto break (T-2331, D-22331); falls back to `presence.idleMinutes`.
+  idleMinutes              Int?
+  /// Overtime for this scope (T-2331): minutes in a day before overtime, and the pay multiplier in basis points.
+  /// Null = the payroll policy decides.
+  overtimeStandardMinutes  Int?
+  overtimeMultiplierBp     Int?
   reason                   String
   createdById              String
   createdBy                User            @relation("AttendanceRuleOverrideCreatedBy", fields: [createdById], references: [id])
