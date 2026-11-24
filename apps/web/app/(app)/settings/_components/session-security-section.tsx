@@ -24,7 +24,7 @@ import {
   type LoginResult,
 } from "./session-security-queries";
 
-const RESULT_TONE: Record<LoginResult, Tone> = { SUCCESS: "success", WRONG_PASSWORD: "danger", OUTSIDE_SHIFT: "warning", WRONG_CODE: "danger" };
+const RESULT_TONE: Record<LoginResult, Tone> = { SUCCESS: "success", WRONG_PASSWORD: "danger", OUTSIDE_SHIFT: "warning", WRONG_CODE: "danger", ON_LEAVE: "warning" };
 const RESULT_FILTERS: readonly { value: LoginResult | null; label: string }[] = [
   { value: null, label: "All" },
   ...LOGIN_RESULTS.map((value) => ({ value, label: LOGIN_RESULT_LABEL[value] })),

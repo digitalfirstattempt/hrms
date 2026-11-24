@@ -151,7 +151,9 @@ describe("isForbidden and isOutsideShift", () => {
 });
 
 describe("isOutsideShift", () => {
-  it("is true only when code is OUTSIDE_SHIFT", () => {
+  it("is true for OUTSIDE_SHIFT and ON_LEAVE (T-2330)", () => {
+    expect(isOutsideShift(new ApiError(403, ["On leave."], "ON_LEAVE"))).toBe(true);
+    expect(isForbidden(new ApiError(403, ["On leave."], "ON_LEAVE"))).toBe(false);
     expect(isOutsideShift(new ApiError(403, ["Outside your shift."], "OUTSIDE_SHIFT"))).toBe(true);
     expect(isOutsideShift(new ApiError(403, ["No."]))).toBe(false);
     expect(isOutsideShift(new ApiError(403, ["Other code."], "OTHER_CODE"))).toBe(false);

@@ -82,6 +82,9 @@ describe('Attendance and leave (e2e, T-402)', () => {
     await prisma.leaveRequest.deleteMany({
       where: { userId: { in: userIds } },
     });
+    await prisma.loginWindow.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     await prisma.attendanceDay.deleteMany({
       where: { userId: { in: userIds } },
     });
@@ -147,9 +150,12 @@ describe('Attendance and leave (e2e, T-402)', () => {
       ).toBe(0);
     });
 
-    it('signing in on a whole day of approved leave does not check in; the button does', async () => {
-      const { recruiter } = await org();
+    it('a whole day of approved leave refuses sign-in and the button until a login window covers it (T-2330)', async () => {
+      const { manager, recruiter } = await org();
       const today = indiaDay(new Date());
+      // An open session from before the leave was approved; the leave then ends it at the next request.
+      const cookie = await sessionFor(recruiter);
+      await forgetCheckIns(prisma, recruiter);
       await prisma.leaveRequest.create({
         data: {
           userId: recruiter.id,
@@ -160,13 +166,36 @@ describe('Attendance and leave (e2e, T-402)', () => {
           status: 'APPROVED',
         },
       });
-      const cookie = await sessionFor(recruiter);
+      const signIn = () =>
+        http()
+          .post('/api/v1/auth/login')
+          .set('X-Requested-With', 'fetch')
+          .send({ email: recruiter.email, password: PASSWORD });
+      expect((await signIn().expect(403)).body.code).toBe('ON_LEAVE');
+      expect(
+        await prisma.loginRecord.count({
+          where: { userId: recruiter.id, result: 'ON_LEAVE' },
+        }),
+      ).toBe(1);
       expect(
         await prisma.attendanceDay.count({ where: { userId: recruiter.id } }),
       ).toBe(0);
       expect(
         (await get(cookie, '/attendance/today').expect(200)).body.status,
       ).toBe('ON_LEAVE');
+      expect(
+        (await post(cookie, '/attendance/check-in').expect(403)).body.code,
+      ).toBe('ON_LEAVE');
+      await prisma.loginWindow.create({
+        data: {
+          userId: recruiter.id,
+          startDate: toDbDate(today),
+          endDate: toDbDate(today),
+          reason: 'Urgent month-end work',
+          grantedById: manager.id,
+        },
+      });
+      await signIn().expect(200);
       await post(cookie, '/attendance/check-in').expect(200);
     });
 

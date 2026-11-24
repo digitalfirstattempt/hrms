@@ -16,6 +16,12 @@ export function isShiftExempt(role: Role): boolean {
  */
 export const OUTSIDE_SHIFT = "OUTSIDE_SHIFT";
 
+/**
+ * `code` in the API's 403 body when someone signs in, or uses an open session, on a full day of
+ * approved leave with no login window covering it (T-2330, D-22330). Shown like `OUTSIDE_SHIFT`.
+ */
+export const ON_LEAVE = "ON_LEAVE";
+
 /** Who reads, defines and assigns named shifts (T-422, D-082): the Owner only, like every other shift setting (D-028). */
 export const SHIFT_TEMPLATE_ROLES = ["BOSS"] as const satisfies readonly Role[];
 

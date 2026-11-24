@@ -8,6 +8,7 @@ import {
   PASSWORD,
   bootApp,
   createDeepa,
+  leaveFields,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -56,6 +57,9 @@ describe('Login windows (e2e, T-1635)', () => {
     await prisma.attendanceDay.deleteMany({
       where: { userId: { in: userIds } },
     });
+    await prisma.leaveRequest.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
   });
@@ -92,6 +96,49 @@ describe('Login windows (e2e, T-1635)', () => {
       .set('X-Requested-With', 'fetch')
       .expect(409);
     await login(person.email).expect(403);
+  });
+
+  it('a full day of approved leave refuses sign-in until a window is approved; half days and pending leave do not (T-2330)', async () => {
+    const manager = await createDeepa('MANAGER');
+    const person = await createDeepa('RECRUITER', manager.id);
+    const dayRow = (status: 'APPROVED' | 'PENDING', startHalf = false) => ({
+      userId: person.id,
+      startDate: toDbDate(today()),
+      endDate: toDbDate(today()),
+      ...{ reason: 'Leave', status },
+      startHalf,
+    });
+    const leaveBase = await leaveFields(prisma, today(), today());
+    const pending = await prisma.leaveRequest.create({
+      data: { ...leaveBase, ...dayRow('PENDING') },
+    });
+    await login(person.email).expect(200);
+    await prisma.leaveRequest.delete({ where: { id: pending.id } });
+    const half = await prisma.leaveRequest.create({
+      data: { ...leaveBase, ...dayRow('APPROVED', true) },
+    });
+    await login(person.email).expect(200);
+    await prisma.leaveRequest.delete({ where: { id: half.id } });
+    await prisma.leaveRequest.create({
+      data: { ...leaveBase, ...dayRow('APPROVED') },
+    });
+    expect((await login(person.email).expect(403)).body.code).toBe('ON_LEAVE');
+
+    const created = await grant(await sessionFor(manager), {
+      userId: person.id,
+      startDate: today(),
+      endDate: today(),
+      reason: 'Month-end close',
+    }).expect(201);
+    await login(person.email).expect(200);
+    expect(
+      (
+        await prisma.loginWindow.findUniqueOrThrow({
+          where: { id: created.body.id },
+          select: { firstUsedAt: true },
+        })
+      ).firstUsedAt,
+    ).not.toBeNull();
   });
 
   it('a window ends on its date', async () => {

@@ -4961,6 +4961,7 @@ enum LoginResult {
   WRONG_PASSWORD
   OUTSIDE_SHIFT
   WRONG_CODE
+  ON_LEAVE
 }
 
 /// What happened to a person's second factor (T-866, D-328).
@@ -5056,6 +5057,7 @@ model LeaveRequest {
   @@index([leaveTypeId])
   @@index([status])
   @@index([startDate])
+  @@index([userId, status, startDate, endDate])
   @@index([endDate])
   @@map("leave_requests")
 }

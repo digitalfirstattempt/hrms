@@ -29,7 +29,7 @@ import {
   WRONG_CODE,
   WrongMfaCodeError,
 } from './mfa/mfa.service.js';
-import { OutsideShiftException } from './shift.js';
+import { OnLeaveException, OutsideShiftException } from './shift.js';
 import { assertMayUse } from './login-gate.js';
 
 /** The fields of a session user. Never add `passwordHash` here. */
@@ -238,6 +238,8 @@ export class AuthService {
     } catch (error) {
       if (error instanceof OutsideShiftException) {
         await this.record(user.id, email, 'OUTSIDE_SHIFT', client);
+      } else if (error instanceof OnLeaveException) {
+        await this.record(user.id, email, 'ON_LEAVE', client);
       }
       throw error;
     }

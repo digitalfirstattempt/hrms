@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { isShiftExempt, OUTSIDE_SHIFT, type Role } from '@fa/shared';
+import { isShiftExempt, ON_LEAVE, OUTSIDE_SHIFT, type Role } from '@fa/shared';
 
 /** A shift as stored on `users` (T-106, D-028): minutes after midnight, Asia/Kolkata. */
 export type ShiftMinutes = {
@@ -61,6 +61,19 @@ export class OutsideShiftException extends ForbiddenException {
       error: 'Forbidden',
       code: OUTSIDE_SHIFT,
       message: `You can use the app only during your shift, ${formatShiftTime(start)} to ${formatShiftTime(end)} India time.`,
+    });
+  }
+}
+
+/** 403 for a sign-in or request on a full day of approved leave. The body carries `code: ON_LEAVE`. */
+export class OnLeaveException extends ForbiddenException {
+  constructor() {
+    super({
+      statusCode: 403,
+      error: 'Forbidden',
+      code: ON_LEAVE,
+      message:
+        'You are on approved leave today. Ask your manager for a sign-in window if you must work.',
     });
   }
 }
