@@ -1,4 +1,4 @@
-import { AGENCY_RESTRICTED, AGENCY_SUSPENDED, OUTSIDE_SHIFT } from "@fa/shared";
+import { AGENCY_RESTRICTED, AGENCY_SUSPENDED, ON_LEAVE, OUTSIDE_SHIFT } from "@fa/shared";
 
 const FALLBACK_MESSAGE = "Something went wrong. Try again.";
 const NETWORK_MESSAGE = "Can't reach the server. Check your connection and try again.";
@@ -62,9 +62,9 @@ export function errorMessage(error: unknown): string {
   return FALLBACK_MESSAGE;
 }
 
-/** The API refused the request because it is outside the user's shift (T-106, D-028). */
+/** The API refused the request because it is outside the user's shift (T-106, D-028) or on approved leave (T-2330). */
 export function isOutsideShift(error: unknown): error is ApiError {
-  return error instanceof ApiError && error.code === OUTSIDE_SHIFT;
+  return error instanceof ApiError && (error.code === OUTSIDE_SHIFT || error.code === ON_LEAVE);
 }
 
 /** The API refused the request because the agency's plan has run out: read only or suspended (T-826, D-750). */
@@ -74,7 +74,7 @@ export function isAgencyBlocked(error: unknown): error is ApiError {
 
 /** The API refused the request because the caller's role may not read or do this (403, not the shift or plan rules). */
 export function isForbidden(error: unknown): error is ApiError {
-  return error instanceof ApiError && error.status === 403 && error.code !== OUTSIDE_SHIFT && !isAgencyBlocked(error);
+  return error instanceof ApiError && error.status === 403 && error.code !== OUTSIDE_SHIFT && error.code !== ON_LEAVE && !isAgencyBlocked(error);
 }
 
 /** The validation sentence(s) for the property `name` (the API's name for it), or `null`. */

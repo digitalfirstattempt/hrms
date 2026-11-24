@@ -22,7 +22,7 @@ import {
   hashPassword,
   verifyPassword,
 } from './password.js';
-import { OutsideShiftException } from './shift.js';
+import { OnLeaveException, OutsideShiftException } from './shift.js';
 import { MfaService, WrongMfaCodeError } from './mfa/mfa.service.js';
 
 const deepa = {
@@ -50,6 +50,7 @@ describe('AuthService', () => {
     signOptions: { expiresIn: 60 },
   });
   let findFirst: ReturnType<typeof vi.fn>;
+  let leaveFindFirst: ReturnType<typeof vi.fn>;
   let update: ReturnType<typeof vi.fn>;
   let service: AuthService;
   let throttle: LoginThrottle;
@@ -81,6 +82,7 @@ describe('AuthService', () => {
 
   beforeEach(() => {
     findFirst = vi.fn();
+    leaveFindFirst = vi.fn().mockResolvedValue(null);
     update = vi.fn();
     userSessionCreate = vi.fn().mockResolvedValue({});
     userSessionUpdateMany = vi.fn().mockResolvedValue({ count: 0 });
@@ -103,6 +105,7 @@ describe('AuthService', () => {
       },
       loginRecord: { create: loginRecordCreate },
       loginWindow: { findFirst: vi.fn().mockResolvedValue(null) },
+      leaveRequest: { findFirst: leaveFindFirst },
       $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     } as unknown as PrismaService;
     throttle = new LoginThrottle(new Clock());
@@ -325,6 +328,29 @@ describe('AuthService', () => {
       }
       expect(loginRecordCreate).toHaveBeenCalledWith({
         data: expect.objectContaining({ result: 'OUTSIDE_SHIFT' }),
+      });
+      expect(userSessionCreate).not.toHaveBeenCalled();
+    });
+
+    it('refuses a sign-in on a full day of approved leave, with an ON_LEAVE record', async () => {
+      findFirst.mockResolvedValue({ ...challengeRow(), role: 'MANAGER' });
+      const day = new Date('2026-10-10T00:00:00.000Z');
+      leaveFindFirst.mockResolvedValue({
+        startDate: day,
+        endDate: day,
+        startHalf: false,
+        endHalf: false,
+      });
+      vi.useFakeTimers({ now: SIX_PM_IST, toFake: ['Date'] });
+      try {
+        await expect(
+          service.verifyMfa('chal', '123456', client),
+        ).rejects.toThrow(OnLeaveException);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ result: 'ON_LEAVE' }),
       });
       expect(userSessionCreate).not.toHaveBeenCalled();
     });

@@ -586,7 +586,8 @@
                 "SUCCESS",
                 "WRONG_PASSWORD",
                 "OUTSIDE_SHIFT",
-                "WRONG_CODE"
+                "WRONG_CODE",
+                "ON_LEAVE"
               ]
             }
           }
@@ -653,7 +654,8 @@
                 "SUCCESS",
                 "WRONG_PASSWORD",
                 "OUTSIDE_SHIFT",
-                "WRONG_CODE"
+                "WRONG_CODE",
+                "ON_LEAVE"
               ]
             }
           }
@@ -47024,7 +47026,8 @@
               "SUCCESS",
               "WRONG_PASSWORD",
               "OUTSIDE_SHIFT",
-              "WRONG_CODE"
+              "WRONG_CODE",
+              "ON_LEAVE"
             ]
           },
           "ip": {

@@ -12783,7 +12783,7 @@ export interface components {
             /** @description The person it was for; null when no active person has the email. */
             userName: string | null;
             /** @enum {string} */
-            result: "SUCCESS" | "WRONG_PASSWORD" | "OUTSIDE_SHIFT" | "WRONG_CODE";
+            result: "SUCCESS" | "WRONG_PASSWORD" | "OUTSIDE_SHIFT" | "WRONG_CODE" | "ON_LEAVE";
             ip: string;
             userAgent: string;
             /** Format: date-time */
@@ -26862,7 +26862,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                result?: "SUCCESS" | "WRONG_PASSWORD" | "OUTSIDE_SHIFT" | "WRONG_CODE";
+                result?: "SUCCESS" | "WRONG_PASSWORD" | "OUTSIDE_SHIFT" | "WRONG_CODE" | "ON_LEAVE";
             };
             header?: never;
             path?: never;
@@ -26887,7 +26887,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                result?: "SUCCESS" | "WRONG_PASSWORD" | "OUTSIDE_SHIFT" | "WRONG_CODE";
+                result?: "SUCCESS" | "WRONG_PASSWORD" | "OUTSIDE_SHIFT" | "WRONG_CODE" | "ON_LEAVE";
             };
             header?: never;
             path?: never;

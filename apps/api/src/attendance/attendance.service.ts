@@ -39,6 +39,7 @@ import {
   shiftEndAt,
   workedMinutes,
 } from './attendance-day.js';
+import { approvedLeaveOn, LEAVE_COVER_SELECT } from '../auth/leave-cover.js';
 import { compOffHalfDays, halfDayThreshold } from './half-day.js';
 import { dayRulesFor } from '../leave-policy/working-days.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
@@ -241,23 +242,6 @@ function shiftTimes(shift: {
         : formatShiftTime(shift.shiftEndMinute),
   };
 }
-
-/** Approved leave covering `day`, for a relation filter on the person. */
-function approvedLeaveOn(day: Date): Prisma.LeaveRequestWhereInput {
-  return {
-    status: 'APPROVED',
-    startDate: { lte: day },
-    endDate: { gte: day },
-  };
-}
-
-/** What a leave must tell about the day it covers (T-760, D-078). */
-const LEAVE_COVER_SELECT = {
-  startDate: true,
-  endDate: true,
-  startHalf: true,
-  endHalf: true,
-} satisfies Prisma.LeaveRequestSelect;
 
 /**
  * Attendance (T-402, D-033, amended by D-156). The first sign-in of a business day writes the
