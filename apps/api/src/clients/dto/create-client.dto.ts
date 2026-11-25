@@ -247,7 +247,11 @@ export class CreateClientDto {
   })
   billingCycle?: ClientBillingCycle | null;
 
-  @ApiPropertyOptional({ enum: CLIENT_FEE_MODELS, default: 'PER_JOINING' })
+  /**
+   * How the recruitment fee is earned; left out = the stored value (per joining on a new client). No `default` in the
+   * document, so the web client may leave it out: a Payroll Staffing client has none to send back (T-2344c).
+   */
+  @ApiPropertyOptional({ enum: CLIENT_FEE_MODELS })
   @unlessUndefined
   @IsIn(CLIENT_FEE_MODELS, { message: 'Choose per joining or per selection.' })
   feeModel?: ClientFeeModel;

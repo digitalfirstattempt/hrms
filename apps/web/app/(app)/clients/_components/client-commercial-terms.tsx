@@ -188,8 +188,15 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
         <CommercialForm clientId={clientId} terms={data} mode={editing} onDone={() => setEditing(null)} />
       ) : (
         <div className="grid gap-3 rounded-xl border bg-card p-3">
-          <p className="text-sm font-medium">{CLIENT_COMMERCIAL_MODEL_LABEL[data.model]}</p>
-          <TermLines terms={data} />
+          {/* A client created without terms has no version and no amounts (a payroll client holds a placeholder model, T-2344c). */}
+          {data.version === 0 && data.feePaise === null && data.feeBasisPoints === null && data.slabs.length === 0 && data.milestones.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No commercial terms set yet.</p>
+          ) : (
+            <>
+              <p className="text-sm font-medium">{CLIENT_COMMERCIAL_MODEL_LABEL[data.model]}</p>
+              <TermLines terms={data} />
+            </>
+          )}
           {isStaffingFeeModel(data.model) ? (
             // The month's costs come from payslips: the Owner, Managers and Accounts only, like the API.
             role === "BOSS" || role === "MANAGER" || role === "ACCOUNTS" ? (

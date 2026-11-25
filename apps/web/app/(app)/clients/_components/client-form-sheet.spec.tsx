@@ -124,11 +124,14 @@ describe("ClientFormSheet", () => {
     expect(screen.queryByLabelText("Target joinings")).toBeNull();
     expect(screen.queryByLabelText("Replacement deadline days", { selector: "input" })).toBeNull();
     expect(screen.queryByLabelText("Replacement conditions")).toBeNull();
+    // A new payroll client's fee is set in its starting terms only (T-2344c).
+    expect(screen.queryByLabelText("Fee (₹)")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Add client" }));
     const body = mocks.bodies[0] ?? {};
     for (const key of ["targetJoinings", "replacementDeadlineDays", "replacementConditions"]) expect(body).not.toHaveProperty(key);
-    // The fee model column has a default; the API accepts it sent back unchanged on a Payroll Staffing client (T-2344).
-    expect(body.feeModel).toBe("PER_JOINING");
+    // The fee model column has a default; a new Payroll Staffing client leaves it out (T-2344c).
+    expect(body).not.toHaveProperty("feeModel");
+    expect(body.feePaise).toBeNull();
     expect(body.serviceType).toBe("PAYROLL_STAFFING");
   });
 

@@ -107,8 +107,9 @@ export class ClientResponse {
   @ApiProperty({ enum: CLIENT_BILLING_CYCLES, nullable: true })
   billingCycle: ClientBillingCycle | null;
 
-  @ApiProperty({ enum: CLIENT_FEE_MODELS })
-  feeModel: ClientFeeModel;
+  /** How the recruitment fee is earned; null for a Payroll Staffing client, which has no recruitment fee (T-2344c). */
+  @ApiProperty({ enum: CLIENT_FEE_MODELS, nullable: true })
+  feeModel: ClientFeeModel | null;
 
   @ApiProperty({ enum: CLIENT_SERVICE_TYPES })
   serviceType: ClientServiceType;

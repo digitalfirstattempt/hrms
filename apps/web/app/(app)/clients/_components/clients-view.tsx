@@ -236,7 +236,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
                       ) : (
                         <span className="tabular font-medium">{formatPaise(client.feePaise)}</span>
                       )}
-                      <span className="block text-xs text-muted-foreground">{CLIENT_FEE_MODEL_LABEL[client.feeModel]}</span>
+                      {client.feeModel !== null && <span className="block text-xs text-muted-foreground">{CLIENT_FEE_MODEL_LABEL[client.feeModel]}</span>}
                     </TableCell>
                     <TableCell>
                       <ClientStatusBadge status={client.status} />

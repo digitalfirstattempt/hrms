@@ -234,6 +234,95 @@ describe('Client type fields (e2e)', () => {
     ]);
   });
 
+  it('a payroll client created without terms gets no recruitment terms, snapshot or fee model (T-2344c, D-22344c)', async () => {
+    const made = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      serviceType: 'PAYROLL_STAFFING',
+    });
+    expect(made.status, made.text).toBe(201);
+    expect(made.body).toMatchObject({ feeModel: null, feePaise: null });
+    const id = made.body.id as string;
+    const read = await get(boss, `/clients/${id}`);
+    expect(read.status, read.text).toBe(200);
+    expect(read.body.feeModel).toBeNull();
+    const terms = await get(boss, `/clients/${id}/commercial-terms`);
+    expect(terms.status, terms.text).toBe(200);
+    expect(terms.body).toMatchObject({
+      model: 'PER_HEAD',
+      feePaise: null,
+      feeBasisPoints: null,
+      minFeePaise: null,
+      feeBase: null,
+      version: 0,
+    });
+    expect(
+      await prisma.clientCommercialSnapshot.count({ where: { clientId: id } }),
+    ).toBe(0);
+    expect(
+      await prisma.clientFeeRevision.count({ where: { clientId: id } }),
+    ).toBe(0);
+    const history = await get(boss, `/clients/${id}/commercial-terms/history`);
+    expect(history.status, history.text).toBe(200);
+    expect(history.body.total).toBe(0);
+    const quote = await get(
+      boss,
+      `/clients/${id}/commercial-terms/staffing-quote?month=2026-10`,
+    );
+    expect(quote.status, quote.text).toBe(400);
+    // The column default stays on the row, hidden; an edit that leaves the fee model out is accepted.
+    const edited = await send(boss, 'patch', `/clients/${id}`, {
+      billingCycle: 'MONTHLY',
+    });
+    expect(edited.status, edited.text).toBe(200);
+    expect(edited.body.feeModel).toBeNull();
+  });
+
+  it('refuses a fee on a payroll client created without terms, so it never becomes an unapproved per-head rate (T-2344c)', async () => {
+    const name = uniqueName();
+    for (const caller of [boss, manager]) {
+      const made = await send(caller, 'post', '/clients', {
+        name,
+        serviceType: 'PAYROLL_STAFFING',
+        feePaise: 500000,
+      });
+      expect(made.status, made.text).toBe(400);
+      expect(made.body.message).toMatch(/set in its commercial terms/);
+    }
+    expect(await prisma.client.count({ where: { name } })).toBe(0);
+    // An empty fee is no fee: the client is made with the placeholder and no amounts.
+    const blank = await send(boss, 'post', '/clients', {
+      name,
+      serviceType: 'PAYROLL_STAFFING',
+      feePaise: null,
+    });
+    expect(blank.status, blank.text).toBe(201);
+    expect(blank.body.feePaise).toBeNull();
+    // With starting terms the fee is the terms' own.
+    const withTerms = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      serviceType: 'PAYROLL_STAFFING',
+      commercial: { model: 'PER_HEAD', feePaise: 150000 },
+    });
+    expect(withTerms.status, withTerms.text).toBe(201);
+    expect(withTerms.body.feePaise).toBe(150000);
+  });
+
+  it('a recruitment client created without terms keeps the recruitment defaults (T-2344c)', async () => {
+    const made = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      feePaise: 500000,
+    });
+    expect(made.status, made.text).toBe(201);
+    expect(made.body.feeModel).toBe('PER_JOINING');
+    const terms = await get(boss, `/clients/${made.body.id}/commercial-terms`);
+    expect(terms.status, terms.text).toBe(200);
+    expect(terms.body).toMatchObject({
+      model: 'FLAT',
+      feePaise: 500000,
+      version: 1,
+    });
+  });
+
   it('refuses starting terms from a Manager, so creating and then approving their own client sets no terms', async () => {
     const name = uniqueName();
     const withTerms = await send(manager, 'post', '/clients', {

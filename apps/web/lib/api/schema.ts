@@ -17090,8 +17090,8 @@ export interface components {
             replacementConditions: string | null;
             /** @enum {string|null} */
             billingCycle: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
-            /** @enum {string} */
-            feeModel: "PER_JOINING" | "PER_SELECTION";
+            /** @enum {string|null} */
+            feeModel: "PER_JOINING" | "PER_SELECTION" | null;
             /** @enum {string} */
             serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
             feePaise: number | null;
@@ -17298,11 +17298,8 @@ export interface components {
             replacementConditions?: string | null;
             /** @enum {string|null} */
             billingCycle?: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
-            /**
-             * @default PER_JOINING
-             * @enum {string}
-             */
-            feeModel: "PER_JOINING" | "PER_SELECTION";
+            /** @enum {string} */
+            feeModel?: "PER_JOINING" | "PER_SELECTION";
             feePaise?: number | null;
             /** @enum {string|null} */
             feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
@@ -17361,11 +17358,8 @@ export interface components {
             replacementConditions?: string | null;
             /** @enum {string|null} */
             billingCycle?: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
-            /**
-             * @default PER_JOINING
-             * @enum {string}
-             */
-            feeModel: "PER_JOINING" | "PER_SELECTION";
+            /** @enum {string} */
+            feeModel?: "PER_JOINING" | "PER_SELECTION";
             feePaise?: number | null;
             /** @enum {string|null} */
             feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;

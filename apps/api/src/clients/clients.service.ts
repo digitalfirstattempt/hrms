@@ -16,6 +16,7 @@ import {
   commercialTermsError,
   isOwner,
   MANAGEMENT_ROLES,
+  type ClientCommercialModel,
   type ClientFeeCtcBasis,
   type ClientFeeModel,
   type CommercialTerms,
@@ -202,6 +203,16 @@ function assertSourcingBasisHasPercent(
   }
 }
 
+/**
+ * The model on the row of a Payroll Staffing client created without starting terms (T-2344c, D-22344c): the column
+ * cannot be null, so it holds a payroll-family model with no amounts, never the FLAT recruitment default.
+ */
+const PAYROLL_PLACEHOLDER_MODEL = 'PER_HEAD' satisfies ClientCommercialModel;
+
+/** Why a new Payroll Staffing client refuses a fee without starting terms (T-2344c): the fee belongs to its terms. */
+const PAYROLL_FEE_NEEDS_TERMS =
+  'A Payroll Staffing fee is set in its commercial terms. Leave the fee empty, or set the commercial terms.';
+
 /** The recruitment-only fields of a client, as a body or a stored row holds them (T-2344). */
 interface RecruitmentOnlyValues {
   feeModel?: ClientFeeModel;
@@ -279,6 +290,12 @@ function toResponse(
   } = row;
   return {
     ...fields,
+    // The fee model is a recruitment field: a Payroll Staffing client has none to show (T-2344c, D-22344c).
+    feeModel: clientFieldsForServiceType(fields.serviceType).refused.includes(
+      'feeModel',
+    )
+      ? null
+      : fields.feeModel,
     // Client revenue is for management and finance only (T-1762, Excel FLOW-016).
     ...(showFee
       ? {}
@@ -428,6 +445,11 @@ export class ClientsService {
     const serviceType = dto.serviceType ?? 'RECRUITMENT';
     assertFieldsFitServiceType(serviceType, dto, 'PER_JOINING');
     const terms = startingTerms(caller, dto, serviceType);
+    const payrollNoTerms = !terms && serviceType === 'PAYROLL_STAFFING';
+    // A bare fee on a payroll client would sit on the placeholder model as a per-head rate nobody approved (T-2344c).
+    if (payrollNoTerms && dto.feePaise != null) {
+      throw new BadRequestException(PAYROLL_FEE_NEEDS_TERMS);
+    }
     assertOneSourcingFee(dto.sourcingFeePaise, dto.sourcingFeeBasisPoints);
     assertSourcingBasisHasPercent(
       dto.sourcingFeeCtcBasis,
@@ -459,7 +481,10 @@ export class ClientsService {
                 feeBase: terms.feeBase,
                 feeRules: rulesJson(terms) ?? undefined,
               }
-            : {}),
+            : payrollNoTerms
+              ? // A payroll client without terms holds a payroll-family placeholder, never the FLAT default (T-2344c, D-22344c).
+                { commercialModel: PAYROLL_PLACEHOLDER_MODEL }
+              : {}),
           agencyId: caller.agencyId,
           managerId,
           createdById: caller.id,
@@ -504,8 +529,9 @@ export class ClientsService {
           },
         });
       }
-      // The starting terms are the first snapshot (D-268).
-      await recordSnapshot(tx, created.id, caller.id);
+      // The starting terms are the first snapshot (D-268). A payroll client without terms has none until terms are set
+      // (version 0, T-2344c, D-22344c), so no recruitment-family terms are ever recorded for it.
+      if (!payrollNoTerms) await recordSnapshot(tx, created.id, caller.id);
       // Given terms are billed from the first day: the baseline revision holds them from the creation day (T-2344, D-337).
       if (terms) await this.revisions.ensureBaseline(tx, created.id);
       return created;

@@ -63183,7 +63183,8 @@
             "enum": [
               "PER_JOINING",
               "PER_SELECTION"
-            ]
+            ],
+            "nullable": true
           },
           "serviceType": {
             "type": "string",
@@ -64004,8 +64005,7 @@
             "enum": [
               "PER_JOINING",
               "PER_SELECTION"
-            ],
-            "default": "PER_JOINING"
+            ]
           },
           "feePaise": {
             "type": "number",
@@ -64177,8 +64177,7 @@
             "enum": [
               "PER_JOINING",
               "PER_SELECTION"
-            ],
-            "default": "PER_JOINING"
+            ]
           },
           "feePaise": {
             "type": "number",
