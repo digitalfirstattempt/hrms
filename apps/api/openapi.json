@@ -62607,6 +62607,20 @@
             "type": "number",
             "nullable": true
           },
+          "replacementConditions": {
+            "type": "string",
+            "nullable": true
+          },
+          "billingCycle": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "ON_JOINING",
+              "MILESTONE",
+              "QUARTERLY"
+            ],
+            "nullable": true
+          },
           "feeModel": {
             "type": "string",
             "enum": [
@@ -62774,6 +62788,8 @@
           "billingDays",
           "creditDays",
           "replacementDeadlineDays",
+          "replacementConditions",
+          "billingCycle",
           "feeModel",
           "serviceType",
           "feePaise",
@@ -63247,6 +63263,87 @@
           "city"
         ]
       },
+      "FeeMilestoneDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "afterDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3650
+          },
+          "shareBasisPoints": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "label",
+          "afterDays",
+          "shareBasisPoints"
+        ]
+      },
+      "SetClientCommercialDto": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "SLAB",
+              "MILESTONE",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
+            ]
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 2147483647
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 10000
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 2147483647
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
+            "nullable": true,
+            "description": "MARKUP and COST_PLUS: what the percentage is taken of."
+          },
+          "slabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabDto"
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeMilestoneDto"
+            }
+          }
+        },
+        "required": [
+          "model"
+        ]
+      },
       "CreateClientDto": {
         "type": "object",
         "properties": {
@@ -63330,6 +63427,21 @@
             "minimum": 1,
             "maximum": 365
           },
+          "replacementConditions": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "billingCycle": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "ON_JOINING",
+              "MILESTONE",
+              "QUARTERLY"
+            ],
+            "nullable": true
+          },
           "feeModel": {
             "type": "string",
             "enum": [
@@ -63396,6 +63508,9 @@
             "format": "date",
             "nullable": true,
             "example": "2027-03-31"
+          },
+          "commercial": {
+            "$ref": "#/components/schemas/SetClientCommercialDto"
           }
         },
         "required": [
@@ -63484,6 +63599,21 @@
             "nullable": true,
             "minimum": 1,
             "maximum": 365
+          },
+          "replacementConditions": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "billingCycle": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "ON_JOINING",
+              "MILESTONE",
+              "QUARTERLY"
+            ],
+            "nullable": true
           },
           "feeModel": {
             "type": "string",
@@ -63821,87 +63951,6 @@
           "slabs",
           "milestones",
           "version"
-        ]
-      },
-      "FeeMilestoneDto": {
-        "type": "object",
-        "properties": {
-          "label": {
-            "type": "string",
-            "maxLength": 60
-          },
-          "afterDays": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 3650
-          },
-          "shareBasisPoints": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 10000
-          }
-        },
-        "required": [
-          "label",
-          "afterDays",
-          "shareBasisPoints"
-        ]
-      },
-      "SetClientCommercialDto": {
-        "type": "object",
-        "properties": {
-          "model": {
-            "type": "string",
-            "enum": [
-              "FLAT",
-              "PERCENT_OF_CTC",
-              "SLAB",
-              "MILESTONE",
-              "PER_HEAD",
-              "RETAINER",
-              "MARKUP",
-              "COST_PLUS"
-            ]
-          },
-          "feePaise": {
-            "type": "number",
-            "nullable": true,
-            "maximum": 2147483647
-          },
-          "feeBasisPoints": {
-            "type": "number",
-            "nullable": true,
-            "maximum": 10000
-          },
-          "minFeePaise": {
-            "type": "number",
-            "nullable": true,
-            "maximum": 2147483647
-          },
-          "feeBase": {
-            "type": "string",
-            "enum": [
-              "GROSS_PAY",
-              "EMPLOYER_COST"
-            ],
-            "nullable": true,
-            "description": "MARKUP and COST_PLUS: what the percentage is taken of."
-          },
-          "slabs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FeeSlabDto"
-            }
-          },
-          "milestones": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FeeMilestoneDto"
-            }
-          }
-        },
-        "required": [
-          "model"
         ]
       },
       "ClientCommercialSnapshotResponse": {

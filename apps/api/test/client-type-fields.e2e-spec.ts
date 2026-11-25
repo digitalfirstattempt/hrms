@@ -1,0 +1,288 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
+import { randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import { ROLES } from '@fa/shared';
+import request from 'supertest';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
+
+/** Billing cycle, replacement conditions, the per-type field rule and starting terms on create (T-2344, D-22344). */
+describe('Client type fields (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let boss: TestUser;
+  let manager: TestUser;
+
+  const http = () => request(app.getHttpServer());
+  const uniqueName = () => `Deepa Textiles ${randomUUID().slice(0, 8)}`;
+
+  async function send(
+    user: TestUser,
+    method: 'post' | 'patch',
+    path: string,
+    body: object,
+  ) {
+    const cookie = await sessionFor(user);
+    return http()
+      [method](`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+  }
+
+  async function get(user: TestUser, path: string) {
+    const cookie = await sessionFor(user);
+    return http().get(`/api/v1${path}`).set('Cookie', cookie);
+  }
+
+  beforeAll(async () => {
+    ({ app, prisma } = await bootApp());
+    boss = await createDeepa('BOSS');
+    manager = await createDeepa('MANAGER', boss.id);
+  });
+
+  afterAll(async () => {
+    const owned = {
+      OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
+    };
+    await prisma.clientChange.deleteMany({ where: { client: owned } });
+    await prisma.clientCommercialEdit.deleteMany({ where: { client: owned } });
+    await prisma.clientApprovalChange.deleteMany({ where: { client: owned } });
+    await prisma.clientFeeEdit.deleteMany({ where: { client: owned } });
+    await prisma.client.deleteMany({ where: owned });
+    for (const role of [...ROLES].reverse()) {
+      await prisma.user.deleteMany({
+        where: { id: { in: userIds }, role, reportsToId: { not: null } },
+      });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  it('saves the billing cycle and replacement conditions, returns them and logs an edit', async () => {
+    const made = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      billingCycle: 'MONTHLY',
+      replacementConditions: '  Free replacement within 60 days.  ',
+    });
+    expect(made.status, made.text).toBe(201);
+    expect(made.body).toMatchObject({
+      billingCycle: 'MONTHLY',
+      replacementConditions: 'Free replacement within 60 days.',
+      approvalStatus: 'PENDING',
+      status: 'ON_HOLD',
+    });
+    const edited = await send(boss, 'patch', `/clients/${made.body.id}`, {
+      billingCycle: 'QUARTERLY',
+      replacementConditions: '',
+    });
+    expect(edited.status, edited.text).toBe(200);
+    const read = await get(boss, `/clients/${made.body.id}`);
+    expect(read.body).toMatchObject({
+      billingCycle: 'QUARTERLY',
+      replacementConditions: null,
+    });
+    const edits = await get(boss, `/clients/${made.body.id}/commercial-edits`);
+    expect(edits.status).toBe(200);
+    const byField = Object.fromEntries(
+      (
+        edits.body.items as {
+          field: string;
+          fromValue: string | null;
+          toValue: string | null;
+        }[]
+      ).map((e) => [e.field, e]),
+    );
+    expect(byField.billingCycle).toMatchObject({
+      fromValue: 'MONTHLY',
+      toValue: 'QUARTERLY',
+    });
+    expect(byField.replacementConditions).toMatchObject({
+      fromValue: 'Free replacement within 60 days.',
+      toValue: null,
+    });
+  });
+
+  it('refuses an unknown billing cycle and replacement conditions over 2000 characters', async () => {
+    const bad = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      billingCycle: 'WEEKLY',
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.body.fields.billingCycle).toBeDefined();
+    const long = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      replacementConditions: 'x'.repeat(2001),
+    });
+    expect(long.status).toBe(400);
+    expect(long.body.fields.replacementConditions).toBeDefined();
+  });
+
+  it.each([
+    ['feeModel', 'PER_SELECTION', 'Fee model'],
+    ['targetJoinings', 5, 'Target joinings'],
+    ['replacementDeadlineDays', 30, 'Replacement deadline days'],
+    ['replacementConditions', 'Within 30 days', 'Replacement conditions'],
+  ])(
+    'refuses %s on a Payroll Staffing client, on create and edit',
+    async (field, value, label) => {
+      const sentence = `${label} is for recruitment clients. Leave it empty on a Payroll Staffing client.`;
+      const created = await send(boss, 'post', '/clients', {
+        name: uniqueName(),
+        serviceType: 'PAYROLL_STAFFING',
+        [field]: value,
+      });
+      expect(created.status).toBe(400);
+      expect(created.body.message).toBe(sentence);
+      const ok = await send(boss, 'post', '/clients', {
+        name: uniqueName(),
+        serviceType: 'PAYROLL_STAFFING',
+        // The form's defaults pass: the default fee model and empty fields.
+        feeModel: 'PER_JOINING',
+        targetJoinings: null,
+        billingCycle: 'MONTHLY',
+        sourcingFeePaise: 500000,
+      });
+      expect(ok.status, ok.text).toBe(201);
+      const edited = await send(boss, 'patch', `/clients/${ok.body.id}`, {
+        [field]: value,
+      });
+      expect(edited.status).toBe(400);
+      expect(edited.body.message).toBe(sentence);
+    },
+  );
+
+  it('refuses a change to Payroll Staffing that leaves a recruitment-only value, and accepts it once cleared', async () => {
+    const made = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      targetJoinings: 10,
+    });
+    expect(made.status, made.text).toBe(201);
+    const refused = await send(boss, 'patch', `/clients/${made.body.id}`, {
+      serviceType: 'PAYROLL_STAFFING',
+    });
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toMatch(
+      /^Target joinings is for recruitment clients\./,
+    );
+    const cleared = await send(boss, 'patch', `/clients/${made.body.id}`, {
+      serviceType: 'PAYROLL_STAFFING',
+      targetJoinings: null,
+    });
+    expect(cleared.status, cleared.text).toBe(200);
+    expect(cleared.body.serviceType).toBe('PAYROLL_STAFFING');
+  });
+
+  it('lets a Both client hold every field', async () => {
+    const client = await prisma.client.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: uniqueName(),
+        managerId: boss.id,
+        createdById: boss.id,
+        serviceType: 'BOTH',
+      },
+      select: { id: true },
+    });
+    const edited = await send(boss, 'patch', `/clients/${client.id}`, {
+      feeModel: 'PER_SELECTION',
+      targetJoinings: 3,
+      replacementDeadlineDays: 45,
+      replacementConditions: 'One free replacement.',
+      billingCycle: 'ON_JOINING',
+    });
+    expect(edited.status, edited.text).toBe(200);
+    expect(edited.body).toMatchObject({
+      feeModel: 'PER_SELECTION',
+      targetJoinings: 3,
+      replacementConditions: 'One free replacement.',
+      billingCycle: 'ON_JOINING',
+    });
+  });
+
+  it('a Manager creates a payroll client with starting terms: snapshot and baseline revision, still pending', async () => {
+    const made = await send(manager, 'post', '/clients', {
+      name: uniqueName(),
+      serviceType: 'PAYROLL_STAFFING',
+      commercial: { model: 'PER_HEAD', feePaise: 150000 },
+    });
+    expect(made.status, made.text).toBe(201);
+    expect(made.body).toMatchObject({
+      approvalStatus: 'PENDING',
+      status: 'ON_HOLD',
+      feePaise: 150000,
+    });
+    const terms = await get(
+      manager,
+      `/clients/${made.body.id}/commercial-terms`,
+    );
+    expect(terms.status, terms.text).toBe(200);
+    expect(terms.body).toMatchObject({
+      model: 'PER_HEAD',
+      feePaise: 150000,
+      version: 1,
+    });
+    const revisions = await prisma.clientFeeRevision.findMany({
+      where: { clientId: made.body.id },
+      select: { status: true, model: true, feePaise: true },
+    });
+    expect(revisions).toEqual([
+      { status: 'APPROVED', model: 'PER_HEAD', feePaise: 150000 },
+    ]);
+  });
+
+  it('refuses starting terms of the other family, invalid terms and a fee given twice', async () => {
+    const slab = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      serviceType: 'PAYROLL_STAFFING',
+      commercial: {
+        model: 'SLAB',
+        slabs: [{ upToCtcPaise: null, flatPaise: 100, basisPoints: null }],
+      },
+    });
+    expect(slab.status).toBe(400);
+    expect(slab.body.message).toMatch(/is a recruitment fee\./);
+    const retainer = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      commercial: { model: 'RETAINER', feePaise: 100 },
+    });
+    expect(retainer.status).toBe(400);
+    expect(retainer.body.message).toMatch(/is a payroll staffing fee\./);
+    const twice = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      feePaise: 500,
+      commercial: { model: 'FLAT', feePaise: 400 },
+    });
+    expect(twice.status).toBe(400);
+    const badModel = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      commercial: { model: 'BARTER' },
+    });
+    expect(badModel.status).toBe(400);
+    const percent = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      commercial: { model: 'PERCENT_OF_CTC', feeBasisPoints: 833 },
+    });
+    expect(percent.status, percent.text).toBe(201);
+  });
+
+  it('still refuses Active on create, with terms too, and takes no terms on an edit', async () => {
+    const active = await send(boss, 'post', '/clients', {
+      name: uniqueName(),
+      status: 'ACTIVE',
+      commercial: { model: 'FLAT', feePaise: 100 },
+    });
+    expect(active.status).toBe(409);
+    const made = await send(boss, 'post', '/clients', { name: uniqueName() });
+    const edit = await send(boss, 'patch', `/clients/${made.body.id}`, {
+      commercial: { model: 'FLAT', feePaise: 100 },
+    });
+    expect(edit.status).toBe(400);
+  });
+});

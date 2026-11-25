@@ -31,7 +31,7 @@ test("a client's sheet shows who changed its manager and status (T-208)", async 
   const created = await page.request.post(`${API_URL}/clients`, { data: { name }, headers: WRITE_HEADERS });
   expect(created.ok(), await created.text()).toBe(true);
   const { id } = (await created.json()) as { id: string };
-  // A new client starts On hold until approved (D-2171), so the status change is to Closed.
+  // A new client starts On hold until approved (D-2171), so the status change is to Inactive (CLOSED, D-22344).
   const edited = await page.request.patch(`${API_URL}/clients/${id}`, { data: { status: "CLOSED" }, headers: WRITE_HEADERS });
   expect(edited.ok(), await edited.text()).toBe(true);
 
@@ -43,7 +43,7 @@ test("a client's sheet shows who changed its manager and status (T-208)", async 
   const history = page.getByRole("region", { name: "History" });
   await expect(history.getByRole("listitem")).toHaveCount(2);
   await expect(history.getByText("Client added")).toBeVisible();
-  await expect(history.getByText("Closed")).toBeVisible();
+  await expect(history.getByText("Inactive")).toBeVisible();
 });
 
 test("a Manager raises an escalation on a client, sees it open above the list, and resolves it with a note (T-784)", async ({ page }) => {

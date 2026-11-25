@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  CLIENT_COMMERCIAL_FIELDS,
   CLIENT_FEE_HISTORY_ROLES,
+  CLIENT_STATUS_LABEL,
+  RECRUITMENT_ONLY_CLIENT_FIELDS,
+  clientFieldRefusal,
+  clientFieldsForServiceType,
+  commercialModelRefusal,
   CLIENT_SUBMISSION_FIELDS,
   canSeeClientFee,
   canSetSubmissionFields,
@@ -92,5 +98,44 @@ describe("client submission fields (T-2316)", () => {
     expect(missingSubmissionFieldSentence(["noticePeriod", "resume"])).toBe(
       "This client needs the candidate's notice period before they can be put forward. Add it on the candidate first.",
     );
+  });
+});
+
+describe("clientFieldsForServiceType (T-2344, D-22344)", () => {
+  it("lets a Recruitment client use every field and only the placement fee models", () => {
+    const fields = clientFieldsForServiceType("RECRUITMENT");
+    expect(fields.refused).toEqual([]);
+    expect(fields.commercialModels).toEqual(["FLAT", "PERCENT_OF_CTC", "SLAB", "MILESTONE"]);
+  });
+
+  it("refuses the recruitment-only fields on a Payroll Staffing client and offers only staffing models", () => {
+    const fields = clientFieldsForServiceType("PAYROLL_STAFFING");
+    expect(fields.refused).toEqual(["feeModel", "targetJoinings", "replacementDeadlineDays", "replacementConditions"]);
+    expect(fields.commercialModels).toEqual(["PER_HEAD", "RETAINER", "MARKUP", "COST_PLUS"]);
+  });
+
+  it("lets a Both client use every field and every model", () => {
+    const fields = clientFieldsForServiceType("BOTH");
+    expect(fields.refused).toEqual([]);
+    expect(fields.commercialModels).toHaveLength(8);
+  });
+
+  it("logs every refused field as a commercial field", () => {
+    for (const field of RECRUITMENT_ONLY_CLIENT_FIELDS) expect(CLIENT_COMMERCIAL_FIELDS).toContain(field);
+    expect(CLIENT_COMMERCIAL_FIELDS).toContain("billingCycle");
+  });
+
+  it("says why in a plain sentence", () => {
+    expect(clientFieldRefusal("targetJoinings")).toBe(
+      "Target joinings is for recruitment clients. Leave it empty on a Payroll Staffing client.",
+    );
+    expect(commercialModelRefusal("PER_HEAD", "PAYROLL_STAFFING")).toBeNull();
+    expect(commercialModelRefusal("SLAB", "BOTH")).toBeNull();
+    expect(commercialModelRefusal("SLAB", "PAYROLL_STAFFING")).toMatch(/^Slab by annual CTC is a recruitment fee\./);
+    expect(commercialModelRefusal("RETAINER", "RECRUITMENT")).toMatch(/is a payroll staffing fee\./);
+  });
+
+  it("shows a CLOSED client as Inactive", () => {
+    expect(CLIENT_STATUS_LABEL.CLOSED).toBe("Inactive");
   });
 });

@@ -1,11 +1,21 @@
-/** Client (hiring company) status. The API's Prisma enum `ClientStatus` uses this list. */
+import {
+  CLIENT_COMMERCIAL_MODELS,
+  CLIENT_COMMERCIAL_MODEL_LABEL,
+  STAFFING_FEE_MODELS,
+  type ClientCommercialModel,
+} from "./client-commercial.js";
+
+/**
+ * Client (hiring company) status. The API's Prisma enum `ClientStatus` uses this list. `CLOSED` is shown as "Inactive"
+ * (T-2344, D-22344, the client brief's Active, Inactive or On hold); the stored value stays `CLOSED`.
+ */
 export const CLIENT_STATUSES = ["ACTIVE", "ON_HOLD", "CLOSED"] as const;
 export type ClientStatus = (typeof CLIENT_STATUSES)[number];
 
 export const CLIENT_STATUS_LABEL: Record<ClientStatus, string> = {
   ACTIVE: "Active",
   ON_HOLD: "On hold",
-  CLOSED: "Closed",
+  CLOSED: "Inactive",
 };
 
 /**
@@ -33,6 +43,76 @@ export const CLIENT_SERVICE_TYPE_LABEL: Record<ClientServiceType, string> = {
   PAYROLL_STAFFING: "Payroll Staffing",
   BOTH: "Both services",
 };
+
+/**
+ * How often a client is billed (T-2344, D-22344): the payment cycle of a recruitment client, the billing cycle of a payroll
+ * one. The API's Prisma enum `ClientBillingCycle` uses this list. Null on the client = none agreed. Common to both types.
+ */
+export const CLIENT_BILLING_CYCLES = ["MONTHLY", "ON_JOINING", "MILESTONE", "QUARTERLY"] as const;
+export type ClientBillingCycle = (typeof CLIENT_BILLING_CYCLES)[number];
+
+export const CLIENT_BILLING_CYCLE_LABEL: Record<ClientBillingCycle, string> = {
+  MONTHLY: "Monthly",
+  ON_JOINING: "On joining",
+  MILESTONE: "On milestones",
+  QUARTERLY: "Quarterly",
+};
+
+/** Longest replacement conditions text on a client (T-2344). */
+export const CLIENT_REPLACEMENT_CONDITIONS_MAX = 2000;
+
+/** The commercial models of a recruitment fee: they price one placement (T-2344). The rest are `STAFFING_FEE_MODELS`. */
+export const RECRUITMENT_FEE_MODELS = [
+  "FLAT",
+  "PERCENT_OF_CTC",
+  "SLAB",
+  "MILESTONE",
+] as const satisfies readonly ClientCommercialModel[];
+
+/** Client fields that only a recruitment client has (T-2344, D-22344); a Payroll Staffing client refuses them. */
+export const RECRUITMENT_ONLY_CLIENT_FIELDS = [
+  "feeModel",
+  "targetJoinings",
+  "replacementDeadlineDays",
+  "replacementConditions",
+] as const;
+export type RecruitmentOnlyClientField = (typeof RECRUITMENT_ONLY_CLIENT_FIELDS)[number];
+
+export interface ClientFieldsForServiceType {
+  /** Client fields this type refuses: the API answers 400 when one is given a value, the form hides them. */
+  refused: readonly RecruitmentOnlyClientField[];
+  /** The commercial models this type may use. */
+  commercialModels: readonly ClientCommercialModel[];
+}
+
+/**
+ * Which client fields and commercial models fit a service type (T-2344, D-22344). One list for the API's check and the
+ * client form. Recruitment and Both accept every field; Payroll Staffing refuses the recruitment-only ones. Sourcing fee,
+ * fee basis, billing cycle, billing days and credit days are common to every type.
+ */
+export function clientFieldsForServiceType(serviceType: ClientServiceType): ClientFieldsForServiceType {
+  switch (serviceType) {
+    case "RECRUITMENT":
+      return { refused: [], commercialModels: RECRUITMENT_FEE_MODELS };
+    case "PAYROLL_STAFFING":
+      return { refused: RECRUITMENT_ONLY_CLIENT_FIELDS, commercialModels: STAFFING_FEE_MODELS };
+    case "BOTH":
+      return { refused: [], commercialModels: CLIENT_COMMERCIAL_MODELS };
+  }
+}
+
+/** Why a recruitment-only field is refused on a Payroll Staffing client (T-2344). */
+export function clientFieldRefusal(field: RecruitmentOnlyClientField): string {
+  return `${CLIENT_COMMERCIAL_FIELD_LABEL[field]} is for recruitment clients. Leave it empty on a Payroll Staffing client.`;
+}
+
+/** Why a commercial model does not fit the client's service type, or null when it does (T-2344). */
+export function commercialModelRefusal(model: ClientCommercialModel, serviceType: ClientServiceType): string | null {
+  if (clientFieldsForServiceType(serviceType).commercialModels.includes(model)) return null;
+  return serviceType === "PAYROLL_STAFFING"
+    ? `${CLIENT_COMMERCIAL_MODEL_LABEL[model]} is a recruitment fee. Choose per head, retainer, markup or cost plus for a Payroll Staffing client.`
+    : `${CLIENT_COMMERCIAL_MODEL_LABEL[model]} is a payroll staffing fee. Choose flat, percentage, slab or milestone for a Recruitment client.`;
+}
 
 /**
  * What a client's monthly-CTC or take-home based fee is worked out on (T-1642). The API's Prisma
@@ -170,6 +250,8 @@ export const CLIENT_COMMERCIAL_FIELD_LABEL = {
   feeBasisPoints: "Fee percentage",
   minFeePaise: "Minimum fee",
   feeBase: "Fee calculation base",
+  billingCycle: "Billing cycle",
+  replacementConditions: "Replacement conditions",
 } as const;
 export type ClientCommercialField = keyof typeof CLIENT_COMMERCIAL_FIELD_LABEL;
 export const CLIENT_COMMERCIAL_FIELDS = Object.keys(CLIENT_COMMERCIAL_FIELD_LABEL) as ClientCommercialField[];

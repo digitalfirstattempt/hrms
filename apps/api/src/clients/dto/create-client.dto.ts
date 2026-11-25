@@ -1,10 +1,13 @@
 import {
+  CLIENT_BILLING_CYCLES,
   CLIENT_MAX_LOCATIONS,
+  CLIENT_REPLACEMENT_CONDITIONS_MAX,
   CLIENT_FEE_CTC_BASES,
   CLIENT_FEE_MODELS,
   CLIENT_SOURCING_FEE_BASES,
   CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
+  type ClientBillingCycle,
   type ClientFeeCtcBasis,
   type ClientFeeModel,
   type ClientServiceType,
@@ -32,6 +35,7 @@ import {
 } from 'class-validator';
 import { OptionalDay } from '../../common/optional-day.js';
 import { trim, trimOrNull } from '../../common/text.js';
+import { SetClientCommercialDto } from './set-client-commercial.dto.js';
 
 /** GSTIN: 2-digit state code, PAN (5 letters, 4 digits, 1 letter), entity number, `Z`, check character. */
 export const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
@@ -221,6 +225,28 @@ export class CreateClientDto {
   @Max(365, { message: 'Replacement deadline days can be at most 365.' })
   replacementDeadlineDays?: number | null;
 
+  /** Replacement conditions in the client's words (T-2344, D-22344). Recruitment only: a Payroll Staffing client refuses it. */
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: CLIENT_REPLACEMENT_CONDITIONS_MAX,
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(CLIENT_REPLACEMENT_CONDITIONS_MAX, {
+    message: `Keep the replacement conditions under ${CLIENT_REPLACEMENT_CONDITIONS_MAX} characters.`,
+  })
+  replacementConditions?: string | null;
+
+  /** How often the client is billed (T-2344, D-22344); null = none agreed. Common to every service type. */
+  @ApiPropertyOptional({ enum: CLIENT_BILLING_CYCLES, nullable: true })
+  @IsOptional()
+  @IsIn(CLIENT_BILLING_CYCLES, {
+    message: 'Choose monthly, on joining, on milestones or quarterly.',
+  })
+  billingCycle?: ClientBillingCycle | null;
+
   @ApiPropertyOptional({ enum: CLIENT_FEE_MODELS, default: 'PER_JOINING' })
   @unlessUndefined
   @IsIn(CLIENT_FEE_MODELS, { message: 'Choose per joining or per selection.' })
@@ -337,4 +363,15 @@ export class CreateClientDto {
    */
   @OptionalDay('contract end date', '2027-03-31')
   contractEndsOn?: string | null;
+
+  /**
+   * The starting commercial terms (T-2344, D-22344), the shape of `PUT /clients/:id/commercial-terms`. The model must fit the
+   * service type (`clientFieldsForServiceType`). Left out = a flat fee from `feePaise`. Create only: later changes go through
+   * the commercial terms route or a fee revision. The client still starts pending approval.
+   */
+  @ApiPropertyOptional({ type: SetClientCommercialDto })
+  @unlessUndefined
+  @ValidateNested()
+  @Type(() => SetClientCommercialDto)
+  commercial?: SetClientCommercialDto;
 }

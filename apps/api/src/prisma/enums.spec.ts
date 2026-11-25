@@ -59,6 +59,7 @@ import {
   INVOICE_DRAFT_STATUSES,
   COMMITMENT_STATUSES,
   CLIENT_SERVICE_TYPES,
+  CLIENT_BILLING_CYCLES,
   IDENTITY_EVENT_KINDS,
   IDENTITY_FIELDS,
   CLIENT_STATUSES,
@@ -209,6 +210,7 @@ import {
   InvoiceDraftStatus,
   PaymentCommitmentStatus,
   ClientServiceType,
+  ClientBillingCycle,
   ClientStatus,
   DataBackupScope,
   DataLogStatus,
@@ -454,6 +456,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['InvoiceNoteReason', InvoiceNoteReason, INVOICE_NOTE_REASONS],
     ['InvoiceDraftStatus', InvoiceDraftStatus, INVOICE_DRAFT_STATUSES],
     ['ClientServiceType', ClientServiceType, CLIENT_SERVICE_TYPES],
+    ['ClientBillingCycle', ClientBillingCycle, CLIENT_BILLING_CYCLES],
     ['EmployeeIdentityField', EmployeeIdentityField, IDENTITY_FIELDS],
     [
       'EmployeeIdentityEventKind',

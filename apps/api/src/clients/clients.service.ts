@@ -10,10 +10,15 @@ import {
   CLIENT_FEE_HISTORY_ROLES,
   CLIENT_NOT_APPROVED_MESSAGE,
   canSeeClientFee,
+  clientFieldRefusal,
+  clientFieldsForServiceType,
+  commercialModelRefusal,
   commercialTermsError,
   isOwner,
   MANAGEMENT_ROLES,
   type ClientFeeCtcBasis,
+  type ClientFeeModel,
+  type CommercialTerms,
   type ClientSourcingFeeBasis,
   type ClientServiceType,
   type ClientStatus,
@@ -25,7 +30,12 @@ import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { recordSnapshot, termsOf } from './client-commercial.js';
+import {
+  normaliseTerms,
+  recordSnapshot,
+  rulesJson,
+  termsOf,
+} from './client-commercial.js';
 import {
   commercialEditRows,
   writeCommercialEdits,
@@ -70,6 +80,8 @@ const CLIENT_SELECT = {
   billingDays: true,
   creditDays: true,
   replacementDeadlineDays: true,
+  replacementConditions: true,
+  billingCycle: true,
   feeModel: true,
   serviceType: true,
   feePaise: true,
@@ -122,6 +134,8 @@ const COMMERCIAL_FIELDS_SELECT = {
   billingDays: true,
   creditDays: true,
   replacementDeadlineDays: true,
+  replacementConditions: true,
+  billingCycle: true,
   targetJoinings: true,
 } satisfies Prisma.ClientSelect;
 
@@ -183,6 +197,53 @@ function assertSourcingBasisHasPercent(
       'Set a percentage sourcing fee before choosing what it is a share of.',
     );
   }
+}
+
+/** The recruitment-only fields of a client, as a body or a stored row holds them (T-2344). */
+interface RecruitmentOnlyValues {
+  feeModel?: ClientFeeModel;
+  targetJoinings?: number | null;
+  replacementDeadlineDays?: number | null;
+  replacementConditions?: string | null;
+}
+
+/**
+ * A Payroll Staffing client refuses the recruitment-only fields (T-2344, D-22344, `clientFieldsForServiceType`): a value
+ * other than null is a 400. `feeModel` is a required column with a default, so it is refused only when it differs from
+ * `keptFeeModel` (the default on create, the stored one on an edit): a form that sends the default back is not refused.
+ */
+function assertFieldsFitServiceType(
+  serviceType: ClientServiceType,
+  values: RecruitmentOnlyValues,
+  keptFeeModel: ClientFeeModel,
+) {
+  for (const field of clientFieldsForServiceType(serviceType).refused) {
+    const value = values[field];
+    const refused =
+      field === 'feeModel'
+        ? value !== undefined && value !== keptFeeModel
+        : value !== undefined && value !== null;
+    if (refused) throw new BadRequestException(clientFieldRefusal(field));
+  }
+}
+
+/** The starting terms of a new client, checked (T-2344, D-22344): valid, of the service type's family, one fee. */
+function startingTerms(
+  dto: CreateClientDto,
+  serviceType: ClientServiceType,
+): CommercialTerms | null {
+  if (!dto.commercial) return null;
+  const terms = normaliseTerms(dto.commercial);
+  const problem =
+    commercialTermsError(terms) ??
+    commercialModelRefusal(terms.model, serviceType);
+  if (problem) throw new BadRequestException(problem);
+  if (dto.feePaise != null && dto.feePaise !== terms.feePaise) {
+    throw new BadRequestException(
+      'Set the fee in the commercial terms only, not twice.',
+    );
+  }
+  return terms;
 }
 
 /** A location as stored: an absent state or address is null. */
@@ -350,9 +411,13 @@ export class ClientsService {
       contractStartsOn,
       contractEndsOn,
       locations,
+      commercial: _commercial,
       ...fields
     } = dto;
     assertContractOrder(contractStartsOn, contractEndsOn);
+    const serviceType = dto.serviceType ?? 'RECRUITMENT';
+    assertFieldsFitServiceType(serviceType, dto, 'PER_JOINING');
+    const terms = startingTerms(dto, serviceType);
     assertOneSourcingFee(dto.sourcingFeePaise, dto.sourcingFeeBasisPoints);
     assertSourcingBasisHasPercent(
       dto.sourcingFeeCtcBasis,
@@ -374,6 +439,17 @@ export class ClientsService {
                 approvalStatus: 'PENDING' as const,
                 status: fields.status ?? 'ON_HOLD',
               }),
+          // Starting terms (T-2344) go on the row; the snapshot and the baseline revision below read them.
+          ...(terms
+            ? {
+                commercialModel: terms.model,
+                feePaise: terms.feePaise,
+                feeBasisPoints: terms.feeBasisPoints,
+                minFeePaise: terms.minFeePaise,
+                feeBase: terms.feeBase,
+                feeRules: rulesJson(terms) ?? undefined,
+              }
+            : {}),
           agencyId: caller.agencyId,
           managerId,
           createdById: caller.id,
@@ -420,6 +496,8 @@ export class ClientsService {
       }
       // The starting terms are the first snapshot (D-268).
       await recordSnapshot(tx, created.id, caller.id);
+      // Given terms are billed from the first day: the baseline revision holds them from the creation day (T-2344, D-337).
+      if (terms) await this.revisions.ensureBaseline(tx, created.id);
       return created;
     };
     const row = db ? await write(db) : await this.prisma.$transaction(write);
@@ -494,6 +572,33 @@ export class ClientsService {
         where: { id },
         select: COMMERCIAL_FIELDS_SELECT,
       });
+      // Recruitment-only fields on a Payroll Staffing client (T-2344, D-22344): the body's values; on a change of type
+      // to Payroll Staffing, the stored ones the body leaves in place too. An unrelated edit never trips on old values.
+      const typeAfter = dto.serviceType ?? commercialBefore.serviceType;
+      const becomesPayroll =
+        typeAfter === 'PAYROLL_STAFFING' &&
+        commercialBefore.serviceType !== 'PAYROLL_STAFFING';
+      assertFieldsFitServiceType(
+        typeAfter,
+        becomesPayroll
+          ? {
+              feeModel: dto.feeModel,
+              targetJoinings:
+                dto.targetJoinings === undefined
+                  ? commercialBefore.targetJoinings
+                  : dto.targetJoinings,
+              replacementDeadlineDays:
+                dto.replacementDeadlineDays === undefined
+                  ? commercialBefore.replacementDeadlineDays
+                  : dto.replacementDeadlineDays,
+              replacementConditions:
+                dto.replacementConditions === undefined
+                  ? commercialBefore.replacementConditions
+                  : dto.replacementConditions,
+            }
+          : dto,
+        commercialBefore.feeModel,
+      );
       // A body that names only one date is checked against the stored other one, under the lock.
       assertContractOrder(
         contractStartsOn === undefined
