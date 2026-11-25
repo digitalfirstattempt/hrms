@@ -4018,6 +4018,8 @@ enum NotificationKind {
   VENDOR_CANDIDATE_JOINED
   VENDOR_PORTAL_PAYOUT_DUE
   VENDOR_PORTAL_PAYOUT_PAID
+  CANDIDATE_DROPPED_AFTER_JOINING
+  REPLACEMENT_CASE_OPENED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

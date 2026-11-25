@@ -150,6 +150,111 @@ function toResponse(row: CaseRow, today: string): ReplacementCaseResponse {
   };
 }
 
+const CASE_EXISTS = 'A replacement case is already open for this joining.';
+export const NOT_DROPPED =
+  'Only a candidate who has dropped needs a replacement.';
+export const NO_DEADLINE_DAYS =
+  "Set this client's replacement deadline days first.";
+
+/** What `openReplacementCase` did: opened one, found no joining, refused with the reason, or found a case already. */
+export type CaseOpening =
+  | { status: 'OPENED'; caseId: string; deadlineOn: string }
+  | { status: 'NOT_FOUND' }
+  | { status: 'REFUSED'; reason: string }
+  | { status: 'EXISTS' };
+
+/**
+ * Opens the replacement case of the one joining `where` finds (T-1650, T-2062; shared with the drop after joining,
+ * T-2365, D-22365): the candidate must be Dropped, the drop day (the joining's `droppedOn`, else the day of the move to
+ * Dropped) inside the clause (`clauseRefusal`) and a deadline known (`deadlineDays`). The deadline is today (India)
+ * plus those days and `openedById` opens it. Never a second case: a case not cancelled for the joining, or one written
+ * meanwhile (the partial unique index), is `EXISTS`. Throws nothing of its own; the caller turns a status into a 4xx
+ * or ignores it. Inside a transaction a unique violation aborts it, so the drop hook runs this in a savepoint.
+ */
+export async function openReplacementCase(
+  db: Prisma.TransactionClient,
+  where: Prisma.JoiningWhereInput,
+  openedById: string,
+  now: Date,
+): Promise<CaseOpening> {
+  const joining = await db.joining.findFirst({
+    where,
+    select: {
+      id: true,
+      joiningDate: true,
+      droppedOn: true,
+      rateSnapshotAt: true,
+      rateFeePaise: true,
+      rateFeePercentBp: true,
+      rateReplacementDays: true,
+      submission: {
+        select: {
+          stage: true,
+          requirement: {
+            select: {
+              approvalStatus: true,
+              feePaise: true,
+              feePercentBp: true,
+              replacementDays: true,
+              client: { select: { replacementDeadlineDays: true } },
+            },
+          },
+          // The move to Dropped: the drop day of a placement dropped before the joining kept one (T-2062).
+          stageChanges: {
+            where: { toStage: 'DROPPED' },
+            select: { createdAt: true },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          },
+        },
+      },
+    },
+  });
+  if (!joining) return { status: 'NOT_FOUND' };
+  if (joining.submission.stage !== 'DROPPED') {
+    return { status: 'REFUSED', reason: NOT_DROPPED };
+  }
+  const droppedAt = joining.submission.stageChanges[0]?.createdAt;
+  const dropDay = joining.droppedOn
+    ? fromDbDate(joining.droppedOn)
+    : droppedAt
+      ? indiaDay(droppedAt)
+      : null;
+  const { replacementDays, jdApproved } = commercialFor(
+    joining,
+    joining.submission.requirement,
+  );
+  const refusal = clauseRefusal(
+    fromDbDate(joining.joiningDate),
+    dropDay,
+    jdApproved ? replacementDays : null,
+  );
+  if (refusal) return { status: 'REFUSED', reason: refusal };
+  // The JD's replacement days override the client's deadline when set (T-1746, D-2360, FLOW-043).
+  const days = deadlineDays(joining.submission.requirement);
+  if (days === null) return { status: 'REFUSED', reason: NO_DEADLINE_DAYS };
+  const existing = await db.replacementCase.findFirst({
+    where: { originalJoiningId: joining.id, status: { not: 'CANCELLED' } },
+    select: { id: true },
+  });
+  if (existing) return { status: 'EXISTS' };
+  const deadlineOn = addDays(indiaDay(now), days);
+  try {
+    const row = await db.replacementCase.create({
+      data: {
+        originalJoiningId: joining.id,
+        deadlineOn: toDbDate(deadlineOn),
+        openedById,
+      },
+      select: { id: true },
+    });
+    return { status: 'OPENED', caseId: row.id, deadlineOn };
+  } catch (error) {
+    if (isUniqueViolation(error)) return { status: 'EXISTS' };
+    throw error;
+  }
+}
+
 /**
  * Replacement cases (T-1650, FLOW-041 to FLOW-044, D-1181). A case is opened for a dropped placement with a deadline of
  * today plus the JD's `replacementDays` when set, else the client's `replacementDeadlineDays` (`deadlineDays`), and is closed by linking the replacement's joining (which starts its
@@ -203,100 +308,39 @@ export class ReplacementCasesService {
 
   /**
    * Opens the case for a dropped placement; the deadline is today plus the JD's replacement days, else the client's. The drop day must
-   * fall inside the placement's replacement days (T-2062, FLOW-041: the JD's clause, `clauseRefusal`), else 400.
+   * fall inside the placement's replacement days (T-2062, FLOW-041: the JD's clause, `clauseRefusal`), else 400. A case
+   * already open (or closed) for the joining is 409. The rules are `openReplacementCase`, which a drop after joining
+   * also calls (T-2365, D-22365).
    */
   async open(
     caller: Caller,
     joiningId: string,
     now: Date = new Date(),
   ): Promise<ReplacementCaseResponse> {
-    const joining = await this.prisma.joining.findFirst({
-      where: {
+    const outcome = await openReplacementCase(
+      this.prisma,
+      {
         AND: [
           { id: joiningId },
           joiningWriteScope(caller),
           { submission: LIVE_SUBMISSION },
         ],
       },
-      select: {
-        id: true,
-        joiningDate: true,
-        droppedOn: true,
-        rateSnapshotAt: true,
-        rateFeePaise: true,
-        rateFeePercentBp: true,
-        rateReplacementDays: true,
-        submission: {
-          select: {
-            stage: true,
-            requirement: {
-              select: {
-                approvalStatus: true,
-                feePaise: true,
-                feePercentBp: true,
-                replacementDays: true,
-                client: { select: { replacementDeadlineDays: true } },
-              },
-            },
-            // The move to Dropped: the drop day of a placement dropped before the joining kept one (T-2062).
-            stageChanges: {
-              where: { toStage: 'DROPPED' },
-              select: { createdAt: true },
-              orderBy: { createdAt: 'desc' },
-              take: 1,
-            },
-          },
-        },
-      },
+      caller.id,
+      now,
+    );
+    if (outcome.status === 'NOT_FOUND') {
+      throw new NotFoundException(JOINING_NOT_FOUND);
+    }
+    if (outcome.status === 'REFUSED') {
+      throw new BadRequestException(outcome.reason);
+    }
+    if (outcome.status === 'EXISTS') throw new ConflictException(CASE_EXISTS);
+    const row = await this.prisma.replacementCase.findUniqueOrThrow({
+      where: { id: outcome.caseId },
+      select: CASE_SELECT,
     });
-    if (!joining) throw new NotFoundException(JOINING_NOT_FOUND);
-    if (joining.submission.stage !== 'DROPPED') {
-      throw new BadRequestException(
-        'Only a candidate who has dropped needs a replacement.',
-      );
-    }
-    const droppedAt = joining.submission.stageChanges[0]?.createdAt;
-    const dropDay = joining.droppedOn
-      ? fromDbDate(joining.droppedOn)
-      : droppedAt
-        ? indiaDay(droppedAt)
-        : null;
-    const { replacementDays, jdApproved } = commercialFor(
-      joining,
-      joining.submission.requirement,
-    );
-    const refusal = clauseRefusal(
-      fromDbDate(joining.joiningDate),
-      dropDay,
-      jdApproved ? replacementDays : null,
-    );
-    if (refusal) throw new BadRequestException(refusal);
-    // The JD's replacement days override the client's deadline when set (T-1746, D-2360, FLOW-043).
-    const days = deadlineDays(joining.submission.requirement);
-    if (days === null) {
-      throw new BadRequestException(
-        "Set this client's replacement deadline days first.",
-      );
-    }
-    const today = indiaDay(now);
-    try {
-      const row = await this.prisma.replacementCase.create({
-        data: {
-          originalJoiningId: joining.id,
-          deadlineOn: toDbDate(addDays(today, days)),
-          openedById: caller.id,
-        },
-        select: CASE_SELECT,
-      });
-      return toResponse(row, today);
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        throw new ConflictException(
-          'A replacement case is already open for this joining.',
-        );
-      }
-      throw error;
-    }
+    return toResponse(row, indiaDay(now));
   }
 
   /** Links the replacement's joining and closes the case. The replacement must be of the same client and Joined. */

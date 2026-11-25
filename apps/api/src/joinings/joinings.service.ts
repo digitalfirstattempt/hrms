@@ -63,6 +63,7 @@ import type {
 import type { ListJoiningsQuery } from './dto/list-joinings.query.js';
 import type { SetBillingDaysDto } from './dto/set-billing-days.dto.js';
 import type { UpdateJoiningDto } from './dto/update-joining.dto.js';
+import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'reportsToId'>;
 
@@ -812,6 +813,14 @@ export class JoiningsService {
             toDate: droppedOn,
             changedById: caller.id,
           },
+        });
+        // A corrected drop day may now fall inside the replacement period (T-2365, D-22365): the hook opens the
+        // case once and tells the line; a candidate who dropped before joining is left alone.
+        await onDropAfterJoining(tx, {
+          submissionId: current.submission.id,
+          changedById: caller.id,
+          trigger: 'DROP_DAY',
+          now,
         });
       }
       if (!dateMoved) return;

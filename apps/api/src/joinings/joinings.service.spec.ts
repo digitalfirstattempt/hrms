@@ -36,6 +36,12 @@ import {
   SAME_DATE,
   statusFilter,
 } from './joinings.service.js';
+import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
+
+// The drop hook (T-2365) is tested on its own; here only that `update` calls it.
+vi.mock('../replacement-cases/drop-after-joining.js', () => ({
+  onDropAfterJoining: vi.fn().mockResolvedValue(null),
+}));
 
 describe('dateFilter', () => {
   it('a month covers its first day to the first of the next', () => {
@@ -1566,5 +1572,76 @@ describe('payoutHoldOf (T-2362)', () => {
       incentiveHeld: false,
       reason: null,
     });
+  });
+});
+
+describe('JoiningsService.update: drop day of a drop after joining (T-2365)', () => {
+  const NOW = new Date('2026-11-26T06:00:00.000Z');
+  const dropped = (droppedOn: Date | null) => {
+    const row = joiningRow();
+    return {
+      ...row,
+      activeSince: null,
+      droppedOn,
+      submission: { ...row.submission, stage: 'DROPPED' },
+    };
+  };
+  const withDropLog = (m: ReturnType<typeof mock>) => {
+    Object.assign(m.tx, {
+      joiningDropChange: { create: vi.fn().mockResolvedValue({}) },
+    });
+    return m;
+  };
+
+  beforeEach(() => vi.mocked(onDropAfterJoining).mockClear());
+
+  it('calls the hook once in the transaction when the drop day moves, by the caller', async () => {
+    const { prisma, tx } = withDropLog(
+      mock({
+        current: dropped(
+          new Date('2027-03-01T00:00:00.000Z'),
+        ) as unknown as ReturnType<typeof joiningRow>,
+      }),
+    );
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({ joiningDate: '2026-11-02', droppedOn: '2026-11-20' }),
+      NOW,
+    );
+    expect(onDropAfterJoining).toHaveBeenCalledTimes(1);
+    expect(onDropAfterJoining).toHaveBeenCalledWith(tx, {
+      submissionId: SUBMISSION,
+      changedById: ME,
+      trigger: 'DROP_DAY',
+      now: NOW,
+    });
+  });
+
+  it('does not call it when the drop day stays the same', async () => {
+    const { prisma } = withDropLog(
+      mock({
+        current: dropped(
+          new Date('2026-11-20T00:00:00.000Z'),
+        ) as unknown as ReturnType<typeof joiningRow>,
+      }),
+    );
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({
+        joiningDate: '2026-11-02',
+        droppedOn: '2026-11-20',
+        lastWorkingDay: '2026-10-31',
+      }),
+      NOW,
+    );
+    expect(onDropAfterJoining).not.toHaveBeenCalled();
+  });
+
+  it('does not call it for a change that is not the drop day', async () => {
+    const { prisma } = mock();
+    await service(prisma).update(caller(), JOINING, updateDto(), NOW);
+    expect(onDropAfterJoining).not.toHaveBeenCalled();
   });
 });

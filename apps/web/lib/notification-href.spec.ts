@@ -57,4 +57,12 @@ describe("notificationHref", () => {
     expect(notificationHref({ kind: "REPLACEMENT_DEADLINE", month: null }, "RECRUITER")).toBe("/follow-ups?view=replacements");
     expect(notificationHref({ kind: "REPLACEMENT_DEADLINE", month: null })).toBe("/joinings?view=replacements");
   });
+
+  it("opens a drop-after-joining notice on Joinings, or the Recruiter's Follow-ups or Candidates (T-2365)", () => {
+    expect(notificationHref({ kind: "REPLACEMENT_CASE_OPENED", month: null }, "TL")).toBe("/joinings?view=replacements");
+    expect(notificationHref({ kind: "REPLACEMENT_CASE_OPENED", month: null }, "RECRUITER")).toBe("/follow-ups?view=replacements");
+    expect(notificationHref({ kind: "CANDIDATE_DROPPED_AFTER_JOINING", month: null }, "MANAGER")).toBe("/joinings?view=dropped");
+    expect(notificationHref({ kind: "CANDIDATE_DROPPED_AFTER_JOINING", month: null }, "RECRUITER")).toBe("/candidates");
+    expect(notificationHref({ kind: "CANDIDATE_DROPPED_AFTER_JOINING", month: null })).toBe("/joinings?view=dropped");
+  });
 });
