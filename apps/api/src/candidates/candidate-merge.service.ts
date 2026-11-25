@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { padded } from '../assistant/assistant-tools.js';
-import { candidateScope } from '../common/data-scope.js';
+import { candidateScope, candidateWriteScope } from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -85,7 +85,8 @@ function toResponse({
  * the duplicate's submissions, notes, re-engagement contacts, consent records, privacy requests, follow-ups, vendor
  * tickets and converted lead are re-pointed to the surviving record, the duplicate is archived (its phone and email
  * stay taken), and one `candidate_merges` row holds who, why and the ids moved, so nothing is lost and the merge can be
- * reversed from the row. Owner and Managers, and both records must be in the caller's `candidateScope`.
+ * reversed from the row. Owner and Managers, and both records must be in the caller's `candidateWriteScope` (a
+ * Manager's read-only vendor candidates, T-2338a, D-22338a, are not).
  */
 @Injectable()
 export class CandidateMergeService {
@@ -436,7 +437,7 @@ export class CandidateMergeService {
     if (survivorId === loserId) throw new BadRequestException(SAME_CANDIDATE);
   }
 
-  /** 404 unless both records are in the caller's scope; out of scope looks like missing. */
+  /** 404 unless both records are in the caller's write scope; out of scope looks like missing. */
   private async assertVisible(
     db: Prisma.TransactionClient,
     caller: Caller,
@@ -445,7 +446,10 @@ export class CandidateMergeService {
   ): Promise<void> {
     const found = await db.candidate.count({
       where: {
-        AND: [{ id: { in: [survivorId, loserId] } }, candidateScope(caller)],
+        AND: [
+          { id: { in: [survivorId, loserId] } },
+          candidateWriteScope(caller),
+        ],
       },
     });
     if (found !== 2) throw new NotFoundException(NO_CANDIDATE);
