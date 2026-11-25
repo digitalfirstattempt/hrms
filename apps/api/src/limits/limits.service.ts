@@ -268,6 +268,8 @@ export class LimitsService {
             JOIN "clients" c ON c."id" = a."clientId" WHERE c."agencyId" = ${agencyId}), 0)
         + COALESCE((SELECT sum(g."sizeBytes") FROM "client_gst_certificates" g
             JOIN "clients" c ON c."id" = g."clientId" WHERE c."agencyId" = ${agencyId}), 0)
+        + COALESCE((SELECT sum(d."sizeBytes") FROM "client_documents" d
+            JOIN "clients" c ON c."id" = d."clientId" WHERE c."agencyId" = ${agencyId}), 0)
         + COALESCE((SELECT sum(e."sizeBytes") FROM "deployment_timesheet_evidence" e
             JOIN "deployment_timesheets" t ON t."id" = e."timesheetId"
             JOIN "employee_deployments" d ON d."id" = t."deploymentId"

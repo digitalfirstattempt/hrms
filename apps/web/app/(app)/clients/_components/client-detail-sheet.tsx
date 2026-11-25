@@ -19,6 +19,7 @@ import { LoadError } from "@/components/patterns/load-error";
 import { ClientApproval } from "./client-approval";
 import { ClientApprovalBadge } from "./client-approval-badge";
 import { ClientAgreements } from "./client-agreements";
+import { ClientDocuments } from "./client-documents";
 import { ClientCommercialTerms } from "./client-commercial-terms";
 import { ClientContacts } from "./client-contacts";
 import { ClientCovers } from "./client-covers";
@@ -206,6 +207,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
         {canManage(me.role) && <ClientCovers client={client} canSet={canWrite} />}
         {canReadClientAgreements(me.role) && <ClientGstCertificate clientId={client.id} canWrite={canWrite} />}
         {canReadClientAgreements(me.role) && <ClientAgreements clientId={client.id} canWrite={canWrite} />}
+        {canReadClientAgreements(me.role) && <ClientDocuments clientId={client.id} canWrite={canWrite} canSeeArchived={canManage(me.role)} />}
         {canReadDeployments(me.role) && <ClientDeployments clientId={client.id} canWrite={canWriteDeployments(me.role) && !archived} maySeeSettlement={canSeeSettlement(me.role)} />}
         <ClientHistory clientId={client.id} />
       </div>

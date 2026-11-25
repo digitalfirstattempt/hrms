@@ -4852,6 +4852,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientDocumentsController_list"];
+        put?: never;
+        post: operations["ClientDocumentsController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/documents/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientDocumentsController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/documents/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientDocumentsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/gst-certificates": {
         parameters: {
             query?: never;
@@ -17999,6 +18047,29 @@ export interface components {
         };
         ClientAgreementVersionPage: {
             items: components["schemas"]["ClientAgreementVersionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientDocumentResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "PAN" | "INCORPORATION" | "ADDRESS_PROOF" | "OTHER";
+            label: string;
+            fileName: string;
+            /** @enum {string} */
+            mimeType: "application/pdf" | "image/jpeg" | "image/png";
+            sizeBytes: number;
+            /** Format: date-time */
+            createdAt: string;
+            uploadedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            archivedAt: string | null;
+            archivedBy: components["schemas"]["ClientManager"] | null;
+        };
+        ClientDocumentPage: {
+            items: components["schemas"]["ClientDocumentResponse"][];
             total: number;
             page: number;
             pageSize: number;
@@ -39499,6 +39570,156 @@ export interface operations {
                 };
             };
             /** @description Not found, not yours, or no such version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDocumentsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                kind?: "PAN" | "INCORPORATION" | "ADDRESS_PROOF" | "OTHER";
+                /** @description Also list archived documents (Owner and Manager). */
+                archived?: boolean;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDocumentPage"];
+                };
+            };
+            /** @description Archived documents asked for by a TL or Accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDocumentsController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        /** @description A PDF, JPG or PNG, at most 2 MB, with its kind and name. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** @enum {string} */
+                    kind: "PAN" | "INCORPORATION" | "ADDRESS_PROOF" | "OTHER";
+                    label: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDocumentResponse"];
+                };
+            };
+            /** @description No file, not a PDF, JPG or PNG, larger than 2 MB, or no kind or name. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDocumentsController_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDocumentsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDocumentResponse"];
+                };
+            };
+            /** @description Not found, already archived, or not yours. */
             404: {
                 headers: {
                     [name: string]: unknown;

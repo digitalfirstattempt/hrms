@@ -5,6 +5,7 @@ import {
   CANDIDATE_FIELD_TYPES,
   DATA_MIGRATION_ENTITIES,
   CLIENT_AGREEMENT_KINDS,
+  CLIENT_DOCUMENT_KINDS,
   CLIENT_AGREEMENT_STATUSES,
   AGREEMENT_RENEWAL_STATUSES,
   RATE_ESCALATION_ACTIONS,
@@ -154,6 +155,7 @@ import {
 import {
   AssetType,
   ClientAgreementKind,
+  ClientDocumentKind,
   ClientAgreementStatus,
   ReplacementCaseStatus,
   AgreementRenewalStatus,
@@ -326,6 +328,7 @@ describe('Prisma enums match @fa/shared', () => {
       PROSPECT_PROPOSAL_DIRECTIONS,
     ],
     ['ClientAgreementKind', ClientAgreementKind, CLIENT_AGREEMENT_KINDS],
+    ['ClientDocumentKind', ClientDocumentKind, CLIENT_DOCUMENT_KINDS],
     ['ClientAgreementStatus', ClientAgreementStatus, CLIENT_AGREEMENT_STATUSES],
     ['ReplacementCaseStatus', ReplacementCaseStatus, REPLACEMENT_CASE_STATUSES],
     [
