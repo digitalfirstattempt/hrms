@@ -142,6 +142,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   const tabs = clientFormTabs(serviceType);
   const activeTab = tabs.includes(tab) ? tab : "company";
   const shows = (field: RecruitmentOnlyClientField) => !fieldsFor.refused.includes(field);
+  const newPayroll = client === null && serviceType === "PAYROLL_STAFFING";
   // A client moved to Payroll Staffing must clear the recruitment-only values it holds in the same edit (D-22344).
   const clears = (field: RecruitmentOnlyClientField) => client !== null && !shows(field) && !clientFieldsForServiceType(client.serviceType).refused.includes(field);
   const tabOf = (field: string) => tabOfField(field, serviceType);
@@ -181,7 +182,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
     }
     const form = new FormData(formEl);
     const text = (name: string) => String(form.get(name) ?? "").trim();
-    const feePaise = rupeeInputToPaise(text("fee"));
+    const feePaise = newPayroll ? null : rupeeInputToPaise(text("fee"));
     if (feePaise === undefined) {
       setFeeError("Enter the fee in rupees, like 25000 or 25000.50.");
       setTab(tabOf("feePaise") ?? "company");
@@ -421,18 +422,21 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
     ],
     [
       "feePaise",
-      <Field key="fee" id="fee" name="feePaise" label="Fee (₹)" error={feeError} hint={client && !meIsOwner ? "A new fee is sent for approval before it applies." : undefined}>
-        <Input
-          id="fee"
-          name="fee"
-          inputMode="decimal"
-          defaultValue={client?.feePaise == null ? "" : paiseToRupeeInput(client.feePaise)}
-          placeholder="25000"
-          autoComplete="off"
-          className="tabular"
-          {...invalidProps("fee", feeError)}
-        />
-      </Field>,
+      // A new Payroll Staffing client's fee lives in its starting terms only; the API refuses a bare one (T-2344c).
+      !newPayroll && (
+        <Field key="fee" id="fee" name="feePaise" label="Fee (₹)" error={feeError} hint={client && !meIsOwner ? "A new fee is sent for approval before it applies." : undefined}>
+          <Input
+            id="fee"
+            name="fee"
+            inputMode="decimal"
+            defaultValue={client?.feePaise == null ? "" : paiseToRupeeInput(client.feePaise)}
+            placeholder="25000"
+            autoComplete="off"
+            className="tabular"
+            {...invalidProps("fee", feeError)}
+          />
+        </Field>
+      ),
     ],
     [
       "feeCtcBasis",

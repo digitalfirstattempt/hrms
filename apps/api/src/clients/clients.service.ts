@@ -209,6 +209,10 @@ function assertSourcingBasisHasPercent(
  */
 const PAYROLL_PLACEHOLDER_MODEL = 'PER_HEAD' satisfies ClientCommercialModel;
 
+/** Why a new Payroll Staffing client refuses a fee without starting terms (T-2344c): the fee belongs to its terms. */
+const PAYROLL_FEE_NEEDS_TERMS =
+  'A Payroll Staffing fee is set in its commercial terms. Leave the fee empty, or set the commercial terms.';
+
 /** The recruitment-only fields of a client, as a body or a stored row holds them (T-2344). */
 interface RecruitmentOnlyValues {
   feeModel?: ClientFeeModel;
@@ -442,6 +446,10 @@ export class ClientsService {
     assertFieldsFitServiceType(serviceType, dto, 'PER_JOINING');
     const terms = startingTerms(caller, dto, serviceType);
     const payrollNoTerms = !terms && serviceType === 'PAYROLL_STAFFING';
+    // A bare fee on a payroll client would sit on the placeholder model as a per-head rate nobody approved (T-2344c).
+    if (payrollNoTerms && dto.feePaise != null) {
+      throw new BadRequestException(PAYROLL_FEE_NEEDS_TERMS);
+    }
     assertOneSourcingFee(dto.sourcingFeePaise, dto.sourcingFeeBasisPoints);
     assertSourcingBasisHasPercent(
       dto.sourcingFeeCtcBasis,
