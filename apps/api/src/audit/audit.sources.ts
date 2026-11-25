@@ -1,4 +1,6 @@
 import {
+  CLIENT_DOCUMENT_KINDS,
+  CLIENT_DOCUMENT_KIND_LABEL,
   RETENTION_CLASSES,
   RETENTION_CLASS_ACTION,
   SENSITIVE_READ_KINDS,
@@ -1167,10 +1169,12 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     // client's name.
     subject: `coalesce((SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."candidateId"), ${person('employeeId')}, ${lookup('vendors', 'vendorId')}, ${lookup('clients', 'clientId')}, (SELECT 'APP-' || lpad(a."code"::text, 4, '0') FROM "job_applications" a WHERE t."kind" = 'APPLICATION_RESUME' AND a."id" = t."recordId"))`,
     // A list or export (T-2211, D-22211) also names its filters: `12 rows (layout: SUMMARY, month: 2026-10)`.
-    // Which file a download was (T-2211f): the agreement's title and version, or the letter's version.
+    // Which file a download was (T-2211f): the agreement's title and version, or the letter's version; a client document
+    // its kind and label (T-2346).
     detail: `CASE
       WHEN "rowCount" IS NOT NULL THEN "rowCount" || ' rows' || coalesce(' (' || (SELECT string_agg(f."key" || ': ' || f."value", ', ' ORDER BY f."key") FROM jsonb_each_text(t."filters") f) || ')', '')
       WHEN t."kind" = 'CLIENT_AGREEMENT' THEN (SELECT g."title" || ', version ' || v."version" FROM "client_agreement_versions" v JOIN "client_agreements" g ON g."id" = v."agreementId" WHERE v."id" = t."recordId")
+      WHEN t."kind" = 'CLIENT_DOCUMENT' THEN (SELECT CASE d."kind" ${CLIENT_DOCUMENT_KINDS.map((k) => `WHEN '${k}' THEN '${CLIENT_DOCUMENT_KIND_LABEL[k]}'`).join(' ')} END || ': ' || d."label" FROM "client_documents" d WHERE d."id" = t."recordId")
       WHEN t."kind" = 'VENDOR_AGREEMENT' THEN coalesce((SELECT 'Version ' || v."version" FROM "vendor_commercial_agreements" v WHERE v."id" = t."recordId"), 'Signed agreement')
       WHEN t."kind" = 'OFFER_LETTER' THEN (SELECT 'Version ' || o."version" FROM "offer_letters" o WHERE o."id" = t."recordId")
     END`,

@@ -17971,6 +17971,260 @@
         ]
       }
     },
+    "/clients/{clientId}/documents": {
+      "get": {
+        "operationId": "ClientDocumentsController_list",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PAN",
+                "INCORPORATION",
+                "ADDRESS_PROOF",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "description": "Also list archived documents (Owner and Manager).",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientDocumentPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Archived documents asked for by a TL or Accounts."
+          },
+          "404": {
+            "description": "Client not found or not yours."
+          }
+        },
+        "tags": [
+          "ClientDocuments"
+        ]
+      },
+      "post": {
+        "operationId": "ClientDocumentsController_upload",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A PDF, JPG or PNG, at most 2 MB, with its kind and name.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "kind",
+                  "label"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "PAN",
+                      "INCORPORATION",
+                      "ADDRESS_PROOF",
+                      "OTHER"
+                    ]
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 160
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF, JPG or PNG, larger than 2 MB, or no kind or name."
+          },
+          "404": {
+            "description": "Client not found, archived, or not yours."
+          }
+        },
+        "tags": [
+          "ClientDocuments"
+        ]
+      }
+    },
+    "/clients/{clientId}/documents/{id}/file": {
+      "get": {
+        "operationId": "ClientDocumentsController_download",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The document file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not yours."
+          }
+        },
+        "tags": [
+          "ClientDocuments"
+        ]
+      }
+    },
+    "/clients/{clientId}/documents/{id}/archive": {
+      "post": {
+        "operationId": "ClientDocumentsController_archive",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientDocumentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, already archived, or not yours."
+          }
+        },
+        "tags": [
+          "ClientDocuments"
+        ]
+      }
+    },
     "/clients/{clientId}/gst-certificates": {
       "get": {
         "operationId": "ClientGstCertificatesController_list",
@@ -66153,6 +66407,100 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ClientAgreementVersionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ClientDocumentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PAN",
+              "INCORPORATION",
+              "ADDRESS_PROOF",
+              "OTHER"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uploadedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "archivedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientManager"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "createdAt",
+          "uploadedBy",
+          "archivedAt",
+          "archivedBy"
+        ]
+      },
+      "ClientDocumentPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientDocumentResponse"
             }
           },
           "total": {

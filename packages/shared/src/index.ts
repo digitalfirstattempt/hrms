@@ -6,6 +6,7 @@ export * from "./activity.js";
 export * from "./stages.js";
 export * from "./submission-statuses.js";
 export * from "./client-agreements.js";
+export * from "./client-documents.js";
 export * from "./client-renewals.js";
 export * from "./clients.js";
 export * from "./client-commercial.js";

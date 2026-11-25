@@ -33,6 +33,15 @@ describe('LimitsService storage', () => {
     );
   });
 
+  it('counts client document files with the agency files (T-2346)', async () => {
+    const { db, sql } = dbWith(1234n);
+    await new LimitsService(db).usageOf(AGENCY, new Date(), db);
+    const storage = sql.find((s) => s.includes('logoSize')) ?? '';
+    expect(storage).toMatch(
+      /sum\(d\."sizeBytes"\) FROM "client_documents" d\s+JOIN "clients" c ON c\."id" = d\."clientId" WHERE c\."agencyId" = \?/,
+    );
+  });
+
   it('reads no stored files as zero bytes', async () => {
     const { db } = dbWith(0n);
     const usage = await new LimitsService(db).usageOf(AGENCY, new Date(), db);

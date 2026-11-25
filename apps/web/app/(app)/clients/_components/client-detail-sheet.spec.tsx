@@ -36,6 +36,7 @@ vi.mock("./client-submission-fields", () => ({
   ClientSubmissionFields: ({ canSet }: { canSet: boolean }) => <p>{canSet ? "Submission fields editable" : "Submission fields read-only"}</p>,
 }));
 vi.mock("./client-agreements", () => ({ ClientAgreements: () => null }));
+vi.mock("./client-documents", () => ({ ClientDocuments: () => null }));
 vi.mock("./client-gst-certificate", () => ({ ClientGstCertificate: () => null }));
 vi.mock("./client-history", () => ({ ClientHistory: () => null }));
 vi.mock("./client-deployments", () => ({ ClientDeployments: () => null }));

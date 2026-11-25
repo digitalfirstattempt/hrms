@@ -42,7 +42,7 @@ export const AUDIT_EXPORT_MAX_ROWS = 50_000;
  * reveal events (`employee_identity_events`, `vendor_identity_events`). A list or export of many people (T-2211,
  * D-22211) is one row with the row count and the filters: `SENSITIVE_LIST_READ_KINDS`.
  * File downloads (T-2211f, D-22211f): a vendor's agreement (the signed file and each version's PDF), a client
- * agreement version and an offer letter PDF.
+ * agreement version and an offer letter PDF; a client document (T-2346, D-22346).
  */
 export const SENSITIVE_READ_KINDS = [
   "CANDIDATE_PROFILE",
@@ -60,6 +60,7 @@ export const SENSITIVE_READ_KINDS = [
   "VENDOR_AGREEMENT",
   "CLIENT_AGREEMENT",
   "OFFER_LETTER",
+  "CLIENT_DOCUMENT",
 ] as const;
 export type SensitiveReadKind = (typeof SENSITIVE_READ_KINDS)[number];
 
@@ -90,5 +91,6 @@ export const SENSITIVE_READ_LABEL: Record<SensitiveReadKind, string> = {
   BANK_FILE: "Bank transfer file downloaded",
   VENDOR_AGREEMENT: "Vendor agreement downloaded",
   CLIENT_AGREEMENT: "Client agreement downloaded",
+  CLIENT_DOCUMENT: "Client document downloaded",
   OFFER_LETTER: "Offer letter downloaded",
 };

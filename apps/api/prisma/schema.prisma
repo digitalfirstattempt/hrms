@@ -1065,6 +1065,8 @@ model User {
   clientAgreementsArchived              ClientAgreement[]                     @relation("ClientAgreementArchivedBy")
   clientAgreementVersionsUploaded       ClientAgreementVersion[]              @relation("ClientAgreementVersionUploadedBy")
   clientGstCertificatesUploaded         ClientGstCertificate[]                @relation("ClientGstCertificateUploadedBy")
+  clientDocumentsUploaded               ClientDocument[]                      @relation("ClientDocumentUploadedBy")
+  clientDocumentsArchived               ClientDocument[]                      @relation("ClientDocumentArchivedBy")
   ownedCandidates                       Candidate[]                           @relation("CandidateOwner")
   ownedSubmissions                      Submission[]                          @relation("SubmissionOwner")
   stageChanges                          SubmissionStageChange[]               @relation("StageChangeBy")
@@ -1530,6 +1532,7 @@ enum SensitiveReadKind {
   VENDOR_AGREEMENT
   CLIENT_AGREEMENT
   OFFER_LETTER
+  CLIENT_DOCUMENT
 }
 
 /// One read of personal or pay data (T-2154, NEW-058, D-22154b): who opened whose candidate profile, resume, salary,
@@ -1546,7 +1549,7 @@ model SensitiveRead {
   candidateId String?
   employeeId  String?
   vendorId    String?
-  /// The client whose agreement file was downloaded (CLIENT_AGREEMENT, T-2211f).
+  /// The client whose agreement file (CLIENT_AGREEMENT, T-2211f) or own document (CLIENT_DOCUMENT, T-2346) was downloaded.
   clientId    String?
   /// The document, payslip or file read, when the read is of one row of a child table.
   recordId    String?
@@ -1677,6 +1680,8 @@ model Client {
   locations                ClientLocation[]
   /// The GST certificate's files, versioned (T-1701, D-2131). The highest version is current.
   gstCertificates          ClientGstCertificate[]
+  /// The client's own papers: PAN, incorporation, address proof, other (T-2346, D-22346).
+  documents                ClientDocument[]
   siteBillingChanges       ClientSiteBillingChange[]
   staffingExtras           StaffingExtra[]
   extraDefaults            ClientExtraDefault[]
@@ -9314,6 +9319,43 @@ model ClientGstCertificate {
   @@unique([clientId, version])
   @@index([uploadedById])
   @@map("client_gst_certificates")
+}
+
+/// What a client document is (T-2346, D-22346). `CLIENT_DOCUMENT_KINDS` in `@fa/shared`.
+enum ClientDocumentKind {
+  PAN
+  INCORPORATION
+  ADDRESS_PROOF
+  OTHER
+}
+
+/// One of a client's own papers kept on file (T-2346, D-22346): many per kind, archived, never deleted. The agency is the
+/// client's. Counted in `LimitsService.storage`. A download writes a CLIENT_DOCUMENT sensitive read.
+model ClientDocument {
+  id           String             @id @default(uuid())
+  clientId     String
+  kind         ClientDocumentKind
+  label        String
+  /// Storage key under `UPLOAD_DIR` (D-023). Never sent to the client.
+  fileKey      String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  archivedAt   DateTime?
+  archivedById String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  client     Client @relation(fields: [clientId], references: [id])
+  uploadedBy User   @relation("ClientDocumentUploadedBy", fields: [uploadedById], references: [id])
+  archivedBy User?  @relation("ClientDocumentArchivedBy", fields: [archivedById], references: [id])
+
+  @@index([clientId, archivedAt])
+  @@index([clientId, kind])
+  @@index([uploadedById])
+  @@index([archivedById])
+  @@map("client_documents")
 }
 
 model ClientBillingSite {
