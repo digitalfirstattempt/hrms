@@ -1,16 +1,31 @@
-import { ClipboardCheck, Columns3, Handshake, Inbox, List, UserSearch } from "lucide-react";
+"use client";
+
+import { BadgeCheck, CalendarDays, ClipboardCheck, ClipboardList, Columns3, Handshake, Inbox, List, UserCheck, UserSearch, type LucideIcon } from "lucide-react";
 import { ViewSwitch as ModuleViewSwitch } from "@/components/patterns/view-switch";
+import { useCurrentUser } from "@/lib/session";
+import { candidateViewsFor, type CandidateViewKey } from "./views";
 
-const VIEWS = [
-  { key: "list", label: "List", href: "/candidates", icon: List },
-  { key: "board", label: "Board", href: "/candidates/pipeline", icon: Columns3 },
-  { key: "requests", label: "Requests", href: "/candidates/requests", icon: ClipboardCheck },
-  { key: "applications", label: "Applications", href: "/candidates/applications", icon: Inbox },
-  { key: "partner-applications", label: "Partner applications", href: "/candidates/partner-applications", icon: Handshake },
-  { key: "re-engage", label: "Re‑engage", href: "/candidates/re-engage", icon: UserSearch },
-] as const;
+const ICON: Record<CandidateViewKey, LucideIcon> = {
+  list: List,
+  board: Columns3,
+  requests: ClipboardCheck,
+  applications: Inbox,
+  "partner-applications": Handshake,
+  interviews: CalendarDays,
+  lineup: ClipboardList,
+  selected: BadgeCheck,
+  joinings: UserCheck,
+  "re-engage": UserSearch,
+};
 
-/** The screens of Candidates: the list, the pipeline board (T-038), the stage requests (T-800), public applications (T-1645), vendor-sent partner applications (T-2359) and re-engagement (T-843). */
-export function ViewSwitch({ current }: { current: (typeof VIEWS)[number]["key"] }) {
-  return <ModuleViewSwitch label="Candidates views" views={VIEWS} current={current} />;
+/**
+ * The tabs of Candidates (T-2360, D-22360): the list, the pipeline board (T-038), stage requests (T-800), public
+ * applications (T-1645), vendor partner applications (T-2359), Interview tracking and the Line-up sheet (links to
+ * Interviews), Selected, Joining & onboarding (a link to Joinings) and re-engagement (T-843). Tabs whose module the
+ * role cannot open are hidden (`candidateViewsFor`).
+ */
+export function ViewSwitch({ current }: { current: CandidateViewKey }) {
+  const me = useCurrentUser();
+  const views = candidateViewsFor(me.role).map((view) => ({ key: view.key, label: view.label, href: view.href, icon: ICON[view.key] }));
+  return <ModuleViewSwitch label="Candidates views" views={views} current={current} />;
 }

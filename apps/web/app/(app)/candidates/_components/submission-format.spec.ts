@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stageAndStatus, submittedOn, vendorLabel } from "./format";
+import { stageAndStatus, submittedOn, vendorLabel } from "./submission-format";
 
 describe("vendorLabel", () => {
   it("names the vendor with its code", () => {

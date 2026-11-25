@@ -2,23 +2,19 @@
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, SUBMISSION_ORIGIN_LABEL, canAccess, findNavItem } from "@fa/shared";
 import { Handshake, Lock } from "lucide-react";
-import Link from "next/link";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
-import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { candidateCode, requirementCode } from "@/lib/codes";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
+import { SubmissionTable } from "../../_components/submission-table";
 import { ViewSwitch } from "../../_components/view-switch";
-import { stageAndStatus, submittedOn, vendorLabel } from "./format";
-import { usePartnerApplications, type PartnerApplication } from "./queries";
+import { usePartnerApplications } from "./queries";
 
 const ALL = "all";
 
@@ -89,61 +85,9 @@ function PartnerApplicationsBody() {
             hint={filtered ? "Nothing matches. Clear the search or the stage filter." : "Candidates your vendors put forward from the vendor portal show up here."}
           />
         ) : (
-          <div className="rounded-xl border bg-card">
-            <Table aria-busy={isFetching}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="text-overline uppercase">Candidate</TableHead>
-                  <TableHead className="hidden text-overline uppercase sm:table-cell">Vendor</TableHead>
-                  <TableHead className="hidden text-overline uppercase md:table-cell">Requirement</TableHead>
-                  <TableHead className="hidden text-overline uppercase sm:table-cell">Submitted</TableHead>
-                  <TableHead className="hidden text-overline uppercase sm:table-cell">Stage</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.items.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="whitespace-normal sm:whitespace-nowrap">
-                      <Link href={`/candidates/pipeline?candidate=${row.candidate.id}`} className="block font-medium hover:underline">
-                        {row.candidate.name}
-                      </Link>
-                      <span className="block font-mono text-xs text-muted-foreground">{candidateCode(row.candidate.code)}</span>
-                      <div className="mt-2 space-y-1 text-xs text-muted-foreground sm:hidden">
-                        <span className="block">{vendorLabel(row.candidate.vendor)}</span>
-                        <RequirementCell row={row} />
-                        <span className="block">
-                          {submittedOn(row.createdAt)} · {stageAndStatus(stageName(row.stage), row.status)}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="hidden whitespace-normal sm:table-cell">{vendorLabel(row.candidate.vendor)}</TableCell>
-                    <TableCell className="hidden whitespace-normal md:table-cell">
-                      <RequirementCell row={row} />
-                    </TableCell>
-                    <TableCell className="hidden whitespace-nowrap sm:table-cell">{submittedOn(row.createdAt)}</TableCell>
-                    <TableCell className="hidden whitespace-nowrap sm:table-cell">{stageAndStatus(stageName(row.stage), row.status)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <div className="border-t px-4 py-3">
-              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
-            </div>
-          </div>
+          <SubmissionTable data={data} isFetching={isFetching} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
         )}
       </div>
-    </>
-  );
-}
-
-function RequirementCell({ row }: { row: PartnerApplication }) {
-  const { requirement } = row;
-  return (
-    <>
-      <span className="block">
-        {requirement.title} (<span className="font-mono">{requirementCode(requirement.code)}</span>)
-      </span>
-      <span className="block text-xs text-muted-foreground">{requirement.client.name}</span>
     </>
   );
 }
