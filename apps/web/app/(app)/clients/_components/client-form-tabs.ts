@@ -50,7 +50,8 @@ export const TABS_AFTER_FIRST_SAVE: readonly ClientFormTab[] = ["contacts", "agr
 
 /**
  * Where each API property of the client body sits: the first of its tabs the type has. A field common to both services
- * (fee, sourcing fee, payment cycle and days) shows once, so on a Both client it sits in one tab only (D-22347).
+ * (fee, sourcing fee, payment cycle and days, billing days) shows once, so on a Both client it sits in one tab only (D-22347).
+ * Payment cycle and payment days are recruitment commercials (the brief); billing days are payment terms.
  * `commercial` is the starting terms on create and the commercial terms section on edit.
  */
 const FIELD_TABS: Record<string, readonly ClientFormTab[]> = {
@@ -75,8 +76,8 @@ const FIELD_TABS: Record<string, readonly ClientFormTab[]> = {
   commercial: ["payrollCommercials", "recruitmentCommercials"],
   replacementDeadlineDays: ["replacementPolicy"],
   replacementConditions: ["replacementPolicy"],
-  billingCycle: ["paymentTerms", "billingTerms"],
-  creditDays: ["paymentTerms", "billingTerms"],
+  billingCycle: ["recruitmentCommercials", "billingTerms"],
+  creditDays: ["recruitmentCommercials", "billingTerms"],
   billingDays: ["paymentTerms", "billingTerms"],
   contractStartsOn: ["agreement"],
   contractEndsOn: ["agreement"],

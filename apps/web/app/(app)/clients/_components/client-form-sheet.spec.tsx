@@ -131,11 +131,11 @@ describe("ClientFormSheet", () => {
     expect(mocks.bodies[0]).toMatchObject({ targetJoinings: null, replacementDeadlineDays: null, replacementConditions: null, feeModel: "PER_SELECTION" });
   });
 
-  it("offers the billing cycles from @fa/shared and sends the chosen one (T-2347)", async () => {
+  it("offers the billing cycles from @fa/shared in Recruitment commercials and sends the chosen one (T-2347)", async () => {
     const user = userEvent.setup();
     open();
     await user.type(screen.getByLabelText(/^Client name/), "Deepa Textiles");
-    await user.click(screen.getByRole("tab", { name: "Payment terms" }));
+    await user.click(screen.getByRole("tab", { name: "Recruitment commercials" }));
     expect(await options(user, "Payment cycle")).toEqual(["Not set", ...CLIENT_BILLING_CYCLES.map((c) => CLIENT_BILLING_CYCLE_LABEL[c])]);
     await pick(user, "Payment cycle", CLIENT_BILLING_CYCLE_LABEL.QUARTERLY);
     expect(screen.getByLabelText(/^Payment days/)).toBeTruthy();
@@ -193,7 +193,7 @@ describe("ClientFormSheet", () => {
   it("puts an error dot on the tab of a field the API refused", () => {
     mocks.error = new ApiError(400, ["Payment days must not be greater than 180."], undefined, { creditDays: ["Payment days must not be greater than 180."] });
     open();
-    expect(screen.getByRole("tab", { name: /^Payment terms.*has errors/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /^Recruitment commercials.*has errors/ })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Company details" })).toBeTruthy();
   });
 

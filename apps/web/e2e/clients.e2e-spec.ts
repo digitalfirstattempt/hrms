@@ -101,12 +101,11 @@ test("a Manager adds a recruitment client through the tabs, then a contact in Co
   await sheet.getByLabel("Client name").fill(name);
   await sheet.getByRole("tab", { name: "Recruitment commercials" }).click();
   await sheet.getByLabel("Fee (₹)").fill("25000");
+  await sheet.getByLabel("Payment days").fill("45");
   await expect(sheet.getByText(/The Owner sets the commercial terms/)).toBeVisible();
   await sheet.getByRole("tab", { name: "Replacement policy" }).click();
   await sheet.getByLabel("Replacement deadline days").fill("30");
   await sheet.getByLabel("Replacement conditions").fill("One free replacement within the period.");
-  await sheet.getByRole("tab", { name: "Payment terms" }).click();
-  await sheet.getByLabel("Payment days").fill("45");
   await sheet.getByRole("button", { name: "Add client" }).click();
   await expect(page.getByText(`${name} added.`)).toBeVisible();
 

@@ -598,14 +598,15 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
     ],
     [
       "creditDays",
-      <div key="days" className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-        <Field id="creditDays" label="Payment days" hint="Days the client has to pay an invoice. Empty = the agency default.">
-          <Input id="creditDays" name="creditDays" type="number" min={0} max={180} step={1} defaultValue={client?.creditDays ?? ""} placeholder="Default" className="tabular" />
-        </Field>
-        <Field id="billingDays" label="Billing days">
-          <Input id="billingDays" name="billingDays" type="number" min={0} max={3650} step={1} defaultValue={client?.billingDays ?? ""} placeholder="45" className="tabular" />
-        </Field>
-      </div>,
+      <Field key="creditDays" id="creditDays" label="Payment days" hint="Days the client has to pay an invoice. Empty = the agency default.">
+        <Input id="creditDays" name="creditDays" type="number" min={0} max={180} step={1} defaultValue={client?.creditDays ?? ""} placeholder="Default" className="tabular" />
+      </Field>,
+    ],
+    [
+      "billingDays",
+      <Field key="billingDays" id="billingDays" label="Billing days">
+        <Input id="billingDays" name="billingDays" type="number" min={0} max={3650} step={1} defaultValue={client?.billingDays ?? ""} placeholder="45" className="tabular" />
+      </Field>,
     ],
     [
       "contractStartsOn",
@@ -651,7 +652,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   ];
 
   const tabNote = (t: ClientFormTab) => {
-    if (t === "billingTerms" && sharedTermsNote) return "Payment cycle and payment days are shared by both services. Set them in Payment terms.";
+    if (t === "billingTerms" && sharedTermsNote) return "Payment cycle and payment days are shared by both services. Set them in Recruitment commercials. Billing days are set in Payment terms.";
     if (locked(t)) return "Add the client first. This tab opens once it is saved.";
     return null;
   };

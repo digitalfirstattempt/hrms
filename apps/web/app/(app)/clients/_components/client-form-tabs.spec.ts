@@ -37,12 +37,20 @@ describe("clientFormTabs (T-2347)", () => {
 });
 
 describe("tabOfField (T-2347)", () => {
-  it("puts payment days in the type's terms tab", () => {
-    expect(tabOfField("creditDays", "RECRUITMENT")).toBe("paymentTerms");
+  it("puts payment cycle and days in Recruitment commercials, or the payroll terms tab", () => {
+    expect(tabOfField("creditDays", "RECRUITMENT")).toBe("recruitmentCommercials");
+    expect(tabOfField("billingCycle", "RECRUITMENT")).toBe("recruitmentCommercials");
     expect(tabOfField("creditDays", "PAYROLL_STAFFING")).toBe("billingTerms");
-    // Shared by both services, so a Both client shows it once, in Payment terms (D-22347).
-    expect(tabOfField("creditDays", "BOTH")).toBe("paymentTerms");
     expect(tabOfField("billingCycle", "PAYROLL_STAFFING")).toBe("billingTerms");
+    // Shared by both services, so a Both client shows them once, in Recruitment commercials (D-22347).
+    expect(tabOfField("creditDays", "BOTH")).toBe("recruitmentCommercials");
+    expect(tabOfField("billingCycle", "BOTH")).toBe("recruitmentCommercials");
+  });
+
+  it("puts billing days in the type's terms tab", () => {
+    expect(tabOfField("billingDays", "RECRUITMENT")).toBe("paymentTerms");
+    expect(tabOfField("billingDays", "PAYROLL_STAFFING")).toBe("billingTerms");
+    expect(tabOfField("billingDays", "BOTH")).toBe("paymentTerms");
   });
 
   it("puts replacement days in Replacement policy, and nowhere for payroll staffing", () => {
@@ -62,7 +70,7 @@ describe("tabOfField (T-2347)", () => {
 
 describe("tabsWithErrors (T-2347)", () => {
   it("lists the tabs holding a refused field, in tab order", () => {
-    const error = new ApiError(400, ["x", "y", "z"], undefined, { creditDays: ["x"], name: ["y"], "commercial.feePaise": ["z"] });
+    const error = new ApiError(400, ["x", "y", "z"], undefined, { billingDays: ["x"], name: ["y"], creditDays: ["z"] });
     expect(tabsWithErrors(error, "RECRUITMENT")).toEqual(["company", "recruitmentCommercials", "paymentTerms"]);
   });
 
