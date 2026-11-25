@@ -19,7 +19,7 @@ export function ContactDialog({ row, onOpenChange }: { row: ReengagementItem | n
                   : "A new contact is not allowed now. The log below says why."}
               </DialogDescription>
             </DialogHeader>
-            <CandidateContacts key={row.id} candidateId={row.id} canAdd onLogged={() => onOpenChange(false)} />
+            <CandidateContacts key={row.id} candidateId={row.id} candidateName={row.name} canAdd onLogged={() => onOpenChange(false)} />
           </>
         )}
       </DialogContent>

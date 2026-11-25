@@ -13,7 +13,7 @@ import {
 } from '@fa/shared';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { submissionSearch } from '../common/live-submission.js';
-import { submissionScope } from '../common/data-scope.js';
+import { candidateWriteScope, submissionScope } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
@@ -32,9 +32,11 @@ import {
   sameJobBlock,
 } from './submissions.service.js';
 import {
+  INTERVIEW_DETAILS_NEED_TIME,
   NOT_OUTCOME_DECIDER,
   notJoiningConfirmer,
 } from './submission-messages.js';
+import { scheduleRound } from '../interviews/schedule-round.js';
 import {
   assertOutcomeDecider,
   confirmsJoiningOutcome,
@@ -47,6 +49,12 @@ vi.mock('../pipeline-config/pipeline-rules.js', async (importOriginal) => ({
     typeof import('../pipeline-config/pipeline-rules.js')
   >()),
   assertMoveAllowed: vi.fn().mockResolvedValue(undefined),
+}));
+
+// Booking a round is tested in interviews/schedule-round.spec.ts; here only the call with the submission (T-2356).
+vi.mock('../interviews/schedule-round.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../interviews/schedule-round.js')>()),
+  scheduleRound: vi.fn().mockResolvedValue('interview-1'),
 }));
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -787,6 +795,225 @@ describe('SubmissionsService', () => {
       await expect(service.create(as('BOSS'), body)).rejects.toThrow(
         new ConflictException(ALREADY_SUBMITTED),
       );
+    });
+  });
+
+  describe('createScreened with round 1 (T-2356)', () => {
+    let recordAnswers: ReturnType<typeof vi.fn>;
+    let screened: SubmissionsService;
+    const body = { candidateId: CANDIDATE, requirementId: REQUIREMENT };
+
+    beforeEach(() => {
+      vi.mocked(scheduleRound).mockClear();
+      recordAnswers = vi.fn().mockResolvedValue(undefined);
+      // One client stands in for the transaction, so the create's reads and the round see the same mocks.
+      prisma.$transaction = vi.fn((arg: unknown) =>
+        Array.isArray(arg)
+          ? Promise.all(arg)
+          : (arg as (client: typeof prisma) => Promise<unknown>)(prisma),
+      );
+      prisma.candidateContact.findFirst.mockResolvedValue({
+        outcome: 'INTERESTED',
+      });
+      // Not on this job yet, never joined; then the re-read after the round.
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(row('INTERVIEW_SCHEDULED'));
+      prisma.submission.findMany.mockResolvedValueOnce([]);
+      screened = new SubmissionsService(
+        prisma as unknown as PrismaService,
+        {
+          assertNoRequiredQuestions: vi.fn(),
+          recordAnswers,
+        } as unknown as PrescreeningService,
+      );
+    });
+
+    it('books round 1 at the given time in the same transaction and answers with the moved row', async () => {
+      const res = await screened.createScreened(
+        as('RECRUITER'),
+        {
+          ...body,
+          interviewAt: '2026-12-01T10:30:00+05:30',
+          interviewMode: 'VIDEO',
+          interviewLocation: 'meet.example/deepa',
+          interviewerName: 'Deepa HR',
+        },
+        { requireInterested: true },
+      );
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(recordAnswers).toHaveBeenCalledWith(
+        prisma,
+        REQUIREMENT,
+        SUBMISSION,
+        [],
+        undefined,
+      );
+      expect(scheduleRound).toHaveBeenCalledWith(prisma, {
+        submissionId: SUBMISSION,
+        scheduledAt: new Date('2026-12-01T05:00:00Z'),
+        timeSet: true,
+        mode: 'VIDEO',
+        location: 'meet.example/deepa',
+        interviewerName: 'Deepa HR',
+        createdById: ME,
+      });
+      // The round is booked after the submission and its answers.
+      expect(
+        vi.mocked(scheduleRound).mock.invocationCallOrder[0],
+      ).toBeGreaterThan(recordAnswers.mock.invocationCallOrder[0]);
+      expect(res.stage).toBe('INTERVIEW_SCHEDULED');
+      // The re-read is the caller's own read scope.
+      expect(prisma.submission.findFirst).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              { id: SUBMISSION },
+              submissionScope(as('RECRUITER')),
+              expect.anything(),
+            ],
+          },
+        }),
+      );
+    });
+
+    it('books a day-only round as the India day start with no time set', async () => {
+      await screened.createScreened(as('TL'), {
+        ...body,
+        interviewAt: '2026-12-31',
+      });
+      expect(scheduleRound).toHaveBeenCalledWith(prisma, {
+        submissionId: SUBMISSION,
+        scheduledAt: new Date('2026-12-30T18:30:00Z'),
+        timeSet: false,
+        mode: null,
+        location: null,
+        interviewerName: null,
+        createdById: ME,
+      });
+    });
+
+    it('books no round without a date and answers with the created row', async () => {
+      const res = await screened.createScreened(as('BOSS'), body);
+      expect(scheduleRound).not.toHaveBeenCalled();
+      expect(res.stage).toBe('INTERESTED');
+      // Only the two checks before the insert read a submission: no re-read.
+      expect(prisma.submission.findFirst).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      { interviewMode: 'PHONE' as const },
+      { interviewLocation: 'Room 2' },
+      { interviewerName: 'Deepa' },
+    ])(
+      'refuses %o without the date (400) and writes nothing',
+      async (extra) => {
+        await expect(
+          screened.createScreened(as('MANAGER'), { ...body, ...extra }),
+        ).rejects.toThrow(new BadRequestException(INTERVIEW_DETAILS_NEED_TIME));
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(prisma.submission.create).not.toHaveBeenCalled();
+        expect(scheduleRound).not.toHaveBeenCalled();
+      },
+    );
+
+    it('accepts cleared details (null) without a date', async () => {
+      await screened.createScreened(as('BOSS'), {
+        ...body,
+        interviewMode: null,
+        interviewLocation: null,
+        interviewerName: null,
+      });
+      expect(scheduleRound).not.toHaveBeenCalled();
+    });
+
+    it('refuses a missing client field (400) before any write, so no round is booked', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({
+        id: REQUIREMENT,
+        status: 'OPEN',
+        approvalStatus: 'APPROVED',
+        client: {
+          archivedAt: null,
+          requiredSubmissionFields: ['currentLocation'],
+        },
+      });
+      prisma.candidate.findFirst.mockResolvedValueOnce({
+        id: CANDIDATE,
+        currentLocation: '  ',
+      });
+      await expect(
+        screened.createScreened(as('RECRUITER'), {
+          ...body,
+          interviewAt: '2026-12-01',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.submission.create).not.toHaveBeenCalled();
+      expect(recordAnswers).not.toHaveBeenCalled();
+      expect(scheduleRound).not.toHaveBeenCalled();
+    });
+
+    it('refuses a candidate outside the caller’s write scope (400) and books nothing', async () => {
+      prisma.candidate.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        screened.createScreened(as('RECRUITER'), {
+          ...body,
+          interviewAt: '2026-12-01',
+        }),
+      ).rejects.toThrow(new BadRequestException(NO_CANDIDATE));
+      expect(prisma.candidate.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              { id: CANDIDATE },
+              candidateWriteScope(as('RECRUITER')),
+              { archivedAt: null },
+            ],
+          },
+        }),
+      );
+      expect(scheduleRound).not.toHaveBeenCalled();
+    });
+
+    it('refuses a requirement outside the caller’s scope (400) and books nothing', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        screened.createScreened(as('TL'), {
+          ...body,
+          interviewAt: '2026-12-01',
+        }),
+      ).rejects.toThrow(new BadRequestException(NO_REQUIREMENT));
+      expect(scheduleRound).not.toHaveBeenCalled();
+    });
+
+    it('refuses a candidate whose latest contact is not Interested (409) and books nothing', async () => {
+      prisma.candidateContact.findFirst.mockResolvedValueOnce({
+        outcome: 'NOT_INTERESTED',
+      });
+      await expect(
+        screened.createScreened(
+          as('RECRUITER'),
+          { ...body, interviewAt: '2026-12-01' },
+          { requireInterested: true },
+        ),
+      ).rejects.toThrow(
+        new ConflictException(notInterestedMessage('NOT_INTERESTED')),
+      );
+      expect(scheduleRound).not.toHaveBeenCalled();
+    });
+
+    it('lets a refused booking undo the whole request', async () => {
+      vi.mocked(scheduleRound).mockRejectedValueOnce(
+        new BadRequestException('This candidate is dropped.'),
+      );
+      await expect(
+        screened.createScreened(as('BOSS'), {
+          ...body,
+          interviewAt: '2026-12-01',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      // Thrown inside the one transaction callback, so Prisma rolls the submission back.
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
   });
 

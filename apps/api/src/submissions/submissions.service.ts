@@ -63,7 +63,11 @@ import {
   assertWithinSeatCap,
   assertWithinVendorCaps,
 } from '../vendors/vendor-caps.js';
-import { NO_JOINING_DATE, NO_SUBMISSION } from './submission-messages.js';
+import {
+  INTERVIEW_DETAILS_NEED_TIME,
+  NO_JOINING_DATE,
+  NO_SUBMISSION,
+} from './submission-messages.js';
 import type { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import type { ListSubmissionsQuery } from './dto/list-submissions.query.js';
 import type { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
@@ -356,9 +360,10 @@ export class SubmissionsService {
    * `POST /submissions` (T-888, D-161): `create`, then the requirement's pre-screening answers,
    * in one transaction. A missing mandatory answer or an unmet knockout is a 400 and no
    * submission is left behind. The vendor portal passes its own transaction and `hideKnockout`
-   * (T-881, D-181). Assigning a lead calls `create` directly and is not screened.
+   * (T-881, D-181). Assigning a lead calls `create` directly and is not screened. With `interviewAt` round 1 is booked
+   * in the same transaction (T-2356, D-22356); place, mode or interviewer without it is a 400.
    */
-  createScreened(
+  async createScreened(
     caller: Caller,
     dto: CreateSubmissionDto,
     options: {
@@ -380,6 +385,14 @@ export class SubmissionsService {
       requireInterested?: boolean;
     } = {},
   ): Promise<SubmissionResponse> {
+    const interviewAt = dto.interviewAt;
+    // Place, mode and interviewer describe the round the request books, so they need its date (T-2356, D-22356).
+    if (
+      !interviewAt &&
+      (dto.interviewLocation || dto.interviewerName || dto.interviewMode)
+    ) {
+      throw new BadRequestException(INTERVIEW_DETAILS_NEED_TIME);
+    }
     const run = async (tx: Prisma.TransactionClient) => {
       const submission = await this.create(
         caller,
@@ -398,9 +411,26 @@ export class SubmissionsService {
         dto.answers ?? [],
         options.hideKnockout,
       );
+      // Round 1 with the submission, or neither (T-2356, D-22356): the same write path as POST /interviews, which also
+      // moves the stage to Interview scheduled, so the candidate shows in Interview tracking.
+      if (interviewAt) {
+        const time = interviewTime(interviewAt);
+        await scheduleRound(tx, {
+          submissionId: submission.id,
+          scheduledAt: time.at,
+          timeSet: time.timeSet,
+          mode: dto.interviewMode ?? null,
+          location: dto.interviewLocation ?? null,
+          interviewerName: dto.interviewerName ?? null,
+          createdById: caller.id,
+        });
+      }
       return submission;
     };
-    return options.db ? run(options.db) : this.prisma.$transaction(run);
+    if (options.db) return run(options.db);
+    const submission = await this.prisma.$transaction(run);
+    // The booked round moved the stage after `create` read the row: answer with the row as it now is.
+    return interviewAt ? this.findOne(caller, submission.id) : submission;
   }
 
   /** The pre-screening answers and score of one submission. */

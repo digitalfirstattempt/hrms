@@ -347,7 +347,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
           )}
           {canContact && (
             <TabsContent value="contacts" className="pt-2">
-              <CandidateContacts candidateId={candidate.id} canAdd={!archived} />
+              <CandidateContacts candidateId={candidate.id} candidateName={candidate.name} canAdd={!archived} />
             </TabsContent>
           )}
           {canMerge && (

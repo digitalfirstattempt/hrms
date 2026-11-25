@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import { fieldInputsBody, flowStep, missingFieldsOf, stepShown, toSubmissionFieldCandidate } from "./interested-flow";
+
+const EMPTY = {
+  currentCtcPaise: null,
+  expectedCtcPaise: null,
+  noticePeriodDays: null,
+  currentLocation: null,
+  dateOfBirth: null,
+  skills: null,
+  resume: null,
+};
+const RESUME = { fileName: "deepa.pdf", mimeType: "application/pdf" as const, sizeBytes: 10, uploadedAt: "2026-11-26T05:00:00.000Z" };
+const file = (name: string, size: number) => ({ name, size }) as File;
+
+describe("flowStep (T-2356)", () => {
+  const base = { candidateId: "c", interested: true, clientId: "cl", requirementId: "r" };
+  it("waits on a candidate, then an Interested one, then the client, then the requirement", () => {
+    expect(flowStep({ ...base, candidateId: null })).toBe("candidate");
+    expect(flowStep({ ...base, interested: false })).toBe("candidate");
+    expect(flowStep({ ...base, clientId: null })).toBe("client");
+    // A requirement left over without a client still waits on the client.
+    expect(flowStep({ ...base, clientId: null, requirementId: "r" })).toBe("client");
+    expect(flowStep({ ...base, requirementId: null })).toBe("requirement");
+    expect(flowStep(base)).toBe("details");
+  });
+
+  it("keeps every step up to the current one on screen", () => {
+    expect(stepShown("candidate", "candidate")).toBe(true);
+    expect(stepShown("candidate", "client")).toBe(false);
+    expect(stepShown("requirement", "client")).toBe(true);
+    expect(stepShown("requirement", "details")).toBe(false);
+    expect(stepShown("details", "requirement")).toBe(true);
+    expect(stepShown("details", "details")).toBe(true);
+  });
+});
+
+describe("missing client fields (T-2356)", () => {
+  it("maps the response's resume to a key and keeps the rest", () => {
+    expect(toSubmissionFieldCandidate({ ...EMPTY, resume: RESUME, currentCtcPaise: 0 })).toMatchObject({ resumeKey: "deepa.pdf", currentCtcPaise: 0 });
+    expect(toSubmissionFieldCandidate(EMPTY).resumeKey).toBeNull();
+  });
+
+  it("is null while the candidate loads", () => {
+    expect(missingFieldsOf(undefined, ["resume"])).toBeNull();
+  });
+
+  it("lists the required fields not filled, in allow-list order, ignoring unknown keys", () => {
+    expect(missingFieldsOf(EMPTY, ["resume", "skills", "currentCtc", "favouriteColour"])).toEqual(["currentCtc", "skills", "resume"]);
+  });
+
+  it("counts blank text as missing and zero as filled", () => {
+    const candidate = { ...EMPTY, currentLocation: "  ", skills: "Excel", currentCtcPaise: 0, noticePeriodDays: 0, resume: RESUME };
+    expect(missingFieldsOf(candidate, ["currentLocation", "skills", "currentCtc", "noticePeriod", "resume"])).toEqual(["currentLocation"]);
+  });
+
+  it("is empty when the client requires nothing", () => {
+    expect(missingFieldsOf(EMPTY, [])).toEqual([]);
+  });
+});
+
+describe("fieldInputsBody (T-2356)", () => {
+  it("turns the inputs into the PATCH body: rupees to paise, days, trimmed text", () => {
+    const { body, errors } = fieldInputsBody(["currentCtc", "expectedCtc", "noticePeriod", "currentLocation", "dateOfBirth", "skills"], {
+      currentCtc: "4,50,000.5",
+      expectedCtc: "0",
+      noticePeriod: "30",
+      currentLocation: " Pune ",
+      dateOfBirth: "1998-02-28",
+      skills: " Tally ",
+    });
+    expect(errors).toEqual({});
+    expect(body).toEqual({
+      currentCtcPaise: 45000050,
+      expectedCtcPaise: 0,
+      noticePeriodDays: 30,
+      currentLocation: "Pune",
+      dateOfBirth: "1998-02-28",
+      skills: "Tally",
+    });
+  });
+
+  it("sends only the missing fields", () => {
+    expect(fieldInputsBody(["skills"], { skills: "Excel", currentLocation: "Pune" }).body).toEqual({ skills: "Excel" });
+  });
+
+  it("has no body when nothing is missing or only the resume is", () => {
+    expect(fieldInputsBody([], {})).toEqual({ body: null, errors: {} });
+    expect(fieldInputsBody(["resume"], { resume: file("cv.pdf", 100) })).toEqual({ body: null, errors: {} });
+  });
+
+  it("requires every missing field, blank text included", () => {
+    const { body, errors } = fieldInputsBody(["currentCtc", "currentLocation", "dateOfBirth", "skills"], { currentLocation: "   " });
+    expect(body).toBeNull();
+    expect(errors).toEqual({
+      currentCtc: "Enter the current CTC.",
+      currentLocation: "Enter the current location.",
+      dateOfBirth: "Enter the date of birth.",
+      skills: "Enter the skills.",
+    });
+  });
+
+  it("refuses an amount that is not rupees with at most two decimals", () => {
+    expect(fieldInputsBody(["currentCtc"], { currentCtc: "4.505" }).errors.currentCtc).toMatch(/amount in rupees/);
+    expect(fieldInputsBody(["expectedCtc"], { expectedCtc: "-1" }).errors.expectedCtc).toMatch(/amount in rupees/);
+  });
+
+  it("takes notice from 0 to 365 whole days", () => {
+    expect(fieldInputsBody(["noticePeriod"], { noticePeriod: "0" }).body).toEqual({ noticePeriodDays: 0 });
+    expect(fieldInputsBody(["noticePeriod"], { noticePeriod: "365" }).body).toEqual({ noticePeriodDays: 365 });
+    for (const bad of ["366", "-1", "1.5", "abc"]) {
+      expect(fieldInputsBody(["noticePeriod"], { noticePeriod: bad }).errors.noticePeriod).toMatch(/whole days, 0 to 365/);
+    }
+  });
+
+  it("needs a resume file the API takes", () => {
+    expect(fieldInputsBody(["resume"], {}).errors.resume).toBe("Choose the resume file.");
+    expect(fieldInputsBody(["resume"], { resume: null }).errors.resume).toBe("Choose the resume file.");
+    expect(fieldInputsBody(["resume"], { resume: file("cv.png", 10) }).errors.resume).toMatch(/PDF, DOC or DOCX/);
+    expect(fieldInputsBody(["resume"], { resume: file("cv.pdf", 0) }).errors.resume).toMatch(/empty/);
+  });
+});

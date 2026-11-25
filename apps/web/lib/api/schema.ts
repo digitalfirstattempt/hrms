@@ -16547,6 +16547,12 @@ export interface components {
             /** Format: uuid */
             requirementId: string;
             answers?: components["schemas"]["PrescreenAnswerDto"][];
+            /** @description A day `YYYY-MM-DD`, or a date-time with an offset. */
+            interviewAt?: string;
+            /** @enum {string|null} */
+            interviewMode?: "IN_PERSON" | "VIDEO" | "PHONE" | null;
+            interviewLocation?: string | null;
+            interviewerName?: string | null;
         };
         MoveSubmissionDto: {
             /** @enum {string} */
