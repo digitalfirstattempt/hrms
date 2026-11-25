@@ -75,6 +75,17 @@ export function useJoiningDocuments(id: string) {
   });
 }
 
+/**
+ * The three payouts of one joining (`GET /joinings/:id/payouts`, T-2366): the API leaves the client fee and vendor
+ * payout out for a role that may not see them, so only the keys present are shown.
+ */
+export function useJoiningPayouts(id: string) {
+  return useQuery({
+    queryKey: [JOININGS, "payouts", id],
+    queryFn: () => unwrap(api.GET("/joinings/{id}/payouts", { params: { path: { id } } })),
+  });
+}
+
 /** Sets one document to Pending, Received or Waived (`PATCH /joinings/:id/documents/:documentType`); the list's pending counts refresh too. */
 export function useSetJoiningDocument(id: string) {
   const queryClient = useQueryClient();

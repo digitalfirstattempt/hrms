@@ -6532,6 +6532,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/joinings/{id}/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JoiningsController_payouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/joinings/{id}/billing-days": {
         parameters: {
             query?: never;
@@ -19787,6 +19803,51 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        JoiningClientFee: {
+            amountPaise: number | null;
+            /** @enum {string|null} */
+            basis: "JD_PERCENT" | "JD_SLAB" | "JD_FLAT" | "SOURCING" | "CLIENT_PERCENT" | "CLIENT_SLAB" | "CLIENT_MILESTONE" | "CLIENT" | null;
+            /** @enum {string|null} */
+            missing: "OFFERED_CTC" | "MONTHLY_TAKE_HOME" | null;
+            fromSnapshot: boolean;
+        };
+        JoiningIncentive: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED" | "LAPSED";
+            amountPaise: number;
+            /** Format: date */
+            dueOn: string;
+            ruleName: string;
+            recipient: components["schemas"]["SubmissionPerson"];
+            held: boolean;
+        };
+        JoiningPayoutVendor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        JoiningVendorPayout: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "DUE" | "PAID" | "CANCELLED";
+            amountPaise: number;
+            outstandingPaise: number;
+            /** Format: date */
+            dueOn: string;
+            vendor: components["schemas"]["JoiningPayoutVendor"];
+        };
+        JoiningPayoutsResponse: {
+            /** Format: uuid */
+            joiningId: string;
+            clientFee?: components["schemas"]["JoiningClientFee"];
+            /** @enum {string} */
+            incentiveState: "NOT_RAISED" | "RAISED";
+            incentives: components["schemas"]["JoiningIncentive"][];
+            vendorPayout?: components["schemas"]["JoiningVendorPayout"] | null;
         };
         CreateJoiningDto: {
             /** Format: uuid */
@@ -43942,6 +44003,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JoiningChangePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JoiningsController_payouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoiningPayoutsResponse"];
                 };
             };
             /** @description Not found or outside your scope. */

@@ -7,6 +7,7 @@ import type { Role } from '@fa/shared';
 import { billableJoiningScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { SetBillingDaysDto } from './dto/set-billing-days.dto.js';
 import {
   ALREADY_BILLED,
@@ -75,7 +76,10 @@ function mock(
 }
 
 const service = (prisma: object) =>
-  new JoiningsService(prisma as unknown as PrismaService);
+  new JoiningsService(
+    prisma as unknown as PrismaService,
+    {} as FeeRevisionsService,
+  );
 
 describe('JoiningsService.setBillingDays', () => {
   it('is 404 outside the finance view, looked up under billableJoiningScope and the live rule', async () => {

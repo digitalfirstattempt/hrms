@@ -28,6 +28,7 @@ import {
   JoiningResponse,
 } from './dto/joining.response.js';
 import { ListJoiningsQuery } from './dto/list-joinings.query.js';
+import { JoiningPayoutsResponse } from './dto/joining-payouts.response.js';
 import { SetBillingDaysDto } from './dto/set-billing-days.dto.js';
 import { UpdateJoiningDto } from './dto/update-joining.dto.js';
 import { JoiningsService } from './joinings.service.js';
@@ -76,6 +77,21 @@ export class JoiningsController {
     @Query() query: PaginationQuery,
   ): Promise<JoiningChangePage> {
     return this.joinings.changes(user, id, query);
+  }
+
+  /**
+   * The client fee, the incentives and the vendor payout of one joining, shaped per role (T-2366, D-22366): the fee and
+   * the vendor payout only for `JOINING_PAYOUT_ALL_ROLES`, the incentives in the caller's incentive scope. Read only.
+   */
+  @Get(':id/payouts')
+  @RequirePermission('joinings', 'view')
+  @ApiOkResponse({ type: JoiningPayoutsResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  payouts(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<JoiningPayoutsResponse> {
+    return this.joinings.payouts(user, id);
   }
 
   @Post()

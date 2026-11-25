@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
+import { JoiningPayouts } from "./joining-payouts";
 import { JoiningRemarksSection, JoiningStatusSection } from "./joining-status";
 import { useJoiningChanges, useMoveJoining, useScheduleJoining, type Joining } from "./queries";
 
@@ -30,6 +31,7 @@ export function JoiningSheet({ open, onOpenChange, joining }: { open: boolean; o
         </SheetHeader>
         {open && joining && canScheduleJoining(me.role) && <JoiningStatusSection joining={joining} onDone={() => onOpenChange(false)} />}
         {open && joining && canScheduleJoining(me.role) && <JoiningRemarksSection joining={joining} onDone={() => onOpenChange(false)} />}
+        {open && joining && <JoiningPayouts id={joining.id} hasVendor={joining.vendor !== null} />}
         {open && <JoiningForm joining={joining} onDone={() => onOpenChange(false)} />}
       </SheetContent>
     </Sheet>

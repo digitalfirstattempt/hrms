@@ -14,6 +14,18 @@ export function canScheduleJoining(role: Role): boolean {
 }
 
 /**
+ * Roles that see all three payouts of a joining (T-2366, D-22366, Excel note 2026-11-26): the client fee, the
+ * incentives and the vendor payout. Every other role gets only the incentives in its incentive scope (a Recruiter
+ * their own); the API leaves the fee and vendor payout keys out of their response. Values still follow each
+ * payout's own scope (`incentiveScope`, `vendorPayoutScope`).
+ */
+export const JOINING_PAYOUT_ALL_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satisfies readonly Role[];
+
+export function canSeeAllJoiningPayouts(role: Role): boolean {
+  return JOINING_PAYOUT_ALL_ROLES.some((r) => r === role);
+}
+
+/**
  * The documents every joiner brings on the first day (T-768, D-121): one list for every client, the
  * only place it is written. The Prisma enum `JoiningDocumentType` follows it.
  */
