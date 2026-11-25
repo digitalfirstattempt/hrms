@@ -32,4 +32,8 @@ export class ParsedResumeResponse {
   /** The highest qualification named, such as `B.Com` or `MBA` (T-1713). */
   @ApiProperty({ type: String, nullable: true })
   education: string | null;
+
+  /** Total work experience in whole months, from a line that names experience (T-2354). */
+  @ApiProperty({ type: Number, nullable: true })
+  experienceMonths: number | null;
 }

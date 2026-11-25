@@ -58787,6 +58787,10 @@
           "education": {
             "type": "string",
             "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true
           }
         },
         "required": [
@@ -58797,7 +58801,8 @@
           "dateOfBirth",
           "gender",
           "skills",
-          "education"
+          "education",
+          "experienceMonths"
         ]
       },
       "CandidateFieldType": {

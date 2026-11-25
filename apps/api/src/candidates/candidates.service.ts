@@ -743,6 +743,7 @@ export class CandidatesService {
         gender: null,
         skills: null,
         education: null,
+        experienceMonths: null,
       };
     }
     return {

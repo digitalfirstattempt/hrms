@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { experienceToMonths, monthsToYearsAndMonths, resumeProblem } from "./format";
+import { experienceFromResume, experienceToMonths, monthsToYearsAndMonths, resumeProblem } from "./format";
 
 describe("experienceToMonths", () => {
   it.each([
@@ -23,6 +23,25 @@ describe("monthsToYearsAndMonths", () => {
     expect(monthsToYearsAndMonths(null)).toEqual({ years: "", months: "" });
     expect(monthsToYearsAndMonths(30)).toEqual({ years: "2", months: "6" });
     expect(monthsToYearsAndMonths(0)).toEqual({ years: "0", months: "0" });
+  });
+});
+
+describe("experienceFromResume", () => {
+  it("splits the parsed months into empty inputs", () => {
+    expect(experienceFromResume(66, "", "")).toEqual({ years: "5", months: "6" });
+    expect(experienceFromResume(84, " ", "")).toEqual({ years: "7", months: "0" });
+    expect(experienceFromResume(0, "", "")).toEqual({ years: "0", months: "0" });
+    expect(experienceFromResume(8, "", "")).toEqual({ years: "0", months: "8" });
+  });
+
+  it("fills nothing when the resume gave no figure", () => {
+    expect(experienceFromResume(null, "", "")).toBeNull();
+  });
+
+  it("never overwrites a typed value", () => {
+    expect(experienceFromResume(60, "3", "")).toBeNull();
+    expect(experienceFromResume(60, "", "4")).toBeNull();
+    expect(experienceFromResume(60, "0", "0")).toBeNull();
   });
 });
 

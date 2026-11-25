@@ -15941,6 +15941,7 @@ export interface components {
             gender: "MALE" | "FEMALE" | "OTHER" | null;
             skills: string | null;
             education: string | null;
+            experienceMonths: number | null;
         };
         /** @enum {string} */
         CandidateFieldType: "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT";

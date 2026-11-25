@@ -5,6 +5,7 @@ import {
 } from '@fa/shared';
 import { normalizeEmail } from '../auth/email.js';
 import { fromDbDate, toDbDate } from '../common/date-only.js';
+import { MAX_EXPERIENCE_MONTHS } from './dto/create-candidate.dto.js';
 
 /**
  * What a resume's text gave (T-1647, FLOW-026). Every field is a guess for the recruiter to check, so a field we are
@@ -20,6 +21,8 @@ export type ParsedResume = {
   skills: string | null;
   /** The highest qualification named, as a short label such as `B.Com` or `MBA` (T-1713). */
   education: string | null;
+  /** Total work experience in whole months, read from a line that names experience (T-2354). */
+  experienceMonths: number | null;
 };
 
 const MONTHS = [
@@ -221,6 +224,48 @@ function educationOf(text: string): string | null {
   return null;
 }
 
+/** A line that talks about experience (`Total experience`, `Exp.`, `Work ex`, `Experienced`), not `expected`. */
+const EXPERIENCE_LABEL = /\bexp(?:erience[ds]?)?\b|\bwork\s*ex\b/i;
+/** `5 years`, `5.5 yrs`, `7+ years`, `3 years 4 months`, `3 yrs and 4 mos`. */
+const YEARS =
+  /(?<![\d.])(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b\.?(?:\s*(?:and|,|&)?\s*(\d+)\s*(?:months?|mons?|mths?|mos?)\b)?/i;
+/** `8 months` on its own. */
+const MONTHS_ONLY = /(?<![\d.])(\d+)\s*\+?\s*(?:months?|mons?|mths?|mos?)\b/i;
+
+/** The duration a line names, in whole months, or null; a decimal year is rounded to the month. */
+function durationOf(line: string): number | null {
+  const years = YEARS.exec(line);
+  if (years) {
+    const extra = years[2] === undefined ? 0 : Number(years[2]);
+    if (extra > 11) return null;
+    return Math.round(Number(years[1]) * 12) + extra;
+  }
+  const months = MONTHS_ONLY.exec(line);
+  return months ? Number(months[1]) : null;
+}
+
+/**
+ * Total experience in months from the first line that names experience and a duration. A `Total experience` label
+ * with the figure on the next line is read too. Over 50 years is a misread and gives null.
+ */
+function experienceOf(text: string): number | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== '');
+  for (const [i, line] of lines.entries()) {
+    if (!EXPERIENCE_LABEL.test(line)) continue;
+    let months = durationOf(line);
+    if (months === null && /\btotal\b/i.test(line) && i + 1 < lines.length) {
+      months = durationOf(lines[i + 1]);
+    }
+    if (months !== null) {
+      return months <= MAX_EXPERIENCE_MONTHS ? months : null;
+    }
+  }
+  return null;
+}
+
 /** Picks the contact and profile fields out of a resume's plain text. `today` is `YYYY-MM-DD`. */
 export function parseResumeText(text: string, today: string): ParsedResume {
   const email = EMAIL.exec(text);
@@ -232,5 +277,6 @@ export function parseResumeText(text: string, today: string): ParsedResume {
     gender: genderOf(text),
     skills: skillsOf(text),
     education: educationOf(text),
+    experienceMonths: experienceOf(text),
   };
 }
