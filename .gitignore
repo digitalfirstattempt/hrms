@@ -33,3 +33,6 @@ backups/
 QA_Jobs/qa.db*
 QA_Jobs/runs/
 QA_Jobs/dashboard.html
+
+# graphify knowledge graph: local, rebuilt by the main session (T-2353)
+graphify-out/
