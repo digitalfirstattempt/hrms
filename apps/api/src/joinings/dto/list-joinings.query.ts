@@ -1,4 +1,8 @@
-import { JOINING_STATUSES, MONTH_PATTERN, type JoiningStatus } from '@fa/shared';
+import {
+  JOINING_STATUSES,
+  MONTH_PATTERN,
+  type JoiningStatus,
+} from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -73,6 +77,15 @@ export class ListJoiningsQuery extends PaginationQuery {
   )
   @IsBoolean()
   replacementChoice?: boolean;
+
+  /** Only confirmed joinings (T-2361): the candidate is at Joined now, Active included (`JOINED_JOINING`). */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(
+    ({ value }: { value: unknown }) => value === true || value === 'true',
+  )
+  @IsBoolean()
+  joined?: boolean;
 
   /** Only joinings at one status (T-2061, D-2190). */
   @ApiPropertyOptional({ enum: JOINING_STATUSES })

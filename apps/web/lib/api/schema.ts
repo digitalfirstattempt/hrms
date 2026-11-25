@@ -19661,6 +19661,11 @@ export interface components {
             code: number;
             name: string;
         };
+        JoiningConfirmation: {
+            by: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            at: string;
+        };
         JoiningResponse: {
             /** Format: uuid */
             id: string;
@@ -19693,6 +19698,11 @@ export interface components {
             finalRemarkBy: components["schemas"]["SubmissionPerson"] | null;
             /** Format: date-time */
             finalRemarkAt: string | null;
+            employeeCode: string | null;
+            replacementDays: number | null;
+            /** @enum {string|null} */
+            payoutStatus?: "DUE" | "PAID" | "CANCELLED" | null;
+            joinedConfirmation: components["schemas"]["JoiningConfirmation"] | null;
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
             createdAt: string;
@@ -19747,6 +19757,7 @@ export interface components {
             /** @example 2026-11-20 */
             droppedOn?: string | null;
             finalRemark?: string | null;
+            employeeCode?: string | null;
         };
         SetBillingDaysDto: {
             /** @example 45 */
@@ -43713,6 +43724,7 @@ export interface operations {
                 droppedAfterJoining?: boolean;
                 clientId?: string;
                 replacementChoice?: boolean;
+                joined?: boolean;
                 status?: "SCHEDULED" | "JOINED" | "ACTIVE" | "NOT_JOINED" | "DROPPED";
             };
             header?: never;

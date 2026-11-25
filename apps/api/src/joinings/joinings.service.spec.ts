@@ -9,7 +9,9 @@ import {
   joiningScope,
   onboardingJoiningScope,
   submissionScope,
+  vendorPayoutScope,
 } from '../common/data-scope.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { OnboardingPerson } from '../clients/onboarding-owner.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
@@ -22,7 +24,9 @@ import {
   CHANGED_MEANWHILE,
   dateFilter,
   JoiningsService,
+  joiningSelect,
   joiningsReach,
+  readsPayoutStatus,
   NOT_REMARK_WRITER,
   NOT_SELECTED,
   LAST_DAY_AFTER_JOINING,
@@ -105,6 +109,9 @@ const joiningRow = (
   annualCtcPaise,
   lastWorkingDay: null,
   billingDays: 30,
+  employeeCode: null as string | null,
+  rateSnapshotAt: null as Date | null,
+  rateReplacementDays: null as number | null,
   submission: {
     id: SUBMISSION,
     stage: 'SELECTED',
@@ -112,6 +119,8 @@ const joiningRow = (
       id: 'r',
       code: 1,
       title: 'Developer',
+      approvalStatus: 'APPROVED',
+      replacementDays: 90 as number | null,
       client: {
         id: 'cl',
         name: 'Deepa Pvt Ltd',
@@ -182,6 +191,12 @@ function mock(
         return {};
       }),
     },
+    joiningEmployeeCodeChange: {
+      create: vi.fn().mockImplementation(async () => {
+        order.push('emp id log');
+        return {};
+      }),
+    },
     // No vendor payout still due (T-764): `moveDuePayout` finds none and writes nothing.
     vendorPayout: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -231,6 +246,9 @@ function mock(
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
     },
+    // The Joined confirmation and the payout status of a page (T-2361): none unless a test sets them.
+    submissionStageChange: { findMany: vi.fn().mockResolvedValue([]) },
+    vendorPayout: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi
       .fn()
       .mockImplementation(
@@ -558,7 +576,7 @@ describe('JoiningsService.update', () => {
       updateDto({ joiningDate: '2026-11-02', annualCtcPaise: 60_000_000 }),
     );
     expect(tx.joining.updateMany).toHaveBeenCalledWith({
-      where: { id: JOINING, joiningDate: D0 },
+      where: { id: JOINING, joiningDate: D0, employeeCode: null },
       data: {
         joiningDate: D0,
         annualCtcPaise: 60_000_000,
@@ -616,7 +634,7 @@ describe('JoiningsService.update', () => {
       updateDto({ joiningDate: '2026-11-09', note: 'Notice period' }),
     );
     expect(tx.joining.updateMany).toHaveBeenCalledWith({
-      where: { id: JOINING, joiningDate: D0 },
+      where: { id: JOINING, joiningDate: D0, employeeCode: null },
       data: {
         joiningDate: new Date('2026-11-09T00:00:00.000Z'),
         lastWorkingDay: null,
@@ -824,5 +842,311 @@ describe('JoiningsService.changes', () => {
       ['2026-11-02', '2026-11-09'],
       [null, '2026-11-02'],
     ]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The Joined tab and the EMP ID (T-2361, D-22361).
+// ---------------------------------------------------------------------------------------------
+
+describe('JoiningsService.list: the Joined tab (T-2361)', () => {
+  const query = (over: Partial<ListJoiningsQuery> = {}) =>
+    ({ page: 1, pageSize: 20, ...over }) as ListJoiningsQuery;
+  const joinedRow = () => {
+    const row = joiningRow(D0, 120_000_000);
+    row.submission.stage = 'JOINED';
+    row.employeeCode = 'EMP-0042';
+    return row;
+  };
+  const MOVE = {
+    submissionId: SUBMISSION,
+    changedBy: { id: 'tl', name: 'Deepa TL' },
+    createdAt: new Date('2026-11-02T06:30:00.000Z'),
+  };
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+    'joined=true adds JOINED_JOINING next to the %s scope and the live rule, for rows and count',
+    async (role) => {
+      const { prisma } = mock();
+      await service(prisma).list(caller(role), query({ joined: true }));
+      const findMany = prisma.joining.findMany.mock.calls[0]?.[0];
+      expect(findMany.where.AND).toEqual([
+        joiningsReach(caller(role)),
+        { submission: LIVE_SUBMISSION },
+        JOINED_JOINING,
+      ]);
+      expect(prisma.joining.count.mock.calls[0]?.[0].where).toEqual(
+        findMany.where,
+      );
+    },
+  );
+
+  it('joined=false or left out adds no Joined filter', async () => {
+    const { prisma } = mock();
+    await service(prisma).list(caller('BOSS'), query({ joined: false }));
+    expect(prisma.joining.findMany.mock.calls[0]?.[0].where.AND).toHaveLength(
+      2,
+    );
+  });
+
+  it('maps the EMP ID, the CTC, the replacement days and who confirmed the joining when', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([joinedRow()]);
+    prisma.joining.count.mockResolvedValue(1);
+    prisma.submissionStageChange.findMany.mockResolvedValue([MOVE]);
+    const page = await service(prisma).list(
+      caller('MANAGER'),
+      query({ joined: true }),
+    );
+    expect(page.items[0]).toMatchObject({
+      employeeCode: 'EMP-0042',
+      annualCtcPaise: 120_000_000,
+      replacementDays: 90,
+      joinedConfirmation: {
+        by: { id: 'tl', name: 'Deepa TL' },
+        at: '2026-11-02T06:30:00.000Z',
+      },
+    });
+    // The snapshot and the live JD fields are read, never returned.
+    expect(page.items[0]).not.toHaveProperty('rateSnapshotAt');
+    expect(page.items[0]).not.toHaveProperty('rateReplacementDays');
+    expect(page.items[0].submission.requirement).not.toHaveProperty(
+      'approvalStatus',
+    );
+    // The latest move to Joined of each submission on the page, one query.
+    expect(prisma.submissionStageChange.findMany).toHaveBeenCalledWith({
+      where: { submissionId: { in: [SUBMISSION] }, toStage: 'JOINED' },
+      distinct: ['submissionId'],
+      orderBy: [{ submissionId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        submissionId: true,
+        changedBy: { select: { id: true, name: true } },
+        createdAt: true,
+      },
+    });
+  });
+
+  it('reads no confirmation for rows not at Joined, and gives null', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([joiningRow()]);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+    expect(page.items[0].joinedConfirmation).toBeNull();
+    expect(page.items[0].employeeCode).toBeNull();
+  });
+
+  it('gives a null confirmation to a Joined row whose move is not found', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([joinedRow()]);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(page.items[0].joinedConfirmation).toBeNull();
+  });
+
+  it('takes the snapshot replacement days over the live JD once at Joined', async () => {
+    const { prisma } = mock();
+    const row = joinedRow();
+    row.rateSnapshotAt = new Date('2026-11-02T06:30:00.000Z');
+    row.rateReplacementDays = 60;
+    prisma.joining.findMany.mockResolvedValue([row]);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(page.items[0].replacementDays).toBe(60);
+  });
+
+  it('a snapshot with no days stays null, never falling back to the live JD', async () => {
+    const { prisma } = mock();
+    const row = joinedRow();
+    row.rateSnapshotAt = new Date('2026-11-02T06:30:00.000Z');
+    prisma.joining.findMany.mockResolvedValue([row]);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(page.items[0].replacementDays).toBeNull();
+  });
+
+  it('gives no replacement days from a JD that is not approved', async () => {
+    const { prisma } = mock();
+    const row = joinedRow();
+    row.submission.requirement.approvalStatus = 'PENDING';
+    prisma.joining.findMany.mockResolvedValue([row]);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(page.items[0].replacementDays).toBeNull();
+  });
+
+  it('selects the replacement days only for a role that may read them, and gives a Recruiter null', async () => {
+    expect(joiningSelect(caller('RECRUITER')).rateReplacementDays).toBe(false);
+    expect(
+      joiningSelect(caller('RECRUITER')).submission.select.requirement.select
+        .replacementDays,
+    ).toBe(false);
+    for (const role of ['BOSS', 'MANAGER', 'TL'] as const) {
+      expect(joiningSelect(caller(role)).rateReplacementDays).toBe(true);
+    }
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([joinedRow()]);
+    const page = await service(prisma).list(caller('RECRUITER'), query());
+    expect(prisma.joining.findMany.mock.calls[0]?.[0].select).toEqual(
+      joiningSelect(caller('RECRUITER')),
+    );
+    expect(page.items[0].replacementDays).toBeNull();
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'a %s reads the latest payout status of each joining in their payout scope',
+    async (role) => {
+      const { prisma } = mock();
+      prisma.joining.findMany.mockResolvedValue([joinedRow()]);
+      prisma.vendorPayout.findMany.mockResolvedValue([
+        { joiningId: JOINING, status: 'PAID' },
+      ]);
+      const page = await service(prisma).list(caller(role), query());
+      expect(prisma.vendorPayout.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { joiningId: { in: [JOINING] } },
+            vendorPayoutScope(caller(role)),
+          ],
+        },
+        distinct: ['joiningId'],
+        orderBy: [{ joiningId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        select: { joiningId: true, status: true },
+      });
+      expect(page.items[0].payoutStatus).toBe('PAID');
+    },
+  );
+
+  it('gives null when the joining has no payout the caller may read', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([joinedRow()]);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(page.items[0]).toHaveProperty('payoutStatus', null);
+  });
+
+  it.each<Role>(['TL', 'RECRUITER'])(
+    'a %s reads no payout and the response leaves the key out (D-22361)',
+    async (role) => {
+      const { prisma } = mock();
+      prisma.joining.findMany.mockResolvedValue([joinedRow()]);
+      const page = await service(prisma).list(caller(role), query());
+      expect(prisma.vendorPayout.findMany).not.toHaveBeenCalled();
+      expect(page.items[0]).not.toHaveProperty('payoutStatus');
+    },
+  );
+
+  it('reads nothing more for an empty page', async () => {
+    const { prisma } = mock();
+    await service(prisma).list(caller('BOSS'), query({ joined: true }));
+    expect(prisma.vendorPayout.findMany).not.toHaveBeenCalled();
+    expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+  });
+
+  it('readsPayoutStatus is exactly VENDOR_PAYOUT_READ_ROLES', () => {
+    expect(
+      (['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'] as const).filter(
+        readsPayoutStatus,
+      ),
+    ).toEqual(['BOSS', 'MANAGER', 'ACCOUNTS']);
+  });
+});
+
+describe('JoiningsService.update: EMP ID (T-2361)', () => {
+  const withCode = (code: string | null) => {
+    const row = joiningRow();
+    row.employeeCode = code;
+    return row;
+  };
+
+  it('writes the code, guarded by the one read, and logs from and to with the caller in the same transaction', async () => {
+    const { prisma, tx, order } = mock();
+    await service(prisma).update(
+      caller('RECRUITER'),
+      JOINING,
+      updateDto({ joiningDate: '2026-11-02', employeeCode: 'EMP-0042' }),
+    );
+    expect(tx.joining.updateMany).toHaveBeenCalledWith({
+      where: { id: JOINING, joiningDate: D0, employeeCode: null },
+      data: expect.objectContaining({ employeeCode: 'EMP-0042' }),
+    });
+    expect(tx.joiningEmployeeCodeChange.create).toHaveBeenCalledWith({
+      data: {
+        joiningId: JOINING,
+        fromCode: null,
+        toCode: 'EMP-0042',
+        changedById: ME,
+      },
+    });
+    expect(order).toEqual(['update joining', 'emp id log']);
+    // An EMP ID alone keeps the date: no date log row.
+    expect(tx.joiningChange.create).not.toHaveBeenCalled();
+  });
+
+  it('clears the code with null and logs it', async () => {
+    const { prisma, tx } = mock({ current: withCode('EMP-0042') });
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({ joiningDate: '2026-11-02', employeeCode: null }),
+    );
+    expect(tx.joining.updateMany.mock.calls[0]?.[0]).toMatchObject({
+      where: { employeeCode: 'EMP-0042' },
+      data: { employeeCode: null },
+    });
+    expect(tx.joiningEmployeeCodeChange.create).toHaveBeenCalledWith({
+      data: {
+        joiningId: JOINING,
+        fromCode: 'EMP-0042',
+        toCode: null,
+        changedById: ME,
+      },
+    });
+  });
+
+  it('refuses the same code alone, and writes nothing', async () => {
+    const { prisma, tx } = mock({ current: withCode('EMP-0042') });
+    await expect(
+      service(prisma).update(
+        caller(),
+        JOINING,
+        updateDto({ joiningDate: '2026-11-02', employeeCode: 'EMP-0042' }),
+      ),
+    ).rejects.toThrow(new BadRequestException(SAME_DATE));
+    expect(tx.joining.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps the code and writes no EMP ID row when the body leaves it out or repeats it', async () => {
+    const { prisma, tx } = mock({ current: withCode('EMP-0042') });
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({ employeeCode: 'EMP-0042' }),
+    );
+    expect(tx.joining.updateMany.mock.calls[0]?.[0].data).not.toHaveProperty(
+      'employeeCode',
+    );
+    expect(tx.joiningEmployeeCodeChange.create).not.toHaveBeenCalled();
+  });
+
+  it('is 404 for a joining outside the write scope, and writes nothing', async () => {
+    const { prisma, tx } = mock({ current: null });
+    await expect(
+      service(prisma).update(
+        caller('TL'),
+        JOINING,
+        updateDto({ employeeCode: 'EMP-0042' }),
+      ),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.joining.findFirst.mock.calls[0]?.[0].where.AND[1]).toEqual(
+      joiningsReach(caller('TL'), true),
+    );
+    expect(tx.joiningEmployeeCodeChange.create).not.toHaveBeenCalled();
+  });
+
+  it('is 409 when the code changed between the read and the write, and logs nothing', async () => {
+    const { prisma, tx } = mock({ updated: 0 });
+    await expect(
+      service(prisma).update(
+        caller(),
+        JOINING,
+        updateDto({ joiningDate: '2026-11-02', employeeCode: 'EMP-0042' }),
+      ),
+    ).rejects.toThrow(new ConflictException(CHANGED_MEANWHILE));
+    expect(tx.joiningEmployeeCodeChange.create).not.toHaveBeenCalled();
   });
 });

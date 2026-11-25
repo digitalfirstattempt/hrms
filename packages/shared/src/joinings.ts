@@ -78,3 +78,6 @@ export function joiningStatusOf(stage: string, activeSince: string | null, everJ
   if (stage === "JOINED") return activeSince ? "ACTIVE" : "JOINED";
   return "SCHEDULED";
 }
+
+/** Longest EMP ID on a joining, the client's employee ID for the joiner (T-2361); the API DTO and the DB CHECK say the same. */
+export const JOINING_EMPLOYEE_CODE_MAX = 50;

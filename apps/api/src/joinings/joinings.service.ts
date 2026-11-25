@@ -6,9 +6,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  canSeeReplacementDays,
   JOINING_DOCUMENT_TYPES,
   joiningStatusOf,
+  VENDOR_PAYOUT_READ_ROLES,
   type JoiningStatus,
+  type Role,
+  type VendorPayoutStatus,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
@@ -18,6 +22,7 @@ import {
   onboardingJoiningScope,
   recordOwnerFilter,
   submissionWriteScope,
+  vendorPayoutScope,
 } from '../common/data-scope.js';
 import {
   ONBOARDING_CLIENT,
@@ -105,73 +110,117 @@ export const ALREADY_BILLED =
 
 const PERSON = { select: { id: true, name: true } } as const;
 
-const JOINING_SELECT = {
-  id: true,
-  joiningDate: true,
-  annualCtcPaise: true,
-  monthlyTakeHomePaise: true,
-  lastWorkingDay: true,
-  activeSince: true,
-  droppedOn: true,
-  billingDays: true,
-  submission: {
-    select: {
-      ...SUBMISSION_BRIEF_SELECT,
-      /** The brief's requirement, plus who decides the outcome at its client (T-2240, D-22240): never returned. */
-      requirement: {
-        select: {
-          ...SUBMISSION_BRIEF_SELECT.requirement.select,
-          client: {
-            select: {
-              ...SUBMISSION_BRIEF_SELECT.requirement.select.client.select,
-              ...ONBOARDING_CLIENT,
+/**
+ * What this caller may read about a joining (T-2361): the replacement days, live and snapshot, only for
+ * `canSeeReplacementDays` (T-1746), like `requirementSelect`. Not selected means the response says null.
+ */
+export function joiningSelect(caller: Pick<Caller, 'role'>) {
+  const days = canSeeReplacementDays(caller.role);
+  return {
+    id: true,
+    joiningDate: true,
+    /** The client's employee ID for the joiner (T-2361). */
+    employeeCode: true,
+    /** The rate snapshot taken at Joined: its replacement days are the replacement period (T-2361). Never returned. */
+    rateSnapshotAt: true,
+    rateReplacementDays: days,
+    annualCtcPaise: true,
+    monthlyTakeHomePaise: true,
+    lastWorkingDay: true,
+    activeSince: true,
+    droppedOn: true,
+    billingDays: true,
+    submission: {
+      select: {
+        ...SUBMISSION_BRIEF_SELECT,
+        /** The brief's requirement, plus who decides the outcome at its client (T-2240, D-22240): never returned. */
+        requirement: {
+          select: {
+            ...SUBMISSION_BRIEF_SELECT.requirement.select,
+            /** The live JD commercial, read for the replacement period before the Joined snapshot (T-2361): never returned. */
+            approvalStatus: true,
+            replacementDays: days,
+            client: {
+              select: {
+                ...SUBMISSION_BRIEF_SELECT.requirement.select.client.select,
+                ...ONBOARDING_CLIENT,
+              },
             },
           },
         },
-      },
-      /** Why it dropped (T-882), shown as the drop reason on the joining (T-2061). */
-      rejectionReason: { select: { label: true } },
-      /** The recruiter on the placement and the vendor that sourced the candidate (T-1638). */
-      owner: PERSON,
-      candidate: {
-        select: {
-          id: true,
-          code: true,
-          name: true,
-          currentCompany: true,
-          vendor: { select: { id: true, code: true, name: true } },
+        /** Why it dropped (T-882), shown as the drop reason on the joining (T-2061). */
+        rejectionReason: { select: { label: true } },
+        /** The recruiter on the placement and the vendor that sourced the candidate (T-1638). */
+        owner: PERSON,
+        candidate: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            currentCompany: true,
+            vendor: { select: { id: true, code: true, name: true } },
+          },
         },
+        /** The latest move to Selected: its note is the recruiter's preliminary remark (T-2157, D-22157b). */
+        stageChanges: {
+          where: { toStage: 'SELECTED' },
+          select: { id: true, note: true },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+        },
+        /** A move to Joined in the log means any later Dropped is a drop after joining (Not joined otherwise, T-2157). */
+        _count: { select: { stageChanges: { where: { toStage: 'JOINED' } } } },
       },
-      /** The latest move to Selected: its note is the recruiter's preliminary remark (T-2157, D-22157b). */
-      stageChanges: {
-        where: { toStage: 'SELECTED' },
-        select: { id: true, note: true },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: 1,
-      },
-      /** A move to Joined in the log means any later Dropped is a drop after joining (Not joined otherwise, T-2157). */
-      _count: { select: { stageChanges: { where: { toStage: 'JOINED' } } } },
     },
-  },
-  finalRemark: true,
-  finalRemarkBy: PERSON,
-  finalRemarkAt: true,
-  createdBy: PERSON,
-  createdAt: true,
-  /** Documents ticked off (T-768, D-121); the pending count is the list's length minus this. */
-  _count: {
-    select: { documents: { where: { status: { not: 'PENDING' } } } },
-  },
-} satisfies Prisma.JoiningSelect;
+    finalRemark: true,
+    finalRemarkBy: PERSON,
+    finalRemarkAt: true,
+    createdBy: PERSON,
+    createdAt: true,
+    /** Documents ticked off (T-768, D-121); the pending count is the list's length minus this. */
+    _count: {
+      select: { documents: { where: { status: { not: 'PENDING' } } } },
+    },
+  } satisfies Prisma.JoiningSelect;
+}
 
-type JoiningRow = Prisma.JoiningGetPayload<{ select: typeof JOINING_SELECT }>;
+type JoiningRow = Prisma.JoiningGetPayload<{
+  select: ReturnType<typeof joiningSelect>;
+}>;
+
+/** Who moved a submission to Joined and when (T-2361). */
+type Confirmation = { by: { id: string; name: string }; at: Date };
+
+/** What the page reads next to the joining rows (T-2361): the Joined confirmation per submission, the payout status per joining. */
+type JoiningExtras = {
+  confirmations: Map<string, Confirmation>;
+  /** Null when the caller may not read vendor payouts (D-22361): the key is left out of the response. */
+  payouts: Map<string, VendorPayoutStatus> | null;
+};
+
+/** Whether this role reads vendor payouts (`VENDOR_PAYOUT_READ_ROLES`), so the Joined tab's payout status (T-2361, D-22361). */
+export function readsPayoutStatus(role: Role): boolean {
+  return VENDOR_PAYOUT_READ_ROLES.some((r) => r === role);
+}
 
 function toResponse(
-  { _count, submission, ...row }: JoiningRow,
+  {
+    _count,
+    submission,
+    rateSnapshotAt,
+    rateReplacementDays,
+    ...row
+  }: JoiningRow,
   caller: Caller,
+  extras: JoiningExtras,
 ): JoiningResponse {
   const {
-    requirement: { client, ...requirement },
+    requirement: {
+      client,
+      approvalStatus,
+      replacementDays: liveReplacementDays,
+      ...requirement
+    },
     owner,
     stageChanges,
     _count: moves,
@@ -183,8 +232,27 @@ function toResponse(
   const activeSince = fromDbDate(row.activeSince);
   const everJoined = moves.stageChanges > 0;
   const selected = stageChanges.at(0) ?? null;
+  // The rule of `commercialFor`: the snapshot taken at Joined, else the live value of an approved JD.
+  const replacementDays = rateSnapshotAt
+    ? rateReplacementDays
+    : approvalStatus === 'APPROVED'
+      ? liveReplacementDays
+      : null;
+  const confirmation =
+    brief.stage === 'JOINED'
+      ? (extras.confirmations.get(brief.id) ?? null)
+      : null;
   return {
     ...row,
+    replacementDays: canSeeReplacementDays(caller.role)
+      ? replacementDays
+      : null,
+    ...(extras.payouts
+      ? { payoutStatus: extras.payouts.get(row.id) ?? null }
+      : {}),
+    joinedConfirmation: confirmation
+      ? { by: confirmation.by, at: confirmation.at.toISOString() }
+      : null,
     status: joiningStatusOf(brief.stage, activeSince, everJoined),
     preliminaryRemark: selected?.note ?? null,
     preliminaryRemarkChangeId: selected?.id ?? null,
@@ -306,6 +374,8 @@ export class JoiningsService {
         },
       });
     }
+    // The Joined tab (T-2361): confirmed joinings only, the one shared rule; Selected is not Joined.
+    if (query.joined) filters.push(JOINED_JOINING);
     if (query.status) filters.push(statusFilter(query.status));
     if (query.clientId) {
       filters.push({
@@ -323,14 +393,15 @@ export class JoiningsService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.joining.findMany({
         where,
-        select: JOINING_SELECT,
+        select: joiningSelect(caller),
         orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
         ...pageArgs(query),
       }),
       this.prisma.joining.count({ where }),
     ]);
+    const extras = await this.extras(caller, rows);
     return {
-      items: rows.map((row) => toResponse(row, caller)),
+      items: rows.map((row) => toResponse(row, caller, extras)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -338,7 +409,66 @@ export class JoiningsService {
   }
 
   async findOne(caller: Caller, id: string): Promise<JoiningResponse> {
-    return toResponse(await this.visible(caller, id), caller);
+    const row = await this.visible(caller, id);
+    return toResponse(row, caller, await this.extras(caller, [row]));
+  }
+
+  /**
+   * The Joined confirmation and payout status of a page of joinings (T-2361), one query each and bounded by the page:
+   * the latest move to Joined of each submission at Joined now, and the latest vendor payout of each joining in the
+   * caller's `vendorPayoutScope`, read only for `VENDOR_PAYOUT_READ_ROLES` (D-22361).
+   */
+  private async extras(
+    caller: Caller,
+    rows: JoiningRow[],
+  ): Promise<JoiningExtras> {
+    const joined = rows
+      .filter((row) => row.submission.stage === 'JOINED')
+      .map((row) => row.submission.id);
+    const moves =
+      joined.length === 0
+        ? []
+        : await this.prisma.submissionStageChange.findMany({
+            where: { submissionId: { in: joined }, toStage: 'JOINED' },
+            distinct: ['submissionId'],
+            orderBy: [
+              { submissionId: 'asc' },
+              { createdAt: 'desc' },
+              { id: 'desc' },
+            ],
+            select: { submissionId: true, changedBy: PERSON, createdAt: true },
+          });
+    let payouts: Map<string, VendorPayoutStatus> | null = null;
+    if (readsPayoutStatus(caller.role)) {
+      const live =
+        rows.length === 0
+          ? []
+          : await this.prisma.vendorPayout.findMany({
+              where: {
+                AND: [
+                  { joiningId: { in: rows.map((row) => row.id) } },
+                  vendorPayoutScope(caller),
+                ],
+              },
+              distinct: ['joiningId'],
+              orderBy: [
+                { joiningId: 'asc' },
+                { createdAt: 'desc' },
+                { id: 'desc' },
+              ],
+              select: { joiningId: true, status: true },
+            });
+      payouts = new Map(live.map((p) => [p.joiningId, p.status]));
+    }
+    return {
+      confirmations: new Map(
+        moves.map((m) => [
+          m.submissionId,
+          { by: m.changedBy, at: m.createdAt },
+        ]),
+      ),
+      payouts,
+    };
   }
 
   /**
@@ -459,13 +589,17 @@ export class JoiningsService {
       droppedOn?.getTime() !== current.droppedOn?.getTime();
     const remarkChanged =
       dto.finalRemark !== undefined && dto.finalRemark !== current.finalRemark;
+    const employeeCodeChanged =
+      dto.employeeCode !== undefined &&
+      dto.employeeCode !== current.employeeCode;
     if (
       !dateMoved &&
       !ctcChanged &&
       !takeHomeChanged &&
       !lastDayChanged &&
       !statusChanged &&
-      !remarkChanged
+      !remarkChanged &&
+      !employeeCodeChanged
     ) {
       throw new BadRequestException(SAME_DATE);
     }
@@ -478,6 +612,8 @@ export class JoiningsService {
           joiningDate: current.joiningDate,
           activeSince: current.activeSince,
           droppedOn: current.droppedOn,
+          // The EMP ID read is part of the guard, so its change row logs the code it replaced (T-2361).
+          employeeCode: current.employeeCode,
         },
         data: {
           joiningDate,
@@ -486,6 +622,9 @@ export class JoiningsService {
           lastWorkingDay: lastDay,
           activeSince,
           droppedOn,
+          ...(employeeCodeChanged
+            ? { employeeCode: dto.employeeCode ?? null }
+            : {}),
           // The writer and time go with the remark (T-2157); a cleared remark clears both.
           ...(remarkChanged
             ? {
@@ -503,6 +642,16 @@ export class JoiningsService {
             joiningId: id,
             fromDate: current.activeSince,
             toDate: activeSince,
+            changedById: caller.id,
+          },
+        });
+      }
+      if (employeeCodeChanged) {
+        await tx.joiningEmployeeCodeChange.create({
+          data: {
+            joiningId: id,
+            fromCode: current.employeeCode,
+            toCode: dto.employeeCode ?? null,
             changedById: caller.id,
           },
         });
@@ -701,7 +850,7 @@ export class JoiningsService {
           { submission: LIVE_SUBMISSION },
         ],
       },
-      select: JOINING_SELECT,
+      select: joiningSelect(caller),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     return row;

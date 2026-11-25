@@ -412,6 +412,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `concat_ws(' → ', coalesce(to_char("fromDate", 'YYYY-MM-DD'), 'none'), to_char("toDate", 'YYYY-MM-DD'))`,
   },
   {
+    key: 'joining-employee-code',
+    table: 'joining_employee_code_changes',
+    area: 'JOININGS',
+    actor: ACTOR,
+    action: `'EMP ID changed'`,
+    subject: candidateVia('joinings', 'joiningId'),
+    detail: `coalesce("fromCode", 'none') || ' → ' || coalesce("toCode", 'none')`,
+  },
+  {
     key: 'joining-billing',
     table: 'joining_billing_changes',
     area: 'JOININGS',

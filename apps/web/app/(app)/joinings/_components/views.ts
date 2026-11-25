@@ -1,14 +1,22 @@
-import { isMonth } from "@fa/shared";
-import { currentMonthInIndia, shiftDay, todayInIndia } from "@/lib/datetime";
+import { VENDOR_PAYOUT_STATUS_LABEL, isMonth } from "@fa/shared";
+import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear, shiftDay, todayInIndia } from "@/lib/datetime";
+import { formatPaise } from "@/lib/money";
+import type { Joining } from "./queries";
 
-export const JOINING_VIEWS = ["pending", "month", "today", "tomorrow", "dropped", "replacements"] as const;
+export const JOINING_VIEWS = ["pending", "month", "today", "tomorrow", "joined", "dropped", "replacements"] as const;
 export type JoiningView = (typeof JOINING_VIEWS)[number];
 
 /**
- * The `GET /joinings` filter: one month, one day as `from` = `to`, every placement dropped after joining (T-1638), or
- * every joining still Pending, due for the onboarding person's follow-up (T-2157, FLOW-037).
+ * The `GET /joinings` filter: one month, one day as `from` = `to`, every placement dropped after joining (T-1638),
+ * every joining still Pending, due for the onboarding person's follow-up (T-2157, FLOW-037), or every confirmed joining
+ * (T-2361: at Joined now; Selected is not Joined).
  */
-export type JoiningsFilter = { month: string } | { from: string; to: string } | { droppedAfterJoining: true } | { status: "SCHEDULED" };
+export type JoiningsFilter =
+  | { month: string }
+  | { from: string; to: string }
+  | { droppedAfterJoining: true }
+  | { status: "SCHEDULED" }
+  | { joined: true };
 
 /** The view in `?view=`; anything else is the month view. */
 export function joiningView(value: string | null): JoiningView {
@@ -22,6 +30,7 @@ export function joiningView(value: string | null): JoiningView {
 export function joiningsFilter(view: JoiningView, queryMonth: string): JoiningsFilter {
   if (view === "dropped") return { droppedAfterJoining: true };
   if (view === "pending") return { status: "SCHEDULED" };
+  if (view === "joined") return { joined: true };
   // The replacements tab reads its own list; the joinings query is switched off there.
   if (view === "month") return { month: isMonth(queryMonth) ? queryMonth : currentMonthInIndia() };
   const day = shiftDay(todayInIndia(), view === "tomorrow" ? 1 : 0);
@@ -33,4 +42,38 @@ export function replacementDaysLabel(daysLeft: number): string {
   if (daysLeft < 0) return `Overdue by ${-daysLeft} ${-daysLeft === 1 ? "day" : "days"}`;
   if (daysLeft === 0) return "Due today";
   return `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
+}
+
+/** The ten cells of one row of the Joined tab (T-2361), as text; a missing value is a dash. */
+export type JoinedRow = {
+  candidate: string;
+  client: string;
+  jd: string;
+  source: string;
+  joiningDate: string;
+  employeeCode: string;
+  ctc: string;
+  replacementPeriod: string;
+  payoutStatus: string;
+  confirmation: string;
+};
+
+/**
+ * One confirmed joining as the Joined tab's columns (T-2361). The API leaves `payoutStatus` out for a role that may not
+ * read vendor payouts (D-22361): a dash; null means the joining has no payout.
+ */
+export function joinedRow(joining: Joining): JoinedRow {
+  const { submission, vendor, recruiter, replacementDays, joinedConfirmation } = joining;
+  return {
+    candidate: submission.candidate.name,
+    client: submission.requirement.client.name,
+    jd: submission.requirement.title,
+    source: vendor ? `Vendor ${vendor.name} · Recruiter ${recruiter.name}` : `Recruiter ${recruiter.name}`,
+    joiningDate: formatBusinessDate(joining.joiningDate),
+    employeeCode: joining.employeeCode ?? "—",
+    ctc: joining.annualCtcPaise === null ? "—" : formatPaise(joining.annualCtcPaise),
+    replacementPeriod: replacementDays === null ? "—" : `${replacementDays} ${replacementDays === 1 ? "day" : "days"}`,
+    payoutStatus: joining.payoutStatus === undefined ? "—" : joining.payoutStatus === null ? "No payout" : VENDOR_PAYOUT_STATUS_LABEL[joining.payoutStatus],
+    confirmation: joinedConfirmation ? `${joinedConfirmation.by.name}, ${formatDateTimeWithYear(joinedConfirmation.at)}` : "—",
+  };
 }

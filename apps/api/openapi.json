@@ -24413,6 +24413,14 @@
             }
           },
           {
+            "name": "joined",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -72736,6 +72744,22 @@
           "name"
         ]
       },
+      "JoiningConfirmation": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "by",
+          "at"
+        ]
+      },
       "JoiningResponse": {
         "type": "object",
         "properties": {
@@ -72844,6 +72868,32 @@
             "format": "date-time",
             "nullable": true
           },
+          "employeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "replacementDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "payoutStatus": {
+            "type": "string",
+            "enum": [
+              "DUE",
+              "PAID",
+              "CANCELLED"
+            ],
+            "nullable": true
+          },
+          "joinedConfirmation": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JoiningConfirmation"
+              }
+            ]
+          },
           "createdBy": {
             "$ref": "#/components/schemas/SubmissionPerson"
           },
@@ -72875,6 +72925,9 @@
           "finalRemark",
           "finalRemarkBy",
           "finalRemarkAt",
+          "employeeCode",
+          "replacementDays",
+          "joinedConfirmation",
           "createdBy",
           "createdAt"
         ]
@@ -73049,6 +73102,11 @@
             "type": "string",
             "nullable": true,
             "maxLength": 2000
+          },
+          "employeeCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50
           }
         },
         "required": [
