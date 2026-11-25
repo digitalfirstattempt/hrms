@@ -31,6 +31,15 @@ describe("JD fields", () => {
     });
   });
 
+  it("leaves blank replacement days out on create so the client's terms apply, and sends null on edit (T-2345)", () => {
+    const created = jdBodyOfText(empty, true, true);
+    expect(created).toEqual({ body: expect.objectContaining({ feePercentBp: null, paymentTermsDays: null }) });
+    expect("body" in created && "replacementDays" in created.body).toBe(false);
+    expect(jdBodyOfText({ ...empty, replacementDays: "30" }, true, true)).toEqual({ body: expect.objectContaining({ replacementDays: 30 }) });
+    expect(jdBodyOfText({ ...empty, replacementDays: "0" }, true, true)).toEqual({ body: expect.objectContaining({ replacementDays: 0 }) });
+    expect(jdBodyOfText(empty, true, false)).toEqual({ body: expect.objectContaining({ replacementDays: null }) });
+  });
+
   it("turns rupees into paise and a percent into basis points", () => {
     const out = jdBodyOfText(
       { ...empty, experienceMinYears: "2", salaryMinPaise: "15,000", salaryMaxPaise: "25000.50", qualification: " Graduate ", feePercentBp: "8.33", replacementDays: "90" },

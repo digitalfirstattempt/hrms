@@ -415,10 +415,24 @@ export class RequirementsService {
     return toResponse(row, caller);
   }
 
+  /**
+   * Adds a requirement. The client's replacement terms are read in the same transaction as the insert (T-2345):
+   * a caller's own transaction (data migration) when it passes one, else a new one.
+   */
   async create(
     caller: Caller,
     dto: CreateRequirementDto,
-    db: Prisma.TransactionClient = this.prisma,
+    db?: Prisma.TransactionClient,
+  ): Promise<RequirementResponse> {
+    return db
+      ? this.createIn(db, caller, dto)
+      : this.prisma.$transaction((tx) => this.createIn(tx, caller, dto));
+  }
+
+  private async createIn(
+    db: Prisma.TransactionClient,
+    caller: Caller,
+    dto: CreateRequirementDto,
   ): Promise<RequirementResponse> {
     const client = await db.client.findFirst({
       where: {
@@ -463,36 +477,24 @@ export class RequirementsService {
       dto.replacementDays !== undefined
         ? dto.replacementDays
         : client.replacementDeadlineDays;
-    const write = async (tx: Prisma.TransactionClient) => {
-      const row = await this.insert(tx, caller, client.id, dto, {
-        replacementDays,
+    const row = await this.insert(db, caller, client.id, dto, {
+      replacementDays,
+      override,
+      commercialStatus,
+    });
+    if (hasOverride(override)) {
+      await recordOverrideStep(db, {
+        requirementId: row.id,
+        from: null,
+        to: commercialStatus,
+        note: null,
         override,
-        commercialStatus,
+        changedById: caller.id,
       });
-      if (hasOverride(override)) {
-        await recordOverrideStep(tx, {
-          requirementId: row.id,
-          from: null,
-          to: commercialStatus,
-          note: null,
-          override,
-          changedById: caller.id,
-        });
-        if (commercialStatus === 'PENDING') {
-          await askOverrideApproval(tx, proposer(caller), row.id);
-        }
+      if (commercialStatus === 'PENDING') {
+        await askOverrideApproval(db, proposer(caller), row.id);
       }
-      return row;
-    };
-    const row = hasOverride(override)
-      ? db === this.prisma
-        ? await this.prisma.$transaction(write)
-        : await write(db)
-      : await this.insert(db, caller, client.id, dto, {
-          replacementDays,
-          override,
-          commercialStatus,
-        });
+    }
     return toResponse(row, caller);
   }
 
