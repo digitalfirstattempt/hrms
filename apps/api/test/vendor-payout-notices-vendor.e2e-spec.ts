@@ -29,7 +29,8 @@ function randomPhone(): string {
   return `8${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 }
 
-// T-2342 (D-22342): the vendor's own payout reminder (VENDOR_PORTAL_PAYOUT_DUE, once per payout and receipt day) from the
+// T-2342 (D-22342): the vendor's own payout reminder (VENDOR_PORTAL_PAYOUT_DUE, once per payout and receipt day, from its
+// due day on, never before) from the
 // hourly runner, which also writes the staff due notices with nobody opening the bell, and the vendor's paid notice
 // (VENDOR_PORTAL_PAYOUT_PAID, one per payment). Main login only; never the client or a staff note. Serial
 // (vitest.config.e2e.ts): the runner sweeps every agency's payouts.
@@ -72,8 +73,10 @@ describe('Vendor payout due and paid notices to the vendor (e2e)', () => {
       .split(';')[0];
   }
 
-  /** A ₹50,000 flat payout on a ₹11,800 invoice half collected today: ₹25,000 released, due in 7 days. */
-  async function payout(): Promise<{ id: string; code: number; name: string }> {
+  /** A ₹50,000 flat payout on a ₹11,800 invoice half collected on `receivedOn`: ₹25,000 released, due 7 days later. */
+  async function payout(
+    receivedOn: string = TODAY,
+  ): Promise<{ id: string; code: number; name: string }> {
     const name = `Deepa ${run} ${randomUUID().slice(0, 6)}`;
     const candidate = await prisma.candidate.create({
       data: {
@@ -124,7 +127,7 @@ describe('Vendor payout due and paid notices to the vendor (e2e)', () => {
       data: {
         invoiceId,
         amountPaise: 590_000,
-        receivedOn: toDbDate(TODAY),
+        receivedOn: toDbDate(receivedOn),
         method: 'BANK_TRANSFER',
         recordedById: accounts.id,
       },
@@ -267,32 +270,52 @@ describe('Vendor payout due and paid notices to the vendor (e2e)', () => {
     await app.close();
   });
 
-  it('the runner tick writes one vendor reminder per payout and receipt day, and a repeat tick writes none', async () => {
-    const p = await payout();
+  it('the runner tick writes no vendor reminder before the due day, one on it, and a repeat tick writes none', async () => {
+    // Collected today: due in 7 days. Staff hear of it now; the vendor not yet.
+    const early = await payout();
     await runner.tick();
-    const due = await vendorNotices('VENDOR_PORTAL_PAYOUT_DUE');
-    expect(due).toEqual([
-      {
-        documentKey: `vendor-payout-due:${p.id}:${TODAY}`,
-        message: `A payout of ₹25,000 for ${p.name} (${vendorPayoutCode(p.code)}) falls due on ${sentenceDay(addDays(TODAY, 7))}.`,
-      },
-    ]);
-    expect(due[0].message).not.toContain('Textiles');
-    // The staff due notice went out with nobody opening the bell.
+    expect(await vendorNotices('VENDOR_PORTAL_PAYOUT_DUE')).toEqual([]);
     const staff = await prisma.notification.findMany({
-      where: { documentKey: `payout-due:${p.id}:${TODAY}` },
+      where: { documentKey: `payout-due:${early.id}:${TODAY}` },
       select: { userId: true },
     });
     expect(staff.map((n) => n.userId).sort()).toEqual(
       [boss.id, manager.id, accounts.id].sort(),
     );
+    // Collected 7 days ago: due today. The vendor is told on the due day.
+    const paidOn = addDays(TODAY, -7);
+    const p = await payout(paidOn);
+    await runner.tick();
+    const due = await vendorNotices('VENDOR_PORTAL_PAYOUT_DUE');
+    expect(due).toEqual([
+      {
+        documentKey: `vendor-payout-due:${p.id}:${paidOn}`,
+        message: `A payout of ₹25,000 for ${p.name} (${vendorPayoutCode(p.code)}) is due: its due day is ${sentenceDay(TODAY)}.`,
+      },
+    ]);
+    expect(due[0].message).not.toContain('Textiles');
     await runner.tick();
     expect(await vendorNotices('VENDOR_PORTAL_PAYOUT_DUE')).toHaveLength(1);
     expect(
       await prisma.notification.count({
-        where: { documentKey: `payout-due:${p.id}:${TODAY}` },
+        where: { documentKey: `payout-due:${early.id}:${TODAY}` },
       }),
     ).toBe(3);
+  });
+
+  it('a part already past its due day when first seen still gets one reminder', async () => {
+    const paidOn = addDays(TODAY, -10);
+    const p = await payout(paidOn);
+    await runner.tick();
+    const late = (await vendorNotices('VENDOR_PORTAL_PAYOUT_DUE')).filter(
+      (n) => n.documentKey === `vendor-payout-due:${p.id}:${paidOn}`,
+    );
+    expect(late).toEqual([
+      {
+        documentKey: `vendor-payout-due:${p.id}:${paidOn}`,
+        message: `A payout of ₹25,000 for ${p.name} (${vendorPayoutCode(p.code)}) is due: its due day is ${sentenceDay(addDays(paidOn, 7))}.`,
+      },
+    ]);
   });
 
   it('the main login reads the reminder; a recruiter seat gets nothing', async () => {

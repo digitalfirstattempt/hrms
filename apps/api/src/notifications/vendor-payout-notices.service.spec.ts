@@ -81,33 +81,40 @@ describe('payoutNotices (T-1711, T-2064)', () => {
 });
 
 describe('vendorPayoutNotices (T-2342)', () => {
-  it('gives the vendor one reminder per part due today or later: amount, due day, code and its candidate', () => {
+  it('gives the vendor one reminder per unpaid part once its due day comes: amount, due day, code and its candidate', () => {
     expect(vendorPayoutNotices(payout(), '2026-11-17')).toEqual([
       {
         vendorId: 'v1',
         kind: 'VENDOR_PORTAL_PAYOUT_DUE',
         documentKey: vendorPayoutDueKey('p1', '2026-11-10'),
         message:
-          'A payout of ₹25,000 for Deepa (VPY-0007) falls due on 17 Nov 2026.',
-      },
-      {
-        vendorId: 'v1',
-        kind: 'VENDOR_PORTAL_PAYOUT_DUE',
-        documentKey: 'vendor-payout-due:p1:2026-11-15',
-        message:
-          'A payout of ₹25,000 for Deepa (VPY-0007) falls due on 22 Nov 2026.',
+          'A payout of ₹25,000 for Deepa (VPY-0007) is due: its due day is 17 Nov 2026.',
       },
     ]);
   });
-  it('gives no overdue reminder, none for a paid part, and never names the client or its receipt', () => {
+  it('gives nothing before the due day, still tells a late part, and none for a paid part', () => {
+    // On the receipt days and the days after, before either part falls due: nothing yet.
+    expect(vendorPayoutNotices(payout(), '2026-11-10')).toEqual([]);
+    expect(vendorPayoutNotices(payout(), '2026-11-16')).toEqual([]);
+    // Both parts past due when first seen (a backdated receipt, a missed sweep): both told, same keys.
     expect(
-      vendorPayoutNotices(payout(), '2026-11-18').map((n) => n.documentKey),
+      vendorPayoutNotices(payout(), '2026-11-30').map((n) => n.documentKey),
+    ).toEqual([
+      'vendor-payout-due:p1:2026-11-10',
+      'vendor-payout-due:p1:2026-11-15',
+    ]);
+    expect(
+      vendorPayoutNotices(payout({ paidPaise: 2_500_000 }), '2026-11-30').map(
+        (n) => n.documentKey,
+      ),
     ).toEqual(['vendor-payout-due:p1:2026-11-15']);
     expect(
-      vendorPayoutNotices(payout({ paidPaise: 5_000_000 }), '2026-11-12'),
+      vendorPayoutNotices(payout({ paidPaise: 5_000_000 }), '2026-11-30'),
     ).toEqual([]);
-    for (const n of vendorPayoutNotices(payout(), '2026-11-12')) {
-      expect(n.message).not.toMatch(/client|Staffing/i);
+  });
+  it('never names the client or its receipt', () => {
+    for (const n of vendorPayoutNotices(payout(), '2026-11-30')) {
+      expect(n.message).not.toMatch(/client|Staffing|paid on/i);
     }
   });
 });
@@ -308,7 +315,8 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
         { id: 'u1', role: 'BOSS', agencyId: 'a' },
         { id: 'u2', role: 'ACCOUNTS', agencyId: 'a' },
       ]);
-      const now = new Date('2026-11-12T06:00:00Z');
+      // The 10 Nov receipt's part falls due on 17 Nov: the vendor is told on that day.
+      const now = new Date('2026-11-17T06:00:00Z');
       await service.raiseFor({ id: 'u1', agencyId: 'a', role: 'BOSS' }, now);
       prisma.notification.createMany.mockClear();
       const written = await service.raiseDue(now);

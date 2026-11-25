@@ -89,8 +89,9 @@ function unpaidParts(payout: NoticePayout) {
 
 /**
  * The vendor's reminders of a payout on `today` (T-2342, D-22342): one `VENDOR_PORTAL_PAYOUT_DUE` per unpaid receipt part
- * whose due day is today or later, with the amount, the due day, the payout's code and the candidate the vendor
- * submitted. Never the client, the client's receipt, a staff name or a staff note (D-041). No overdue twin: staff keep
+ * whose due day (receipt + 7) has come: today or earlier, so a part already late when first seen (a backdated receipt,
+ * a sweep missed) is still told, once. Never before the due day. It gives the amount, the due day, the payout's code and
+ * the candidate the vendor submitted. Never the client, the client's receipt, a staff name or a staff note (D-041). No overdue twin: staff keep
  * `VENDOR_PAYOUT_OVERDUE`. Pure.
  */
 export function vendorPayoutNotices(
@@ -98,12 +99,12 @@ export function vendorPayoutNotices(
   today: string,
 ): VendorNotice[] {
   return unpaidParts(payout)
-    .filter((row) => row.dueOn >= today)
+    .filter((row) => row.dueOn <= today)
     .map((row) => ({
       vendorId: payout.vendorId,
       kind: 'VENDOR_PORTAL_PAYOUT_DUE' as const,
       documentKey: vendorPayoutDueKey(payout.id, row.receivedOn),
-      message: `A payout of ${formatRupees(row.releasedPaise)} for ${payout.candidateName} (${vendorPayoutCode(payout.code)}) falls due on ${sentenceDay(row.dueOn)}.`,
+      message: `A payout of ${formatRupees(row.releasedPaise)} for ${payout.candidateName} (${vendorPayoutCode(payout.code)}) is due: its due day is ${sentenceDay(row.dueOn)}.`,
     }));
 }
 
@@ -200,7 +201,7 @@ export class VendorPayoutNoticesService {
   /**
    * The vendors' own reminders (T-2342, D-22342): every due, unheld payout with a live client receipt, in every agency
    * (`vendorIds` narrows it, for a spec over its own vendors), gives its vendor one `VENDOR_PORTAL_PAYOUT_DUE` per
-   * receipt part due today or later. Returns notices written.
+   * unpaid receipt part whose due day is today or earlier. Returns notices written.
    */
   async raiseVendors(
     now: Date = new Date(),
