@@ -17,8 +17,10 @@ import {
 /**
  * The Recruiter dashboard's partner card (T-1795, Excel ORG-009): the vendors mapped to a Recruiter (`vendors.recruiterId`,
  * T-2046) and their own vendor-wise submissions, interviews, selections and joinings. Every number is own scope only.
+ * Partner applications (T-2339, D-22339): the caller's own live vendor-sent submissions at the first stage, and the
+ * `GET /submissions?origin=` filter behind the card's "View all".
  */
-describe('Dashboard my vendors (e2e, T-1795, T-2046)', () => {
+describe('Dashboard my vendors (e2e, T-1795, T-2046, T-2339)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const run = randomUUID().slice(0, 8);
@@ -28,6 +30,7 @@ describe('Dashboard my vendors (e2e, T-1795, T-2046)', () => {
   let manager: TestUser;
   let me: TestUser;
   let other: TestUser;
+  let lead: TestUser;
   let clientId: string;
   let requirementId: string;
   let sharedOnlyId: string;
@@ -67,11 +70,13 @@ describe('Dashboard my vendors (e2e, T-1795, T-2046)', () => {
     vid: string | null,
     stage: 'INTERESTED' | 'SELECTED' | 'JOINED',
     interviews: ('SCHEDULED' | 'CANCELLED')[] = [],
+    archived = false,
   ) {
     const candidate = await prisma.candidate.create({
       data: {
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} candidate`,
+        archivedAt: archived ? new Date() : null,
         phone: `9${Math.floor(Math.random() * 1e9)
           .toString()
           .padStart(9, '0')}`,
@@ -92,7 +97,8 @@ describe('Dashboard my vendors (e2e, T-1795, T-2046)', () => {
       },
       select: { id: true },
     });
-    await prisma.submission.create({
+    return prisma.submission.create({
+      select: { id: true },
       data: {
         candidateId: candidate.id,
         requirementId: req.id,
@@ -124,6 +130,7 @@ describe('Dashboard my vendors (e2e, T-1795, T-2046)', () => {
     manager = await createDeepa('MANAGER', boss.id);
     me = await createDeepa('RECRUITER', manager.id);
     other = await createDeepa('RECRUITER', manager.id);
+    lead = await createDeepa('TL', manager.id);
     const client = await prisma.client.create({
       data: {
         agencyId: BOOTSTRAP_AGENCY_ID,
@@ -255,9 +262,94 @@ describe('Dashboard my vendors (e2e, T-1795, T-2046)', () => {
     expect(theirs.items.some((i) => i.vendorId === mappedIdleId)).toBe(true);
   });
 
-  it('is refused to every role but a Recruiter', async () => {
+  it('is refused to every role but a Recruiter and a Team Lead', async () => {
     for (const user of [boss, manager]) {
       expect((await get(user)).status).toBe(403);
     }
+    expect((await get(lead)).status).toBe(200);
+  });
+
+  describe('partner applications (T-2339)', () => {
+    const newest: string[] = [];
+
+    beforeAll(async () => {
+      // Noise: another recruiter's new vendor row, my own staff row, my archived vendor candidate.
+      await submit(other, vendorId, 'INTERESTED');
+      await submit(me, null, 'INTERESTED');
+      await submit(me, vendorId, 'INTERESTED', [], true);
+      await submit(lead, sharedOnlyId, 'INTERESTED');
+      // Five more of mine, so with the first one I have six new partner applications.
+      for (let i = 0; i < 5; i += 1) {
+        newest.unshift((await submit(me, sharedOnlyId, 'INTERESTED')).id);
+      }
+    });
+
+    it("counts only the caller's own live vendor-sent submissions at the first stage", async () => {
+      const body = (await get(me)).body as MyVendorsResponse;
+      expect(body.partnerApplications.count).toBe(6);
+      const latest = body.partnerApplications.latest;
+      expect(latest.map((r) => r.id)).toEqual(newest);
+      expect(latest[0]).toMatchObject({
+        candidateName: `Deepa ${run} candidate`,
+        vendorName: `Deepa ${run} Shared only`,
+        jobTitle: `Deepa ${run} job`,
+      });
+      const times = latest.map((r) => r.submittedAt);
+      expect([...times].sort().reverse()).toEqual(times);
+    });
+
+    it("gives a Team Lead their own only, not the team's", async () => {
+      const body = (await get(lead)).body as MyVendorsResponse;
+      expect(body.partnerApplications.count).toBe(1);
+      expect(body.partnerApplications.latest[0].vendorName).toBe(
+        `Deepa ${run} Shared only`,
+      );
+      const theirs = (await get(other)).body as MyVendorsResponse;
+      expect(theirs.partnerApplications.count).toBe(1);
+    });
+  });
+
+  describe('GET /submissions?origin= (T-2339)', () => {
+    async function list(user: TestUser, query: string) {
+      return request(app.getHttpServer())
+        .get(`/api/v1/submissions?q=${run}&pageSize=100&${query}`)
+        .set('Cookie', await sessionFor(user));
+    }
+    type Row = { candidate: { id: string }; owner: { id: string } };
+    async function vendorOf(rows: Row[]) {
+      const cands = await prisma.candidate.findMany({
+        where: { id: { in: rows.map((r) => r.candidate.id) } },
+        select: { vendorId: true },
+      });
+      return cands.map((c) => c.vendorId);
+    }
+
+    it('VENDOR keeps vendor-sent rows inside the scope only', async () => {
+      const res = await list(me, 'origin=VENDOR');
+      expect(res.status).toBe(200);
+      const rows = res.body.items as Row[];
+      // Live only: 3 earlier + 6 new; the archived candidate and the other recruiter's rows are out.
+      expect(res.body.total).toBe(8);
+      expect(rows.every((r) => r.owner.id === me.id)).toBe(true);
+      expect((await vendorOf(rows)).every((v) => v !== null)).toBe(true);
+    });
+
+    it('STAFF keeps the rest, and the filter composes with stage', async () => {
+      const staff = await list(me, 'origin=STAFF');
+      expect(staff.status).toBe(200);
+      expect(staff.body.total).toBe(2);
+      expect((await vendorOf(staff.body.items)).every((v) => v === null)).toBe(
+        true,
+      );
+      const selected = await list(me, 'origin=VENDOR&stage=SELECTED');
+      expect(selected.body.total).toBe(1);
+      const boss = await list(manager, 'origin=VENDOR');
+      // The Manager sees the whole client: everyone's live vendor rows.
+      expect(boss.body.total).toBe(11);
+    });
+
+    it('refuses a value off the list', async () => {
+      expect((await list(me, 'origin=PORTAL')).status).toBe(400);
+    });
   });
 });

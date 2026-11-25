@@ -1,22 +1,10 @@
 "use client";
 
 import { isRecruiter } from "@fa/shared";
-import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api } from "@/lib/api/client";
-import { unwrap } from "@/lib/api/errors";
-import { DASHBOARD_KEY } from "@/lib/query-keys";
 import { useCurrentUser } from "@/lib/session";
-
-/** `GET /dashboard/my-vendors` (Recruiter only). Under `DASHBOARD_KEY`, so a write marks it stale like the tiles. */
-function useMyVendors(enabled: boolean) {
-  return useQuery({
-    queryKey: [...DASHBOARD_KEY, "my-vendors"],
-    queryFn: () => unwrap(api.GET("/dashboard/my-vendors")),
-    enabled,
-  });
-}
+import { useMyVendors } from "./queries";
 
 /**
  * A Recruiter's partner performance (T-1795, Excel ORG-009): each vendor mapped to them (T-2046) and their own submissions,

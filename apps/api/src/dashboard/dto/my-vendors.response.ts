@@ -25,6 +25,42 @@ export class MyVendorRow {
   joinings: number;
 }
 
+/** One new partner application: a vendor-sent submission the caller owns, still at the first stage (T-2339). */
+export class PartnerApplicationRow {
+  /** The submission. */
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ format: 'uuid' })
+  candidateId: string;
+
+  @ApiProperty()
+  candidateName: string;
+
+  @ApiProperty()
+  vendorName: string;
+
+  @ApiProperty()
+  jobTitle: string;
+
+  /** When the submission was made. */
+  @ApiProperty({ format: 'date-time' })
+  submittedAt: string;
+}
+
+/**
+ * New partner applications (T-2339, D-22339): the caller's own live vendor-sent submissions at the first pipeline stage,
+ * their count and the latest few.
+ */
+export class PartnerApplications {
+  @ApiProperty()
+  count: number;
+
+  /** Newest first, at most `PARTNER_APPLICATIONS_SHOWN`. */
+  @ApiProperty({ type: [PartnerApplicationRow] })
+  latest: PartnerApplicationRow[];
+}
+
 /**
  * `GET /dashboard/my-vendors`: the vendors mapped to a Recruiter and vendor-wise own counts (T-1795, T-2046, Excel ORG-009
  * partner performance metrics). Names and counts only.
@@ -36,4 +72,7 @@ export class MyVendorsResponse {
   /** True when more vendors than `MY_VENDORS_MAX` qualified, so the list is cut. */
   @ApiProperty()
   truncated: boolean;
+
+  @ApiProperty({ type: PartnerApplications })
+  partnerApplications: PartnerApplications;
 }

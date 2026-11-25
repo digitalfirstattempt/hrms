@@ -1,5 +1,15 @@
-import { QUICK_ACTION_LABEL, QUICK_ACTION_SLUG, QUICK_ACTIONS, quickActionsForRole, ROLE_LABEL, ROLES } from "@fa/shared";
+import {
+  QUICK_ACTION_LABEL,
+  QUICK_ACTION_SLUG,
+  QUICK_ACTIONS,
+  quickActionsForRole,
+  ROLE_LABEL,
+  ROLES,
+  SUBMISSION_ORIGIN_LABEL,
+  type Role,
+} from "@fa/shared";
 import { expect, test } from "@playwright/test";
+import { consoleErrors } from "./console";
 import { signInAs } from "./users";
 
 // Each role's dashboard loads its tiles from `GET /dashboard` without console errors. Accounts has
@@ -72,5 +82,46 @@ test("quick actions open the create forms", async ({ page }) => {
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});
+
+// The Partner applications card (T-2339): a Recruiter's and a Team Lead's dashboard, light and dark, 375px and desktop.
+// It shows a count and either the newest rows or the empty line, links "View all" to the vendor-only pipeline, and the
+// page never scrolls sideways. Other roles have no card. Counts and scope are checked in the API e2e suite.
+const THEMES = ["light", "dark"] as const;
+const SIZES = [["desktop", { width: 1280, height: 900 }], ["375px", { width: 375, height: 812 }]] as const;
+const CARD_ROLES: Role[] = ["RECRUITER", "TL"];
+
+for (const theme of THEMES) {
+  for (const [label, size] of SIZES) {
+    for (const role of CARD_ROLES) {
+      test(`partner applications card for ${ROLE_LABEL[role]}, ${theme}, ${label}`, async ({ page }) => {
+        const errors = consoleErrors(page);
+        await page.addInitScript((value) => window.localStorage.setItem("theme", value), theme);
+        await page.setViewportSize(size);
+        await signInAs(page, role);
+        await page.goto("/dashboard");
+        await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^((?!dark).)*$/);
+
+        const card = page.getByRole("region", { name: SUBMISSION_ORIGIN_LABEL.VENDOR, exact: true });
+        await expect(card).toBeVisible();
+        await expect(card.getByText(/^\d+ new$/)).toBeVisible();
+        await expect(card.getByRole("link", { name: "View all" })).toHaveAttribute("href", "/candidates/pipeline?origin=VENDOR");
+        // Either the newest rows or the empty line, never a stuck skeleton.
+        await expect(card.getByRole("listitem").or(card.getByText("No new candidates from your vendors.")).first()).toBeVisible();
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
+        expect(errors).toEqual([]);
+      });
+    }
+  }
+}
+
+test("no partner applications card for the Owner, Manager or Accounts", async ({ page }) => {
+  for (const role of ["BOSS", "MANAGER", "ACCOUNTS"] as const) {
+    await signInAs(page, role);
+    await page.goto("/dashboard");
+    await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/, level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: SUBMISSION_ORIGIN_LABEL.VENDOR, exact: true })).toHaveCount(0);
   }
 });

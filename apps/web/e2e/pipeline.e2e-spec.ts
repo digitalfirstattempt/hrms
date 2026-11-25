@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { STAGE_LABEL, STAGES } from "@fa/shared";
+import { STAGE_LABEL, STAGES, SUBMISSION_ORIGIN_LABEL } from "@fa/shared";
 import { expect, test, type Page } from "@playwright/test";
 import { consoleErrors } from "./console";
 import { API_URL, WRITE_HEADERS } from "./env";
@@ -261,6 +261,27 @@ for (const theme of THEMES) {
       await expect(earlier.getByText(`Put forward at ${STAGE_LABEL[STAGES[0]]}`)).toBeVisible();
       await expect(earlier.getByText(new RegExp(`→ ${STAGE_LABEL.DROPPED}`))).toBeVisible();
       await expect(earlier.getByText(remark)).toBeVisible();
+      await expectNoSideScroll(page);
+      expect(errors).toEqual([]);
+    });
+
+    test(`the source filter keeps staff or partner applications only (T-2339), ${theme}, ${label}`, async ({ page }) => {
+      const errors = consoleErrors(page);
+      await useTheme(page, theme);
+      await page.setViewportSize(size);
+      const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const { post, jobs, candidate, candidateName } = await managerSetup(page, run, [`Cook ${run}`]);
+      await post("/submissions", { candidateId: candidate.id, requirementId: jobs[0]!.id });
+      const column = page.getByRole("region", { name: STAGE_LABEL[STAGES[0]], exact: true });
+
+      // A staff candidate: listed under Staff, not under the dashboard's "View all" filter.
+      await page.goto(`/candidates/pipeline?origin=STAFF&q=${encodeURIComponent(candidateName)}`);
+      await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^((?!dark).)*$/);
+      await expect(column).toContainText("1 candidate");
+      await expect(page.getByRole("combobox", { name: "Filter by source" })).toHaveText(SUBMISSION_ORIGIN_LABEL.STAFF);
+      await page.goto(`/candidates/pipeline?origin=VENDOR&q=${encodeURIComponent(candidateName)}`);
+      await expect(page.getByRole("combobox", { name: "Filter by source" })).toHaveText(SUBMISSION_ORIGIN_LABEL.VENDOR);
+      await expect(column).toContainText("0 candidates");
       await expectNoSideScroll(page);
       expect(errors).toEqual([]);
     });

@@ -6,9 +6,12 @@ import { Roles } from '../auth/roles.decorator.js';
 import { MyVendorsResponse } from './dto/my-vendors.response.js';
 import { MyVendorsService } from './my-vendors.service.js';
 
-/** The Recruiter dashboard's partner card (T-1795, Excel ORG-009): Recruiters only. */
+/**
+ * The Recruiter dashboard's partner card (T-1795, Excel ORG-009) and partner applications (T-2339): Recruiters and Team
+ * Leads (D-22339), each for their own rows.
+ */
 @Controller('dashboard/my-vendors')
-@Roles('RECRUITER')
+@Roles('RECRUITER', 'TL')
 export class MyVendorsController {
   constructor(private readonly vendors: MyVendorsService) {}
 
