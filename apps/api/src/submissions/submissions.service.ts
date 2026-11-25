@@ -318,8 +318,17 @@ export class SubmissionsService {
       db?: Prisma.TransactionClient;
       note?: string;
       hideKnockout?: boolean;
-      /** The caller already proved the requirement is theirs to use (a published job for a vendor, D-210). */
-      requirementChecked?: boolean;
+      /**
+       * The caller already proved the requirement is theirs to use (a published job for a vendor, D-210). `'scope'`
+       * skips only the requirement scope and keeps the agency's required fields: a vendor's assigned job proved against
+       * the Manager and put forward under the mapped recruiter (T-2338, D-22338).
+       */
+      requirementChecked?: boolean | 'scope';
+      /**
+       * The caller already proved the candidate is theirs to put forward: the vendor portal's own candidate, which its
+       * mapped recruiter may own while the vendor's Manager is the fallback submission owner (T-2338, D-22338).
+       */
+      candidateChecked?: boolean;
       /** Staff adding by hand: the latest contact must be Interested (T-2057, D-2241). The vendor portal leaves it off. */
       requireInterested?: boolean;
     } = {},
@@ -333,6 +342,7 @@ export class SubmissionsService {
         true,
         options.requirementChecked,
         options.requireInterested,
+        options.candidateChecked,
       );
       await this.prescreening.recordAnswers(
         tx,
@@ -361,7 +371,9 @@ export class SubmissionsService {
    * and a `note` to put on the first log row. `screened` is for `createScreened` only: every other
    * caller is refused (400) on a requirement with required pre-screening questions (D-161).
    * A vendor's candidate is also held to the vendor's caps (409, T-880, D-246).
-   * `requirementChecked` skips the requirement scope for the vendor portal's published jobs only (T-848, D-210).
+   * `requirementChecked` skips the requirement scope for the vendor portal's published jobs only (T-848, D-210);
+   * `'scope'` skips the scope but not the required fields (a vendor's assigned job under its recruiter, T-2338).
+   * `candidateChecked` skips the candidate scope for the vendor portal's own candidate only (T-2338, D-22338).
    * `requireInterested` (staff `POST /submissions` only) needs the candidate's latest contact to be Interested, 409
    * otherwise (T-2057, D-2241); it is checked after the scope, so a candidate outside it still gets the 400.
    */
@@ -371,14 +383,16 @@ export class SubmissionsService {
     db: Prisma.TransactionClient = this.prisma,
     note: string | null = null,
     screened = false,
-    requirementChecked = false,
+    requirementChecked: boolean | 'scope' = false,
     requireInterested = false,
+    candidateChecked = false,
   ): Promise<SubmissionResponse> {
     const candidate = await db.candidate.findFirst({
       where: {
         AND: [
           { id: dto.candidateId },
-          candidateWriteScope(caller),
+          // `{}` matches every row inside AND; only the vendor portal, which proved the candidate is its own, skips it.
+          candidateChecked ? {} : candidateWriteScope(caller),
           { archivedAt: null },
         ],
       },
@@ -411,6 +425,7 @@ export class SubmissionsService {
           screened,
           requirementChecked,
           requireInterested,
+          candidateChecked,
         ),
       );
     }
@@ -450,7 +465,7 @@ export class SubmissionsService {
     }
     // Fields the Owner marked required at submission must be filled first (T-990, D-945). The vendor portal's
     // published jobs skip it: a vendor cannot see or fill the agency's custom fields.
-    if (!requirementChecked) {
+    if (requirementChecked !== true) {
       const required = await db.candidateField.findMany({
         where: {
           agencyId: caller.agencyId,

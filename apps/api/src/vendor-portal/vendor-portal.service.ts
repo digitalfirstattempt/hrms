@@ -17,7 +17,11 @@ import { vendorOnboardingState } from '../vendor-onboarding/vendor-onboarding.sq
 import { vendorAgreementStatus } from '../vendors/vendor-agreement-gate.js';
 import { assertVendorAgreementCurrent } from '../vendors/vendor-agreement-gate.js';
 import { assertVendorApproved } from '../vendors/vendor-verification.service.js';
-import { MANAGEMENT_ROLES } from '@fa/shared';
+import {
+  MANAGEMENT_ROLES,
+  MANAGER_ASSIGNABLE_ROLES,
+  type Role,
+} from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import type { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
@@ -32,6 +36,8 @@ import {
   type UploadedResume,
 } from '../candidates/resume-file.js';
 import {
+  candidateWriteScope,
+  peopleScope,
   requirementScope,
   vendorCandidateScope,
 } from '../common/data-scope.js';
@@ -189,9 +195,10 @@ function toResponse(
  * The vendor portal's submissions (T-701, D-040). Every query is limited to the signed-in vendor
  * (`vendorCandidateScope(vendor)`, non-archived); a candidate of another vendor, or one staff
  * added, is a 404, exactly like one that does not exist. A new candidate is created through
- * `CandidatesService.create` (the duplicate check stays in one place), owned by the vendor's
- * staff owner and tagged with the vendor and the consent time. `submitToRequirement` (T-881, D-180) is
- * the only way in to a requirement's pipeline, behind the quality gates.
+ * `CandidatesService.create` (the duplicate check stays in one place) and tagged with the vendor and the consent
+ * time. A new candidate or submission is owned by the vendor's mapped recruiter when they may hold it, else by the
+ * vendor's Manager (`submissionOwner`, T-2338, D-22338); existing rows are never re-owned. `submitToRequirement`
+ * (T-881, D-180) is the only way in to a requirement's pipeline, behind the quality gates.
  */
 @Injectable()
 export class VendorPortalService {
@@ -278,23 +285,26 @@ export class VendorPortalService {
     dto: SubmitCandidateDto,
   ): Promise<VendorSubmissionResponse> {
     const { consent: _consent, ...fields } = dto;
-    const owner = await this.activeOwner(vendor);
+    const manager = await this.activeOwner(vendor);
     const candidate: CreateCandidateDto = fields;
     const created = await this.prisma.$transaction(async (tx) => {
       // Only an approved vendor may add candidates (T-846, D-295); before the duplicate translation below.
       await assertVendorApproved(tx, vendor.id);
       await assertVendorAgreementCurrent(tx, vendor.id);
-      // The recruiter the vendor is mapped to right now is credited for good (T-1902, D-1735).
-      const mapped = await tx.vendor.findUnique({
-        where: { id: vendor.id },
-        select: { recruiterId: true },
-      });
+      // No job yet, so the tree is the vendor's own Manager's (T-2338, D-22338). The recruiter the vendor is mapped
+      // to right now is credited for good, whoever owns the candidate (T-1902, D-1735).
+      const { owner: candidateOwner, recruiterId } = await this.submissionOwner(
+        tx,
+        vendor,
+        manager,
+        vendor.ownerId,
+      );
       try {
-        return await this.candidates.create(owner, candidate, tx, {
+        return await this.candidates.create(candidateOwner, candidate, tx, {
           vendorId: vendor.id,
           vendorConsentAt: new Date(),
           submittedByVendorUserId: vendor.userId,
-          vendorRecruiterId: mapped?.recruiterId ?? null,
+          vendorRecruiterId: recruiterId,
         });
       } catch (error) {
         // Only the duplicate check is translated, so an unrelated 409 is never rewritten.
@@ -321,7 +331,7 @@ export class VendorPortalService {
     dto: SubmitToRequirementDto,
   ): Promise<VendorSubmissionResponse> {
     await this.findOwn(vendor, id);
-    const owner = await this.activeOwner(vendor);
+    const manager = await this.activeOwner(vendor);
     await this.prisma.$transaction(async (tx) => {
       // Only an approved vendor may put candidates forward (T-846, D-295).
       await assertVendorApproved(tx, vendor.id);
@@ -337,22 +347,38 @@ export class VendorPortalService {
             await this.visibility.visibleWhere(vendor),
           ],
         },
-        select: { id: true, publishedToVendors: true },
+        select: {
+          id: true,
+          publishedToVendors: true,
+          client: { select: { managerId: true } },
+        },
       });
       if (!shared) throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
       if (!shared.publishedToVendors) {
         const inScope = await tx.requirement.findFirst({
-          where: { AND: [{ id: shared.id }, requirementScope(owner)] },
+          where: { AND: [{ id: shared.id }, requirementScope(manager)] },
           select: { id: true },
         });
         if (!inScope) throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
       }
+      // Still the vendor's own and live, read in the transaction: `createScreened` skips its candidate scope on it.
       const row = await tx.candidate.findFirst({
-        where: { id, archivedAt: null },
-        select: GATE_SELECT,
+        where: {
+          AND: [{ id }, vendorCandidateScope(vendor), { archivedAt: null }],
+        },
+        select: { ...GATE_SELECT, ownerId: true },
       });
-      const problem = row && gateProblem(row);
+      if (!row) throw new NotFoundException();
+      const problem = gateProblem(row);
       if (problem) throw new BadRequestException(problem);
+      // The job's managing Manager's tree decides who may own the entry (T-2338, D-22338).
+      const { owner } = await this.submissionOwner(
+        tx,
+        vendor,
+        manager,
+        shared.client.managerId,
+        { id, ownerId: row.ownerId },
+      );
       await this.submissions.createScreened(
         owner,
         { candidateId: id, requirementId: shared.id, answers: dto.answers },
@@ -360,7 +386,15 @@ export class VendorPortalService {
           db: tx,
           note: `Submitted by vendor ${vendor.name}.`,
           hideKnockout: true,
-          requirementChecked: shared.publishedToVendors,
+          // The vendor's own candidate (read above), which its recruiter may own while the Manager owns the entry.
+          candidateChecked: true,
+          // The job was proved against the Manager above; a recruiter owner is never assigned to it, so only the
+          // scope is skipped and the agency's required fields still apply (T-2338).
+          requirementChecked: shared.publishedToVendors
+            ? true
+            : owner.id === manager.id
+              ? false
+              : 'scope',
         },
       );
     });
@@ -467,10 +501,80 @@ export class VendorPortalService {
   }
 
   /**
+   * Who owns a new vendor candidate or submission (T-2338, D-22338), read inside the caller's transaction. First the
+   * recruiter the vendor is mapped to right now (`vendors.recruiterId`; a running cover already points it at the
+   * covering recruiter, T-2315), then, when putting a candidate forward, the candidate's own owner. A person is taken
+   * only while unarchived, in the vendor's agency, a TL or Recruiter and inside the reporting tree of `treeManagerId`
+   * (`peopleScope`), and, with a candidate, able to work it (`candidateWriteScope`). Otherwise `manager`, the
+   * vendor's Manager, exactly as before. Rows already created are never re-owned. `recruiterId` is the mapping to
+   * stamp on a new candidate (D-1735), whoever ends up owning it.
+   */
+  private async submissionOwner(
+    tx: Prisma.TransactionClient,
+    vendor: VendorSession,
+    manager: { id: string; role: Role; agencyId: string },
+    treeManagerId: string,
+    candidate?: { id: string; ownerId: string | null },
+  ): Promise<{
+    owner: { id: string; role: Role; agencyId: string };
+    recruiterId: string | null;
+  }> {
+    const mapped = await tx.vendor.findUnique({
+      where: { id: vendor.id },
+      select: { recruiterId: true },
+    });
+    const recruiterId = mapped?.recruiterId ?? null;
+    const tried = [
+      ...new Set(
+        [recruiterId, candidate?.ownerId ?? null].filter(
+          (id): id is string => id !== null && id !== manager.id,
+        ),
+      ),
+    ];
+    if (tried.length === 0) return { owner: manager, recruiterId };
+    const tree = await tx.user.findFirst({
+      where: {
+        id: treeManagerId,
+        agencyId: vendor.agencyId,
+        archivedAt: null,
+        role: { in: [...MANAGEMENT_ROLES] },
+      },
+      select: { id: true, role: true, agencyId: true },
+    });
+    if (!tree) return { owner: manager, recruiterId };
+    for (const id of tried) {
+      const person = await tx.user.findFirst({
+        where: {
+          AND: [
+            {
+              id,
+              agencyId: vendor.agencyId,
+              archivedAt: null,
+              role: { in: [...MANAGER_ASSIGNABLE_ROLES] },
+            },
+            peopleScope(tree),
+          ],
+        },
+        select: { id: true, role: true, agencyId: true, reportsToId: true },
+      });
+      if (!person) continue;
+      if (candidate) {
+        const workable = await tx.candidate.findFirst({
+          where: { AND: [{ id: candidate.id }, candidateWriteScope(person)] },
+          select: { id: true },
+        });
+        if (!workable) continue;
+      }
+      return { owner: person, recruiterId };
+    }
+    return { owner: manager, recruiterId };
+  }
+
+  /**
    * The staff member who manages the vendor, read fresh: a candidate must never be created or put
    * forward under someone who left or was demoted, because only the Owner could see it (D-041).
    * Archive and demotion are refused while the person owns a vendor (T-711), so this is the
-   * backstop for data that predates that rule.
+   * backstop for data that predates that rule. It is also the fallback owner of every new vendor row (D-22338).
    */
   private async activeOwner(vendor: VendorSession) {
     const owner = await this.prisma.user.findFirst({
