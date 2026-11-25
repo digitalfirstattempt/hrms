@@ -18,7 +18,7 @@ import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { wholeOrNull } from "@/lib/number-input";
 import { CustomFieldInputs } from "./custom-field-inputs";
 import { customFieldsBody, customTexts, type CustomTexts } from "./custom-fields";
-import { experienceToMonths, monthsToYearsAndMonths, RESUME_ACCEPT, resumeProblem } from "./format";
+import { experienceFromResume, experienceToMonths, monthsToYearsAndMonths, RESUME_ACCEPT, resumeProblem } from "./format";
 import { useCheckDuplicates, useCreateCandidate, useParseResume, useUpdateCandidate, useUploadResume, type Candidate, type DuplicateCheck } from "./queries";
 
 type TwoWheeler = "unknown" | "yes" | "no";
@@ -136,6 +136,16 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
         fill("dateOfBirth", parsed.dateOfBirth, "date of birth");
         fill("education", parsed.education, "education");
         fill("skills", parsed.skills, "skills");
+        const years = document.getElementById("expYears");
+        const months = document.getElementById("expMonths");
+        if (years instanceof HTMLInputElement && months instanceof HTMLInputElement) {
+          const experience = experienceFromResume(parsed.experienceMonths, years.value, months.value);
+          if (experience) {
+            years.value = experience.years;
+            months.value = experience.months;
+            filled.push("experience");
+          }
+        }
         if (parsed.gender && gender === "unknown") {
           setGender(parsed.gender);
           filled.push("gender");

@@ -21,3 +21,16 @@ export function monthsToYearsAndMonths(months: number | null): { years: string; 
   if (months === null) return { years: "", months: "" };
   return { years: String(Math.floor(months / 12)), months: String(months % 12) };
 }
+
+/**
+ * What a parsed resume puts in the two experience inputs (T-2354): the split when the resume gave a figure and both
+ * inputs are empty, else null so nothing the recruiter typed is overwritten.
+ */
+export function experienceFromResume(
+  parsedMonths: number | null,
+  yearsText: string,
+  monthsText: string,
+): { years: string; months: string } | null {
+  if (parsedMonths === null || yearsText.trim() !== "" || monthsText.trim() !== "") return null;
+  return monthsToYearsAndMonths(parsedMonths);
+}
