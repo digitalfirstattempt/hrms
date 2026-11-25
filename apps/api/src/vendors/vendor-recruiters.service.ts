@@ -34,7 +34,8 @@ const CHANGED =
  * (`vendors.recruiterId`). The Owner and a Manager (for the vendors in their `vendorScope`) set it; a Manager may name
  * only recruiters in their own `peopleScope`. Every change writes a `vendor_recruiter_changes` row in the same
  * transaction. The recruiter at the moment a vendor submits a candidate is copied onto the candidate
- * (`candidates.vendorRecruiterId`), so a later re-mapping never moves earlier applications. A recruiter reads only the
+ * (`candidates.vendorRecruiterId`), so a later re-mapping never moves earlier applications. New vendor candidates and
+ * submissions are also owned by that recruiter when they may hold them (T-2338, D-22338). A recruiter reads only the
  * vendors mapped to them (`mine`); `vendorScope` itself is unchanged.
  */
 @Injectable()

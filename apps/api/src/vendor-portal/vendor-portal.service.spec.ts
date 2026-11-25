@@ -76,6 +76,7 @@ describe('VendorPortalService', () => {
   const tx = {
     requirement,
     candidate,
+    user,
     vendor: vendorRow,
     vendorAgreementTerm: agreementTerm,
     vendorAgreementAcceptance: agreementAcceptance,
@@ -229,6 +230,60 @@ describe('VendorPortalService', () => {
     expect(requirement.findFirst).not.toHaveBeenCalled();
     expect(origin.vendorId).toBe(vendor.id);
     expect(origin.vendorConsentAt.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  describe('mapped recruiter owns new rows (T-2338, D-22338)', () => {
+    const MANAGER = {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: vendor.ownerId,
+      role: 'MANAGER',
+    };
+    const RECRUITER = {
+      agencyId: MANAGER.agencyId,
+      id: 'rec-1',
+      role: 'RECRUITER',
+      reportsToId: vendor.ownerId,
+    };
+
+    it('creates the candidate under the mapped recruiter found inside the vendor Manager’s tree, stamped with them', async () => {
+      vendorRow.findUnique.mockResolvedValue({
+        verificationStatus: 'APPROVED',
+        recruiterId: RECRUITER.id,
+      });
+      // activeOwner, then the tree's Manager, then the recruiter.
+      user.findFirst
+        .mockResolvedValueOnce(MANAGER)
+        .mockResolvedValueOnce(MANAGER)
+        .mockResolvedValueOnce(RECRUITER);
+      create.mockResolvedValue({ id: 'cand-1' });
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(vendor, dto);
+      const [owner, , , origin] = create.mock.calls[0];
+      expect(owner).toEqual(RECRUITER);
+      expect(origin.vendorRecruiterId).toBe(RECRUITER.id);
+      const personWhere = JSON.stringify(user.findFirst.mock.calls[2][0].where);
+      expect(personWhere).toContain('"archivedAt":null');
+      expect(personWhere).toContain('"in":["TL","RECRUITER"]');
+      expect(personWhere).toContain(`"reportsToId":"${vendor.ownerId}"`);
+      expect(personWhere).toContain(`"agencyId":"${vendor.agencyId}"`);
+    });
+
+    it('falls back to the Manager, still stamping the mapping, when the recruiter fails the checks', async () => {
+      vendorRow.findUnique.mockResolvedValue({
+        verificationStatus: 'APPROVED',
+        recruiterId: RECRUITER.id,
+      });
+      user.findFirst
+        .mockResolvedValueOnce(MANAGER)
+        .mockResolvedValueOnce(MANAGER)
+        .mockResolvedValueOnce(null);
+      create.mockResolvedValue({ id: 'cand-1' });
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(vendor, dto);
+      const [owner, , , origin] = create.mock.calls[0];
+      expect(owner).toEqual(MANAGER);
+      expect(origin.vendorRecruiterId).toBe(RECRUITER.id);
+    });
   });
 
   it('submit refuses with a vendor-safe 409, and creates nothing, when the owner is archived or no longer an Owner or Manager', async () => {
@@ -575,6 +630,7 @@ describe('VendorPortalService', () => {
       requirement.findFirst.mockResolvedValue({
         id: 'req-1',
         publishedToVendors,
+        client: { managerId: vendor.ownerId },
       });
       // First read is the ownership check (`findOwn`), then the gate read in the transaction.
       candidate.findFirst
@@ -595,8 +651,71 @@ describe('VendorPortalService', () => {
           db: tx,
           note: `Submitted by vendor ${vendor.name}.`,
           hideKnockout: true,
+          candidateChecked: true,
           requirementChecked: false,
         },
+      );
+    });
+
+    it('puts an assigned job’s entry under the mapped recruiter who can work the candidate, skipping only the job scope (T-2338)', async () => {
+      ready();
+      const recruiter = {
+        agencyId: OWNER.agencyId,
+        id: 'rec-1',
+        role: 'RECRUITER',
+        reportsToId: vendor.ownerId,
+      };
+      vendorRow.findUnique.mockResolvedValue({
+        verificationStatus: 'APPROVED',
+        recruiterId: recruiter.id,
+      });
+      user.findFirst
+        .mockResolvedValueOnce(OWNER)
+        .mockResolvedValueOnce(OWNER)
+        .mockResolvedValueOnce(recruiter);
+      // findOwn, the gate read, the recruiter's write-scope check, findOwn again.
+      candidate.findFirst
+        .mockReset()
+        .mockResolvedValueOnce(row)
+        .mockResolvedValueOnce({ ...complete, ownerId: recruiter.id })
+        .mockResolvedValueOnce({ id: 'cand-1' })
+        .mockResolvedValueOnce(row);
+      await service.submitToRequirement(vendor, 'cand-1', body);
+      expect(createScreened).toHaveBeenCalledWith(
+        recruiter,
+        expect.anything(),
+        expect.objectContaining({
+          requirementChecked: 'scope',
+          candidateChecked: true,
+        }),
+      );
+      // The job is still proved against the Manager's scope first.
+      expect(
+        JSON.stringify(requirement.findFirst.mock.calls[1][0].where),
+      ).toContain(`"managerId":"${vendor.ownerId}"`);
+    });
+
+    it('keeps the Manager when the mapped recruiter cannot work the candidate (an older Manager-owned one, T-2338)', async () => {
+      ready();
+      vendorRow.findUnique.mockResolvedValue({
+        verificationStatus: 'APPROVED',
+        recruiterId: 'rec-1',
+      });
+      user.findFirst
+        .mockResolvedValueOnce(OWNER)
+        .mockResolvedValueOnce(OWNER)
+        .mockResolvedValueOnce({ ...OWNER, id: 'rec-1', role: 'RECRUITER' });
+      candidate.findFirst
+        .mockReset()
+        .mockResolvedValueOnce(row)
+        .mockResolvedValueOnce({ ...complete, ownerId: vendor.ownerId })
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(row);
+      await service.submitToRequirement(vendor, 'cand-1', body);
+      expect(createScreened).toHaveBeenCalledWith(
+        OWNER,
+        expect.anything(),
+        expect.objectContaining({ requirementChecked: false }),
       );
     });
 
