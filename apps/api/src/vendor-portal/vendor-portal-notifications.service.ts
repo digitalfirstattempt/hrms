@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { NOTIFICATION_KIND_LABEL } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
-import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
+import { pageArgs } from '../common/pagination.query.js';
+import type { ListPortalNotificationsQuery } from './dto/list-portal-notifications.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { PortalNotificationPage } from './dto/portal-notification.response.js';
@@ -17,12 +18,13 @@ export class VendorPortalNotificationsService {
 
   async list(
     vendor: VendorSession,
-    query: PaginationQuery,
+    query: ListPortalNotificationsQuery,
   ): Promise<PortalNotificationPage> {
     const where: Prisma.VendorNotificationWhereInput = {
       vendorId: vendor.id,
       hidden: false,
       readAt: null,
+      ...(query.kinds ? { kind: { in: query.kinds } } : {}),
     };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.vendorNotification.findMany({

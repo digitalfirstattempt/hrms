@@ -3,6 +3,7 @@ import {
   NOTIFICATION_KIND_LABEL,
   NOTIFICATION_KINDS,
   isClientFinanceNotificationKind,
+  isPopupNotificationKind,
   isRequiredNotificationKind,
   mayReceiveNotificationCopy,
   type NotificationKind,
@@ -72,6 +73,11 @@ const DEFAULT_RULE: Omit<Rule, 'kind'> = {
   reminderAfterHours: null,
 };
 
+/** The rule of a kind the agency never saved: in-app only, but a popup kind emails the person (T-2343, D-22343). */
+function defaultRule(kind: NotificationKind): Rule {
+  return { kind, ...DEFAULT_RULE, email: isPopupNotificationKind(kind) };
+}
+
 /**
  * The agency Owner's delivery rule per notification kind (T-2148, D-2148): in-app and email switches, extra
  * recipients (roles or people of the agency), CC addresses and the unread reminder. `@Roles('BOSS')` on the
@@ -106,7 +112,7 @@ export class NotificationEventsService {
       items: NOTIFICATION_KINDS.map((kind) =>
         toResponse(
           kind,
-          ruleOf.get(kind) ?? { kind, ...DEFAULT_RULE },
+          ruleOf.get(kind) ?? defaultRule(kind),
           !offKinds.has(kind),
           people,
         ),

@@ -48,7 +48,10 @@ function fakeTx(reportsTo: object | null) {
       findUniqueOrThrow: vi.fn().mockResolvedValue({ name: 'Tina' }),
       findMany,
     },
-    notification: { createMany: vi.fn().mockResolvedValue({ count: 2 }) },
+    notification: {
+      createMany: vi.fn().mockResolvedValue({ count: 2 }),
+      createManyAndReturn: vi.fn().mockResolvedValue([]),
+    },
     platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
     notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
   };
@@ -205,21 +208,22 @@ describe('notifyJoined', () => {
       to: 'SELECTED',
     });
     // No named owner and no agency default: the client's Manager is the onboarding person (D-2191).
-    expect(raw.notification.createMany).toHaveBeenCalledWith({
-      data: [
-        {
-          userId: 'boss',
-          kind: 'CANDIDATE_SELECTED',
-          message: selectedMessage('Tina', 'Deepa', 'Acme'),
-        },
-        {
-          userId: 'mgr',
-          kind: 'JOINING_HANDOFF',
-          message: handoffMessage('Tina', 'Deepa', 'Acme'),
-        },
-      ],
-      skipDuplicates: undefined,
-    });
+    expect(raw.notification.createManyAndReturn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [
+          {
+            userId: 'boss',
+            kind: 'CANDIDATE_SELECTED',
+            message: selectedMessage('Tina', 'Deepa', 'Acme'),
+          },
+          {
+            userId: 'mgr',
+            kind: 'JOINING_HANDOFF',
+            message: handoffMessage('Tina', 'Deepa', 'Acme'),
+          },
+        ],
+      }),
+    );
   });
 
   it('sends no handoff on a move to Joined', async () => {

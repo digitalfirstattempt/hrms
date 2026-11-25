@@ -17,7 +17,7 @@ import {
 import { VendorPortal } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
-import { PaginationQuery } from '../common/pagination.query.js';
+import { ListPortalNotificationsQuery } from './dto/list-portal-notifications.query.js';
 import { PortalNotificationPage } from './dto/portal-notification.response.js';
 import { VendorPortalNotificationsService } from './vendor-portal-notifications.service.js';
 
@@ -33,7 +33,7 @@ export class VendorPortalNotificationsController {
   @ApiOkResponse({ type: PortalNotificationPage })
   list(
     @CurrentVendor() vendor: VendorSession,
-    @Query() query: PaginationQuery,
+    @Query() query: ListPortalNotificationsQuery,
   ): Promise<PortalNotificationPage> {
     return this.notices.list(vendor, query);
   }

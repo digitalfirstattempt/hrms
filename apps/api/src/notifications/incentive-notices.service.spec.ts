@@ -78,7 +78,7 @@ describe('IncentiveNoticesService.raiseFor (T-2313)', () => {
       incentive: { findMany: vi.fn().mockResolvedValue([row]) },
       notification: {
         findMany: vi.fn().mockResolvedValue([]),
-        createMany: vi.fn().mockResolvedValue({ count: 0 }),
+        createManyAndReturn: vi.fn().mockResolvedValue([]),
       },
       user: { findMany: vi.fn().mockResolvedValue([]) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
@@ -96,9 +96,10 @@ describe('IncentiveNoticesService.raiseFor (T-2313)', () => {
     async (role) => {
       const { prisma, service } = build();
       await service.raiseFor({ id: 'u1', agencyId: 'a', role }, NOW);
-      const written = prisma.notification.createMany.mock.calls.flatMap(
-        (call) => (call[0] as { data: { kind: string }[] }).data,
-      );
+      const written =
+        prisma.notification.createManyAndReturn.mock.calls.flatMap(
+          (call) => (call[0] as { data: { kind: string }[] }).data,
+        );
       expect(written.map((n) => n.kind)).toEqual(['INCENTIVE_DUE']);
     },
   );
@@ -109,7 +110,7 @@ describe('IncentiveNoticesService.raiseFor (T-2313)', () => {
       const { prisma, service } = build();
       await service.raiseFor({ id: 'u1', agencyId: 'a', role }, NOW);
       expect(prisma.incentive.findMany).not.toHaveBeenCalled();
-      expect(prisma.notification.createMany).not.toHaveBeenCalled();
+      expect(prisma.notification.createManyAndReturn).not.toHaveBeenCalled();
     },
   );
 

@@ -50,7 +50,39 @@ describe('createVendorNotifications (T-2153, D-22153)', () => {
     expect(emails).not.toHaveBeenCalled();
   });
 
-  it('queues the email to the main login, never with the rule\'s internal CC, when the rule switches email on', async () => {
+  it('emails a vendor popup kind to the main login by default, and not when the rule switches email off (T-2343)', async () => {
+    const due = {
+      ...notice,
+      kind: 'VENDOR_PORTAL_PAYOUT_DUE' as const,
+      documentKey: 'vendor-payout-due:p1',
+    };
+    await createVendorNotifications(db, [due]);
+    expect(emails).toHaveBeenCalledWith({
+      data: [
+        {
+          agencyId: AGENCY,
+          vendorUserId: LOGIN,
+          kind: 'VENDOR_PORTAL_PAYOUT_DUE',
+          subject: 'Vendor payout reminder',
+          text: due.message,
+          cc: [],
+        },
+      ],
+    });
+    emails.mockClear();
+    rules.mockResolvedValueOnce([
+      {
+        agencyId: AGENCY,
+        kind: 'VENDOR_PORTAL_PAYOUT_DUE',
+        inApp: true,
+        email: false,
+      },
+    ]);
+    await createVendorNotifications(db, [due]);
+    expect(emails).not.toHaveBeenCalled();
+  });
+
+  it("queues the email to the main login, never with the rule's internal CC, when the rule switches email on", async () => {
     rules.mockResolvedValueOnce([
       {
         agencyId: AGENCY,

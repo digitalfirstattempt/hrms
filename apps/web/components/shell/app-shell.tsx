@@ -5,6 +5,7 @@ import { canAccess, isPlatformAdmin, findNavItem, navForRole, type NavItem, type
 import { AgencyAccessGate } from "@/components/shell/agency-access-gate";
 import { AttendanceAutopilot } from "@/components/shell/attendance-autopilot";
 import { AppSidebar } from "@/components/shell/app-sidebar";
+import { StaffReminderPopup } from "@/components/shell/staff-reminder-popup";
 import { Topbar } from "@/components/shell/topbar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMyPayslipsOpen } from "@/lib/my-payslips";
@@ -44,6 +45,7 @@ export function AppShell({ defaultOpen, children }: { defaultOpen: boolean; chil
   return (
     <SidebarProvider defaultOpen={defaultOpen} data-role={role}>
       <AttendanceAutopilot />
+      <StaffReminderPopup />
       <AppSidebar sections={nav.sections} footer={nav.footer} />
       <SidebarInset>
         <Topbar sections={nav.sections} footer={nav.footer} />

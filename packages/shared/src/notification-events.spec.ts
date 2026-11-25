@@ -3,8 +3,11 @@ import {
   HIDDEN_AMOUNT,
   NOTIFICATION_CLIENT_FINANCE_KINDS,
   NOTIFICATION_FINANCE_KINDS,
+  POPUP_NOTIFICATION_KINDS,
+  VENDOR_POPUP_NOTIFICATION_KINDS,
   canManageNotificationEvents,
   hideMoneyAmounts,
+  isPopupNotificationKind,
   mayReceiveNotificationCopy,
   mayReceiveNotificationCopyOf,
   seesCopiedNotificationMoney,
@@ -80,5 +83,29 @@ describe("a Manager and their own clients (T-2168a, D-22168a)", () => {
     expect(mayReceiveNotificationCopyOf("INVOICE_OVERDUE", "TL", true)).toBe(false);
     expect(mayReceiveNotificationCopyOf("INVOICE_OVERDUE", "ACCOUNTS", false)).toBe(true);
     expect(mayReceiveNotificationCopyOf("TASK_ASSIGNED", "RECRUITER", false)).toBe(true);
+  });
+});
+
+describe("popup notification kinds", () => {
+  it("lists the reminder kinds, staff and vendor apart", () => {
+    expect([...POPUP_NOTIFICATION_KINDS]).toEqual([
+      "VENDOR_PAYOUT_DUE",
+      "VENDOR_PAYOUT_OVERDUE",
+      "INCENTIVE_DUE",
+      "INCENTIVE_OVERDUE",
+      "INTERVIEW_REMINDER",
+      "JOINING_HANDOFF",
+    ]);
+    expect([...VENDOR_POPUP_NOTIFICATION_KINDS]).toEqual(["VENDOR_CANDIDATE_JOINED", "VENDOR_PORTAL_PAYOUT_DUE", "VENDOR_PORTAL_PAYOUT_PAID"]);
+    const kinds: readonly string[] = NOTIFICATION_KINDS;
+    for (const kind of [...POPUP_NOTIFICATION_KINDS, ...VENDOR_POPUP_NOTIFICATION_KINDS]) expect(kinds).toContain(kind);
+    const staff: readonly string[] = POPUP_NOTIFICATION_KINDS;
+    expect(VENDOR_POPUP_NOTIFICATION_KINDS.some((k) => staff.includes(k))).toBe(false);
+  });
+
+  it("tells a popup kind from any other", () => {
+    expect(isPopupNotificationKind("INCENTIVE_DUE")).toBe(true);
+    expect(isPopupNotificationKind("VENDOR_PORTAL_PAYOUT_PAID")).toBe(true);
+    expect(isPopupNotificationKind("TASK_ASSIGNED")).toBe(false);
   });
 });

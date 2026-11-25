@@ -37,7 +37,7 @@ export function MyPayouts() {
   useClampPage(data, (p) => setParams({ ppage: p > 1 ? String(p) : null }));
 
   return (
-    <Card>
+    <Card id="payouts" className="scroll-mt-4">
       <CardHeader>
         <CardTitle className="text-base">Payouts</CardTitle>
         <CardDescription>What you are owed for candidates who joined, and what has been paid. A payout is due a set number of days after the candidate joins.</CardDescription>

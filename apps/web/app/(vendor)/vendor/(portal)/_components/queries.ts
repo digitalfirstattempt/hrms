@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MAX_PAGE_SIZE, VENDOR_POPUP_NOTIFICATION_KINDS } from "@fa/shared";
 import { toast } from "sonner";
 import { api } from "@/lib/api/client";
 import { errorMessage, unwrap } from "@/lib/api/errors";
@@ -345,6 +346,23 @@ export function usePortalNotifications(params: { page: number; pageSize: number 
     queryKey: [...NOTIFICATIONS, "list", params],
     queryFn: () => unwrap(api.GET("/vendor-portal/notifications", { params: { query: params } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** How often the portal's reminder popup looks for new notices while the tab is visible (the staff bell's interval). */
+const POPUP_POLL_MS = 60_000;
+
+/** Unread vendor popup notices (T-2343, D-22343): joined, payout due and paid; `ReminderPopup` shows the oldest. */
+export function usePortalPopupNotifications() {
+  return useQuery({
+    queryKey: [...NOTIFICATIONS, "popups"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/vendor-portal/notifications", {
+          params: { query: { unread: true, kinds: [...VENDOR_POPUP_NOTIFICATION_KINDS], pageSize: MAX_PAGE_SIZE } },
+        }),
+      ),
+    refetchInterval: POPUP_POLL_MS,
   });
 }
 

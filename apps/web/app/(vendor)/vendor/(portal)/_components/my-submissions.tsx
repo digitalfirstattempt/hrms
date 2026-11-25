@@ -41,7 +41,7 @@ export function MySubmissions() {
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   return (
-    <Card>
+    <Card id="submissions" className="scroll-mt-4">
       <CardHeader>
         <CardTitle className="text-base">My submissions</CardTitle>
         <CardDescription>Candidates you submitted and where they are now.</CardDescription>

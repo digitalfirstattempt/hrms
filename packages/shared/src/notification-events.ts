@@ -141,3 +141,35 @@ export const NOTIFICATION_EMAIL_STATUS_LABEL: Record<NotificationEmailStatus, st
   SKIPPED: "Skipped",
   FAILED: "Failed",
 };
+
+/**
+ * Staff kinds that open the big reminder popup in the app (T-2343, D-22343) and are emailed by default: when the
+ * agency has no delivery rule for the kind, the writer still queues an email to the person (no CC). An Owner rule that
+ * switches email off wins. The web polls the unread notices of these kinds and shows the oldest in `ReminderPopup`.
+ */
+export const POPUP_NOTIFICATION_KINDS = [
+  "VENDOR_PAYOUT_DUE",
+  "VENDOR_PAYOUT_OVERDUE",
+  "INCENTIVE_DUE",
+  "INCENTIVE_OVERDUE",
+  "INTERVIEW_REMINDER",
+  "JOINING_HANDOFF",
+] as const satisfies readonly NotificationKind[];
+
+/** The vendor portal twin (T-2343, D-22343): emailed to the vendor's main login by default and shown in its popup. */
+export const VENDOR_POPUP_NOTIFICATION_KINDS = [
+  "VENDOR_CANDIDATE_JOINED",
+  "VENDOR_PORTAL_PAYOUT_DUE",
+  "VENDOR_PORTAL_PAYOUT_PAID",
+] as const satisfies readonly NotificationKind[];
+
+export type PopupNotificationKind =
+  | (typeof POPUP_NOTIFICATION_KINDS)[number]
+  | (typeof VENDOR_POPUP_NOTIFICATION_KINDS)[number];
+
+/** Whether a kind pops up and is emailed when the agency has no rule for it (staff or vendor list). */
+export function isPopupNotificationKind(kind: NotificationKind): kind is PopupNotificationKind {
+  return (
+    POPUP_NOTIFICATION_KINDS.some((k) => k === kind) || VENDOR_POPUP_NOTIFICATION_KINDS.some((k) => k === kind)
+  );
+}
