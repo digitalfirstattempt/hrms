@@ -123,3 +123,33 @@ describe('NotificationEventsService.emails (T-2168)', () => {
     expect(page.items[0]).not.toHaveProperty('text');
   });
 });
+
+describe('NotificationEventsService.list (T-2343, D-22343)', () => {
+  it('shows email on for a popup kind with no row, off for any other, and a stored row wins', async () => {
+    const stored = {
+      kind: 'INCENTIVE_OVERDUE',
+      inApp: true,
+      email: false,
+      recipientRoles: [],
+      recipientUserIds: [],
+      ccEmails: [],
+      reminderAfterHours: null,
+    };
+    const prisma = {
+      notificationEventSetting: {
+        findMany: vi.fn().mockResolvedValue([stored]),
+      },
+      platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
+    } as unknown as PrismaService;
+    const service = new NotificationEventsService(prisma, {
+      isSetUp: () => true,
+    } as unknown as MailService);
+    const { items } = await service.list(caller);
+    const email = (kind: string) => items.find((i) => i.kind === kind)?.email;
+    expect(email('INCENTIVE_DUE')).toBe(true);
+    expect(email('VENDOR_PORTAL_PAYOUT_PAID')).toBe(true);
+    expect(email('TASK_ASSIGNED')).toBe(false);
+    expect(email('INCENTIVE_OVERDUE')).toBe(false);
+  });
+});

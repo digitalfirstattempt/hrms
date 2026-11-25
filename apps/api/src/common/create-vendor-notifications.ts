@@ -1,4 +1,4 @@
-import { type NotificationKind } from '@fa/shared';
+import { isPopupNotificationKind, type NotificationKind } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { notificationEmailSubject } from './create-notifications.js';
 
@@ -72,7 +72,14 @@ export async function createVendorNotifications(
   const ruleOf = new Map(rules.map((r) => [`${r.agencyId}:${r.kind}`, r]));
   const ruleFor = (n: Pick<VendorNotice, 'vendorId' | 'kind'>) => {
     const vendor = vendorOf.get(n.vendorId);
-    return vendor ? ruleOf.get(`${vendor.agencyId}:${n.kind}`) : undefined;
+    if (!vendor) return undefined;
+    // A vendor popup kind with no rule is emailed to the main login (T-2343, D-22343); a stored rule wins.
+    return (
+      ruleOf.get(`${vendor.agencyId}:${n.kind}`) ??
+      (isPopupNotificationKind(n.kind)
+        ? { agencyId: vendor.agencyId, kind: n.kind, inApp: true, email: true }
+        : undefined)
+    );
   };
 
   const data = open.flatMap((n) => {

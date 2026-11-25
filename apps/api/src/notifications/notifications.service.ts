@@ -85,6 +85,7 @@ export class NotificationsService {
       userId: caller.id,
       hidden: false,
       ...(query.kind ? { kind: query.kind } : {}),
+      ...(query.kinds ? { AND: [{ kind: { in: query.kinds } }] } : {}),
       ...(query.unread === undefined
         ? {}
         : { readAt: query.unread ? null : { not: null } }),

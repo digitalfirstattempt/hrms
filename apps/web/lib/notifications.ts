@@ -1,12 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { toast } from "sonner";
+import { MAX_PAGE_SIZE, POPUP_NOTIFICATION_KINDS } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
-import { notificationHref } from "@/lib/notification-href";
-import { pickUnannounced, readAnnounced, writeAnnounced } from "@/lib/reminder-toasts";
 
 export type AppNotification = components["schemas"]["NotificationResponse"];
 
@@ -37,42 +33,18 @@ export function useLatestNotifications(enabled: boolean) {
   });
 }
 
-/** The bell kinds that also pop up as a toast in the app: interview reminders (T-770) and the joining handoff (T-2157). */
-export type PopupKind = "INTERVIEW_REMINDER" | "JOINING_HANDOFF";
-
-/**
- * A toast for each unread notice of `kind` that has not been shown in this tab (T-770, D-104): interview reminders, and
- * the joining handoff the onboarding person gets when a candidate is Selected (T-2157, Excel FLOW-036). A change of the
- * bell's unread count fetches the unread rows of the kind; the ids shown are kept in `sessionStorage`, so a reload does
- * not toast them again.
- */
-export function useNotificationToasts(unreadCount: number, kind: PopupKind) {
-  const router = useRouter();
-  const { data } = useQuery({
-    queryKey: [NOTIFICATIONS, "popups", kind, unreadCount],
+/** Unread notices of the popup kinds (T-2343, D-22343), polled with the bell; `ReminderPopup` shows the oldest. */
+export function usePopupNotifications() {
+  return useQuery({
+    queryKey: [NOTIFICATIONS, "popups"],
     queryFn: () =>
       unwrap(
         api.GET("/notifications", {
-          params: { query: { unread: true, kind, pageSize: BELL_PAGE_SIZE } },
+          params: { query: { unread: true, kinds: [...POPUP_NOTIFICATION_KINDS], pageSize: MAX_PAGE_SIZE } },
         }),
       ),
-    enabled: unreadCount > 0,
+    refetchInterval: POLL_MS,
   });
-
-  useEffect(() => {
-    if (!data) return;
-    const announced = readAnnounced(sessionStorage);
-    const fresh = pickUnannounced(data.items, announced);
-    if (fresh.length === 0) return;
-    writeAnnounced(sessionStorage, [...announced, ...fresh.map((n) => n.id)]);
-    for (const notification of fresh) {
-      toast(notification.message, {
-        id: notification.id,
-        duration: 15_000,
-        action: { label: "Open", onClick: () => router.push(notificationHref(notification)) },
-      });
-    }
-  }, [data, router]);
 }
 
 export function useMarkNotificationRead() {

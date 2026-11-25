@@ -23,7 +23,6 @@ import {
   useLatestNotifications,
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
-  useNotificationToasts,
   useUnreadCount,
   type AppNotification,
 } from "@/lib/notifications";
@@ -39,8 +38,6 @@ export function NotificationBell() {
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
   const count = unread.data?.count ?? 0;
-  useNotificationToasts(count, "INTERVIEW_REMINDER");
-  useNotificationToasts(count, "JOINING_HANDOFF");
 
   const onOpen = (notification: AppNotification) => {
     if (!notification.readAt) markRead.mutate(notification.id, { onError: (e) => toast.error(errorMessage(e)) });

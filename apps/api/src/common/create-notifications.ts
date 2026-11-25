@@ -2,6 +2,7 @@ import {
   NOTIFICATION_KIND_LABEL,
   hideMoneyAmounts,
   isManager,
+  isPopupNotificationKind,
   isRequiredNotificationKind,
   mayReceiveNotificationCopyOf,
   seesCopiedNotificationMoney,
@@ -84,6 +85,7 @@ function eventKey(row: Row): string {
  * `NOTIFICATION_MONEY_ROLES`, finance and pay kinds copied only to those roles; a Manager also reads, and gets the
  * client finance kinds of, notices about a client they manage, T-2168a), in-app off writes a hidden row,
  * email on queues one `notification_emails` row per written notice; `NotificationEmailRunner` sends it after commit.
+ * A popup kind with no rule gets `defaultRule`: emailed to the person, no CC (T-2343, D-22343).
  */
 export async function createNotifications(
   db: NotificationDb,
@@ -110,12 +112,34 @@ export async function createNotifications(
     },
     select: RULE_SELECT,
   });
-  if (rules.length > 0) return withRules(db, open, rules, options);
+  // A popup kind with no rule is still emailed (T-2343, D-22343), so it takes the rule path with the default rule.
+  if (rules.length > 0 || open.some((row) => isPopupNotificationKind(row.kind)))
+    return withRules(db, open, rules, options);
   const { count } = await db.notification.createMany({
     data: open,
     skipDuplicates: options.skipDuplicates,
   });
   return count;
+}
+
+/**
+ * The rule an agency without a stored row gets for a popup kind (T-2343, D-22343): in-app on, email to the person,
+ * no extra recipients, no CC. Any other kind without a row has no rule (in-app only).
+ */
+export function defaultRule(
+  agencyId: string,
+  kind: NotificationKind,
+): Rule | undefined {
+  if (!isPopupNotificationKind(kind)) return undefined;
+  return {
+    agencyId,
+    kind,
+    inApp: true,
+    email: true,
+    recipientRoles: [],
+    recipientUserIds: [],
+    ccEmails: [],
+  };
 }
 
 /** The rule path: extra recipients, in-app switch and the email queue (T-2148, D-2148). */
@@ -152,10 +176,12 @@ async function withRules(
     },
   });
   const personOf = new Map(people.map((p) => [p.id, p]));
-  const rule = (row: Row): Rule | undefined => {
-    const agencyId = personOf.get(row.userId)?.agencyId;
-    return agencyId ? ruleOf.get(`${agencyId}:${row.kind}`) : undefined;
-  };
+  const ruleAt = (agencyId: string | undefined, kind: NotificationKind) =>
+    agencyId
+      ? (ruleOf.get(`${agencyId}:${kind}`) ?? defaultRule(agencyId, kind))
+      : undefined;
+  const rule = (row: Row): Rule | undefined =>
+    ruleAt(personOf.get(row.userId)?.agencyId, row.kind);
 
   // Everyone this call already tells, per agency and kind: an extra recipient is never one of them (D-2148).
   const told = new Map<string, Set<string>>();
@@ -222,7 +248,7 @@ async function withRules(
   ];
   const emails: Prisma.NotificationEmailCreateManyInput[] = [];
   for (const n of written) {
-    const r = ruleOf.get(`${personOf.get(n.userId)?.agencyId}:${n.kind}`);
+    const r = ruleAt(personOf.get(n.userId)?.agencyId, n.kind);
     if (!r?.email) continue;
     emails.push({
       agencyId: r.agencyId,

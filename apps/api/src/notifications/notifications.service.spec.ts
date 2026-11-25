@@ -154,6 +154,23 @@ describe('NotificationsService', () => {
       });
     });
 
+    it('filters a list of kinds for the reminder popup (T-2343)', async () => {
+      await service.list(ME, {
+        page: 1,
+        pageSize: 10,
+        unread: true,
+        kinds: ['INCENTIVE_DUE', 'JOINING_HANDOFF'],
+      });
+      expect(notification.count).toHaveBeenLastCalledWith({
+        where: {
+          userId: ME.id,
+          hidden: false,
+          AND: [{ kind: { in: ['INCENTIVE_DUE', 'JOINING_HANDOFF'] } }],
+          readAt: null,
+        },
+      });
+    });
+
     it('raises the due reminders before it reads (T-770)', async () => {
       await service.list(ME, { page: 1, pageSize: 10 });
       expect(raiseFor).toHaveBeenCalledWith(ME);

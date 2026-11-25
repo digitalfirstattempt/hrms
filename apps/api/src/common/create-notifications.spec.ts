@@ -64,7 +64,7 @@ describe('createNotifications (T-788, D-124)', () => {
   it('passes skipDuplicates through and does nothing for no rows', async () => {
     await createNotifications(
       db,
-      [{ userId: A, kind: 'INTERVIEW_REMINDER', message: 'm' }],
+      [{ userId: A, kind: 'TASK_ASSIGNED', message: 'm' }],
       { skipDuplicates: true },
     );
     expect(createMany).toHaveBeenCalledWith(
@@ -72,6 +72,69 @@ describe('createNotifications (T-788, D-124)', () => {
     );
     await expect(createNotifications(db, [])).resolves.toBe(0);
     expect(createMany).toHaveBeenCalledTimes(1);
+  });
+
+  describe('popup kinds are emailed by default (T-2343, D-22343)', () => {
+    const AGENCY = '00000000-0000-4000-8000-0000000000aa';
+    const person = {
+      id: A,
+      name: 'Deepa',
+      agencyId: AGENCY,
+      role: 'ACCOUNTS',
+      archivedAt: null,
+    };
+    const due = {
+      userId: A,
+      kind: 'INCENTIVE_DUE' as const,
+      message: 'Incentive of ₹5,000 is due.',
+    };
+
+    it('queues one email to the person, no CC, when the agency has no rule', async () => {
+      findMany.mockResolvedValueOnce([person]);
+      await expect(
+        createNotifications(db, [
+          due,
+          { userId: A, kind: 'TASK_ASSIGNED', message: 't' },
+        ]),
+      ).resolves.toBe(2);
+      expect(createMany).not.toHaveBeenCalled();
+      expect(emails).toHaveBeenCalledWith({
+        data: [
+          {
+            agencyId: AGENCY,
+            userId: A,
+            kind: 'INCENTIVE_DUE',
+            subject: 'Incentive due',
+            text: due.message,
+            cc: [],
+          },
+        ],
+      });
+    });
+
+    it('queues none when the Owner switched email off, and none for a row already written', async () => {
+      rules.mockResolvedValueOnce([
+        {
+          agencyId: AGENCY,
+          kind: 'INCENTIVE_DUE',
+          inApp: true,
+          email: false,
+          recipientRoles: [],
+          recipientUserIds: [],
+          ccEmails: [],
+        },
+      ]);
+      findMany.mockResolvedValueOnce([person]);
+      await createNotifications(db, [due]);
+      expect(emails).not.toHaveBeenCalled();
+
+      findMany.mockResolvedValueOnce([person]);
+      createManyAndReturn.mockResolvedValueOnce([]);
+      await expect(
+        createNotifications(db, [due], { skipDuplicates: true }),
+      ).resolves.toBe(0);
+      expect(emails).not.toHaveBeenCalled();
+    });
   });
 
   describe('agency delivery rules (T-2148, D-2148)', () => {
