@@ -8,6 +8,7 @@ import {
 import { assertVendorApproved } from '../vendors/vendor-verification.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { createNotifications } from '../common/create-notifications.js';
+import { createVendorNotifications } from '../common/create-vendor-notifications.js';
 import { invoiceScope, vendorPayoutScope } from '../common/data-scope.js';
 import { audienceIds } from '../common/notification-audience.js';
 import {
@@ -77,6 +78,24 @@ import type { PayoutApprovalReasonDto } from './dto/payout-approval-reason.dto.j
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This vendor payout was not found.';
+
+/** The key of the vendor's paid notice (T-2342, D-22342): one per payment event, so a part payment and the rest are two. */
+export function vendorPayoutPaidKey(paymentId: string): string {
+  return `vendor-payout-paid:${paymentId}`;
+}
+
+/**
+ * The vendor's paid sentence (T-2342, D-22342): the gross amount of this payment, the day paid, the payout's code and the
+ * candidate the vendor submitted. Never the TDS, the reference, an override or cap note, a staff name or the client.
+ */
+export function vendorPayoutPaidMessage(
+  amountPaise: number,
+  paidOn: string,
+  code: number,
+  candidate: string,
+): string {
+  return `${formatRupees(amountPaise)} of ${vendorPayoutCode(code)} for ${candidate} was paid on ${sentenceDay(paidOn)}.`;
+}
 
 export type LockedPayout = {
   status: 'DUE' | 'PAID' | 'CANCELLED';
@@ -679,8 +698,14 @@ export class VendorPayoutsService {
       where: { AND: [{ id }, vendorPayoutScope(caller)] },
       select: {
         status: true,
+        code: true,
         vendorId: true,
-        joining: { select: { joiningDate: true } },
+        joining: {
+          select: {
+            joiningDate: true,
+            submission: { select: { candidate: { select: { name: true } } } },
+          },
+        },
       },
     });
     if (!payout) throw new NotFoundException(NOT_FOUND);
@@ -752,7 +777,7 @@ export class VendorPayoutsService {
           `The TDS can't be more than the payment of ${formatRupees(amountPaise)}.`,
         );
       }
-      await tx.vendorPayoutPayment.create({
+      const payment = await tx.vendorPayoutPayment.create({
         data: {
           payoutId: id,
           amountPaise,
@@ -765,6 +790,20 @@ export class VendorPayoutsService {
         },
         select: { id: true },
       });
+      // The vendor's portal notice of this payment (T-2342, D-22342): one per payment, never the reference or a note.
+      await createVendorNotifications(tx, [
+        {
+          vendorId: payout.vendorId,
+          kind: 'VENDOR_PORTAL_PAYOUT_PAID',
+          documentKey: vendorPayoutPaidKey(payment.id),
+          message: vendorPayoutPaidMessage(
+            amountPaise,
+            dto.paidOn,
+            payout.code,
+            payout.joining.submission.candidate.name,
+          ),
+        },
+      ]);
       const paidPaise = locked.paidPaise + amountPaise;
       const settled = paidPaise === locked.amountPaise + locked.adjustmentPaise;
       let data: Prisma.VendorPayoutUncheckedUpdateInput = { paidPaise };

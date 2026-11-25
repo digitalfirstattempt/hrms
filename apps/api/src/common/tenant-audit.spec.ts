@@ -90,6 +90,7 @@ const AUDITED: Record<string, number> = {
   'meetings/meetings.service.ts': 1,
   'notification-events/notification-events.service.ts': 1,
   'notifications/replacement-notices.service.ts': 1,
+  'notifications/vendor-payout-notices.service.ts': 1,
   'payments/receipt-notices.ts': 1,
   'payments/receipts.service.ts': 1,
   'payroll-disbursements/payroll-disbursements.service.ts': 1,

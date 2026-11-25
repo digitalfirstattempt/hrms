@@ -22136,7 +22136,9 @@
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
                 "VENDOR_CLAWBACK_APPROVED",
-                "RECEIPT_POSTED"
+                "RECEIPT_POSTED",
+                "VENDOR_PORTAL_PAYOUT_DUE",
+                "VENDOR_PORTAL_PAYOUT_PAID"
               ]
             }
           }
@@ -45328,7 +45330,9 @@
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
                 "VENDOR_CLAWBACK_APPROVED",
-                "RECEIPT_POSTED"
+                "RECEIPT_POSTED",
+                "VENDOR_PORTAL_PAYOUT_DUE",
+                "VENDOR_PORTAL_PAYOUT_PAID"
               ],
               "type": "string"
             }
@@ -45515,7 +45519,9 @@
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
                 "VENDOR_CLAWBACK_APPROVED",
-                "RECEIPT_POSTED"
+                "RECEIPT_POSTED",
+                "VENDOR_PORTAL_PAYOUT_DUE",
+                "VENDOR_PORTAL_PAYOUT_PAID"
               ]
             }
           },
@@ -45667,7 +45673,9 @@
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
                 "VENDOR_CLAWBACK_APPROVED",
-                "RECEIPT_POSTED"
+                "RECEIPT_POSTED",
+                "VENDOR_PORTAL_PAYOUT_DUE",
+                "VENDOR_PORTAL_PAYOUT_PAID"
               ],
               "type": "string"
             }
@@ -69851,7 +69859,9 @@
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
               "VENDOR_CLAWBACK_APPROVED",
-              "RECEIPT_POSTED"
+              "RECEIPT_POSTED",
+              "VENDOR_PORTAL_PAYOUT_DUE",
+              "VENDOR_PORTAL_PAYOUT_PAID"
             ]
           },
           "message": {
@@ -86370,7 +86380,9 @@
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
               "VENDOR_CLAWBACK_APPROVED",
-              "RECEIPT_POSTED"
+              "RECEIPT_POSTED",
+              "VENDOR_PORTAL_PAYOUT_DUE",
+              "VENDOR_PORTAL_PAYOUT_PAID"
             ]
           },
           "label": {
@@ -96208,7 +96220,9 @@
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
               "VENDOR_CLAWBACK_APPROVED",
-              "RECEIPT_POSTED"
+              "RECEIPT_POSTED",
+              "VENDOR_PORTAL_PAYOUT_DUE",
+              "VENDOR_PORTAL_PAYOUT_PAID"
             ]
           },
           "label": {
@@ -96370,7 +96384,9 @@
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
               "VENDOR_CLAWBACK_APPROVED",
-              "RECEIPT_POSTED"
+              "RECEIPT_POSTED",
+              "VENDOR_PORTAL_PAYOUT_DUE",
+              "VENDOR_PORTAL_PAYOUT_PAID"
             ]
           },
           "label": {
@@ -96544,7 +96560,9 @@
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
               "VENDOR_CLAWBACK_APPROVED",
-              "RECEIPT_POSTED"
+              "RECEIPT_POSTED",
+              "VENDOR_PORTAL_PAYOUT_DUE",
+              "VENDOR_PORTAL_PAYOUT_PAID"
             ]
           },
           "label": {
