@@ -229,8 +229,15 @@ describe('syncVendorPayout', () => {
   it.each([
     ['no joining row', null],
     ['no vendor sent the candidate', joining({ vendor: null })],
-    [
-      'the vendor has no terms',
+  ])('raises and tells nothing when there is %s', async (_name, found) => {
+    tx.joining.findFirst.mockResolvedValue(found);
+    await syncVendorPayout(db, move('SELECTED', 'JOINED'));
+    expect(tx.vendorPayout.create).not.toHaveBeenCalled();
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it('raises no payout for a vendor with no terms but still tells it the candidate joined (T-2341a)', async () => {
+    tx.joining.findFirst.mockResolvedValue(
       joining({
         vendor: {
           id: 'v-1',
@@ -243,11 +250,17 @@ describe('syncVendorPayout', () => {
           commercialAgreements: [],
         },
       }),
-    ],
-  ])('raises nothing when there is %s', async (_name, found) => {
-    tx.joining.findFirst.mockResolvedValue(found);
+    );
     await syncVendorPayout(db, move('SELECTED', 'JOINED'));
     expect(tx.vendorPayout.create).not.toHaveBeenCalled();
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(told.mock.calls[0][1]).toMatchObject({
+      vendorId: 'v-1',
+      joiningId: 'j-1',
+      payout: null,
+      priced: false,
+      noTerms: true,
+    });
   });
 
   it('keeps a live payout (a paid one stays when the candidate is moved back to Joined)', async () => {

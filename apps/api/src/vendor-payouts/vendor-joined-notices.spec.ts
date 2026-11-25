@@ -40,6 +40,16 @@ describe('vendor joined notice text (T-2341, D-22341)', () => {
     expect(text).not.toContain('₹');
   });
 
+  it('says the agency will confirm the payout for a vendor with no terms: no amount, no due day, no invoice (T-2341a)', () => {
+    const text = vendorJoinedMessage({ ...facts, payout: null, noTerms: true });
+    expect(text).toBe(
+      'Deepa joined for Sales Executive on 3 Nov 2026. The agency will confirm your payout for this joining.',
+    );
+    expect(text).not.toContain('₹');
+    expect(text).not.toContain('due on');
+    expect(text).not.toContain('invoiced');
+  });
+
   it('gives the priced amount in the second notice', () => {
     expect(vendorPayoutPricedMessage(facts)).toBe(
       'The payout for Deepa (Sales Executive), who joined on 3 Nov 2026, is now priced. Your payout is ₹49,980.50, due on 3 Dec 2026.',
@@ -124,6 +134,20 @@ describe('notifyVendorJoined', () => {
     expect(written()).toMatchObject({
       documentKey: 'vendor-joined:j-1',
       message: expect.stringContaining('confirmed once the client is invoiced'),
+    });
+  });
+
+  it('writes the no-terms notice under the joined key (T-2341a)', async () => {
+    await notifyVendorJoined(db as unknown as VendorJoinedDb, {
+      ...joined,
+      payout: null,
+      noTerms: true,
+    });
+    expect(written()).toMatchObject({
+      kind: 'VENDOR_CANDIDATE_JOINED',
+      documentKey: 'vendor-joined:j-1',
+      message:
+        'Deepa joined on 3 Nov 2026. The agency will confirm your payout for this joining.',
     });
   });
 });
