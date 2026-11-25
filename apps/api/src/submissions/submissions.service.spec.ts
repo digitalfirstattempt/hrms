@@ -7,6 +7,7 @@ import {
 import { notInterestedMessage, type Role, type Stage } from '@fa/shared';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { submissionSearch } from '../common/live-submission.js';
+import { submissionScope } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
@@ -76,6 +77,7 @@ describe('SubmissionsService', () => {
       code: 12,
       name: 'Deepa',
       currentCompany: null,
+      vendor: null as { id: string; code: number; name: string } | null,
     },
     requirement: {
       id: REQUIREMENT,
@@ -243,6 +245,7 @@ describe('SubmissionsService', () => {
               code: 12,
               name: 'Deepa',
               currentCompany: null,
+              vendor: null,
             },
             requirement: {
               id: REQUIREMENT,
@@ -264,6 +267,143 @@ describe('SubmissionsService', () => {
       prisma.submission.findMany.mockResolvedValueOnce([row('SELECTED', [])]);
       const page = await service.list(as('BOSS'), { page: 1, pageSize: 20 });
       expect(page.items[0].stageSince).toBe(CREATED.toISOString());
+    });
+
+    describe('vendor submissions (Partner applications, T-2359)', () => {
+      const VENDOR = { candidate: { vendorId: { not: null } } };
+      const VENDOR_ID = '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f';
+      const listVendor = (role: Role, extra: object = {}) =>
+        service.list(as(role), {
+          origin: 'VENDOR',
+          page: 1,
+          pageSize: 20,
+          ...extra,
+        });
+      const whereOf = () =>
+        (prisma.submission.findMany.mock.calls[0][0] as { where: unknown })
+          .where;
+
+      it('a Recruiter lists only the vendor submissions they own, the same where for rows and count', async () => {
+        const page = await listVendor('RECRUITER');
+        const where = { AND: [{ ownerId: ME }, ACTIVE, VENDOR] };
+        expect(whereOf()).toEqual(where);
+        expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+        expect(page.page).toBe(1);
+        expect(page.pageSize).toBe(20);
+      });
+
+      it('a TL lists their team’s vendor submissions', async () => {
+        await listVendor('TL');
+        const scope = submissionScope(as('TL'));
+        expect(scope).toHaveProperty('owner');
+        expect(whereOf()).toEqual({ AND: [scope, ACTIVE, VENDOR] });
+      });
+
+      it('the Owner lists every vendor submission of the agency', async () => {
+        await listVendor('BOSS');
+        expect(whereOf()).toEqual({
+          AND: [
+            {
+              requirement: {
+                client: { agencyId: as('BOSS').agencyId },
+              },
+            },
+            ACTIVE,
+            VENDOR,
+          ],
+        });
+      });
+
+      it('a Manager lists vendor submissions to their clients and those of the vendors they own', async () => {
+        await listVendor('MANAGER');
+        expect(whereOf()).toEqual({
+          AND: [
+            {
+              OR: [
+                { requirement: { client: { managerId: ME } } },
+                { candidate: { vendor: { ownerId: ME } } },
+              ],
+            },
+            ACTIVE,
+            VENDOR,
+          ],
+        });
+      });
+
+      it('Accounts gets nothing', async () => {
+        await listVendor('ACCOUNTS');
+        const [scope] = (whereOf() as { AND: unknown[] }).AND;
+        expect(scope).toEqual(submissionScope(as('ACCOUNTS')));
+      });
+
+      it('keeps the stage, status and search filters with the vendor one', async () => {
+        await listVendor('RECRUITER', {
+          stage: 'SCREENING',
+          status: 'TELEPHONIC_DONE',
+          q: 'deepa',
+          page: 3,
+          pageSize: 5,
+        });
+        expect(prisma.submission.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              AND: [
+                { ownerId: ME },
+                ACTIVE,
+                { stage: 'SCREENING' },
+                { status: 'TELEPHONIC_DONE' },
+                VENDOR,
+                submissionSearch('deepa'),
+              ],
+            },
+            skip: 10,
+            take: 5,
+          }),
+        );
+      });
+
+      it('carries the vendor of each candidate, null for a staff one', async () => {
+        const vendorRow = row();
+        vendorRow.candidate.vendor = {
+          id: VENDOR_ID,
+          code: 4,
+          name: 'Deepa Staffing',
+        };
+        prisma.submission.findMany.mockResolvedValueOnce([vendorRow, row()]);
+        const page = await listVendor('BOSS');
+        expect(page.items[0].candidate.vendor).toEqual({
+          id: VENDOR_ID,
+          code: 4,
+          name: 'Deepa Staffing',
+        });
+        expect(page.items[1].candidate.vendor).toBeNull();
+        const { select } = prisma.submission.findMany.mock.calls[0][0] as {
+          select: { candidate: { select: Record<string, unknown> } };
+        };
+        expect(select.candidate.select).toEqual({
+          id: true,
+          code: true,
+          name: true,
+          currentCompany: true,
+          vendor: { select: { id: true, code: true, name: true } },
+        });
+      });
+    });
+
+    it('a Manager’s staff or unfiltered list stays on their clients only', async () => {
+      await service.list(as('MANAGER'), { page: 1, pageSize: 20 });
+      await service.list(as('MANAGER'), {
+        origin: 'STAFF',
+        page: 1,
+        pageSize: 20,
+      });
+      const clientOnly = { requirement: { client: { managerId: ME } } };
+      expect(prisma.submission.findMany.mock.calls[0][0].where).toEqual({
+        AND: [clientOnly, ACTIVE],
+      });
+      expect(prisma.submission.findMany.mock.calls[1][0].where).toEqual({
+        AND: [clientOnly, ACTIVE, { candidate: { vendorId: null } }],
+      });
     });
   });
 

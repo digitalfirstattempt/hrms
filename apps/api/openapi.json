@@ -60332,6 +60332,61 @@
           "label"
         ]
       },
+      "SubmissionVendorSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "SubmissionCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionVendorSummary"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "currentCompany",
+          "vendor"
+        ]
+      },
       "SubmissionClientSummary": {
         "type": "object",
         "properties": {
@@ -60454,7 +60509,7 @@
             "format": "date-time"
           },
           "candidate": {
-            "$ref": "#/components/schemas/SubmissionCandidateSummary"
+            "$ref": "#/components/schemas/SubmissionCandidate"
           },
           "requirement": {
             "$ref": "#/components/schemas/SubmissionRequirementSummary"

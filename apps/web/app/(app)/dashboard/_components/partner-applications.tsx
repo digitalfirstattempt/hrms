@@ -9,8 +9,8 @@ import { useCurrentUser } from "@/lib/session";
 import { DashboardCard } from "./dashboard-card";
 import { useMyVendors } from "./queries";
 
-/** The pipeline with only vendor-sent submissions (`?origin=VENDOR`, T-2339). */
-export const PARTNER_APPLICATIONS_HREF = "/candidates/pipeline?origin=VENDOR";
+/** The Partner applications tab of Candidates: every vendor-sent submission in scope (T-2359). */
+export const PARTNER_APPLICATIONS_HREF = "/candidates/partner-applications";
 
 /**
  * New partner applications (T-2339, D-22339): the vendor-sent submissions the signed-in Recruiter or Team Lead owns that

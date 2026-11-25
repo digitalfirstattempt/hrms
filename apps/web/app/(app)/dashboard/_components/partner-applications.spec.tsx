@@ -51,7 +51,7 @@ describe("PartnerApplications", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
     expect(screen.getByRole("link", { name: "Deepa 0" }).getAttribute("href")).toBe("/candidates/pipeline?candidate=c0");
     expect(screen.getAllByText("via Deepa Staffing")).toHaveLength(5);
-    expect(screen.getByRole("link", { name: "View all" }).getAttribute("href")).toContain("origin=VENDOR");
+    expect(screen.getByRole("link", { name: "View all" }).getAttribute("href")).toBe("/candidates/partner-applications");
   });
 
   it("says so when nothing is new", async () => {

@@ -53,7 +53,7 @@ function CandidateFilter({ candidateId, onClear }: { candidateId: string; onClea
  * server-paginated list. Move a candidate from a card's menu or by dragging it to another column;
  * the API logs every move. The search and the candidate filter (`?candidate=<id>`, linked from a
  * candidate's detail, T-038), the status filter (`?status=`, T-1904: only the column of that status's stage) and the source
- * filter (`?origin=VENDOR|STAFF`, T-2339: the dashboard's Partner applications "View all") live in the URL. Rows follow the caller's scope (API).
+ * filter (`?origin=VENDOR|STAFF`, T-2339; the full vendor list is the Partner applications tab, T-2359) live in the URL. Rows follow the caller's scope (API).
  */
 export function PipelineView() {
   const me = useCurrentUser();

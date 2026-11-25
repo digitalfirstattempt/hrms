@@ -16352,6 +16352,20 @@ export interface components {
             id: string;
             label: string;
         };
+        SubmissionVendorSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
+        SubmissionCandidate: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            currentCompany: string | null;
+            vendor: components["schemas"]["SubmissionVendorSummary"] | null;
+        };
         SubmissionClientSummary: {
             /** Format: uuid */
             id: string;
@@ -16383,7 +16397,7 @@ export interface components {
             rejectionReason: components["schemas"]["SubmissionRejectionReason"] | null;
             /** Format: date-time */
             stageSince: string;
-            candidate: components["schemas"]["SubmissionCandidateSummary"];
+            candidate: components["schemas"]["SubmissionCandidate"];
             requirement: components["schemas"]["SubmissionRequirementSummary"];
             owner: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
