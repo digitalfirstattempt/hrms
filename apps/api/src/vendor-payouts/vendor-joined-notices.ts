@@ -29,8 +29,10 @@ export type VendorJoinedFacts = {
   jobTitle: string | null;
   /** `YYYY-MM-DD`. */
   joiningDay: string;
-  /** The vendor's payout row, or null while a percent-of-revenue term waits for the invoice. */
+  /** The vendor's payout row, or null while a percent-of-revenue term waits for the invoice or the vendor has no terms. */
   payout: { amountPaise: number; dueDay: string } | null;
+  /** With no payout: true when the vendor has no payout terms at all (T-2341a), so no invoice will price it. */
+  noTerms?: boolean;
 };
 
 function joinedPart(facts: VendorJoinedFacts): string {
@@ -42,12 +44,17 @@ function payoutPart(payout: { amountPaise: number; dueDay: string }): string {
   return `Your payout is ${formatRupees(payout.amountPaise)}, due on ${sentenceDay(payout.dueDay)}.`;
 }
 
-/** The joined notice: the payout's amount and due day, or that the amount is confirmed once the client is invoiced. */
+/**
+ * The joined notice: the payout's amount and due day; with no payout, that the amount is confirmed once the client is
+ * invoiced, or for a vendor with no payout terms (T-2341a) that the agency will confirm it (no amount, no due day).
+ */
 export function vendorJoinedMessage(facts: VendorJoinedFacts): string {
   const payout =
-    facts.payout === null
-      ? 'Your payout for this joining is confirmed once the client is invoiced.'
-      : payoutPart(facts.payout);
+    facts.payout !== null
+      ? payoutPart(facts.payout)
+      : facts.noTerms
+        ? 'The agency will confirm your payout for this joining.'
+        : 'Your payout for this joining is confirmed once the client is invoiced.';
   return `${joinedPart(facts)} ${payout}`;
 }
 
@@ -68,7 +75,9 @@ export type VendorJoinedDb = VendorNotificationDb & VendorSharedJobsDb;
  * payout (`raiseForJoining`), through `createVendorNotifications` (its agency's rule decides in-app and the email to the
  * main login; `NotificationEmailRunner` sends after commit). `priced` marks the invoice raise of a percent-of-revenue
  * term: the notice is the second one, keyed on the payout. Otherwise it is the joined notice keyed on the joining, with
- * the amount when a payout row exists and the "confirmed once invoiced" wording when it does not. The job's title only
+ * the amount when a payout row exists and the "confirmed once invoiced" wording when it does not; `noTerms` (a vendor
+ * with no payout terms, every link-registered vendor, T-2341a) says the agency will confirm the payout instead, under the
+ * same joined key, so a payout raised later once terms are added writes no second notice. The job's title only
  * when the job is shared with the vendor (`vendorSharedJobs`, D-22200). Returns notices written.
  */
 export async function notifyVendorJoined(
@@ -81,6 +90,7 @@ export async function notifyVendorJoined(
     requirement: { id: string; title: string; publishedToVendors: boolean };
     payout: { id: string; amountPaise: number; dueDay: string } | null;
     priced?: boolean;
+    noTerms?: boolean;
   },
 ): Promise<number> {
   const shared = await vendorSharedJobs(db, [
@@ -96,6 +106,7 @@ export async function notifyVendorJoined(
       : null,
     joiningDay: joined.joiningDay,
     payout: joined.payout,
+    noTerms: joined.noTerms,
   };
   const payout = joined.payout;
   const notice =

@@ -330,4 +330,69 @@ describe('Vendor joined and payout notices (e2e, T-2341)', () => {
     );
     expect(await notices(vendorId)).toHaveLength(2);
   });
+
+  it('a vendor with no payout terms is still told at Joined, by default with no agency rule, once (T-2341a)', async () => {
+    // No agency rule for this test: a popup kind emails the main login by default (T-2343, D-22343).
+    await prisma.notificationEventSetting.deleteMany({
+      where: { agencyId, kind: KIND },
+    });
+    try {
+      const { id: vendorId, loginId } = await vendor('NoTerms');
+      const job = await requirement('Picker');
+      const placed = await selected(job, vendorId);
+      await move(placed.submissionId, 'JOINED');
+
+      const message = `${placed.name} joined on 3 Nov 2026. The agency will confirm your payout for this joining.`;
+      expect(
+        await prisma.vendorPayout.count({
+          where: { joiningId: placed.joiningId },
+        }),
+      ).toBe(0);
+      const rows = await notices(vendorId);
+      expect(rows).toEqual([
+        {
+          documentKey: `vendor-joined:${placed.joiningId}`,
+          message,
+          hidden: false,
+        },
+      ]);
+      expect(rows[0].message).not.toContain('Textiles');
+      expect(rows[0].message).not.toContain('₹');
+      expect(await emails(loginId)).toEqual([
+        { text: message, cc: [], userId: null },
+      ]);
+
+      // Dropped and Joined again: still one notice and one email.
+      await move(placed.submissionId, 'DROPPED');
+      await move(placed.submissionId, 'JOINED');
+      expect(await notices(vendorId)).toHaveLength(1);
+      expect(await emails(loginId)).toHaveLength(1);
+
+      // Terms added later and a payout raised on the next Joined: the joined key is used, so no second notice.
+      await prisma.vendor.update({
+        where: { id: vendorId },
+        data: { payoutKind: 'FLAT', payoutFlatPaise: 500_000, payoutDays: 0 },
+      });
+      await move(placed.submissionId, 'SELECTED');
+      await move(placed.submissionId, 'JOINED');
+      expect(
+        await prisma.vendorPayout.count({
+          where: { joiningId: placed.joiningId },
+        }),
+      ).toBe(1);
+      expect(await notices(vendorId)).toHaveLength(1);
+      expect(await emails(loginId)).toHaveLength(1);
+    } finally {
+      await prisma.notificationEventSetting.create({
+        data: {
+          agencyId,
+          kind: KIND,
+          email: true,
+          ccEmails: ['vendor-desk@example.test'],
+          recipientRoles: [],
+          recipientUserIds: [],
+        },
+      });
+    }
+  });
 });

@@ -222,9 +222,11 @@ async function raiseForJoining(
     select: LIVE_AGREEMENTS_SELECT.select,
   });
   const joiningDay = fromDbDate(joining.joiningDate);
-  // The vendor's joined notice (T-2341, D-22341), written in this transaction; `payout` null = not priced yet.
+  // The vendor's joined notice (T-2341, D-22341), written in this transaction; `payout` null = not priced yet, or no
+  // terms at all (`noTerms`, T-2341a).
   const tellVendor = (
     payout: { id: string; amountPaise: number; dueDay: string } | null,
+    noTerms = false,
   ) =>
     notifyVendorJoined(tx, {
       vendorId: vendor.id,
@@ -234,6 +236,7 @@ async function raiseForJoining(
       requirement: joining.submission.requirement,
       payout,
       priced: revenuePaise !== null,
+      noTerms,
     });
   // The terms in force on the joining day: a commercial agreement version, else the vendor's standard terms (T-847, D-330).
   const terms = effectiveTerms(vendor, versions, joiningDay);
@@ -243,7 +246,11 @@ async function raiseForJoining(
     joining.submission.requirementId,
     vendor.id,
   );
-  if (!jdTerm && terms.payoutKind === null) return;
+  if (!jdTerm && terms.payoutKind === null) {
+    // No terms, no payout; the vendor still hears its candidate joined, at Joined only, never on an invoice raise (T-2341a).
+    if (revenuePaise === null) await tellVendor(null, true);
+    return;
+  }
   // The invoice raise prices only a percent-of-revenue job term; every other payout was priced, or refused, at Joined.
   if (revenuePaise !== null && jdTerm?.kind !== 'PERCENT_OF_REVENUE') return;
   if (terms.payoutKind !== null && terms.payoutDays === null) {
