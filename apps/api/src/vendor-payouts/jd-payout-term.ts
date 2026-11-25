@@ -34,15 +34,17 @@ export async function jdTermFor(
 }
 
 /**
- * The replacement days a vendor payout is guarded for (T-2308, D-22308): the days the job promised
- * (`requirements.replacementDays`) when it has some, else the vendor's or agreement's days as before; null = no period.
+ * The replacement days a vendor payout is guarded for (T-2308, D-22308; T-2345, D-22345): the days the job promised
+ * (`requirements.replacementDays`) when it has some, else the client's replacement terms
+ * (`clients.replacementDeadlineDays`), else the vendor's or agreement's days; null = no period. A 0 is a value and wins.
  * Assumed default, Owner may revise.
  */
 export function replacementDaysFor(
   jdDays: number | null | undefined,
+  clientDays: number | null | undefined,
   termDays: number | null | undefined,
 ): number | null {
-  return jdDays ?? termDays ?? null;
+  return jdDays ?? clientDays ?? termDays ?? null;
 }
 
 /**

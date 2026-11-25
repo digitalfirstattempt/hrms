@@ -424,7 +424,7 @@ export class RequirementsService {
       where: {
         AND: [{ id: dto.clientId }, clientScope(caller), { archivedAt: null }],
       },
-      select: { id: true, approvalStatus: true },
+      select: { id: true, approvalStatus: true, replacementDeadlineDays: true },
     });
     if (!client) {
       throw new BadRequestException(
@@ -457,8 +457,15 @@ export class RequirementsService {
     };
     // A JD made with its own fee terms starts with them waiting for approval unless the Owner made it (T-2151, D-2451).
     const commercialStatus = statusAfterEdit(caller.role, override);
+    // No replacement days named: the client's replacement terms apply, copied once (T-2345, D-22345). Only a value the
+    // caller sends is fee-role gated above; an explicit null still means no period.
+    const replacementDays =
+      dto.replacementDays !== undefined
+        ? dto.replacementDays
+        : client.replacementDeadlineDays;
     const write = async (tx: Prisma.TransactionClient) => {
       const row = await this.insert(tx, caller, client.id, dto, {
+        replacementDays,
         override,
         commercialStatus,
       });
@@ -482,6 +489,7 @@ export class RequirementsService {
         ? await this.prisma.$transaction(write)
         : await write(db)
       : await this.insert(db, caller, client.id, dto, {
+          replacementDays,
           override,
           commercialStatus,
         });
@@ -495,6 +503,7 @@ export class RequirementsService {
     clientId: string,
     dto: CreateRequirementDto,
     commercial: {
+      replacementDays: number | null;
       override: FeeOverride;
       commercialStatus: RequirementCommercialStatus;
     },
@@ -523,7 +532,7 @@ export class RequirementsService {
         gender: dto.gender,
         industry: dto.industry,
         feePercentBp: dto.feePercentBp,
-        replacementDays: dto.replacementDays,
+        replacementDays: commercial.replacementDays,
         feeCtcBasis: commercial.override.feeCtcBasis,
         feeSlabs: slabsJson(commercial.override.feeSlabs),
         paymentTermsDays: commercial.override.paymentTermsDays,

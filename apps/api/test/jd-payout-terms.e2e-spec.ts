@@ -374,6 +374,51 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
     expect(JSON.stringify(portalTerm.body)).not.toMatch(/client|feePaise/i);
   });
 
+  it("a joining on a job with no replacement days is guarded for the client's days, else the vendor's; the job's days still win; a later change to the client's days moves nothing (T-2345, D-22345)", async () => {
+    const vendorId = await vendor('ClientDays', {
+      payoutKind: 'FLAT',
+      payoutFlatPaise: 5_000_000,
+      payoutDays: 30,
+      replacementDays: 45,
+    });
+    const termOnlyVendor = await vendor('ClientDaysTermOnly');
+    const plain = await requirement('ClientDaysNoJd');
+    const jd = await requirement('ClientDaysJd');
+    // Made through Prisma, so the create default (the client's days) does not fill the job's own.
+    await prisma.requirement.update({
+      where: { id: jd },
+      data: { replacementDays: 90 },
+    });
+    await term(plain, termOnlyVendor, { amountPaise: 900_000 });
+    const endOf = async (joiningId: string) =>
+      (await payoutOf(joiningId))?.replacementEndsOn
+        ?.toISOString()
+        .slice(0, 10);
+    const setClientDays = (days: number | null) =>
+      prisma.client.update({
+        where: { id: clientId },
+        data: { replacementDeadlineDays: days },
+      });
+
+    await setClientDays(30);
+    try {
+      const byClient = await join(plain, { vendorId });
+      expect(await endOf(byClient)).toBe('2026-12-03');
+      expect(await endOf(await join(plain, { vendorId: termOnlyVendor }))).toBe(
+        '2026-12-03',
+      );
+      expect(await endOf(await join(jd, { vendorId }))).toBe('2027-02-01');
+
+      await setClientDays(60);
+      expect(await endOf(byClient)).toBe('2026-12-03');
+
+      await setClientDays(null);
+      expect(await endOf(await join(plain, { vendorId }))).toBe('2026-12-18');
+    } finally {
+      await setClientDays(null);
+    }
+  });
+
   it("a closure slab pays every joining of the month the tier the vendor's joinings on the job reach, nothing below the first tier", async () => {
     const vendorId = await vendor('Slab');
     const job = await requirement('Slab');

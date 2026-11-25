@@ -1158,6 +1158,63 @@ describe('Requirements (e2e)', () => {
       expect(cleared.body.feePercentBp).toBeNull();
     });
 
+    it("takes the client's replacement days when the request names none (T-2345, D-22345)", async () => {
+      const { boss, manager, tl, client } = await branch();
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { replacementDeadlineDays: 30 },
+      });
+      const managerCookie = await sessionFor(manager);
+      const base = { clientId: client.id, title: 'Telecaller', openings: 1 };
+      const stored = async (id: string) =>
+        (
+          await prisma.requirement.findUniqueOrThrow({
+            where: { id },
+            select: { replacementDays: true },
+          })
+        ).replacementDays;
+
+      const copied = await post(managerCookie, base);
+      expect(copied.body.replacementDays).toBe(30);
+      expect(await stored(copied.body.id)).toBe(30);
+      // An explicit value wins, an explicit null means no period; the copy is not a fee override.
+      const own = await post(managerCookie, { ...base, replacementDays: 90 });
+      expect(await stored(own.body.id)).toBe(90);
+      const none = await post(managerCookie, {
+        ...base,
+        replacementDays: null,
+      });
+      expect(await stored(none.body.id)).toBeNull();
+      expect(copied.body.commercialStatus).toBe(none.body.commercialStatus);
+
+      // A Team Lead allowed to create gets the client's days without the fee-role 403; naming days stays 403.
+      await prisma.permissionOverride.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          userId: tl.id,
+          module: 'requirements',
+          action: 'create',
+          effect: 'GRANT',
+          updatedById: boss.id,
+        },
+      });
+      try {
+        const tlCookie = await sessionFor(tl);
+        const byTl = await post(tlCookie, base);
+        expect(await stored(byTl.body.id)).toBe(30);
+        await post(tlCookie, { ...base, replacementDays: 45 }, 403);
+      } finally {
+        await prisma.permissionOverride.deleteMany({
+          where: { userId: tl.id },
+        });
+      }
+
+      // A client with no replacement terms leaves the job with none.
+      const bare = await createClient(manager.id, 'Deepa Stores');
+      const unset = await post(managerCookie, { ...base, clientId: bare.id });
+      expect(await stored(unset.body.id)).toBeNull();
+    });
+
     it('validates the details (400)', async () => {
       const { boss, client } = await branch();
       const cookie = await sessionFor(boss);

@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import type { PayoutTermValues } from '@fa/shared';
 import { jdTermAmountPaise, replacementDaysFor } from './jd-payout-term.js';
 
-describe('replacementDaysFor (T-2308, D-22308)', () => {
-  it('the job days win, else the vendor or agreement days, else none', () => {
-    expect(replacementDaysFor(90, 45)).toBe(90);
-    expect(replacementDaysFor(0, 45)).toBe(0);
-    expect(replacementDaysFor(null, 45)).toBe(45);
-    expect(replacementDaysFor(undefined, 45)).toBe(45);
-    expect(replacementDaysFor(null, null)).toBeNull();
+describe('replacementDaysFor (T-2308, D-22308; T-2345, D-22345)', () => {
+  it('the job days win, else the client days, else the vendor or agreement days, else none', () => {
+    expect(replacementDaysFor(90, 30, 45)).toBe(90);
+    expect(replacementDaysFor(0, 30, 45)).toBe(0);
+    expect(replacementDaysFor(null, 30, 45)).toBe(30);
+    expect(replacementDaysFor(undefined, 30, 45)).toBe(30);
+    expect(replacementDaysFor(null, null, 45)).toBe(45);
+    expect(replacementDaysFor(null, undefined, 45)).toBe(45);
+    expect(replacementDaysFor(null, 0, 45)).toBe(0);
+    expect(replacementDaysFor(null, null, null)).toBeNull();
   });
 });
 

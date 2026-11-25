@@ -181,7 +181,12 @@ async function raiseForJoining(
       submission: {
         select: {
           requirementId: true,
-          requirement: { select: { replacementDays: true } },
+          requirement: {
+            select: {
+              replacementDays: true,
+              client: { select: { replacementDeadlineDays: true } },
+            },
+          },
           candidate: {
             select: {
               name: true,
@@ -318,11 +323,12 @@ async function raiseForJoining(
       amountPaise,
     };
   }
-  // A job term with no vendor terms: due on the joining day, no seat minimum, and the job's replacement days if it has any (T-2308); the client's receipts
-  // still cap what is paid (T-1711, D-22155).
+  // A job term with no vendor terms: due on the joining day, no seat minimum, and the job's (else the client's) replacement days if any (T-2308, T-2345);
+  // the client's receipts still cap what is paid (T-1711, D-22155).
   const vendorTerms = terms.payoutKind !== null;
   const replacementDays = replacementDaysFor(
     joining.submission.requirement.replacementDays,
+    joining.submission.requirement.client.replacementDeadlineDays,
     vendorTerms ? terms.replacementDays : null,
   );
   await tx.vendorPayout.create({
@@ -337,7 +343,8 @@ async function raiseForJoining(
         `${payoutDueOn(joiningDay, vendorTerms ? (terms.payoutDays ?? 0) : 0)}T00:00:00.000Z`,
       ),
       // The period the terms in force guard the placement for (T-995, D-390); none agreed means none.
-      // The job's own replacement days win, else the vendor's or agreement's (T-2308, D-22308).
+      // The job's own replacement days win, else the client's, else the vendor's or agreement's (T-2308, T-2345, D-22345).
+      // Stored at raise and never recomputed when the job's or client's days change later.
       replacementEndsOn:
         replacementDays === null
           ? null
