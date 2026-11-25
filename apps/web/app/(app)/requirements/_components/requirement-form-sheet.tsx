@@ -147,7 +147,7 @@ function RequirementForm({
       replacementDays: text("replacementDays"),
       paymentTermsDays: text("paymentTermsDays"),
     };
-    const jd = jdBodyOfText(jdText, withCommercials);
+    const jd = jdBodyOfText(jdText, withCommercials, requirement === null);
     setJdErrors("errors" in jd ? jd.errors : {});
     const slabs = withCommercials ? slabsOfRows(slabRows) : null;
     setSlabsError(typeof slabs === "string" ? slabs : null);
@@ -410,7 +410,7 @@ function RequirementForm({
               <Field id="feePercent" name="feePercentBp" label="Fee (% of CTC)" error={jdErrors.feePercentBp}>
                 <Input id="feePercent" name="feePercent" inputMode="decimal" autoComplete="off" defaultValue={requirement?.feePercentBp == null ? "" : basisPointsToPercentInput(requirement.feePercentBp)} placeholder="8.33" className="tabular" />
               </Field>
-              <Field id="replacementDays" label="Replacement days" error={jdErrors.replacementDays}>
+              <Field id="replacementDays" label="Replacement days" hint={requirement === null ? "Leave empty to use the client's replacement terms." : undefined} error={jdErrors.replacementDays}>
                 <Input id="replacementDays" name="replacementDays" type="number" min={0} max={3650} step={1} defaultValue={requirement?.replacementDays ?? ""} className="tabular" />
               </Field>
             </div>

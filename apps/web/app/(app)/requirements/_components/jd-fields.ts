@@ -45,8 +45,10 @@ function whole(text: string, low: number, high: number): number | null | undefin
 /**
  * The request fields for the form's JD text, or a sentence per field that is wrong. The API checks
  * the same limits (`CreateRequirementDto`) and the ranges (`assertJdRanges`); these only answer sooner.
+ * On create a blank replacement-days field is left out so the client's replacement terms apply (T-2345);
+ * on edit it is `null`, which clears the period.
  */
-export function jdBodyOfText(t: JdText, withCommercials: boolean): { body: JdBody } | { errors: JdErrors } {
+export function jdBodyOfText(t: JdText, withCommercials: boolean, creating = false): { body: JdBody } | { errors: JdErrors } {
   const errors: JdErrors = {};
   const years = (key: "experienceMinYears" | "experienceMaxYears") => {
     const v = whole(t[key], 0, 60);
@@ -89,7 +91,7 @@ export function jdBodyOfText(t: JdText, withCommercials: boolean): { body: JdBod
     body.feePercentBp = bp;
     const days = whole(t.replacementDays, 0, 3650);
     if (days === undefined) errors.replacementDays = "Enter whole days from 0 to 3650.";
-    body.replacementDays = days ?? null;
+    if (!(creating && days === null)) body.replacementDays = days ?? null;
     const terms = whole(t.paymentTermsDays, 0, REQUIREMENT_PAYMENT_TERMS_MAX_DAYS);
     if (terms === undefined) errors.paymentTermsDays = `Enter whole days from 0 to ${REQUIREMENT_PAYMENT_TERMS_MAX_DAYS}.`;
     body.paymentTermsDays = terms ?? null;

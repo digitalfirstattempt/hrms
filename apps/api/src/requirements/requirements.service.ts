@@ -415,16 +415,30 @@ export class RequirementsService {
     return toResponse(row, caller);
   }
 
+  /**
+   * Adds a requirement. The client's replacement terms are read in the same transaction as the insert (T-2345):
+   * a caller's own transaction (data migration) when it passes one, else a new one.
+   */
   async create(
     caller: Caller,
     dto: CreateRequirementDto,
-    db: Prisma.TransactionClient = this.prisma,
+    db?: Prisma.TransactionClient,
+  ): Promise<RequirementResponse> {
+    return db
+      ? this.createIn(db, caller, dto)
+      : this.prisma.$transaction((tx) => this.createIn(tx, caller, dto));
+  }
+
+  private async createIn(
+    db: Prisma.TransactionClient,
+    caller: Caller,
+    dto: CreateRequirementDto,
   ): Promise<RequirementResponse> {
     const client = await db.client.findFirst({
       where: {
         AND: [{ id: dto.clientId }, clientScope(caller), { archivedAt: null }],
       },
-      select: { id: true, approvalStatus: true },
+      select: { id: true, approvalStatus: true, replacementDeadlineDays: true },
     });
     if (!client) {
       throw new BadRequestException(
@@ -457,34 +471,30 @@ export class RequirementsService {
     };
     // A JD made with its own fee terms starts with them waiting for approval unless the Owner made it (T-2151, D-2451).
     const commercialStatus = statusAfterEdit(caller.role, override);
-    const write = async (tx: Prisma.TransactionClient) => {
-      const row = await this.insert(tx, caller, client.id, dto, {
+    // No replacement days named: the client's replacement terms apply, copied once (T-2345, D-22345). Only a value the
+    // caller sends is fee-role gated above; an explicit null still means no period.
+    const replacementDays =
+      dto.replacementDays !== undefined
+        ? dto.replacementDays
+        : client.replacementDeadlineDays;
+    const row = await this.insert(db, caller, client.id, dto, {
+      replacementDays,
+      override,
+      commercialStatus,
+    });
+    if (hasOverride(override)) {
+      await recordOverrideStep(db, {
+        requirementId: row.id,
+        from: null,
+        to: commercialStatus,
+        note: null,
         override,
-        commercialStatus,
+        changedById: caller.id,
       });
-      if (hasOverride(override)) {
-        await recordOverrideStep(tx, {
-          requirementId: row.id,
-          from: null,
-          to: commercialStatus,
-          note: null,
-          override,
-          changedById: caller.id,
-        });
-        if (commercialStatus === 'PENDING') {
-          await askOverrideApproval(tx, proposer(caller), row.id);
-        }
+      if (commercialStatus === 'PENDING') {
+        await askOverrideApproval(db, proposer(caller), row.id);
       }
-      return row;
-    };
-    const row = hasOverride(override)
-      ? db === this.prisma
-        ? await this.prisma.$transaction(write)
-        : await write(db)
-      : await this.insert(db, caller, client.id, dto, {
-          override,
-          commercialStatus,
-        });
+    }
     return toResponse(row, caller);
   }
 
@@ -495,6 +505,7 @@ export class RequirementsService {
     clientId: string,
     dto: CreateRequirementDto,
     commercial: {
+      replacementDays: number | null;
       override: FeeOverride;
       commercialStatus: RequirementCommercialStatus;
     },
@@ -523,7 +534,7 @@ export class RequirementsService {
         gender: dto.gender,
         industry: dto.industry,
         feePercentBp: dto.feePercentBp,
-        replacementDays: dto.replacementDays,
+        replacementDays: commercial.replacementDays,
         feeCtcBasis: commercial.override.feeCtcBasis,
         feeSlabs: slabsJson(commercial.override.feeSlabs),
         paymentTermsDays: commercial.override.paymentTermsDays,
