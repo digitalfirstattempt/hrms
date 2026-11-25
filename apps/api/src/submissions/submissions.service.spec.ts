@@ -926,7 +926,7 @@ describe('SubmissionsService', () => {
         expect(prisma.$transaction).not.toHaveBeenCalled();
       });
 
-      it('leaves the correction of a drop after joining back to Joined to every writer', async () => {
+      it('leaves the correction of a drop after joining back to Joined to every writer but a Recruiter', async () => {
         prisma.submission.findUnique.mockResolvedValue(
           submissionAt(clientOf('m', null), 1),
         );
@@ -937,6 +937,30 @@ describe('SubmissionsService', () => {
             to: 'JOINED',
           }),
         ).resolves.toBeUndefined();
+      });
+
+      it('is 403 NOT_JOINING_CONFIRMER for a Recruiter moving a dropped joiner back to Joined, and writes nothing (T-2363)', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(row('DROPPED'));
+        prisma.submission.findUnique.mockResolvedValue(
+          submissionAt(clientOf('m', null), 1),
+        );
+        await expect(
+          service.move(as('RECRUITER'), SUBMISSION, { stage: 'JOINED' }),
+        ).rejects.toThrow(NOT_CONFIRMER);
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('refuses a Recruiter the correction of a drop after joining in the shared check too', async () => {
+        prisma.submission.findUnique.mockResolvedValue(
+          submissionAt(clientOf('m', null), 2),
+        );
+        await expect(
+          assertOutcomeDecider(prisma as never, as('RECRUITER'), {
+            submissionId: SUBMISSION,
+            from: 'DROPPED',
+            to: 'JOINED',
+          }),
+        ).rejects.toThrow(NOT_CONFIRMER);
       });
 
       it('refuses Joined when the submission is gone (read like a stranger’s)', async () => {

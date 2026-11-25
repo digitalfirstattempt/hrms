@@ -64,7 +64,7 @@ export function confirmsJoiningOutcome(from: Stage, to: Stage): boolean {
  * 403 unless the caller may confirm this outcome. A move to Joined is confirmed only by the Owner and the client's
  * effective onboarding owner (`confirmsJoined`, T-2363, D-22363: `NOT_JOINING_CONFIRMER`); everyone else sends a
  * stage-change request to the onboarding owner. The one exception is Dropped back to Joined for a candidate who had
- * joined (a correction of a drop after joining, D-22240), which any joining writer makes. Not joined (Dropped from any stage but Joined and Dropped) is confirmed
+ * joined (a correction of a drop after joining, D-22240), which any joining writer but a Recruiter makes. Not joined (Dropped from any stage but Joined and Dropped) is confirmed
  * by the Owner, the client's Manager and its onboarding owner (`decidesOnboarding`, T-2240, D-22240); a submission with
  * no joining (a drop before any joining date) passes. Any other move passes.
  */
@@ -89,7 +89,14 @@ export async function assertOutcomeDecider(
     // The caller read the submission in scope already; a missing one is refused like a stranger's.
     if (!submission) throw notJoiningConfirmer();
     // Dropped back to Joined after the candidate had joined corrects a drop (D-22240); from Not joined it confirms Joined.
-    if (move.from === 'DROPPED' && submission._count.stageChanges > 0) return;
+    // A Recruiter never moves to Joined directly, a correction included: it asks the onboarding owner (T-2363).
+    if (
+      move.from === 'DROPPED' &&
+      caller.role !== 'RECRUITER' &&
+      submission._count.stageChanges > 0
+    ) {
+      return;
+    }
     if (!confirmsJoined(caller, submission.requirement.client)) {
       throw notJoiningConfirmer();
     }
