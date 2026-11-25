@@ -5,6 +5,7 @@ import {
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
   INTERVIEW_STATUS_TRIGGER,
+  NO_SHOW_MOVE,
   SUBMISSION_STATUSES,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
@@ -27,7 +28,7 @@ describe("SUBMISSION_STATUSES", () => {
   });
 
   it("lists the statuses of a stage, and none for a stage without", () => {
-    expect(statusesForStage("DROPPED")).toEqual(["REJECTED", "NOT_INTERESTED"]);
+    expect(statusesForStage("DROPPED")).toEqual(["REJECTED", "NOT_INTERESTED", "NO_SHOW"]);
     expect(statusesForStage("JOINED")).toEqual([]);
     const all = STAGES.flatMap((stage) => statusesForStage(stage));
     expect(all.sort()).toEqual([...SUBMISSION_STATUSES].sort());
@@ -35,6 +36,19 @@ describe("SUBMISSION_STATUSES", () => {
 
   it("books interviews from a status of the Interview scheduled stage", () => {
     expect(SUBMISSION_STATUS_STAGE[INTERVIEW_STATUS_TRIGGER]).toBe("INTERVIEW_SCHEDULED");
+  });
+});
+
+describe("NO_SHOW_MOVE", () => {
+  it("drops the candidate with the No show status of the Dropped stage (T-2357)", () => {
+    expect(NO_SHOW_MOVE).toEqual({ stage: "DROPPED", status: "NO_SHOW" });
+    expect(SUBMISSION_STATUS_STAGE[NO_SHOW_MOVE.status]).toBe(NO_SHOW_MOVE.stage);
+    expect(SUBMISSION_STATUS_LABEL.NO_SHOW).toBe("No show");
+  });
+
+  it("is not a status any interview result moves to", () => {
+    const resultStatuses = INTERVIEW_RESULTS.map((r) => INTERVIEW_RESULT_MOVE[r].status);
+    expect(resultStatuses).not.toContain("NO_SHOW");
   });
 });
 

@@ -13,6 +13,7 @@ export const SUBMISSION_STATUSES = [
   "SELECTED_HOLD",
   "REJECTED",
   "NOT_INTERESTED",
+  "NO_SHOW",
 ] as const;
 export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
 
@@ -24,6 +25,7 @@ export const SUBMISSION_STATUS_LABEL: Record<SubmissionStatus, string> = {
   SELECTED_HOLD: "Selected hold",
   REJECTED: "Rejected",
   NOT_INTERESTED: "Not interested",
+  NO_SHOW: "No show",
 };
 
 /** The one stage each status belongs to (D-2280; the Owner has not confirmed the mapping). */
@@ -35,6 +37,7 @@ export const SUBMISSION_STATUS_STAGE: Record<SubmissionStatus, Stage> = {
   SELECTED_HOLD: "INTERVIEW_COMPLETED",
   REJECTED: "DROPPED",
   NOT_INTERESTED: "DROPPED",
+  NO_SHOW: "DROPPED",
 };
 
 /** The statuses a submission at `stage` may carry, in list order (empty for a stage with none). */
@@ -66,6 +69,12 @@ export const INTERVIEW_RESULT_MOVE: Record<InterviewResult, { stage: Stage; stat
   NOT_INTERESTED: { stage: "DROPPED", status: "NOT_INTERESTED" },
   HOLD: { stage: "INTERVIEW_COMPLETED", status: "SELECTED_HOLD" },
 };
+
+/**
+ * Where a No show on an interview puts the candidate (T-2357, D-22357): Dropped / No show, through the same path as a
+ * dropping result (D-2282, D-2371), with the No show reason in the stage log. A reschedule keeps the stage.
+ */
+export const NO_SHOW_MOVE: { stage: Stage; status: SubmissionStatus } = { stage: "DROPPED", status: "NO_SHOW" };
 
 /** Whether recording `result` needs a reason: all but Selected do (D-2282). */
 export function interviewResultNeedsReason(result: InterviewResult): boolean {

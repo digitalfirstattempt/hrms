@@ -1040,7 +1040,7 @@ describe('Interviews (e2e)', () => {
         rescheduleSide: 'CLIENT',
       }).expect(400);
       expect(refused.body.message).toBe(
-        'This candidate is dropped, so this interview cannot be rescheduled or set to scheduled or completed. You can still cancel it or mark a no show.',
+        'This candidate is dropped, so this interview cannot be rescheduled or set to scheduled or completed. You can still cancel it or mark a no show. To rebook a missed round, first move the candidate back to Interview scheduled.',
       );
       await patch(recCookie, path, {
         status: 'COMPLETED',
