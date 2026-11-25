@@ -47,6 +47,11 @@ import {
 } from './change-stage.js';
 import { interviewTime, scheduleRound } from '../interviews/schedule-round.js';
 import { MOVED_MEANWHILE } from './stage-move.js';
+import {
+  JOINING_CONFIRMER_CLIENT,
+  confirmsJoined,
+  joiningConfirmerOf,
+} from '../clients/onboarding-owner.js';
 import { earlierPipelines, notifyReuse, reuseLogNote } from './reuse-notice.js';
 import {
   assertInterestedContact,
@@ -133,6 +138,18 @@ const PERSON = { select: { id: true, name: true } } as const;
 /** The fields of `SubmissionResponse`, plus the latest stage-log row for `stageSince`. */
 const SUBMISSION_SELECT = {
   ...SUBMISSION_BRIEF_SELECT,
+  // The brief requirement, plus who confirms Joined at its client (T-2363, D-22363); `toResponse` keeps the brief.
+  requirement: {
+    select: {
+      ...SUBMISSION_BRIEF_SELECT.requirement.select,
+      client: {
+        select: {
+          ...SUBMISSION_BRIEF_SELECT.requirement.select.client.select,
+          ...JOINING_CONFIRMER_CLIENT,
+        },
+      },
+    },
+  },
   status: true,
   createdAt: true,
   owner: PERSON,
@@ -159,13 +176,23 @@ type SubmissionRow = Prisma.SubmissionGetPayload<{
   select: typeof SUBMISSION_SELECT;
 }>;
 
-function toResponse(row: SubmissionRow): SubmissionResponse {
-  const { stageChanges, stageRequests, createdAt, ...fields } = row;
+function toResponse(caller: Caller, row: SubmissionRow): SubmissionResponse {
+  const { stageChanges, stageRequests, createdAt, requirement, ...fields } =
+    row;
+  const { client } = requirement;
   const pending = stageRequests[0];
   // Every submission gets a log row when it is created, so the fallback is only for old rows.
   const since = stageChanges[0]?.createdAt ?? createdAt;
   return {
     ...fields,
+    requirement: {
+      id: requirement.id,
+      code: requirement.code,
+      title: requirement.title,
+      client: { id: client.id, name: client.name },
+    },
+    joiningConfirmer: joiningConfirmerOf(client),
+    confirmsJoined: confirmsJoined(caller, client),
     stageSince: since.toISOString(),
     createdAt: createdAt.toISOString(),
     pendingRequest: pending
@@ -217,7 +244,7 @@ export class SubmissionsService {
       this.prisma.submission.count({ where }),
     ]);
     return {
-      items: rows.map(toResponse),
+      items: rows.map((row) => toResponse(caller, row)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -225,7 +252,7 @@ export class SubmissionsService {
   }
 
   async findOne(caller: Caller, id: string): Promise<SubmissionResponse> {
-    return toResponse(await this.visible(caller, id));
+    return toResponse(caller, await this.visible(caller, id));
   }
 
   /**
@@ -558,7 +585,7 @@ export class SubmissionsService {
           });
         }
       }
-      return toResponse(row);
+      return toResponse(caller, row);
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(ALREADY_SUBMITTED);
@@ -573,8 +600,9 @@ export class SubmissionsService {
    * move to Joined before the submission has a joining row (T-432, D-095: a joining counts on its
    * date, so Joined needs one). 404 outside the caller's scope. A move racing another one gets
    * 409: the update only applies while the stage is still the one this request read. A Recruiter's
-   * move to Selected, Joined or Dropped is 403: it goes through a stage-change request (T-800, D-133). Confirming
-   * Joined or Not joined from Pending is 403 for anyone who does not decide the joining (T-2240, D-22240).
+   * move to Selected or Dropped is 403: it goes through a stage-change request (T-800, D-133). A move to Joined is 403
+   * `NOT_JOINING_CONFIRMER` for anyone but the Owner and the client's onboarding owner, who are asked by request instead
+   * (T-2363, D-22363); confirming Not joined from Pending is 403 for anyone who does not decide the joining (T-2240).
    */
   async move(
     caller: Caller,
@@ -603,12 +631,13 @@ export class SubmissionsService {
       throw new ForbiddenException(needsApprovalMessage(dto.stage));
     }
     if (!sameStage) {
-      await assertJoiningSet(this.prisma, id, dto.stage);
+      // Who may confirm first, so a Recruiter is sent to the request even before the joining date is set (T-2363).
       await assertOutcomeDecider(this.prisma, caller, {
         submissionId: id,
         from: current.stage,
         to: dto.stage,
       });
+      await assertJoiningSet(this.prisma, id, dto.stage);
       await assertMoveAllowed(this.prisma, {
         submissionId: id,
         from: current.stage,

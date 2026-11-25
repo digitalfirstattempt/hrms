@@ -30,6 +30,21 @@ export const NEXT_STATUS: Record<JoiningStatus, readonly JoiningStatus[]> = {
   DROPPED: ["JOINED"],
 };
 
+/** Pending and Not joined: the statuses whose next move confirms the joining's outcome. */
+const decidesFrom = (status: JoiningStatus) => status === "SCHEDULED" || status === "NOT_JOINED";
+
+/**
+ * The statuses this caller may set from `status`. Joined from Pending or Not joined is confirmed only by the onboarding
+ * owner or the Owner (`confirmsJoined`, T-2363, D-22363); anyone else asks from the pipeline's Move stage. Not joined
+ * stays with the onboarding person, the client's Manager and the Owner (`decidesOutcome`, T-2240, D-22240). The API
+ * refuses anyone else, so the form offers only what the caller may do; empty = no form.
+ */
+export function statusChoices(status: JoiningStatus, joining: Pick<Joining, "confirmsJoined" | "decidesOutcome">): JoiningStatus[] {
+  if (!decidesFrom(status)) return [...NEXT_STATUS[status]];
+  if (!joining.decidesOutcome) return [];
+  return NEXT_STATUS[status].filter((s) => s !== "JOINED" || joining.confirmsJoined);
+}
+
 /** True for a status that is the move to Dropped. */
 const isDrop = (status: JoiningStatus) => status === "DROPPED" || status === "NOT_JOINED";
 
@@ -42,11 +57,10 @@ const NO_REASON = "none";
  */
 export function JoiningStatusSection({ joining, onDone }: { joining: Joining; onDone: () => void }) {
   const status = joining.status;
-  const options = NEXT_STATUS[status];
-  // Joined confirmed and Not joined from Pending, and overturning Not joined to Joined, are the onboarding person's, the
-  // client's Manager's or the Owner's (T-2240, D-22240); the API refuses anyone else, so the form is not offered to them.
-  const mayChange = (status !== "SCHEDULED" && status !== "NOT_JOINED") || joining.decidesOutcome;
-  const [to, setTo] = useState<JoiningStatus>(options[0]);
+  const deciding = decidesFrom(status);
+  const options = statusChoices(status, joining);
+  const mayChange = options.length > 0;
+  const [to, setTo] = useState<JoiningStatus>(options[0] ?? NEXT_STATUS[status][0]);
   const [reasonId, setReasonId] = useState(NO_REASON);
   const move = useMoveJoiningStage();
   const patch = useMoveJoining();
@@ -115,7 +129,12 @@ export function JoiningStatusSection({ joining, onDone }: { joining: Joining; on
         )}
       </dl>
       {joining.droppedAfterJoining && <OpenReplacement joining={joining} onDone={onDone} />}
-      {!mayChange && <p className="text-sm text-muted-foreground">The onboarding owner, the client&apos;s Manager or the Owner confirms Joined or Not joined.</p>}
+      {deciding && !joining.confirmsJoined && (
+        <p className="text-sm text-muted-foreground">
+          The onboarding owner or the Owner confirms Joined. Use Move stage in the pipeline to send it to them.
+          {!joining.decidesOutcome && " The onboarding owner, the client's Manager or the Owner confirms Not joined."}
+        </p>
+      )}
       {mayChange && (
         <Form error={move.error ?? patch.error} className="grid gap-3" onSubmit={onSubmit} aria-describedby={move.isError || patch.isError ? "status-error" : undefined}>
           <Field id="joining-status" label="Change status to">

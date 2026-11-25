@@ -2,6 +2,10 @@ import { ConflictException } from '@nestjs/common';
 import { STAGE_LABEL, type Stage, type SubmissionStatus } from '@fa/shared';
 import { createNotifications } from '../common/create-notifications.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  ONBOARDING_CLIENT,
+  onboardingOwnerOf,
+} from '../clients/onboarding-owner.js';
 
 export const ALREADY_PENDING =
   'A request for this candidate is already waiting for approval.';
@@ -11,7 +15,34 @@ export function stageRequestAskedMessage(
   candidate: string,
   to: Stage,
 ): string {
+  if (to === 'JOINED') {
+    return `${name} marked ${candidate} as Joined. Confirm it in Candidates > Requests.`;
+  }
   return `${name} asked to move ${candidate} to ${STAGE_LABEL[to]}.`;
+}
+
+/**
+ * Who is asked to decide a request (T-2363, D-22363): for Joined the client's effective onboarding owner
+ * (`onboardingOwnerOf`: named owner, else the agency's default, else the client's Manager), whoever asked; for
+ * Selected and Dropped the requester's direct line (T-800, D-133). Null when there is nobody to tell.
+ */
+export async function requestApproverId(
+  tx: Pick<Prisma.TransactionClient, 'submission'>,
+  input: Pick<RaiseStageRequest, 'submissionId' | 'requester' | 'to'>,
+): Promise<string | null> {
+  if (input.to !== 'JOINED') return input.requester.reportsToId;
+  const { requirement } = await tx.submission.findUniqueOrThrow({
+    where: { id: input.submissionId },
+    select: {
+      requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
+    },
+  });
+  const { client } = requirement;
+  return onboardingOwnerOf(
+    client.managerId,
+    client.onboardingOwner,
+    client.agency.onboardingOwner,
+  );
 }
 
 export type RaiseStageRequest = {
@@ -27,8 +58,8 @@ export type RaiseStageRequest = {
 };
 
 /**
- * Writes a PENDING stage-change request with its first audit row and tells the approver, in the caller's transaction
- * (T-800, D-133). `POST /stage-change-requests` and a Recruiter's dropping or selecting interview result (T-2128,
+ * Writes a PENDING stage-change request with its first audit row and tells the approver (`requestApproverId`: the
+ * client's onboarding owner for Joined, T-2363), in the caller's transaction (T-800, D-133). `POST /stage-change-requests` and a Recruiter's dropping or selecting interview result (T-2128,
  * D-2371) both call it. The caller has checked scope and the move's rules. 409 while another request for the
  * submission is pending; two at once trip the partial unique index, which the caller turns into the same 409.
  */
@@ -60,9 +91,10 @@ export async function raiseStageRequest(
     },
     select: { id: true },
   });
-  const approver = input.requester.reportsToId
+  const approverId = await requestApproverId(tx, input);
+  const approver = approverId
     ? await tx.user.findUnique({
-        where: { id: input.requester.reportsToId },
+        where: { id: approverId },
         select: { id: true, archivedAt: true },
       })
     : null;

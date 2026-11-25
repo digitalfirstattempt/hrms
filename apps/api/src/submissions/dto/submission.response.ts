@@ -115,6 +115,14 @@ export class SubmissionResponse {
   /** The request waiting for approval, or null (T-800, D-133). */
   @ApiProperty({ type: SubmissionPendingRequest, nullable: true })
   pendingRequest: SubmissionPendingRequest | null;
+
+  /** Who confirms Joined at the client: its effective onboarding owner (T-2363, D-22363). */
+  @ApiProperty({ type: SubmissionPerson })
+  joiningConfirmer: SubmissionPerson;
+
+  /** The caller moves to Joined directly (the Owner or the onboarding owner); anyone else sends a request. */
+  @ApiProperty()
+  confirmsJoined: boolean;
 }
 
 export class SubmissionPage implements Page<SubmissionResponse> {

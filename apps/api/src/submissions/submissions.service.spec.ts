@@ -4,7 +4,13 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { notInterestedMessage, type Role, type Stage } from '@fa/shared';
+import {
+  NOT_JOINING_CONFIRMER,
+  needsApprovalMessage,
+  notInterestedMessage,
+  type Role,
+  type Stage,
+} from '@fa/shared';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { submissionSearch } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -24,7 +30,10 @@ import {
   SubmissionsService,
   sameJobBlock,
 } from './submissions.service.js';
-import { NOT_OUTCOME_DECIDER } from './submission-messages.js';
+import {
+  NOT_OUTCOME_DECIDER,
+  notJoiningConfirmer,
+} from './submission-messages.js';
 import {
   assertOutcomeDecider,
   confirmsJoiningOutcome,
@@ -81,7 +90,15 @@ describe('SubmissionsService', () => {
       id: REQUIREMENT,
       code: 3,
       title: 'Telecaller',
-      client: { id: OTHER, name: 'Deepa Textiles' },
+      // Run by OTHER with no onboarding owner named, so OTHER confirms Joined (T-2363).
+      client: {
+        id: OTHER,
+        name: 'Deepa Textiles',
+        managerId: OTHER,
+        manager: { id: OTHER, name: 'Deepa Manager' },
+        onboardingOwner: null,
+        agency: { onboardingOwner: null },
+      },
     },
     owner: { id: ME, name: 'Deepa' },
     stageChanges: moved.map((createdAt) => ({ createdAt })),
@@ -90,7 +107,7 @@ describe('SubmissionsService', () => {
 
   let prisma: {
     submission: Record<
-      'findMany' | 'count' | 'findFirst' | 'create',
+      'findMany' | 'count' | 'findFirst' | 'findUnique' | 'create',
       ReturnType<typeof vi.fn>
     >;
     submissionStageChange: Record<
@@ -173,6 +190,11 @@ describe('SubmissionsService', () => {
         findMany: vi.fn().mockResolvedValue([row()]),
         count: vi.fn().mockResolvedValue(1),
         findFirst: vi.fn().mockResolvedValue(row()),
+        // Who confirms Joined (T-2363): the client of `row`, never joined before.
+        findUnique: vi.fn().mockResolvedValue({
+          requirement: { client: row().requirement.client },
+          _count: { stageChanges: 0 },
+        }),
         create: vi.fn().mockResolvedValue(row('INTERESTED', [CREATED])),
       },
       user: { findFirst: vi.fn().mockResolvedValue(null) },
@@ -252,12 +274,55 @@ describe('SubmissionsService', () => {
             },
             owner: { id: ME, name: 'Deepa' },
             pendingRequest: null,
+            joiningConfirmer: { id: OTHER, name: 'Deepa Manager' },
+            confirmsJoined: false,
           },
         ],
         total: 1,
         page: 2,
         pageSize: 10,
       });
+    });
+
+    it('tells each caller who confirms Joined and whether it is them (T-2363)', async () => {
+      const [asManager] = (
+        await service.list(
+          { ...as('MANAGER'), id: OTHER },
+          {
+            page: 1,
+            pageSize: 20,
+          },
+        )
+      ).items;
+      expect(asManager.confirmsJoined).toBe(true);
+      const [asOwner] = (
+        await service.list(as('BOSS'), { page: 1, pageSize: 20 })
+      ).items;
+      expect(asOwner).toMatchObject({
+        confirmsJoined: true,
+        joiningConfirmer: { id: OTHER, name: 'Deepa Manager' },
+      });
+      const named = row();
+      named.requirement.client = {
+        ...named.requirement.client,
+        onboardingOwner: {
+          id: ME,
+          name: 'Deepa Lead',
+          role: 'TL',
+          reportsToId: OTHER,
+          archivedAt: null,
+        },
+      } as never;
+      prisma.submission.findMany.mockResolvedValueOnce([named]);
+      const [asTl] = (await service.list(as('TL'), { page: 1, pageSize: 20 }))
+        .items;
+      expect(asTl).toMatchObject({
+        confirmsJoined: true,
+        joiningConfirmer: { id: ME, name: 'Deepa Lead' },
+        // The client brief keeps only its id and name.
+        requirement: { client: { id: OTHER, name: 'Deepa Textiles' } },
+      });
+      expect(Object.keys(asTl.requirement.client)).toEqual(['id', 'name']);
     });
 
     it('falls back to the creation time when a row has no stage log', async () => {
@@ -705,54 +770,138 @@ describe('SubmissionsService', () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
-    describe('confirming a Pending joining (T-2240, D-22240)', () => {
-      const joiningAt = (
-        client: { managerId: string; onboardingOwner: unknown },
-        joinedBefore = 0,
-      ) => ({
-        id: 'j',
-        submission: {
-          requirement: {
-            client: { ...client, agency: { onboardingOwner: null } },
-          },
-          _count: { stageChanges: joinedBefore },
-        },
-      });
-      const tlUnder = (managerId: string) => ({
-        id: ME,
+    describe('confirming a Pending joining (T-2240, D-22240) and who confirms Joined (T-2363, D-22363)', () => {
+      const tlUnder = (managerId: string, id = ME) => ({
+        id,
         role: 'TL',
         reportsToId: managerId,
         archivedAt: null,
       });
+      const clientOf = (
+        managerId: string,
+        onboardingOwner: unknown,
+        agencyDefault: unknown = null,
+      ) => ({
+        managerId,
+        onboardingOwner,
+        agency: { onboardingOwner: agencyDefault },
+      });
+      /** The submission `assertOutcomeDecider` reads for a move to Joined. */
+      const submissionAt = (
+        client: ReturnType<typeof clientOf>,
+        joinedBefore = 0,
+      ) => ({
+        requirement: { client },
+        _count: { stageChanges: joinedBefore },
+      });
+      /** The joining it reads for a move to Dropped. */
+      const joiningAt = (client: ReturnType<typeof clientOf>) => ({
+        id: 'j',
+        submission: { requirement: { client } },
+      });
+      const NOT_CONFIRMER = notJoiningConfirmer();
 
-      it.each<Stage>(['JOINED', 'DROPPED'])(
-        'is 403 to %s for a Team Lead who is not the onboarding owner, and writes nothing',
-        async (stage) => {
+      it('refuses Joined with the code NOT_JOINING_CONFIRMER', () => {
+        expect(NOT_CONFIRMER.getStatus()).toBe(403);
+        expect(NOT_CONFIRMER.getResponse()).toMatchObject({
+          code: NOT_JOINING_CONFIRMER,
+          message: expect.stringContaining('onboarding owner'),
+        });
+      });
+
+      it.each<[Role, ReturnType<typeof clientOf>]>([
+        // A Recruiter never confirms.
+        ['RECRUITER', clientOf('m', null)],
+        // A TL on the line, but another TL is the named onboarding owner.
+        ['TL', clientOf('m', tlUnder('m', OTHER))],
+        // A TL with no named owner: the Manager confirms by fallback.
+        ['TL', clientOf('m', null)],
+        // The client's Manager, but a TL is the named onboarding owner.
+        ['MANAGER', clientOf(ME, tlUnder(ME, OTHER))],
+        // The client's Manager, but a valid agency default owns onboarding.
+        ['MANAGER', clientOf(ME, null, tlUnder(ME, OTHER))],
+      ])(
+        'is 403 NOT_JOINING_CONFIRMER to Joined for a %s who is not the onboarding owner, and writes nothing',
+        async (role, client) => {
           prisma.submission.findFirst.mockResolvedValueOnce(row('SELECTED'));
-          prisma.joining.findUnique.mockResolvedValue(
-            joiningAt({ managerId: 'm', onboardingOwner: null }),
-          );
+          prisma.submission.findUnique.mockResolvedValue(submissionAt(client));
           await expect(
-            service.move(as('TL'), SUBMISSION, { stage }),
-          ).rejects.toThrow(new ForbiddenException(NOT_OUTCOME_DECIDER));
+            service.move(as(role), SUBMISSION, { stage: 'JOINED' }),
+          ).rejects.toThrow(NOT_CONFIRMER);
           expect(prisma.$transaction).not.toHaveBeenCalled();
         },
       );
 
-      it("lets the client's onboarding owner and its Manager confirm", async () => {
-        for (const [role, client] of [
-          ['TL', { managerId: 'm', onboardingOwner: tlUnder('m') }],
-          ['MANAGER', { managerId: ME, onboardingOwner: null }],
-        ] as const) {
-          prisma.submission.findFirst
-            .mockResolvedValueOnce(row('SELECTED'))
-            .mockResolvedValueOnce(row('JOINED'));
-          prisma.joining.findUnique.mockResolvedValue(joiningAt(client));
-          const res = await service.move(as(role), SUBMISSION, {
-            stage: 'JOINED',
-          });
-          expect(res.stage).toBe('JOINED');
-        }
+      it('reads who confirms from the submission being moved', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(row('SELECTED'));
+        prisma.submission.findUnique.mockResolvedValue(
+          submissionAt(clientOf(ME, null)),
+        );
+        await service.move(as('MANAGER'), SUBMISSION, { stage: 'JOINED' });
+        expect(prisma.submission.findUnique).toHaveBeenCalledWith({
+          where: { id: SUBMISSION },
+          select: expect.objectContaining({
+            _count: {
+              select: { stageChanges: { where: { toStage: 'JOINED' } } },
+            },
+          }),
+        });
+      });
+
+      it.each<[string, Role, ReturnType<typeof clientOf>]>([
+        [
+          'the named onboarding owner (a TL)',
+          'TL',
+          clientOf('m', tlUnder('m')),
+        ],
+        [
+          'the agency default (a TL) when none is named',
+          'TL',
+          clientOf('m', null, tlUnder('m')),
+        ],
+        [
+          'the client’s Manager by fallback when neither is valid',
+          'MANAGER',
+          clientOf(ME, tlUnder('m2', OTHER), tlUnder('m2', OTHER)),
+        ],
+        [
+          'the Owner, whoever owns onboarding',
+          'BOSS',
+          clientOf('m', tlUnder('m', OTHER)),
+        ],
+      ])('lets %s confirm Joined', async (_, role, client) => {
+        prisma.submission.findFirst
+          .mockResolvedValueOnce(row('SELECTED'))
+          .mockResolvedValueOnce(row('JOINED'));
+        prisma.submission.findUnique.mockResolvedValue(submissionAt(client));
+        const res = await service.move(as(role), SUBMISSION, {
+          stage: 'JOINED',
+        });
+        expect(res.stage).toBe('JOINED');
+      });
+
+      it('is 403 to Not joined for a Team Lead who does not decide the joining, and writes nothing', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(row('SELECTED'));
+        prisma.joining.findUnique.mockResolvedValue(
+          joiningAt(clientOf('m', null)),
+        );
+        await expect(
+          service.move(as('TL'), SUBMISSION, { stage: 'DROPPED' }),
+        ).rejects.toThrow(new ForbiddenException(NOT_OUTCOME_DECIDER));
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it("still lets the client's Manager confirm Not joined while a TL owns onboarding (D-22240)", async () => {
+        prisma.submission.findFirst
+          .mockResolvedValueOnce(row('SELECTED'))
+          .mockResolvedValueOnce(row('DROPPED'));
+        prisma.joining.findUnique.mockResolvedValue(
+          joiningAt(clientOf(ME, tlUnder(ME, OTHER))),
+        );
+        const res = await service.move(as('MANAGER'), SUBMISSION, {
+          stage: 'DROPPED',
+        });
+        expect(res.stage).toBe('DROPPED');
       });
 
       it('leaves a drop with no joining to every writer', async () => {
@@ -766,20 +915,20 @@ describe('SubmissionsService', () => {
         expect(res.stage).toBe('DROPPED');
       });
 
-      it('is 403 from Not joined back to Joined for a Team Lead who is not the onboarding owner', async () => {
+      it('is 403 from Not joined back to Joined for the client’s Manager who is not the onboarding owner', async () => {
         prisma.submission.findFirst.mockResolvedValueOnce(row('DROPPED'));
-        prisma.joining.findUnique.mockResolvedValue(
-          joiningAt({ managerId: 'm', onboardingOwner: null }),
+        prisma.submission.findUnique.mockResolvedValue(
+          submissionAt(clientOf(ME, tlUnder(ME, OTHER))),
         );
         await expect(
-          service.move(as('TL'), SUBMISSION, { stage: 'JOINED' }),
-        ).rejects.toThrow(new ForbiddenException(NOT_OUTCOME_DECIDER));
+          service.move(as('MANAGER'), SUBMISSION, { stage: 'JOINED' }),
+        ).rejects.toThrow(NOT_CONFIRMER);
         expect(prisma.$transaction).not.toHaveBeenCalled();
       });
 
       it('leaves the correction of a drop after joining back to Joined to every writer', async () => {
-        prisma.joining.findUnique.mockResolvedValue(
-          joiningAt({ managerId: 'm', onboardingOwner: null }, 1),
+        prisma.submission.findUnique.mockResolvedValue(
+          submissionAt(clientOf('m', null), 1),
         );
         await expect(
           assertOutcomeDecider(prisma as never, as('TL'), {
@@ -788,6 +937,32 @@ describe('SubmissionsService', () => {
             to: 'JOINED',
           }),
         ).resolves.toBeUndefined();
+      });
+
+      it('refuses Joined when the submission is gone (read like a stranger’s)', async () => {
+        prisma.submission.findUnique.mockResolvedValue(null);
+        await expect(
+          assertOutcomeDecider(prisma as never, as('MANAGER'), {
+            submissionId: SUBMISSION,
+            from: 'SELECTED',
+            to: 'JOINED',
+          }),
+        ).rejects.toThrow(NOT_CONFIRMER);
+      });
+
+      it('reads nothing for the Owner or a move that confirms no outcome', async () => {
+        await assertOutcomeDecider(prisma as never, as('BOSS'), {
+          submissionId: SUBMISSION,
+          from: 'SELECTED',
+          to: 'JOINED',
+        });
+        await assertOutcomeDecider(prisma as never, as('TL'), {
+          submissionId: SUBMISSION,
+          from: 'JOINED',
+          to: 'DROPPED',
+        });
+        expect(prisma.submission.findUnique).not.toHaveBeenCalled();
+        expect(prisma.joining.findUnique).not.toHaveBeenCalled();
       });
 
       it('reads a move to Joined, or to Dropped from Pending, as a possible confirmation', () => {
@@ -806,15 +981,23 @@ describe('SubmissionsService', () => {
       expect(prisma.joining.findUnique).not.toHaveBeenCalled();
     });
 
-    it.each<Stage>(['SELECTED', 'JOINED', 'DROPPED'])(
+    it.each<Stage>(['SELECTED', 'DROPPED'])(
       'sends a Recruiter’s move to %s to a request (403) and writes nothing (T-800)',
       async (stage) => {
         await expect(
           service.move(as('RECRUITER'), SUBMISSION, { stage }),
-        ).rejects.toThrow(ForbiddenException);
+        ).rejects.toThrow(new ForbiddenException(needsApprovalMessage(stage)));
         expect(prisma.$transaction).not.toHaveBeenCalled();
       },
     );
+
+    it('sends a Recruiter’s move to Joined to the onboarding owner (403 NOT_JOINING_CONFIRMER, T-2363), even before the joining date', async () => {
+      prisma.joining.findUnique.mockResolvedValue(null);
+      await expect(
+        service.move(as('RECRUITER'), SUBMISSION, { stage: 'JOINED' }),
+      ).rejects.toThrow(notJoiningConfirmer());
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
 
     it('lets a Recruiter move to any other stage, and a Team Lead to every stage', async () => {
       await service.move(as('RECRUITER'), SUBMISSION, { stage: 'SCREENING' });

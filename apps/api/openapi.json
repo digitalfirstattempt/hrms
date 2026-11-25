@@ -19698,7 +19698,7 @@
             }
           },
           "400": {
-            "description": "Not an approval stage, the same stage, or no joining date."
+            "description": "Not an approval stage, the same stage, no joining date, or (Team Lead, Manager) not Joined or Joined they confirm themselves."
           },
           "404": {
             "description": "Not found or not your candidate."
@@ -19747,7 +19747,7 @@
             }
           },
           "403": {
-            "description": "You may not decide this request."
+            "description": "You may not decide this request (Joined: only the onboarding owner or the Owner)."
           },
           "404": {
             "description": "Not found or outside your scope."
@@ -60469,6 +60469,12 @@
                 "$ref": "#/components/schemas/SubmissionPendingRequest"
               }
             ]
+          },
+          "joiningConfirmer": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "confirmsJoined": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -60481,7 +60487,9 @@
           "requirement",
           "owner",
           "createdAt",
-          "pendingRequest"
+          "pendingRequest",
+          "joiningConfirmer",
+          "confirmsJoined"
         ]
       },
       "SubmissionPage": {
@@ -68128,6 +68136,15 @@
           "requestedBy": {
             "$ref": "#/components/schemas/PersonSummary"
           },
+          "approver": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
           "requestedAt": {
             "type": "string",
             "format": "date-time"
@@ -68170,6 +68187,7 @@
           "toStatus",
           "status",
           "requestedBy",
+          "approver",
           "requestedAt",
           "note",
           "decidedBy",
@@ -72814,6 +72832,9 @@
           "decidesOutcome": {
             "type": "boolean"
           },
+          "confirmsJoined": {
+            "type": "boolean"
+          },
           "droppedAfterJoining": {
             "type": "boolean"
           },
@@ -72869,6 +72890,7 @@
           "recruiter",
           "vendor",
           "decidesOutcome",
+          "confirmsJoined",
           "droppedAfterJoining",
           "preliminaryRemark",
           "preliminaryRemarkChangeId",

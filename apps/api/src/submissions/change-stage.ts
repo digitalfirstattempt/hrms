@@ -16,6 +16,7 @@ import { notifyJoined } from './joined-notice.js';
 import { moveStage } from './stage-move.js';
 import {
   ONBOARDING_CLIENT,
+  confirmsJoined,
   decidesOnboarding,
 } from '../clients/onboarding-owner.js';
 import { indiaDay } from '../common/date-only.js';
@@ -28,6 +29,7 @@ import {
   NO_JOINING_DATE,
   NOT_OUTCOME_DECIDER,
   NO_REJECTION_REASON,
+  notJoiningConfirmer,
   statusNotInStage,
 } from './submission-messages.js';
 
@@ -59,17 +61,38 @@ export function confirmsJoiningOutcome(from: Stage, to: Stage): boolean {
 }
 
 /**
- * 403 unless the caller decides the outcome of the submission's joining (T-2240, D-22240): only the Owner, the client's
- * Manager and its onboarding owner (`decidesOnboarding`) confirm Joined or Not joined from Pending, or overturn Not
- * joined (Dropped, never Joined) to Joined. A move that is not such a confirmation, a submission with no joining (a
- * drop before any joining date) and the correction of a drop after joining back to Joined pass.
+ * 403 unless the caller may confirm this outcome. A move to Joined is confirmed only by the Owner and the client's
+ * effective onboarding owner (`confirmsJoined`, T-2363, D-22363: `NOT_JOINING_CONFIRMER`); everyone else sends a
+ * stage-change request to the onboarding owner. The one exception is Dropped back to Joined for a candidate who had
+ * joined (a correction of a drop after joining, D-22240), which any joining writer makes. Not joined (Dropped from any stage but Joined and Dropped) is confirmed
+ * by the Owner, the client's Manager and its onboarding owner (`decidesOnboarding`, T-2240, D-22240); a submission with
+ * no joining (a drop before any joining date) passes. Any other move passes.
  */
 export async function assertOutcomeDecider(
-  db: Pick<Prisma.TransactionClient, 'joining'>,
+  db: Pick<Prisma.TransactionClient, 'joining' | 'submission'>,
   caller: { id: string; role: string },
   move: { submissionId: string; from: Stage; to: Stage },
 ): Promise<void> {
   if (caller.role === 'BOSS' || !confirmsJoiningOutcome(move.from, move.to)) {
+    return;
+  }
+  if (move.to === 'JOINED') {
+    const submission = await db.submission.findUnique({
+      where: { id: move.submissionId },
+      select: {
+        requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
+        _count: {
+          select: { stageChanges: { where: { toStage: 'JOINED' } } },
+        },
+      },
+    });
+    // The caller read the submission in scope already; a missing one is refused like a stranger's.
+    if (!submission) throw notJoiningConfirmer();
+    // Dropped back to Joined after the candidate had joined corrects a drop (D-22240); from Not joined it confirms Joined.
+    if (move.from === 'DROPPED' && submission._count.stageChanges > 0) return;
+    if (!confirmsJoined(caller, submission.requirement.client)) {
+      throw notJoiningConfirmer();
+    }
     return;
   }
   const joining = await db.joining.findUnique({
@@ -78,18 +101,11 @@ export async function assertOutcomeDecider(
       submission: {
         select: {
           requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
-          _count: {
-            select: { stageChanges: { where: { toStage: 'JOINED' } } },
-          },
         },
       },
     },
   });
   if (!joining) return;
-  // Dropped back to Joined after the candidate had joined corrects a drop; from Not joined it overturns the outcome.
-  if (move.from === 'DROPPED' && joining.submission._count.stageChanges > 0) {
-    return;
-  }
   if (!decidesOnboarding(caller, joining.submission.requirement.client)) {
     throw new ForbiddenException(NOT_OUTCOME_DECIDER);
   }

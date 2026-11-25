@@ -21,6 +21,7 @@ import {
 } from '../common/data-scope.js';
 import {
   ONBOARDING_CLIENT,
+  confirmsJoined,
   decidesOnboarding,
 } from '../clients/onboarding-owner.js';
 import {
@@ -202,6 +203,7 @@ function toResponse(
       candidate: candidateBrief,
     },
     decidesOutcome: decidesOnboarding(caller, client),
+    confirmsJoined: confirmsJoined(caller, client),
     recruiter: owner,
     vendor,
     droppedAfterJoining: brief.stage === 'DROPPED' && everJoined,

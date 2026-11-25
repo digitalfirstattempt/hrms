@@ -35,8 +35,9 @@ import { StageRequestsService } from './stage-requests.service.js';
 
 /**
  * Stage-change requests (T-800, D-133). Open to the `candidates` roles; rows follow
- * `stageRequestScope`. Only a Recruiter asks and cancels; the Owner, Managers and Team Leads
- * decide, limited by `canDecideStageRequest`. Every status change writes an audit row.
+ * `stageRequestScope`. A Recruiter asks for Selected, Joined or Dropped; a Team Lead or Manager asks only for Joined
+ * when someone else confirms it (T-2363, D-22363). Whoever asked cancels; the Owner, Managers and Team Leads decide,
+ * limited by `canDecideStageRequest` (Joined: the client's onboarding owner). Every status change writes an audit row.
  */
 @Controller('stage-change-requests')
 @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
@@ -57,10 +58,11 @@ export class StageRequestsController {
   }
 
   @Post()
-  @Roles('RECRUITER')
+  @Roles('MANAGER', 'TL', 'RECRUITER')
   @ApiCreatedResponse({ type: StageRequestResponse })
   @ApiBadRequestResponse({
-    description: 'Not an approval stage, the same stage, or no joining date.',
+    description:
+      'Not an approval stage, the same stage, no joining date, or (Team Lead, Manager) not Joined or Joined they confirm themselves.',
   })
   @ApiNotFoundResponse({ description: 'Not found or not your candidate.' })
   @ApiConflictResponse({ description: 'A request is already pending.' })
@@ -75,7 +77,10 @@ export class StageRequestsController {
   @Roles('BOSS', 'MANAGER', 'TL')
   @HttpCode(200)
   @ApiOkResponse({ type: StageRequestResponse })
-  @ApiForbiddenResponse({ description: 'You may not decide this request.' })
+  @ApiForbiddenResponse({
+    description:
+      'You may not decide this request (Joined: only the onboarding owner or the Owner).',
+  })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   @ApiConflictResponse({
     description: 'No longer pending, or the candidate moved meanwhile.',
@@ -123,7 +128,7 @@ export class StageRequestsController {
   }
 
   @Post(':id/cancel')
-  @Roles('RECRUITER')
+  @Roles('MANAGER', 'TL', 'RECRUITER')
   @HttpCode(200)
   @ApiOkResponse({ type: StageRequestResponse })
   @ApiForbiddenResponse({ description: 'Not your request.' })

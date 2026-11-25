@@ -188,7 +188,10 @@ describe('Stage-change requests (e2e)', () => {
       for (const stage of ['SELECTED', 'JOINED', 'DROPPED']) {
         const res = await post(cookie, `/submissions/${id}/move`, { stage });
         expect(res.status).toBe(403);
-        expect(res.body.message).toMatch(/needs approval/);
+        // Joined goes to the onboarding owner (T-2363, D-22363), the others to the Recruiter's line.
+        expect(res.body.message).toMatch(
+          stage === 'JOINED' ? /onboarding owner/ : /needs approval/,
+        );
       }
       expect(await stageOf(id)).toBe('INTERESTED');
       await post(cookie, `/submissions/${id}/move`, {
@@ -282,7 +285,7 @@ describe('Stage-change requests (e2e)', () => {
       ).toBe(0);
     });
 
-    it('is 404 for a candidate that is not the caller’s and 403 for every other role', async () => {
+    it('is 404 for a candidate that is not the caller’s, 400 for a TL or Manager asking for anything but Joined, 403 for the Owner and Accounts', async () => {
       const {
         recruiter,
         otherRecruiter,
@@ -294,7 +297,10 @@ describe('Stage-change requests (e2e)', () => {
       } = await org();
       const id = await submit(recruiter, requirement.id);
       expect((await ask(otherRecruiter, id, 'SELECTED')).status).toBe(404);
-      for (const user of [tl, manager, boss, accounts]) {
+      for (const user of [tl, manager]) {
+        expect((await ask(user, id, 'SELECTED')).status).toBe(400);
+      }
+      for (const user of [boss, accounts]) {
         expect((await ask(user, id, 'SELECTED')).status).toBe(403);
       }
     });

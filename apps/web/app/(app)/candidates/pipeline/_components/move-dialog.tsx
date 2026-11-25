@@ -6,13 +6,16 @@ import {
   INTERVIEW_MODE_LABEL,
   INTERVIEW_STATUS_TRIGGER,
   MAX_PAGE_SIZE,
+  joinedNeedsConfirmation,
   needsStageApproval,
   PIPELINE_CHECK_LABEL,
   STAGES,
+  sentForConfirmationMessage,
   SUBMISSION_STATUS_LABEL,
   stageName,
   statusesForStage,
   type InterviewMode,
+  type Role,
   type Stage,
 } from "@fa/shared";
 import { useState } from "react";
@@ -40,13 +43,25 @@ const NO_REASON = "none";
 /** The select value for "no status" within the new stage. */
 const NO_STATUS = "none";
 
+/**
+ * Whether a move is a request and to whom: `ONBOARDING_OWNER` for Joined by anyone but the Owner and the client's
+ * onboarding owner (`confirmsJoined`, T-2363, D-22363), `LINE` for a Recruiter's Selected or Dropped (T-800), null for
+ * a direct move (the same stage included).
+ */
+export function moveAsks(role: Role, submission: Pick<Submission, "stage" | "confirmsJoined">, to: Stage): "ONBOARDING_OWNER" | "LINE" | null {
+  if (to === submission.stage) return null;
+  if (to === "JOINED") return joinedNeedsConfirmation(role, submission.confirmsJoined) ? "ONBOARDING_OWNER" : null;
+  return needsStageApproval(role, to) ? "LINE" : null;
+}
+
 /** What to move and where to: from a card's menu, a drop on a column, or the detail sheet. */
 export type MoveRequest = { submission: Submission; to: Stage };
 
 /**
  * Confirms a stage move with an optional note. The API writes the move to the stage log. A Recruiter's move to
- * Selected, Joined or Dropped is a request instead (T-800, D-133): it asks the Team Lead or Manager and the stage
- * stays until they approve. A stage with statuses (T-1904) offers them; picking the current stage changes only the
+ * Selected or Dropped is a request instead (T-800, D-133): it asks the Team Lead or Manager and the stage stays until
+ * they approve. A move to Joined by anyone but the Owner and the client's onboarding owner is a request to that
+ * onboarding owner, who confirms it (T-2363, D-22363). A stage with statuses (T-1904) offers them; picking the current stage changes only the
  * status, and Proceed for interview asks for the interview time, place and interviewer and books the round with the
  * move (T-2058, T-2128). A request carries the status the candidate lands on when approved (T-2128).
  */
@@ -91,7 +106,9 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const reasons = useRejectionReasons(1, MAX_PAGE_SIZE, dropping);
   const rejectionReasonId = dropping && reasonId !== NO_REASON ? reasonId : null;
   const sameStage = to === submission.stage;
-  const asking = !sameStage && needsStageApproval(me.role, to);
+  const asks = moveAsks(me.role, submission, to);
+  const joinedAsk = asks === "ONBOARDING_OWNER";
+  const asking = asks !== null;
   // A request carries the status it lands on (T-2128); a status-only change needs one other than the current.
   const statusChoices = statusesForStage(to).filter((s) => !sameStage || s !== submission.status);
   const status = statusChoices.find((s) => s === statusPick) ?? (sameStage ? statusChoices[0] : undefined) ?? null;
@@ -111,7 +128,11 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         { submissionId: submission.id, stage: approvalStage, status, note: note || null, rejectionReasonId },
         {
           onSuccess: (saved) => {
-            toast.success(`Asked to move ${saved.submission.candidate.name} to ${stageLabel(saved.toStage)}. Waiting for approval.`);
+            toast.success(
+              joinedAsk
+                ? `${saved.submission.candidate.name}: ${sentForConfirmationMessage(saved.approver?.name ?? submission.joiningConfirmer.name)}`
+                : `Asked to move ${saved.submission.candidate.name} to ${stageLabel(saved.toStage)}. Waiting for approval.`,
+            );
             onDone();
           },
         },
@@ -143,7 +164,9 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         <DialogDescription>
           {submission.requirement.title} · {submission.requirement.client.name}. Now at {stageName(config, submission.stage)}
           {submission.status && ` (${SUBMISSION_STATUS_LABEL[submission.status]})`}.
-          {asking && ` Your Team Lead or Manager approves a move to ${stageName(config, to)} before the candidate moves.`}
+          {joinedAsk
+            ? ` ${submission.joiningConfirmer.name}, the onboarding owner, confirms Joined before the candidate moves.`
+            : asking && ` Your Team Lead or Manager approves a move to ${stageName(config, to)} before the candidate moves.`}
         </DialogDescription>
       </DialogHeader>
       <Field id="move-stage" label="New stage" required>
@@ -255,7 +278,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
           Cancel
         </Button>
         <Button type="submit" disabled={pending || waiting !== null}>
-          {asking ? (ask.isPending ? "Asking…" : "Ask for approval") : move.isPending ? "Saving…" : sameStage ? "Change status" : "Move"}
+          {asking ? (ask.isPending ? "Asking…" : joinedAsk ? `Send to ${submission.joiningConfirmer.name}` : "Ask for approval") : move.isPending ? "Saving…" : sameStage ? "Change status" : "Move"}
         </Button>
       </DialogFooter>
     </form>
