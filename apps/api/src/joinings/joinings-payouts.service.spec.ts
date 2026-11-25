@@ -1,7 +1,12 @@
 import { NotFoundException } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
-import { incentiveScope, vendorPayoutScope } from '../common/data-scope.js';
+import {
+  billableJoiningScope,
+  incentiveScope,
+  peopleScope,
+  vendorPayoutScope,
+} from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import {
   expectedAmount,
@@ -13,15 +18,19 @@ import { JOINING_INCENTIVES_MAX } from './joining-payouts.js';
 import {
   JoiningsService,
   joiningsReach,
+  payoutIncentiveScope,
+  payoutJoiningReach,
+  payoutVendorScope,
   PAYOUT_FEE_SELECT,
   PAYOUT_INCENTIVE_SELECT,
   PAYOUT_VENDOR_SELECT,
 } from './joinings.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const AGENCY = '00000000-0000-4000-8000-000000000001';
 const JOINING = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const caller = (role: Role) => ({
-  agencyId: '00000000-0000-4000-8000-000000000001',
+  agencyId: AGENCY,
   id: ME,
   role,
   reportsToId: null,
@@ -116,20 +125,89 @@ function mock(
   return { prisma, revisions, service };
 }
 
+/** The where each all-payouts role is read through: the joining reach, the incentives and the vendor payout. */
+const ALL_SCOPES: Record<
+  'BOSS' | 'MANAGER' | 'ACCOUNTS',
+  { reach: object; incentive: object; vendor: object }
+> = {
+  BOSS: {
+    reach: { submission: { requirement: { client: { agencyId: AGENCY } } } },
+    incentive: { recipient: { agencyId: AGENCY } },
+    vendor: { vendor: { agencyId: AGENCY } },
+  },
+  // The client's Manager: every incentive and the vendor payout on the joining, whoever owns the vendor or the recruiter.
+  MANAGER: {
+    reach: { submission: { requirement: { client: { managerId: ME } } } },
+    incentive: { recipient: { agencyId: AGENCY } },
+    vendor: { vendor: { agencyId: AGENCY } },
+  },
+  // Accounts: the finance view of joinings, approved and paid incentives, every payout of the agency.
+  ACCOUNTS: {
+    reach: billableJoiningScope(caller('ACCOUNTS')),
+    incentive: {
+      recipient: { agencyId: AGENCY },
+      status: { in: ['APPROVED', 'PAID'] },
+    },
+    vendor: { vendor: { agencyId: AGENCY } },
+  },
+};
+
+describe('payout scopes (T-2366, D-22366)', () => {
+  it('Accounts reach joinings through the finance view, never joiningScope (which gives them none)', () => {
+    const accounts = caller('ACCOUNTS');
+    expect(payoutJoiningReach(accounts)).toEqual(
+      billableJoiningScope(accounts),
+    );
+    expect(payoutJoiningReach(accounts)).not.toEqual(joiningsReach(accounts));
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+    'a %s reaches the joinings of the joinings page',
+    (role) => {
+      expect(payoutJoiningReach(caller(role))).toEqual(
+        joiningsReach(caller(role)),
+      );
+    },
+  );
+
+  it('the Manager reads every incentive and vendor payout of the agency on the joining, not only their people or vendors', () => {
+    const manager = caller('MANAGER');
+    expect(payoutIncentiveScope(manager)).toEqual({
+      recipient: { agencyId: AGENCY },
+    });
+    expect(payoutIncentiveScope(manager)).not.toEqual({
+      recipient: peopleScope(manager),
+    });
+    expect(payoutVendorScope(manager)).toEqual({
+      vendor: { agencyId: AGENCY },
+    });
+    expect(payoutVendorScope(manager)).not.toEqual(vendorPayoutScope(manager));
+  });
+
+  it.each<Role>(['BOSS', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+    'a %s keeps their incentive and vendor payout scopes',
+    (role) => {
+      expect(payoutIncentiveScope(caller(role))).toEqual(
+        incentiveScope(caller(role)),
+      );
+      expect(payoutVendorScope(caller(role))).toEqual(
+        vendorPayoutScope(caller(role)),
+      );
+    },
+  );
+});
+
 describe('JoiningsService.payouts (T-2366)', () => {
-  it.each<Role>(['BOSS', 'MANAGER', 'ACCOUNTS'])(
+  it.each(['BOSS', 'MANAGER', 'ACCOUNTS'] as const)(
     'a %s gets the client fee, the incentives and the vendor payout',
     async (role) => {
+      const scopes = ALL_SCOPES[role];
       const { prisma, revisions, service } = mock();
       const result = await service.payouts(caller(role), JOINING);
       // The joining is checked in the caller's reach first: 404 outside it.
       expect(prisma.joining.findFirst).toHaveBeenCalledWith({
         where: {
-          AND: [
-            { id: JOINING },
-            joiningsReach(caller(role)),
-            { submission: LIVE_SUBMISSION },
-          ],
+          AND: [{ id: JOINING }, scopes.reach, { submission: LIVE_SUBMISSION }],
         },
         select: { id: true },
       });
@@ -142,14 +220,14 @@ describe('JoiningsService.payouts (T-2366)', () => {
         expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       );
       expect(prisma.incentive.findMany).toHaveBeenCalledWith({
-        where: { AND: [{ joiningId: JOINING }, incentiveScope(caller(role))] },
+        where: { AND: [{ joiningId: JOINING }, scopes.incentive] },
         select: PAYOUT_INCENTIVE_SELECT,
         orderBy: [{ dueOn: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
         take: JOINING_INCENTIVES_MAX,
       });
       expect(prisma.vendorPayout.findFirst).toHaveBeenCalledWith({
         where: {
-          AND: [{ joiningId: JOINING }, vendorPayoutScope(caller(role))],
+          AND: [{ joiningId: JOINING }, scopes.vendor],
         },
         select: PAYOUT_VENDOR_SELECT,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -248,9 +326,27 @@ describe('JoiningsService.payouts (T-2366)', () => {
     'a joining outside the %s reach is a 404 and nothing more is read',
     async (role) => {
       const { prisma, revisions, service } = mock({ visible: false });
-      await expect(service.payouts(caller(role), JOINING)).rejects.toThrow(
-        NotFoundException,
+      const error: unknown = await service
+        .payouts(caller(role), JOINING)
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(NotFoundException);
+      expect((error as NotFoundException).getStatus()).toBe(404);
+      expect((error as NotFoundException).message).toBe(
+        'This joining was not found.',
       );
+      // The reach is the role's own: the finance view for Accounts, the joinings page reach for the rest.
+      expect(prisma.joining.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: JOINING },
+            role === 'ACCOUNTS'
+              ? billableJoiningScope(caller(role))
+              : joiningsReach(caller(role)),
+            { submission: LIVE_SUBMISSION },
+          ],
+        },
+        select: { id: true },
+      });
       expect(prisma.incentive.findMany).not.toHaveBeenCalled();
       expect(prisma.vendorPayout.findFirst).not.toHaveBeenCalled();
       expect(prisma.joining.findUniqueOrThrow).not.toHaveBeenCalled();

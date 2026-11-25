@@ -17,6 +17,7 @@ import {
   type VendorPayoutStatus,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { inAgency } from '../common/agency.js';
 import {
   billableJoiningScope,
   incentiveScope,
@@ -95,6 +96,42 @@ export function joiningsReach(
     return own;
   }
   return { OR: [own, onboardingJoiningScope(caller)] };
+}
+
+/**
+ * The joinings whose payouts the caller may read (T-2366, D-22366): `joiningsReach`, except that Accounts read through
+ * the finance view (`billableJoiningScope`), because `joiningScope` gives Accounts no joining (as `setBillingDays`).
+ */
+export function payoutJoiningReach(caller: Caller): Prisma.JoiningWhereInput {
+  return caller.role === 'ACCOUNTS'
+    ? billableJoiningScope(caller)
+    : joiningsReach(caller);
+}
+
+/**
+ * The incentives of a visible joining the caller reads on its payouts (T-2366, D-22366). A Manager reaches a joining
+ * only as the client's Manager (`joiningScope`), and the client's Manager sees every payout on it, so their rows are
+ * the agency's on that joining, not only those of their `peopleScope`. Other roles keep `incentiveScope` (a Recruiter
+ * their own, a TL their team's, Accounts the approved and paid ones).
+ */
+export function payoutIncentiveScope(
+  caller: Caller,
+): Prisma.IncentiveWhereInput {
+  return caller.role === 'MANAGER'
+    ? { recipient: inAgency(caller) }
+    : incentiveScope(caller);
+}
+
+/**
+ * The vendor payout of a visible joining the caller reads on its payouts (T-2366, D-22366): the client's Manager sees it
+ * whichever Manager owns the vendor; other roles keep `vendorPayoutScope`.
+ */
+export function payoutVendorScope(
+  caller: Caller,
+): Prisma.VendorPayoutWhereInput {
+  return caller.role === 'MANAGER'
+    ? { vendor: inAgency(caller) }
+    : vendorPayoutScope(caller);
 }
 
 const NOT_FOUND = 'This joining was not found.';
@@ -968,25 +1005,36 @@ export class JoiningsService {
   }
 
   /**
-   * The three payouts of one joining (T-2366, D-22366), read only: nothing is raised or changed here. 404 outside the
-   * caller's joining scope. The incentives follow `incentiveScope` (a Recruiter only their own; none yet until the raise
-   * sweep writes them); the client fee (`expectedAmount` over the rate snapshot and the terms in force today) and the
-   * latest vendor payout in `vendorPayoutScope` are read only for `canSeeAllJoiningPayouts`.
+   * The three payouts of one joining (T-2366, D-22366), read only: nothing is raised or changed here. 404 outside
+   * `payoutJoiningReach` (Accounts through the finance view). The incentives follow `payoutIncentiveScope` (a Recruiter
+   * only their own; none yet until the raise sweep writes them); the client fee (`expectedAmount` over the rate snapshot
+   * and the terms in force today) and the latest vendor payout in `payoutVendorScope` are read only for
+   * `canSeeAllJoiningPayouts`. The client's Manager reads every incentive and the vendor payout on the joining.
    */
   async payouts(caller: Caller, id: string): Promise<JoiningPayoutsResponse> {
-    await this.assertVisible(caller, id);
+    const visible = await this.prisma.joining.findFirst({
+      where: {
+        AND: [
+          { id },
+          payoutJoiningReach(caller),
+          { submission: LIVE_SUBMISSION },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!visible) throw new NotFoundException(NOT_FOUND);
     const all = canSeeAllJoiningPayouts(caller.role);
     const [fee, incentives, vendorPayout] = await Promise.all([
       all ? this.clientFee(id) : null,
       this.prisma.incentive.findMany({
-        where: { AND: [{ joiningId: id }, incentiveScope(caller)] },
+        where: { AND: [{ joiningId: id }, payoutIncentiveScope(caller)] },
         select: PAYOUT_INCENTIVE_SELECT,
         orderBy: [{ dueOn: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
         take: JOINING_INCENTIVES_MAX,
       }),
       all
         ? this.prisma.vendorPayout.findFirst({
-            where: { AND: [{ joiningId: id }, vendorPayoutScope(caller)] },
+            where: { AND: [{ joiningId: id }, payoutVendorScope(caller)] },
             select: PAYOUT_VENDOR_SELECT,
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           })
