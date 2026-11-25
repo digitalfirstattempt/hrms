@@ -771,6 +771,162 @@ describe('CandidatesService.list', () => {
       }),
     );
   });
+
+  describe('the Not interested view (T-2358, D-22358)', () => {
+    const CALL_ID = '00000000-0000-4000-8000-000000000077';
+    let extra: {
+      $queryRaw: ReturnType<typeof vi.fn>;
+      candidateContact: { findMany: ReturnType<typeof vi.fn> };
+      submission: { findMany: ReturnType<typeof vi.fn> };
+    };
+
+    beforeEach(() => {
+      extra = {
+        $queryRaw: vi.fn().mockResolvedValue([{ candidateId: CALL_ID }]),
+        candidateContact: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              candidateId: id,
+              outcome: 'NOT_INTERESTED',
+              note: null,
+              createdAt: new Date('2026-11-26T20:00:00Z'),
+            },
+          ]),
+        },
+        submission: { findMany: vi.fn().mockResolvedValue([]) },
+      };
+      Object.assign(prisma, extra);
+    });
+
+    it('does not read calls or drops without the flag', async () => {
+      const res = await service.list(caller, { page: 1, pageSize: 20 });
+      expect(extra.$queryRaw).not.toHaveBeenCalled();
+      expect(extra.candidateContact.findMany).not.toHaveBeenCalled();
+      expect(res.items[0]).not.toHaveProperty('drop');
+    });
+
+    it("filters by the agency's Not interested calls or a scoped dropped submission, inside the candidate scope", async () => {
+      await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        notInterested: true,
+      });
+      const sqlValues = extra.$queryRaw.mock.calls[0].slice(1);
+      expect(sqlValues[0]).toBe(caller.agencyId);
+      const args = prisma.candidate.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND).toEqual(
+        expect.arrayContaining([
+          { archivedAt: null },
+          {
+            OR: [
+              { id: { in: [CALL_ID] } },
+              {
+                submissions: {
+                  some: {
+                    AND: [
+                      { ownerId: caller.id },
+                      { archivedAt: null, requirement: { archivedAt: null } },
+                      {
+                        stage: 'DROPPED',
+                        status: {
+                          in: ['NOT_INTERESTED', 'REJECTED', 'NO_SHOW'],
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        ]),
+      );
+      // The candidate scope stays the first term, so the view never widens it.
+      expect(args.where.AND[0]).toEqual(
+        expect.objectContaining({ OR: expect.any(Array) }),
+      );
+      expect(prisma.candidate.count).toHaveBeenCalledWith({
+        where: args.where,
+      });
+    });
+
+    it('adds the newest drop with its re-process day (India) to each row', async () => {
+      const res = await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        notInterested: true,
+      });
+      expect(res.items[0].drop).toEqual({
+        source: 'CALL',
+        status: 'NOT_INTERESTED',
+        detail: null,
+        droppedAt: '2026-11-26T20:00:00.000Z',
+        reprocessFrom: '2026-12-27',
+        job: null,
+      });
+    });
+
+    it('sets drop to null for a row whose drop is no longer found', async () => {
+      extra.candidateContact.findMany.mockResolvedValue([]);
+      const res = await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        notInterested: true,
+      });
+      expect(res.items[0].drop).toBeNull();
+    });
+
+    it('returns an empty page without reading drops', async () => {
+      prisma.candidate.findMany.mockResolvedValue([]);
+      prisma.candidate.count.mockResolvedValue(0);
+      const res = await service.list(caller, {
+        page: 3,
+        pageSize: 20,
+        notInterested: true,
+      });
+      expect(res).toEqual({ items: [], total: 0, page: 3, pageSize: 20 });
+      expect(extra.candidateContact.findMany).not.toHaveBeenCalled();
+      expect(extra.submission.findMany).not.toHaveBeenCalled();
+    });
+
+    it('leaves the call term out when no newest call was Not interested', async () => {
+      extra.$queryRaw.mockResolvedValue([]);
+      await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        notInterested: true,
+      });
+      const args = prisma.candidate.findMany.mock.calls[0][0] as {
+        where: { AND: { OR?: unknown[] }[] };
+      };
+      const view = args.where.AND.find(
+        (t) => Array.isArray(t.OR) && t.OR.length === 1,
+      );
+      expect(view?.OR?.[0]).toHaveProperty('submissions');
+    });
+
+    it('answers 400 when the agency has too many Not interested calls', async () => {
+      extra.$queryRaw.mockResolvedValue(
+        Array.from({ length: 10_001 }, (_, i) => ({ candidateId: String(i) })),
+      );
+      await expect(
+        service.list(caller, { page: 1, pageSize: 20, notInterested: true }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.candidate.findMany).not.toHaveBeenCalled();
+    });
+
+    it('matches nothing for Accounts', async () => {
+      await service.list(
+        { ...caller, role: 'ACCOUNTS' as never },
+        { page: 1, pageSize: 20, notInterested: true },
+      );
+      const args = prisma.candidate.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND[0]).toEqual({ id: { in: [] } });
+    });
+  });
 });
 
 describe('CandidatesService.findOne', () => {

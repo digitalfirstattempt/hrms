@@ -3,7 +3,8 @@ import { canAccess, findNavItem, type Role } from "@fa/shared";
 /**
  * The Candidates tabs in the Owner's order (T-2360, D-22360): the candidate screens, then Interview tracking and the
  * Line-up sheet (the Interviews module), Selected (stage Selected only; Selected is not Joined) and Joining & onboarding
- * (the Joinings module). A tab that opens another module carries that module's slug, so a role that cannot open the
+ * (the Joinings module), Not interested (T-2358: dropped or said no, with the day they can be processed again) and
+ * Re-engage. A tab that opens another module carries that module's slug, so a role that cannot open the
  * module never sees the tab.
  */
 export const CANDIDATE_VIEWS = [
@@ -16,6 +17,7 @@ export const CANDIDATE_VIEWS = [
   { key: "lineup", label: "Line-up sheet", href: "/interviews?when=LINEUP", module: "interviews" },
   { key: "selected", label: "Selected", href: "/candidates/selected", module: "candidates" },
   { key: "joinings", label: "Joining & onboarding", href: "/joinings", module: "joinings" },
+  { key: "not-interested", label: "Not interested", href: "/candidates/not-interested", module: "candidates" },
   { key: "re-engage", label: "Re‑engage", href: "/candidates/re-engage", module: "candidates" },
 ] as const;
 

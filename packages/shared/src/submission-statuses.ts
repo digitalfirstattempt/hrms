@@ -93,3 +93,10 @@ export const SUBMISSION_ORIGIN_LABEL: Record<SubmissionOrigin, string> = {
   VENDOR: "Partner applications",
   STAFF: "Staff submissions",
 };
+
+/**
+ * The dropped statuses that put a candidate in the Not interested view of Candidates (T-2358, D-22358), with a
+ * Not interested call outcome. Such a candidate can go forward on the same job again after the 30-day block (D-1727).
+ */
+export const REPROCESS_DROP_STATUSES = ["NOT_INTERESTED", "REJECTED", "NO_SHOW"] as const satisfies readonly SubmissionStatus[];
+export type ReprocessDropStatus = (typeof REPROCESS_DROP_STATUSES)[number];

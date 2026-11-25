@@ -12,6 +12,7 @@ import {
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsISO8601,
@@ -131,6 +132,16 @@ export class ListCandidatesQuery extends PaginationQuery {
   @Matches(DATE, { message: 'Enter the to date as YYYY-MM-DD.' })
   @IsISO8601({ strict: true }, { message: 'Enter a real to date.' })
   createdTo?: string;
+
+  /**
+   * The Not interested view (T-2358, D-22358): only candidates whose newest call outcome is Not interested or with a
+   * submission the caller can see dropped as Not interested, Rejected or No show. Each row then carries `drop`.
+   */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  notInterested?: boolean;
 
   /** A live custom field (`GET /candidate-fields`) to filter by; needs `customValue` (T-986). */
   @ApiPropertyOptional({ format: 'uuid' })
