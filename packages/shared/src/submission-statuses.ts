@@ -71,3 +71,16 @@ export const INTERVIEW_RESULT_MOVE: Record<InterviewResult, { stage: Stage; stat
 export function interviewResultNeedsReason(result: InterviewResult): boolean {
   return result !== "SELECTED";
 }
+
+/**
+ * Where a submission came from (T-2339, D-22339): `VENDOR` when its candidate was sent by a partner agency
+ * (`candidates.vendorId` set, T-2338), `STAFF` otherwise. Derived, no Prisma enum; `GET /submissions?origin=` takes one.
+ */
+export const SUBMISSION_ORIGINS = ["VENDOR", "STAFF"] as const;
+export type SubmissionOrigin = (typeof SUBMISSION_ORIGINS)[number];
+
+/** The one wording of each origin: the pipeline filter and the dashboard card ("Partner applications") read it. */
+export const SUBMISSION_ORIGIN_LABEL: Record<SubmissionOrigin, string> = {
+  VENDOR: "Partner applications",
+  STAFF: "Staff submissions",
+};

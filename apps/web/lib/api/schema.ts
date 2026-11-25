@@ -19396,9 +19396,25 @@ export interface components {
             selections: number;
             joinings: number;
         };
+        PartnerApplicationRow: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            candidateId: string;
+            candidateName: string;
+            vendorName: string;
+            jobTitle: string;
+            /** Format: date-time */
+            submittedAt: string;
+        };
+        PartnerApplications: {
+            count: number;
+            latest: components["schemas"]["PartnerApplicationRow"][];
+        };
         MyVendorsResponse: {
             items: components["schemas"]["MyVendorRow"][];
             truncated: boolean;
+            partnerApplications: components["schemas"]["PartnerApplications"];
         };
         RecruiterConversionRow: {
             /** Format: uuid */
@@ -35901,6 +35917,7 @@ export interface operations {
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
                 status?: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED";
                 candidateId?: string;
+                origin?: "VENDOR" | "STAFF";
             };
             header?: never;
             path?: never;

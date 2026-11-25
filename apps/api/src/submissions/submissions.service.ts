@@ -13,6 +13,7 @@ import {
   needsStageApproval,
   STAGE_LABEL,
   SUBMISSION_STATUS_LABEL,
+  type SubmissionOrigin,
 } from '@fa/shared';
 import { missingRequiredSentence } from '../candidates/candidate-fields.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -173,6 +174,13 @@ function toResponse(row: SubmissionRow): SubmissionResponse {
   };
 }
 
+/** Vendor-sent submissions (the candidate came from a vendor, T-2338) or staff ones (T-2339, D-22339). */
+function originFilter(origin: SubmissionOrigin): Prisma.SubmissionWhereInput {
+  return origin === 'VENDOR'
+    ? { candidate: { vendorId: { not: null } } }
+    : { candidate: { vendorId: null } };
+}
+
 /**
  * The candidate pipeline (T-304, D-032). A submission is one candidate put forward for one
  * requirement; its `stage` is the candidate's place in the pipeline for that job. Every stage
@@ -196,6 +204,7 @@ export class SubmissionsService {
     if (query.stage) filters.push({ stage: query.stage });
     if (query.status) filters.push({ status: query.status });
     if (query.candidateId) filters.push({ candidateId: query.candidateId });
+    if (query.origin) filters.push(originFilter(query.origin));
     if (query.q) filters.push(submissionSearch(query.q));
     const where: Prisma.SubmissionWhereInput = { AND: filters };
     const [rows, total] = await this.prisma.$transaction([

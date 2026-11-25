@@ -14,3 +14,15 @@ export function useDashboard() {
     queryFn: () => unwrap(api.GET("/dashboard")),
   });
 }
+
+/**
+ * `GET /dashboard/my-vendors` (Recruiter and Team Lead): the mapped vendors and the partner applications (T-2339). One
+ * key under `DASHBOARD_KEY`, so the My vendors and Partner applications cards share one fetch and a write marks it stale.
+ */
+export function useMyVendors(enabled: boolean) {
+  return useQuery({
+    queryKey: [...DASHBOARD_KEY, "my-vendors"],
+    queryFn: () => unwrap(api.GET("/dashboard/my-vendors")),
+    enabled,
+  });
+}

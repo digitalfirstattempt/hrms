@@ -12824,6 +12824,18 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "name": "origin",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "VENDOR",
+                "STAFF"
+              ]
+            }
           }
         ],
         "responses": {
@@ -71367,6 +71379,58 @@
           "joinings"
         ]
       },
+      "PartnerApplicationRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidateName": {
+            "type": "string"
+          },
+          "vendorName": {
+            "type": "string"
+          },
+          "jobTitle": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "candidateId",
+          "candidateName",
+          "vendorName",
+          "jobTitle",
+          "submittedAt"
+        ]
+      },
+      "PartnerApplications": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "latest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerApplicationRow"
+            }
+          }
+        },
+        "required": [
+          "count",
+          "latest"
+        ]
+      },
       "MyVendorsResponse": {
         "type": "object",
         "properties": {
@@ -71378,11 +71442,15 @@
           },
           "truncated": {
             "type": "boolean"
+          },
+          "partnerApplications": {
+            "$ref": "#/components/schemas/PartnerApplications"
           }
         },
         "required": [
           "items",
-          "truncated"
+          "truncated",
+          "partnerApplications"
         ]
       },
       "RecruiterConversionRow": {

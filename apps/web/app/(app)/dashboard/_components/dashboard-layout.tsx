@@ -12,6 +12,7 @@ import { HiringProgress } from "./hiring-progress";
 import { InterviewStatusChart } from "./interview-status-chart";
 import { LiveActivity } from "./live-activity";
 import { MyVendors } from "./my-vendors";
+import { PartnerApplications } from "./partner-applications";
 import { PartnerSummary } from "./partner-summary";
 import { PipelineStrip } from "./pipeline-strip";
 import { PendingPayments } from "./pending-payments";
@@ -132,6 +133,9 @@ function TeamLeadGrid() {
       <PartnerSummary />
       <Row>
         <Cell>
+          <PartnerApplications />
+        </Cell>
+        <Cell>
           <TodaysInterviews />
         </Cell>
         <Cell>
@@ -158,7 +162,14 @@ function RecruiterGrid() {
         </Cell>
       </Row>
       <PipelineStrip />
-      <MyVendors />
+      <Row>
+        <Cell>
+          <PartnerApplications />
+        </Cell>
+        <Cell wide>
+          <MyVendors />
+        </Cell>
+      </Row>
       <Row>
         <Cell wide>
           <TrendChart />

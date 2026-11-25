@@ -1,6 +1,17 @@
 "use client";
 
-import { ROLE_LABEL, STAGES, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, findNavItem, type Stage } from "@fa/shared";
+import {
+  ROLE_LABEL,
+  STAGES,
+  SUBMISSION_ORIGINS,
+  SUBMISSION_ORIGIN_LABEL,
+  SUBMISSION_STATUSES,
+  SUBMISSION_STATUS_LABEL,
+  SUBMISSION_STATUS_STAGE,
+  canAccess,
+  findNavItem,
+  type Stage,
+} from "@fa/shared";
 import { Lock, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -41,7 +52,8 @@ function CandidateFilter({ candidateId, onClear }: { candidateId: string; onClea
  * The pipeline board inside Candidates (T-304): one column per stage in `STAGES` order, each a
  * server-paginated list. Move a candidate from a card's menu or by dragging it to another column;
  * the API logs every move. The search and the candidate filter (`?candidate=<id>`, linked from a
- * candidate's detail, T-038) and the status filter (`?status=`, T-1904: only the column of that status's stage) live in the URL. Rows follow the caller's scope (API).
+ * candidate's detail, T-038), the status filter (`?status=`, T-1904: only the column of that status's stage) and the source
+ * filter (`?origin=VENDOR|STAFF`, T-2339: the dashboard's Partner applications "View all") live in the URL. Rows follow the caller's scope (API).
  */
 export function PipelineView() {
   const me = useCurrentUser();
@@ -60,6 +72,7 @@ function PipelineBoard() {
   const candidateParam = searchParams.get("candidate");
   const candidateId = candidateParam && UUID.test(candidateParam) ? candidateParam : undefined;
   const status = SUBMISSION_STATUSES.find((s) => s === searchParams.get("status"));
+  const origin = SUBMISSION_ORIGINS.find((o) => o === searchParams.get("origin"));
   const columns = status ? [SUBMISSION_STATUS_STAGE[status]] : STAGES;
 
   const [adding, setAdding] = useState(false);
@@ -107,6 +120,19 @@ function PipelineBoard() {
               ))}
             </SelectContent>
           </Select>
+          <Select value={origin ?? ANY} onValueChange={(v) => setParams({ origin: v === ANY ? null : v })}>
+            <SelectTrigger className="w-full sm:w-52" aria-label="Filter by source">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ANY}>Any source</SelectItem>
+              {SUBMISSION_ORIGINS.map((o) => (
+                <SelectItem key={o} value={o}>
+                  {SUBMISSION_ORIGIN_LABEL[o]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         {candidateId && <CandidateFilter candidateId={candidateId} onClear={clearCandidate} />}
         <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:-mx-6 md:px-6" aria-label="Pipeline board">
@@ -117,6 +143,7 @@ function PipelineBoard() {
               q={q || undefined}
               candidateId={candidateId}
               status={status}
+              origin={origin}
               onOpen={(s) => setOpenId(s.id)}
               onMove={(submission, to) => setMoving({ submission, to })}
               onDragStart={(s) => {
