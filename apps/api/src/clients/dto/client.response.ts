@@ -1,6 +1,7 @@
 import {
   CLIENT_APPROVAL_STATUSES,
   CLIENT_FEE_CTC_BASES,
+  CLIENT_BILLING_CYCLES,
   CLIENT_FEE_MODELS,
   CLIENT_SERVICE_TYPES,
   CLIENT_SOURCING_FEE_BASES,
@@ -8,6 +9,7 @@ import {
   CLIENT_SUBMISSION_FIELDS,
   type ClientApprovalStatus,
   type ClientFeeCtcBasis,
+  type ClientBillingCycle,
   type ClientFeeModel,
   type ClientServiceType,
   type ClientSourcingFeeBasis,
@@ -96,6 +98,14 @@ export class ClientResponse {
   /** Days after a placed candidate drops within which the client expects a replacement; null = none set (T-1650). */
   @ApiProperty({ type: Number, nullable: true })
   replacementDeadlineDays: number | null;
+
+  /** Replacement conditions in the client's words (T-2344); null = none set. */
+  @ApiProperty({ type: String, nullable: true })
+  replacementConditions: string | null;
+
+  /** How often the client is billed (T-2344); null = none agreed. */
+  @ApiProperty({ enum: CLIENT_BILLING_CYCLES, nullable: true })
+  billingCycle: ClientBillingCycle | null;
 
   @ApiProperty({ enum: CLIENT_FEE_MODELS })
   feeModel: ClientFeeModel;

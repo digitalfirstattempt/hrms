@@ -17087,6 +17087,9 @@ export interface components {
             billingDays: number | null;
             creditDays: number | null;
             replacementDeadlineDays: number | null;
+            replacementConditions: string | null;
+            /** @enum {string|null} */
+            billingCycle: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
             /** @enum {string} */
             feeModel: "PER_JOINING" | "PER_SELECTION";
             /** @enum {string} */
@@ -17243,6 +17246,25 @@ export interface components {
             state?: string | null;
             address?: string | null;
         };
+        FeeMilestoneDto: {
+            label: string;
+            afterDays: number;
+            shareBasisPoints: number;
+        };
+        SetClientCommercialDto: {
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
+            feePaise?: number | null;
+            feeBasisPoints?: number | null;
+            minFeePaise?: number | null;
+            /**
+             * @description MARKUP and COST_PLUS: what the percentage is taken of.
+             * @enum {string|null}
+             */
+            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            slabs?: components["schemas"]["FeeSlabDto"][];
+            milestones?: components["schemas"]["FeeMilestoneDto"][];
+        };
         CreateClientDto: {
             /** @example Deepa Textiles Pvt Ltd */
             name: string;
@@ -17273,6 +17295,9 @@ export interface components {
             billingDays?: number | null;
             creditDays?: number | null;
             replacementDeadlineDays?: number | null;
+            replacementConditions?: string | null;
+            /** @enum {string|null} */
+            billingCycle?: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
             /**
              * @default PER_JOINING
              * @enum {string}
@@ -17301,6 +17326,7 @@ export interface components {
              * @example 2027-03-31
              */
             contractEndsOn?: string | null;
+            commercial?: components["schemas"]["SetClientCommercialDto"];
         };
         UpdateClientDto: {
             /** @example Deepa Textiles Pvt Ltd */
@@ -17332,6 +17358,9 @@ export interface components {
             billingDays?: number | null;
             creditDays?: number | null;
             replacementDeadlineDays?: number | null;
+            replacementConditions?: string | null;
+            /** @enum {string|null} */
+            billingCycle?: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
             /**
              * @default PER_JOINING
              * @enum {string}
@@ -17433,25 +17462,6 @@ export interface components {
             slabs: components["schemas"]["FeeSlabBody"][];
             milestones: components["schemas"]["FeeMilestoneBody"][];
             version: number;
-        };
-        FeeMilestoneDto: {
-            label: string;
-            afterDays: number;
-            shareBasisPoints: number;
-        };
-        SetClientCommercialDto: {
-            /** @enum {string} */
-            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
-            feePaise?: number | null;
-            feeBasisPoints?: number | null;
-            minFeePaise?: number | null;
-            /**
-             * @description MARKUP and COST_PLUS: what the percentage is taken of.
-             * @enum {string|null}
-             */
-            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
-            slabs?: components["schemas"]["FeeSlabDto"][];
-            milestones?: components["schemas"]["FeeMilestoneDto"][];
         };
         ClientCommercialSnapshotResponse: {
             /** Format: uuid */
@@ -37652,7 +37662,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A Manager named another manager. */
+            /** @description A Manager named another manager or sent commercial terms (Owner only). */
             403: {
                 headers: {
                     [name: string]: unknown;

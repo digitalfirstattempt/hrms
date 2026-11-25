@@ -139,6 +139,8 @@ describe('ClientsService rules', () => {
           feeBasisPoints: null,
           minFeePaise: null,
           feeRules: null,
+          serviceType: 'RECRUITMENT',
+          feeModel: 'PER_JOINING',
         }),
         // Not approved, so a commercial edit sends nothing back to pending (T-2052).
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -357,6 +359,42 @@ describe('ClientsService rules', () => {
       }),
     ).rejects.toThrow('The contract end date cannot be before its start date.');
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a recruitment-only field or a recruitment model on a Payroll Staffing client, and writes nothing (T-2344)', async () => {
+    userFindFirst.mockResolvedValue({ id: MANAGER.id });
+    await expect(
+      service.create(MANAGER, {
+        name: 'Deepa',
+        serviceType: 'PAYROLL_STAFFING',
+        targetJoinings: 4,
+      }),
+    ).rejects.toThrow(
+      'Target joinings is for recruitment clients. Leave it empty on a Payroll Staffing client.',
+    );
+    await expect(
+      service.create(MANAGER, {
+        name: 'Deepa',
+        serviceType: 'PAYROLL_STAFFING',
+        feeModel: 'PER_SELECTION',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.create(MANAGER, {
+        name: 'Deepa',
+        serviceType: 'PAYROLL_STAFFING',
+        commercial: { model: 'PER_HEAD', feePaise: 100 },
+      }),
+    ).rejects.toThrow(/Only the Owner can set commercial terms/);
+    expect(create).not.toHaveBeenCalled();
+    // The default fee model and an empty field pass.
+    await service.create(MANAGER, {
+      name: 'Deepa',
+      serviceType: 'PAYROLL_STAFFING',
+      feeModel: 'PER_JOINING',
+      targetJoinings: null,
+    });
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it('checks an end sent alone against the stored start, under the lock (T-773)', async () => {
