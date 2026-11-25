@@ -15,6 +15,7 @@ vi.mock("./queries", () => ({
       manager: { id: "u1", name: "Deepa" }, industry: null, city: null, state: null, address: null, gstin: null,
       locations: [{ city: "Pune", state: "Maharashtra", address: "Hinjewadi" }, { city: "Nashik", state: null, address: null }],
       serviceType: "PERMANENT", feePaise: null, sourcingFeePaise: null, sourcingFeeBasisPoints: 833, feeCtcBasis: mocks.basis, sourcingFeeCtcBasis: mocks.sourcing, feeModel: "PERCENT", billingDays: null, creditDays: null, targetJoinings: null,
+      billingCycle: "QUARTERLY", replacementConditions: "One free replacement.",
       contractStartsOn: null, contractEndsOn: null, contractEndsInDays: null, closingDate: null, createdAt: "2026-01-01T00:00:00.000Z",
       approvalDecidedBy: null, approvalDecidedAt: null, approvalReason: null,
     },
@@ -51,6 +52,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const show = () => render(<ClientDetailSheet clientId="c1" onOpenChange={vi.fn()} onEdit={vi.fn()} />);
+
+describe("ClientDetailSheet fields (T-2347)", () => {
+  it("prints the billing cycle label and the replacement conditions", () => {
+    show();
+    expect(screen.getByText("Billing cycle")).toBeTruthy();
+    expect(screen.getByText("Quarterly")).toBeTruthy();
+    expect(screen.getByText("One free replacement.")).toBeTruthy();
+  });
+});
 
 describe("ClientDetailSheet required submission fields (T-2322)", () => {
   it("is editable for a Manager and the Owner", () => {

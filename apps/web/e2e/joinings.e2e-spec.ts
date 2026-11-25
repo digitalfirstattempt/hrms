@@ -117,6 +117,7 @@ test("a Manager opens, cancels and links a replacement case in the browser", asy
   await page.getByRole("button", { name: "Add client" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Add client" });
   await sheet.getByLabel("Client name").fill(clientName);
+  await sheet.getByRole("tab", { name: "Replacement policy" }).click();
   await sheet.getByLabel("Replacement deadline days").fill("10");
   await sheet.getByRole("button", { name: "Add client" }).click();
   await expect(page.getByText(`${clientName} added.`)).toBeVisible();

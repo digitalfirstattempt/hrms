@@ -113,9 +113,20 @@ function RowsError({ name }: { name: string }) {
 /**
  * Every fee model's terms as form fields. `idPrefix` makes the element ids; `namePrefix` is the API
  * property path the fields sit under (`terms.` in a rate escalation, none in the commercial form), so
- * the API's checks show by the field.
+ * the API's checks show by the field. `models` limits the Fee model choices (a client's service type family,
+ * `clientFieldsForServiceType`, T-2347); the caller keeps the draft's model inside it.
  */
-export function CommercialTermsFields({ draft, idPrefix, namePrefix = "" }: { draft: TermsDraft; idPrefix: string; namePrefix?: string }) {
+export function CommercialTermsFields({
+  draft,
+  idPrefix,
+  namePrefix = "",
+  models = CLIENT_COMMERCIAL_MODELS,
+}: {
+  draft: TermsDraft;
+  idPrefix: string;
+  namePrefix?: string;
+  models?: readonly ClientCommercialModel[];
+}) {
   const { model, setModel, fee, setFee, rate, setRate, min, setMin, base, setBase, slabs, setSlabs, milestones, setMilestones } = draft;
   const id = (suffix: string) => `${idPrefix}-${suffix}`;
   const name = (property: string) => `${namePrefix}${property}`;
@@ -125,12 +136,12 @@ export function CommercialTermsFields({ draft, idPrefix, namePrefix = "" }: { dr
   return (
     <>
       <Field id={id("model")} name={name("model")} label="Fee model" required>
-        <Select value={model} onValueChange={(v) => setModel(CLIENT_COMMERCIAL_MODELS.find((m) => m === v) ?? "FLAT")}>
+        <Select value={model} onValueChange={(v) => setModel(models.find((m) => m === v) ?? models[0] ?? "FLAT")}>
           <SelectTrigger id={id("model")} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {CLIENT_COMMERCIAL_MODELS.map((m) => (
+            {models.map((m) => (
               <SelectItem key={m} value={m}>
                 {CLIENT_COMMERCIAL_MODEL_LABEL[m]}
               </SelectItem>

@@ -260,8 +260,13 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
           open={editing !== null}
           onOpenChange={(isOpen) => !isOpen && setEditing(null)}
           onSaved={(saved) => {
+            // A first save keeps the sheet open on the new client, so its contacts and documents tabs open (T-2347).
+            if (editing === "new") {
+              setEditing(saved);
+              return;
+            }
             // After an edit, go back to the client it came from.
-            if (editing !== "new") setOpenId(saved.id);
+            setOpenId(saved.id);
             setEditing(null);
           }}
         />

@@ -33,11 +33,12 @@ export function useClients(params: ClientListParams) {
   });
 }
 
-/** One client (`GET /clients/:id`); archived clients still load. */
-export function useClient(id: string) {
+/** One client (`GET /clients/:id`); archived clients still load. `enabled` false asks nothing (the add form before its first save). */
+export function useClient(id: string, enabled = true) {
   return useQuery({
     queryKey: [CLIENTS, "detail", id],
     queryFn: () => unwrap(api.GET("/clients/{id}", { params: { path: { id } } })),
+    enabled,
   });
 }
 
