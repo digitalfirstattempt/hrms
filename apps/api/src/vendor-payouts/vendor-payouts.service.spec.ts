@@ -64,8 +64,12 @@ function service(prisma: object) {
 /** A due payout of ₹49,980 for a candidate who joined on 1 Oct 2026. */
 const DUE = {
   status: 'DUE',
+  code: 12,
   vendorId: 'vendor-1',
-  joining: { joiningDate: new Date('2026-10-01T00:00:00.000Z') },
+  joining: {
+    joiningDate: new Date('2026-10-01T00:00:00.000Z'),
+    submission: { candidate: { name: 'Deepa' } },
+  },
 };
 
 describe('VendorPayoutsService.markPaid', () => {
@@ -132,7 +136,26 @@ describe('VendorPayoutsService.markPaid', () => {
         findUnique: vi
           .fn()
           .mockResolvedValue({ verificationStatus: 'APPROVED' }),
+        // The vendor's paid notice (T-2342): the main login gets it.
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'vendor-1',
+            agencyId: ACCOUNTS.agencyId,
+            archivedAt: null,
+            logins: [{ id: 'main' }],
+          },
+        ]),
       },
+      vendorNotification: {
+        createManyAndReturn: vi
+          .fn()
+          .mockImplementation(({ data }: { data: unknown[] }) =>
+            Promise.resolve(data),
+          ),
+      },
+      platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEmail: { createMany: vi.fn() },
       invoice: { fields: {} },
       vendorPayout: {
         update: vi.fn(),
@@ -140,12 +163,42 @@ describe('VendorPayoutsService.markPaid', () => {
         findUniqueOrThrow: vi.fn().mockResolvedValue(ELIGIBLE_FACTS),
       },
       vendorPayoutPayment: {
-        create: vi.fn(),
+        create: vi.fn().mockResolvedValue({ id: 'payment-1' }),
         aggregate: vi.fn().mockResolvedValue({ _sum: { tdsPaise: 0 } }),
       },
       vendorPayoutEvent: { create: vi.fn() },
     };
   }
+
+  it('tells the vendor of each payment in the transaction: amount, day, code, candidate, no reference (T-2342)', async () => {
+    const tx = lockedTx(LOCKED);
+    const prisma = prismaWith(DUE, tx);
+    prisma.vendorPayout.findFirst
+      .mockResolvedValueOnce(DUE)
+      .mockResolvedValueOnce(null);
+    await expect(
+      service(prisma).markPaid(
+        ACCOUNTS,
+        PAYOUT,
+        { ...dto, amountPaise: 1_000_000, reference: 'UTR-77' },
+        NOW,
+      ),
+    ).rejects.toThrow(NotFoundException);
+    expect(tx.vendorNotification.createManyAndReturn).toHaveBeenCalledTimes(1);
+    expect(tx.vendorNotification.createManyAndReturn).toHaveBeenCalledWith({
+      data: [
+        {
+          vendorId: 'vendor-1',
+          kind: 'VENDOR_PORTAL_PAYOUT_PAID',
+          documentKey: 'vendor-payout-paid:payment-1',
+          message: '₹10,000 of VPY-0012 for Deepa was paid on 13 Oct 2026.',
+          hidden: false,
+        },
+      ],
+      select: { vendorId: true, kind: true, message: true },
+      skipDuplicates: true,
+    });
+  });
 
   it('refuses to pay a vendor that is not approved, before anything is written (T-846, D-295)', async () => {
     const tx = lockedTx(LOCKED);

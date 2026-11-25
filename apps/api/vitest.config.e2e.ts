@@ -23,6 +23,8 @@ const SERIAL_SPECS = [
   // fail each other's schedules (T-2300).
   'test/scheduled-reports.e2e-spec.ts',
   'test/saved-builder-reports.e2e-spec.ts',
+  // `ReplacementNoticeRunner.tick` sweeps every agency's due payouts and tells their vendors and staff (T-2342).
+  'test/vendor-payout-notices-vendor.e2e-spec.ts',
 ];
 
 export default defineConfig({

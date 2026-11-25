@@ -5,14 +5,22 @@ import {
   ReplacementNoticeRunner,
 } from './replacement-notice-runner.js';
 import type { ReplacementNoticesService } from './replacement-notices.service.js';
+import type { VendorPayoutNoticesService } from './vendor-payout-notices.service.js';
+
+function runner(
+  raiseDue: ReturnType<typeof vi.fn>,
+  payoutRaiseDue: ReturnType<typeof vi.fn> = vi.fn().mockResolvedValue(0),
+) {
+  return new ReplacementNoticeRunner(
+    { raiseDue } as unknown as ReplacementNoticesService,
+    { raiseDue: payoutRaiseDue } as unknown as VendorPayoutNoticesService,
+  );
+}
 
 describe('ReplacementNoticeRunner (T-1719)', () => {
   it('runs raiseDue and returns what it wrote', async () => {
     const raiseDue = vi.fn().mockResolvedValue(3);
-    const runner = new ReplacementNoticeRunner({
-      raiseDue,
-    } as unknown as ReplacementNoticesService);
-    expect(await runner.tick()).toBe(3);
+    expect(await runner(raiseDue).tick()).toBe(3);
     expect(raiseDue).toHaveBeenCalledTimes(1);
   });
 
@@ -21,11 +29,29 @@ describe('ReplacementNoticeRunner (T-1719)', () => {
       .fn()
       .mockRejectedValueOnce(new Error('db down'))
       .mockResolvedValueOnce(1);
-    const runner = new ReplacementNoticeRunner({
-      raiseDue,
-    } as unknown as ReplacementNoticesService);
-    expect(await runner.tick()).toBe(0);
-    expect(await runner.tick()).toBe(1);
+    const job = runner(raiseDue);
+    expect(await job.tick()).toBe(0);
+    expect(await job.tick()).toBe(1);
+  });
+
+  it('also runs the vendor payout sweep each tick and adds what it wrote (T-2342)', async () => {
+    const payouts = vi.fn().mockResolvedValue(2);
+    expect(await runner(vi.fn().mockResolvedValue(3), payouts).tick()).toBe(5);
+    expect(payouts).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs each sweep in its own try, so one failing never stops the other (T-2342)', async () => {
+    const payouts = vi.fn().mockResolvedValue(2);
+    expect(
+      await runner(vi.fn().mockRejectedValue(new Error('x')), payouts).tick(),
+    ).toBe(2);
+    expect(payouts).toHaveBeenCalledTimes(1);
+    expect(
+      await runner(
+        vi.fn().mockResolvedValue(3),
+        vi.fn().mockRejectedValue(new Error('y')),
+      ).tick(),
+    ).toBe(3);
   });
 
   describe('start()', () => {
@@ -34,15 +60,13 @@ describe('ReplacementNoticeRunner (T-1719)', () => {
     it('runs at once, then every hour, and a second start adds no second timer', async () => {
       vi.useFakeTimers();
       const raiseDue = vi.fn().mockResolvedValue(0);
-      const runner = new ReplacementNoticeRunner({
-        raiseDue,
-      } as unknown as ReplacementNoticesService);
-      runner.start();
-      runner.start();
+      const job = runner(raiseDue);
+      job.start();
+      job.start();
       expect(raiseDue).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(REPLACEMENT_NOTICE_TICK_MS);
       expect(raiseDue).toHaveBeenCalledTimes(2);
-      runner.onModuleDestroy();
+      job.onModuleDestroy();
       await vi.advanceTimersByTimeAsync(REPLACEMENT_NOTICE_TICK_MS * 2);
       expect(raiseDue).toHaveBeenCalledTimes(2);
     });

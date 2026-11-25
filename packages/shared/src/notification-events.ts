@@ -57,6 +57,8 @@ export const NOTIFICATION_FINANCE_KINDS = [
   "VENDOR_CLAWBACK_APPROVED",
   "RECEIPT_POSTED",
   "VENDOR_CANDIDATE_JOINED",
+  "VENDOR_PORTAL_PAYOUT_DUE",
+  "VENDOR_PORTAL_PAYOUT_PAID",
 ] as const satisfies readonly NotificationKind[];
 
 export function isFinanceNotificationKind(kind: NotificationKind): boolean {

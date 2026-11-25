@@ -5,13 +5,17 @@ import {
   VendorPayoutNoticesService,
   payoutNotices,
   payoutDueKey,
+  vendorPayoutDueKey,
+  vendorPayoutNotices,
   type NoticePayout,
 } from './vendor-payout-notices.service.js';
 
 const payout = (over: Partial<NoticePayout> = {}): NoticePayout => ({
   id: 'p1',
   code: 7,
+  vendorId: 'v1',
   vendorName: 'Deepa Staffing',
+  candidateName: 'Deepa',
   kind: 'FLAT',
   basisPoints: null,
   amountPaise: 5_000_000,
@@ -76,11 +80,51 @@ describe('payoutNotices (T-1711, T-2064)', () => {
   });
 });
 
+describe('vendorPayoutNotices (T-2342)', () => {
+  it('gives the vendor one reminder per unpaid part once its due day comes: amount, due day, code and its candidate', () => {
+    expect(vendorPayoutNotices(payout(), '2026-11-17')).toEqual([
+      {
+        vendorId: 'v1',
+        kind: 'VENDOR_PORTAL_PAYOUT_DUE',
+        documentKey: vendorPayoutDueKey('p1', '2026-11-10'),
+        message:
+          'A payout of ₹25,000 for Deepa (VPY-0007) is due: its due day is 17 Nov 2026.',
+      },
+    ]);
+  });
+  it('gives nothing before the due day, still tells a late part, and none for a paid part', () => {
+    // On the receipt days and the days after, before either part falls due: nothing yet.
+    expect(vendorPayoutNotices(payout(), '2026-11-10')).toEqual([]);
+    expect(vendorPayoutNotices(payout(), '2026-11-16')).toEqual([]);
+    // Both parts past due when first seen (a backdated receipt, a missed sweep): both told, same keys.
+    expect(
+      vendorPayoutNotices(payout(), '2026-11-30').map((n) => n.documentKey),
+    ).toEqual([
+      'vendor-payout-due:p1:2026-11-10',
+      'vendor-payout-due:p1:2026-11-15',
+    ]);
+    expect(
+      vendorPayoutNotices(payout({ paidPaise: 2_500_000 }), '2026-11-30').map(
+        (n) => n.documentKey,
+      ),
+    ).toEqual(['vendor-payout-due:p1:2026-11-15']);
+    expect(
+      vendorPayoutNotices(payout({ paidPaise: 5_000_000 }), '2026-11-30'),
+    ).toEqual([]);
+  });
+  it('never names the client or its receipt', () => {
+    for (const n of vendorPayoutNotices(payout(), '2026-11-30')) {
+      expect(n.message).not.toMatch(/client|Staffing|paid on/i);
+    }
+  });
+});
+
 describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
   /** A due payout row as the query returns it, with one live receipt of the whole invoice on 10 Nov. */
   const row = (n: number) => ({
     id: `p${String(n).padStart(4, '0')}`,
     code: n,
+    vendorId: 'v1',
     vendor: { name: 'Deepa Staffing' },
     kind: 'FLAT',
     basisPoints: null,
@@ -103,7 +147,7 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
           },
         },
       ],
-      submission: { invoiceLines: [] },
+      submission: { invoiceLines: [], candidate: { name: 'Deepa' } },
     },
   });
 
@@ -225,5 +269,99 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
         expect(prisma.notification.createMany).not.toHaveBeenCalled();
       },
     );
+  });
+
+  describe('raiseDue, the runner sweep (T-2342)', () => {
+    function build(people: { id: string; role: string; agencyId: string }[]) {
+      const prisma = {
+        vendorPayout: {
+          findFirst: vi.fn().mockResolvedValue({ id: 'p0001' }),
+          findMany: vi.fn().mockResolvedValue([row(1)]),
+        },
+        notification: {
+          findMany: vi.fn().mockResolvedValue([]),
+          createMany: vi.fn().mockResolvedValue({ count: 1 }),
+        },
+        user: { findMany: vi.fn().mockResolvedValue(people) },
+        vendor: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 'v1',
+              agencyId: 'a',
+              archivedAt: null,
+              logins: [{ id: 'main' }],
+            },
+          ]),
+        },
+        vendorNotification: {
+          createManyAndReturn: vi
+            .fn()
+            .mockImplementation(({ data }: { data: unknown[] }) =>
+              Promise.resolve(data),
+            ),
+        },
+        notificationEmail: { createMany: vi.fn() },
+        platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+        notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
+      };
+      const service = new VendorPayoutNoticesService(
+        prisma as unknown as PrismaService,
+      );
+      return { prisma, service };
+    }
+
+    it('tells the vendor and each Owner, Accounts and Manager, with no bell throttle', async () => {
+      const { prisma, service } = build([
+        { id: 'u1', role: 'BOSS', agencyId: 'a' },
+        { id: 'u2', role: 'ACCOUNTS', agencyId: 'a' },
+      ]);
+      // The 10 Nov receipt's part falls due on 17 Nov: the vendor is told on that day.
+      const now = new Date('2026-11-17T06:00:00Z');
+      await service.raiseFor({ id: 'u1', agencyId: 'a', role: 'BOSS' }, now);
+      prisma.notification.createMany.mockClear();
+      const written = await service.raiseDue(now);
+      const vendorRows = prisma.vendorNotification.createManyAndReturn.mock
+        .calls[0]![0] as {
+        data: { kind: string; documentKey: string }[];
+        skipDuplicates: boolean;
+      };
+      expect(vendorRows.skipDuplicates).toBe(true);
+      expect(vendorRows.data).toEqual([
+        expect.objectContaining({
+          kind: 'VENDOR_PORTAL_PAYOUT_DUE',
+          documentKey: vendorPayoutDueKey('p0001', '2026-11-10'),
+        }),
+      ]);
+      const staff = prisma.notification.createMany.mock.calls.flatMap(
+        (call) => (call[0] as { data: { userId: string }[] }).data,
+      );
+      expect(staff.map((n) => n.userId).sort()).toEqual(['u1', 'u2']);
+      expect(written).toBe(3);
+      const whereUsers = prisma.user.findMany.mock.calls[0]![0].where as {
+        role: { in: string[] };
+      };
+      expect(whereUsers.role.in.sort()).toEqual([
+        'ACCOUNTS',
+        'BOSS',
+        'MANAGER',
+      ]);
+    });
+
+    it('reads nothing more when no payout is due and unheld', async () => {
+      const { prisma, service } = build([]);
+      prisma.vendorPayout.findFirst.mockResolvedValue(null);
+      expect(await service.raiseDue()).toBe(0);
+      expect(prisma.vendorPayout.findMany).not.toHaveBeenCalled();
+      expect(prisma.user.findMany).not.toHaveBeenCalled();
+    });
+
+    it('narrows the vendor sweep to the vendors named', async () => {
+      const { prisma, service } = build([]);
+      await service.raiseVendors(new Date('2026-11-12T06:00:00Z'), ['v1']);
+      const where = prisma.vendorPayout.findMany.mock.calls[0]![0].where as {
+        AND: unknown[];
+      };
+      expect(where.AND[0]).toEqual({ vendorId: { in: ['v1'] } });
+    });
   });
 });
