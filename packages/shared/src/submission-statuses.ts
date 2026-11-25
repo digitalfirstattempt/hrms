@@ -76,6 +76,18 @@ export const INTERVIEW_RESULT_MOVE: Record<InterviewResult, { stage: Stage; stat
  */
 export const NO_SHOW_MOVE: { stage: Stage; status: SubmissionStatus } = { stage: "DROPPED", status: "NO_SHOW" };
 
+/**
+ * The stages a No show drops the candidate from (T-2357, D-22357): the interview stages. A candidate already Selected,
+ * Joined or Dropped stays where it is, so tidying up an old round never undoes a later outcome. The API's update and the
+ * interview sheet's hint (T-2357a) both read it.
+ */
+export const NO_SHOW_DROPS_FROM: readonly Stage[] = ["INTERVIEW_SCHEDULED", "INTERVIEW_COMPLETED"];
+
+/** Whether a No show recorded on a candidate at `stage` drops them to `NO_SHOW_MOVE` (T-2357a). */
+export function noShowDrops(stage: Stage): boolean {
+  return NO_SHOW_DROPS_FROM.includes(stage);
+}
+
 /** Whether recording `result` needs a reason: all but Selected do (D-2282). */
 export function interviewResultNeedsReason(result: InterviewResult): boolean {
   return result !== "SELECTED";

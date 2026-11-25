@@ -32,6 +32,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/lib/session";
 import { formatInterviewWhen, interviewTimeValue, isoToKolkataLocal, todayInIndia } from "@/lib/datetime";
+import { NO_SHOW_HINT, noShowEffect } from "./no-show-hint";
 import { useInterviewChanges, useScheduleInterview, useUpdateInterview, type Interview } from "./queries";
 
 /** "Schedule interview" (no `interview`) or "Reschedule" an existing round: time, status and details. */
@@ -92,6 +93,9 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   const resultTarget = newResult ? INTERVIEW_RESULT_MOVE[newResult].stage : null;
   const asksApproval =
     interview !== undefined && resultTarget !== null && resultTarget !== interview.submission.stage && needsStageApproval(me.role, resultTarget);
+  // A No show without a new time drops a candidate at an interview stage, or asks for it for a Recruiter (T-2357a, D-22357).
+  const noShow =
+    interview !== undefined && status === "NO_SHOW" && interview.status !== "NO_SHOW" && !moved ? noShowEffect(me.role, interview.submission.stage) : null;
   const reasonRequired = moved || (outcome && newResult !== "SELECTED") || resultReason || detailsEdited;
   const mutation = interview ? update : schedule;
 
@@ -120,7 +124,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
         },
         {
           onSuccess: () => {
-            toast.success(asksApproval ? "Interview updated. The move waits for your Team Lead or Manager to approve it." : "Interview updated.");
+            toast.success(asksApproval || noShow === "asks" ? "Interview updated. The move waits for your Team Lead or Manager to approve it." : "Interview updated.");
             onDone();
           },
         },
@@ -168,7 +172,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
           </Field>
         </div>
         {interview ? (
-          <Field id="status" label="Status">
+          <Field id="status" label="Status" hint={noShow ? NO_SHOW_HINT[noShow] : undefined}>
             <Select value={status} onValueChange={(v) => setStatus(INTERVIEW_STATUSES.find((s) => s === v) ?? "SCHEDULED")}>
               <SelectTrigger id="status" className="w-full">
                 <SelectValue />
