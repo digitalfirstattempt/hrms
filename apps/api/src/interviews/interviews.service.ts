@@ -97,7 +97,7 @@ type Actor = Caller & Pick<SessionUser, 'name' | 'reportsToId'>;
 
 const NOT_FOUND = 'This interview was not found.';
 export const DROPPED_UPDATE =
-  'This candidate is dropped, so this interview cannot be rescheduled or set to scheduled or completed. You can still cancel it or mark a no show.';
+  'This candidate is dropped, so this interview cannot be rescheduled or set to scheduled or completed. You can still cancel it or mark a no show. To rebook a missed round, first move the candidate back to Interview scheduled.';
 export const COMPLETED_FIRST =
   'A completed interview cannot be moved to another time. Set it back to scheduled first.';
 export const CHANGED_MEANWHILE =
@@ -804,7 +804,10 @@ export class InterviewsService {
    * Reschedules, changes the status or edits the details. Every change of time, status or a tracking
    * detail (place, interviewer, notes) writes one log row with before, after, who and the reason, and
    * each needs a reason (T-1714, T-1710). Moving a cancelled or no-show
-   * interview to a new time re-opens it as scheduled (a re-done round). A completed interview
+   * interview to a new time re-opens it as scheduled (a re-done round), but only while the
+   * candidate is not Dropped: a No show recorded by an Owner, Manager or TL drops the candidate
+   * (D-22357), so rebooking that round is refused with `DROPPED_UPDATE` until someone moves the
+   * candidate back to Interview scheduled (a stage move, with its own role rules). A completed interview
    * must be set back to scheduled (in the same request or an earlier one) before it can move to
    * another time; naming Completed again in the move does not count. A change of time or
    * status writes a log row; Scheduled and Completed advance the stage, forward only;

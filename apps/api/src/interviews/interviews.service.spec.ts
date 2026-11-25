@@ -1510,7 +1510,8 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
     expect(tx.submissionStageChange.create).not.toHaveBeenCalled();
   });
 
-  it('a reschedule of a No-show round re-opens it as Scheduled and never drops', async () => {
+  it('a reschedule of a No-show round re-opens it as Scheduled once the candidate is back at Interview scheduled', async () => {
+    // The No show dropped the candidate; someone moved them back to Interview scheduled first.
     const { prisma, tx } = mock({
       lockedStage: 'INTERVIEW_SCHEDULED',
       current: interviewRow({ status: 'NO_SHOW' }),
@@ -1525,6 +1526,44 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
       'SCHEDULED',
     );
     expect(changeStage).not.toHaveBeenCalled();
+  });
+
+  it('refuses to rebook a No-show round while its No show has the candidate Dropped / No show (400), and writes nothing', async () => {
+    const { prisma, tx } = mock({
+      lockedStage: 'DROPPED',
+      current: interviewRow({ status: 'NO_SHOW' }),
+      pipeline: { stage: 'DROPPED', status: 'NO_SHOW' },
+    });
+    await expect(
+      service(prisma).update(
+        caller(),
+        INTERVIEW,
+        updateDto({ scheduledAt: T1.toISOString() }),
+      ),
+    ).rejects.toThrow(new BadRequestException(DROPPED_UPDATE));
+    expect(DROPPED_UPDATE).toContain(
+      'first move the candidate back to Interview scheduled',
+    );
+    expect(tx.interview.updateMany).not.toHaveBeenCalled();
+    expect(tx.interviewChange.create).not.toHaveBeenCalled();
+    expect(changeStage).not.toHaveBeenCalled();
+    expect(raiseStageRequest).not.toHaveBeenCalled();
+  });
+
+  it("refuses setting a dropped No-show round back to Scheduled without a new time (400)", async () => {
+    const { prisma, tx } = mock({
+      lockedStage: 'DROPPED',
+      current: interviewRow({ status: 'NO_SHOW' }),
+      pipeline: { stage: 'DROPPED', status: 'NO_SHOW' },
+    });
+    await expect(
+      service(prisma).update(
+        caller(),
+        INTERVIEW,
+        updateDto({ status: 'SCHEDULED' }),
+      ),
+    ).rejects.toThrow(new BadRequestException(DROPPED_UPDATE));
+    expect(tx.interview.updateMany).not.toHaveBeenCalled();
   });
 
   it('a No show sent with a new time is a reschedule: the status is kept as sent, no drop', async () => {
