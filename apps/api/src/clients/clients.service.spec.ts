@@ -51,6 +51,8 @@ const LOCKED = {
 const row = {
   id: id(10),
   status: 'ACTIVE' as const,
+  serviceType: 'RECRUITMENT' as const,
+  feeModel: 'PER_JOINING' as const,
   manager: { id: id(5), name: 'Deepa' },
   closingDate: null,
   contractStartsOn: null,
@@ -873,6 +875,8 @@ describe('ClientsService list, findOne, archive and history', () => {
     code: 1,
     name: 'Deepa Corp',
     status: 'ACTIVE' as const,
+    serviceType: 'RECRUITMENT' as const,
+    feeModel: 'PER_JOINING' as const,
     manager: { id: id(5), name: 'Deepa' },
     closingDate: new Date('2026-10-15T00:00:00.000Z'),
     contacts: [],

@@ -117,8 +117,8 @@ describe("ClientFormSheet", () => {
     await user.click(screen.getByRole("button", { name: "Add client" }));
     const body = mocks.bodies[0] ?? {};
     for (const key of ["targetJoinings", "replacementDeadlineDays", "replacementConditions"]) expect(body).not.toHaveProperty(key);
-    // The fee model column has a default; the API accepts it sent back unchanged on a Payroll Staffing client (T-2344).
-    expect(body.feeModel).toBe("PER_JOINING");
+    // The fee model column has a default; a new Payroll Staffing client leaves it out (T-2344c).
+    expect(body).not.toHaveProperty("feeModel");
     expect(body.serviceType).toBe("PAYROLL_STAFFING");
   });
 

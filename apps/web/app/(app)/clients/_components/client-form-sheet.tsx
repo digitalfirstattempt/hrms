@@ -223,8 +223,9 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       status: client ? effectiveStatus : "ON_HOLD",
       serviceType,
       // A Payroll Staffing client refuses the recruitment-only fields (T-2344): they are hidden and not sent. The fee
-      // model is a column with a default, so it goes back unchanged (the default, or the stored one), which the API accepts.
-      feeModel: shows("feeModel") ? feeModel : (client?.feeModel ?? "PER_JOINING"),
+      // model is a column with a default: a client moving to payroll sends its stored one back unchanged, which the API
+      // accepts; a payroll client (fee model null, T-2344c) and a new one leave it out, so the column keeps its value.
+      ...(shows("feeModel") ? { feeModel } : client?.feeModel ? { feeModel: client.feeModel } : {}),
       // Only the Owner picks the manager; a Manager's clients are always their own (D-016).
       ...(meIsOwner ? { managerId } : {}),
       onboardingOwnerId: onboardingOwnerId === AGENCY_DEFAULT ? null : onboardingOwnerId,

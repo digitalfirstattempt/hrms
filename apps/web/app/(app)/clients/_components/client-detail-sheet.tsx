@@ -132,7 +132,8 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
     ["GSTIN", client.gstin && <span className="font-mono">{client.gstin}</span>],
     ["Service", CLIENT_SERVICE_TYPE_LABEL[client.serviceType]],
     ["Fee", client.feePaise === null ? null : <span className="tabular">{formatPaise(client.feePaise)}</span>],
-    ["Fee model", CLIENT_FEE_MODEL_LABEL[client.feeModel]],
+    // A Payroll Staffing client has no recruitment fee model: the API sends null and the row is left out (T-2344c).
+    ...(client.feeModel === null ? [] : [["Fee model", CLIENT_FEE_MODEL_LABEL[client.feeModel]] satisfies [string, string]]),
     [
       "Sourcing fee",
       client.sourcingFeePaise !== null ? (
