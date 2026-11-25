@@ -22407,7 +22407,9 @@
                 "RECEIPT_POSTED",
                 "VENDOR_CANDIDATE_JOINED",
                 "VENDOR_PORTAL_PAYOUT_DUE",
-                "VENDOR_PORTAL_PAYOUT_PAID"
+                "VENDOR_PORTAL_PAYOUT_PAID",
+                "CANDIDATE_DROPPED_AFTER_JOINING",
+                "REPLACEMENT_CASE_OPENED"
               ]
             }
           },
@@ -22506,7 +22508,9 @@
                   "RECEIPT_POSTED",
                   "VENDOR_CANDIDATE_JOINED",
                   "VENDOR_PORTAL_PAYOUT_DUE",
-                  "VENDOR_PORTAL_PAYOUT_PAID"
+                  "VENDOR_PORTAL_PAYOUT_PAID",
+                  "CANDIDATE_DROPPED_AFTER_JOINING",
+                  "REPLACEMENT_CASE_OPENED"
                 ]
               }
             }
@@ -36136,7 +36140,9 @@
                   "RECEIPT_POSTED",
                   "VENDOR_CANDIDATE_JOINED",
                   "VENDOR_PORTAL_PAYOUT_DUE",
-                  "VENDOR_PORTAL_PAYOUT_PAID"
+                  "VENDOR_PORTAL_PAYOUT_PAID",
+                  "CANDIDATE_DROPPED_AFTER_JOINING",
+                  "REPLACEMENT_CASE_OPENED"
                 ]
               }
             }
@@ -45897,7 +45903,9 @@
                 "RECEIPT_POSTED",
                 "VENDOR_CANDIDATE_JOINED",
                 "VENDOR_PORTAL_PAYOUT_DUE",
-                "VENDOR_PORTAL_PAYOUT_PAID"
+                "VENDOR_PORTAL_PAYOUT_PAID",
+                "CANDIDATE_DROPPED_AFTER_JOINING",
+                "REPLACEMENT_CASE_OPENED"
               ],
               "type": "string"
             }
@@ -46087,7 +46095,9 @@
                 "RECEIPT_POSTED",
                 "VENDOR_CANDIDATE_JOINED",
                 "VENDOR_PORTAL_PAYOUT_DUE",
-                "VENDOR_PORTAL_PAYOUT_PAID"
+                "VENDOR_PORTAL_PAYOUT_PAID",
+                "CANDIDATE_DROPPED_AFTER_JOINING",
+                "REPLACEMENT_CASE_OPENED"
               ]
             }
           },
@@ -46242,7 +46252,9 @@
                 "RECEIPT_POSTED",
                 "VENDOR_CANDIDATE_JOINED",
                 "VENDOR_PORTAL_PAYOUT_DUE",
-                "VENDOR_PORTAL_PAYOUT_PAID"
+                "VENDOR_PORTAL_PAYOUT_PAID",
+                "CANDIDATE_DROPPED_AFTER_JOINING",
+                "REPLACEMENT_CASE_OPENED"
               ],
               "type": "string"
             }
@@ -70682,7 +70694,9 @@
               "RECEIPT_POSTED",
               "VENDOR_CANDIDATE_JOINED",
               "VENDOR_PORTAL_PAYOUT_DUE",
-              "VENDOR_PORTAL_PAYOUT_PAID"
+              "VENDOR_PORTAL_PAYOUT_PAID",
+              "CANDIDATE_DROPPED_AFTER_JOINING",
+              "REPLACEMENT_CASE_OPENED"
             ]
           },
           "message": {
@@ -87473,7 +87487,9 @@
               "RECEIPT_POSTED",
               "VENDOR_CANDIDATE_JOINED",
               "VENDOR_PORTAL_PAYOUT_DUE",
-              "VENDOR_PORTAL_PAYOUT_PAID"
+              "VENDOR_PORTAL_PAYOUT_PAID",
+              "CANDIDATE_DROPPED_AFTER_JOINING",
+              "REPLACEMENT_CASE_OPENED"
             ]
           },
           "label": {
@@ -97354,7 +97370,9 @@
               "RECEIPT_POSTED",
               "VENDOR_CANDIDATE_JOINED",
               "VENDOR_PORTAL_PAYOUT_DUE",
-              "VENDOR_PORTAL_PAYOUT_PAID"
+              "VENDOR_PORTAL_PAYOUT_PAID",
+              "CANDIDATE_DROPPED_AFTER_JOINING",
+              "REPLACEMENT_CASE_OPENED"
             ]
           },
           "label": {
@@ -97519,7 +97537,9 @@
               "RECEIPT_POSTED",
               "VENDOR_CANDIDATE_JOINED",
               "VENDOR_PORTAL_PAYOUT_DUE",
-              "VENDOR_PORTAL_PAYOUT_PAID"
+              "VENDOR_PORTAL_PAYOUT_PAID",
+              "CANDIDATE_DROPPED_AFTER_JOINING",
+              "REPLACEMENT_CASE_OPENED"
             ]
           },
           "label": {
@@ -97696,7 +97716,9 @@
               "RECEIPT_POSTED",
               "VENDOR_CANDIDATE_JOINED",
               "VENDOR_PORTAL_PAYOUT_DUE",
-              "VENDOR_PORTAL_PAYOUT_PAID"
+              "VENDOR_PORTAL_PAYOUT_PAID",
+              "CANDIDATE_DROPPED_AFTER_JOINING",
+              "REPLACEMENT_CASE_OPENED"
             ]
           },
           "label": {

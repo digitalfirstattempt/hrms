@@ -107,6 +107,7 @@ const AUDITED: Record<string, number> = {
   'policies/policies.service.ts': 3,
   'presence/presence.service.ts': 3,
   'prisma/seed.ts': 1,
+  'replacement-cases/drop-after-joining.ts': 2,
   'reports/finance-reports.ts': 3,
   'reports/job-capacity.service.ts': 3,
   'reports/profitability-report.ts': 3,

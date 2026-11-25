@@ -114,6 +114,8 @@ const NOTIFICATION_KIND_DEFS = {
   VENDOR_CANDIDATE_JOINED: { label: "Vendor candidate joined", href: "/payments?tab=vendors" },
   VENDOR_PORTAL_PAYOUT_DUE: { label: "Vendor payout reminder", href: "/payments?tab=vendors" },
   VENDOR_PORTAL_PAYOUT_PAID: { label: "Vendor payout paid", href: "/payments?tab=vendors" },
+  CANDIDATE_DROPPED_AFTER_JOINING: { label: "Candidate dropped after joining", href: "/joinings?view=dropped" },
+  REPLACEMENT_CASE_OPENED: { label: "Replacement case opened", href: "/joinings?view=replacements", required: "A candidate dropped inside the replacement period and a replacement must be found." },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

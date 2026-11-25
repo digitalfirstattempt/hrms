@@ -13,6 +13,7 @@ import { syncVendorPayout } from '../vendor-payouts/payout-sync.js';
 import { snapshotRate } from '../invoices/rate-snapshot.js';
 import { applyFilledRule } from '../requirements/filled-rule.js';
 import { notifyJoined } from './joined-notice.js';
+import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 import { moveStage } from './stage-move.js';
 import {
   ONBOARDING_CLIENT,
@@ -180,7 +181,8 @@ export async function assertRejectionReason(
  * A person-made stage change with every consequence, in the caller's transaction: the guarded move
  * and its log row (`moveStage`), then the vendor payout a move to or from Joined raises or cancels
  * (T-702, D-100), the incentives leaving Joined lapses (T-783, D-119) and the notice a move to Joined sends
- * (T-911) and the requirement's filled rule a move to or from Joined may trigger (T-887). `POST /submissions/:id/move`
+ * (T-911), the replacement case and notice of a drop after joining (T-2365) and the requirement's filled rule a move to
+ * or from Joined may trigger (T-887). `POST /submissions/:id/move`
  * and the approval of a stage-change request (T-800, D-133) both call it, so they cannot differ. A change within the
  * same stage (a new status, T-1904) is only the guarded write and its log row: no stage left or entered, no side effect.
  */
@@ -204,6 +206,15 @@ export async function changeStage(
   });
   await snapshotRate(tx, change);
   await notifyJoined(tx, change);
+  // A drop after joining opens the replacement case inside the period and tells the line (T-2365, D-22365).
+  if (change.from === 'JOINED' && change.to === 'DROPPED') {
+    await onDropAfterJoining(tx, {
+      submissionId: change.submissionId,
+      changedById: change.changedById,
+      trigger: 'MOVE',
+      now: new Date(),
+    });
+  }
   if (change.from === 'JOINED' || change.to === 'JOINED') {
     const { requirementId } = await tx.submission.findUniqueOrThrow({
       where: { id: change.submissionId },

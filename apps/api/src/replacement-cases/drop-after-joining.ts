@@ -1,0 +1,244 @@
+import { Logger } from '@nestjs/common';
+import {
+  ONBOARDING_PERSON,
+  onboardingOwnerOf,
+} from '../clients/onboarding-owner.js';
+import { createNotifications } from '../common/create-notifications.js';
+import { fromDbDate, sentenceDay } from '../common/date-only.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import {
+  openReplacementCase,
+  type CaseOpening,
+} from './replacement-cases.service.js';
+
+/**
+ * A drop after joining (T-2365, D-22365). `MOVE` is the stage move Joined to Dropped; `DROP_DAY` is a later correction
+ * of the drop day on a joining whose candidate dropped after joining (`PATCH /joinings/:id`).
+ */
+export type DropAfterJoining = {
+  submissionId: string;
+  /** The person who recorded the drop: opens the case, never told about their own drop. */
+  changedById: string;
+  trigger: 'MOVE' | 'DROP_DAY';
+  now: Date;
+};
+
+const logger = new Logger('DropAfterJoining');
+
+export function droppedMessage(
+  mover: string,
+  candidate: string,
+  client: string,
+  dropDay: string | null,
+): string {
+  const on = dropDay ? ` on ${sentenceDay(dropDay)}` : '';
+  return `${mover} recorded that ${candidate} dropped after joining ${client}${on}.`;
+}
+
+export function caseOpenedMessage(
+  mover: string,
+  candidate: string,
+  client: string,
+  dropDay: string | null,
+  deadlineOn: string,
+): string {
+  return `${droppedMessage(mover, candidate, client, dropDay)} The drop is inside the replacement period, so a replacement case is open until ${sentenceDay(deadlineOn)}.`;
+}
+
+/**
+ * The people told of a drop after joining (T-2365, D-22365): the recruiter who owns the submission and their manager
+ * (`reportsToId`), the candidate's vendor's mapped recruiter (`vendors.recruiterId`, T-2045) and their manager, and the
+ * client's onboarding owner (`onboardingOwnerOf`). Each once, never the mover; a missing person is skipped.
+ */
+export function dropRecipientIds(input: {
+  owner: { id: string; reportsToId: string | null };
+  mappedRecruiter: { id: string; reportsToId: string | null } | null;
+  onboardingOwnerId: string;
+  moverId: string;
+}): string[] {
+  const ids = new Set<string>();
+  const add = (id: string | null | undefined) => {
+    if (id) ids.add(id);
+  };
+  add(input.owner.id);
+  add(input.owner.reportsToId);
+  add(input.mappedRecruiter?.id);
+  add(input.mappedRecruiter?.reportsToId);
+  add(input.onboardingOwnerId);
+  ids.delete(input.moverId);
+  return [...ids];
+}
+
+/** One savepoint of the drop's transaction; the names are fixed, so the SQL is tagged and holds no input. */
+const SAVEPOINTS = {
+  drop_case: {
+    set: (tx: Prisma.TransactionClient) => tx.$executeRaw`SAVEPOINT drop_case`,
+    release: (tx: Prisma.TransactionClient) =>
+      tx.$executeRaw`RELEASE SAVEPOINT drop_case`,
+    rollback: (tx: Prisma.TransactionClient) =>
+      tx.$executeRaw`ROLLBACK TO SAVEPOINT drop_case`,
+  },
+  drop_notice: {
+    set: (tx: Prisma.TransactionClient) =>
+      tx.$executeRaw`SAVEPOINT drop_notice`,
+    release: (tx: Prisma.TransactionClient) =>
+      tx.$executeRaw`RELEASE SAVEPOINT drop_notice`,
+    rollback: (tx: Prisma.TransactionClient) =>
+      tx.$executeRaw`ROLLBACK TO SAVEPOINT drop_notice`,
+  },
+} as const;
+
+/** Runs `work` in a savepoint of the caller's transaction; `keep` decides whether its writes stay. */
+async function inSavepoint<T>(
+  tx: Prisma.TransactionClient,
+  name: keyof typeof SAVEPOINTS,
+  work: () => Promise<T>,
+  keep: (result: T) => boolean,
+): Promise<T> {
+  const savepoint = SAVEPOINTS[name];
+  await savepoint.set(tx);
+  try {
+    const result = await work();
+    await (keep(result) ? savepoint.release(tx) : savepoint.rollback(tx));
+    return result;
+  } catch (error) {
+    await savepoint.rollback(tx);
+    throw error;
+  }
+}
+
+/** Writes the drop notice; the case, when one opened, decides the kind and the link. */
+async function notifyDrop(
+  tx: Prisma.TransactionClient,
+  drop: DropAfterJoining,
+  opening: CaseOpening,
+): Promise<void> {
+  const submission = await tx.submission.findUniqueOrThrow({
+    where: { id: drop.submissionId },
+    select: {
+      owner: { select: { id: true, reportsToId: true } },
+      joining: { select: { droppedOn: true } },
+      candidate: {
+        select: {
+          name: true,
+          vendor: {
+            select: { recruiter: { select: { id: true, reportsToId: true } } },
+          },
+        },
+      },
+      requirement: {
+        select: {
+          client: {
+            select: {
+              name: true,
+              agencyId: true,
+              managerId: true,
+              onboardingOwner: { select: ONBOARDING_PERSON },
+              agency: {
+                select: { onboardingOwner: { select: ONBOARDING_PERSON } },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  const { client } = submission.requirement;
+  const ids = dropRecipientIds({
+    owner: submission.owner,
+    mappedRecruiter: submission.candidate.vendor?.recruiter ?? null,
+    onboardingOwnerId: onboardingOwnerOf(
+      client.managerId,
+      client.onboardingOwner,
+      client.agency.onboardingOwner,
+    ),
+    moverId: drop.changedById,
+  });
+  if (ids.length === 0) return;
+  const [mover, recipients] = await Promise.all([
+    tx.user.findUniqueOrThrow({
+      where: { id: drop.changedById },
+      select: { name: true },
+    }),
+    tx.user.findMany({
+      where: { archivedAt: null, agencyId: client.agencyId, id: { in: ids } },
+      select: { id: true },
+    }),
+  ]);
+  const droppedOn = submission.joining?.droppedOn;
+  const dropDay = droppedOn ? fromDbDate(droppedOn) : null;
+  const candidate = submission.candidate.name;
+  const opened = opening.status === 'OPENED';
+  const message = opened
+    ? caseOpenedMessage(
+        mover.name,
+        candidate,
+        client.name,
+        dropDay,
+        opening.deadlineOn,
+      )
+    : droppedMessage(mover.name, candidate, client.name, dropDay);
+  await createNotifications(
+    tx,
+    recipients.map((r) => ({
+      userId: r.id,
+      kind: opened
+        ? ('REPLACEMENT_CASE_OPENED' as const)
+        : ('CANDIDATE_DROPPED_AFTER_JOINING' as const),
+      message,
+    })),
+  );
+}
+
+/**
+ * What a drop after joining does in the drop's own transaction (T-2365, D-22365, Owner note 2026-11-26): opens the
+ * replacement case when the drop day is inside the replacement period (`openReplacementCase`: the rate snapshot's or
+ * approved JD's days; deadline today plus the JD's, else the client's, deadline days; `openedById` = the mover), never a
+ * second one, and tells the people on the placement. A `DROP_DAY` correction acts only on a candidate whose latest
+ * move to Dropped came from Joined, and tells people only when it opened a case. The notice is best effort: it runs in
+ * its own savepoint and a failure is logged, never fails the drop. The payout hold is `syncVendorPayout`'s, unchanged.
+ */
+export async function onDropAfterJoining(
+  tx: Prisma.TransactionClient,
+  drop: DropAfterJoining,
+): Promise<CaseOpening | null> {
+  if (drop.trigger === 'DROP_DAY') {
+    const lastDrop = await tx.submissionStageChange.findFirst({
+      where: { submissionId: drop.submissionId, toStage: 'DROPPED' },
+      select: { fromStage: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (lastDrop?.fromStage !== 'JOINED') return null;
+  }
+  const opening = await inSavepoint(
+    tx,
+    'drop_case',
+    () =>
+      openReplacementCase(
+        tx,
+        { submissionId: drop.submissionId, submission: LIVE_SUBMISSION },
+        drop.changedById,
+        drop.now,
+      ),
+    // Only an opened case wrote anything; a refusal or a lost race (an aborted insert) is rolled back.
+    (result) => result.status === 'OPENED',
+  );
+  if (drop.trigger === 'DROP_DAY' && opening.status !== 'OPENED') {
+    return opening;
+  }
+  try {
+    await inSavepoint(
+      tx,
+      'drop_notice',
+      () => notifyDrop(tx, drop, opening),
+      () => true,
+    );
+  } catch (error) {
+    logger.error(
+      `Could not tell people of the drop of submission ${drop.submissionId}`,
+      error instanceof Error ? error.stack : undefined,
+    );
+  }
+  return opening;
+}
