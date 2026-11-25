@@ -382,15 +382,35 @@ describe('Vendor submission owner is the mapped recruiter (e2e)', () => {
       submission: recruiter.id,
     });
 
-    // The earlier candidate put forward again under the cover: the cover cannot work it, so its own owner keeps it.
+    // The earlier candidate put forward again under the cover: the cover cannot work it, so the Manager owns the
+    // new submission; the candidate stays with the first recruiter.
     await forward(v.cookie, before, r2);
     const subs = await prisma.submission.findMany({
       where: { candidateId: before },
       select: { requirementId: true, ownerId: true },
     });
-    expect(subs.find((s) => s.requirementId === r2)?.ownerId).toBe(
-      recruiter.id,
-    );
+    expect(subs.find((s) => s.requirementId === r2)?.ownerId).toBe(manager.id);
+    expect(await owners(before)).toMatchObject({ candidate: recruiter.id });
+  });
+
+  it('a cleared mapping sends a recruiter-owned candidate’s next submission to the Manager', async () => {
+    const { manager, recruiter } = await org();
+    const v = await makeVendor(manager.id, recruiter.id);
+    const r = await job(manager.id, manager.id, v.id);
+    const id = await add(v.cookie);
+    await prisma.vendor.update({
+      where: { id: v.id },
+      data: { recruiterId: null },
+    });
+    await forward(v.cookie, id, r);
+    expect(await owners(id)).toMatchObject({
+      candidate: recruiter.id,
+      stamp: recruiter.id,
+      submission: manager.id,
+    });
+    expect(
+      (await get(manager, `/submissions?candidateId=${id}`)).body.items[0],
+    ).toMatchObject({ owner: { id: manager.id } });
   });
 
   it('an older Manager-owned candidate put forward after a mapping stays with the Manager', async () => {

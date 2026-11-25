@@ -366,7 +366,7 @@ export class VendorPortalService {
         where: {
           AND: [{ id }, vendorCandidateScope(vendor), { archivedAt: null }],
         },
-        select: { ...GATE_SELECT, ownerId: true },
+        select: GATE_SELECT,
       });
       if (!row) throw new NotFoundException();
       const problem = gateProblem(row);
@@ -377,7 +377,7 @@ export class VendorPortalService {
         vendor,
         manager,
         shared.client.managerId,
-        { id, ownerId: row.ownerId },
+        { id },
       );
       await this.submissions.createScreened(
         owner,
@@ -501,10 +501,9 @@ export class VendorPortalService {
   }
 
   /**
-   * Who owns a new vendor candidate or submission (T-2338, D-22338), read inside the caller's transaction. First the
+   * Who owns a new vendor candidate or submission (T-2338, D-22338), read inside the caller's transaction. The
    * recruiter the vendor is mapped to right now (`vendors.recruiterId`; a running cover already points it at the
-   * covering recruiter, T-2315), then, when putting a candidate forward, the candidate's own owner. A person is taken
-   * only while unarchived, in the vendor's agency, a TL or Recruiter and inside the reporting tree of `treeManagerId`
+   * covering recruiter, T-2315). That person is taken only while unarchived, in the vendor's agency, a TL or Recruiter and inside the reporting tree of `treeManagerId`
    * (`peopleScope`), and, with a candidate, able to work it (`candidateWriteScope`). Otherwise `manager`, the
    * vendor's Manager, exactly as before. Rows already created are never re-owned. `recruiterId` is the mapping to
    * stamp on a new candidate (D-1735), whoever ends up owning it.
@@ -514,7 +513,7 @@ export class VendorPortalService {
     vendor: VendorSession,
     manager: { id: string; role: Role; agencyId: string },
     treeManagerId: string,
-    candidate?: { id: string; ownerId: string | null },
+    candidate?: { id: string },
   ): Promise<{
     owner: { id: string; role: Role; agencyId: string };
     recruiterId: string | null;
@@ -524,14 +523,8 @@ export class VendorPortalService {
       select: { recruiterId: true },
     });
     const recruiterId = mapped?.recruiterId ?? null;
-    const tried = [
-      ...new Set(
-        [recruiterId, candidate?.ownerId ?? null].filter(
-          (id): id is string => id !== null && id !== manager.id,
-        ),
-      ),
-    ];
-    if (tried.length === 0) return { owner: manager, recruiterId };
+    if (recruiterId === null || recruiterId === manager.id)
+      return { owner: manager, recruiterId };
     const tree = await tx.user.findFirst({
       where: {
         id: treeManagerId,
@@ -542,32 +535,29 @@ export class VendorPortalService {
       select: { id: true, role: true, agencyId: true },
     });
     if (!tree) return { owner: manager, recruiterId };
-    for (const id of tried) {
-      const person = await tx.user.findFirst({
-        where: {
-          AND: [
-            {
-              id,
-              agencyId: vendor.agencyId,
-              archivedAt: null,
-              role: { in: [...MANAGER_ASSIGNABLE_ROLES] },
-            },
-            peopleScope(tree),
-          ],
-        },
-        select: { id: true, role: true, agencyId: true, reportsToId: true },
+    const person = await tx.user.findFirst({
+      where: {
+        AND: [
+          {
+            id: recruiterId,
+            agencyId: vendor.agencyId,
+            archivedAt: null,
+            role: { in: [...MANAGER_ASSIGNABLE_ROLES] },
+          },
+          peopleScope(tree),
+        ],
+      },
+      select: { id: true, role: true, agencyId: true, reportsToId: true },
+    });
+    if (!person) return { owner: manager, recruiterId };
+    if (candidate) {
+      const workable = await tx.candidate.findFirst({
+        where: { AND: [{ id: candidate.id }, candidateWriteScope(person)] },
+        select: { id: true },
       });
-      if (!person) continue;
-      if (candidate) {
-        const workable = await tx.candidate.findFirst({
-          where: { AND: [{ id: candidate.id }, candidateWriteScope(person)] },
-          select: { id: true },
-        });
-        if (!workable) continue;
-      }
-      return { owner: person, recruiterId };
+      if (!workable) return { owner: manager, recruiterId };
     }
-    return { owner: manager, recruiterId };
+    return { owner: person, recruiterId };
   }
 
   /**
