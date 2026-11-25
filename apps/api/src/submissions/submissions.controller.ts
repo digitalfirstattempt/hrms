@@ -37,6 +37,7 @@ import {
   SubmissionResponse,
 } from './dto/submission.response.js';
 import { JoiningConfirmationService } from '../mail/joining-confirmation.service.js';
+import { SelectedConfirmationService } from '../mail/selected-confirmation.service.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { SubmissionsService } from './submissions.service.js';
 
@@ -52,6 +53,7 @@ export class SubmissionsController {
     private readonly submissions: SubmissionsService,
     private readonly webhooks: WebhookDeliveryService,
     private readonly joiningMail: JoiningConfirmationService,
+    private readonly selectedMail: SelectedConfirmationService,
   ) {}
 
   @Get()
@@ -204,6 +206,7 @@ export class SubmissionsController {
       user.agencyId,
     );
     if (moved.stage === 'JOINED') await this.joiningMail.send(moved.id);
+    if (moved.stage === 'SELECTED') await this.selectedMail.send(moved.id);
     return moved;
   }
 }

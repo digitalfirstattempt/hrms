@@ -1,0 +1,124 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Role } from '@fa/shared';
+import type { AppSettingsService } from '../app-settings/app-settings.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import type { SelectedConfirmationService } from '../mail/selected-confirmation.service.js';
+import { InterviewsService } from './interviews.service.js';
+import type { UpdateInterviewDto } from './dto/update-interview.dto.js';
+
+// The pipeline checks and the move itself have their own specs; here only whether the Selected email follows.
+vi.mock('../pipeline-config/pipeline-rules.js', () => ({
+  assertMoveAllowed: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../submissions/change-stage.js', () => ({
+  assertOutcomeDecider: vi.fn().mockResolvedValue(undefined),
+  changeStage: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../stage-requests/raise-stage-request.js', () => ({
+  raiseStageRequest: vi.fn().mockResolvedValue(undefined),
+}));
+
+const ME = '11111111-1111-4111-8111-111111111111';
+const INTERVIEW = '22222222-2222-4222-8222-222222222222';
+const SUBMISSION = '33333333-3333-4333-8333-333333333333';
+const T0 = new Date('2026-10-20T05:00:00.000Z');
+
+const caller = (role: Role) => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role,
+  name: 'Deepa',
+  reportsToId: null,
+});
+
+function setup(
+  submission: { stage: string; status: string | null },
+  sendError?: Error,
+) {
+  const row = {
+    id: INTERVIEW,
+    round: 1,
+    scheduledAt: T0,
+    timeSet: true,
+    status: 'SCHEDULED',
+    location: null,
+    mode: null,
+    interviewerName: null,
+    notes: null,
+    result: null,
+    changes: [],
+    submission: { id: SUBMISSION },
+    createdBy: { id: ME, name: 'Deepa' },
+    createdAt: T0,
+  };
+  const tx = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
+    submission: {
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ stage: submission.stage }),
+    },
+    interview: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    interviewChange: { create: vi.fn().mockResolvedValue({}) },
+  };
+  const prisma = {
+    interview: { findFirst: vi.fn().mockResolvedValue(row) },
+    submission: {
+      findUniqueOrThrow: vi.fn().mockResolvedValue({
+        ...submission,
+        candidate: { name: 'Deepa' },
+        stageRequests: [],
+      }),
+    },
+    $transaction: vi
+      .fn()
+      .mockImplementation(async (fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx),
+      ),
+  };
+  const send = vi
+    .fn()
+    .mockImplementation(() =>
+      sendError ? Promise.reject(sendError) : Promise.resolve(),
+    );
+  const svc = new InterviewsService(
+    prisma as unknown as PrismaService,
+    { get: vi.fn().mockResolvedValue(true) } as unknown as AppSettingsService,
+    { send } as unknown as SelectedConfirmationService,
+  );
+  return { svc, send };
+}
+
+const dto = (result: UpdateInterviewDto['result'], note?: string) =>
+  ({ result, note }) as UpdateInterviewDto;
+
+describe('InterviewsService.update: Selected email (T-2364)', () => {
+  it("emails once when a Manager's Selected result moves the candidate to Selected", async () => {
+    const { svc, send } = setup({ stage: 'INTERVIEW_COMPLETED', status: null });
+    await svc.update(caller('MANAGER'), INTERVIEW, dto('SELECTED'));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(SUBMISSION);
+  });
+
+  it("does not email on a Recruiter's Selected result: it raises a request, mailed on approval", async () => {
+    const { svc, send } = setup({ stage: 'INTERVIEW_COMPLETED', status: null });
+    await svc.update(caller('RECRUITER'), INTERVIEW, dto('SELECTED'));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('does not email when the candidate is already at Selected (no move)', async () => {
+    const { svc, send } = setup({ stage: 'SELECTED', status: null });
+    await svc.update(caller('MANAGER'), INTERVIEW, dto('SELECTED'));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each(['REJECTED', 'NOT_INTERESTED', 'HOLD'] as const)(
+    'does not email on a %s result',
+    async (result) => {
+      const { svc, send } = setup({
+        stage: 'INTERVIEW_COMPLETED',
+        status: null,
+      });
+      await svc.update(caller('MANAGER'), INTERVIEW, dto(result, 'Deepa'));
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+});

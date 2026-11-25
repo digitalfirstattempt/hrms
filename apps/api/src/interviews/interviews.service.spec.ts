@@ -8,6 +8,7 @@ import { interviewScope, submissionScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { SelectedConfirmationService } from '../mail/selected-confirmation.service.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import {
   BREAKDOWN_TOO_BIG,
@@ -596,6 +597,7 @@ const service = (prisma: object) =>
           key === 'interviews.lineupStatuses' ? 'open' : true,
         ),
     } as unknown as AppSettingsService,
+    { send: vi.fn() } as unknown as SelectedConfirmationService,
   );
 
 type CreateDto = Parameters<InterviewsService['create']>[1];
