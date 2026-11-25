@@ -163,7 +163,7 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
       },
       notification: {
         findMany: vi.fn().mockResolvedValue([]),
-        createMany: vi.fn().mockResolvedValue({ count: 0 }),
+        createManyAndReturn: vi.fn().mockResolvedValue([]),
       },
       user: { findMany: vi.fn().mockResolvedValue([]) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
@@ -184,7 +184,7 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
       skip: 1,
       take: PAYOUT_NOTICE_PAGE,
     });
-    const written = prisma.notification.createMany.mock.calls.flatMap(
+    const written = prisma.notification.createManyAndReturn.mock.calls.flatMap(
       (call) => (call[0] as { data: { documentKey: string }[] }).data,
     );
     expect(written).toHaveLength(PAYOUT_NOTICE_PAGE + 1);
@@ -199,7 +199,7 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
         vendorPayout: { findMany: vi.fn().mockResolvedValue([row(1)]) },
         notification: {
           findMany: vi.fn().mockResolvedValue([]),
-          createMany: vi.fn().mockResolvedValue({ count: 0 }),
+          createManyAndReturn: vi.fn().mockResolvedValue([]),
         },
         user: { findMany: vi.fn().mockResolvedValue([]) },
         platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
@@ -211,7 +211,7 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
       return { prisma, service };
     }
     const written = (prisma: ReturnType<typeof build>['prisma']) =>
-      prisma.notification.createMany.mock.calls.flatMap(
+      prisma.notification.createManyAndReturn.mock.calls.flatMap(
         (call) =>
           (call[0] as { data: { kind: string; userId: string }[] }).data,
       );
@@ -266,7 +266,7 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
           new Date('2026-11-20T06:00:00Z'),
         );
         expect(prisma.vendorPayout.findMany).not.toHaveBeenCalled();
-        expect(prisma.notification.createMany).not.toHaveBeenCalled();
+        expect(prisma.notification.createManyAndReturn).not.toHaveBeenCalled();
       },
     );
   });
@@ -280,7 +280,11 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
         },
         notification: {
           findMany: vi.fn().mockResolvedValue([]),
-          createMany: vi.fn().mockResolvedValue({ count: 1 }),
+          createManyAndReturn: vi
+            .fn()
+            .mockImplementation(({ data }: { data: unknown[] }) =>
+              Promise.resolve(data),
+            ),
         },
         user: { findMany: vi.fn().mockResolvedValue(people) },
         vendor: {
@@ -318,7 +322,8 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
       // The 10 Nov receipt's part falls due on 17 Nov: the vendor is told on that day.
       const now = new Date('2026-11-17T06:00:00Z');
       await service.raiseFor({ id: 'u1', agencyId: 'a', role: 'BOSS' }, now);
-      prisma.notification.createMany.mockClear();
+      prisma.notification.createManyAndReturn.mockClear();
+      prisma.user.findMany.mockClear();
       const written = await service.raiseDue(now);
       const vendorRows = prisma.vendorNotification.createManyAndReturn.mock
         .calls[0]![0] as {
@@ -332,11 +337,13 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
           documentKey: vendorPayoutDueKey('p0001', '2026-11-10'),
         }),
       ]);
-      const staff = prisma.notification.createMany.mock.calls.flatMap(
+      const staff = prisma.notification.createManyAndReturn.mock.calls.flatMap(
         (call) => (call[0] as { data: { userId: string }[] }).data,
       );
       expect(staff.map((n) => n.userId).sort()).toEqual(['u1', 'u2']);
       expect(written).toBe(3);
+      // Popup kinds are emailed with no rule (T-2343): the vendor main login and the staff.
+      expect(prisma.notificationEmail.createMany).toHaveBeenCalled();
       const whereUsers = prisma.user.findMany.mock.calls[0]![0].where as {
         role: { in: string[] };
       };

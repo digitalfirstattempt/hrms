@@ -133,12 +133,12 @@ describe('InterviewRemindersService.raiseFor', () => {
     vi.setSystemTime(NOW);
     // The first read is the due list; the follow-up read after it finds nothing unless a test says so.
     findMany = vi.fn().mockResolvedValueOnce([interview]).mockResolvedValue([]);
-    createMany = vi.fn().mockResolvedValue({ count: 1 });
+    createMany = vi.fn().mockResolvedValue([]);
     getSetting = vi.fn().mockResolvedValue(30);
     service = new InterviewRemindersService(
       {
         interview: { findMany },
-        notification: { createMany },
+        notification: { createManyAndReturn: createMany },
         platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
         notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
         user: { findMany: vi.fn().mockResolvedValue([]) },
@@ -157,18 +157,20 @@ describe('InterviewRemindersService.raiseFor', () => {
       id: id(1),
       role: 'RECRUITER',
     });
-    expect(createMany).toHaveBeenCalledWith({
-      data: [
-        {
-          userId: id(1),
-          kind: 'INTERVIEW_REMINDER',
-          interviewId: id(10),
-          message:
-            'Interview at 10:20 am: Deepa for Telecaller (Deepa Textiles), round 1.',
-        },
-      ],
-      skipDuplicates: true,
-    });
+    expect(createMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [
+          {
+            userId: id(1),
+            kind: 'INTERVIEW_REMINDER',
+            interviewId: id(10),
+            message:
+              'Interview at 10:20 am: Deepa for Telecaller (Deepa Textiles), round 1.',
+          },
+        ],
+        skipDuplicates: true,
+      }),
+    );
   });
 
   it('writes nothing when no interview is due', async () => {
