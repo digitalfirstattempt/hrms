@@ -194,10 +194,10 @@ function LogContact({ candidateId, onLogged }: { candidateId: string; onLogged: 
         label={needsReason ? "Reason" : "Note"}
         required={needsReason}
         hint={
-          needsReason
-            ? "Say why it did not connect, like switched off or wrong number."
-            : outcome === "DO_NOT_CONTACT"
-              ? "Do not contact removes them from this list. Only the Owner can reverse it."
+          outcome === "DO_NOT_CONTACT"
+            ? "Say why. Do not contact removes them from this list. Only the Owner can reverse it."
+            : needsReason
+              ? "Say why, like switched off, wrong number or not looking for a change."
               : "Optional."
         }
       >
