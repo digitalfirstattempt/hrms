@@ -17,6 +17,7 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { vendorSharedJobs } from '../common/vendor-shared-jobs.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { replacementDaysLeft } from '../replacement-cases/replacement-window.js';
 
@@ -117,7 +118,7 @@ export class ReplacementNoticesService {
    * agency's rule for that kind), keyed
    * `replacement:<case id>:<level>` like the staff one. The sentence names the candidate the vendor entered and the job's
    * title only when the job is shared with that vendor (assigned to it, or published to vendors and not held back from it,
-   * `sharedJobs`), the title it already sees in its portal (T-2200, D-22200); never the client or a person (D-041). `vendorIds` narrows the sweep to
+   * `vendorSharedJobs`), the title it already sees in its portal (T-2200, D-22200); never the client or a person (D-041). `vendorIds` narrows the sweep to
    * those vendors (a spec over its own). Returns notices written.
    */
   async raiseVendors(
@@ -172,7 +173,8 @@ export class ReplacementNoticesService {
         take: PAGE,
         ...(after ? { cursor: { id: after }, skip: 1 } : {}),
       });
-      const shared = await this.sharedJobs(
+      const shared = await vendorSharedJobs(
+        this.prisma,
         rows.map((row) => row.originalJoining.submission),
       );
       const notices = rows.flatMap((row) => {
@@ -198,74 +200,6 @@ export class ReplacementNoticesService {
       after = rows[rows.length - 1]?.id;
     }
     return written;
-  }
-
-  /**
-   * The `vendorId:requirementId` pairs, of one page, whose job the vendor sees in its portal: assigned to it by name
-   * (D-051), or published to vendors and not held back from it by the portal's override rule (`visibleTo`, D-361): this
-   * vendor's own override first (show now / hold), then the job-wide one. Two bounded reads, at most one row per pair and
-   * one job-wide override per job (the override's unique keys).
-   */
-  private async sharedJobs(
-    pairs: readonly {
-      candidate: { vendorId: string | null };
-      requirement: { id: string; publishedToVendors: boolean };
-    }[],
-  ): Promise<Set<string>> {
-    const ask = pairs.flatMap(({ candidate, requirement }) =>
-      candidate.vendorId
-        ? [
-            {
-              vendorId: candidate.vendorId,
-              requirementId: requirement.id,
-              published: requirement.publishedToVendors,
-            },
-          ]
-        : [],
-    );
-    if (ask.length === 0) return new Set();
-    const published = ask.filter((pair) => pair.published);
-    const publishedJobs = [...new Set(published.map((p) => p.requirementId))];
-    const [assigned, overrides] = await Promise.all([
-      this.prisma.vendorRequirement.findMany({
-        where: {
-          OR: ask.map(({ vendorId, requirementId }) => ({
-            vendorId,
-            requirementId,
-          })),
-        },
-        select: { vendorId: true, requirementId: true },
-        take: ask.length,
-      }),
-      published.length === 0
-        ? Promise.resolve([])
-        : this.prisma.vendorVisibilityOverride.findMany({
-            where: {
-              OR: [
-                ...published.map(({ vendorId, requirementId }) => ({
-                  vendorId,
-                  requirementId,
-                })),
-                { vendorId: null, requirementId: { in: publishedJobs } },
-              ],
-            },
-            select: { vendorId: true, requirementId: true, mode: true },
-            take: published.length + publishedJobs.length,
-          }),
-    ]);
-    const mode = new Map(
-      overrides.map((o) => [`${o.vendorId ?? ''}:${o.requirementId}`, o.mode]),
-    );
-    const shown = new Set(
-      assigned.map((r) => `${r.vendorId}:${r.requirementId}`),
-    );
-    for (const { vendorId, requirementId } of published) {
-      const decided =
-        mode.get(`${vendorId}:${requirementId}`) ??
-        mode.get(`:${requirementId}`);
-      if (decided !== 'HOLD') shown.add(`${vendorId}:${requirementId}`);
-    }
-    return shown;
   }
 
   /** One person's reminders, every page of their open cases at a level. Returns notices written. */
