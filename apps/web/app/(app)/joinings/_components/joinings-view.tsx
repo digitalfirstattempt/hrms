@@ -34,7 +34,7 @@ import { JoiningDocumentsSheet } from "./joining-documents-sheet";
 import { JoiningSheet } from "./joining-sheet";
 import { ReplacementCasesTable } from "./replacement-cases-table";
 import { useJoinings, type Joining } from "./queries";
-import { JOINING_VIEWS, joinedRow, joiningView, joiningsFilter, type JoiningView } from "./views";
+import { JOINING_VIEWS, droppedRow, joinedRow, joiningView, joiningsFilter, type JoiningView } from "./views";
 
 const VIEW_LABEL: Record<JoiningView, string> = {
   pending: "Due for joining",
@@ -42,7 +42,7 @@ const VIEW_LABEL: Record<JoiningView, string> = {
   today: "Today",
   tomorrow: "Tomorrow",
   joined: "Joined",
-  dropped: "Dropped after joining",
+  dropped: "Dropped",
   replacements: "Replacement cases",
 };
 /** The status select's value for "every status". */
@@ -54,7 +54,7 @@ const VIEW_EMPTY: Record<JoiningView, string> = {
   today: "No joinings today.",
   tomorrow: "No joinings tomorrow.",
   joined: "No confirmed joinings yet.",
-  dropped: "No placements dropped after joining.",
+  dropped: "No dropped candidates.",
   replacements: "No replacement cases.",
 };
 
@@ -160,7 +160,13 @@ export function JoiningsView() {
           <EmptyState
             icon={UserCheck}
             title={VIEW_EMPTY[view]}
-            hint={view === "joined" ? "A candidate appears here once their joining is confirmed as Joined." : "Give a selected candidate a joining date to see them here."}
+            hint={
+              view === "joined"
+                ? "A candidate appears here once their joining is confirmed as Joined."
+                : view === "dropped"
+                  ? "A candidate with a joining date appears here once moved to Dropped, before or after joining."
+                  : "Give a selected candidate a joining date to see them here."
+            }
           />
         ) : view === "joined" ? (
           <div className="rounded-xl border bg-card">
@@ -211,6 +217,71 @@ export function JoiningsView() {
                       <TableCell className="hidden whitespace-nowrap tabular xl:table-cell">{row.replacementPeriod}</TableCell>
                       <TableCell className="hidden whitespace-nowrap xl:table-cell">{row.payoutStatus}</TableCell>
                       <TableCell className="hidden text-sm whitespace-normal xl:table-cell">{row.confirmation}</TableCell>
+                      {canSchedule && (
+                        <TableCell className="text-right">
+                          <Button variant="outline" size="sm" aria-label={`Edit joining of ${row.candidate}`} onClick={() => setSheet({ joining })}>
+                            <Pencil /> Edit
+                          </Button>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            <div className="border-t px-4 py-3">
+              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
+            </div>
+          </div>
+        ) : view === "dropped" ? (
+          <div className="rounded-xl border bg-card">
+            <Table aria-busy={isFetching}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-overline uppercase">Candidate</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">Client</TableHead>
+                  <TableHead className="hidden text-overline uppercase lg:table-cell">JD</TableHead>
+                  <TableHead className="hidden text-overline uppercase lg:table-cell">Recruiter / Vendor</TableHead>
+                  <TableHead className="text-overline uppercase">Drop date</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">Drop reason</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">Previous stage</TableHead>
+                  <TableHead className="hidden text-overline uppercase lg:table-cell">Before / after joining</TableHead>
+                  <TableHead className="hidden text-overline uppercase xl:table-cell">Replacement required</TableHead>
+                  <TableHead className="hidden text-overline uppercase xl:table-cell">Payout hold</TableHead>
+                  {canSchedule && (
+                    <TableHead className="w-28">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  )}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.items.map((joining) => {
+                  const row = droppedRow(joining);
+                  return (
+                    <TableRow key={joining.id}>
+                      <TableCell className="min-w-40 max-w-72">
+                        <p className="font-medium whitespace-normal">{row.candidate}</p>
+                        <p className="text-xs whitespace-normal text-muted-foreground">
+                          <span className="font-mono">{candidateCode(joining.submission.candidate.code)}</span>
+                          <span className="md:hidden">
+                            {" "}
+                            · {row.jd}, {row.client}
+                          </span>
+                        </p>
+                        <p className="text-xs whitespace-normal text-muted-foreground lg:hidden">
+                          {row.when} · was {row.previousStage}
+                        </p>
+                      </TableCell>
+                      <TableCell className="hidden whitespace-normal md:table-cell">{row.client}</TableCell>
+                      <TableCell className="hidden whitespace-normal lg:table-cell">{row.jd}</TableCell>
+                      <TableCell className="hidden text-sm whitespace-normal lg:table-cell">{row.source}</TableCell>
+                      <TableCell className="whitespace-nowrap tabular">{row.dropDate}</TableCell>
+                      <TableCell className="hidden text-sm whitespace-normal md:table-cell">{row.dropReason}</TableCell>
+                      <TableCell className="hidden whitespace-nowrap md:table-cell">{row.previousStage}</TableCell>
+                      <TableCell className="hidden whitespace-nowrap lg:table-cell">{row.when}</TableCell>
+                      <TableCell className="hidden whitespace-nowrap xl:table-cell">{row.replacementRequired}</TableCell>
+                      <TableCell className="hidden text-sm whitespace-normal xl:table-cell">{row.payoutHold}</TableCell>
                       {canSchedule && (
                         <TableCell className="text-right">
                           <Button variant="outline" size="sm" aria-label={`Edit joining of ${row.candidate}`} onClick={() => setSheet({ joining })}>

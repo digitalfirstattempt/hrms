@@ -50,6 +50,21 @@ export class JoiningConfirmation {
   at: string;
 }
 
+/** The holds on a joining's payouts (T-2362): its vendor payout and the recruiters' incentives a drop holds. */
+export class JoiningPayoutHold {
+  /** True when the joining's latest vendor payout in the caller's payout scope is on hold. */
+  @ApiProperty()
+  vendorPayoutHeld: boolean;
+
+  /** True when an incentive earned by the joining, in the caller's incentive scope, is on hold. */
+  @ApiProperty()
+  incentiveHeld: boolean;
+
+  /** Why: the vendor payout's hold reason, else the incentive's; null when nothing is held. */
+  @ApiProperty({ type: String, nullable: true })
+  reason: string | null;
+}
+
 /** The joining date of a selected candidate, and the body of create and update. */
 export class JoiningResponse {
   @ApiProperty({ format: 'uuid' })
@@ -170,6 +185,28 @@ export class JoiningResponse {
    */
   @ApiPropertyOptional({ enum: VENDOR_PAYOUT_STATUSES, nullable: true })
   payoutStatus?: VendorPayoutStatus | null;
+
+  /**
+   * The stage the candidate was at before the latest move to Dropped, from the stage log (T-2362); null unless at
+   * Dropped now, or when no such move is logged.
+   */
+  @ApiProperty({ enum: STAGES, nullable: true })
+  previousStage: Stage | null;
+
+  /**
+   * Whether the drop owes the client a replacement (T-2362, D-22362): a replacement case that is not cancelled exists,
+   * or the drop day lies inside the replacement period (`clauseRefusal`). Null unless at Dropped now, or when the caller
+   * may not read replacement days and no case exists.
+   */
+  @ApiProperty({ type: Boolean, nullable: true })
+  replacementRequired: boolean | null;
+
+  /**
+   * The payout holds on this joining (T-2362, D-22362). Left out for a role that may not read vendor payouts
+   * (`VENDOR_PAYOUT_READ_ROLES`), like `payoutStatus`.
+   */
+  @ApiPropertyOptional({ type: JoiningPayoutHold })
+  payoutHold?: JoiningPayoutHold;
 
   /** Who moved the candidate to Joined and when (T-2361); null unless at Joined now. */
   @ApiProperty({ type: JoiningConfirmation, nullable: true })

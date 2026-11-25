@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Joining } from "./queries";
-import { joinedRow, joiningView, joiningsFilter, replacementDaysLabel } from "./views";
+import { droppedRow, joinedRow, joiningView, joiningsFilter, replacementDaysLabel } from "./views";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -22,9 +22,9 @@ describe("joiningsFilter", () => {
     expect(joiningsFilter("pending", "2026-03")).toEqual({ status: "SCHEDULED" });
   });
 
-  it("is the dropped-after-joining list for the dropped view, with no date", () => {
+  it("is every dropped placement, before or after joining, for the dropped view, with no date (T-2362)", () => {
     expect(joiningView("dropped")).toBe("dropped");
-    expect(joiningsFilter("dropped", "2026-03")).toEqual({ droppedAfterJoining: true });
+    expect(joiningsFilter("dropped", "2026-03")).toEqual({ dropped: true });
   });
 
   it("is one India day for Today and Tomorrow, moving at India midnight (18:30 UTC)", () => {
@@ -136,5 +136,83 @@ describe("the Joined tab (T-2361)", () => {
     const hidden = joining();
     delete hidden.payoutStatus;
     expect(joinedRow(hidden).payoutStatus).toBe("—");
+  });
+});
+
+describe("the Dropped tab (T-2362)", () => {
+  const joining = (over: Partial<Joining> = {}): Joining =>
+    ({
+      id: "j",
+      joiningDate: "2026-11-02",
+      droppedOn: "2026-11-20",
+      dropReason: "Better offer",
+      droppedAfterJoining: true,
+      previousStage: "JOINED",
+      replacementRequired: true,
+      payoutHold: { vendorPayoutHeld: true, incentiveHeld: false, reason: "Dropped in period" },
+      submission: {
+        id: "s",
+        stage: "DROPPED",
+        candidate: { id: "c", code: 1, name: "Deepa", currentCompany: null },
+        requirement: { id: "r", code: 1, title: "Developer", client: { id: "cl", name: "Deepa Pvt Ltd" } },
+      },
+      recruiter: { id: "u2", name: "Deepa R" },
+      vendor: { id: "v", code: 1, name: "Deepa Staffing" },
+      ...over,
+    }) as Joining;
+
+  it("maps all ten columns of a drop after joining", () => {
+    expect(droppedRow(joining())).toEqual({
+      candidate: "Deepa",
+      client: "Deepa Pvt Ltd",
+      jd: "Developer",
+      source: "Vendor Deepa Staffing · Recruiter Deepa R",
+      dropDate: "20 Nov 2026",
+      dropReason: "Better offer",
+      previousStage: "Joined",
+      when: "After joining",
+      replacementRequired: "Yes",
+      payoutHold: "Vendor payout held: Dropped in period",
+    });
+  });
+
+  it("maps a drop before joining from Selected, owed no replacement, by own sourcing", () => {
+    const row = droppedRow(
+      joining({
+        droppedAfterJoining: false,
+        previousStage: "SELECTED",
+        replacementRequired: false,
+        vendor: null,
+        payoutHold: { vendorPayoutHeld: false, incentiveHeld: false, reason: null },
+      }),
+    );
+    expect(row).toMatchObject({
+      when: "Before joining",
+      previousStage: "Selected",
+      replacementRequired: "No",
+      source: "Recruiter Deepa R",
+      payoutHold: "Not held",
+    });
+  });
+
+  it("shows a dash for a missing drop date, reason, previous stage and an unknown replacement", () => {
+    const row = droppedRow(joining({ droppedOn: null, dropReason: null, previousStage: null, replacementRequired: null }));
+    expect(row.dropDate).toBe("—");
+    expect(row.dropReason).toBe("—");
+    expect(row.previousStage).toBe("—");
+    expect(row.replacementRequired).toBe("—");
+  });
+
+  it("names both holds, and a hold with no reason", () => {
+    expect(droppedRow(joining({ payoutHold: { vendorPayoutHeld: true, incentiveHeld: true, reason: "Candidate dropped" } })).payoutHold).toBe(
+      "Vendor payout and Incentive held: Candidate dropped",
+    );
+    expect(droppedRow(joining({ payoutHold: { vendorPayoutHeld: false, incentiveHeld: true, reason: null } })).payoutHold).toBe("Incentive held");
+  });
+
+  it("shows a dash when the role may not read payout holds (key left out, D-22362)", () => {
+    const hidden = joining();
+    delete hidden.payoutHold;
+    expect(droppedRow(hidden).payoutHold).toBe("—");
   });
 });

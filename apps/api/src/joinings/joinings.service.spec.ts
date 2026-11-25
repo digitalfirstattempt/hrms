@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { JOINING_DOCUMENT_TYPES, type Role } from '@fa/shared';
 import {
+  incentiveScope,
   joiningScope,
   onboardingJoiningScope,
   submissionScope,
@@ -26,7 +27,9 @@ import {
   JoiningsService,
   joiningSelect,
   joiningsReach,
+  payoutHoldOf,
   readsPayoutStatus,
+  replacementRequired,
   NOT_REMARK_WRITER,
   NOT_SELECTED,
   LAST_DAY_AFTER_JOINING,
@@ -249,6 +252,9 @@ function mock(
     // The Joined confirmation and the payout status of a page (T-2361): none unless a test sets them.
     submissionStageChange: { findMany: vi.fn().mockResolvedValue([]) },
     vendorPayout: { findMany: vi.fn().mockResolvedValue([]) },
+    // The Dropped tab (T-2362): no replacement case and no held incentive unless a test sets them.
+    replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
+    incentive: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi
       .fn()
       .mockImplementation(
@@ -1033,7 +1039,7 @@ describe('JoiningsService.list: the Joined tab (T-2361)', () => {
         },
         distinct: ['joiningId'],
         orderBy: [{ joiningId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
-        select: { joiningId: true, status: true },
+        select: { joiningId: true, status: true, holdReason: true },
       });
       expect(page.items[0].payoutStatus).toBe('PAID');
     },
@@ -1175,5 +1181,390 @@ describe('JoiningsService.update: EMP ID (T-2361)', () => {
       ),
     ).rejects.toThrow(new ConflictException(CHANGED_MEANWHILE));
     expect(tx.joiningEmployeeCodeChange.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('JoiningsService.list: the Dropped tab (T-2362)', () => {
+  const query = (over: Partial<ListJoiningsQuery> = {}) =>
+    ({ page: 1, pageSize: 20, ...over }) as ListJoiningsQuery;
+  const OTHER_JOINING = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+  const OTHER_SUBMISSION = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+  /** Joined on 2 Nov 2026 with 90 replacement days (the period ends 31 Jan 2027). */
+  const droppedRow = (
+    droppedOn: Date | null = new Date('2026-11-20T00:00:00.000Z'),
+    everJoined = true,
+  ) => {
+    const row = joiningRow();
+    row.submission.stage = 'DROPPED';
+    row.submission._count = { stageChanges: everJoined ? 1 : 0 };
+    return {
+      ...row,
+      droppedOn,
+      activeSince: null,
+      submission: { ...row.submission, rejectionReason: { label: 'Offer' } },
+    };
+  };
+  const beforeJoining = () => {
+    const row = droppedRow(new Date('2026-10-28T00:00:00.000Z'), false);
+    return {
+      ...row,
+      id: OTHER_JOINING,
+      submission: { ...row.submission, id: OTHER_SUBMISSION },
+    };
+  };
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+    'dropped=true adds the Dropped stage next to the %s reach and the live rule, for rows and count',
+    async (role) => {
+      const { prisma } = mock();
+      await service(prisma).list(caller(role), query({ dropped: true }));
+      const findMany = prisma.joining.findMany.mock.calls[0]?.[0];
+      expect(findMany.where.AND).toEqual([
+        joiningsReach(caller(role)),
+        { submission: LIVE_SUBMISSION },
+        { submission: { stage: 'DROPPED' } },
+      ]);
+      expect(prisma.joining.count.mock.calls[0]?.[0].where).toEqual(
+        findMany.where,
+      );
+    },
+  );
+
+  it('a Recruiter reads only their own placements, a TL also their onboarding clients, Accounts none', async () => {
+    for (const role of ['RECRUITER', 'TL', 'ACCOUNTS'] as const) {
+      const { prisma } = mock();
+      await service(prisma).list(caller(role), query({ dropped: true }));
+      const reach = prisma.joining.findMany.mock.calls[0]?.[0].where.AND[0];
+      if (role === 'TL') {
+        expect(reach).toEqual({
+          OR: [
+            joiningScope(caller('TL')),
+            onboardingJoiningScope(caller('TL')),
+          ],
+        });
+      } else {
+        expect(reach).toEqual(joiningScope(caller(role)));
+      }
+    }
+    expect(joiningScope(caller('ACCOUNTS'))).toEqual({
+      submission: { id: { in: [] } },
+    });
+  });
+
+  it('does not ask for a drop before or after joining: both are listed (no stage-log filter)', async () => {
+    const { prisma } = mock();
+    await service(prisma).list(caller('BOSS'), query({ dropped: true }));
+    const where = prisma.joining.findMany.mock.calls[0]?.[0].where;
+    expect(JSON.stringify(where)).not.toContain('stageChanges');
+  });
+
+  it('dropped=false or left out adds no Dropped filter and keeps the soonest-first order', async () => {
+    const { prisma } = mock();
+    await service(prisma).list(caller('BOSS'), query({ dropped: false }));
+    const findMany = prisma.joining.findMany.mock.calls[0]?.[0];
+    expect(findMany.where.AND).toHaveLength(2);
+    expect(findMany.orderBy).toEqual([{ joiningDate: 'asc' }, { id: 'asc' }]);
+  });
+
+  it('pages on the server, latest drop day first and a drop with no day last', async () => {
+    const { prisma } = mock();
+    await service(prisma).list(
+      caller('BOSS'),
+      query({ dropped: true, page: 2, pageSize: 5 }),
+    );
+    expect(prisma.joining.findMany.mock.calls[0]?.[0]).toMatchObject({
+      skip: 5,
+      take: 5,
+      orderBy: [
+        { droppedOn: { sort: 'desc', nulls: 'last' } },
+        { joiningDate: 'desc' },
+        { id: 'asc' },
+      ],
+    });
+  });
+
+  it('lists a drop before joining and a drop after joining, each with its previous stage from the stage log', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([droppedRow(), beforeJoining()]);
+    prisma.joining.count.mockResolvedValue(2);
+    prisma.submissionStageChange.findMany.mockResolvedValue([
+      { submissionId: SUBMISSION, fromStage: 'JOINED' },
+      { submissionId: OTHER_SUBMISSION, fromStage: 'SELECTED' },
+    ]);
+    const page = await service(prisma).list(
+      caller('BOSS'),
+      query({ dropped: true }),
+    );
+    expect(page.total).toBe(2);
+    expect(page.items[0]).toMatchObject({
+      status: 'DROPPED',
+      droppedAfterJoining: true,
+      previousStage: 'JOINED',
+      droppedOn: '2026-11-20',
+      dropReason: 'Offer',
+      recruiter: { id: ME, name: 'Deepa' },
+      vendor: null,
+      submission: {
+        requirement: { title: 'Developer', client: { name: 'Deepa Pvt Ltd' } },
+      },
+    });
+    expect(page.items[1]).toMatchObject({
+      status: 'NOT_JOINED',
+      droppedAfterJoining: false,
+      previousStage: 'SELECTED',
+      droppedOn: '2026-10-28',
+    });
+    // The latest move to Dropped of each dropped submission on the page, one query.
+    expect(prisma.submissionStageChange.findMany).toHaveBeenCalledWith({
+      where: {
+        submissionId: { in: [SUBMISSION, OTHER_SUBMISSION] },
+        toStage: 'DROPPED',
+      },
+      distinct: ['submissionId'],
+      orderBy: [{ submissionId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: { submissionId: true, fromStage: true },
+    });
+  });
+
+  it('gives a null previous stage when no move to Dropped is logged, or the first stage had none', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([droppedRow(), beforeJoining()]);
+    prisma.submissionStageChange.findMany.mockResolvedValue([
+      { submissionId: SUBMISSION, fromStage: null },
+    ]);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(page.items.map((i) => i.previousStage)).toEqual([null, null]);
+  });
+
+  it('reads no drop log and no case for rows not at Dropped, and gives them null', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([joiningRow()]);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+    expect(prisma.replacementCase.findMany).not.toHaveBeenCalled();
+    expect(page.items[0]).toMatchObject({
+      previousStage: null,
+      replacementRequired: null,
+    });
+  });
+
+  it('replacement is required when a case that is not cancelled exists, even outside the period', async () => {
+    const { prisma } = mock();
+    const late = droppedRow(new Date('2027-03-01T00:00:00.000Z'));
+    prisma.joining.findMany.mockResolvedValue([late]);
+    prisma.replacementCase.findMany.mockResolvedValue([
+      { originalJoiningId: JOINING },
+    ]);
+    const page = await service(prisma).list(
+      caller('BOSS'),
+      query({ dropped: true }),
+    );
+    expect(prisma.replacementCase.findMany).toHaveBeenCalledWith({
+      where: {
+        originalJoiningId: { in: [JOINING] },
+        status: { not: 'CANCELLED' },
+      },
+      select: { originalJoiningId: true },
+    });
+    expect(page.items[0].replacementRequired).toBe(true);
+  });
+
+  it.each([
+    ['on the joining day', '2026-11-02', true],
+    ['inside the period', '2026-11-20', true],
+    ['on the last day of the period', '2027-01-31', true],
+    ['the day after the period', '2027-02-01', false],
+    ['before the joining date', '2026-10-28', false],
+  ])('with no case, a drop %s is %s', async (_label, day, required) => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([
+      droppedRow(new Date(`${day}T00:00:00.000Z`)),
+    ]);
+    const page = await service(prisma).list(caller('MANAGER'), query());
+    expect(page.items[0].replacementRequired).toBe(required);
+  });
+
+  it('with no case, no drop day or no approved replacement days owes none', async () => {
+    const { prisma } = mock();
+    const noDay = droppedRow(null);
+    const noDays = droppedRow();
+    noDays.submission.requirement.approvalStatus = 'PENDING';
+    prisma.joining.findMany.mockResolvedValue([noDay, noDays]);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(page.items.map((i) => i.replacementRequired)).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it('uses the Joined snapshot days for the period, not the live JD', async () => {
+    const { prisma } = mock();
+    const row = droppedRow(new Date('2026-11-20T00:00:00.000Z'));
+    row.rateSnapshotAt = new Date('2026-11-02T06:30:00.000Z');
+    row.rateReplacementDays = 10;
+    prisma.joining.findMany.mockResolvedValue([row]);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(page.items[0].replacementRequired).toBe(false);
+  });
+
+  it('a Recruiter, who may not read replacement days, gets true only from a case and null otherwise', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([droppedRow(), beforeJoining()]);
+    prisma.replacementCase.findMany.mockResolvedValue([
+      { originalJoiningId: JOINING },
+    ]);
+    const page = await service(prisma).list(
+      caller('RECRUITER'),
+      query({ dropped: true }),
+    );
+    expect(page.items.map((i) => i.replacementRequired)).toEqual([true, null]);
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'a %s reads the vendor payout hold and the held incentives in their own scopes',
+    async (role) => {
+      const { prisma } = mock();
+      prisma.joining.findMany.mockResolvedValue([
+        droppedRow(),
+        beforeJoining(),
+      ]);
+      prisma.vendorPayout.findMany.mockResolvedValue([
+        { joiningId: JOINING, status: 'DUE', holdReason: 'Dropped in period' },
+      ]);
+      prisma.incentive.findMany.mockResolvedValue([
+        { joiningId: JOINING, holdReason: 'Candidate dropped' },
+        { joiningId: OTHER_JOINING, holdReason: 'Candidate dropped' },
+      ]);
+      const page = await service(prisma).list(
+        caller(role),
+        query({ dropped: true }),
+      );
+      expect(prisma.incentive.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { joiningId: { in: [JOINING, OTHER_JOINING] } },
+            { heldAt: { not: null } },
+            incentiveScope(caller(role)),
+          ],
+        },
+        distinct: ['joiningId'],
+        orderBy: [{ joiningId: 'asc' }, { heldAt: 'desc' }, { id: 'desc' }],
+        select: { joiningId: true, holdReason: true },
+      });
+      expect(page.items[0].payoutHold).toEqual({
+        vendorPayoutHeld: true,
+        incentiveHeld: true,
+        reason: 'Dropped in period',
+      });
+      expect(page.items[1].payoutHold).toEqual({
+        vendorPayoutHeld: false,
+        incentiveHeld: true,
+        reason: 'Candidate dropped',
+      });
+    },
+  );
+
+  it('says nothing is held when there is no held payout or incentive', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([droppedRow()]);
+    prisma.vendorPayout.findMany.mockResolvedValue([
+      { joiningId: JOINING, status: 'DUE', holdReason: null },
+    ]);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(page.items[0].payoutHold).toEqual({
+      vendorPayoutHeld: false,
+      incentiveHeld: false,
+      reason: null,
+    });
+  });
+
+  it.each<Role>(['TL', 'RECRUITER'])(
+    'a %s reads no payout or incentive hold and the response leaves the key out (D-22362)',
+    async (role) => {
+      const { prisma } = mock();
+      prisma.joining.findMany.mockResolvedValue([droppedRow()]);
+      const page = await service(prisma).list(
+        caller(role),
+        query({ dropped: true }),
+      );
+      expect(prisma.incentive.findMany).not.toHaveBeenCalled();
+      expect(prisma.vendorPayout.findMany).not.toHaveBeenCalled();
+      expect(page.items[0]).not.toHaveProperty('payoutHold');
+    },
+  );
+
+  it('an empty page reads nothing more and answers items [] with total 0', async () => {
+    const { prisma } = mock();
+    const page = await service(prisma).list(
+      caller('BOSS'),
+      query({ dropped: true }),
+    );
+    expect(page).toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
+    expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+    expect(prisma.replacementCase.findMany).not.toHaveBeenCalled();
+    expect(prisma.incentive.findMany).not.toHaveBeenCalled();
+  });
+
+  it('a page past the end answers items [] with the real total', async () => {
+    const { prisma } = mock();
+    prisma.joining.count.mockResolvedValue(3);
+    const page = await service(prisma).list(
+      caller('BOSS'),
+      query({ dropped: true, page: 9, pageSize: 20 }),
+    );
+    expect(prisma.joining.findMany.mock.calls[0]?.[0]).toMatchObject({
+      skip: 160,
+      take: 20,
+    });
+    expect(page).toEqual({ items: [], total: 3, page: 9, pageSize: 20 });
+  });
+});
+
+describe('replacementRequired (T-2362)', () => {
+  it('a case answers true whatever the caller may see', () => {
+    expect(replacementRequired(true, false, '2026-11-02', null, null)).toBe(
+      true,
+    );
+  });
+
+  it('without a case and without the days it is not known (null)', () => {
+    expect(
+      replacementRequired(false, false, '2026-11-02', '2026-11-03', 90),
+    ).toBeNull();
+  });
+
+  it('without a case it follows the replacement period, both ends included', () => {
+    expect(
+      replacementRequired(false, true, '2026-11-02', '2026-11-02', 0),
+    ).toBe(true);
+    expect(
+      replacementRequired(false, true, '2026-11-02', '2026-11-03', 0),
+    ).toBe(false);
+    expect(
+      replacementRequired(false, true, '2026-11-02', '2026-11-30', null),
+    ).toBe(false);
+  });
+});
+
+describe('payoutHoldOf (T-2362)', () => {
+  it('prefers the vendor payout hold reason over the incentive one', () => {
+    expect(
+      payoutHoldOf(
+        { status: 'DUE', holdReason: 'Vendor' },
+        { held: true, reason: 'Incentive' },
+      ),
+    ).toEqual({
+      vendorPayoutHeld: true,
+      incentiveHeld: true,
+      reason: 'Vendor',
+    });
+  });
+
+  it('a missing payout with no held incentive holds nothing', () => {
+    expect(payoutHoldOf(undefined, { held: false, reason: null })).toEqual({
+      vendorPayoutHeld: false,
+      incentiveHeld: false,
+      reason: null,
+    });
   });
 });

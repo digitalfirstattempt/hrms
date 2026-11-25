@@ -24421,6 +24421,14 @@
             }
           },
           {
+            "name": "dropped",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -72822,6 +72830,26 @@
           "name"
         ]
       },
+      "JoiningPayoutHold": {
+        "type": "object",
+        "properties": {
+          "vendorPayoutHeld": {
+            "type": "boolean"
+          },
+          "incentiveHeld": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "vendorPayoutHeld",
+          "incentiveHeld",
+          "reason"
+        ]
+      },
       "JoiningConfirmation": {
         "type": "object",
         "properties": {
@@ -72966,6 +72994,27 @@
             ],
             "nullable": true
           },
+          "previousStage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ],
+            "nullable": true
+          },
+          "replacementRequired": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "payoutHold": {
+            "$ref": "#/components/schemas/JoiningPayoutHold"
+          },
           "joinedConfirmation": {
             "nullable": true,
             "type": "object",
@@ -73009,6 +73058,8 @@
           "finalRemarkAt",
           "employeeCode",
           "replacementDays",
+          "previousStage",
+          "replacementRequired",
           "joinedConfirmation",
           "createdBy",
           "createdAt"
