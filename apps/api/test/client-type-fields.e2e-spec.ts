@@ -206,8 +206,8 @@ describe('Client type fields (e2e)', () => {
     });
   });
 
-  it('a Manager creates a payroll client with starting terms: snapshot and baseline revision, still pending', async () => {
-    const made = await send(manager, 'post', '/clients', {
+  it('the Owner creates a payroll client with starting terms: snapshot and baseline revision, still pending', async () => {
+    const made = await send(boss, 'post', '/clients', {
       name: uniqueName(),
       serviceType: 'PAYROLL_STAFFING',
       commercial: { model: 'PER_HEAD', feePaise: 150000 },
@@ -218,10 +218,7 @@ describe('Client type fields (e2e)', () => {
       status: 'ON_HOLD',
       feePaise: 150000,
     });
-    const terms = await get(
-      manager,
-      `/clients/${made.body.id}/commercial-terms`,
-    );
+    const terms = await get(boss, `/clients/${made.body.id}/commercial-terms`);
     expect(terms.status, terms.text).toBe(200);
     expect(terms.body).toMatchObject({
       model: 'PER_HEAD',
@@ -235,6 +232,37 @@ describe('Client type fields (e2e)', () => {
     expect(revisions).toEqual([
       { status: 'APPROVED', model: 'PER_HEAD', feePaise: 150000 },
     ]);
+  });
+
+  it('refuses starting terms from a Manager, so creating and then approving their own client sets no terms', async () => {
+    const name = uniqueName();
+    const withTerms = await send(manager, 'post', '/clients', {
+      name,
+      commercial: {
+        model: 'SLAB',
+        slabs: [{ upToCtcPaise: null, flatPaise: 100, basisPoints: null }],
+      },
+    });
+    expect(withTerms.status).toBe(403);
+    expect(withTerms.body.message).toMatch(/Only the Owner/);
+    expect(await prisma.client.count({ where: { name } })).toBe(0);
+
+    const made = await send(manager, 'post', '/clients', { name });
+    expect(made.status, made.text).toBe(201);
+    const approved = await send(
+      manager,
+      'post',
+      `/clients/${made.body.id}/approval`,
+      { decision: 'APPROVED' },
+    );
+    expect(approved.status, approved.text).toBe(200);
+    expect(approved.body.approvalStatus).toBe('APPROVED');
+    const row = await prisma.client.findUniqueOrThrow({
+      where: { id: made.body.id },
+      select: { commercialModel: true, feeRules: true },
+    });
+    expect(row.commercialModel).toBe('FLAT');
+    expect(row.feeRules).toBeNull();
   });
 
   it('refuses starting terms of the other family, invalid terms and a fee given twice', async () => {

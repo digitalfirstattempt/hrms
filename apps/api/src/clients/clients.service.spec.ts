@@ -383,9 +383,9 @@ describe('ClientsService rules', () => {
       service.create(MANAGER, {
         name: 'Deepa',
         serviceType: 'PAYROLL_STAFFING',
-        commercial: { model: 'FLAT', feePaise: 100 },
+        commercial: { model: 'PER_HEAD', feePaise: 100 },
       }),
-    ).rejects.toThrow(/is a recruitment fee/);
+    ).rejects.toThrow(/Only the Owner can set commercial terms/);
     expect(create).not.toHaveBeenCalled();
     // The default fee model and an empty field pass.
     await service.create(MANAGER, {

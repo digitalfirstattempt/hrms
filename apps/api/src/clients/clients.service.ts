@@ -140,6 +140,9 @@ const COMMERCIAL_FIELDS_SELECT = {
 } satisfies Prisma.ClientSelect;
 
 const NOT_FOUND = 'This client was not found.';
+/** Starting terms on create are the Owner's, like `PUT .../commercial-terms` (T-2344, D-22344). */
+const STARTING_TERMS_OWNER_ONLY =
+  'Only the Owner can set commercial terms. Create the client without them.';
 /** The trail row of a client the data import brought over approved (T-2052, D-2171). */
 const IMPORTED_APPROVAL_REASON =
   'Imported from the old system, already working.';
@@ -227,12 +230,19 @@ function assertFieldsFitServiceType(
   }
 }
 
-/** The starting terms of a new client, checked (T-2344, D-22344): valid, of the service type's family, one fee. */
+/**
+ * The starting terms of a new client, checked (T-2344, D-22344): Owner only, like `PUT .../commercial-terms` (a Manager
+ * may approve their own client, so the pending state is no Owner check), valid, of the service type's family, one fee.
+ */
 function startingTerms(
+  caller: Caller,
   dto: CreateClientDto,
   serviceType: ClientServiceType,
 ): CommercialTerms | null {
   if (!dto.commercial) return null;
+  if (!isOwner(caller.role)) {
+    throw new ForbiddenException(STARTING_TERMS_OWNER_ONLY);
+  }
   const terms = normaliseTerms(dto.commercial);
   const problem =
     commercialTermsError(terms) ??
@@ -417,7 +427,7 @@ export class ClientsService {
     assertContractOrder(contractStartsOn, contractEndsOn);
     const serviceType = dto.serviceType ?? 'RECRUITMENT';
     assertFieldsFitServiceType(serviceType, dto, 'PER_JOINING');
-    const terms = startingTerms(dto, serviceType);
+    const terms = startingTerms(caller, dto, serviceType);
     assertOneSourcingFee(dto.sourcingFeePaise, dto.sourcingFeeBasisPoints);
     assertSourcingBasisHasPercent(
       dto.sourcingFeeCtcBasis,

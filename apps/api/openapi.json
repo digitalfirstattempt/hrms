@@ -15197,7 +15197,7 @@
             "description": "Invalid input or manager."
           },
           "403": {
-            "description": "A Manager named another manager."
+            "description": "A Manager named another manager or sent commercial terms (Owner only)."
           }
         },
         "tags": [

@@ -141,7 +141,10 @@ export class ClientsController {
   @RequirePermission('clients', 'create')
   @ApiCreatedResponse({ type: ClientResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or manager.' })
-  @ApiForbiddenResponse({ description: 'A Manager named another manager.' })
+  @ApiForbiddenResponse({
+    description:
+      'A Manager named another manager or sent commercial terms (Owner only).',
+  })
   create(
     @CurrentUser() user: SessionUser,
     @Body() body: CreateClientDto,

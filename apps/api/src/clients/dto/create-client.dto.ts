@@ -367,7 +367,8 @@ export class CreateClientDto {
   /**
    * The starting commercial terms (T-2344, D-22344), the shape of `PUT /clients/:id/commercial-terms`. The model must fit the
    * service type (`clientFieldsForServiceType`). Left out = a flat fee from `feePaise`. Create only: later changes go through
-   * the commercial terms route or a fee revision. The client still starts pending approval.
+   * the commercial terms route or a fee revision. The client still starts pending approval. Owner only, like that route
+   * (403 for anyone else).
    */
   @ApiPropertyOptional({ type: SetClientCommercialDto })
   @unlessUndefined

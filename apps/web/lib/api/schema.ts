@@ -37542,7 +37542,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A Manager named another manager. */
+            /** @description A Manager named another manager or sent commercial terms (Owner only). */
             403: {
                 headers: {
                     [name: string]: unknown;
