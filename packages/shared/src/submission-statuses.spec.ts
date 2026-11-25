@@ -5,12 +5,14 @@ import {
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
   INTERVIEW_STATUS_TRIGGER,
+  NO_SHOW_DROPS_FROM,
   NO_SHOW_MOVE,
   REPROCESS_DROP_STATUSES,
   SUBMISSION_STATUSES,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
   interviewResultNeedsReason,
+  noShowDrops,
   statusesForStage,
 } from "./submission-statuses.js";
 
@@ -50,6 +52,15 @@ describe("NO_SHOW_MOVE", () => {
   it("is not a status any interview result moves to", () => {
     const resultStatuses = INTERVIEW_RESULTS.map((r) => INTERVIEW_RESULT_MOVE[r].status);
     expect(resultStatuses).not.toContain("NO_SHOW");
+  });
+});
+
+describe("noShowDrops (T-2357a)", () => {
+  it("drops only from the interview stages", () => {
+    expect([...NO_SHOW_DROPS_FROM]).toEqual(["INTERVIEW_SCHEDULED", "INTERVIEW_COMPLETED"]);
+    for (const stage of STAGES) {
+      expect(noShowDrops(stage)).toBe(stage === "INTERVIEW_SCHEDULED" || stage === "INTERVIEW_COMPLETED");
+    }
   });
 });
 

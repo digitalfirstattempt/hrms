@@ -11,6 +11,7 @@ import {
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
   LINEUP_STATUS_SETS,
+  NO_SHOW_DROPS_FROM,
   NO_SHOW_MOVE,
   SUBMISSION_STATUS_LABEL,
   interviewResultNeedsReason,
@@ -328,15 +329,6 @@ export function noShowRecorded(
 ): boolean {
   return !moved && statusChanged && status === 'NO_SHOW';
 }
-
-/**
- * The stages a No show drops the candidate from (T-2357, D-22357): the interview stages. A candidate already Selected,
- * Joined or Dropped stays where it is, so tidying up an old round never undoes a later outcome.
- */
-export const NO_SHOW_DROPS_FROM: readonly Stage[] = [
-  'INTERVIEW_SCHEDULED',
-  'INTERVIEW_COMPLETED',
-];
 
 /**
  * The pipeline stage an interview status moves the candidate to, with the note its stage-change

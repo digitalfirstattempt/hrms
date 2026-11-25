@@ -4,7 +4,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import type { Role } from '@fa/shared';
+import { NO_SHOW_DROPS_FROM, type Role } from '@fa/shared';
 import { interviewScope, submissionScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
@@ -30,7 +30,6 @@ import {
   tallyBreakdown,
   DEFAULT_LINEUP_RULE,
   lineupWhere,
-  NO_SHOW_DROPS_FROM,
   nextRound,
   noShowRecorded,
   originalTimeSetOf,
@@ -1552,7 +1551,7 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
     expect(raiseStageRequest).not.toHaveBeenCalled();
   });
 
-  it("refuses setting a dropped No-show round back to Scheduled without a new time (400)", async () => {
+  it('refuses setting a dropped No-show round back to Scheduled without a new time (400)', async () => {
     const { prisma, tx } = mock({
       lockedStage: 'DROPPED',
       current: interviewRow({ status: 'NO_SHOW' }),
