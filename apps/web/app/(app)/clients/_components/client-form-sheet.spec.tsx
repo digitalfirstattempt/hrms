@@ -1,36 +1,94 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { CLIENT_BILLING_CYCLE_LABEL, CLIENT_BILLING_CYCLES } from "@fa/shared";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { ClientFormSheet } from "./client-form-sheet";
+import type { Client } from "./queries";
 
-const mocks = vi.hoisted(() => ({ success: vi.fn(), saved: { id: "c1", name: "Deepa Textiles", feePaise: 2500000 } }));
+const mocks = vi.hoisted(() => ({
+  success: vi.fn(),
+  role: "MANAGER",
+  saved: { id: "c1", name: "Deepa Textiles", feePaise: 2500000 },
+  bodies: [] as Record<string, unknown>[],
+  error: null as unknown,
+}));
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: vi.fn() } }));
-vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "m1", role: "MANAGER" }) }));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "m1", role: mocks.role }) }));
+vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("./queries", () => {
   const mutation = () => ({
-    mutate: (_: unknown, options: { onSuccess: (saved: unknown) => void }) => options.onSuccess(mocks.saved),
-    error: null,
+    mutate: (input: Record<string, unknown>, options: { onSuccess: (saved: unknown) => void }) => {
+      mocks.bodies.push("body" in input && typeof input.body === "object" && input.body !== null ? (input.body as Record<string, unknown>) : input);
+      if (!mocks.error) options.onSuccess(mocks.saved);
+    },
+    error: mocks.error,
     isPending: false,
   });
   return {
-  useCreateClient: mutation,
-  useUpdateClient: mutation,
-  useManagerOptions: () => ({ data: undefined }),
-  useOnboardingOwnerOptions: () => ({ data: undefined }),
+    useCreateClient: mutation,
+    useUpdateClient: mutation,
+    useClient: () => ({ data: undefined }),
+    useManagerOptions: () => ({ data: undefined }),
+    useOnboardingOwnerOptions: () => ({ data: undefined }),
   };
 });
+vi.mock("./client-contacts", () => ({ ClientContacts: () => <div>Contacts section</div> }));
+vi.mock("./client-agreements", () => ({ ClientAgreements: () => <div>Agreements section</div> }));
+vi.mock("./client-documents", () => ({ ClientDocuments: () => <div>Documents section</div> }));
+vi.mock("./client-approval", () => ({ ClientApproval: () => <div>Approval section</div> }));
+vi.mock("./client-commercial-terms", () => ({ ClientCommercialTerms: () => <div>Commercial terms section</div> }));
+
+const client = (over: Partial<Client>) =>
+  ({
+    id: "c1",
+    name: "Deepa Textiles",
+    status: "ON_HOLD",
+    approvalStatus: "PENDING",
+    serviceType: "RECRUITMENT",
+    feeModel: "PER_JOINING",
+    feeCtcBasis: null,
+    billingCycle: null,
+    sourcingFeePaise: null,
+    sourcingFeeBasisPoints: null,
+    sourcingFeeCtcBasis: null,
+    manager: { id: "m1", name: "Deepa" },
+    onboardingOwner: null,
+    locations: [],
+    archivedAt: null,
+    ...over,
+  }) as Client;
+
+const open = (c: Client | null = null) => render(<ClientFormSheet client={c} open onOpenChange={() => undefined} onSaved={() => undefined} />);
+const pick = async (user: ReturnType<typeof userEvent.setup>, label: string | RegExp, option: string) => {
+  await user.click(screen.getByRole("combobox", { name: label }));
+  await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: option }));
+};
+const options = async (user: ReturnType<typeof userEvent.setup>, label: string | RegExp) => {
+  await user.click(screen.getByRole("combobox", { name: label }));
+  const names = within(screen.getByRole("listbox"))
+    .getAllByRole("option")
+    .map((o) => o.textContent);
+  await user.keyboard("{Escape}");
+  return names;
+};
 
 beforeEach(() => {
   installDomPolyfills();
   mocks.success.mockReset();
+  mocks.role = "MANAGER";
+  mocks.bodies = [];
+  mocks.error = null;
 });
 afterEach(cleanup);
 
 describe("ClientFormSheet", () => {
-  it("shows the sourcing fee kind with the short percent wording and aligned labels (T-2323)", () => {
-    render(<ClientFormSheet client={null} open onOpenChange={() => undefined} onSaved={() => undefined} />);
+  it("shows the sourcing fee kind with the short percent wording and aligned labels (T-2323)", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(screen.getByRole("tab", { name: "Recruitment commercials" }));
     expect(screen.getByText("Sourcing fee as")).toBeTruthy();
     expect(screen.getByText("Fee worked out on")).toBeTruthy();
     expect(screen.queryByText(/Percent of monthly take-hom/)).toBeNull();
@@ -38,9 +96,120 @@ describe("ClientFormSheet", () => {
 
   it("says a new client was added, never that its fee waits for approval (T-1677)", async () => {
     const user = userEvent.setup();
-    render(<ClientFormSheet client={null} open onOpenChange={() => undefined} onSaved={() => undefined} />);
+    open();
     await user.type(screen.getByLabelText(/^Client name/), "Deepa Textiles");
     await user.click(screen.getByRole("button", { name: "Add client" }));
     expect(mocks.success).toHaveBeenCalledWith("Deepa Textiles added.");
+  });
+
+  it("hides the recruitment-only fields and tabs for a payroll staffing client and never sends them (T-2347)", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.type(screen.getByLabelText(/^Client name/), "Deepa Staffing");
+    await pick(user, "Client type", "Payroll Staffing");
+    const tabs = screen.getAllByRole("tab").map((t) => t.textContent);
+    expect(tabs).toEqual(["Company details", "Contact & HR", "Payroll commercials", "Billing & payment terms", "Agreement & documents", "Approval & status"]);
+    await user.click(screen.getByRole("tab", { name: "Payroll commercials" }));
+    expect(screen.queryByRole("combobox", { name: "Fee earned" })).toBeNull();
+    expect(screen.queryByLabelText("Target joinings")).toBeNull();
+    expect(screen.queryByLabelText("Replacement deadline days", { selector: "input" })).toBeNull();
+    expect(screen.queryByLabelText("Replacement conditions")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add client" }));
+    const body = mocks.bodies[0] ?? {};
+    for (const key of ["targetJoinings", "replacementDeadlineDays", "replacementConditions"]) expect(body).not.toHaveProperty(key);
+    // The fee model column has a default; the API accepts it sent back unchanged on a Payroll Staffing client (T-2344).
+    expect(body.feeModel).toBe("PER_JOINING");
+    expect(body.serviceType).toBe("PAYROLL_STAFFING");
+  });
+
+  it("clears the recruitment-only values when an edit moves a client to payroll staffing (D-22344)", async () => {
+    const user = userEvent.setup();
+    open(client({ replacementDeadlineDays: 30, targetJoinings: 5, feeModel: "PER_SELECTION" }));
+    await pick(user, "Client type", "Payroll Staffing");
+    expect(screen.getByText(/clears the target joinings and the replacement terms/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.bodies[0]).toMatchObject({ targetJoinings: null, replacementDeadlineDays: null, replacementConditions: null, feeModel: "PER_SELECTION" });
+  });
+
+  it("offers the billing cycles from @fa/shared and sends the chosen one (T-2347)", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.type(screen.getByLabelText(/^Client name/), "Deepa Textiles");
+    await user.click(screen.getByRole("tab", { name: "Payment terms" }));
+    expect(await options(user, "Payment cycle")).toEqual(["Not set", ...CLIENT_BILLING_CYCLES.map((c) => CLIENT_BILLING_CYCLE_LABEL[c])]);
+    await pick(user, "Payment cycle", CLIENT_BILLING_CYCLE_LABEL.QUARTERLY);
+    expect(screen.getByLabelText(/^Payment days/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add client" }));
+    expect(mocks.bodies[0]?.billingCycle).toBe("QUARTERLY");
+  });
+
+  it("offers On hold only on create", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(screen.getByRole("tab", { name: "Approval & status" }));
+    expect(await options(user, "Status")).toEqual(["On hold"]);
+  });
+
+  it("hides Active while the client is not approved and offers it once approved, with CLOSED as Inactive", async () => {
+    const user = userEvent.setup();
+    open(client({ approvalStatus: "PENDING" }));
+    await user.click(screen.getByRole("tab", { name: "Approval & status" }));
+    expect(await options(user, "Status")).toEqual(["On hold", "Inactive"]);
+    expect(screen.getByText("Approval section")).toBeTruthy();
+    cleanup();
+    open(client({ approvalStatus: "APPROVED", status: "CLOSED" }));
+    await user.click(screen.getByRole("tab", { name: "Approval & status" }));
+    expect(screen.getByRole("combobox", { name: "Status" }).textContent).toBe("Inactive");
+    expect(await options(user, "Status")).toEqual(["Active", "On hold", "Inactive"]);
+  });
+
+  it("gives the Owner the starting terms with only the type's models and sends them as commercial", async () => {
+    mocks.role = "BOSS";
+    const user = userEvent.setup();
+    open();
+    await user.type(screen.getByLabelText(/^Client name/), "Deepa Staffing");
+    await pick(user, "Client type", "Payroll Staffing");
+    await user.click(screen.getByRole("tab", { name: "Payroll commercials" }));
+    await user.click(screen.getByRole("checkbox", { name: "Set the commercial terms now" }));
+    const models = await options(user, /^Fee model/);
+    expect(models).not.toContain("Flat per placement");
+    expect(models).toContain("Per head, per month");
+    await user.type(screen.getByLabelText(/^Monthly fee per head/), "1500");
+    await user.click(screen.getByRole("button", { name: "Add client" }));
+    expect(mocks.bodies[0]?.commercial).toMatchObject({ model: "PER_HEAD", feePaise: 150000 });
+  });
+
+  it("tells a Manager the Owner sets the terms and sends none", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.type(screen.getByLabelText(/^Client name/), "Deepa Textiles");
+    await user.click(screen.getByRole("tab", { name: "Recruitment commercials" }));
+    expect(screen.queryByRole("checkbox", { name: "Set the commercial terms now" })).toBeNull();
+    expect(screen.getByText(/The Owner sets the commercial terms/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add client" }));
+    expect(mocks.bodies[0]).not.toHaveProperty("commercial");
+  });
+
+  it("puts an error dot on the tab of a field the API refused", () => {
+    mocks.error = new ApiError(400, ["Payment days must not be greater than 180."], undefined, { creditDays: ["Payment days must not be greater than 180."] });
+    open();
+    expect(screen.getByRole("tab", { name: /^Payment terms.*has errors/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Company details" })).toBeTruthy();
+  });
+
+  it("keeps Contact & HR and Agreement & documents shut until the first save, then embeds their sections", async () => {
+    const user = userEvent.setup();
+    open();
+    expect(screen.getByRole("tab", { name: "Contact & HR" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("tab", { name: "Agreement & documents" }).hasAttribute("disabled")).toBe(true);
+    cleanup();
+    open(client({}));
+    await user.click(screen.getByRole("tab", { name: "Contact & HR" }));
+    expect(screen.getByText("Contacts section")).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Agreement & documents" }));
+    expect(screen.getByText("Agreements section")).toBeTruthy();
+    expect(screen.getByText("Documents section")).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Recruitment commercials" }));
+    expect(screen.getByText("Commercial terms section")).toBeTruthy();
   });
 });

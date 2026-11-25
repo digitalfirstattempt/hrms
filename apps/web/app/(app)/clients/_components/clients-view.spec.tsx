@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { ClientsView } from "./clients-view";
@@ -18,7 +19,16 @@ vi.mock("./queries", () => ({
 vi.mock("./clients-view-switch", () => ({ ClientsViewSwitch: () => null }));
 vi.mock("./client-detail-sheet", () => ({ ClientDetailSheet: () => null }));
 vi.mock("./open-escalations", () => ({ OpenEscalations: () => null }));
-vi.mock("./client-form-sheet", () => ({ ClientFormSheet: () => <div data-testid="client-form-sheet" /> }));
+vi.mock("./client-form-sheet", () => ({
+  ClientFormSheet: ({ client, open, onSaved }: { client: { name: string } | null; open: boolean; onSaved: (saved: unknown) => void }) => (
+    <div data-testid="client-form-sheet">
+      {open ? `open:${client ? client.name : "new"}` : "closed"}
+      <button type="button" onClick={() => onSaved({ id: "c1", name: "Deepa Textiles" })}>
+        Fake save
+      </button>
+    </div>
+  ),
+}));
 
 beforeEach(() => {
   installDomPolyfills();
@@ -49,5 +59,14 @@ describe("ClientsView permissions", () => {
     render(<ClientsView />);
     expect(screen.queryByRole("button", { name: /Add client/ })).toBeNull();
     expect(screen.getByTestId("client-form-sheet")).toBeTruthy();
+  });
+
+  it("keeps the sheet open on the new client after its first save (T-2347)", async () => {
+    const user = userEvent.setup();
+    render(<ClientsView />);
+    await user.click(screen.getAllByRole("button", { name: /Add client/ })[0]!);
+    expect(screen.getByTestId("client-form-sheet").textContent).toContain("open:new");
+    await user.click(screen.getByRole("button", { name: "Fake save" }));
+    expect(screen.getByTestId("client-form-sheet").textContent).toContain("open:Deepa Textiles");
   });
 });
