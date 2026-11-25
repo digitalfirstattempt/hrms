@@ -30,6 +30,7 @@ import {
   StageRequestResponse,
 } from './dto/stage-request.response.js';
 import { JoiningConfirmationService } from '../mail/joining-confirmation.service.js';
+import { SelectedConfirmationService } from '../mail/selected-confirmation.service.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { StageRequestsService } from './stage-requests.service.js';
 
@@ -46,6 +47,7 @@ export class StageRequestsController {
     private readonly requests: StageRequestsService,
     private readonly webhooks: WebhookDeliveryService,
     private readonly joiningMail: JoiningConfirmationService,
+    private readonly selectedMail: SelectedConfirmationService,
   ) {}
 
   @Get()
@@ -107,6 +109,9 @@ export class StageRequestsController {
     );
     if (decided.toStage === 'JOINED') {
       await this.joiningMail.send(decided.submission.id);
+    }
+    if (decided.toStage === 'SELECTED') {
+      await this.selectedMail.send(decided.submission.id);
     }
     return decided;
   }

@@ -42,6 +42,7 @@ import {
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SelectedConfirmationService } from '../mail/selected-confirmation.service.js';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import {
   assertOutcomeDecider,
@@ -548,6 +549,7 @@ export class InterviewsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
+    private readonly selectedMail: SelectedConfirmationService,
   ) {}
 
   /** The agency's line-up rule, read fresh so a change applies at once (T-1764). */
@@ -867,6 +869,11 @@ export class InterviewsService {
       if (isUniqueViolation(error))
         throw new ConflictException(ALREADY_PENDING);
       throw error;
+    }
+    // A Selected result that moved the candidate emails the line once (T-2364, D-22364); a Recruiter's ask mails on
+    // approval instead. Best effort: the service logs and never throws.
+    if (resultMove?.kind === 'MOVE' && resultMove.to === 'SELECTED') {
+      await this.selectedMail.send(resultMove.submissionId);
     }
     return this.findOne(caller, id);
   }
