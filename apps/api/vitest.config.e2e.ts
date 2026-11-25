@@ -43,6 +43,9 @@ export default defineConfig({
     // people (six argon2id hashes) and their sessions, and failed at 30 s in ten files when other lanes
     // loaded the machine (T-968, D-991), so hooks get 120 s.
     testTimeout: 60_000,
+    // Each file boots the whole Nest app, so the default (one worker per core but one) took every core
+    // and loaded the one Postgres (T-2350, D-22350). Half the cores by default; `E2E_MAX_WORKERS` overrides.
+    maxWorkers: process.env.E2E_MAX_WORKERS ?? '50%',
     hookTimeout: 120_000,
     // A portless web origin, as in production, so the session cookies keep their production names
     // (`fa_session`, `fa_vendor_session`) whatever port the lane's `.env` gives the web app (D-065).
