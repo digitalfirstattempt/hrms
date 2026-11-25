@@ -125,8 +125,11 @@ export const VENDOR_IDENTITY_SECRET_FIELDS = [
 ] as const satisfies readonly VendorIdentityField[];
 export type VendorIdentitySecretField = (typeof VENDOR_IDENTITY_SECRET_FIELDS)[number];
 
-/** What an identity log row records. Mirrors `VendorIdentityEventKind`. */
-export const VENDOR_IDENTITY_EVENT_KINDS = ["REVEALED", "CHANGED"] as const;
+/**
+ * What an identity log row records. Mirrors `VendorIdentityEventKind`. `REGISTERED`: the vendor typed the field on its
+ * registration form (T-2340, D-22340); `CHANGED` by staff or by the vendor's main login in the portal.
+ */
+export const VENDOR_IDENTITY_EVENT_KINDS = ["REVEALED", "CHANGED", "REGISTERED"] as const;
 export type VendorIdentityEventKind = (typeof VENDOR_IDENTITY_EVENT_KINDS)[number];
 
 /** Roles that read (masked), reveal, verify and approve are the vendor roles of the Vendors page; only writers change anything. */

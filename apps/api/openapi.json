@@ -35459,6 +35459,74 @@
         ]
       }
     },
+    "/vendor-portal/identity": {
+      "get": {
+        "operationId": "VendorPortalIdentityController_read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalIdentityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          }
+        },
+        "tags": [
+          "VendorPortalIdentity"
+        ]
+      },
+      "put": {
+        "operationId": "VendorPortalIdentityController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalUpdateIdentityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalIdentityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is not in its format, or the field is not asked of this vendor type."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          },
+          "409": {
+            "description": "Approved, rejected, or being checked with no correction asked."
+          }
+        },
+        "tags": [
+          "VendorPortalIdentity"
+        ]
+      }
+    },
     "/vendor-portal/sla": {
       "get": {
         "operationId": "VendorPortalSlaController_list",
@@ -85940,6 +86008,12 @@
               "$ref": "#/components/schemas/PortalSubmissionDocument"
             }
           },
+          "identity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalSubmissionDocument"
+            }
+          },
           "agreementAccepted": {
             "type": "boolean"
           },
@@ -85949,6 +86023,7 @@
         },
         "required": [
           "documents",
+          "identity",
           "agreementAccepted",
           "canSubmit"
         ]
@@ -86149,6 +86224,115 @@
         "required": [
           "version"
         ]
+      },
+      "PortalIdentityResponse": {
+        "type": "object",
+        "properties": {
+          "vendorType": {
+            "type": "string",
+            "enum": [
+              "FREELANCER",
+              "AGENCY"
+            ]
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "lockedReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "aadhaar": {
+            "type": "string",
+            "nullable": true
+          },
+          "pan": {
+            "type": "string",
+            "nullable": true
+          },
+          "companyPan": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankAccount": {
+            "type": "string",
+            "nullable": true
+          },
+          "authorizedPersonName": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
+          "ifsc": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountHolderName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "vendorType",
+          "editable",
+          "lockedReason",
+          "aadhaar",
+          "pan",
+          "companyPan",
+          "bankAccount",
+          "authorizedPersonName",
+          "bankName",
+          "ifsc",
+          "accountHolderName"
+        ]
+      },
+      "PortalUpdateIdentityDto": {
+        "type": "object",
+        "properties": {
+          "aadhaar": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[2-9][0-9]{11}$"
+          },
+          "pan": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{5}[0-9]{4}[A-Z]$"
+          },
+          "companyPan": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{5}[0-9]{4}[A-Z]$"
+          },
+          "bankAccount": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9]{9,18}$"
+          },
+          "authorizedPersonName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "ifsc": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{4}0[A-Z0-9]{6}$"
+          },
+          "accountHolderName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          }
+        }
       },
       "VendorSlaCandidate": {
         "type": "object",
@@ -95163,6 +95347,46 @@
             "items": {
               "$ref": "#/components/schemas/VendorWorkingLocationDto"
             }
+          },
+          "aadhaar": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[2-9][0-9]{11}$"
+          },
+          "pan": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{5}[0-9]{4}[A-Z]$"
+          },
+          "companyPan": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{5}[0-9]{4}[A-Z]$"
+          },
+          "bankAccount": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9]{9,18}$"
+          },
+          "authorizedPersonName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "ifsc": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{4}0[A-Z0-9]{6}$"
+          },
+          "accountHolderName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
           },
           "contactEmail": {
             "type": "string",

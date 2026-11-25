@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsIn,
@@ -156,3 +156,19 @@ export class RevealVendorIdentityDto {
   })
   field: VendorIdentitySecretField;
 }
+
+/**
+ * `PUT /vendor-portal/identity` (T-2340, D-22340): what the vendor's main login may change of its own details. The
+ * staff formats and messages; never the GSTIN. A field left out keeps its value; a field outside the vendor's type is
+ * a 400 from the service.
+ */
+export class PortalUpdateIdentityDto extends PickType(UpdateVendorIdentityDto, [
+  'aadhaar',
+  'pan',
+  'companyPan',
+  'bankAccount',
+  'authorizedPersonName',
+  'bankName',
+  'ifsc',
+  'accountHolderName',
+] as const) {}

@@ -39,6 +39,7 @@ import {
 } from './registration-draft-mail.js';
 import {
   openRegistrationDraftWhere,
+  withoutIdentityNumbers,
   resumeLinkExpiry,
   type RegistrationDraftHome,
 } from './registration-drafts.js';
@@ -214,7 +215,7 @@ export class VendorRegistrationDraftsService {
         data: {
           ownerId: place.ownerId,
           ...place.home,
-          data: toJson(dto.data),
+          data: toJson(withoutIdentityNumbers(dto.data)),
           expiresAt,
           linkTokenHash: hashOnboardingToken(token),
           linkExpiresAt,
@@ -252,7 +253,11 @@ export class VendorRegistrationDraftsService {
     const linkExpiresAt = resumeLinkExpiry(now, expiresAt, place.closesAt);
     const written = await this.prisma.vendorOnboardingDraft.updateMany({
       where,
-      data: { data: toJson(dto.data), expiresAt, linkExpiresAt },
+      data: {
+        data: toJson(withoutIdentityNumbers(dto.data)),
+        expiresAt,
+        linkExpiresAt,
+      },
     });
     if (written.count !== 1) throw new NotFoundException(LINK_NOT_AVAILABLE);
     return { data: dto.data, expiresAt: linkExpiresAt.toISOString() };

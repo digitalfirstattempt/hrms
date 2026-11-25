@@ -1,4 +1,7 @@
-import { VENDOR_DRAFT_LINK_DAYS } from '@fa/shared';
+import {
+  VENDOR_DRAFT_LINK_DAYS,
+  VENDOR_REGISTRATION_IDENTITY_KEYS,
+} from '@fa/shared';
 import {
   hashOnboardingToken,
   looksLikeToken,
@@ -76,4 +79,15 @@ export async function endRegistrationDraft(
       linkExpiresAt: null,
     },
   });
+}
+
+/**
+ * A draft's text without any identity, tax or bank number (T-2340, D-22340). The draft DTO has no such field and the
+ * global pipe refuses unknown keys; this is the second line, so a clear number is never stored even if the DTO grows.
+ */
+export function withoutIdentityNumbers<T extends object>(data: T): T {
+  const identityKeys = new Set<string>(VENDOR_REGISTRATION_IDENTITY_KEYS);
+  return Object.fromEntries(
+    Object.entries(data).filter(([key]) => !identityKeys.has(key)),
+  ) as T;
 }

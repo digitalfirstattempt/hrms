@@ -7,6 +7,7 @@ import { VendorsModule } from '../vendors/vendors.module.js';
 import { VendorVisibilityModule } from '../vendor-visibility/vendor-visibility.module.js';
 import { VendorPortalNotificationsController } from './vendor-portal-notifications.controller.js';
 import { VendorPortalNotificationsService } from './vendor-portal-notifications.service.js';
+import { VendorPortalIdentityController } from './vendor-portal-identity.controller.js';
 import { VendorPortalProfileController } from './vendor-portal-profile.controller.js';
 import { VendorPortalSlaController } from './vendor-portal-sla.controller.js';
 import { VendorPortalSlaService } from './vendor-portal-sla.service.js';
@@ -34,6 +35,7 @@ import { VendorPortalService } from './vendor-portal.service.js';
     VendorPortalVerificationController,
     VendorPortalSeatsController,
     VendorPortalProfileController,
+    VendorPortalIdentityController,
     VendorPortalSlaController,
     VendorPortalNotificationsController,
   ],

@@ -1,7 +1,7 @@
 import { GST_STATES } from "./gst-states.js";
 import type { Role } from "./roles.js";
 import type { VendorDocRequestKind } from "./vendor-document-requests.js";
-import type { VendorType } from "./vendor-verification.js";
+import type { VendorIdentityField, VendorType } from "./vendor-verification.js";
 
 /**
  * Vendor self-registration through a shareable link (T-1905, D-1930). Owner and Managers issue a link; many vendors may
@@ -82,4 +82,44 @@ export const VENDOR_REGISTRATION_DOCUMENT_FIELDS: readonly VendorRegistrationDoc
 /** The files a vendor of `type` must send, in form order. */
 export function registrationDocumentsFor(type: VendorType): VendorRegistrationDocument[] {
   return VENDOR_REGISTRATION_DOCUMENTS.filter((d) => (d.types as readonly VendorType[]).includes(type));
+}
+
+/**
+ * The identity, tax and bank details a vendor types itself (T-2340, D-22340): on the registration form and, while it may
+ * still change them, in the portal. The set follows the vendor type and is exactly what the verification steps need
+ * (`VENDOR_STEP_FIELDS`): a freelancer's own Aadhaar and PAN; a staffing company's PAN and its authorised person's name,
+ * Aadhaar and PAN; both a bank account number, IFSC, account holder and bank name. `key` is the request key, `field` the
+ * stored field, `secret` an encrypted number the vendor only ever sees masked. Optional while registering, every one
+ * listed for the type is needed before Submit for approval. Never saved in a registration draft.
+ */
+export const VENDOR_REGISTRATION_IDENTITY = [
+  { key: "aadhaar", field: "AADHAAR", label: "Aadhaar number", secret: true, types: ["FREELANCER"] },
+  { key: "pan", field: "PAN", label: "PAN", secret: true, types: ["FREELANCER"] },
+  { key: "companyPan", field: "COMPANY_PAN", label: "Company PAN", secret: true, types: ["AGENCY"] },
+  { key: "authorizedPersonName", field: "AUTHORIZED_PERSON_NAME", label: "Authorised person's name", secret: false, types: ["AGENCY"] },
+  { key: "aadhaar", field: "AADHAAR", label: "Authorised person's Aadhaar number", secret: true, types: ["AGENCY"] },
+  { key: "pan", field: "PAN", label: "Authorised person's PAN", secret: true, types: ["AGENCY"] },
+  { key: "bankAccount", field: "BANK_ACCOUNT", label: "Bank account number", secret: true, types: ["FREELANCER", "AGENCY"] },
+  { key: "ifsc", field: "IFSC", label: "IFSC code", secret: false, types: ["FREELANCER", "AGENCY"] },
+  { key: "accountHolderName", field: "ACCOUNT_HOLDER_NAME", label: "Account holder name", secret: false, types: ["FREELANCER", "AGENCY"] },
+  { key: "bankName", field: "BANK_NAME", label: "Bank name", secret: false, types: ["FREELANCER", "AGENCY"] },
+] as const satisfies readonly {
+  key: string;
+  field: VendorIdentityField;
+  label: string;
+  secret: boolean;
+  types: readonly VendorType[];
+}[];
+
+export type VendorRegistrationIdentityItem = (typeof VENDOR_REGISTRATION_IDENTITY)[number];
+export type VendorRegistrationIdentityKey = VendorRegistrationIdentityItem["key"];
+
+/** Every request key a vendor may send for its identity details, whatever its type. */
+export const VENDOR_REGISTRATION_IDENTITY_KEYS: readonly VendorRegistrationIdentityKey[] = [
+  ...new Set(VENDOR_REGISTRATION_IDENTITY.map((i) => i.key)),
+];
+
+/** The identity details a vendor of `type` gives, in form order. */
+export function registrationIdentityFor(type: VendorType): VendorRegistrationIdentityItem[] {
+  return VENDOR_REGISTRATION_IDENTITY.filter((i) => (i.types as readonly VendorType[]).includes(type));
 }

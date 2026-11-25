@@ -677,7 +677,8 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     table: 'vendor_identity_events',
     area: 'ACCESS',
     actor: '"actorId"',
-    action: `CASE "kind" WHEN 'REVEALED' THEN 'Vendor identity detail revealed' ELSE 'Vendor identity detail changed' END`,
+    // T-2340 (D-22340): the vendor types its own details at registration and, with its main login, in the portal.
+    action: `CASE WHEN "kind" = 'REVEALED' THEN 'Vendor identity detail revealed' WHEN "kind" = 'REGISTERED' THEN 'Vendor identity detail entered at registration' WHEN "vendorUserId" IS NOT NULL THEN 'Vendor identity detail changed by the vendor' ELSE 'Vendor identity detail changed' END`,
     subject: lookup('vendors', 'vendorId'),
     detail: words('"field"'),
   },

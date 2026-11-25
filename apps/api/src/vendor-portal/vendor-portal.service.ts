@@ -411,7 +411,8 @@ export class VendorPortalService {
   /**
    * The vendor's Submit for approval (T-2067, D-2290): main login only (the controller is closed to seats). Under the
    * vendor row lock it checks the vendor is still Not submitted (409), every document of its type is sent or accepted
-   * and the agreement in force is accepted (409 naming what is missing), then moves it to Pending review with a
+   * and the agreement in force is accepted, then every identity number of its type is typed in (T-2340) (409 naming
+   * what is missing), then moves it to Pending review with a
    * SUBMITTED log row whose actor is null (the vendor), and tells staff once (T-2089). Staff review starts from there.
    */
   async submitForApproval(
@@ -435,6 +436,13 @@ export class VendorPortalService {
       }
       if (!check.agreementAccepted) {
         throw new ConflictException(VENDOR_AGREEMENT_REQUIRED);
+      }
+      // T-2340 (D-22340): the numbers of the vendor's type are typed in too.
+      const untyped = check.identity.filter((i) => !i.ready);
+      if (untyped.length > 0) {
+        throw new ConflictException(
+          `Enter ${untyped.map((i) => i.label).join(', ')} under Your details before you submit for approval.`,
+        );
       }
       await tx.vendor.update({
         where: { id: vendor.id },

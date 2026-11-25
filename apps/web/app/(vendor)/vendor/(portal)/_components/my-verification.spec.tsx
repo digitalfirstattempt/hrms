@@ -21,6 +21,10 @@ vi.mock("./queries", () => ({
           { label: "PAN card", ready: true },
           { label: "Bank proof", ready: true },
         ],
+        identity: [
+          { label: "Company PAN", ready: true },
+          { label: "Bank account number", ready: mocks.canSubmit },
+        ],
       },
     },
     error: null,
@@ -75,5 +79,13 @@ describe("MyVerification submit for approval (T-2302)", () => {
     expect(button.disabled).toBe(true);
     await user.click(button);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("lists each identity detail of the type as done or missing (T-2340)", () => {
+    mocks.canSubmit = false;
+    render(<MyVerification />);
+    expect(screen.getByText("Company PAN").parentElement?.textContent).toContain("(done)");
+    expect(screen.getByText("Bank account number").parentElement?.textContent).toContain("(missing)");
+    expect(screen.getByText(/Add a missing number under Your details/)).toBeTruthy();
   });
 });

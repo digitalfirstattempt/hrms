@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { IdentityNumberFields, identityValuesFrom } from "@/components/patterns/identity-number-fields";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -167,6 +168,8 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
         baseState: baseState as RegisterVendorBody["baseState"],
         basePin: text("basePin"),
         gstin: optional("gstin"),
+        // T-2340 (D-22340): the numbers of the type, if typed; never in a saved form.
+        ...identityValuesFrom(text, type),
         workingLocations: rows.filter((r) => r.city.trim() || r.state).map((r) => ({ city: r.city.trim(), state: r.state as RegisterVendorBody["baseState"] })),
         ...(saved ? { resumeToken: saved.token } : {}),
         },
@@ -238,7 +241,7 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
     <Card className="w-full max-w-xl">
       <CardHeader>
         <CardTitle className="text-lg">Register with {agencyName}</CardTitle>
-        <CardDescription>Tell us who you are and where you work, and upload your KYC documents. Fields marked * are needed. Bank account details come later, after we have reviewed this.</CardDescription>
+        <CardDescription>Tell us who you are and where you work, and upload your KYC documents. Fields marked * are needed. Your identity and bank numbers can be added now or later in the vendor portal, before you submit for approval.</CardDescription>
       </CardHeader>
       <CardContent>
         {resumeProblem && (
@@ -352,6 +355,13 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
             ))}
           </fieldset>
           <fieldset className="grid gap-3">
+            <legend className="text-overline text-muted-foreground uppercase">Identity and bank details</legend>
+            <p className="text-xs text-muted-foreground">
+              Optional now; needed before you submit for approval. They are stored encrypted and shown to you only as the last 4 characters. They are not kept when you save the form to finish later.
+            </p>
+            <IdentityNumberFields key={type} vendorType={type} idPrefix="identity" />
+          </fieldset>
+          <fieldset className="grid gap-3">
             <legend className="text-overline text-muted-foreground uppercase">Vendor agreement</legend>
             <p className="text-xs text-muted-foreground">
               Version {agreement.version}
@@ -445,7 +455,7 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
 
 const AGREE_FIRST = "Read the vendor agreement and tick that you agree.";
 
-const NOT_KEPT = "Documents and the agreement tick are not saved.";
+const NOT_KEPT = "Documents, identity and bank numbers and the agreement tick are not saved.";
 
 /**
  * The sentence above the save button. A shared link shows the link to finish (T-2150, D-2430); the public page emails it

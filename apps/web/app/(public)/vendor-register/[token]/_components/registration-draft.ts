@@ -4,7 +4,10 @@ import type { components } from "@/lib/api/schema";
 
 export type RegistrationDraftData = components["schemas"]["VendorRegistrationDraftData"];
 
-/** The text inputs of the registration form a saved form keeps, by input name (T-2150, D-2430). */
+/**
+ * The text inputs of the registration form a saved form keeps, by input name (T-2150, D-2430). An allow-list: the
+ * identity, tax and bank numbers (T-2340, D-22340) are never in it, so a saved form never holds one.
+ */
 const DRAFT_TEXT_FIELDS = ["name", "city", "contactName", "contactPhone", "contactEmail", "gstin", "alternatePhone", "registeredAddress", "basePin"] as const;
 
 /**
