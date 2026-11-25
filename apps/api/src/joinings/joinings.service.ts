@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  canSeeAllJoiningPayouts,
   canSeeReplacementDays,
   JOINING_DOCUMENT_TYPES,
   joiningStatusOf,
@@ -48,6 +49,19 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import {
+  expectedAmount,
+  JOINING_FEE_SELECT,
+  joiningFeeInput,
+  REQUIREMENT_FEE_SELECT,
+} from '../invoices/expected-invoice.js';
+import type { JoiningPayoutsResponse } from './dto/joining-payouts.response.js';
+import {
+  JOINING_INCENTIVES_MAX,
+  shapePayouts,
+  type FeePiece,
+} from './joining-payouts.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import { maturesOn } from '../invoices/maturity.js';
 import { clauseRefusal } from '../replacement-cases/replacement-window.js';
@@ -114,6 +128,53 @@ export const ALREADY_BILLED =
   'This placement is already on an invoice. Void the invoice to change its billing days.';
 
 const PERSON = { select: { id: true, name: true } } as const;
+
+/** The joining columns its client fee is priced from (T-2366): the raise's `JOINING_SELECT` fee part, nothing more. */
+export const PAYOUT_FEE_SELECT = {
+  ...JOINING_FEE_SELECT,
+  submission: {
+    select: {
+      requirement: {
+        select: {
+          ...REQUIREMENT_FEE_SELECT,
+          client: {
+            select: {
+              id: true,
+              feePaise: true,
+              serviceType: true,
+              sourcingFeePaise: true,
+              sourcingFeeBasisPoints: true,
+              sourcingFeeCtcBasis: true,
+              feeCtcBasis: true,
+            },
+          },
+        },
+      },
+    },
+  },
+} satisfies Prisma.JoiningSelect;
+
+/** An incentive of the joining as the payout summary shows it (T-2366). */
+export const PAYOUT_INCENTIVE_SELECT = {
+  id: true,
+  status: true,
+  amountPaise: true,
+  dueOn: true,
+  ruleName: true,
+  recipient: PERSON,
+  heldAt: true,
+} satisfies Prisma.IncentiveSelect;
+
+/** The joining's vendor payout as the payout summary shows it (T-2366). */
+export const PAYOUT_VENDOR_SELECT = {
+  id: true,
+  status: true,
+  amountPaise: true,
+  adjustmentPaise: true,
+  paidPaise: true,
+  dueOn: true,
+  vendor: PERSON,
+} satisfies Prisma.VendorPayoutSelect;
 
 /**
  * What this caller may read about a joining (T-2361): the replacement days, live and snapshot, only for
@@ -427,7 +488,10 @@ export function dateFilter(
  */
 @Injectable()
 export class JoiningsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly revisions: FeeRevisionsService,
+  ) {}
 
   async list(caller: Caller, query: ListJoiningsQuery): Promise<JoiningPage> {
     const filters: Prisma.JoiningWhereInput[] = [
@@ -901,6 +965,51 @@ export class JoiningsService {
       billingDays: dto.billingDays,
       maturesOn: maturesOn(current.joiningDate, dto.billingDays),
     };
+  }
+
+  /**
+   * The three payouts of one joining (T-2366, D-22366), read only: nothing is raised or changed here. 404 outside the
+   * caller's joining scope. The incentives follow `incentiveScope` (a Recruiter only their own; none yet until the raise
+   * sweep writes them); the client fee (`expectedAmount` over the rate snapshot and the terms in force today) and the
+   * latest vendor payout in `vendorPayoutScope` are read only for `canSeeAllJoiningPayouts`.
+   */
+  async payouts(caller: Caller, id: string): Promise<JoiningPayoutsResponse> {
+    await this.assertVisible(caller, id);
+    const all = canSeeAllJoiningPayouts(caller.role);
+    const [fee, incentives, vendorPayout] = await Promise.all([
+      all ? this.clientFee(id) : null,
+      this.prisma.incentive.findMany({
+        where: { AND: [{ joiningId: id }, incentiveScope(caller)] },
+        select: PAYOUT_INCENTIVE_SELECT,
+        orderBy: [{ dueOn: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        take: JOINING_INCENTIVES_MAX,
+      }),
+      all
+        ? this.prisma.vendorPayout.findFirst({
+            where: { AND: [{ joiningId: id }, vendorPayoutScope(caller)] },
+            select: PAYOUT_VENDOR_SELECT,
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          })
+        : null,
+    ]);
+    return shapePayouts(caller.role, id, { fee, incentives, vendorPayout });
+  }
+
+  /** The client fee of a joining the caller may see, priced as the raise and the billing-due list price it (T-2366). */
+  private async clientFee(id: string): Promise<FeePiece> {
+    const row = await this.prisma.joining.findUniqueOrThrow({
+      where: { id },
+      select: PAYOUT_FEE_SELECT,
+    });
+    const { client } = row.submission.requirement;
+    const terms = await this.revisions.applyInForce(
+      [client],
+      indiaDay(new Date()),
+    );
+    const fee = expectedAmount(
+      joiningFeeInput(row, terms.get(client.id) ?? null),
+    );
+    return { ...fee, fromSnapshot: row.rateSnapshotAt !== null };
   }
 
   /** The change log of one joining, newest first, paginated. */

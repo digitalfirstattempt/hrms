@@ -18,6 +18,7 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import type { ListJoiningsQuery } from './dto/list-joinings.query.js';
 import {
@@ -267,7 +268,10 @@ function mock(
 }
 
 const service = (prisma: object) =>
-  new JoiningsService(prisma as unknown as PrismaService);
+  new JoiningsService(
+    prisma as unknown as PrismaService,
+    {} as FeeRevisionsService,
+  );
 
 type CreateDto = Parameters<JoiningsService['create']>[1];
 type UpdateDto = Parameters<JoiningsService['update']>[2];

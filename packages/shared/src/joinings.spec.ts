@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   canScheduleJoining,
+  canSeeAllJoiningPayouts,
   JOINING_DOCUMENT_LABEL,
   JOINING_DOCUMENT_STATUS_LABEL,
   JOINING_DOCUMENT_STATUSES,
   JOINING_DOCUMENT_TYPES,
   JOINING_OUTCOME_STATUSES,
+  JOINING_PAYOUT_ALL_ROLES,
   JOINING_READ_ROLES,
   JOINING_STATUS_LABEL,
   JOINING_STATUSES,
@@ -23,6 +25,18 @@ describe("joining roles", () => {
   it("lets Accounts read joinings but not schedule them", () => {
     expect([...JOINING_READ_ROLES]).toEqual(["BOSS", "MANAGER", "TL", "ACCOUNTS"]);
     expect(canScheduleJoining("ACCOUNTS")).toBe(false);
+  });
+});
+
+describe("joining payouts (T-2366)", () => {
+  it("shows all three payouts to the Owner, Managers and Accounts only", () => {
+    expect(ROLES.filter(canSeeAllJoiningPayouts)).toEqual(["BOSS", "MANAGER", "ACCOUNTS"]);
+    expect([...JOINING_PAYOUT_ALL_ROLES]).toEqual(["BOSS", "MANAGER", "ACCOUNTS"]);
+  });
+
+  it("keeps the fee and vendor payout from a TL and a Recruiter", () => {
+    expect(canSeeAllJoiningPayouts("TL")).toBe(false);
+    expect(canSeeAllJoiningPayouts("RECRUITER")).toBe(false);
   });
 });
 

@@ -24645,6 +24645,39 @@
         ]
       }
     },
+    "/joinings/{id}/payouts": {
+      "get": {
+        "operationId": "JoiningsController_payouts",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoiningPayoutsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Joinings"
+        ]
+      }
+    },
     "/joinings/{id}/billing-days": {
       "patch": {
         "operationId": "JoiningsController_setBillingDays",
@@ -73187,6 +73220,184 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "JoiningClientFee": {
+        "type": "object",
+        "properties": {
+          "amountPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "JD_PERCENT",
+              "JD_SLAB",
+              "JD_FLAT",
+              "SOURCING",
+              "CLIENT_PERCENT",
+              "CLIENT_SLAB",
+              "CLIENT_MILESTONE",
+              "CLIENT"
+            ],
+            "nullable": true
+          },
+          "missing": {
+            "type": "string",
+            "enum": [
+              "OFFERED_CTC",
+              "MONTHLY_TAKE_HOME"
+            ],
+            "nullable": true
+          },
+          "fromSnapshot": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "amountPaise",
+          "basis",
+          "missing",
+          "fromSnapshot"
+        ]
+      },
+      "JoiningIncentive": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "PAID",
+              "REJECTED",
+              "CANCELLED",
+              "LAPSED"
+            ]
+          },
+          "amountPaise": {
+            "type": "integer"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "held": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "amountPaise",
+          "dueOn",
+          "ruleName",
+          "recipient",
+          "held"
+        ]
+      },
+      "JoiningPayoutVendor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "JoiningVendorPayout": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DUE",
+              "PAID",
+              "CANCELLED"
+            ]
+          },
+          "amountPaise": {
+            "type": "integer"
+          },
+          "outstandingPaise": {
+            "type": "integer"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "vendor": {
+            "$ref": "#/components/schemas/JoiningPayoutVendor"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "amountPaise",
+          "outstandingPaise",
+          "dueOn",
+          "vendor"
+        ]
+      },
+      "JoiningPayoutsResponse": {
+        "type": "object",
+        "properties": {
+          "joiningId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientFee": {
+            "$ref": "#/components/schemas/JoiningClientFee"
+          },
+          "incentiveState": {
+            "type": "string",
+            "enum": [
+              "NOT_RAISED",
+              "RAISED"
+            ]
+          },
+          "incentives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JoiningIncentive"
+            }
+          },
+          "vendorPayout": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JoiningVendorPayout"
+              }
+            ]
+          }
+        },
+        "required": [
+          "joiningId",
+          "incentiveState",
+          "incentives"
         ]
       },
       "CreateJoiningDto": {
