@@ -102,3 +102,112 @@ export function decidesOnboarding(
     )
   );
 }
+
+/**
+ * Whether `caller` confirms Joined at this client (T-2363, D-22363): only the Owner and the client's effective onboarding
+ * owner (`onboardingOwnerOf`: the named owner, else the agency's default, else the client's Manager). Anyone else asks
+ * the onboarding owner through a stage-change request. Not joined and the final remark keep `decidesOnboarding`.
+ */
+export function confirmsJoined(
+  caller: { id: string; role: string },
+  client: OnboardingClient,
+): boolean {
+  if (caller.role === 'BOSS') return true;
+  return (
+    caller.id ===
+    onboardingOwnerOf(
+      client.managerId,
+      client.onboardingOwner,
+      client.agency.onboardingOwner,
+    )
+  );
+}
+
+const NAMED_ONBOARDING_PERSON = {
+  ...ONBOARDING_PERSON,
+  name: true,
+} satisfies Prisma.UserSelect;
+
+/** `ONBOARDING_CLIENT` with names, so `joiningConfirmerOf` can say who confirms Joined (T-2363). */
+export const JOINING_CONFIRMER_CLIENT = {
+  managerId: true,
+  manager: { select: { id: true, name: true } },
+  onboardingOwner: { select: NAMED_ONBOARDING_PERSON },
+  agency: { select: { onboardingOwner: { select: NAMED_ONBOARDING_PERSON } } },
+} satisfies Prisma.ClientSelect;
+
+type JoiningConfirmerClient = Prisma.ClientGetPayload<{
+  select: typeof JOINING_CONFIRMER_CLIENT;
+}>;
+
+/** The person who confirms Joined at this client (`onboardingOwnerOf`), with their name (T-2363, D-22363). */
+export function joiningConfirmerOf(client: JoiningConfirmerClient): {
+  id: string;
+  name: string;
+} {
+  const id = onboardingOwnerOf(
+    client.managerId,
+    client.onboardingOwner,
+    client.agency.onboardingOwner,
+  );
+  const person =
+    [client.onboardingOwner, client.agency.onboardingOwner].find(
+      (p) => p?.id === id,
+    ) ?? client.manager;
+  return { id: person.id, name: person.name };
+}
+
+/**
+ * The clients whose effective onboarding owner (`onboardingOwnerOf`) is `user`, as a Prisma `where` (T-2157, T-2363).
+ * A Team Lead only ever owns clients of their own Manager and a Manager only their own (`mayOwnOnboarding`), so the
+ * client's Manager is fixed and the validity check can be written as a filter: the named owner when it is `user`, else
+ * the agency's default when it is `user` and the named owner is missing or not valid, else (a Manager only) the
+ * fallback when neither is valid. Null for any other role: the Owner reaches every client already, and nobody else may
+ * own onboarding.
+ */
+export function onboardingOwnedClients(user: {
+  id: string;
+  role: string;
+  agencyId: string;
+  reportsToId?: string | null;
+}): Prisma.ClientWhereInput | null {
+  const managerId =
+    user.role === 'MANAGER'
+      ? user.id
+      : user.role === 'TL'
+        ? user.reportsToId
+        : null;
+  if (!managerId) return null;
+  // `mayOwnOnboarding` for a client run by `managerId`.
+  const validOwner: Prisma.UserWhereInput = {
+    archivedAt: null,
+    OR: [
+      { role: 'BOSS' },
+      { id: managerId },
+      { role: 'TL', reportsToId: managerId },
+    ],
+  };
+  const namedNotValid: Prisma.ClientWhereInput = {
+    OR: [{ onboardingOwnerId: null }, { onboardingOwner: { NOT: validOwner } }],
+  };
+  const owned: Prisma.ClientWhereInput[] = [
+    { onboardingOwnerId: user.id },
+    { AND: [namedNotValid, { agency: { onboardingOwnerId: user.id } }] },
+  ];
+  if (user.role === 'MANAGER') {
+    owned.push({
+      AND: [
+        namedNotValid,
+        {
+          agency: {
+            OR: [
+              { onboardingOwnerId: null },
+              { onboardingOwner: { NOT: validOwner } },
+            ],
+          },
+        },
+      ],
+    });
+  }
+  return { agencyId: user.agencyId, managerId, OR: owned };
+}

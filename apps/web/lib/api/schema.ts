@@ -16403,6 +16403,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             pendingRequest: components["schemas"]["SubmissionPendingRequest"] | null;
+            joiningConfirmer: components["schemas"]["SubmissionPerson"];
+            confirmsJoined: boolean;
         };
         SubmissionPage: {
             items: components["schemas"]["SubmissionResponse"][];
@@ -18443,6 +18445,7 @@ export interface components {
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "OUT_OF_DATE";
             requestedBy: components["schemas"]["PersonSummary"];
+            approver: components["schemas"]["SubmissionPerson"] | null;
             /** Format: date-time */
             requestedAt: string;
             note: string | null;
@@ -19705,6 +19708,7 @@ export interface components {
             recruiter: components["schemas"]["SubmissionPerson"];
             vendor: components["schemas"]["JoiningVendorSummary"] | null;
             decidesOutcome: boolean;
+            confirmsJoined: boolean;
             droppedAfterJoining: boolean;
             preliminaryRemark: string | null;
             /** Format: uuid */
@@ -40643,7 +40647,7 @@ export interface operations {
                     "application/json": components["schemas"]["StageRequestResponse"];
                 };
             };
-            /** @description Not an approval stage, the same stage, or no joining date. */
+            /** @description Not an approval stage, the same stage, no joining date, or (Team Lead, Manager) not Joined or Joined they confirm themselves. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -40689,7 +40693,7 @@ export interface operations {
                     "application/json": components["schemas"]["StageRequestResponse"];
                 };
             };
-            /** @description You may not decide this request. */
+            /** @description You may not decide this request (Joined: only the onboarding owner or the Owner). */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -115,10 +115,17 @@ export class JoiningResponse {
 
   /**
    * True when the caller decides this joining's outcome (T-2240, D-22240): the Owner, the client's Manager or its
-   * onboarding owner. Only they confirm Joined or Not joined from Pending and write the final remark.
+   * onboarding owner. Only they confirm Not joined from Pending and write the final remark.
    */
   @ApiProperty()
   decidesOutcome: boolean;
+
+  /**
+   * True when the caller confirms Joined directly (T-2363, D-22363): the Owner or the client's onboarding owner. Anyone
+   * else asks the onboarding owner with a stage-change request.
+   */
+  @ApiProperty()
+  confirmsJoined: boolean;
 
   /** True when the candidate was moved to Joined and then to Dropped. */
   @ApiProperty()

@@ -11,6 +11,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
 import {
   SubmissionCandidateSummary,
+  SubmissionPerson,
   SubmissionRejectionReason,
   SubmissionRequirementSummary,
 } from '../../submissions/dto/submission.response.js';
@@ -43,7 +44,7 @@ export class StageRequestResponse {
   @ApiProperty({ type: StageRequestSubmission })
   submission: StageRequestSubmission;
 
-  /** The stage the candidate was at when the Recruiter asked. */
+  /** The stage the candidate was at when the request was made. */
   @ApiProperty({ enum: STAGES })
   fromStage: Stage;
 
@@ -59,6 +60,13 @@ export class StageRequestResponse {
 
   @ApiProperty({ type: PersonSummary })
   requestedBy: PersonSummary;
+
+  /**
+   * Who is asked to decide it (T-2363, D-22363): for Joined the client's onboarding owner, else the requester's direct
+   * line; null when the requester reports to nobody (the Owner decides).
+   */
+  @ApiProperty({ type: SubmissionPerson, nullable: true })
+  approver: SubmissionPerson | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   requestedAt: string;

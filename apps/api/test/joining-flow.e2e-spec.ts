@@ -496,8 +496,9 @@ describe('Joining flow (e2e)', () => {
     });
   });
 
-  // T-2240 (D-22240, FLOW-037 access): only the onboarding person, the client's Manager and the Owner confirm Joined or
-  // Not joined from Pending; every other joining writer gets 403 on that move, the approval of a request included.
+  // T-2240 (D-22240, FLOW-037 access): only the onboarding person, the client's Manager and the Owner confirm Not joined
+  // from Pending; T-2363 (D-22363): only the onboarding person and the Owner confirm Joined. Every other joining writer
+  // gets 403 on that move, the approval of a request included.
   describe('who confirms Joined or Not joined (T-2240)', () => {
     /** A Pending joining whose onboarding person is a second TL under the Manager, not the team's TL. */
     async function pendingWithOnboarder() {
@@ -532,13 +533,14 @@ describe('Joining flow (e2e)', () => {
         managerCookie,
         recCookie,
       } = await pendingWithOnboarder();
-      for (const stage of ['JOINED', 'DROPPED'] as const) {
-        const refused = await move(tlCookie, submissionId, stage);
-        expect(refused.status, JSON.stringify(refused.body)).toBe(403);
-        expect(refused.body.message).toBe(
-          "Only the onboarding owner, the client's Manager or the Owner can confirm Joined or Not joined.",
-        );
-      }
+      const notJoined = await move(tlCookie, submissionId, 'DROPPED');
+      expect(notJoined.status, JSON.stringify(notJoined.body)).toBe(403);
+      expect(notJoined.body.message).toBe(
+        "Only the onboarding owner, the client's Manager or the Owner can confirm Not joined.",
+      );
+      const joined = await move(tlCookie, submissionId, 'JOINED');
+      expect(joined.status, JSON.stringify(joined.body)).toBe(403);
+      expect(joined.body.code).toBe('NOT_JOINING_CONFIRMER');
       expect(await stageOf(submissionId)).toBe('SELECTED');
 
       // The sheet hides the action from them: the joining says who decides.
@@ -586,9 +588,9 @@ describe('Joining flow (e2e)', () => {
       expect(refused.status, JSON.stringify(refused.body)).toBe(403);
       expect(await stageOf(submissionId)).toBe('DROPPED');
 
-      // The client's Manager may overturn it.
-      await move(managerCookie, submissionId, 'JOINED').expect(200);
-      expect(await stageOf(submissionId)).toBe('JOINED');
+      // So may the client's Manager while a TL owns onboarding (T-2363): only the onboarding person confirms Joined.
+      await move(managerCookie, submissionId, 'JOINED').expect(403);
+      expect(await stageOf(submissionId)).toBe('DROPPED');
     });
 
     it("lets the onboarding person, the client's Manager and the Owner confirm", async () => {

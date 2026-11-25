@@ -36,7 +36,10 @@ import {
   peopleScope,
   requirementScope,
   rewardScope,
+  onboardingJoiningScope,
   stageChangeScope,
+  stageRequestScope,
+  stageRequestWriteScope,
   submissionScope,
   submissionWriteScope,
   taskScope,
@@ -50,6 +53,7 @@ import {
   vendorScope,
   vendorScopeSql,
 } from './data-scope.js';
+import { onboardingOwnedClients } from '../clients/onboarding-owner.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const MY_MANAGER = '0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d';
@@ -150,6 +154,65 @@ describe('data scope', () => {
     it('follows a wider Recruiter record scope like submissionScope', () => {
       const wide = { ...as('RECRUITER'), recordScope: 'AGENCY' as const };
       expect(partnerSubmissionScope(wide)).toEqual(submissionScope(wide));
+    });
+  });
+
+  describe('stage requests and the onboarding owner (T-2363, D-22363)', () => {
+    const tlToConfirm = {
+      toStage: 'JOINED',
+      submission: {
+        requirement: { client: onboardingOwnedClients(as('TL')) },
+      },
+    };
+
+    it('adds, for a TL, the Joined requests of clients they own onboarding for', () => {
+      expect(stageRequestScope(as('TL'))).toEqual({
+        OR: [{ submission: submissionScope(as('TL')) }, tlToConfirm],
+      });
+      expect(stageRequestWriteScope(as('TL'))).toEqual({
+        OR: [{ submission: submissionWriteScope(as('TL')) }, tlToConfirm],
+      });
+      // Bound to the TL's agency and their Manager's clients.
+      expect(tlToConfirm.submission.requirement.client).toMatchObject({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        managerId: MY_MANAGER,
+      });
+    });
+
+    it.each<Role>(['BOSS', 'MANAGER', 'RECRUITER', 'ACCOUNTS'])(
+      'leaves a %s with the submission scope alone (never a {} inside OR)',
+      (role) => {
+        expect(stageRequestScope(as(role))).toEqual({
+          submission: submissionScope(as(role)),
+        });
+        expect(stageRequestWriteScope(as(role))).toEqual({
+          submission: submissionWriteScope(as(role)),
+        });
+      },
+    );
+
+    it('leaves a TL with no Manager with their own scope', () => {
+      expect(stageRequestScope(as('TL', null))).toEqual({
+        submission: submissionScope(as('TL', null)),
+      });
+    });
+
+    it('reads an agency-wide TL with their own scope alone, but still writes the Joined requests they confirm', () => {
+      const wide = { ...as('TL'), recordScope: 'AGENCY' as const };
+      expect(stageRequestScope(wide)).toEqual({
+        submission: submissionScope(wide),
+      });
+      expect(stageRequestWriteScope(wide)).toEqual({
+        OR: [{ submission: submissionWriteScope(wide) }, tlToConfirm],
+      });
+    });
+
+    it('gives onboardingJoiningScope the same clients, for a TL only', () => {
+      expect(onboardingJoiningScope(as('TL'))).toEqual({
+        submission: tlToConfirm.submission,
+      });
+      expect(onboardingJoiningScope(as('MANAGER'))).toEqual(NOTHING);
+      expect(onboardingJoiningScope(as('TL', null))).toEqual(NOTHING);
     });
   });
 

@@ -10,6 +10,7 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { inAgency } from './agency.js';
+import { onboardingOwnedClients } from '../clients/onboarding-owner.js';
 
 /**
  * Data scope (T-103, D-010). Each builder returns the Prisma `where` that limits a model
@@ -1215,37 +1216,24 @@ export function joiningScope(user: Caller): Prisma.JoiningWhereInput {
  * it; dashboards and reports keep the team scope.
  */
 export function onboardingJoiningScope(user: Caller): Prisma.JoiningWhereInput {
-  if (user.role !== 'TL' || !user.reportsToId) return NOTHING;
-  const managerId = user.reportsToId;
-  // `mayOwnOnboarding` for a client run by `managerId`.
-  const validOwner: Prisma.UserWhereInput = {
-    archivedAt: null,
-    OR: [
-      { role: 'BOSS' },
-      { id: managerId },
-      { role: 'TL', reportsToId: managerId },
-    ],
-  };
-  return {
-    submission: {
-      requirement: {
-        client: {
-          agencyId: user.agencyId,
-          managerId,
-          OR: [
-            { onboardingOwnerId: user.id },
-            {
-              agency: { onboardingOwnerId: user.id },
-              OR: [
-                { onboardingOwnerId: null },
-                { onboardingOwner: { NOT: validOwner } },
-              ],
-            },
-          ],
-        },
-      },
-    },
-  };
+  if (user.role !== 'TL') return NOTHING;
+  const client = onboardingOwnedClients(user);
+  return client ? { submission: { requirement: { client } } } : NOTHING;
+}
+
+/**
+ * Joined requests a Team Lead confirms as the client's onboarding owner (T-2363, D-22363), as a `where`; null for every
+ * other role. The onboarding owner may be a TL whose team does not own the submission (`mayOwnOnboarding`), so the
+ * stage-request scopes add these. The Owner and a Manager (who only ever owns their own clients) reach them already.
+ */
+function joinedRequestsToConfirm(
+  user: Caller,
+): Prisma.StageChangeRequestWhereInput | null {
+  if (user.role !== 'TL') return null;
+  const client = onboardingOwnedClients(user);
+  return client
+    ? { toStage: 'JOINED', submission: { requirement: { client } } }
+    : null;
 }
 
 /** Interviews a caller may change: the write scope of their submission (T-865, D-591). */
@@ -1262,7 +1250,9 @@ export function joiningWriteScope(user: Caller): Prisma.JoiningWhereInput {
 export function stageRequestWriteScope(
   user: Caller,
 ): Prisma.StageChangeRequestWhereInput {
-  return { submission: submissionWriteScope(user) };
+  const own = { submission: submissionWriteScope(user) };
+  const toConfirm = joinedRequestsToConfirm(user);
+  return toConfirm ? { OR: [own, toConfirm] } : own;
 }
 
 /** Offer letters follow their submission (T-785, D-120). */
@@ -1277,11 +1267,18 @@ export function offerLetterWriteScope(
   return { submission: submissionWriteScope(user) };
 }
 
-/** Stage-change requests follow their submission (T-800, D-133). */
+/**
+ * Stage-change requests follow their submission (T-800, D-133), plus, for a Team Lead, the Joined requests they confirm
+ * as the client's onboarding owner (T-2363, D-22363). An agency-wide TL already reads every request, and a builder's
+ * `{}` must never sit inside `OR`, so their own scope is returned alone.
+ */
 export function stageRequestScope(
   user: Caller,
 ): Prisma.StageChangeRequestWhereInput {
-  return { submission: submissionScope(user) };
+  const own = { submission: submissionScope(user) };
+  const toConfirm = joinedRequestsToConfirm(user);
+  if (!toConfirm || recordOwnerFilter(user) === null) return own;
+  return { OR: [own, toConfirm] };
 }
 
 /** Stage-change log rows follow their submission. */

@@ -1,0 +1,31 @@
+import { describe, expect, it, vi } from "vitest";
+import { statusChoices } from "./joining-status";
+
+// The section's imports reach the API client, which needs NEXT_PUBLIC_API_URL; the helper under test makes no call.
+vi.mock("@/lib/api/client", () => ({ api: {} }));
+
+const who = (decidesOutcome: boolean, confirmsJoined: boolean) => ({ decidesOutcome, confirmsJoined });
+
+describe("statusChoices (T-2240, T-2363)", () => {
+  it("offers Joined and Not joined from Pending to the onboarding owner and the Owner", () => {
+    expect(statusChoices("SCHEDULED", who(true, true))).toEqual(["JOINED", "NOT_JOINED"]);
+    expect(statusChoices("NOT_JOINED", who(true, true))).toEqual(["JOINED"]);
+  });
+
+  it("offers only Not joined to the client's Manager who is not the onboarding owner", () => {
+    expect(statusChoices("SCHEDULED", who(true, false))).toEqual(["NOT_JOINED"]);
+    // Not joined back to Joined is a Joined confirmation: nothing left to offer.
+    expect(statusChoices("NOT_JOINED", who(true, false))).toEqual([]);
+  });
+
+  it("offers nothing from Pending or Not joined to anyone who decides neither", () => {
+    expect(statusChoices("SCHEDULED", who(false, false))).toEqual([]);
+    expect(statusChoices("NOT_JOINED", who(false, false))).toEqual([]);
+  });
+
+  it("leaves the moves after Joined to every joining writer (a drop after joining and its correction)", () => {
+    expect(statusChoices("JOINED", who(false, false))).toEqual(["ACTIVE", "DROPPED"]);
+    expect(statusChoices("ACTIVE", who(false, false))).toEqual(["JOINED", "DROPPED"]);
+    expect(statusChoices("DROPPED", who(false, false))).toEqual(["JOINED"]);
+  });
+});

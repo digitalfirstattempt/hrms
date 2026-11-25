@@ -798,6 +798,33 @@ describe('JoiningsService.list: scope wiring', () => {
     );
     expect(page.items[0]).not.toHaveProperty('_count');
   });
+
+  it('says the client’s Manager decides Not joined but confirms Joined only while nobody else owns onboarding (T-2363)', async () => {
+    const { prisma } = mock();
+    const named = joiningRow();
+    named.submission.requirement.client = {
+      ...named.submission.requirement.client,
+      onboardingOwner: {
+        id: 'tl',
+        role: 'TL',
+        reportsToId: ME,
+        archivedAt: null,
+      },
+    } as never;
+    prisma.joining.findMany.mockResolvedValue([joiningRow(), named]);
+    prisma.joining.count.mockResolvedValue(2);
+    const [fallback, owned] = (
+      await service(prisma).list(caller('MANAGER'), query())
+    ).items;
+    expect(fallback).toMatchObject({
+      decidesOutcome: true,
+      confirmsJoined: true,
+    });
+    expect(owned).toMatchObject({
+      decidesOutcome: true,
+      confirmsJoined: false,
+    });
+  });
 });
 
 describe('JoiningsService.changes', () => {

@@ -41,8 +41,8 @@ const ALL = "all";
 
 /**
  * Stage-change requests inside Candidates (T-800, D-133): a Recruiter's asks to move a candidate to Selected, Joined or
- * Dropped, with their status, who and when. The Team Lead or Manager in the chain approves or rejects; the
- * Recruiter cancels their own. Rows follow the caller's scope and the buttons follow `canDecide` / `canCancel` (API).
+ * Dropped, and anyone's ask for Joined (T-2363, D-22363), with their status, who and when. The Team Lead or Manager in
+ * the chain approves or rejects, and for Joined the client's onboarding owner; whoever asked cancels their own. Rows follow the caller's scope and the buttons follow `canDecide` / `canCancel` (API).
  */
 export function RequestsView() {
   const me = useCurrentUser();
@@ -75,7 +75,7 @@ function RequestsBody() {
     <>
       <PageHeader
         title="Stage requests"
-        description="A Recruiter asks here to move a candidate to Selected, Joined or Dropped. Their Team Lead or Manager approves it before the candidate moves."
+        description="A Recruiter asks here to move a candidate to Selected or Dropped, and their Team Lead or Manager approves it. A move to Joined goes to the client's onboarding owner, who confirms it."
         actions={<ViewSwitch current="requests" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -121,7 +121,7 @@ function RequestsBody() {
             title={view === "decide" ? "Nothing to approve" : "No requests yet"}
             hint={
               view === "decide"
-                ? "Requests from the Recruiters who report to you show up here."
+                ? "Requests from the Recruiters who report to you, and Joined requests for clients whose onboarding you own, show up here."
                 : decides
                   ? "Nothing matches. Requests from your team show up here."
                   : "Open a candidate and use Move stage to ask for Selected, Joined or Dropped."
@@ -230,6 +230,9 @@ function RequestStatus({ request }: { request: StageRequest }) {
   return (
     <>
       <StatusBadge tone={STAGE_REQUEST_TONE[request.status as StageRequestStatus]}>{STAGE_REQUEST_STATUS_LABEL[request.status]}</StatusBadge>
+      {request.status === "PENDING" && request.approver && (
+        <span className="mt-1 block text-xs text-muted-foreground sm:whitespace-nowrap">With {request.approver.name}</span>
+      )}
       {request.decidedBy && request.decidedAt && (
         <span className="mt-1 block text-xs text-muted-foreground sm:whitespace-nowrap">
           {request.decidedBy.name} · {formatDateTime(request.decidedAt)}

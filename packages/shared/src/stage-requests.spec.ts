@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { ROLES } from "./roles.js";
-import { APPROVAL_STAGES, STAGE_REQUEST_STATUSES, STAGE_REQUEST_STATUS_LABEL, needsApprovalMessage, needsStageApproval } from "./stage-requests.js";
+import {
+  APPROVAL_STAGES,
+  NOT_JOINING_CONFIRMER,
+  NOT_JOINING_CONFIRMER_MESSAGE,
+  STAGE_REQUEST_STATUSES,
+  STAGE_REQUEST_STATUS_LABEL,
+  joinedNeedsConfirmation,
+  needsApprovalMessage,
+  needsStageApproval,
+  sentForConfirmationMessage,
+} from "./stage-requests.js";
 import { STAGES } from "./stages.js";
 
 describe("stage-change approval (D-133)", () => {
@@ -8,10 +18,10 @@ describe("stage-change approval (D-133)", () => {
     expect([...APPROVAL_STAGES]).toEqual(["SELECTED", "JOINED", "DROPPED"]);
   });
 
-  it("makes only a Recruiter ask, and only for an approval stage", () => {
+  it("makes only a Recruiter ask their line, and only for Selected or Dropped (Joined goes to the onboarding owner, T-2363)", () => {
     for (const role of ROLES) {
       for (const stage of STAGES) {
-        const expected = role === "RECRUITER" && (APPROVAL_STAGES as readonly string[]).includes(stage);
+        const expected = role === "RECRUITER" && (stage === "SELECTED" || stage === "DROPPED");
         expect(needsStageApproval(role, stage), `${role} to ${stage}`).toBe(expected);
       }
     }
@@ -23,5 +33,23 @@ describe("stage-change approval (D-133)", () => {
 
   it("labels every status", () => {
     expect(STAGE_REQUEST_STATUSES.map((s) => STAGE_REQUEST_STATUS_LABEL[s])).toEqual(["Pending", "Approved", "Rejected", "Cancelled", "Out of date"]);
+  });
+});
+
+describe("who confirms Joined (T-2363, D-22363)", () => {
+  it("lets only the Owner and the onboarding owner move to Joined directly", () => {
+    for (const role of ROLES) {
+      expect(joinedNeedsConfirmation(role, false), `${role}, not the onboarding owner`).toBe(role !== "BOSS");
+      expect(joinedNeedsConfirmation(role, true), `${role}, the onboarding owner`).toBe(false);
+    }
+  });
+
+  it("names who confirms in the sentence the asker sees", () => {
+    expect(sentForConfirmationMessage("Deepa")).toBe("Sent to Deepa for confirmation.");
+  });
+
+  it("gives the refusal a code and a sentence that points to the request", () => {
+    expect(NOT_JOINING_CONFIRMER).toBe("NOT_JOINING_CONFIRMER");
+    expect(NOT_JOINING_CONFIRMER_MESSAGE).toContain("Send a request to the onboarding owner");
   });
 });
