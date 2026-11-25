@@ -190,6 +190,7 @@ enum SubmissionStatus {
   SELECTED_HOLD
   REJECTED
   NOT_INTERESTED
+  NO_SHOW
 }
 
 enum ClientStatus {

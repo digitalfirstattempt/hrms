@@ -11,6 +11,8 @@ import {
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
   LINEUP_STATUS_SETS,
+  NO_SHOW_MOVE,
+  SUBMISSION_STATUS_LABEL,
   interviewResultNeedsReason,
   isInterviewPending,
   needsStageApproval,
@@ -313,6 +315,27 @@ export function timeOnlyAdded(
     indiaDay(next.at) === indiaDay(current.scheduledAt)
   );
 }
+
+/**
+ * True when a change records a No show that drops the candidate (T-2357, D-22357): the status changes to No show
+ * without a new time. A reschedule keeps the candidate in the interview stage.
+ */
+export function noShowRecorded(
+  moved: boolean,
+  statusChanged: boolean,
+  status: InterviewStatus,
+): boolean {
+  return !moved && statusChanged && status === 'NO_SHOW';
+}
+
+/**
+ * The stages a No show drops the candidate from (T-2357, D-22357): the interview stages. A candidate already Selected,
+ * Joined or Dropped stays where it is, so tidying up an old round never undoes a later outcome.
+ */
+export const NO_SHOW_DROPS_FROM: readonly Stage[] = [
+  'INTERVIEW_SCHEDULED',
+  'INTERVIEW_COMPLETED',
+];
 
 /**
  * The pipeline stage an interview status moves the candidate to, with the note its stage-change
@@ -843,9 +866,21 @@ export class InterviewsService {
     const resultChanged = result !== undefined && result !== current.result;
     const nextResult =
       result ?? (status === 'COMPLETED' ? current.result : null);
+    // A result, or a No show (T-2357, D-22357), moves the candidate like a person's move.
     const resultMove = result
-      ? await this.resultMove(caller, current, result, dto.note)
-      : null;
+      ? await this.resultMove(caller, current, {
+          target: INTERVIEW_RESULT_MOVE[result],
+          label: INTERVIEW_RESULT_LABEL[result],
+          note: dto.note,
+        })
+      : noShowRecorded(moved, statusChanged, status)
+        ? await this.resultMove(caller, current, {
+            target: NO_SHOW_MOVE,
+            label: SUBMISSION_STATUS_LABEL[NO_SHOW_MOVE.status],
+            note: dto.note,
+            onlyFrom: NO_SHOW_DROPS_FROM,
+          })
+        : null;
 
     try {
       await this.writeUpdate(caller, id, dto, {
@@ -970,7 +1005,8 @@ export class InterviewsService {
         },
       });
       if (resultMove?.kind === 'ASK') {
-        // A Recruiter's dropping or selecting result asks for the move (T-2128, D-2371); the round is still completed.
+        // A Recruiter's dropping or selecting result, or No show (T-2357), asks for the move (T-2128, D-2371); the
+        // round is still marked.
         await raiseStageRequest(tx, {
           submissionId: resultMove.submissionId,
           candidateName: resultMove.candidateName,
@@ -1009,18 +1045,22 @@ export class InterviewsService {
   }
 
   /**
-   * Where a result puts the candidate (T-2059, D-2282), checked like a person's move before the transaction: a
-   * Recruiter's result that would move to Selected or Dropped raises a stage-change request instead (`ASK`, T-2128,
-   * D-2371; 409 while one is already waiting), and the agency's pipeline rules apply (D-662). Null when the candidate is
-   * already at that stage and status.
+   * Where a result (T-2059, D-2282) or a No show (T-2357, D-22357) puts the candidate, checked like a person's move
+   * before the transaction: a Recruiter's move to Selected or Dropped raises a stage-change request instead (`ASK`,
+   * T-2128, D-2371; 409 while one is already waiting), and the agency's pipeline rules apply (D-662). Null when the
+   * candidate is already at that stage and status, or (with `onlyFrom`) at a stage it does not move from.
    */
   private async resultMove(
     caller: Caller,
     current: InterviewRow,
-    result: InterviewResult,
-    note: string | null | undefined,
+    move: {
+      target: { stage: Stage; status: SubmissionStatus | null };
+      label: string;
+      note: string | null | undefined;
+      onlyFrom?: readonly Stage[];
+    },
   ): Promise<ResultMove | null> {
-    const target = INTERVIEW_RESULT_MOVE[result];
+    const { target, label, note, onlyFrom } = move;
     const submission = await this.prisma.submission.findUniqueOrThrow({
       where: { id: current.submission.id },
       select: {
@@ -1031,8 +1071,9 @@ export class InterviewsService {
       },
     });
     if (
-      submission.stage === target.stage &&
-      submission.status === target.status
+      (submission.stage === target.stage &&
+        submission.status === target.status) ||
+      (onlyFrom && !onlyFrom.includes(submission.stage))
     ) {
       return null;
     }
@@ -1065,7 +1106,7 @@ export class InterviewsService {
       from: submission.stage,
       to: target.stage,
       status: target.status,
-      note: `Round ${current.round}: ${INTERVIEW_RESULT_LABEL[result]}${reason ? `. ${reason}` : ''}`,
+      note: `Round ${current.round}: ${label}${reason ? `. ${reason}` : ''}`,
     };
   }
 

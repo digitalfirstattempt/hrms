@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
@@ -28,7 +29,9 @@ import {
   tallyBreakdown,
   DEFAULT_LINEUP_RULE,
   lineupWhere,
+  NO_SHOW_DROPS_FROM,
   nextRound,
+  noShowRecorded,
   originalTimeSetOf,
   outcomeNeedsReason,
   revivesInterview,
@@ -44,6 +47,31 @@ import {
   type StartBound,
 } from './schedule-round.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
+import {
+  assertOutcomeDecider,
+  changeStage,
+} from '../submissions/change-stage.js';
+import {
+  ALREADY_PENDING,
+  raiseStageRequest,
+} from '../stage-requests/raise-stage-request.js';
+
+// The move a No show makes (T-2357) goes through the shared move helpers; they are spied on here and
+// tested in their own specs. The other helpers of those modules stay real.
+vi.mock('../pipeline-config/pipeline-rules.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  assertMoveAllowed: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../submissions/change-stage.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  assertOutcomeDecider: vi.fn().mockResolvedValue(undefined),
+  changeStage: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../stage-requests/raise-stage-request.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  raiseStageRequest: vi.fn().mockResolvedValue('request-1'),
+}));
 
 describe('originalTimeSetOf (T-2241b)', () => {
   const day = new Date('2026-12-06T18:30:00Z');
@@ -509,6 +537,8 @@ function mock(
     roundTaken?: boolean;
     current?: ReturnType<typeof interviewRow> | null;
     updated?: number;
+    /** The submission a No show or result move reads before the transaction (T-2357). */
+    pipeline?: { stage: string; status?: string | null; pending?: number };
   } = {},
 ) {
   const order: string[] = [];
@@ -569,6 +599,15 @@ function mock(
             ? { id: SUBMISSION, stage: 'SCREENING' }
             : over.submission,
         ),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({
+        stage: over.pipeline?.stage ?? 'SCREENING',
+        status: over.pipeline?.status ?? null,
+        candidate: { name: 'Deepa' },
+        stageRequests: Array.from(
+          { length: over.pipeline?.pending ?? 0 },
+          (_, i) => ({ id: `request-${i}` }),
+        ),
+      }),
     },
     interview: {
       findFirst: vi
@@ -1129,7 +1168,7 @@ describe('InterviewsService.update: a new status', () => {
   });
 
   it.each(['CANCELLED', 'NO_SHOW'] as const)(
-    '%s logs the change but leaves the stage alone, and needs no lock',
+    '%s logs the change but leaves the stage alone (No show: candidate not in an interview stage), and needs no lock',
     async (status) => {
       const { prisma, tx } = mock();
       await service(prisma).update(caller(), INTERVIEW, updateDto({ status }));
@@ -1214,6 +1253,313 @@ describe('InterviewsService.update: a new status', () => {
     expect(tx.interviewChange.create).toHaveBeenCalledTimes(1);
     expect(tx.submission.updateMany).not.toHaveBeenCalled();
     expect(tx.submissionStageChange.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('noShowRecorded and NO_SHOW_DROPS_FROM (T-2357)', () => {
+  it('is true only for a status change to No show without a new time', () => {
+    expect(noShowRecorded(false, true, 'NO_SHOW')).toBe(true);
+    expect(noShowRecorded(true, true, 'NO_SHOW')).toBe(false);
+    expect(noShowRecorded(false, false, 'NO_SHOW')).toBe(false);
+    for (const status of ['SCHEDULED', 'COMPLETED', 'CANCELLED'] as const) {
+      expect(noShowRecorded(false, true, status)).toBe(false);
+    }
+  });
+
+  it('drops only from the interview stages', () => {
+    expect([...NO_SHOW_DROPS_FROM]).toEqual([
+      'INTERVIEW_SCHEDULED',
+      'INTERVIEW_COMPLETED',
+    ]);
+  });
+});
+
+describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357)', () => {
+  beforeEach(() => {
+    vi.mocked(assertMoveAllowed).mockReset().mockResolvedValue(undefined);
+    vi.mocked(assertOutcomeDecider).mockReset().mockResolvedValue(undefined);
+    vi.mocked(changeStage).mockReset().mockResolvedValue(undefined);
+    vi.mocked(raiseStageRequest).mockReset().mockResolvedValue('request-1');
+  });
+
+  const noShow = (note: string | null | undefined = 'Phone switched off') =>
+    ({ status: 'NO_SHOW', note }) as UpdateDto;
+
+  it.each(['BOSS', 'MANAGER', 'TL'] as const)(
+    'a %s records No show: Dropped / No show with the reason in the stage log, after the change row',
+    async (role) => {
+      const { prisma, tx, order } = mock({
+        current: interviewRow({ round: 2 }),
+        pipeline: { stage: 'INTERVIEW_SCHEDULED' },
+      });
+      vi.mocked(changeStage).mockImplementation(async () => {
+        order.push('change stage');
+      });
+      await service(prisma).update(caller(role), INTERVIEW, noShow());
+      expect(prisma.submission.findUniqueOrThrow).toHaveBeenCalledWith({
+        where: { id: SUBMISSION },
+        select: expect.objectContaining({
+          stage: true,
+          status: true,
+          stageRequests: { where: { status: 'PENDING' }, select: { id: true } },
+        }),
+      });
+      expect(assertMoveAllowed).toHaveBeenCalledWith(prisma, {
+        submissionId: SUBMISSION,
+        from: 'INTERVIEW_SCHEDULED',
+        to: 'DROPPED',
+        note: 'Phone switched off',
+      });
+      expect(assertOutcomeDecider).toHaveBeenCalledWith(prisma, caller(role), {
+        submissionId: SUBMISSION,
+        from: 'INTERVIEW_SCHEDULED',
+        to: 'DROPPED',
+      });
+      expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+        fromStatus: 'SCHEDULED',
+        toStatus: 'NO_SHOW',
+        note: 'Phone switched off',
+        rescheduleSide: null,
+        result: null,
+      });
+      expect(changeStage).toHaveBeenCalledWith(tx, {
+        submissionId: SUBMISSION,
+        from: 'INTERVIEW_SCHEDULED',
+        to: 'DROPPED',
+        status: 'NO_SHOW',
+        note: 'Round 2: No show. Phone switched off',
+        changedById: ME,
+      });
+      expect(raiseStageRequest).not.toHaveBeenCalled();
+      // No revive lock: a No show never needs the dropped check.
+      expect(tx.$queryRaw).not.toHaveBeenCalled();
+      expect(order.indexOf('change log')).toBeLessThan(
+        order.indexOf('change stage'),
+      );
+    },
+  );
+
+  it('drops a candidate at Interview completed (a later round missed)', async () => {
+    const { prisma, tx } = mock({
+      current: interviewRow({ round: 3 }),
+      pipeline: { stage: 'INTERVIEW_COMPLETED', status: 'SELECTED_HOLD' },
+    });
+    await service(prisma).update(caller(), INTERVIEW, noShow('Did not come'));
+    expect(changeStage).toHaveBeenCalledWith(tx, {
+      submissionId: SUBMISSION,
+      from: 'INTERVIEW_COMPLETED',
+      to: 'DROPPED',
+      status: 'NO_SHOW',
+      note: 'Round 3: No show. Did not come',
+      changedById: ME,
+    });
+  });
+
+  it('trims the reason in the stage-log note', async () => {
+    const { prisma } = mock({ pipeline: { stage: 'INTERVIEW_SCHEDULED' } });
+    await service(prisma).update(caller(), INTERVIEW, noShow('  Sick  '));
+    expect(vi.mocked(changeStage).mock.calls[0]?.[1].note).toBe(
+      'Round 2: No show. Sick',
+    );
+  });
+
+  it.each([undefined, null, '', '   '])(
+    'is 400 without a reason (%j) and reads or writes nothing',
+    async (note) => {
+      const { prisma, tx } = mock({
+        pipeline: { stage: 'INTERVIEW_SCHEDULED' },
+      });
+      await expect(
+        service(prisma).update(caller(), INTERVIEW, {
+          status: 'NO_SHOW',
+          note,
+        } as UpdateDto),
+      ).rejects.toThrow(new BadRequestException(OUTCOME_REASON_REQUIRED));
+      expect(prisma.submission.findUniqueOrThrow).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(tx.interviewChange.create).not.toHaveBeenCalled();
+      expect(changeStage).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a Recruiter raises a stage-change request instead of moving, and the round is still marked (D-2371)', async () => {
+    const { prisma, tx } = mock({ pipeline: { stage: 'INTERVIEW_SCHEDULED' } });
+    await service(prisma).update(caller('RECRUITER'), INTERVIEW, noShow());
+    expect(tx.interview.updateMany.mock.calls[0]?.[0].data.status).toBe(
+      'NO_SHOW',
+    );
+    expect(tx.interviewChange.create).toHaveBeenCalledTimes(1);
+    expect(raiseStageRequest).toHaveBeenCalledWith(tx, {
+      submissionId: SUBMISSION,
+      candidateName: 'Deepa',
+      requester: caller('RECRUITER'),
+      from: 'INTERVIEW_SCHEDULED',
+      to: 'DROPPED',
+      toStatus: 'NO_SHOW',
+      note: 'Round 2: No show. Phone switched off',
+    });
+    expect(changeStage).not.toHaveBeenCalled();
+    // The approver is checked when the request is approved, not now.
+    expect(assertOutcomeDecider).not.toHaveBeenCalled();
+    expect(assertMoveAllowed).toHaveBeenCalledTimes(1);
+  });
+
+  it("is 409 for a Recruiter's No show while another request for the candidate waits, and writes nothing", async () => {
+    const { prisma } = mock({
+      pipeline: { stage: 'INTERVIEW_SCHEDULED', pending: 1 },
+    });
+    await expect(
+      service(prisma).update(caller('RECRUITER'), INTERVIEW, noShow()),
+    ).rejects.toThrow(new ConflictException(ALREADY_PENDING));
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('is 403 when the caller may not decide the outcome, and writes nothing', async () => {
+    const { prisma } = mock({ pipeline: { stage: 'INTERVIEW_SCHEDULED' } });
+    const refused = new ForbiddenException(
+      'You do not have permission to do this.',
+    );
+    vi.mocked(assertOutcomeDecider).mockRejectedValue(refused);
+    await expect(
+      service(prisma).update(caller('TL'), INTERVIEW, noShow()),
+    ).rejects.toThrow(refused);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("is refused by the agency's pipeline rules like any move, and writes nothing", async () => {
+    const { prisma } = mock({ pipeline: { stage: 'INTERVIEW_SCHEDULED' } });
+    const refused = new BadRequestException('This move is not allowed.');
+    vi.mocked(assertMoveAllowed).mockRejectedValue(refused);
+    await expect(
+      service(prisma).update(caller(), INTERVIEW, noShow()),
+    ).rejects.toThrow(refused);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('is 404 for an interview outside the caller scope, before any move check', async () => {
+    const { prisma } = mock({
+      current: null,
+      pipeline: { stage: 'INTERVIEW_SCHEDULED' },
+    });
+    await expect(
+      service(prisma).update(caller('RECRUITER'), INTERVIEW, noShow()),
+    ).rejects.toThrow(new NotFoundException('This interview was not found.'));
+    expect(prisma.interview.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
+      { id: INTERVIEW },
+      interviewScope(caller('RECRUITER')),
+      { submission: LIVE_SUBMISSION },
+    ]);
+    expect(prisma.submission.findUniqueOrThrow).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it.each(['SCREENING', 'SELECTED', 'JOINED', 'DROPPED'] as const)(
+    'leaves a candidate at %s where it is: the No show is logged, no move or request',
+    async (stage) => {
+      const { prisma, tx } = mock({
+        pipeline: { stage, status: stage === 'DROPPED' ? 'REJECTED' : null },
+      });
+      await service(prisma).update(caller('RECRUITER'), INTERVIEW, noShow());
+      expect(tx.interviewChange.create).toHaveBeenCalledTimes(1);
+      expect(changeStage).not.toHaveBeenCalled();
+      expect(raiseStageRequest).not.toHaveBeenCalled();
+      expect(assertMoveAllowed).not.toHaveBeenCalled();
+      expect(tx.submissionStageChange.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does nothing more for a candidate already Dropped / No show', async () => {
+    const { prisma, tx } = mock({
+      pipeline: { stage: 'DROPPED', status: 'NO_SHOW' },
+    });
+    await service(prisma).update(caller(), INTERVIEW, noShow());
+    expect(tx.interviewChange.create).toHaveBeenCalledTimes(1);
+    expect(changeStage).not.toHaveBeenCalled();
+  });
+
+  it('a No show that does not change the status (already No show) moves nothing', async () => {
+    const { prisma } = mock({
+      current: interviewRow({ status: 'NO_SHOW' }),
+      pipeline: { stage: 'INTERVIEW_SCHEDULED' },
+    });
+    await service(prisma).update(caller(), INTERVIEW, noShow());
+    expect(prisma.submission.findUniqueOrThrow).not.toHaveBeenCalled();
+    expect(changeStage).not.toHaveBeenCalled();
+  });
+
+  it('a reschedule keeps the candidate in Interview scheduled and the old date in the change row', async () => {
+    const { prisma, tx } = mock({
+      lockedStage: 'INTERVIEW_SCHEDULED',
+      pipeline: { stage: 'INTERVIEW_SCHEDULED' },
+    });
+    await service(prisma).update(
+      caller(),
+      INTERVIEW,
+      updateDto({ scheduledAt: T1.toISOString(), note: 'Client busy' }),
+    );
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      fromScheduledAt: T0,
+      toScheduledAt: T1,
+      fromStatus: 'SCHEDULED',
+      toStatus: 'SCHEDULED',
+    });
+    expect(prisma.submission.findUniqueOrThrow).not.toHaveBeenCalled();
+    expect(changeStage).not.toHaveBeenCalled();
+    expect(raiseStageRequest).not.toHaveBeenCalled();
+    // Already at Interview scheduled: advanceStage moves nothing forward.
+    expect(tx.submissionStageChange.create).not.toHaveBeenCalled();
+  });
+
+  it('a reschedule of a No-show round re-opens it as Scheduled and never drops', async () => {
+    const { prisma, tx } = mock({
+      lockedStage: 'INTERVIEW_SCHEDULED',
+      current: interviewRow({ status: 'NO_SHOW' }),
+      pipeline: { stage: 'INTERVIEW_SCHEDULED' },
+    });
+    await service(prisma).update(
+      caller(),
+      INTERVIEW,
+      updateDto({ scheduledAt: T1.toISOString() }),
+    );
+    expect(tx.interview.updateMany.mock.calls[0]?.[0].data.status).toBe(
+      'SCHEDULED',
+    );
+    expect(changeStage).not.toHaveBeenCalled();
+  });
+
+  it('a No show sent with a new time is a reschedule: the status is kept as sent, no drop', async () => {
+    const { prisma } = mock({
+      lockedStage: 'INTERVIEW_SCHEDULED',
+      pipeline: { stage: 'INTERVIEW_SCHEDULED' },
+    });
+    await service(prisma).update(
+      caller(),
+      INTERVIEW,
+      updateDto({ scheduledAt: T1.toISOString(), status: 'NO_SHOW' }),
+    );
+    expect(prisma.submission.findUniqueOrThrow).not.toHaveBeenCalled();
+    expect(changeStage).not.toHaveBeenCalled();
+  });
+
+  it('a No show after an earlier reschedule still drops the candidate', async () => {
+    // The round was moved before (its change row is history); now it is missed.
+    const { prisma, tx } = mock({
+      current: { ...interviewRow({ scheduledAt: T1 }), rescheduleCount: 1 },
+      pipeline: { stage: 'INTERVIEW_SCHEDULED' },
+    } as Parameters<typeof mock>[0]);
+    await service(prisma).update(caller(), INTERVIEW, noShow('Did not come'));
+    expect(tx.interview.updateMany.mock.calls[0]?.[0].data).not.toHaveProperty(
+      'rescheduleCount',
+    );
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      fromScheduledAt: T1,
+      toScheduledAt: T1,
+      toStatus: 'NO_SHOW',
+    });
+    expect(changeStage).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ to: 'DROPPED', status: 'NO_SHOW' }),
+    );
   });
 });
 
