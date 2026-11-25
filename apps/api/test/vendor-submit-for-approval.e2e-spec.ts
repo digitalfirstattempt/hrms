@@ -116,6 +116,35 @@ describe('Vendor Submit for approval (e2e)', () => {
       select: { id: true },
     });
 
+  /** The identity, tax and bank numbers of the type, typed by the main login (T-2340, D-22340). */
+  async function typeIdentity(
+    cookie: string,
+    vendorType: 'FREELANCER' | 'AGENCY' = 'FREELANCER',
+  ) {
+    const bank = {
+      bankAccount: '123456789012',
+      ifsc: 'HDFC0001234',
+      accountHolderName: 'Deepa',
+      bankName: 'Deepa Bank',
+    };
+    await http()
+      .put('/api/v1/vendor-portal/identity')
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(
+        vendorType === 'FREELANCER'
+          ? { aadhaar: '234567890123', pan: 'ABCDE1234F', ...bank }
+          : {
+              companyPan: 'ABCDE1234G',
+              authorizedPersonName: 'Deepa',
+              aadhaar: '234567890123',
+              pan: 'ABCDE1234F',
+              ...bank,
+            },
+      )
+      .expect(200);
+  }
+
   async function accept(cookie: string) {
     const agreement = await get(cookie, '/vendor-portal/agreement').expect(200);
     await post(cookie, '/vendor-portal/agreement', {
@@ -135,6 +164,12 @@ describe('Vendor Submit for approval (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.vendorIdentityEvent.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.vendorIdentity.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
     await prisma.vendorAgreementAcceptance.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
@@ -217,6 +252,13 @@ describe('Vendor Submit for approval (e2e)', () => {
     ).toBe('NOT_SUBMITTED');
 
     await accept(v.cookie);
+    // T-2340 (D-22340): the numbers of the type are needed too.
+    const untyped = await post(v.cookie, '/vendor-portal/verification/submit');
+    expect(untyped.status).toBe(409);
+    expect(untyped.body.message).toBe(
+      'Enter Aadhaar number, PAN, Bank account number, IFSC code, Account holder name, Bank name under Your details before you submit for approval.',
+    );
+    await typeIdentity(v.cookie);
     const ready = await get(v.cookie, '/vendor-portal/verification').expect(
       200,
     );
@@ -296,6 +338,7 @@ describe('Vendor Submit for approval (e2e)', () => {
       'Bank proof (cancelled cheque or statement)',
     );
     await accept(v.cookie);
+    await typeIdentity(v.cookie);
     await post(v.cookie, '/vendor-portal/verification/submit').expect(201);
     const notices = await prisma.notification.findMany({
       where: {
@@ -366,6 +409,7 @@ describe('Vendor Submit for approval (e2e)', () => {
     });
     expect(check.body.submission.canSubmit).toBe(false);
     await sendDocument(v.id, 'OTHER', 'Company PAN card');
+    await typeIdentity(v.cookie, 'AGENCY');
 
     await post(v.seatCookie, '/vendor-portal/verification/submit').expect(403);
     await post(managerCookie, '/vendor-portal/verification/submit').expect(401);

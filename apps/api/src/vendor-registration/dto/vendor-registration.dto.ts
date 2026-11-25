@@ -7,7 +7,12 @@ import {
   type VendorRegistrationLinkState,
 } from '@fa/shared';
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  IntersectionType,
+  PickType,
+} from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsEmail,
@@ -35,6 +40,7 @@ import {
   ResumeVendorDraftDto,
   VendorDraftData,
 } from '../../vendors/dto/vendor-draft.dto.js';
+import { PortalUpdateIdentityDto } from '../../vendors/dto/vendor-identity.dto.js';
 
 export class CreateVendorRegistrationLinkDto {
   @ApiPropertyOptional({
@@ -82,17 +88,22 @@ export class ListVendorRegistrationLinksQuery extends PaginationQuery {
 /**
  * What a vendor sends through a registration link (T-1905, D-1930). The commercial terms, caps, status and
  * manager are staff's to set: none of them is accepted here (an unknown field is refused by the global pipe).
+ * The identity, tax and bank numbers of its type (T-2340, D-22340, `registrationIdentityFor`) are optional here, needed
+ * before Submit for approval, checked against the type by the service and written encrypted by `VendorIdentityService`.
  */
-export class RegisterVendorDto extends PickType(CreateVendorDto, [
-  'vendorType',
-  'name',
-  'city',
-  'contactName',
-  'contactPhone',
-  'alternatePhone',
-  'gstin',
-  'workingLocations',
-] as const) {
+export class RegisterVendorDto extends IntersectionType(
+  PickType(CreateVendorDto, [
+    'vendorType',
+    'name',
+    'city',
+    'contactName',
+    'contactPhone',
+    'alternatePhone',
+    'gstin',
+    'workingLocations',
+  ] as const),
+  PortalUpdateIdentityDto,
+) {
   /** Required here, optional for staff. */
   @ApiProperty({ example: 'contact@agency.example' })
   @Transform(toEmailOrNull)
@@ -142,7 +153,9 @@ export class RegisterVendorDto extends PickType(CreateVendorDto, [
 /**
  * What a vendor's saved registration holds (T-2150, D-2430): the raw text of the registration form's inputs, the staff
  * draft's rules (D-384: nothing checked as a vendor, 500 characters a field, unknown keys refused). Never the commercial
- * terms, caps or status, and never the KYC files or the agreement tick: those are sent with the registration.
+ * terms, caps or status, and never the KYC files or the agreement tick: those are sent with the registration. Never the
+ * identity, tax or bank numbers either (T-2340, D-22340): the vendor types them again before it sends the form, so no
+ * clear number is ever stored in a draft.
  */
 export class VendorRegistrationDraftData extends PickType(VendorDraftData, [
   'vendorType',

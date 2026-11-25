@@ -22,7 +22,7 @@ const STEP_TONE: Record<VendorStepStatus, Tone> = { PENDING: "neutral", VERIFIED
  * (D-296). 
  */
 const STATE_TEXT: Record<VendorPortalOnboardingState, string> = {
-  NOT_SUBMITTED: "Your registration is saved. Submit it for approval once your documents are uploaded and the agreement is accepted; First Attempt starts the review then.",
+  NOT_SUBMITTED: "Your registration is saved. Submit it for approval once your documents are uploaded, your identity and bank details are added and the agreement is accepted; First Attempt starts the review then.",
   SUBMITTED: "Your details have been received and are waiting for review. You can put candidates forward once you are approved.",
   IN_VERIFICATION: "First Attempt is checking your details. You can put candidates forward once you are approved.",
   CORRECTION: "First Attempt needs a corrected document. Send it under Documents we asked for. You can put candidates forward once you are approved.",
@@ -98,9 +98,18 @@ function SubmitForApproval({ check }: { check: PortalSubmissionCheck }) {
             {d.label}
           </CheckItem>
         ))}
+        {check.identity.map((i) => (
+          <CheckItem key={`identity-${i.label}`} ready={i.ready}>
+            {i.label}
+          </CheckItem>
+        ))}
         <CheckItem ready={check.agreementAccepted}>Vendor agreement accepted</CheckItem>
       </ul>
-      {!check.canSubmit && <p className="text-xs text-muted-foreground">A missing document is one we have not received or asked you to correct. Send it under Documents we asked for.</p>}
+      {!check.canSubmit && (
+        <p className="text-xs text-muted-foreground">
+          A missing document is one we have not received or asked you to correct. Send it under Documents we asked for. Add a missing number under Your details.
+        </p>
+      )}
       {submit.error && <ErrorNote>{errorMessage(submit.error)}</ErrorNote>}
       <div>
         <Button type="button" disabled={!check.canSubmit || submit.isPending} onClick={() => setOpen(true)}>

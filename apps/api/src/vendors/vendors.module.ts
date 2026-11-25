@@ -53,6 +53,7 @@ import { LimitsModule } from '../limits/limits.module.js';
   ],
   exports: [
     VendorDocumentsService,
+    VendorIdentityService,
     VendorAgreementTermsService,
     VendorsService,
     VendorCoverRunner,

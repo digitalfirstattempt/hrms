@@ -9524,6 +9524,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalIdentityController_read"];
+        put: operations["VendorPortalIdentityController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/sla": {
         parameters: {
             query?: never;
@@ -23198,6 +23214,7 @@ export interface components {
         };
         PortalSubmissionCheck: {
             documents: components["schemas"]["PortalSubmissionDocument"][];
+            identity: components["schemas"]["PortalSubmissionDocument"][];
             agreementAccepted: boolean;
             canSubmit: boolean;
         };
@@ -23251,6 +23268,30 @@ export interface components {
              * @example 2
              */
             version: number;
+        };
+        PortalIdentityResponse: {
+            /** @enum {string} */
+            vendorType: "FREELANCER" | "AGENCY";
+            editable: boolean;
+            lockedReason: string | null;
+            aadhaar: string | null;
+            pan: string | null;
+            companyPan: string | null;
+            bankAccount: string | null;
+            authorizedPersonName: string | null;
+            bankName: string | null;
+            ifsc: string | null;
+            accountHolderName: string | null;
+        };
+        PortalUpdateIdentityDto: {
+            aadhaar?: string | null;
+            pan?: string | null;
+            companyPan?: string | null;
+            bankAccount?: string | null;
+            authorizedPersonName?: string | null;
+            bankName?: string | null;
+            ifsc?: string | null;
+            accountHolderName?: string | null;
         };
         VendorSlaCandidate: {
             /** Format: uuid */
@@ -25647,6 +25688,14 @@ export interface components {
             /** @example 9876543211 */
             alternatePhone?: string | null;
             workingLocations?: components["schemas"]["VendorWorkingLocationDto"][];
+            aadhaar?: string | null;
+            pan?: string | null;
+            companyPan?: string | null;
+            bankAccount?: string | null;
+            authorizedPersonName?: string | null;
+            bankName?: string | null;
+            ifsc?: string | null;
+            accountHolderName?: string | null;
             /** @example contact@agency.example */
             contactEmail: string;
             registeredAddress: string;
@@ -52048,6 +52097,90 @@ export interface operations {
             };
             /** @description The version in force has no PDF. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalIdentityController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalIdentityResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the main vendor login. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalIdentityController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalUpdateIdentityDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalIdentityResponse"];
+                };
+            };
+            /** @description A value is not in its format, or the field is not asked of this vendor type. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the main vendor login. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Approved, rejected, or being checked with no correction asked. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

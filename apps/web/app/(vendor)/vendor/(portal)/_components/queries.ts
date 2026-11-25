@@ -518,3 +518,28 @@ export function usePortalSla(params: NonNullable<operations["VendorPortalSlaCont
     placeholderData: keepPreviousData,
   });
 }
+
+export type PortalIdentity = components["schemas"]["PortalIdentityResponse"];
+export type PortalUpdateIdentityBody = components["schemas"]["PortalUpdateIdentityDto"];
+
+/** The vendor's own identity, tax and bank details, numbers masked (`GET /vendor-portal/identity`, T-2340, D-22340). */
+export function usePortalIdentity() {
+  return useQuery({
+    queryKey: [VENDOR_PORTAL, "identity"],
+    queryFn: () => unwrap(api.GET("/vendor-portal/identity")),
+  });
+}
+
+/** Changes them while the vendor may (`PUT /vendor-portal/identity`); main login only. The checks to submit follow. */
+export function useUpdatePortalIdentity() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PortalUpdateIdentityBody) => unwrap(api.PUT("/vendor-portal/identity", { body })),
+    onSuccess: (identity) => {
+      queryClient.setQueryData([VENDOR_PORTAL, "identity"], identity);
+      return queryClient.invalidateQueries({ queryKey: [VENDOR_PORTAL, "verification"] });
+    },
+    // A 409 means the review moved on: read whether it may still change them.
+    onError: () => queryClient.invalidateQueries({ queryKey: [VENDOR_PORTAL, "identity"] }),
+  });
+}

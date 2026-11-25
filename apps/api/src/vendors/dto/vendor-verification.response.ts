@@ -68,6 +68,47 @@ export class VendorIdentityResponse {
   updatedAt: string | null;
 }
 
+/**
+ * The vendor's own identity, tax and bank details in the portal (T-2340, D-22340). The four numbers are masked (last 4)
+ * and never sent in clear; `null` means not added. No GSTIN, no duplicates, no reveal: those are staff's.
+ */
+export class PortalIdentityResponse {
+  @ApiProperty({ enum: VENDOR_TYPES })
+  vendorType: VendorType;
+
+  /** True while the vendor may change them: before Submit for approval, or while a correction is asked. */
+  @ApiProperty()
+  editable: boolean;
+
+  /** Why they cannot be changed now; null when `editable`. */
+  @ApiProperty({ type: String, nullable: true })
+  lockedReason: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  aadhaar: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  pan: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  companyPan: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  bankAccount: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  authorizedPersonName: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  bankName: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  ifsc: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  accountHolderName: string | null;
+}
+
 /** One revealed value. Sent with `Cache-Control: no-store`; the reveal is logged. */
 export class RevealedVendorIdentityResponse {
   @ApiProperty({ enum: VENDOR_IDENTITY_SECRET_FIELDS })
@@ -173,11 +214,15 @@ export class PortalSubmissionCheck {
   @ApiProperty({ type: [PortalSubmissionDocument] })
   documents: PortalSubmissionDocument[];
 
+  /** The identity, tax and bank details of the vendor's type (T-2340, D-22340), each typed in (`ready`) or not. */
+  @ApiProperty({ type: [PortalSubmissionDocument] })
+  identity: PortalSubmissionDocument[];
+
   /** True when the vendor accepted the agreement version in force (D-1710). */
   @ApiProperty()
   agreementAccepted: boolean;
 
-  /** Every document ready and the agreement accepted. */
+  /** Every document and identity detail ready and the agreement accepted. */
   @ApiProperty()
   canSubmit: boolean;
 }

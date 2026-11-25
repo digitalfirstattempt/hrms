@@ -519,6 +519,8 @@ enum VendorIdentityField {
 enum VendorIdentityEventKind {
   REVEALED
   CHANGED
+  /// The vendor typed the field on its registration form (T-2340, D-22340).
+  REGISTERED
 }
 
 /// What the main login did to a recruiter seat (T-886, D-371).
@@ -1568,80 +1570,80 @@ model SensitiveRead {
 
 /// A company First Attempt hires for, under an agreement.
 model Client {
-  id                      String                @id @default(uuid())
+  id                       String                  @id @default(uuid())
   /// The agency (tenant) this client belongs to (T-822, D-600). Set by the API from the caller's session, never from a request.
-  agencyId                String
-  agency                  Agency                @relation(fields: [agencyId], references: [id])
+  agencyId                 String
+  agency                   Agency                  @relation(fields: [agencyId], references: [id])
   /// Human code, shown as CLI-0001.
-  code                    Int                   @unique @default(autoincrement())
-  name                    String
-  status                  ClientStatus          @default(ACTIVE)
+  code                     Int                     @unique @default(autoincrement())
+  name                     String
+  status                   ClientStatus            @default(ACTIVE)
   /// Free text, e.g. BFSI, BPO.
-  industry                String?
+  industry                 String?
   /// GST number as given (15 characters). The API DTO checks the format (T-202).
-  gstin                   String?
+  gstin                    String?
   /// Billing address (`address`, `city`, `state`). The places the client hires for are `locations` (T-2051).
-  address                 String?
-  city                    String?
+  address                  String?
+  city                     String?
   /// Decides intra-state (CGST + SGST) or inter-state (IGST) GST on invoices.
-  state                   String?
+  state                    String?
   /// Lock-in: days after joining before a placement is billable. Maturity date = joining date + billingDays.
-  billingDays             Int?
+  billingDays              Int?
   /// Credit days (T-833, D-192): the days after the invoice date an invoice to this client falls due. Null = the Owner's `invoices.defaultDueDays`. CHECK 0 to 180 in the migration.
-  creditDays              Int?
+  creditDays               Int?
   /// Replacement deadline (T-1650, D-1181): days after a placed candidate drops within which this client expects a replacement. Null = none set. CHECK 1 to 365 in the migration.
-  replacementDeadlineDays Int?
+  replacementDeadlineDays  Int?
   /// When the fee is earned (D-012). The amount is feePaise.
-  feeModel                ClientFeeModel        @default(PER_JOINING)
+  feeModel                 ClientFeeModel          @default(PER_JOINING)
   /// What the client buys (T-892, D-186). Existing rows are Recruitment.
-  serviceType             ClientServiceType     @default(RECRUITMENT)
+  serviceType              ClientServiceType       @default(RECRUITMENT)
   /// Agreed fee per joining or per selection, in paise. Null until agreed.
-  feePaise                Int?
+  feePaise                 Int?
   /// What a CTC-based fee is taken of: monthly CTC or take-home pay (T-1642). Null = not agreed. Informational; billing reads the commercial terms.
-  feeCtcBasis             ClientFeeCtcBasis?
+  feeCtcBasis              ClientFeeCtcBasis?
   /// One-time sourcing fee in paise, kept apart from the recurring `feePaise` (T-1642). Null = none. CHECK 0 or more in the migration.
-  sourcingFeePaise        Int?
+  sourcingFeePaise         Int?
   /// The sourcing fee as a share of the client's sourcing basis (`sourcingFeeCtcBasis`, else `feeCtcBasis`: annual CTC when null, monthly CTC or take-home), in basis points 1 to 10000 (T-2053, D-2132, T-2306, T-2312). At most one of this and `sourcingFeePaise` is set (CHECK). A joining of a Payroll Staffing client is billed at the sourcing fee (D-2132).
-  sourcingFeeBasisPoints  Int?
+  sourcingFeeBasisPoints   Int?
   /// What the percent sourcing fee is a share of, apart from the recurring fee's `feeCtcBasis` (T-2312, D-22312). Null = follow `feeCtcBasis`. Set only with `sourcingFeeBasisPoints` (CHECK in the migration).
-  sourcingFeeCtcBasis     ClientSourcingFeeBasis?
+  sourcingFeeCtcBasis      ClientSourcingFeeBasis?
   /// How the fee is worked out (T-893, D-267). FLAT = `feePaise`; the others read the three columns below. Written only with a `client_commercial_snapshots` row.
-  commercialModel         ClientCommercialModel @default(FLAT)
+  commercialModel          ClientCommercialModel   @default(FLAT)
   /// PERCENT_OF_CTC: the share of annual CTC; MARKUP and COST_PLUS: the share of `feeBase`, in basis points (1 to 10000).
-  feeBasisPoints          Int?
+  feeBasisPoints           Int?
   /// Floor in paise for a percentage fee (PERCENT_OF_CTC, SLAB). Null = none.
-  minFeePaise             Int?
+  minFeePaise              Int?
   /// MARKUP and COST_PLUS (T-894, D-306): what `feeBasisPoints` is taken of. Null for every other model. PER_HEAD and RETAINER keep their amount in `feePaise`.
-  feeBase                 StaffingFeeBase?
+  feeBase                  StaffingFeeBase?
   /// SLAB: `FeeSlab[]`; MILESTONE: `FeeMilestone[]` (see @fa/shared). Null for the other models. Checked by `commercialTermsError`.
-  feeRules                Json?
+  feeRules                 Json?
   /// Joinings the client expects under the agreement, shown as joined / target.
-  targetJoinings          Int?
+  targetJoinings           Int?
   /// Optional end date of the agreement.
-  closingDate             DateTime?             @db.Date
+  closingDate              DateTime?               @db.Date
   /// The agreement's dates (T-773, D-113). The end is never before the start (CHECK) and drives the "Contract ends in N days" alert.
-  contractStartsOn        DateTime?             @db.Date
-  contractEndsOn          DateTime?             @db.Date
+  contractStartsOn         DateTime?               @db.Date
+  contractEndsOn           DateTime?               @db.Date
   /// Onboarding approval (T-831, F-098, D-222). New clients start PENDING; rows that existed before T-831 are APPROVED.
-  approvalStatus          ClientApprovalStatus  @default(PENDING)
+  approvalStatus           ClientApprovalStatus    @default(PENDING)
   /// Who decided and when, and why when rejected. All null while PENDING (CHECK in the migration).
-  approvalDecidedById     String?
-  approvalDecidedAt       DateTime?
-  approvalReason          String?
+  approvalDecidedById      String?
+  approvalDecidedAt        DateTime?
+  approvalReason           String?
   /// The Manager who runs this client. Manager data scope filters on it.
-  managerId               String
+  managerId                String
   /// The named onboarding owner told when a candidate is Selected or Joined (T-1715, FLOW-036, D-2191): the Owner, the
   /// client's Manager or a Team Lead under that Manager. Null = the agency's default, else the client's Manager.
-  onboardingOwnerId       String?
-  createdById             String
+  onboardingOwnerId        String?
+  createdById              String
   /// Extra candidate fields this client needs before a candidate is put forward (T-2316, D-22316): keys of
   /// `CLIENT_SUBMISSION_FIELDS` in @fa/shared. Empty = none.
-  requiredSubmissionFields String[]             @default([])
-  archivedAt              DateTime?
+  requiredSubmissionFields String[]                @default([])
+  archivedAt               DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068). Null while active, and on rows archived before T-461.
-  archivedById            String?
-  createdAt               DateTime              @default(now())
-  updatedAt               DateTime              @updatedAt
+  archivedById             String?
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
 
   manager                  User                            @relation("ClientManager", fields: [managerId], references: [id])
   onboardingOwner          User?                           @relation("ClientOnboardingOwner", fields: [onboardingOwnerId], references: [id])
@@ -1910,7 +1912,7 @@ model ClientChange {
 /// Audit log of a client's approval decisions (T-831, D-224): one row per decision, never edited.
 /// One edit of a client's one-time sourcing fee or fee basis, with before and after (T-1721, D-1721). Written in the edit's transaction.
 model ClientFeeEdit {
-  id                         String             @id @default(uuid())
+  id                         String                  @id @default(uuid())
   clientId                   String
   fromSourcingFeePaise       Int?
   toSourcingFeePaise         Int?
@@ -1924,7 +1926,7 @@ model ClientFeeEdit {
   toSourcingFeeCtcBasis      ClientSourcingFeeBasis?
   reason                     String?
   changedById                String
-  createdAt                  DateTime           @default(now())
+  createdAt                  DateTime                @default(now())
 
   client    Client @relation(fields: [clientId], references: [id])
   changedBy User   @relation("ClientFeeEditBy", fields: [changedById], references: [id])
@@ -5492,13 +5494,13 @@ model InvoiceSeries {
   /// `2026-27`.
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
   agencyId      String
-  agency        Agency   @relation(fields: [agencyId], references: [id])
+  agency        Agency      @relation(fields: [agencyId], references: [id])
   financialYear String
   /// The series: placement invoices and staffing invoices count apart (T-2336, D-22336).
   kind          InvoiceKind @default(PLACEMENT)
   /// The last `seq` handed out (CHECK > 0).
   lastSeq       Int
-  updatedAt     DateTime @updatedAt
+  updatedAt     DateTime    @updatedAt
 
   @@id([agencyId, financialYear, kind])
   @@index([agencyId])
@@ -6009,31 +6011,36 @@ enum VendorDocumentEventKind {
 /// rest is plain text. Only `VendorIdentityService` reads or writes it. A freelancer's own Aadhaar and PAN, or an agency's
 /// authorized person's Aadhaar and PAN and the company PAN.
 model VendorIdentity {
-  id                   String   @id @default(uuid())
-  vendorId             String   @unique
-  aadhaarCipher        String?
-  panCipher            String?
-  companyPanCipher     String?
-  bankAccountCipher    String?
+  id                    String   @id @default(uuid())
+  vendorId              String   @unique
+  aadhaarCipher         String?
+  panCipher             String?
+  companyPanCipher      String?
+  bankAccountCipher     String?
   /// An agency's optional GSTIN, encrypted like the others (T-846e, D-923). Part of its tax step, never required.
-  gstinCipher          String?
+  gstinCipher           String?
   /// Keyed HMAC blind indexes (T-846d, D-936) of the PAN, company PAN and bank account: `keyId.hex`, equality search only,
   /// never the value. A PAN and a company PAN share one kind, so either column finds the other.
-  panBlind             String?
-  companyPanBlind      String?
-  bankAccountBlind     String?
-  authorizedPersonName String?
-  bankName             String?
-  ifsc                 String?
-  accountHolderName    String?
-  updatedById          String
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  panBlind              String?
+  companyPanBlind       String?
+  bankAccountBlind      String?
+  authorizedPersonName  String?
+  bankName              String?
+  ifsc                  String?
+  accountHolderName     String?
+  /// Who wrote last: a staff user, or the vendor's main login in the portal (`updatedByVendorUserId`, T-2340, D-22340).
+  /// CHECK `vendor_identities_one_updater`: exactly one is set. A registration counts as its staff actor (D-1930).
+  updatedById           String?
+  updatedByVendorUserId String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
-  vendor    Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  updatedBy User   @relation("VendorIdentityUpdatedBy", fields: [updatedById], references: [id])
+  vendor              Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  updatedBy           User?       @relation("VendorIdentityUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+  updatedByVendorUser VendorUser? @relation("VendorIdentityUpdatedByVendorUser", fields: [updatedByVendorUserId], references: [id], onDelete: Restrict)
 
   @@index([updatedById])
+  @@index([updatedByVendorUserId])
   @@index([panBlind])
   @@index([companyPanBlind])
   @@index([bankAccountBlind])
@@ -6041,19 +6048,25 @@ model VendorIdentity {
 }
 
 /// Audit log of a vendor's identity details (T-846, D-294): one row per reveal and per changed field, never a value.
+/// The actor is a staff user (`actorId`) or the vendor's main login editing in the portal (`vendorUserId`, T-2340,
+/// D-22340); CHECK `vendor_identity_events_one_actor`: exactly one is set. A `REGISTERED` row carries the registration's
+/// staff actor (the link issuer or the Owner, as the review log does, D-1930).
 model VendorIdentityEvent {
-  id        String                  @id @default(uuid())
-  vendorId  String
-  field     VendorIdentityField
-  kind      VendorIdentityEventKind
-  actorId   String
-  createdAt DateTime                @default(now())
+  id           String                  @id @default(uuid())
+  vendorId     String
+  field        VendorIdentityField
+  kind         VendorIdentityEventKind
+  actorId      String?
+  vendorUserId String?
+  createdAt    DateTime                @default(now())
 
-  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  actor  User   @relation("VendorIdentityEventBy", fields: [actorId], references: [id])
+  vendor     Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  actor      User?       @relation("VendorIdentityEventBy", fields: [actorId], references: [id], onDelete: Restrict)
+  vendorUser VendorUser? @relation("VendorIdentityEventByVendorUser", fields: [vendorUserId], references: [id], onDelete: Restrict)
 
   @@index([vendorId, createdAt])
   @@index([actorId])
+  @@index([vendorUserId])
   @@map("vendor_identity_events")
 }
 
@@ -6274,6 +6287,9 @@ model VendorUser {
   candidatesSubmitted  Candidate[]                 @relation("CandidateSubmittedByVendorUser")
   /// Notification emails sent to this login (T-2153, D-22153).
   notificationEmails   NotificationEmail[]
+  /// Identity details this main login wrote in the portal (T-2340, D-22340).
+  identitiesUpdated    VendorIdentity[]            @relation("VendorIdentityUpdatedByVendorUser")
+  identityEvents       VendorIdentityEvent[]       @relation("VendorIdentityEventByVendorUser")
 
   @@unique([vendorId], where: raw("\"isMain\""))
   @@index([vendorId])
@@ -7236,26 +7252,26 @@ enum ScheduledReportRunStatus {
 /// with CHECKs in the migration; `sendMinute` is minutes after midnight, India time. `activeFrom` is when the schedule was
 /// saved or last resumed: a due time before it never runs. Deleting archives it (`archivedAt`); its runs stay.
 model ScheduledReport {
-  id           String            @id @default(uuid())
+  id              String              @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId     String
-  agency       Agency            @relation(fields: [agencyId], references: [id])
-  ownerId      String
+  agencyId        String
+  agency          Agency              @relation(fields: [agencyId], references: [id])
+  ownerId         String
   /// A standard report; null for a saved builder report (T-2300): exactly one of `kind` and `builderReportId` is set (CHECK).
-  kind         ReportKind?
+  kind            ReportKind?
   builderReportId String?
   builderReport   SavedBuilderReport? @relation(fields: [builderReportId], references: [id], onDelete: Restrict)
   /// The report's optional status filter (`REPORT_STATUS_FILTER`), null = none.
-  statusFilter String?
-  frequency    ScheduleFrequency
-  weekday      Int?
-  dayOfMonth   Int?
-  sendMinute   Int
-  paused       Boolean           @default(false)
-  activeFrom   DateTime          @default(now())
-  archivedAt   DateTime?
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  statusFilter    String?
+  frequency       ScheduleFrequency
+  weekday         Int?
+  dayOfMonth      Int?
+  sendMinute      Int
+  paused          Boolean             @default(false)
+  activeFrom      DateTime            @default(now())
+  archivedAt      DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
 
   owner      User                       @relation("ScheduledReportOwner", fields: [ownerId], references: [id])
   recipients ScheduledReportRecipient[]

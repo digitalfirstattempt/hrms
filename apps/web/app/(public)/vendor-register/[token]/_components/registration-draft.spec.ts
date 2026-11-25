@@ -26,6 +26,22 @@ describe("registrationDraftFrom", () => {
     const data = registrationDraftFrom(() => "", { vendorType: "AGENCY", baseState: "Maharashtra", locations: [] });
     expect(data).toEqual({ vendorType: "AGENCY", baseState: "Maharashtra" });
   });
+
+  it("never keeps an identity, tax or bank number, even when one is typed (T-2340, D-22340)", () => {
+    const values: Record<string, string> = {
+      name: "Deepa Staff",
+      aadhaar: "234567890123",
+      pan: "ABCDE1234F",
+      companyPan: "ABCDE1234G",
+      bankAccount: "123456789012",
+      ifsc: "HDFC0001234",
+      accountHolderName: "Deepa",
+      bankName: "Deepa Bank",
+      authorizedPersonName: "Deepa",
+    };
+    const data = registrationDraftFrom((n) => values[n] ?? "", { vendorType: "AGENCY", baseState: "", locations: [] });
+    expect(data).toEqual({ name: "Deepa Staff", vendorType: "AGENCY" });
+  });
 });
 
 describe("saveRegistrationDraftWith", () => {

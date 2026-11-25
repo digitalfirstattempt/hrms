@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -9,12 +10,18 @@ import {
 import { ConfigService } from '@nestjs/config';
 import {
   canRevealVendorIdentity,
+  registrationDocumentsFor,
+  registrationIdentityFor,
   stepsUsingField,
   VENDOR_IDENTITY_SECRET_FIELDS,
+  VENDOR_REGISTRATION_IDENTITY_KEYS,
   type VendorIdentityField,
   type VendorIdentitySecretField,
+  type VendorRegistrationIdentityKey,
+  type VendorType,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import type { VendorSession } from '../auth/vendor-session.js';
 import {
   blindIndex,
   blindIndexCandidates,
@@ -32,6 +39,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { UpdateVendorIdentityDto } from './dto/vendor-identity.dto.js';
 import type {
+  PortalIdentityResponse,
   RevealedVendorIdentityResponse,
   VendorIdentityResponse,
 } from './dto/vendor-verification.response.js';
@@ -45,6 +53,57 @@ const FROZEN =
 const NO_REVEAL = 'You do not have permission to reveal this detail.';
 const UNREADABLE =
   'This value could not be read. Ask whoever runs the server to check the encryption key.';
+/** Why the vendor may not change its details now (T-2340, D-22340). */
+export const IDENTITY_LOCKED_APPROVED =
+  'Your details are approved. Ask your First Attempt contact to change them.';
+export const IDENTITY_LOCKED_REJECTED =
+  'Your registration was not approved. Ask your First Attempt contact for help.';
+export const IDENTITY_LOCKED_IN_REVIEW =
+  'Your details are being checked. You can change them again if First Attempt asks for a correction.';
+
+/**
+ * Who writes identity details: a staff user (`PATCH /vendors/:id/identity`, and the staff actor of a registration) or
+ * the vendor's main login in the portal (T-2340, D-22340). The log row carries exactly one of the two (CHECK).
+ */
+type Writer = { staffId: string } | { vendorUserId: string };
+
+/** The identity fields a vendor may send (registration and portal): never the GSTIN, which stays staff's. */
+export type VendorEnteredIdentity = Partial<
+  Record<VendorRegistrationIdentityKey, string | null>
+>;
+
+/** Only the identity keys of `source` that were sent; everything else is dropped. */
+export function vendorEnteredIdentity(source: object): VendorEnteredIdentity {
+  const fields = source as Partial<Record<string, unknown>>;
+  const out: VendorEnteredIdentity = {};
+  for (const key of VENDOR_REGISTRATION_IDENTITY_KEYS) {
+    const value = fields[key];
+    if (value === undefined) continue;
+    out[key] = typeof value === 'string' ? value : null;
+  }
+  return out;
+}
+
+/** 400 when a vendor sends a field its type is not asked for (a freelancer's company PAN, an agency's own name). */
+export function assertIdentityFitsType(
+  type: VendorType,
+  dto: VendorEnteredIdentity,
+): void {
+  const allowed = new Set<string>(
+    registrationIdentityFor(type).map((i) => i.key),
+  );
+  const extra = Object.keys(dto).filter((key) => !allowed.has(key));
+  if (extra.length > 0) {
+    throw new BadRequestException(
+      type === 'FREELANCER'
+        ? 'A freelancer gives their own Aadhaar, PAN and bank details only.'
+        : "A staffing company gives its company PAN, its authorised person's name, Aadhaar and PAN, and bank details only.",
+    );
+  }
+}
+
+/** The verification steps whose failure (a correction asked) reopens the vendor's own identity edits. */
+const KYC_DOCUMENT_STEPS = ['IDENTITY', 'TAX', 'BANK'] as const;
 
 /** The cipher column of each secret field; also the second part of the AAD. */
 const CIPHER_COLUMN = {
@@ -196,105 +255,264 @@ export class VendorIdentityService {
       { vendorType: true },
       true,
     );
-    const result = await this.prisma.$transaction(async (tx) => {
-      const [locked] = await tx.$queryRaw<
-        { verificationStatus: string }[]
-      >`SELECT "verificationStatus" FROM "vendors"
-        WHERE "id" = ${vendorId} AND "archivedAt" IS NULL FOR UPDATE`;
-      if (!locked) throw new NotFoundException(VENDOR_NOT_FOUND);
+    const row = await this.prisma.$transaction(async (tx) => {
+      const locked = await lockVendor(tx, vendorId);
       if (
         locked.verificationStatus === 'APPROVED' ||
         locked.verificationStatus === 'REJECTED'
       ) {
         throw new ConflictException(FROZEN);
       }
-      const existing = await tx.vendorIdentity.findUnique({
-        where: { vendorId },
-        select: IDENTITY_SELECT,
+      return this.apply(tx, {
+        vendorId,
+        agencyId: caller.agencyId,
+        vendorType: vendor.vendorType,
+        dto,
+        writer: { staffId: caller.id },
+        kind: 'CHANGED',
       });
-      const data: Partial<
-        Record<
-          CipherColumn | BlindColumn | (typeof PLAIN_FIELDS)[number][0],
-          string | null
-        >
-      > = {};
-      const changed: VendorIdentityField[] = [];
-      for (const field of VENDOR_IDENTITY_SECRET_FIELDS) {
-        const next = dto[DTO_KEY[field]];
-        if (next === undefined) continue;
-        const column = CIPHER_COLUMN[field];
-        const stored = existing?.[column] ?? null;
-        if (
-          next === null
-            ? stored === null
-            : this.sameValue(vendorId, column, stored, next)
-        ) {
-          continue;
-        }
-        data[column] =
-          next === null
-            ? null
-            : encryptField(this.ring, next, aad(column, vendorId));
-        if (field in BLIND) {
-          const blind = BLIND[field as BlindField];
-          data[blind.column] =
-            next === null
-              ? null
-              : blindIndex(
-                  this.ring,
-                  next,
-                  blindContext(caller.agencyId, blind.kind),
-                );
-        }
-        changed.push(field);
-      }
-      for (const [key, field] of PLAIN_FIELDS) {
-        const next = dto[key];
-        if (next === undefined || next === (existing?.[key] ?? null)) continue;
-        data[key] = next;
-        changed.push(field);
-      }
-      if (changed.length === 0) return { row: existing };
-
-      const row = await tx.vendorIdentity.upsert({
-        where: { vendorId },
-        create: { ...data, vendorId, updatedById: caller.id },
-        update: { ...data, updatedById: caller.id },
-        select: IDENTITY_SELECT,
-      });
-      await tx.vendorIdentityEvent.createMany({
-        data: changed.map((field) => ({
-          vendorId,
-          field,
-          kind: 'CHANGED' as const,
-          actorId: caller.id,
-        })),
-      });
-      const reset = new Set(
-        changed.flatMap((field) => stepsUsingField(vendor.vendorType, field)),
-      );
-      if (reset.size > 0) {
-        await tx.vendorVerificationStep.updateMany({
-          where: {
-            vendorId,
-            step: { in: [...reset] },
-            status: { not: 'PENDING' },
-          },
-          data: {
-            status: 'PENDING',
-            note: null,
-            decidedById: null,
-            decidedAt: null,
-          },
-        });
-      }
-      return { row };
     });
     return this.masked(
       vendorId,
-      result.row,
-      await this.duplicates(caller, vendorId, result.row),
+      row,
+      await this.duplicates(caller, vendorId, row),
     );
+  }
+
+  /**
+   * The numbers a vendor typed on its registration form (T-2340, D-22340), written inside the registration's
+   * transaction right after the vendor row: encrypted and indexed like a staff write, one `REGISTERED` event per field
+   * with the registration's staff actor (no vendor login exists yet). The caller checked the fields fit the type.
+   */
+  async registerInTransaction(
+    tx: Prisma.TransactionClient,
+    vendor: { id: string; agencyId: string; vendorType: VendorType },
+    dto: VendorEnteredIdentity,
+    staffActorId: string,
+  ): Promise<void> {
+    await this.apply(tx, {
+      vendorId: vendor.id,
+      agencyId: vendor.agencyId,
+      vendorType: vendor.vendorType,
+      dto,
+      writer: { staffId: staffActorId },
+      kind: 'REGISTERED',
+    });
+  }
+
+  /** The vendor's own details for the portal (T-2340, D-22340): the numbers masked (last 4), never in clear. */
+  async selfRead(vendor: VendorSession): Promise<PortalIdentityResponse> {
+    const [row, state] = await Promise.all([
+      this.prisma.vendorIdentity.findUnique({
+        where: { vendorId: vendor.id },
+        select: IDENTITY_SELECT,
+      }),
+      this.prisma.vendor.findUniqueOrThrow({
+        where: { id: vendor.id },
+        select: { vendorType: true, verificationStatus: true },
+      }),
+    ]);
+    const locked = await this.lockedReason(
+      this.prisma,
+      vendor.id,
+      state.vendorType,
+      state.verificationStatus,
+    );
+    const masked = this.masked(vendor.id, row, []);
+    return {
+      vendorType: state.vendorType,
+      editable: locked === null,
+      lockedReason: locked,
+      aadhaar: masked.aadhaar,
+      pan: masked.pan,
+      companyPan: masked.companyPan,
+      bankAccount: masked.bankAccount,
+      authorizedPersonName: masked.authorizedPersonName,
+      bankName: masked.bankName,
+      ifsc: masked.ifsc,
+      accountHolderName: masked.accountHolderName,
+    };
+  }
+
+  /**
+   * The vendor's main login changes its own details (T-2340, D-22340): under the vendor row lock, only while it has not
+   * submitted or staff asked for a correction of an identity, tax or bank detail (409 otherwise); a field outside its
+   * type is 400. Logged as `CHANGED` with the login as actor; a change puts the steps that use it back to Not checked.
+   */
+  async selfUpdate(
+    vendor: VendorSession,
+    dto: VendorEnteredIdentity,
+  ): Promise<PortalIdentityResponse> {
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await lockVendor(tx, vendor.id);
+      assertIdentityFitsType(locked.vendorType, dto);
+      const reason = await this.lockedReason(
+        tx,
+        vendor.id,
+        locked.vendorType,
+        locked.verificationStatus,
+      );
+      if (reason !== null) throw new ConflictException(reason);
+      await this.apply(tx, {
+        vendorId: vendor.id,
+        agencyId: vendor.agencyId,
+        vendorType: locked.vendorType,
+        dto,
+        writer: { vendorUserId: vendor.userId },
+        kind: 'CHANGED',
+      });
+    });
+    return this.selfRead(vendor);
+  }
+
+  /**
+   * Why the vendor may not change its details now, or null when it may: before Submit for approval, or while staff ask
+   * for a correction (an identity, tax or bank step failed, or a KYC file of its type is sent back). Assumed default,
+   * Owner may revise (D-22340).
+   */
+  private async lockedReason(
+    db: Pick<
+      Prisma.TransactionClient,
+      'vendorVerificationStep' | 'vendorDocumentRequest'
+    >,
+    vendorId: string,
+    vendorType: VendorType,
+    status: string,
+  ): Promise<string | null> {
+    if (status === 'NOT_SUBMITTED') return null;
+    if (status === 'APPROVED') return IDENTITY_LOCKED_APPROVED;
+    if (status === 'REJECTED') return IDENTITY_LOCKED_REJECTED;
+    const documents = registrationDocumentsFor(vendorType);
+    const [failed, corrections] = await Promise.all([
+      db.vendorVerificationStep.count({
+        where: {
+          vendorId,
+          step: { in: [...KYC_DOCUMENT_STEPS] },
+          status: 'FAILED',
+        },
+      }),
+      db.vendorDocumentRequest.findMany({
+        where: {
+          vendorId,
+          status: 'CORRECTION_NEEDED',
+          kind: { in: [...new Set(documents.map((d) => d.kind))] },
+        },
+        select: { kind: true, label: true },
+        take: 20,
+      }),
+    ]);
+    const kycCorrection = corrections.some((r) =>
+      documents.some(
+        (d) => d.kind === r.kind && (d.kind !== 'OTHER' || d.label === r.label),
+      ),
+    );
+    return failed > 0 || kycCorrection ? null : IDENTITY_LOCKED_IN_REVIEW;
+  }
+
+  /**
+   * The one writer of identity values: encrypts and blind-indexes the secrets, keeps the plain fields, writes one event
+   * per field that really changed (never a value) and puts the steps that use a changed field back to Not checked.
+   */
+  private async apply(
+    tx: Prisma.TransactionClient,
+    input: {
+      vendorId: string;
+      agencyId: string;
+      vendorType: VendorType;
+      dto: UpdateVendorIdentityDto | VendorEnteredIdentity;
+      writer: Writer;
+      kind: 'CHANGED' | 'REGISTERED';
+    },
+  ): Promise<IdentityRow | null> {
+    const { vendorId, dto, writer } = input;
+    const sent = dto as UpdateVendorIdentityDto;
+    const existing = await tx.vendorIdentity.findUnique({
+      where: { vendorId },
+      select: IDENTITY_SELECT,
+    });
+    const data: Partial<
+      Record<
+        CipherColumn | BlindColumn | (typeof PLAIN_FIELDS)[number][0],
+        string | null
+      >
+    > = {};
+    const changed: VendorIdentityField[] = [];
+    for (const field of VENDOR_IDENTITY_SECRET_FIELDS) {
+      const next = sent[DTO_KEY[field]];
+      if (next === undefined) continue;
+      const column = CIPHER_COLUMN[field];
+      const stored = existing?.[column] ?? null;
+      if (
+        next === null
+          ? stored === null
+          : this.sameValue(vendorId, column, stored, next)
+      ) {
+        continue;
+      }
+      data[column] =
+        next === null
+          ? null
+          : encryptField(this.ring, next, aad(column, vendorId));
+      if (field in BLIND) {
+        const blind = BLIND[field as BlindField];
+        data[blind.column] =
+          next === null
+            ? null
+            : blindIndex(
+                this.ring,
+                next,
+                blindContext(input.agencyId, blind.kind),
+              );
+      }
+      changed.push(field);
+    }
+    for (const [key, field] of PLAIN_FIELDS) {
+      const next = sent[key];
+      if (next === undefined || next === (existing?.[key] ?? null)) continue;
+      data[key] = next;
+      changed.push(field);
+    }
+    if (changed.length === 0) return existing;
+
+    const by =
+      'staffId' in writer
+        ? { updatedById: writer.staffId, updatedByVendorUserId: null }
+        : { updatedById: null, updatedByVendorUserId: writer.vendorUserId };
+    const row = await tx.vendorIdentity.upsert({
+      where: { vendorId },
+      create: { ...data, ...by, vendorId },
+      update: { ...data, ...by },
+      select: IDENTITY_SELECT,
+    });
+    await tx.vendorIdentityEvent.createMany({
+      data: changed.map((field) => ({
+        vendorId,
+        field,
+        kind: input.kind,
+        ...('staffId' in writer
+          ? { actorId: writer.staffId }
+          : { vendorUserId: writer.vendorUserId }),
+      })),
+    });
+    const reset = new Set(
+      changed.flatMap((field) => stepsUsingField(input.vendorType, field)),
+    );
+    if (reset.size > 0) {
+      await tx.vendorVerificationStep.updateMany({
+        where: {
+          vendorId,
+          step: { in: [...reset] },
+          status: { not: 'PENDING' },
+        },
+        data: {
+          status: 'PENDING',
+          note: null,
+          decidedById: null,
+          decidedAt: null,
+        },
+      });
+    }
+    return row;
   }
 
   /**
@@ -616,6 +834,19 @@ export class VendorIdentityService {
       throw new InternalServerErrorException(UNREADABLE);
     }
   }
+}
+
+/** Locks the live vendor row for an identity write: its review status and type, or the one 404. */
+async function lockVendor(
+  tx: Prisma.TransactionClient,
+  vendorId: string,
+): Promise<{ verificationStatus: string; vendorType: VendorType }> {
+  const [locked] = await tx.$queryRaw<
+    { verificationStatus: string; vendorType: VendorType }[]
+  >`SELECT "verificationStatus", "vendorType" FROM "vendors"
+    WHERE "id" = ${vendorId} AND "archivedAt" IS NULL FOR UPDATE`;
+  if (!locked) throw new NotFoundException(VENDOR_NOT_FOUND);
+  return locked;
 }
 
 /** The additional authenticated data of a cipher column: it ties a ciphertext to its row and column. */

@@ -6,6 +6,7 @@ import { SaveVendorRegistrationDraftDto } from './dto/vendor-registration.dto.js
 import {
   openRegistrationDraftWhere,
   resumeLinkExpiry,
+  withoutIdentityNumbers,
 } from './registration-drafts.js';
 
 const DAY = 86_400_000;
@@ -155,5 +156,34 @@ describe('intakeKind', () => {
       intakeKind('POST', '/api/v1/client-onboarding/public/x/documents'),
     ).toBe('upload');
     expect(intakeKind('GET', base)).toBe('request');
+  });
+});
+
+describe('identity numbers never reach a draft (T-2340, D-22340)', () => {
+  it('refuses them in the draft body, like any unknown key', async () => {
+    expect(
+      await problems({
+        data: { name: 'Deepa Staffing', pan: 'ABCDE1234F' },
+      }),
+    ).toEqual(['property pan should not exist']);
+    expect(
+      await problems({ data: { bankAccount: '123456789012' } }),
+    ).toHaveLength(1);
+  });
+
+  it('strips them before the text is stored', () => {
+    expect(
+      withoutIdentityNumbers({
+        name: 'Deepa Staffing',
+        aadhaar: '234567890123',
+        pan: 'ABCDE1234F',
+        companyPan: 'ABCDE1234G',
+        bankAccount: '123456789012',
+        ifsc: 'HDFC0001234',
+        accountHolderName: 'Deepa',
+        bankName: 'Deepa Bank',
+        authorizedPersonName: 'Deepa',
+      }),
+    ).toEqual({ name: 'Deepa Staffing' });
   });
 });

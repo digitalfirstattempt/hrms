@@ -9,6 +9,7 @@ import { AssignedRequirements } from "./assigned-requirements";
 import { MyBroadcasts } from "./my-broadcasts";
 import { MyJobOpenNotices } from "./my-job-open-notices";
 import { MyNotifications } from "./my-notifications";
+import { MyIdentity } from "./my-identity";
 import { MyProfile } from "./my-profile";
 import { MyVerification } from "./my-verification";
 import { MyDocumentRequests } from "./my-document-requests";
@@ -31,6 +32,7 @@ export function VendorHome() {
         <>
           <MyNotifications />
           <MyVerification />
+          <MyIdentity />
           <MyProfile />
           <MyDocumentRequests />
           <MyJobOpenNotices />
