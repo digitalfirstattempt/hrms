@@ -65,6 +65,17 @@ describe('AUDIT_SOURCES', () => {
     }
   });
 
+  it('reads EMP ID changes under Joinings, from the old code to the new (T-2361)', () => {
+    const source = AUDIT_SOURCES.find((s) => s.key === 'joining-employee-code');
+    expect(source).toMatchObject({
+      table: 'joining_employee_code_changes',
+      area: 'JOININGS',
+      action: `'EMP ID changed'`,
+    });
+    expect(source?.detail).toContain('"fromCode"');
+    expect(source?.detail).toContain('"toCode"');
+  });
+
   it('only reads: no write keyword reaches the SQL', () => {
     expect(AUDIT_UNION.sql).not.toMatch(/\b(INSERT|UPDATE|DELETE|DROP)\b/i);
   });

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { joiningView, joiningsFilter, replacementDaysLabel } from "./views";
+import type { Joining } from "./queries";
+import { joinedRow, joiningView, joiningsFilter, replacementDaysLabel } from "./views";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -69,5 +70,71 @@ describe("replacementDaysLabel", () => {
 
   it("reads the replacements view", () => {
     expect(joiningView("replacements")).toBe("replacements");
+  });
+});
+
+describe("the Joined tab (T-2361)", () => {
+  it("reads the joined view and asks for confirmed joinings only, with no date", () => {
+    expect(joiningView("joined")).toBe("joined");
+    expect(joiningsFilter("joined", "2026-03")).toEqual({ joined: true });
+  });
+
+  const joining = (over: Partial<Joining> = {}): Joining =>
+    ({
+      id: "j",
+      joiningDate: "2026-11-02",
+      annualCtcPaise: 120_000_000,
+      employeeCode: "EMP-0042",
+      replacementDays: 90,
+      payoutStatus: "DUE",
+      joinedConfirmation: { by: { id: "u", name: "Deepa TL" }, at: "2026-11-02T06:30:00.000Z" },
+      submission: {
+        id: "s",
+        stage: "JOINED",
+        candidate: { id: "c", code: 1, name: "Deepa", currentCompany: null },
+        requirement: { id: "r", code: 1, title: "Developer", client: { id: "cl", name: "Deepa Pvt Ltd" } },
+      },
+      recruiter: { id: "u2", name: "Deepa R" },
+      vendor: { id: "v", code: 1, name: "Deepa Staffing" },
+      ...over,
+    }) as Joining;
+
+  it("maps all ten columns", () => {
+    expect(joinedRow(joining())).toEqual({
+      candidate: "Deepa",
+      client: "Deepa Pvt Ltd",
+      jd: "Developer",
+      source: "Vendor Deepa Staffing · Recruiter Deepa R",
+      joiningDate: "2 Nov 2026",
+      employeeCode: "EMP-0042",
+      ctc: "₹12,00,000",
+      replacementPeriod: "90 days",
+      payoutStatus: "Due",
+      confirmation: "Deepa TL, 2 Nov 2026, 12:00 pm",
+    });
+  });
+
+  it("shows a dash for a missing EMP ID, CTC, replacement period and confirmation", () => {
+    const row = joinedRow(joining({ employeeCode: null, annualCtcPaise: null, replacementDays: null, joinedConfirmation: null }));
+    expect(row.employeeCode).toBe("—");
+    expect(row.ctc).toBe("—");
+    expect(row.replacementPeriod).toBe("—");
+    expect(row.confirmation).toBe("—");
+  });
+
+  it("words one day, a zero CTC and own sourcing", () => {
+    const row = joinedRow(joining({ replacementDays: 1, annualCtcPaise: 0, vendor: null }));
+    expect(row.replacementPeriod).toBe("1 day");
+    expect(row.ctc).toBe("₹0");
+    expect(row.source).toBe("Recruiter Deepa R");
+  });
+
+  it("says No payout for null and a dash when the role may not read payouts (key left out, D-22361)", () => {
+    expect(joinedRow(joining({ payoutStatus: null })).payoutStatus).toBe("No payout");
+    expect(joinedRow(joining({ payoutStatus: "PAID" })).payoutStatus).toBe("Paid");
+    expect(joinedRow(joining({ payoutStatus: "CANCELLED" })).payoutStatus).toBe("Cancelled");
+    const hidden = joining();
+    delete hidden.payoutStatus;
+    expect(joinedRow(hidden).payoutStatus).toBe("—");
   });
 });

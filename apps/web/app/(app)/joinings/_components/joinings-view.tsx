@@ -34,13 +34,14 @@ import { JoiningDocumentsSheet } from "./joining-documents-sheet";
 import { JoiningSheet } from "./joining-sheet";
 import { ReplacementCasesTable } from "./replacement-cases-table";
 import { useJoinings, type Joining } from "./queries";
-import { JOINING_VIEWS, joiningView, joiningsFilter, type JoiningView } from "./views";
+import { JOINING_VIEWS, joinedRow, joiningView, joiningsFilter, type JoiningView } from "./views";
 
 const VIEW_LABEL: Record<JoiningView, string> = {
   pending: "Due for joining",
   month: "Month",
   today: "Today",
   tomorrow: "Tomorrow",
+  joined: "Joined",
   dropped: "Dropped after joining",
   replacements: "Replacement cases",
 };
@@ -52,6 +53,7 @@ const VIEW_EMPTY: Record<JoiningView, string> = {
   month: "No joinings this month.",
   today: "No joinings today.",
   tomorrow: "No joinings tomorrow.",
+  joined: "No confirmed joinings yet.",
   dropped: "No placements dropped after joining.",
   replacements: "No replacement cases.",
 };
@@ -70,8 +72,9 @@ export function JoiningsView() {
   const view = requested === "replacements" && !canSeeReplacements ? "month" : requested;
   const queryMonth = searchParams.get("month") ?? "";
   const filter = joiningsFilter(view, queryMonth);
-  // The dropped and pending views are one status already (T-2157).
-  const status = view === "dropped" || view === "pending" ? null : (JOINING_STATUSES.find((s) => s === searchParams.get("status")) ?? null);
+  // The dropped, pending and joined views are one status already (T-2157, T-2361).
+  const oneStatus = view === "dropped" || view === "pending" || view === "joined";
+  const status = oneStatus ? null : (JOINING_STATUSES.find((s) => s === searchParams.get("status")) ?? null);
   const [sheet, setSheet] = useState<{ joining?: Joining } | null>(null);
   const [documents, setDocuments] = useState<Joining | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
@@ -127,7 +130,7 @@ export function JoiningsView() {
           ) : "from" in filter ? (
             <p className="text-sm text-muted-foreground tabular">{formatBusinessDay(filter.from)}</p>
           ) : null}
-          {view !== "replacements" && view !== "dropped" && view !== "pending" && (
+          {view !== "replacements" && !oneStatus && (
             <Select value={status ?? ALL_STATUSES} onValueChange={(v) => setParams({ status: v === ALL_STATUSES ? null : v, page: null })}>
               <SelectTrigger className="w-full sm:w-44" aria-label="Filter by status">
                 <SelectValue />
@@ -154,7 +157,76 @@ export function JoiningsView() {
             ))}
           </div>
         ) : data.items.length === 0 ? (
-          <EmptyState icon={UserCheck} title={VIEW_EMPTY[view]} hint="Give a selected candidate a joining date to see them here." />
+          <EmptyState
+            icon={UserCheck}
+            title={VIEW_EMPTY[view]}
+            hint={view === "joined" ? "A candidate appears here once their joining is confirmed as Joined." : "Give a selected candidate a joining date to see them here."}
+          />
+        ) : view === "joined" ? (
+          <div className="rounded-xl border bg-card">
+            <Table aria-busy={isFetching}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-overline uppercase">Candidate</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">Client</TableHead>
+                  <TableHead className="hidden text-overline uppercase lg:table-cell">JD</TableHead>
+                  <TableHead className="hidden text-overline uppercase lg:table-cell">Recruiter / Vendor</TableHead>
+                  <TableHead className="text-overline uppercase">Joining date</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">EMP ID</TableHead>
+                  <TableHead className="hidden text-right text-overline uppercase md:table-cell">CTC</TableHead>
+                  <TableHead className="hidden text-overline uppercase xl:table-cell">Replacement period</TableHead>
+                  <TableHead className="hidden text-overline uppercase xl:table-cell">Payout status</TableHead>
+                  <TableHead className="hidden text-overline uppercase xl:table-cell">Joining confirmation</TableHead>
+                  {canSchedule && (
+                    <TableHead className="w-28">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  )}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.items.map((joining) => {
+                  const row = joinedRow(joining);
+                  return (
+                    <TableRow key={joining.id}>
+                      <TableCell className="min-w-40 max-w-72">
+                        <p className="font-medium whitespace-normal">{row.candidate}</p>
+                        <p className="text-xs whitespace-normal text-muted-foreground">
+                          <span className="font-mono">{candidateCode(joining.submission.candidate.code)}</span>
+                          <span className="md:hidden">
+                            {" "}
+                            · {row.jd}, {row.client}
+                          </span>
+                        </p>
+                        <p className="text-xs whitespace-normal text-muted-foreground md:hidden">
+                          EMP ID <span className="font-mono">{row.employeeCode}</span> · CTC {row.ctc}
+                        </p>
+                      </TableCell>
+                      <TableCell className="hidden whitespace-normal md:table-cell">{row.client}</TableCell>
+                      <TableCell className="hidden whitespace-normal lg:table-cell">{row.jd}</TableCell>
+                      <TableCell className="hidden text-sm whitespace-normal lg:table-cell">{row.source}</TableCell>
+                      <TableCell className="whitespace-nowrap tabular">{row.joiningDate}</TableCell>
+                      <TableCell className="hidden font-mono md:table-cell">{row.employeeCode}</TableCell>
+                      <TableCell className="hidden text-right whitespace-nowrap tabular md:table-cell">{row.ctc}</TableCell>
+                      <TableCell className="hidden whitespace-nowrap tabular xl:table-cell">{row.replacementPeriod}</TableCell>
+                      <TableCell className="hidden whitespace-nowrap xl:table-cell">{row.payoutStatus}</TableCell>
+                      <TableCell className="hidden text-sm whitespace-normal xl:table-cell">{row.confirmation}</TableCell>
+                      {canSchedule && (
+                        <TableCell className="text-right">
+                          <Button variant="outline" size="sm" aria-label={`Edit joining of ${row.candidate}`} onClick={() => setSheet({ joining })}>
+                            <Pencil /> Edit
+                          </Button>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            <div className="border-t px-4 py-3">
+              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
+            </div>
+          </div>
         ) : (
           <div className="rounded-xl border bg-card">
             <Table aria-busy={isFetching}>

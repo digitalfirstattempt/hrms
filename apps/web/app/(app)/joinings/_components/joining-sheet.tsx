@@ -1,6 +1,6 @@
 "use client";
 
-import { canScheduleJoining } from "@fa/shared";
+import { JOINING_EMPLOYEE_CODE_MAX, canScheduleJoining } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -25,7 +25,7 @@ export function JoiningSheet({ open, onOpenChange, joining }: { open: boolean; o
         <SheetHeader>
           <SheetTitle>{joining ? `Joining: ${joining.submission.candidate.name}` : "Schedule joining"}</SheetTitle>
           <SheetDescription>
-            {joining ? "Set the status, move the joining date, or enter the offered CTC and last working day. Every date change is kept below." : "Only candidates at Selected can be given a joining date. Mark them Joined from the pipeline once they join."}
+            {joining ? "Set the status, move the joining date, or enter the offered CTC, last working day and EMP ID. Every date change is kept below." : "Only candidates at Selected can be given a joining date. Mark them Joined from the pipeline once they join."}
           </SheetDescription>
         </SheetHeader>
         {open && joining && canScheduleJoining(me.role) && <JoiningStatusSection joining={joining} onDone={() => onOpenChange(false)} />}
@@ -67,7 +67,11 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
     setTakeHomeError(null);
     if (joining) {
       move.mutate(
-        { id: joining.id, body: { joiningDate, note, annualCtcPaise, monthlyTakeHomePaise, lastWorkingDay: text("lastWorkingDay") || null } },
+        {
+          id: joining.id,
+          // A blank EMP ID clears it (T-2361).
+          body: { joiningDate, note, annualCtcPaise, monthlyTakeHomePaise, lastWorkingDay: text("lastWorkingDay") || null, employeeCode: text("employeeCode") || null },
+        },
         {
           onSuccess: () => {
             toast.success("Joining saved.");
@@ -154,6 +158,11 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
         {joining && (
           <Field id="lastWorkingDay" label="Last working day" hint="The last day at the old employer, if they serve notice. Not after the joining date.">
             <Input id="lastWorkingDay" name="lastWorkingDay" type="date" defaultValue={joining.lastWorkingDay ?? ""} />
+          </Field>
+        )}
+        {joining && (
+          <Field id="employeeCode" label="EMP ID" hint="The client's employee ID for the joiner. Leave it blank to clear it.">
+            <Input id="employeeCode" name="employeeCode" maxLength={JOINING_EMPLOYEE_CODE_MAX} autoComplete="off" className="font-mono" defaultValue={joining.employeeCode ?? ""} />
           </Field>
         )}
         <Field id="note" label={joining ? "Reason for the change" : "Note"}>

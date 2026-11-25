@@ -4,8 +4,10 @@ import {
   type JoiningStatus,
   type Page,
   type Stage,
+  VENDOR_PAYOUT_STATUSES,
+  type VendorPayoutStatus,
 } from '@fa/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   SubmissionCandidateSummary,
   SubmissionPerson,
@@ -37,6 +39,15 @@ export class JoiningVendorSummary {
 
   @ApiProperty()
   name: string;
+}
+
+/** Who confirmed the joining and when (T-2361): the latest move to Joined in the stage log. */
+export class JoiningConfirmation {
+  @ApiProperty({ type: SubmissionPerson })
+  by: SubmissionPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  at: string;
 }
 
 /** The joining date of a selected candidate, and the body of create and update. */
@@ -134,6 +145,28 @@ export class JoiningResponse {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   finalRemarkAt: string | null;
+
+  /** The client's employee ID for the joined candidate, the EMP ID (T-2361); null until entered. */
+  @ApiProperty({ type: String, nullable: true })
+  employeeCode: string | null;
+
+  /**
+   * The replacement period in days (T-2361): the snapshot taken at Joined, else the approved JD's live value. Null when
+   * there is none, the JD is not approved, or the caller may not read replacement days (`canSeeReplacementDays`).
+   */
+  @ApiProperty({ type: 'integer', nullable: true })
+  replacementDays: number | null;
+
+  /**
+   * The status of the joining's latest vendor payout in the caller's payout scope (T-2361, D-22361); null when there is
+   * none. Left out for a role that may not read vendor payouts (`VENDOR_PAYOUT_READ_ROLES`).
+   */
+  @ApiPropertyOptional({ enum: VENDOR_PAYOUT_STATUSES, nullable: true })
+  payoutStatus?: VendorPayoutStatus | null;
+
+  /** Who moved the candidate to Joined and when (T-2361); null unless at Joined now. */
+  @ApiProperty({ type: JoiningConfirmation, nullable: true })
+  joinedConfirmation: JoiningConfirmation | null;
 
   @ApiProperty({ type: SubmissionPerson })
   createdBy: SubmissionPerson;

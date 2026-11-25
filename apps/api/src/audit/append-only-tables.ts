@@ -37,6 +37,7 @@ export const APPEND_ONLY_TABLES = [
   'joining_changes',
   'joining_active_changes',
   'joining_drop_changes',
+  'joining_employee_code_changes',
   'joining_billing_changes',
   'vendor_status_changes',
   'expense_status_changes',
