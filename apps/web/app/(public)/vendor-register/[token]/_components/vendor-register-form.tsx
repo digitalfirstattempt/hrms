@@ -130,7 +130,9 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const text = (name: string) => String(form.get(name) ?? "").trim();
+    // A KYC file input and an identity number share some names (`aadhaar`, `pan`, `companyPan`): read the typed text,
+    // never the file.
+    const text = (name: string) => (form.getAll(name).find((value): value is string => typeof value === "string") ?? "").trim();
     const optional = (name: string) => text(name) || null;
     const files: RegistrationForm["files"] = {};
     const problems: typeof fileProblems = {};
