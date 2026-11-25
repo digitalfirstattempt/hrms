@@ -15784,6 +15784,28 @@ export interface components {
             id: string;
             name: string;
         };
+        CandidateDropJob: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+            clientName: string;
+        };
+        CandidateDropResponse: {
+            /** @enum {string} */
+            source: "CALL" | "SUBMISSION";
+            /** @enum {string} */
+            status: "NOT_INTERESTED" | "REJECTED" | "NO_SHOW";
+            detail: string | null;
+            /** Format: date-time */
+            droppedAt: string;
+            /**
+             * Format: date
+             * @example 2026-12-26
+             */
+            reprocessFrom: string;
+            job: components["schemas"]["CandidateDropJob"] | null;
+        };
         CandidateResponse: {
             /** Format: uuid */
             id: string;
@@ -15823,6 +15845,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             archivedAt: string | null;
+            drop?: components["schemas"]["CandidateDropResponse"] | null;
         };
         CandidatePage: {
             items: components["schemas"]["CandidateResponse"][];
@@ -34555,6 +34578,7 @@ export interface operations {
                 maxAge?: number;
                 createdFrom?: string;
                 createdTo?: string;
+                notInterested?: boolean;
                 customField?: string;
                 customValue?: string;
                 sortField?: string;

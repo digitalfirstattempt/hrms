@@ -64,6 +64,11 @@ import { parseResumeText } from './resume-parse.js';
 import { resumeText } from './resume-text.js';
 import type { ParsedResumeResponse } from './dto/parsed-resume.response.js';
 import { LimitsService } from '../limits/limits.service.js';
+import {
+  dropsFor,
+  notInterestedCallIds,
+  notInterestedWhere,
+} from './not-interested.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
@@ -371,6 +376,14 @@ export class CandidatesService {
       filters.push({ submissions: { some: { AND: submission } } });
     }
     if (query.q) filters.push(candidateSearch(query.q));
+    if (query.notInterested) {
+      filters.push(
+        notInterestedWhere(
+          caller,
+          await notInterestedCallIds(this.prisma, caller.agencyId),
+        ),
+      );
+    }
     if (query.customValue && !query.customField) {
       throw new BadRequestException({
         statusCode: 400,
@@ -395,14 +408,32 @@ export class CandidatesService {
       );
     }
     const where: Prisma.CandidateWhereInput = { AND: filters };
-    if (query.sortField) {
-      return this.listByCustomField(
-        caller,
-        query,
-        where,
-        liveFieldOf(defs, query.sortField, 'sortField').id,
-      );
-    }
+    const result = query.sortField
+      ? await this.listByCustomField(
+          caller,
+          query,
+          where,
+          liveFieldOf(defs, query.sortField, 'sortField').id,
+        )
+      : await this.listNewest(caller, query, where);
+    if (!query.notInterested) return result;
+    const drops = await dropsFor(
+      this.prisma,
+      caller,
+      result.items.map((c) => c.id),
+    );
+    return {
+      ...result,
+      items: result.items.map((c) => ({ ...c, drop: drops.get(c.id) ?? null })),
+    };
+  }
+
+  /** One page of the list, newest first. */
+  private async listNewest(
+    caller: Caller,
+    query: ListCandidatesQuery,
+    where: Prisma.CandidateWhereInput,
+  ): Promise<CandidatePage> {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.candidate.findMany({
         where,

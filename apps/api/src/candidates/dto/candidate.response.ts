@@ -1,11 +1,13 @@
 import {
   CANDIDATE_GENDERS,
   CANDIDATE_SOURCES,
+  REPROCESS_DROP_STATUSES,
   type CandidateGender,
   type CandidateSource,
   type Page,
+  type ReprocessDropStatus,
 } from '@fa/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CandidateResumeResponse } from './candidate-resume.response.js';
 
 /** The recruiter in charge of a candidate. */
@@ -37,6 +39,53 @@ export class CandidateVendorSeat {
 
   @ApiProperty()
   name: string;
+}
+
+/** The job a candidate was dropped from (T-2358). */
+export class CandidateDropJob {
+  /** The requirement id: the same job stays blocked until `reprocessFrom` (D-1727). */
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Human code, shown as REQ-0001. */
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  title: string;
+
+  @ApiProperty()
+  clientName: string;
+}
+
+/**
+ * Why a candidate is in the Not interested view (T-2358, D-22358): their newest drop, a dropped submission or a
+ * Not interested call, whichever is later.
+ */
+export class CandidateDropResponse {
+  /** `CALL`: the newest call outcome was Not interested; `SUBMISSION`: a submission was dropped. */
+  @ApiProperty({ enum: ['CALL', 'SUBMISSION'] })
+  source: 'CALL' | 'SUBMISSION';
+
+  /** The dropped status; a call is always `NOT_INTERESTED`. */
+  @ApiProperty({ enum: REPROCESS_DROP_STATUSES })
+  status: ReprocessDropStatus;
+
+  /** The rejection reason of a submission, or the note of a call. */
+  @ApiProperty({ type: String, nullable: true })
+  detail: string | null;
+
+  /** When the drop happened: the stage-log row that dropped the submission, or the call. */
+  @ApiProperty({ type: String, format: 'date-time' })
+  droppedAt: string;
+
+  /** The India day the same job can take the candidate again: `droppedAt` + 30 days (D-1727). Other jobs are open at once. */
+  @ApiProperty({ type: String, format: 'date', example: '2026-12-26' })
+  reprocessFrom: string;
+
+  /** The job they were dropped from; null for a call. */
+  @ApiProperty({ type: CandidateDropJob, nullable: true })
+  job: CandidateDropJob | null;
 }
 
 /** A candidate, in the list and as the body of every write. */
@@ -157,6 +206,10 @@ export class CandidateResponse {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   archivedAt: string | null;
+
+  /** Only in the Not interested view (`GET /candidates?notInterested=true`, T-2358): the newest drop. */
+  @ApiPropertyOptional({ type: CandidateDropResponse, nullable: true })
+  drop?: CandidateDropResponse | null;
 }
 
 export class CandidatePage implements Page<CandidateResponse> {

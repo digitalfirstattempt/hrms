@@ -10789,6 +10789,14 @@
             }
           },
           {
+            "name": "notInterested",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "customField",
             "required": false,
             "in": "query",
@@ -58230,6 +58238,80 @@
           "name"
         ]
       },
+      "CandidateDropJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title",
+          "clientName"
+        ]
+      },
+      "CandidateDropResponse": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "CALL",
+              "SUBMISSION"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_INTERESTED",
+              "REJECTED",
+              "NO_SHOW"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "droppedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reprocessFrom": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-26"
+          },
+          "job": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateDropJob"
+              }
+            ]
+          }
+        },
+        "required": [
+          "source",
+          "status",
+          "detail",
+          "droppedAt",
+          "reprocessFrom",
+          "job"
+        ]
+      },
       "CandidateResponse": {
         "type": "object",
         "properties": {
@@ -58392,6 +58474,15 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "drop": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateDropResponse"
+              }
+            ]
           }
         },
         "required": [

@@ -16,6 +16,7 @@ describe("CANDIDATE_VIEWS", () => {
       "lineup",
       "selected",
       "joinings",
+      "not-interested",
       "re-engage",
     ]);
   });
@@ -31,6 +32,7 @@ describe("CANDIDATE_VIEWS", () => {
     expect(byKey.lineup).toMatchObject({ href: "/interviews?when=LINEUP", module: "interviews", label: "Line-up sheet" });
     expect(byKey.joinings).toMatchObject({ href: "/joinings", module: "joinings", label: "Joining & onboarding" });
     expect(byKey.selected).toMatchObject({ href: "/candidates/selected", module: "candidates", label: "Selected" });
+    expect(byKey["not-interested"]).toMatchObject({ href: "/candidates/not-interested", module: "candidates", label: "Not interested" });
   });
 
   it("names only modules that exist in the nav", () => {
@@ -48,7 +50,7 @@ describe("candidateViewsFor", () => {
   });
 
   it("hides Joining & onboarding from a Recruiter, who cannot open Joinings, and keeps the rest", () => {
-    expect(keys("RECRUITER")).toEqual(["list", "board", "requests", "applications", "partner-applications", "interviews", "lineup", "selected", "re-engage"]);
+    expect(keys("RECRUITER")).toEqual(["list", "board", "requests", "applications", "partner-applications", "interviews", "lineup", "selected", "not-interested", "re-engage"]);
   });
 
   it("gives Accounts only Joining & onboarding: it cannot open Candidates or Interviews", () => {

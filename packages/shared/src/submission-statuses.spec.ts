@@ -6,6 +6,7 @@ import {
   INTERVIEW_RESULT_MOVE,
   INTERVIEW_STATUS_TRIGGER,
   NO_SHOW_MOVE,
+  REPROCESS_DROP_STATUSES,
   SUBMISSION_STATUSES,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
@@ -63,5 +64,12 @@ describe("INTERVIEW_RESULTS", () => {
 
   it("needs a reason for every result but Selected", () => {
     expect(INTERVIEW_RESULTS.filter(interviewResultNeedsReason)).toEqual(["REJECTED", "NOT_INTERESTED", "HOLD"]);
+  });
+});
+
+describe("REPROCESS_DROP_STATUSES (T-2358)", () => {
+  it("lists Not interested, Rejected and No show, each a Dropped status", () => {
+    expect([...REPROCESS_DROP_STATUSES]).toEqual(["NOT_INTERESTED", "REJECTED", "NO_SHOW"]);
+    for (const s of REPROCESS_DROP_STATUSES) expect(SUBMISSION_STATUS_STAGE[s]).toBe("DROPPED");
   });
 });
