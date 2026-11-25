@@ -304,17 +304,22 @@ export function useCandidateContacts(id: string, page: number) {
   });
 }
 
-/** Logs a contact (`POST /candidates/:id/contacts`). The re-engagement list refreshes, since the candidate may now wait out the cool-down. */
+/**
+ * Logs a contact (`POST /candidates/:id/contacts`). The re-engagement list refreshes, since the candidate may now wait out the cool-down.
+ * The candidate's pipeline gate (the duplicate check's latest outcome) is dropped, so Add to requirement never shows the old outcome (T-2356).
+ */
 export function useLogCandidateContact() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...body }: CreateCandidateContactBody & { id: string }) =>
       unwrap(api.POST("/candidates/{candidateId}/contacts", { params: { path: { candidateId: id } }, body })),
-    onSuccess: (_contact, { id }) =>
-      Promise.all([
+    onSuccess: (_contact, { id }) => {
+      queryClient.removeQueries({ queryKey: [CANDIDATES, "pipeline", "duplicate-check", id] });
+      return Promise.all([
         queryClient.invalidateQueries({ queryKey: [CANDIDATES, "contacts", id] }),
         queryClient.invalidateQueries({ queryKey: [CANDIDATES, "reengagement"] }),
-      ]),
+      ]);
+    },
   });
 }
 

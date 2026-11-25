@@ -35,7 +35,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { basisPointsToPercentInput, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { ClientPicker } from "./client-picker";
+import { ClientPicker } from "@/components/patterns/client-picker";
 import { JobDescriptionWriter } from "./job-description-writer";
 import { statusChoices, statusNeedsRequest } from "./format";
 import { JdFeeSlabs } from "./jd-fee-slabs";

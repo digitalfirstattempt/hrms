@@ -42,3 +42,6 @@ export const INTERVIEW_DETAILS_NOT_ALLOWED =
   'The interview place, mode and interviewer go only with the status Proceed for interview.';
 export const INTERVIEW_TIME_NOT_ALLOWED =
   'An interview time goes only with the status Proceed for interview.';
+/** The interview place, mode or interviewer sent on `POST /submissions` without the interview date (T-2356). */
+export const INTERVIEW_DETAILS_NEED_TIME =
+  'Give the interview date to add the interview place, mode or interviewer.';

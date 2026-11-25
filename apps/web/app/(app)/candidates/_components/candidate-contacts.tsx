@@ -1,6 +1,16 @@
 "use client";
 
-import { CONTACT_CHANNELS, CONTACT_CHANNEL_LABEL, CONTACT_NOTE_MAX, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, contactNeedsReason, type ContactChannel, type ContactOutcome } from "@fa/shared";
+import {
+  CONTACT_CHANNELS,
+  CONTACT_CHANNEL_LABEL,
+  CONTACT_NOTE_MAX,
+  CONTACT_OUTCOMES,
+  CONTACT_OUTCOME_LABEL,
+  PIPELINE_GATE_OUTCOME,
+  contactNeedsReason,
+  type ContactChannel,
+  type ContactOutcome,
+} from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
@@ -16,18 +26,35 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { AddSubmissionSheet } from "../pipeline/_components/add-submission-sheet";
 import { useCandidateContacts, useLogCandidateContact, useReverseCandidateContact, type CandidateContact } from "./queries";
 
 /**
  * The candidate's contact log, newest first, with a form to record a new contact (T-843, F-110, D-183); `onLogged` lets a dialog close itself. Nothing is sent from
  * the app: the person calls or messages, then logs how and what came of it. The API refuses a contact inside the cool-down.
+ * Logging Interested opens Add to requirement for this candidate (T-2356, D-22356); `onLogged` then waits until that sheet closes.
  */
-export function CandidateContacts({ candidateId, canAdd, onLogged }: { candidateId: string; canAdd: boolean; onLogged?: () => void }) {
+export function CandidateContacts({
+  candidateId,
+  candidateName,
+  canAdd,
+  onLogged,
+}: {
+  candidateId: string;
+  candidateName: string;
+  canAdd: boolean;
+  onLogged?: () => void;
+}) {
   const [page, setPage] = useState(1);
   const { data, isPending, error } = useCandidateContacts(candidateId, page);
   const me = useCurrentUser();
   const [reversing, setReversing] = useState<CandidateContact | null>(null);
+  const [adding, setAdding] = useState(false);
   const allowed = canAdd && (data?.canContact ?? false);
+  const doneAdding = () => {
+    setAdding(false);
+    onLogged?.();
+  };
 
   return (
     <section aria-labelledby="candidate-contacts-heading" className="grid grid-cols-[minmax(0,1fr)] gap-3">
@@ -37,11 +64,18 @@ export function CandidateContacts({ candidateId, canAdd, onLogged }: { candidate
       {data && !data.canContact && <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">{data.blockedReason}</p>}
       {allowed && <LogContact
           candidateId={candidateId}
-          onLogged={() => {
+          onLogged={(outcome) => {
             setPage(1);
-            onLogged?.();
+            if (outcome === PIPELINE_GATE_OUTCOME) setAdding(true);
+            else onLogged?.();
           }}
         />}
+      <AddSubmissionSheet
+        open={adding}
+        candidate={{ id: candidateId, name: candidateName }}
+        onOpenChange={(open) => !open && doneAdding()}
+        onSaved={doneAdding}
+      />
       {error ? (
         <ErrorNote variant="plain" size="xs">
           {errorMessage(error)}
@@ -123,7 +157,7 @@ function ReverseDialog({ candidateId, contact, onOpenChange }: { candidateId: st
   );
 }
 
-function LogContact({ candidateId, onLogged }: { candidateId: string; onLogged: () => void }) {
+function LogContact({ candidateId, onLogged }: { candidateId: string; onLogged: (outcome: ContactOutcome) => void }) {
   const log = useLogCandidateContact();
   const [channel, setChannel] = useState<ContactChannel | "">("");
   const [outcome, setOutcome] = useState<ContactOutcome | "">("");
@@ -143,8 +177,8 @@ function LogContact({ candidateId, onLogged }: { candidateId: string; onLogged: 
           setChannel("");
           setOutcome("");
           setNote("");
-          onLogged();
-          toast.success("Contact logged.");
+          onLogged(outcome);
+          toast.success(outcome === PIPELINE_GATE_OUTCOME ? "Contact logged. Now pick the client and requirement." : "Contact logged.");
         },
         onError: () => setConfirming(false),
       },

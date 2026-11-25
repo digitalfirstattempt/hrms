@@ -120,15 +120,31 @@ export function useAskStageChange() {
   });
 }
 
-/** Puts a candidate forward for a requirement at Interested (`POST /submissions`). */
+/**
+ * Puts a candidate forward for a requirement at Interested (`POST /submissions`), and books round 1 with it when the body
+ * has `interviewAt` (T-2356). Interview tracking is a stage dependent; the whole candidates prefix covers the board and the
+ * open candidate's interviews and pipeline.
+ */
 export function useCreateSubmission() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateSubmissionBody) => unwrap(api.POST("/submissions", { body })),
     onSuccess: () => {
       invalidateStageDependents(queryClient);
-      return queryClient.invalidateQueries({ queryKey: PIPELINE });
+      return queryClient.invalidateQueries({ queryKey: ["candidates"] });
     },
+  });
+}
+
+/**
+ * The candidate being put forward (`GET /candidates/:id`), to show the client's fields it still lacks (T-2356). The same key
+ * as the candidate detail, so saving the fields refreshes both. Off until a candidate is chosen.
+ */
+export function useCandidateFields(id: string | null) {
+  return useQuery({
+    queryKey: ["candidates", "detail", id ?? ""],
+    queryFn: () => unwrap(api.GET("/candidates/{id}", { params: { path: { id: id ?? "" } } })),
+    enabled: id !== null,
   });
 }
 

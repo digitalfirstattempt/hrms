@@ -61164,6 +61164,29 @@
             "items": {
               "$ref": "#/components/schemas/PrescreenAnswerDto"
             }
+          },
+          "interviewAt": {
+            "type": "string",
+            "description": "A day `YYYY-MM-DD`, or a date-time with an offset."
+          },
+          "interviewMode": {
+            "type": "string",
+            "enum": [
+              "IN_PERSON",
+              "VIDEO",
+              "PHONE"
+            ],
+            "nullable": true
+          },
+          "interviewLocation": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "interviewerName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
           }
         },
         "required": [
