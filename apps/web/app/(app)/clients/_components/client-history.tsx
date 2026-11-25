@@ -1,6 +1,5 @@
 "use client";
 
-import { CLIENT_STATUS_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Pager } from "@/components/patterns/pager";
@@ -42,9 +41,10 @@ function ChangeLines({ change }: { change: ClientChange }) {
       {statusMoved && (
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="font-medium">Status</span>
-          <span className="sr-only">{CLIENT_STATUS_LABEL[change.fromStatus]} to</span>
           <ClientStatusBadge status={change.fromStatus} />
+          {/* The badge already says the old status: screen readers hear "On hold to Active", not the old status twice (T-2347a). */}
           <span aria-hidden>→</span>
+          <span className="sr-only"> to </span>
           <ClientStatusBadge status={change.toStatus} />
         </span>
       )}

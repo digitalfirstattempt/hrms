@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CLIENT_BILLING_CYCLE_FIELD,
   CLIENT_COMMERCIAL_FIELDS,
   CLIENT_FEE_HISTORY_ROLES,
   CLIENT_STATUS_LABEL,
@@ -137,5 +138,11 @@ describe("clientFieldsForServiceType (T-2344, D-22344)", () => {
 
   it("shows a CLOSED client as Inactive", () => {
     expect(CLIENT_STATUS_LABEL.CLOSED).toBe("Inactive");
+  });
+});
+
+describe("CLIENT_BILLING_CYCLE_FIELD (T-2347a, D-22347a)", () => {
+  it("names the billing cycle one way for every client type", () => {
+    expect(CLIENT_BILLING_CYCLE_FIELD).toEqual({ label: "Billing cycle", hint: "How often the client is invoiced" });
   });
 });

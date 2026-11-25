@@ -1,6 +1,5 @@
 "use client";
 
-import { REQUIREMENT_PRIORITY_LABEL, REQUIREMENT_STATUS_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Pager } from "@/components/patterns/pager";
@@ -25,9 +24,10 @@ function ChangeLines({ change }: { change: RequirementChange }) {
       {change.fromStatus !== change.toStatus && (
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="font-medium">Status</span>
-          <span className="sr-only">{REQUIREMENT_STATUS_LABEL[change.fromStatus]} to</span>
           <RequirementStatusBadge status={change.fromStatus} />
+          {/* The badge already says the old status: screen readers hear "On hold to Active", not the old status twice (T-2347a). */}
           <span aria-hidden>→</span>
+          <span className="sr-only"> to </span>
           <RequirementStatusBadge status={change.toStatus} />
         </span>
       )}
@@ -42,9 +42,9 @@ function ChangeLines({ change }: { change: RequirementChange }) {
       {change.fromPriority !== change.toPriority && (
         <span className="flex flex-wrap items-center gap-1.5">
           <span className="font-medium">Priority</span>
-          <span className="sr-only">{REQUIREMENT_PRIORITY_LABEL[change.fromPriority]} to</span>
           <RequirementPriorityBadge priority={change.fromPriority} />
           <span aria-hidden>→</span>
+          <span className="sr-only"> to </span>
           <RequirementPriorityBadge priority={change.toPriority} />
         </span>
       )}
