@@ -12,6 +12,13 @@ import {
   SLAB_TIER_REASON,
   syncVendorPayout,
 } from './payout-sync.js';
+import { notifyVendorJoined } from './vendor-joined-notices.js';
+
+// The vendor's joined notice has its own spec (vendor-joined-notices.spec.ts); here only that the raise calls it (T-2341).
+vi.mock('./vendor-joined-notices.js', () => ({
+  notifyVendorJoined: vi.fn().mockResolvedValue(1),
+}));
+const told = vi.mocked(notifyVendorJoined);
 
 const joining = (over: { ctc?: number | null; vendor?: object | null }) => ({
   id: 'j-1',
@@ -64,6 +71,7 @@ describe('syncVendorPayout', () => {
     tx.requirementPayoutTerm.findUnique.mockResolvedValue(null);
     tx.vendorPayout.findFirst.mockResolvedValue(null);
     tx.vendorPayout.findMany.mockResolvedValue([]);
+    tx.vendorPayout.create.mockResolvedValue({ id: 'p-1' });
     tx.$queryRaw.mockResolvedValue([{ id: 'v-1' }]);
     tx.vendorCommercialAgreement.findMany.mockResolvedValue([]);
   });
@@ -93,6 +101,19 @@ describe('syncVendorPayout', () => {
       toStatus: 'DUE',
       byId: 'u-1',
     });
+    // The vendor is told once, in the same transaction, with its own amount and due day (T-2341, D-22341).
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(told).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({
+        vendorId: 'v-1',
+        joiningId: 'j-1',
+        candidateName: 'Deepa',
+        joiningDay: '2026-11-03',
+        payout: { id: 'p-1', amountPaise: 4_998_000, dueDay: '2026-12-03' },
+        priced: false,
+      }),
+    );
   });
 
   it('raises no payout for a joining already linked as the replacement of a placement whose payout stands (T-1747)', async () => {
@@ -231,6 +252,7 @@ describe('syncVendorPayout', () => {
     tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1' });
     await syncVendorPayout(db, move('SELECTED', 'JOINED'));
     expect(tx.vendorPayout.create).not.toHaveBeenCalled();
+    expect(told).not.toHaveBeenCalled();
     expect(tx.vendorPayout.findFirst.mock.calls[0][0].where).toEqual({
       joiningId: 'j-1',
       status: { not: 'CANCELLED' },
@@ -594,6 +616,7 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tx.vendorPayout.findFirst.mockResolvedValue(null);
+    tx.vendorPayout.create.mockResolvedValue({ id: 'p-1' });
     tx.$queryRaw.mockResolvedValue([{ id: 'v-1' }]);
     tx.vendorCommercialAgreement.findMany.mockResolvedValue([]);
     tx.invoiceLine.findFirst.mockResolvedValue(null);
@@ -744,6 +767,12 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
     );
     await syncVendorPayout(db, toJoined);
     expect(tx.vendorPayout.create).not.toHaveBeenCalled();
+    // Not invoiced: the vendor hears it joined, with no amount yet (T-2341).
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(told.mock.calls[0][1]).toMatchObject({
+      payout: null,
+      priced: false,
+    });
 
     tx.invoiceLine.findFirst.mockResolvedValue({ feePaise: 4_000_000 });
     await syncVendorPayout(db, toJoined);
@@ -751,6 +780,10 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
       kind: 'FLAT',
       amountPaise: 400_000,
       jdTermKind: 'PERCENT_OF_REVENUE',
+    });
+    expect(told.mock.calls[1][1]).toMatchObject({
+      payout: { id: 'p-1', amountPaise: 400_000 },
+      priced: false,
     });
   });
 
@@ -786,6 +819,13 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
     expect(tx.vendorPayout.create.mock.calls[0][0].data.amountPaise).toBe(
       400_000,
     );
+    // The invoice raise sends the second, priced notice (T-2341).
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(told.mock.calls[0][1]).toMatchObject({
+      vendorId: 'v-1',
+      payout: { id: 'p-1', amountPaise: 400_000 },
+      priced: true,
+    });
   });
 
   describe('a re-raise after a void reprices an unpaid percent-of-revenue payout (T-2221, D-22221)', () => {

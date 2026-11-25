@@ -28,6 +28,7 @@ import {
   slabJoiningsInMonth,
   slabMonthWhere,
 } from './jd-payout-term.js';
+import { notifyVendorJoined } from './vendor-joined-notices.js';
 
 /** Why a payout is cancelled when its candidate is moved out of Joined (kept on the row and in the audit log). */
 export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
@@ -181,7 +182,14 @@ async function raiseForJoining(
       submission: {
         select: {
           requirementId: true,
-          requirement: { select: { replacementDays: true } },
+          requirement: {
+            select: {
+              id: true,
+              title: true,
+              publishedToVendors: true,
+              replacementDays: true,
+            },
+          },
           candidate: {
             select: {
               name: true,
@@ -213,6 +221,19 @@ async function raiseForJoining(
     select: LIVE_AGREEMENTS_SELECT.select,
   });
   const joiningDay = fromDbDate(joining.joiningDate);
+  // The vendor's joined notice (T-2341, D-22341), written in this transaction; `payout` null = not priced yet.
+  const tellVendor = (
+    payout: { id: string; amountPaise: number; dueDay: string } | null,
+  ) =>
+    notifyVendorJoined(tx, {
+      vendorId: vendor.id,
+      joiningId: joining.id,
+      candidateName: candidate.name,
+      joiningDay,
+      requirement: joining.submission.requirement,
+      payout,
+      priced: revenuePaise !== null,
+    });
   // The terms in force on the joining day: a commercial agreement version, else the vendor's standard terms (T-847, D-330).
   const terms = effectiveTerms(vendor, versions, joiningDay);
   // The job's own term for this vendor, when one is set (T-1733): it decides the amount (T-2155, D-22155).
@@ -272,8 +293,11 @@ async function raiseForJoining(
     let revenue = revenuePaise;
     if (jdTerm.kind === 'PERCENT_OF_REVENUE' && revenue === null) {
       revenue = await revenueLineOf(tx, joining);
-      // Not invoiced yet: the invoice raise prices it (`priceRevenuePayouts`).
-      if (revenue === null) return;
+      // Not invoiced yet: the invoice raise prices it (`priceRevenuePayouts`); the vendor hears the amount then.
+      if (revenue === null) {
+        await tellVendor(null);
+        return;
+      }
     }
     const joiningsInMonth =
       jdTerm.kind === 'CLOSURE_SLAB'
@@ -325,7 +349,11 @@ async function raiseForJoining(
     joining.submission.requirement.replacementDays,
     vendorTerms ? terms.replacementDays : null,
   );
-  await tx.vendorPayout.create({
+  const dueDay = payoutDueOn(
+    joiningDay,
+    vendorTerms ? (terms.payoutDays ?? 0) : 0,
+  );
+  const created = await tx.vendorPayout.create({
     data: {
       vendorId: vendor.id,
       joiningId: joining.id,
@@ -333,9 +361,7 @@ async function raiseForJoining(
       ...rate,
       jdTermKind: jdTerm?.kind ?? null,
       ctcPaise: joining.annualCtcPaise,
-      dueOn: new Date(
-        `${payoutDueOn(joiningDay, vendorTerms ? (terms.payoutDays ?? 0) : 0)}T00:00:00.000Z`,
-      ),
+      dueOn: new Date(`${dueDay}T00:00:00.000Z`),
       // The period the terms in force guard the placement for (T-995, D-390); none agreed means none.
       // The job's own replacement days win, else the vendor's or agreement's (T-2308, D-22308).
       replacementEndsOn:
@@ -360,6 +386,7 @@ async function raiseForJoining(
     },
     select: { id: true },
   });
+  await tellVendor({ id: created.id, amountPaise: rate.amountPaise, dueDay });
   if (jdTerm?.kind === 'CLOSURE_SLAB' && opts.settleMonth !== false) {
     await settleSlabMonth(
       tx,

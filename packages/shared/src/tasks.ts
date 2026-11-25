@@ -111,6 +111,7 @@ const NOTIFICATION_KIND_DEFS = {
   VENDOR_CLAWBACK_PROPOSED: { label: "Vendor claw-back proposed", href: "/payments?tab=vendors" },
   VENDOR_CLAWBACK_APPROVED: { label: "Vendor claw-back approved", href: "/payments?tab=vendors" },
   RECEIPT_POSTED: { label: "Client receipt posted", href: "/payments?tab=receipts" },
+  VENDOR_CANDIDATE_JOINED: { label: "Vendor candidate joined", href: "/payments?tab=vendors" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

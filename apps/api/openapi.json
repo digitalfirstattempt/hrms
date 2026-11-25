@@ -22136,7 +22136,8 @@
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
                 "VENDOR_CLAWBACK_APPROVED",
-                "RECEIPT_POSTED"
+                "RECEIPT_POSTED",
+                "VENDOR_CANDIDATE_JOINED"
               ]
             }
           }
@@ -45328,7 +45329,8 @@
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
                 "VENDOR_CLAWBACK_APPROVED",
-                "RECEIPT_POSTED"
+                "RECEIPT_POSTED",
+                "VENDOR_CANDIDATE_JOINED"
               ],
               "type": "string"
             }
@@ -45515,7 +45517,8 @@
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
                 "VENDOR_CLAWBACK_APPROVED",
-                "RECEIPT_POSTED"
+                "RECEIPT_POSTED",
+                "VENDOR_CANDIDATE_JOINED"
               ]
             }
           },
@@ -45667,7 +45670,8 @@
                 "VENDOR_AGREEMENT_PUBLISHED",
                 "VENDOR_CLAWBACK_PROPOSED",
                 "VENDOR_CLAWBACK_APPROVED",
-                "RECEIPT_POSTED"
+                "RECEIPT_POSTED",
+                "VENDOR_CANDIDATE_JOINED"
               ],
               "type": "string"
             }
@@ -69851,7 +69855,8 @@
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
               "VENDOR_CLAWBACK_APPROVED",
-              "RECEIPT_POSTED"
+              "RECEIPT_POSTED",
+              "VENDOR_CANDIDATE_JOINED"
             ]
           },
           "message": {
@@ -86370,7 +86375,8 @@
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
               "VENDOR_CLAWBACK_APPROVED",
-              "RECEIPT_POSTED"
+              "RECEIPT_POSTED",
+              "VENDOR_CANDIDATE_JOINED"
             ]
           },
           "label": {
@@ -96208,7 +96214,8 @@
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
               "VENDOR_CLAWBACK_APPROVED",
-              "RECEIPT_POSTED"
+              "RECEIPT_POSTED",
+              "VENDOR_CANDIDATE_JOINED"
             ]
           },
           "label": {
@@ -96370,7 +96377,8 @@
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
               "VENDOR_CLAWBACK_APPROVED",
-              "RECEIPT_POSTED"
+              "RECEIPT_POSTED",
+              "VENDOR_CANDIDATE_JOINED"
             ]
           },
           "label": {
@@ -96544,7 +96552,8 @@
               "VENDOR_AGREEMENT_PUBLISHED",
               "VENDOR_CLAWBACK_PROPOSED",
               "VENDOR_CLAWBACK_APPROVED",
-              "RECEIPT_POSTED"
+              "RECEIPT_POSTED",
+              "VENDOR_CANDIDATE_JOINED"
             ]
           },
           "label": {

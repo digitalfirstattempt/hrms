@@ -3968,6 +3968,7 @@ enum NotificationKind {
   VENDOR_CLAWBACK_PROPOSED
   VENDOR_CLAWBACK_APPROVED
   RECEIPT_POSTED
+  VENDOR_CANDIDATE_JOINED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
