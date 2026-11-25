@@ -19679,6 +19679,11 @@ export interface components {
             code: number;
             name: string;
         };
+        JoiningPayoutHold: {
+            vendorPayoutHeld: boolean;
+            incentiveHeld: boolean;
+            reason: string | null;
+        };
         JoiningConfirmation: {
             by: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -19721,6 +19726,10 @@ export interface components {
             replacementDays: number | null;
             /** @enum {string|null} */
             payoutStatus?: "DUE" | "PAID" | "CANCELLED" | null;
+            /** @enum {string|null} */
+            previousStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
+            replacementRequired: boolean | null;
+            payoutHold?: components["schemas"]["JoiningPayoutHold"];
             joinedConfirmation: components["schemas"]["JoiningConfirmation"] | null;
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -43744,6 +43753,7 @@ export interface operations {
                 clientId?: string;
                 replacementChoice?: boolean;
                 joined?: boolean;
+                dropped?: boolean;
                 status?: "SCHEDULED" | "JOINED" | "ACTIVE" | "NOT_JOINED" | "DROPPED";
             };
             header?: never;

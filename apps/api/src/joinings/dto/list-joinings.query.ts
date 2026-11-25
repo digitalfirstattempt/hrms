@@ -87,6 +87,18 @@ export class ListJoiningsQuery extends PaginationQuery {
   @IsBoolean()
   joined?: boolean;
 
+  /**
+   * Only dropped placements, before or after joining (T-2362, D-22362): the candidate is at Dropped now. Latest drop
+   * day first.
+   */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(
+    ({ value }: { value: unknown }) => value === true || value === 'true',
+  )
+  @IsBoolean()
+  dropped?: boolean;
+
   /** Only joinings at one status (T-2061, D-2190). */
   @ApiPropertyOptional({ enum: JOINING_STATUSES })
   @IsOptional()

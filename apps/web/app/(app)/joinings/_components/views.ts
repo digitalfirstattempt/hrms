@@ -1,4 +1,4 @@
-import { VENDOR_PAYOUT_STATUS_LABEL, isMonth } from "@fa/shared";
+import { STAGE_LABEL, VENDOR_PAYOUT_STATUS_LABEL, isMonth } from "@fa/shared";
 import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear, shiftDay, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import type { Joining } from "./queries";
@@ -7,14 +7,15 @@ export const JOINING_VIEWS = ["pending", "month", "today", "tomorrow", "joined",
 export type JoiningView = (typeof JOINING_VIEWS)[number];
 
 /**
- * The `GET /joinings` filter: one month, one day as `from` = `to`, every placement dropped after joining (T-1638),
+ * The `GET /joinings` filter: one month, one day as `from` = `to`, every dropped placement before or after joining
+ * (T-2362, D-22362),
  * every joining still Pending, due for the onboarding person's follow-up (T-2157, FLOW-037), or every confirmed joining
  * (T-2361: at Joined now; Selected is not Joined).
  */
 export type JoiningsFilter =
   | { month: string }
   | { from: string; to: string }
-  | { droppedAfterJoining: true }
+  | { dropped: true }
   | { status: "SCHEDULED" }
   | { joined: true };
 
@@ -28,7 +29,7 @@ export function joiningView(value: string | null): JoiningView {
  * joining dated tomorrow moves to Today at India midnight; the month view takes `?month=` or this month.
  */
 export function joiningsFilter(view: JoiningView, queryMonth: string): JoiningsFilter {
-  if (view === "dropped") return { droppedAfterJoining: true };
+  if (view === "dropped") return { dropped: true };
   if (view === "pending") return { status: "SCHEDULED" };
   if (view === "joined") return { joined: true };
   // The replacements tab reads its own list; the joinings query is switched off there.
@@ -75,5 +76,41 @@ export function joinedRow(joining: Joining): JoinedRow {
     replacementPeriod: replacementDays === null ? "—" : `${replacementDays} ${replacementDays === 1 ? "day" : "days"}`,
     payoutStatus: joining.payoutStatus === undefined ? "—" : joining.payoutStatus === null ? "No payout" : VENDOR_PAYOUT_STATUS_LABEL[joining.payoutStatus],
     confirmation: joinedConfirmation ? `${joinedConfirmation.by.name}, ${formatDateTimeWithYear(joinedConfirmation.at)}` : "—",
+  };
+}
+
+/** The ten cells of one row of the Dropped tab (T-2362), as text; a missing value is a dash. */
+export type DroppedRow = {
+  candidate: string;
+  client: string;
+  jd: string;
+  source: string;
+  dropDate: string;
+  dropReason: string;
+  previousStage: string;
+  when: string;
+  replacementRequired: string;
+  payoutHold: string;
+};
+
+/**
+ * One dropped placement as the Dropped tab's columns (T-2362, D-22362). `replacementRequired` is null when the caller
+ * may not read the replacement period and no case exists: a dash. The API leaves `payoutHold` out for a role that may
+ * not read vendor payouts: a dash.
+ */
+export function droppedRow(joining: Joining): DroppedRow {
+  const { submission, vendor, recruiter, previousStage, replacementRequired, payoutHold } = joining;
+  const held = payoutHold ? [payoutHold.vendorPayoutHeld ? "Vendor payout" : null, payoutHold.incentiveHeld ? "Incentive" : null].filter((h) => h !== null) : [];
+  return {
+    candidate: submission.candidate.name,
+    client: submission.requirement.client.name,
+    jd: submission.requirement.title,
+    source: vendor ? `Vendor ${vendor.name} · Recruiter ${recruiter.name}` : `Recruiter ${recruiter.name}`,
+    dropDate: joining.droppedOn === null ? "—" : formatBusinessDate(joining.droppedOn),
+    dropReason: joining.dropReason ?? "—",
+    previousStage: previousStage === null ? "—" : STAGE_LABEL[previousStage],
+    when: joining.droppedAfterJoining ? "After joining" : "Before joining",
+    replacementRequired: replacementRequired === null ? "—" : replacementRequired ? "Yes" : "No",
+    payoutHold: !payoutHold ? "—" : held.length === 0 ? "Not held" : `${held.join(" and ")} held${payoutHold.reason ? `: ${payoutHold.reason}` : ""}`,
   };
 }

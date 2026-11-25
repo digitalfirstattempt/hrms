@@ -12,11 +12,13 @@ import {
   VENDOR_PAYOUT_READ_ROLES,
   type JoiningStatus,
   type Role,
+  type Stage,
   type VendorPayoutStatus,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   billableJoiningScope,
+  incentiveScope,
   joiningScope,
   joiningWriteScope,
   onboardingJoiningScope,
@@ -48,12 +50,14 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import { maturesOn } from '../invoices/maturity.js';
+import { clauseRefusal } from '../replacement-cases/replacement-window.js';
 import { moveDuePayout } from '../vendor-payouts/payout-sync.js';
 import type { CreateJoiningDto } from './dto/create-joining.dto.js';
 import type {
   JoiningBillingDaysResponse,
   JoiningChangePage,
   JoiningPage,
+  JoiningPayoutHold,
   JoiningResponse,
 } from './dto/joining.response.js';
 import type { ListJoiningsQuery } from './dto/list-joinings.query.js';
@@ -192,12 +196,59 @@ type JoiningRow = Prisma.JoiningGetPayload<{
 /** Who moved a submission to Joined and when (T-2361). */
 type Confirmation = { by: { id: string; name: string }; at: Date };
 
-/** What the page reads next to the joining rows (T-2361): the Joined confirmation per submission, the payout status per joining. */
+/** A joining's latest vendor payout in the caller's payout scope: its status and hold (T-2361, T-2362). */
+type PayoutRead = { status: VendorPayoutStatus; holdReason: string | null };
+
+/**
+ * What the page reads next to the joining rows (T-2361): the Joined confirmation per submission, the payout status per
+ * joining; for the Dropped tab (T-2362) the stage before the drop per submission, the joinings with a live replacement
+ * case, and the held incentives per joining.
+ */
 type JoiningExtras = {
   confirmations: Map<string, Confirmation>;
   /** Null when the caller may not read vendor payouts (D-22361): the key is left out of the response. */
-  payouts: Map<string, VendorPayoutStatus> | null;
+  payouts: Map<string, PayoutRead> | null;
+  /** The `fromStage` of the latest move to Dropped, by submission id. */
+  previousStages: Map<string, Stage | null>;
+  /** The joinings that are the original of a replacement case that is not cancelled. */
+  replacementCases: Set<string>;
+  /** The hold reason of a held incentive, by joining id; null when the payouts are not read (D-22362). */
+  heldIncentives: Map<string, string | null> | null;
 };
+
+/**
+ * Whether a dropped placement owes the client a replacement (T-2362, D-22362): a live case exists, or the drop day lies
+ * inside the replacement period (`clauseRefusal` finds no reason to refuse). Without `seesDays` the period is not read,
+ * so only a case answers; null then means not known to this caller.
+ */
+export function replacementRequired(
+  hasCase: boolean,
+  seesDays: boolean,
+  joiningDay: string,
+  dropDay: string | null,
+  replacementDays: number | null,
+): boolean | null {
+  if (hasCase) return true;
+  if (!seesDays) return null;
+  return clauseRefusal(joiningDay, dropDay, replacementDays) === null;
+}
+
+/** The payout holds of one joining (T-2362): the vendor payout's hold reason first, else the incentive's. */
+export function payoutHoldOf(
+  payout: PayoutRead | undefined,
+  incentive: { held: boolean; reason: string | null },
+): JoiningPayoutHold {
+  const vendorPayoutHeld = payout?.holdReason != null;
+  return {
+    vendorPayoutHeld,
+    incentiveHeld: incentive.held,
+    reason: vendorPayoutHeld
+      ? (payout?.holdReason ?? null)
+      : incentive.held
+        ? incentive.reason
+        : null,
+  };
+}
 
 /** Whether this role reads vendor payouts (`VENDOR_PAYOUT_READ_ROLES`), so the Joined tab's payout status (T-2361, D-22361). */
 export function readsPayoutStatus(role: Role): boolean {
@@ -243,14 +294,35 @@ function toResponse(
     brief.stage === 'JOINED'
       ? (extras.confirmations.get(brief.id) ?? null)
       : null;
+  const seesDays = canSeeReplacementDays(caller.role);
+  const dropped = brief.stage === 'DROPPED';
+  const droppedOn = fromDbDate(row.droppedOn);
+  const joiningDay = fromDbDate(row.joiningDate) as string;
+  const payout = extras.payouts?.get(row.id);
   return {
     ...row,
-    replacementDays: canSeeReplacementDays(caller.role)
-      ? replacementDays
-      : null,
-    ...(extras.payouts
-      ? { payoutStatus: extras.payouts.get(row.id) ?? null }
+    replacementDays: seesDays ? replacementDays : null,
+    ...(extras.payouts ? { payoutStatus: payout?.status ?? null } : {}),
+    ...(extras.payouts && extras.heldIncentives
+      ? {
+          payoutHold: payoutHoldOf(payout, {
+            held: extras.heldIncentives.has(row.id),
+            reason: extras.heldIncentives.get(row.id) ?? null,
+          }),
+        }
       : {}),
+    previousStage: dropped
+      ? (extras.previousStages.get(brief.id) ?? null)
+      : null,
+    replacementRequired: dropped
+      ? replacementRequired(
+          extras.replacementCases.has(row.id),
+          seesDays,
+          joiningDay,
+          droppedOn,
+          replacementDays ?? null,
+        )
+      : null,
     joinedConfirmation: confirmation
       ? { by: confirmation.by, at: confirmation.at.toISOString() }
       : null,
@@ -259,7 +331,7 @@ function toResponse(
     preliminaryRemarkChangeId: selected?.id ?? null,
     finalRemarkAt: row.finalRemarkAt?.toISOString() ?? null,
     activeSince,
-    droppedOn: fromDbDate(row.droppedOn),
+    droppedOn,
     dropReason:
       brief.stage === 'DROPPED' ? (rejectionReason?.label ?? null) : null,
     submission: {
@@ -276,7 +348,7 @@ function toResponse(
     vendor,
     droppedAfterJoining: brief.stage === 'DROPPED' && everJoined,
     pendingDocuments: JOINING_DOCUMENT_TYPES.length - _count.documents,
-    joiningDate: fromDbDate(row.joiningDate) as string,
+    joiningDate: joiningDay,
     lastWorkingDay: fromDbDate(row.lastWorkingDay),
     maturesOn: maturesOn(row.joiningDate, row.billingDays),
     createdAt: row.createdAt.toISOString(),
@@ -378,6 +450,8 @@ export class JoiningsService {
     }
     // The Joined tab (T-2361): confirmed joinings only, the one shared rule; Selected is not Joined.
     if (query.joined) filters.push(JOINED_JOINING);
+    // The Dropped tab (T-2362, D-22362): every placement at Dropped now, before or after joining.
+    if (query.dropped) filters.push({ submission: { stage: 'DROPPED' } });
     if (query.status) filters.push(statusFilter(query.status));
     if (query.clientId) {
       filters.push({
@@ -396,7 +470,14 @@ export class JoiningsService {
       this.prisma.joining.findMany({
         where,
         select: joiningSelect(caller),
-        orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
+        // The Dropped tab reads latest drop first; a drop with no day yet goes last.
+        orderBy: query.dropped
+          ? [
+              { droppedOn: { sort: 'desc', nulls: 'last' } },
+              { joiningDate: 'desc' },
+              { id: 'asc' },
+            ]
+          : [{ joiningDate: 'asc' }, { id: 'asc' }],
         ...pageArgs(query),
       }),
       this.prisma.joining.count({ where }),
@@ -416,7 +497,8 @@ export class JoiningsService {
   }
 
   /**
-   * The Joined confirmation and payout status of a page of joinings (T-2361), one query each and bounded by the page:
+   * The Joined confirmation and payout status of a page of joinings (T-2361), one query each and bounded by the page
+   * (plus, T-2362, the stage before the drop, live replacement cases and held incentives):
    * the latest move to Joined of each submission at Joined now, and the latest vendor payout of each joining in the
    * caller's `vendorPayoutScope`, read only for `VENDOR_PAYOUT_READ_ROLES` (D-22361).
    */
@@ -440,8 +522,64 @@ export class JoiningsService {
             ],
             select: { submissionId: true, changedBy: PERSON, createdAt: true },
           });
-    let payouts: Map<string, VendorPayoutStatus> | null = null;
+    // The Dropped tab (T-2362): the stage before the latest drop, and a live replacement case, for the dropped rows only.
+    const droppedRows = rows.filter(
+      (row) => row.submission.stage === 'DROPPED',
+    );
+    const drops =
+      droppedRows.length === 0
+        ? []
+        : await this.prisma.submissionStageChange.findMany({
+            where: {
+              submissionId: { in: droppedRows.map((row) => row.submission.id) },
+              toStage: 'DROPPED',
+            },
+            distinct: ['submissionId'],
+            orderBy: [
+              { submissionId: 'asc' },
+              { createdAt: 'desc' },
+              { id: 'desc' },
+            ],
+            select: { submissionId: true, fromStage: true },
+          });
+    const cases =
+      droppedRows.length === 0
+        ? []
+        : await this.prisma.replacementCase.findMany({
+            where: {
+              originalJoiningId: { in: droppedRows.map((row) => row.id) },
+              status: { not: 'CANCELLED' },
+            },
+            select: { originalJoiningId: true },
+          });
+    let payouts: Map<string, PayoutRead> | null = null;
+    let heldIncentives: Map<string, string | null> | null = null;
     if (readsPayoutStatus(caller.role)) {
+      const ids = rows.map((row) => row.id);
+      const held =
+        rows.length === 0
+          ? []
+          : await this.prisma.incentive.findMany({
+              where: {
+                AND: [
+                  { joiningId: { in: ids } },
+                  { heldAt: { not: null } },
+                  incentiveScope(caller),
+                ],
+              },
+              distinct: ['joiningId'],
+              orderBy: [
+                { joiningId: 'asc' },
+                { heldAt: 'desc' },
+                { id: 'desc' },
+              ],
+              select: { joiningId: true, holdReason: true },
+            });
+      heldIncentives = new Map(
+        held.flatMap((i) =>
+          i.joiningId === null ? [] : [[i.joiningId, i.holdReason] as const],
+        ),
+      );
       const live =
         rows.length === 0
           ? []
@@ -458,9 +596,14 @@ export class JoiningsService {
                 { createdAt: 'desc' },
                 { id: 'desc' },
               ],
-              select: { joiningId: true, status: true },
+              select: { joiningId: true, status: true, holdReason: true },
             });
-      payouts = new Map(live.map((p) => [p.joiningId, p.status]));
+      payouts = new Map(
+        live.map((p) => [
+          p.joiningId,
+          { status: p.status, holdReason: p.holdReason },
+        ]),
+      );
     }
     return {
       confirmations: new Map(
@@ -470,6 +613,9 @@ export class JoiningsService {
         ]),
       ),
       payouts,
+      previousStages: new Map(drops.map((d) => [d.submissionId, d.fromStage])),
+      replacementCases: new Set(cases.map((c) => c.originalJoiningId)),
+      heldIncentives,
     };
   }
 
