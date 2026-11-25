@@ -537,11 +537,11 @@ describe('Submissions (e2e)', () => {
         'Log a contact with the outcome Interested before adding this candidate to a job. No contact is logged yet.',
       );
 
-      await contact('CONTACTED');
+      await contact('CONTACTED', 'Will think it over');
       const contacted = await post(b.recCookie, '/submissions', body);
       expect(contacted.status).toBe(409);
       expect(contacted.body.message).toBe(
-        'Log a contact with the outcome Interested before adding this candidate to a job. The last contact was Contacted.',
+        'Log a contact with the outcome Interested before adding this candidate to a job. The last contact was Connected.',
       );
       expect(
         await prisma.submission.count({ where: { candidateId: candidate.id } }),
@@ -572,7 +572,9 @@ describe('Submissions (e2e)', () => {
         requirementId: b.requirement.id,
       });
       expect(res.status).toBe(409);
-      expect(res.body.message).toContain('The last contact was Not interested.');
+      expect(res.body.message).toContain(
+        'The last contact was Not interested.',
+      );
     });
 
     it('rejects a bad body (400)', async () => {

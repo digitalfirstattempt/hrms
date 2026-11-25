@@ -33,18 +33,29 @@ export const CONTACT_OUTCOME_LABEL: Record<ContactOutcome, string> = {
   NOT_INTERESTED: "Not interested",
   DO_NOT_CONTACT: "Do not contact",
   NOT_CONNECTED: "Not connected",
-  CONTACTED: "Contacted",
+  // The value stays CONTACTED (the call went through); the team calls it Connected (T-2355).
+  CONTACTED: "Connected",
 };
 
-/** Outcomes that need a reason in the note (T-1647, FLOW-028). The API and the form read this one list. */
-export const CONTACT_REASON_OUTCOMES = ["NOT_CONNECTED"] as const satisfies readonly ContactOutcome[];
+/**
+ * Outcomes that need a reason in the note: every outcome except Interested (T-1647, T-2355, FLOW-028, D-22355). The API
+ * and the form read this one list.
+ */
+export const CONTACT_REASON_OUTCOMES = [
+  "CALL_BACK_LATER",
+  "NO_RESPONSE",
+  "NOT_INTERESTED",
+  "DO_NOT_CONTACT",
+  "NOT_CONNECTED",
+  "CONTACTED",
+] as const satisfies readonly ContactOutcome[];
 
 export function contactNeedsReason(outcome: ContactOutcome): boolean {
   return CONTACT_REASON_OUTCOMES.some((o) => o === outcome);
 }
 
 /**
- * Outcomes that invite another try before the cool-down ends. Contacted (T-1713, FLOW-028) means the call connected but
+ * Outcomes that invite another try before the cool-down ends. Connected (`CONTACTED`, T-1713, FLOW-028) means the call connected but
  * the candidate gave no answer yet, so it is followed up like Call back later.
  */
 export const CONTACT_RETRY_OUTCOMES = ["CALL_BACK_LATER", "NO_RESPONSE", "NOT_CONNECTED", "CONTACTED"] as const satisfies readonly ContactOutcome[];

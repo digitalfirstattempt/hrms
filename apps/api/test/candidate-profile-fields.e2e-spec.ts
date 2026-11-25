@@ -226,9 +226,11 @@ describe('Candidate profile fields (e2e, T-1647)', () => {
       note: 'Phone switched off',
     });
 
-    // Other outcomes still take no note.
+    // Every other outcome but Interested needs a reason too (T-2355).
     const plain = await send({ channel: 'CALL', outcome: 'NO_RESPONSE' });
-    expect(plain.status).toBe(201);
+    expect(plain.status).toBe(400);
+    const interested = await send({ channel: 'CALL', outcome: 'INTERESTED' });
+    expect(interested.status).toBe(201);
   });
 
   it('saves skills, finds the candidate by a skill, and clears them (T-1713)', async () => {
@@ -264,7 +266,7 @@ describe('Candidate profile fields (e2e, T-1647)', () => {
     expect(long.status).toBe(400);
   });
 
-  it('logs a Contacted outcome without a note (T-1713, FLOW-028)', async () => {
+  it('logs a Connected outcome only with a reason (T-1713, T-2355, FLOW-028)', async () => {
     const { cookie } = await recruiter();
     const created = await post(cookie, { name: 'Deepa', phone: randomPhone() });
     candidateIds.push(created.body.id);
@@ -272,9 +274,22 @@ describe('Candidate profile fields (e2e, T-1647)', () => {
       .post(`/api/v1/candidates/${created.body.id}/contacts`)
       .set('Cookie', cookie)
       .set('X-Requested-With', 'fetch')
-      .send({ channel: 'CALL', outcome: 'CONTACTED' })
+      .send({
+        channel: 'CALL',
+        outcome: 'CONTACTED',
+        note: 'Will think it over',
+      })
       .expect(201);
-    expect(res.body).toMatchObject({ outcome: 'CONTACTED', note: null });
+    expect(res.body).toMatchObject({
+      outcome: 'CONTACTED',
+      note: 'Will think it over',
+    });
+    await http()
+      .post(`/api/v1/candidates/${created.body.id}/contacts`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send({ channel: 'CALL', outcome: 'CONTACTED' })
+      .expect(400);
   });
 
   it('the database refuses a Not connected row without a reason', async () => {

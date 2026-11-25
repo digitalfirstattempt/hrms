@@ -198,13 +198,15 @@ describe('Candidate re-engagement (e2e, T-843)', () => {
   const names = (page: ReengagementPage) =>
     page.items.map((i) => i.name.replace(`Deepa ${run} `, '')).sort();
 
+  /** Every outcome but Interested needs a reason (T-2355): a body without a `note` key gets one. */
   function log(user: TestUser, candidateId: string, body: object) {
+    const sent = 'note' in body ? body : { ...body, note: 'Spoke briefly.' };
     return sessionFor(user).then((cookie) =>
       request(app.getHttpServer())
         .post(`/api/v1/candidates/${candidateId}/contacts`)
         .set('Cookie', cookie)
         .set('X-Requested-With', 'fetch')
-        .send(body),
+        .send(sent),
     );
   }
 
@@ -553,10 +555,20 @@ describe('Candidate re-engagement (e2e, T-843)', () => {
     const blank = await candidate('blank note', fx.recruiter);
     const noNote = await log(fx.recruiter, blank, {
       channel: 'SMS',
-      outcome: 'NO_RESPONSE',
+      outcome: 'INTERESTED',
       note: '   ',
     });
     expect(noNote.body.note).toBeNull();
+    // Any other outcome needs a reason (T-2355).
+    expect(
+      (
+        await log(fx.recruiter, blank, {
+          channel: 'SMS',
+          outcome: 'NO_RESPONSE',
+          note: '   ',
+        })
+      ).status,
+    ).toBe(400);
 
     const archived = await candidate('archived log', fx.recruiter, {
       archived: true,
