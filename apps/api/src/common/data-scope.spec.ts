@@ -29,6 +29,7 @@ import {
   leadScope,
   leaveScope,
   meetingScope,
+  partnerSubmissionScope,
   paymentScope,
   policyAudienceScope,
   payslipScope,
@@ -118,6 +119,37 @@ describe('data scope', () => {
       ['ACCOUNTS', NOTHING],
     ])('%s', (role, where) => {
       expect(submissionScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('partnerSubmissionScope (T-2359, D-22359)', () => {
+    it.each<[Role, object]>([
+      ['BOSS', { requirement: { client: IN_AGENCY } }],
+      [
+        'MANAGER',
+        {
+          OR: [
+            { requirement: { client: { managerId: ME } } },
+            { candidate: { vendor: { ownerId: ME } } },
+          ],
+        },
+      ],
+      ['TL', { owner: TEAM }],
+      ['RECRUITER', { ownerId: ME }],
+      ['ACCOUNTS', NOTHING],
+    ])('%s', (role, where) => {
+      expect(partnerSubmissionScope(as(role))).toEqual(where);
+    });
+
+    it('leaves the Manager vendor term out of the plain read and write scopes', () => {
+      const clientOnly = { requirement: { client: { managerId: ME } } };
+      expect(submissionScope(as('MANAGER'))).toEqual(clientOnly);
+      expect(submissionWriteScope(as('MANAGER'))).toEqual(clientOnly);
+    });
+
+    it('follows a wider Recruiter record scope like submissionScope', () => {
+      const wide = { ...as('RECRUITER'), recordScope: 'AGENCY' as const };
+      expect(partnerSubmissionScope(wide)).toEqual(submissionScope(wide));
     });
   });
 

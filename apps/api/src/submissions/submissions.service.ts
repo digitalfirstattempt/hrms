@@ -20,6 +20,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   candidateWriteScope,
   requirementScope,
+  partnerSubmissionScope,
   submissionScope,
   submissionWriteScope,
 } from '../common/data-scope.js';
@@ -133,6 +134,13 @@ const PERSON = { select: { id: true, name: true } } as const;
 /** The fields of `SubmissionResponse`, plus the latest stage-log row for `stageSince`. */
 const SUBMISSION_SELECT = {
   ...SUBMISSION_BRIEF_SELECT,
+  // The vendor the candidate came from, for the Partner applications tab (T-2359); the brief select stays vendor-free.
+  candidate: {
+    select: {
+      ...SUBMISSION_BRIEF_SELECT.candidate.select,
+      vendor: { select: { id: true, code: true, name: true } },
+    },
+  },
   status: true,
   createdAt: true,
   owner: PERSON,
@@ -198,7 +206,10 @@ export class SubmissionsService {
     query: ListSubmissionsQuery,
   ): Promise<SubmissionPage> {
     const filters: Prisma.SubmissionWhereInput[] = [
-      submissionScope(caller),
+      // The vendor tab reads a Manager's own vendors' rows too (T-2359, D-22359).
+      query.origin === 'VENDOR'
+        ? partnerSubmissionScope(caller)
+        : submissionScope(caller),
       LIVE_SUBMISSION,
     ];
     if (query.stage) filters.push({ stage: query.stage });

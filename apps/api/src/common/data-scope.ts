@@ -337,6 +337,33 @@ export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
 }
 
 /**
+ * Vendor submissions as the Partner applications tab lists them (T-2359, D-22359): `submissionScope`, except that a
+ * Manager also reads the submissions of the vendors they own (`vendor.ownerId`), whichever Manager's client the job is
+ * for, mirroring `candidateScope` (T-2338a). Read only and list only: `submissionScope` and `submissionWriteScope`
+ * stay client-bound, so such a row neither opens nor moves for them. The vendor is in the Manager's agency.
+ */
+export function partnerSubmissionScope(
+  user: Caller,
+): Prisma.SubmissionWhereInput {
+  switch (user.role) {
+    case 'MANAGER':
+      return {
+        OR: [
+          { requirement: { client: { managerId: user.id } } },
+          { candidate: { vendor: { ownerId: user.id } } },
+        ],
+      };
+    case 'BOSS':
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return submissionScope(user);
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/**
  * Candidates: visible when the caller can see the owner or any of the candidate's
  * submissions. "Can see the owner": self (any role), or the owners the TL's or Recruiter's record scope
  * reaches (`recordOwnerFilter`, T-865). A Manager also reads the candidates of the vendors they own

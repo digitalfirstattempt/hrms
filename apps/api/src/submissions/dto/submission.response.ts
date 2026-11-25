@@ -22,6 +22,24 @@ export class SubmissionCandidateSummary {
   currentCompany: string | null;
 }
 
+/** The vendor a candidate came from (T-2359). `code` is shown as VEN-0001. */
+export class SubmissionVendorSummary {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+}
+
+/** The candidate on a pipeline row, with the vendor who sent them: null for a staff-sourced candidate (T-2359). */
+export class SubmissionCandidate extends SubmissionCandidateSummary {
+  @ApiProperty({ type: SubmissionVendorSummary, nullable: true })
+  vendor: SubmissionVendorSummary | null;
+}
+
 /** The client of the requirement. */
 export class SubmissionClientSummary {
   @ApiProperty({ format: 'uuid' })
@@ -99,8 +117,8 @@ export class SubmissionResponse {
   @ApiProperty({ type: String, format: 'date-time' })
   stageSince: string;
 
-  @ApiProperty({ type: SubmissionCandidateSummary })
-  candidate: SubmissionCandidateSummary;
+  @ApiProperty({ type: SubmissionCandidate })
+  candidate: SubmissionCandidate;
 
   @ApiProperty({ type: SubmissionRequirementSummary })
   requirement: SubmissionRequirementSummary;
