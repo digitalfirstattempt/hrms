@@ -164,6 +164,7 @@ describe('Data scope role matrix (e2e)', () => {
   /** The caller for each role in the HTTP matrix: the Owner, Manager A, TL A, recruiter A, Accounts. */
   let actor: Record<Role, UserKey>;
   let cookies: Record<Role, string>;
+  let mgrBCookie: string;
 
   /** Fixture ids by label, per model. Labels: A is inside Manager A's chain, B outside. */
   let fx: Record<string, string> = {};
@@ -237,6 +238,7 @@ describe('Data scope role matrix (e2e)', () => {
         ),
       ),
     ) as Record<Role, string>;
+    mgrBCookie = await sessionFor(mgrB);
 
     const f = fx;
 
@@ -593,6 +595,21 @@ describe('Data scope role matrix (e2e)', () => {
           phone: randomPhone(),
           ownerId: mgrB.id,
           vendorId: vendorB.id,
+          vendorConsentAt: new Date(),
+        },
+      })
+    ).id;
+    // T-2338a (D-22338a): vendor A's candidate owned by its mapped recruiter (recA), not put forward to a job. Manager A
+    // reads it through the vendor they own, never writes it; Manager B never sees it. Label `cand…`, so the
+    // candidateScope builder case checks it too.
+    f.candV = (
+      await prisma.candidate.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: 'Deepa vendor candidate V',
+          phone: randomPhone(),
+          ownerId: recA.id,
+          vendorId: vendorA.id,
           vendorConsentAt: new Date(),
         },
       })
@@ -1118,6 +1135,29 @@ describe('Data scope role matrix (e2e)', () => {
       [OK, OK, OK, OK, 403],
       [OK, 404, 404, 404, 403],
     );
+    // T-2338a (D-22338a): the vendor's Manager reads the mapped recruiter's vendor candidate, never edits it.
+    readMatrix(
+      'candidates (own vendor, recruiter-owned)',
+      (id) => `/candidates/${id}`,
+      { A: 'candV', B: 'candV' },
+      [OK, OK, OK, OK, 403],
+      [OK, OK, OK, OK, 403],
+    );
+    writeMatrix(
+      'candidates (own vendor, recruiter-owned)',
+      (cookie, id) => patch(cookie, `/candidates/${id}`, { notes: 'Deepa' }),
+      { A: 'candV', B: 'candV' },
+      [OK, 404, OK, OK, 403],
+      [OK, 404, OK, OK, 403],
+    );
+    it("candidates (own vendor, recruiter-owned): another vendor's Manager gets 404", async () => {
+      const other = mgrBCookie;
+      expect((await get(other, `/candidates/${fx.candV}`)).status).toBe(404);
+      expect(
+        (await patch(other, `/candidates/${fx.candV}`, { notes: 'Deepa' }))
+          .status,
+      ).toBe(404);
+    });
   });
 
   describe('submissions', () => {
@@ -1749,12 +1789,12 @@ describe('Data scope role matrix (e2e)', () => {
       'candidateScope',
       'cand',
       {
-        boss: ['candA', 'candB', 'candM'],
-        mgrA: ['candA', 'candM'],
+        boss: ['candA', 'candB', 'candM', 'candV'],
+        mgrA: ['candA', 'candM', 'candV'],
         mgrB: ['candB'],
-        tlA: ['candA'],
+        tlA: ['candA', 'candV'],
         tlB: ['candB'],
-        recA: ['candA'],
+        recA: ['candA', 'candV'],
         recB: ['candB'],
       },
       (u, ids) =>

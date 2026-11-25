@@ -186,8 +186,26 @@ describe('data scope', () => {
         expect(submissionWriteScope(as(role))).toEqual(
           submissionScope(as(role)),
         );
+      }
+      for (const role of ['BOSS', 'ACCOUNTS'] as const) {
         expect(candidateWriteScope(as(role))).toEqual(candidateScope(as(role)));
       }
+    });
+
+    it("a Manager's candidate write scope leaves out the vendor term (T-2338a, D-22338a)", () => {
+      expect(candidateWriteScope(as('MANAGER'))).toEqual({
+        OR: [
+          { ownerId: ME },
+          {
+            submissions: {
+              some: { requirement: { client: { managerId: ME } } },
+            },
+          },
+        ],
+      });
+      expect(
+        JSON.stringify(candidateWriteScope(withScope('MANAGER', 'AGENCY'))),
+      ).not.toContain('vendor');
     });
 
     it('widens candidates to the owners the scope reaches, plus their own submissions', () => {
@@ -261,6 +279,7 @@ describe('data scope', () => {
                 some: { requirement: { client: { managerId: ME } } },
               },
             },
+            { vendor: { ownerId: ME } },
           ],
         },
       ],

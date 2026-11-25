@@ -1,6 +1,7 @@
 import {
   defaultRecordScope,
   hasRecordScope,
+  isManager,
   MANAGER_ASSIGNABLE_ROLES,
   OWNER_ROLE,
   RECRUITING_ROLES,
@@ -338,7 +339,9 @@ export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
 /**
  * Candidates: visible when the caller can see the owner or any of the candidate's
  * submissions. "Can see the owner": self (any role), or the owners the TL's or Recruiter's record scope
- * reaches (`recordOwnerFilter`, T-865).
+ * reaches (`recordOwnerFilter`, T-865). A Manager also reads the candidates of the vendors they own
+ * (`vendor.ownerId`, T-2338a, D-22338a), even one owned by the mapped recruiter and not yet put forward; the
+ * vendor is in the Manager's agency, so the term stays agency-bound. Read only: `candidateWriteScope` leaves it out.
  */
 export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
   switch (user.role) {
@@ -346,10 +349,7 @@ export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
       return inAgency(user);
     case 'MANAGER':
       return {
-        OR: [
-          { ownerId: user.id },
-          { submissions: { some: submissionScope(user) } },
-        ],
+        OR: [...managerCandidateTerms(user), { vendor: { ownerId: user.id } }],
       };
     case 'TL':
     case 'RECRUITER': {
@@ -367,11 +367,20 @@ export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
   }
 }
 
+/** A Manager's own candidates and those on a submission to their clients' jobs: the part of the read scope they may change. */
+function managerCandidateTerms(user: Caller): Prisma.CandidateWhereInput[] {
+  return [
+    { ownerId: user.id },
+    { submissions: { some: submissionScope(user) } },
+  ];
+}
+
 /**
  * Write scopes (T-865, D-591): the record scope level widens what a TL or Recruiter reads, never what they change.
  * Every builder below is the read builder with the role's default level (TL team, Recruiter own), whatever is
  * configured. Use them for edits, notes, new submissions, stage and interview changes; use the plain builder
- * for reads. Other roles have no record scope, so for them a write scope equals the read scope.
+ * for reads. Other roles have no record scope, so for them a write scope equals the read scope, except a Manager's
+ * candidates: the vendor term (T-2338a, D-22338a) is read only, so the mapped recruiter keeps working the candidate.
  */
 function atDefaultReach(user: Caller): Caller {
   return { ...user, recordScope: null };
@@ -384,6 +393,7 @@ export function submissionWriteScope(
 }
 
 export function candidateWriteScope(user: Caller): Prisma.CandidateWhereInput {
+  if (isManager(user.role)) return { OR: managerCandidateTerms(user) };
   return candidateScope(atDefaultReach(user));
 }
 

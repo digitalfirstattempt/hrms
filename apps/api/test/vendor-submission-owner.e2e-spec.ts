@@ -33,6 +33,7 @@ describe('Vendor submission owner is the mapped recruiter (e2e)', () => {
   let prisma: PrismaService;
   const vendorIds: string[] = [];
   const clientIds: string[] = [];
+  const ownCandidateIds: string[] = [];
   const previousUploadDir = process.env.UPLOAD_DIR;
   let uploadDir: string;
   const http = () => request(app.getHttpServer());
@@ -44,6 +45,12 @@ describe('Vendor submission owner is the mapped recruiter (e2e)', () => {
   const post = async (who: TestUser, path: string, body: object = {}) =>
     http()
       .post(`/api/v1${path}`)
+      .set('Cookie', await sessionFor(who))
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+  const patch = async (who: TestUser, path: string, body: object) =>
+    http()
+      .patch(`/api/v1${path}`)
       .set('Cookie', await sessionFor(who))
       .set('X-Requested-With', 'fetch')
       .send(body);
@@ -191,8 +198,11 @@ describe('Vendor submission owner is the mapped recruiter (e2e)', () => {
       where: { vendorId: { in: vendorIds } },
       select: { id: true },
     });
-    const ids = candidates.map((c) => c.id);
+    const ids = [...candidates.map((c) => c.id), ...ownCandidateIds];
     const where = { submission: { candidateId: { in: ids } } };
+    await prisma.candidateNote.deleteMany({
+      where: { candidateId: { in: ids } },
+    });
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
     });
@@ -427,6 +437,96 @@ describe('Vendor submission owner is the mapped recruiter (e2e)', () => {
       candidate: manager.id,
       stamp: null,
       submission: manager.id,
+    });
+  });
+
+  // T-2338a (D-22338a): the vendor's Manager READS a recruiter-owned vendor candidate not yet put forward to a job,
+  // and cannot change it; the mapped recruiter keeps working it. Another Manager sees nothing.
+  describe("the vendor's Manager reads, never writes, a recruiter-owned vendor candidate (T-2338a)", () => {
+    it('reads it in the list and by id; another Manager gets 404', async () => {
+      const { boss, manager, recruiter } = await org();
+      const other = await createDeepa('MANAGER', boss.id);
+      const v = await makeVendor(manager.id, recruiter.id);
+      const id = await add(v.cookie);
+      expect(await owners(id)).toMatchObject({
+        candidate: recruiter.id,
+        submission: null,
+      });
+
+      const list = await get(manager, `/candidates?vendorId=${v.id}`);
+      expect(list.status).toBe(200);
+      expect((list.body.items as { id: string }[]).map((c) => c.id)).toContain(
+        id,
+      );
+      expect((await get(manager, `/candidates/${id}`)).status).toBe(200);
+
+      const theirs = await get(other, `/candidates?vendorId=${v.id}`);
+      expect(theirs.status).toBe(200);
+      expect(
+        (theirs.body.items as { id: string }[]).map((c) => c.id),
+      ).not.toContain(id);
+      expect((await get(other, `/candidates/${id}`)).status).toBe(404);
+    });
+
+    it('cannot edit, note, put forward or merge it; the mapped recruiter still edits it', async () => {
+      const { manager, recruiter } = await org();
+      const v = await makeVendor(manager.id, recruiter.id);
+      const r = await job(manager.id, manager.id, v.id);
+      const id = await add(v.cookie);
+
+      expect(
+        (
+          await patch(manager, `/candidates/${id}`, {
+            currentLocation: 'Surat',
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await post(manager, `/candidates/${id}/notes`, {
+            body: 'Deepa called back.',
+          })
+        ).status,
+      ).toBe(404);
+      // A candidate named in the body that the caller cannot write is a 400, as for any other (NO_CANDIDATE).
+      const putForward = await post(manager, '/submissions', {
+        candidateId: id,
+        requirementId: r,
+      });
+      expect(putForward.status).toBe(400);
+      expect(putForward.body.message).toBe('Choose one of your candidates.');
+
+      // A merge needs both records in the write scope: the Manager's own candidate cannot swallow it.
+      const own = await prisma.candidate.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: 'Deepa',
+          phone: randomPhone(),
+          ownerId: manager.id,
+        },
+        select: { id: true },
+      });
+      ownCandidateIds.push(own.id);
+      expect(
+        (
+          await post(manager, `/candidates/${own.id}/merge`, {
+            loserId: id,
+            reason: 'Same person.',
+          })
+        ).status,
+      ).toBe(404);
+
+      const edited = await patch(recruiter, `/candidates/${id}`, {
+        currentLocation: 'Surat',
+      });
+      expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+      expect(
+        (
+          await post(recruiter, `/candidates/${id}/notes`, {
+            body: 'Deepa called back.',
+          })
+        ).status,
+      ).toBe(201);
     });
   });
 });
