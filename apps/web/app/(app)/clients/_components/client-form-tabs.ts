@@ -30,8 +30,11 @@ export const CLIENT_FORM_TAB_LABEL: Record<ClientFormTab, string> = {
 
 const RECRUITMENT_TABS: readonly ClientFormTab[] = ["company", "contacts", "recruitmentCommercials", "replacementPolicy", "paymentTerms", "agreement", "approval"];
 const PAYROLL_TABS: readonly ClientFormTab[] = ["company", "contacts", "payrollCommercials", "billingTerms", "agreement", "approval"];
-/** Both services: every tab of both, commercials then terms, each once. */
-const BOTH_TABS: readonly ClientFormTab[] = ["company", "contacts", "recruitmentCommercials", "payrollCommercials", "replacementPolicy", "paymentTerms", "billingTerms", "agreement", "approval"];
+/**
+ * Both services: every tab of both, commercials then terms, each once. No Billing & payment terms tab (T-2347a, D-22347a):
+ * its fields are common to both services and already sit in Recruitment commercials and Payment terms.
+ */
+const BOTH_TABS: readonly ClientFormTab[] = ["company", "contacts", "recruitmentCommercials", "payrollCommercials", "replacementPolicy", "paymentTerms", "agreement", "approval"];
 
 /** The tabs of a service type, in the brief's order. */
 export function clientFormTabs(serviceType: ClientServiceType): readonly ClientFormTab[] {
@@ -50,8 +53,8 @@ export const TABS_AFTER_FIRST_SAVE: readonly ClientFormTab[] = ["contacts", "agr
 
 /**
  * Where each API property of the client body sits: the first of its tabs the type has. A field common to both services
- * (fee, sourcing fee, payment cycle and days, billing days) shows once, so on a Both client it sits in one tab only (D-22347).
- * Payment cycle and payment days are recruitment commercials (the brief); billing days are payment terms.
+ * (fee, sourcing fee, billing cycle, payment days, billing days) shows once, so on a Both client it sits in one tab only
+ * (D-22347, D-22347a). Billing cycle and payment days are recruitment commercials (the brief); billing days are payment terms.
  * `commercial` is the starting terms on create and the commercial terms section on edit.
  */
 const FIELD_TABS: Record<string, readonly ClientFormTab[]> = {

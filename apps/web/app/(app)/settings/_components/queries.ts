@@ -8,11 +8,15 @@ export type Profile = components["schemas"]["EmployeeResponse"];
 
 const SETTINGS = "settings";
 
-/** Every registered setting with its current value (`GET /settings/app`, Owner only). Not paged: the registry bounds it. */
-export function useAppSettings() {
+/**
+ * Every registered setting with its current value (`GET /settings/app`, Owner only). Not paged: the registry bounds it.
+ * `enabled` false skips the request, so a page outside Settings asks only for the Owner (the client form, T-2347a).
+ */
+export function useAppSettings(enabled = true) {
   return useQuery({
     queryKey: [SETTINGS, "app"],
     queryFn: () => unwrap(api.GET("/settings/app")),
+    enabled,
   });
 }
 

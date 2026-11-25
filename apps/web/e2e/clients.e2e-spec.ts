@@ -1,3 +1,4 @@
+import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_SERVICE_TYPE_LABEL } from "@fa/shared";
 import { expect, test } from "@playwright/test";
 import { consoleErrors } from "./console";
 import { API_URL, WRITE_HEADERS } from "./env";
@@ -145,11 +146,14 @@ test("a payroll staffing client gets only the payroll tabs, at 375px without a s
   const sheet = page.getByRole("dialog", { name: "Add client" });
   await sheet.getByLabel("Client name").fill(name);
   await sheet.getByRole("combobox", { name: "Client type" }).click();
+  // A Manager cannot read the Owner-only setting, so a new client never offers Both services (T-2347a, D-22347a).
+  await expect(page.getByRole("option", { name: CLIENT_SERVICE_TYPE_LABEL.BOTH })).toHaveCount(0);
   await page.getByRole("option", { name: "Payroll Staffing" }).click();
   await expect(sheet.getByRole("tab", { name: "Payroll commercials" })).toBeVisible();
   await expect(sheet.getByRole("tab", { name: "Recruitment commercials" })).toHaveCount(0);
   await expect(sheet.getByRole("tab", { name: "Replacement policy" })).toHaveCount(0);
   await sheet.getByRole("tab", { name: "Billing & payment terms" }).click();
+  await expect(sheet.getByRole("combobox", { name: CLIENT_BILLING_CYCLE_FIELD.label })).toBeVisible();
   await sheet.getByLabel("Payment days").fill("30");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
   await sheet.getByRole("button", { name: "Add client" }).click();

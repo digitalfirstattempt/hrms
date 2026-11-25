@@ -28,16 +28,19 @@ describe("clientFormTabs (T-2347)", () => {
     ]);
   });
 
-  it("gives a Both client both commercial and both terms tabs, each once", () => {
+  it("gives a Both client both commercial tabs, each once, and no Billing & payment terms tab (T-2347a)", () => {
     const tabs = clientFormTabs("BOTH");
     expect(new Set(tabs).size).toBe(tabs.length);
-    for (const t of [...clientFormTabs("RECRUITMENT"), ...clientFormTabs("PAYROLL_STAFFING")]) expect(tabs).toContain(t);
-    expect(tabs).toHaveLength(9);
+    const others = [...clientFormTabs("RECRUITMENT"), ...clientFormTabs("PAYROLL_STAFFING")].filter((t) => t !== "billingTerms");
+    for (const t of others) expect(tabs).toContain(t);
+    expect(tabs).not.toContain("billingTerms");
+    expect(tabs).toHaveLength(8);
+    expect(clientFormTabs("PAYROLL_STAFFING")).toContain("billingTerms");
   });
 });
 
 describe("tabOfField (T-2347)", () => {
-  it("puts payment cycle and days in Recruitment commercials, or the payroll terms tab", () => {
+  it("puts billing cycle and payment days in Recruitment commercials, or the payroll terms tab", () => {
     expect(tabOfField("creditDays", "RECRUITMENT")).toBe("recruitmentCommercials");
     expect(tabOfField("billingCycle", "RECRUITMENT")).toBe("recruitmentCommercials");
     expect(tabOfField("creditDays", "PAYROLL_STAFFING")).toBe("billingTerms");

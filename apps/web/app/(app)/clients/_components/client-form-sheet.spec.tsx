@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { CLIENT_BILLING_CYCLE_LABEL, CLIENT_BILLING_CYCLES } from "@fa/shared";
+import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_BILLING_CYCLES } from "@fa/shared";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   saved: { id: "c1", name: "Deepa Textiles", feePaise: 2500000 },
   bodies: [] as Record<string, unknown>[],
   error: null as unknown,
+  allowBoth: false,
+  settingsEnabled: [] as boolean[],
 }));
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: vi.fn() } }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "m1", role: mocks.role }) }));
@@ -35,6 +37,12 @@ vi.mock("./queries", () => {
     useOnboardingOwnerOptions: () => ({ data: undefined }),
   };
 });
+vi.mock("../../settings/_components/queries", () => ({
+  useAppSettings: (enabled: boolean) => {
+    mocks.settingsEnabled.push(enabled);
+    return { data: enabled ? [{ key: "clients.allowBothServiceType", value: mocks.allowBoth }] : undefined };
+  },
+}));
 vi.mock("./client-contacts", () => ({ ClientContacts: () => <div>Contacts section</div> }));
 vi.mock("./client-agreements", () => ({ ClientAgreements: () => <div>Agreements section</div> }));
 vi.mock("./client-documents", () => ({ ClientDocuments: () => <div>Documents section</div> }));
@@ -81,6 +89,8 @@ beforeEach(() => {
   mocks.role = "MANAGER";
   mocks.bodies = [];
   mocks.error = null;
+  mocks.allowBoth = false;
+  mocks.settingsEnabled = [];
 });
 afterEach(cleanup);
 
@@ -136,11 +146,53 @@ describe("ClientFormSheet", () => {
     open();
     await user.type(screen.getByLabelText(/^Client name/), "Deepa Textiles");
     await user.click(screen.getByRole("tab", { name: "Recruitment commercials" }));
-    expect(await options(user, "Payment cycle")).toEqual(["Not set", ...CLIENT_BILLING_CYCLES.map((c) => CLIENT_BILLING_CYCLE_LABEL[c])]);
-    await pick(user, "Payment cycle", CLIENT_BILLING_CYCLE_LABEL.QUARTERLY);
+    expect(await options(user, CLIENT_BILLING_CYCLE_FIELD.label)).toEqual(["Not set", ...CLIENT_BILLING_CYCLES.map((c) => CLIENT_BILLING_CYCLE_LABEL[c])]);
+    await pick(user, CLIENT_BILLING_CYCLE_FIELD.label, CLIENT_BILLING_CYCLE_LABEL.QUARTERLY);
     expect(screen.getByLabelText(/^Payment days/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Add client" }));
     expect(mocks.bodies[0]?.billingCycle).toBe("QUARTERLY");
+  });
+
+  it.each([
+    ["RECRUITMENT", "Recruitment", "Recruitment commercials"],
+    ["PAYROLL_STAFFING", "Payroll Staffing", "Billing & payment terms"],
+    ["BOTH", "Both services", "Recruitment commercials"],
+  ] as const)("labels the billing cycle one way on a %s client, with its hint (T-2347a)", async (serviceType, _label, tab) => {
+    const user = userEvent.setup();
+    open(client({ serviceType }));
+    await user.click(screen.getByRole("tab", { name: tab }));
+    expect(screen.getByRole("combobox", { name: "Billing cycle" })).toBeTruthy();
+    expect(screen.getByText("How often the client is invoiced")).toBeTruthy();
+    expect(screen.queryByText(/Payment cycle/)).toBeNull();
+  });
+
+  it("offers Both services only while the Owner's setting is on (T-2347a)", async () => {
+    mocks.role = "BOSS";
+    const user = userEvent.setup();
+    open();
+    expect(await options(user, "Client type")).toEqual(["Recruitment", "Payroll Staffing"]);
+    cleanup();
+    mocks.allowBoth = true;
+    open();
+    expect(await options(user, "Client type")).toEqual(["Recruitment", "Payroll Staffing", "Both services"]);
+  });
+
+  it("keeps Both services for a client already Both, and never asks for the Owner-only settings as a Manager (T-2347a)", async () => {
+    const user = userEvent.setup();
+    open();
+    expect(await options(user, "Client type")).toEqual(["Recruitment", "Payroll Staffing"]);
+    expect(mocks.settingsEnabled.every((enabled) => !enabled)).toBe(true);
+    cleanup();
+    open(client({ serviceType: "BOTH" }));
+    expect(await options(user, "Client type")).toEqual(["Recruitment", "Payroll Staffing", "Both services"]);
+  });
+
+  it("gives a Both client no Billing & payment terms tab and no pointer sentence (T-2347a)", () => {
+    open(client({ serviceType: "BOTH" }));
+    const tabs = screen.getAllByRole("tab").map((t) => t.textContent);
+    expect(tabs).not.toContain("Billing & payment terms");
+    expect(tabs).toContain("Payment terms");
+    expect(screen.queryByText(/shared by both services/)).toBeNull();
   });
 
   it("offers On hold only on create", async () => {

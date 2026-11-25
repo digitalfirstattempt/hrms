@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_BILLING_CYCLE_LABEL, CLIENT_FEE_MODEL_LABEL, canSetSubmissionFields, CLIENT_SERVICE_TYPE_LABEL, feeBasisPhrase, sourcingBasisPhrase, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
+import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_FEE_MODEL_LABEL, canSetSubmissionFields, CLIENT_SERVICE_TYPE_LABEL, feeBasisPhrase, sourcingBasisPhrase, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
 import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -145,7 +145,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
     ],
     ["Billing days", client.billingDays === null ? null : <span className="tabular">{client.billingDays}</span>],
     ["Payment days", client.creditDays === null ? null : <span className="tabular">{client.creditDays}</span>],
-    ["Billing cycle", client.billingCycle && CLIENT_BILLING_CYCLE_LABEL[client.billingCycle]],
+    [CLIENT_BILLING_CYCLE_FIELD.label, client.billingCycle && CLIENT_BILLING_CYCLE_LABEL[client.billingCycle]],
     ["Target joinings", client.targetJoinings === null ? null : <span className="tabular">{client.targetJoinings}</span>],
     ["Replacement deadline", client.replacementDeadlineDays === null ? null : <span className="tabular">{client.replacementDeadlineDays} days</span>],
     ["Replacement conditions", client.replacementConditions],

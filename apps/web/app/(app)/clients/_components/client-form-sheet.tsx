@@ -9,6 +9,7 @@ import {
   CLIENT_FEE_MODELS,
   CLIENT_REPLACEMENT_CONDITIONS_MAX,
   CLIENT_SERVICE_TYPE_LABEL,
+  CLIENT_BILLING_CYCLE_FIELD,
   CLIENT_SERVICE_TYPES,
   CLIENT_SOURCING_FEE_BASES,
   CLIENT_SOURCING_FEE_BASIS_LABEL,
@@ -49,6 +50,7 @@ import { basisPointsToPercentInput, paiseToRupeeInput, percentInputToBasisPoints
 import { wholeOrNull } from "@/lib/number-input";
 import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { useAppSettings } from "../../settings/_components/queries";
 import { ClientAgreements } from "./client-agreements";
 import { ClientApproval } from "./client-approval";
 import { ClientCommercialTerms } from "./client-commercial-terms";
@@ -103,6 +105,11 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   const update = useUpdateClient();
   const save = client ? update : create;
   const managers = useManagerOptions(meIsOwner);
+  // Both services is offered only while the Owner's setting allows it, or to a client already Both (T-2347a, D-22347a).
+  // The settings are Owner-only, so every other role treats the setting as off; the API refuses Both either way.
+  const settings = useAppSettings(meIsOwner);
+  const allowBoth = settings.data?.find((s) => s.key === "clients.allowBothServiceType")?.value === true;
+  const serviceTypes = CLIENT_SERVICE_TYPES.filter((s) => s !== "BOTH" || allowBoth || client?.serviceType === "BOTH");
   // The saved client as it is now: an approval in the Approval tab changes its status and approval.
   const live = useClient(client?.id ?? "", client !== null).data ?? client;
 
@@ -281,7 +288,6 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
     else create.mutate(body, { onSuccess, onError });
   };
 
-  const sharedTermsNote = tabOf("billingCycle") !== "billingTerms";
   const blocks: [string, React.ReactNode][] = [
     [
       "name",
@@ -306,7 +312,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {CLIENT_SERVICE_TYPES.map((s) => (
+            {serviceTypes.map((s) => (
               <SelectItem key={s} value={s}>
                 {CLIENT_SERVICE_TYPE_LABEL[s]}
               </SelectItem>
@@ -580,7 +586,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
     ],
     [
       "billingCycle",
-      <Field key="billingCycle" id="billingCycle" label={tabOf("billingCycle") === "billingTerms" ? "Billing cycle" : "Payment cycle"}>
+      <Field key="billingCycle" id="billingCycle" label={CLIENT_BILLING_CYCLE_FIELD.label} hint={CLIENT_BILLING_CYCLE_FIELD.hint}>
         <Select value={billingCycle ?? "NONE"} onValueChange={(v) => setBillingCycle(CLIENT_BILLING_CYCLES.find((c) => c === v) ?? null)}>
           <SelectTrigger id="billingCycle" className="w-full">
             <SelectValue />
@@ -652,7 +658,6 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   ];
 
   const tabNote = (t: ClientFormTab) => {
-    if (t === "billingTerms" && sharedTermsNote) return "Payment cycle and payment days are shared by both services. Set them in Recruitment commercials. Billing days are set in Payment terms.";
     if (locked(t)) return "Add the client first. This tab opens once it is saved.";
     return null;
   };

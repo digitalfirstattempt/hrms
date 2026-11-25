@@ -58,6 +58,16 @@ export const CLIENT_BILLING_CYCLE_LABEL: Record<ClientBillingCycle, string> = {
   QUARTERLY: "Quarterly",
 };
 
+/**
+ * The one label and hint of `clients.billingCycle` (T-2347a, D-22347a): the same words on every client type's form, the
+ * client detail sheet and the browser tests. The brief's "Payment cycle" (Recruitment) and "Billing cycle" (Payroll) are
+ * this one field.
+ */
+export const CLIENT_BILLING_CYCLE_FIELD = {
+  label: "Billing cycle",
+  hint: "How often the client is invoiced",
+} as const;
+
 /** Longest replacement conditions text on a client (T-2344). */
 export const CLIENT_REPLACEMENT_CONDITIONS_MAX = 2000;
 
