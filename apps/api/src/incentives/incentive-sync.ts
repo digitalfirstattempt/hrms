@@ -6,6 +6,7 @@ import {
 } from '@fa/shared';
 import { daysBetween } from '../common/date-only.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
 
@@ -117,7 +118,8 @@ export type DropIncentiveOutcome = {
  * amount, `FULL` leaves it as the drop left it (held for a replacement). Like the vendor liability the rule proposes, this
  * is undone when a replacement joins or the candidate is back at Joined (`releaseIncentiveHold`). A `PAID` incentive stays (recovery is outside the system, D-119). Each write is guarded on the status
  * and amount read, so a row changed meanwhile is left alone. Nothing is raised here: a joining not yet matured at the
- * drop earns nothing, as before (T-2367a).
+ * drop is raised by the sweep once it matures, under the same rule (`DROPPED_PAYABLE_JOINING`, `raisedDropAmountPaise`,
+ * T-2367a).
  */
 export async function applyDropIncentiveRule(
   tx: Prisma.TransactionClient,
@@ -132,7 +134,7 @@ export async function applyDropIncentiveRule(
 ): Promise<DropIncentiveOutcome> {
   const outcome: DropIncentiveOutcome = { lapsed: 0, reduced: 0 };
   if (input.rule === 'FULL') return outcome;
-  const daysServed = Math.max(0, daysBetween(input.joiningDay, input.dropDay));
+  const daysServed = dropDaysServed(input.joiningDay, input.dropDay);
   const open = await tx.incentive.findMany({
     where: {
       joiningId: input.joiningId,
@@ -209,6 +211,32 @@ export async function applyDropIncentiveRule(
     });
   }
   return outcome;
+}
+
+/** The days of the replacement period a dropped joining served: joining day to drop day, never below 0 (T-2367). */
+export function dropDaysServed(joiningDay: string, dropDay: string): number {
+  return Math.max(0, daysBetween(joiningDay, dropDay));
+}
+
+/**
+ * What the raise sweep writes for a joining dropped inside the replacement period before its incentive was raised
+ * (T-2367a, D-22367, Owner answer 2026-11-26): the amount the client's drop payout rule keeps of the full incentive,
+ * by the one pro-rata formula `applyDropIncentiveRule` cuts with (`droppedIncentiveKeptPaise`, paise half up on the part
+ * taken off). `ZERO` keeps 0, `PRO_RATA` the share served, `FULL` the whole.
+ */
+export function raisedDropAmountPaise(
+  rule: ClientDropPayoutRule,
+  amountPaise: number,
+  joiningDay: string,
+  dropDay: string,
+  replacementDays: number,
+): number {
+  return droppedIncentiveKeptPaise(
+    rule,
+    amountPaise,
+    dropDaysServed(joiningDay, dropDay),
+    replacementDays,
+  );
 }
 
 /** The `REDUCED` event's note: what it was, what is kept and why. */
@@ -446,9 +474,38 @@ export function coveredByOriginalTerm(): Prisma.JoiningWhereInput {
 }
 
 /**
- * A joining whose incentive still counts (T-1748): one that is Joined, or a dropped one whose seat a replacement
- * filled (FULFILLED case), whose held incentive was restored under its original terms.
+ * A joining dropped after joining inside the replacement period whose client's drop payout rule still pays an incentive
+ * (T-2367a, D-22367a): the submission is live and Dropped, the joining has its drop day, the drop opened a replacement
+ * case that is still `OPEN` (the clause's own test, `openReplacementCase`), and the client's rule is Pro rata or Full. A
+ * Zero client, a drop outside the period (no case) or a cancelled case is not one; a fulfilled case is the replacement
+ * path (`COUNTED_JOINING`). The raise sweep prices it with `raisedDropAmountPaise`.
+ */
+export const DROPPED_PAYABLE_JOINING: Prisma.JoiningWhereInput = {
+  droppedOn: { not: null },
+  submission: {
+    AND: [
+      LIVE_SUBMISSION,
+      { stage: 'DROPPED' },
+      {
+        requirement: {
+          client: { dropPayoutRule: { in: ['PRO_RATA', 'FULL'] } },
+        },
+      },
+    ],
+  },
+  replacementCases: { some: { status: 'OPEN' } },
+};
+
+/**
+ * A joining whose incentive still counts (T-1748): one that is Joined, a dropped one whose seat a replacement
+ * filled (FULFILLED case), whose held incentive was restored under its original terms, or a dropped one inside the
+ * replacement period whose client's drop payout rule pays (`DROPPED_PAYABLE_JOINING`, T-2367a), so the cut or full
+ * incentive the rule keeps can be approved and paid.
  */
 export const COUNTED_JOINING: Prisma.JoiningWhereInput = {
-  OR: [JOINED_JOINING, { replacementCases: { some: { status: 'FULFILLED' } } }],
+  OR: [
+    JOINED_JOINING,
+    { replacementCases: { some: { status: 'FULFILLED' } } },
+    DROPPED_PAYABLE_JOINING,
+  ],
 };
