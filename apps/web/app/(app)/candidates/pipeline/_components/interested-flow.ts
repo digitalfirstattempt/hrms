@@ -1,4 +1,13 @@
-import { CLIENT_SUBMISSION_FIELD_LABEL, missingSubmissionFields, type ClientSubmissionField, type SubmissionFieldCandidate } from "@fa/shared";
+import {
+  CLIENT_SUBMISSION_FIELD_LABEL,
+  PIPELINE_GATE_OUTCOME,
+  RECRUITING_ROLES,
+  missingSubmissionFields,
+  type ClientSubmissionField,
+  type ContactOutcome,
+  type Role,
+  type SubmissionFieldCandidate,
+} from "@fa/shared";
 import type { components } from "@/lib/api/schema";
 import { rupeeInputToPaise } from "@/lib/money";
 import { resumeProblem } from "@/lib/resume-file";
@@ -16,6 +25,22 @@ export function flowStep(state: { candidateId: string | null; interested: boolea
   if (!state.clientId) return "client";
   if (!state.requirementId) return "requirement";
   return "details";
+}
+
+/**
+ * Whether the person may put this candidate forward at all (T-2356a): a recruiting role (the API's `POST /submissions`
+ * roles) and a candidate that is not archived. Only then is the candidate's pipeline gate asked for.
+ */
+export function mayAddToRequirement(role: Role, archived: boolean): boolean {
+  return !archived && RECRUITING_ROLES.some((r) => r === role);
+}
+
+/**
+ * Whether the candidate detail offers Add to requirement (T-2356a): the person may add submissions and the candidate's
+ * newest contact is Interested (the same gate as the board's Add to pipeline). `undefined` while the gate is loading.
+ */
+export function addToRequirementShown(state: { role: Role; archived: boolean; lastContactOutcome: ContactOutcome | null | undefined }): boolean {
+  return mayAddToRequirement(state.role, state.archived) && state.lastContactOutcome === PIPELINE_GATE_OUTCOME;
 }
 
 /** Whether `step` shows while the flow is at `current`: every step up to the current one stays on screen. */

@@ -24,6 +24,7 @@ import { formatFileSize } from "@/lib/file-size";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { WHATSAPP_MESSAGE_MAX, whatsappLink } from "@/lib/whatsapp";
+import { AddToRequirementAction } from "./add-to-requirement-action";
 import { CandidateHistory } from "./candidate-history";
 import { CandidateInterviews } from "./candidate-interviews";
 import { CandidateJoinings } from "./candidate-joinings";
@@ -294,6 +295,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
               ))}
             </dl>
             {canWhatsApp && !archived && <WhatsAppAction phone={candidate.phone} />}
+            <AddToRequirementAction candidate={{ id: candidate.id, name: candidate.name }} archived={archived} />
             <PipelineSection candidateId={candidate.id} />
             <section aria-labelledby="resume-heading" className="grid gap-2">
               <h3 id="resume-heading" className="text-sm font-medium">
