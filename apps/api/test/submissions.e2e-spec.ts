@@ -81,6 +81,8 @@ describe('Submissions (e2e)', () => {
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `${uniqueName()} Textiles`,
         managerId: manager.id,
+        // Named, so the agency default another spec file may set never changes who confirms Joined (T-2363).
+        onboardingOwnerId: manager.id,
         createdById: boss.id,
       },
       select: { id: true, name: true },
@@ -476,8 +478,15 @@ describe('Submissions (e2e)', () => {
 
   describe('POST /submissions', () => {
     it('a recruiter puts their candidate forward at Interested and the first move is logged (201)', async () => {
-      const { rec, candidate, requirement, client, submission, recCookie } =
-        await submitted();
+      const {
+        rec,
+        manager,
+        candidate,
+        requirement,
+        client,
+        submission,
+        recCookie,
+      } = await submitted();
       expect(submission).toEqual({
         id: expect.any(String),
         stage: 'INTERESTED',
@@ -490,6 +499,8 @@ describe('Submissions (e2e)', () => {
           code: expect.any(Number),
           name: candidate.name,
           currentCompany: null,
+          // Staff-sourced, so no vendor (T-2359).
+          vendor: null,
         },
         requirement: {
           id: requirement.id,
@@ -499,6 +510,9 @@ describe('Submissions (e2e)', () => {
         },
         owner: { id: rec.id, name: 'Deepa' },
         pendingRequest: null,
+        // The client's onboarding owner confirms Joined; a Recruiter asks them (T-2363, D-22363).
+        joiningConfirmer: { id: manager.id, name: 'Deepa' },
+        confirmsJoined: false,
       });
       const log = await history(recCookie, submission.id);
       expect(log.total).toBe(1);

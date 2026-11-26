@@ -274,8 +274,11 @@ describe('Daily counts (e2e, T-796)', () => {
         selections: 0,
       });
       const rows = async (user: TestUser) => {
+        // Only this file's people (named with the run's tag): the Owner ranks everyone in a database shared with
+        // other files, so a fixed page can miss them (T-799).
         const res = await call('get', user, '/performance/leaderboard', {
           month,
+          q: run,
           pageSize: 100,
         });
         expect(res.status).toBe(200);
