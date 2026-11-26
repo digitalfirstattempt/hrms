@@ -19,6 +19,7 @@ import {
   coveredByOriginalTerm,
   lapseIncentives,
   lapseReplacementIncentives,
+  originalIncentiveStands,
   releaseIncentiveHold,
 } from './incentive-sync.js';
 
@@ -132,6 +133,19 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
     expect(tx.incentive.updateMany.mock.calls[0][0].data).toMatchObject({
       status: 'LAPSED',
       reason: REPLACEMENT_SEAT_REASON,
+    });
+  });
+
+  it('the original incentive stands when the dropped joining has an open or paid one, any rule or term (T-2367aa)', async () => {
+    const count = vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+    const db2 = { incentive: { count } } as unknown as Prisma.TransactionClient;
+    expect(await originalIncentiveStands(db2, 'j-1')).toBe(true);
+    expect(await originalIncentiveStands(db2, 'j-1')).toBe(false);
+    expect(count.mock.calls[0][0]).toEqual({
+      where: {
+        joiningId: 'j-1',
+        status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+      },
     });
   });
 

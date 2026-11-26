@@ -313,9 +313,9 @@ export function droppedIncentiveNote(
  * Lifts the hold a drop put on the incentives of a joining (T-1748): a replacement joining was linked, or the candidate is
  * back at Joined. The rows are the original ones, so they keep their rule and amount. Only a hold with the drop's reason
  * is lifted. What the client's drop payout rule did to them is undone too (`restoreDropRuleIncentives`, T-2367). Returns
- * how many were lifted or restored: the seat's original incentive stands again, so a replacement's own one lapses. After
- * a Full drop payout rule nothing is held or cut (`applyDropIncentiveRule` lifted the hold, T-2367aa), so this writes
- * nothing and returns 0.
+ * how many were lifted or restored. After a Full drop payout rule nothing is held or cut (`applyDropIncentiveRule`
+ * lifted the hold, T-2367aa), so this writes nothing and returns 0; whether a replacement's own incentive lapses is
+ * `originalIncentiveStands`, not this count.
  */
 export async function releaseIncentiveHold(
   tx: Prisma.TransactionClient,
@@ -485,6 +485,26 @@ export async function lapseReplacementIncentives(
     });
   }
   return lapsed;
+}
+
+/**
+ * Whether the seat's original incentive stands (T-1747, T-2367aa): the dropped joining has an incentive still open or
+ * paid, under any rule or term. Asked after `releaseIncentiveHold` when a replacement is linked: a row it restored
+ * counts, and so does one that was never held or cut (a Full drop payout rule makes it payable at once, D-22367a, or
+ * it was paid before the drop). The same test as the raise sweep's `coveredByOriginalTerm`, so linking a replacement
+ * and raising one agree: one seat, one incentive.
+ */
+export async function originalIncentiveStands(
+  tx: Prisma.TransactionClient,
+  originalJoiningId: string,
+): Promise<boolean> {
+  const live = await tx.incentive.count({
+    where: {
+      joiningId: originalJoiningId,
+      status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+    },
+  });
+  return live > 0;
 }
 
 /**
