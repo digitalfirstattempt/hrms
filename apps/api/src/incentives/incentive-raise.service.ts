@@ -27,7 +27,14 @@ import {
   slabAmountPaise,
   slabRatePaise,
 } from './incentive-amount.js';
-import { coveredByOriginal, coveredByOriginalTerm } from './incentive-sync.js';
+import { commercialFor } from '../invoices/rate-snapshot.js';
+import {
+  coveredByOriginal,
+  coveredByOriginalTerm,
+  DROP_HOLD_REASON,
+  DROPPED_PAYABLE_JOINING,
+  raisedDropAmountPaise,
+} from './incentive-sync.js';
 import {
   isReceiptTerm,
   loadRecruiterTerms,
@@ -95,11 +102,14 @@ function termPairs(
 const JOINING_SELECT = {
   id: true,
   joiningDate: true,
+  // A dropped joining is priced by its client's drop payout rule (T-2367a).
+  droppedOn: true,
   // The fee a percent rule is a share of is the one the joining is invoiced at (T-2151): the same columns the raise reads.
   ...JOINING_FEE_SELECT,
   submission: {
     select: {
       requirementId: true,
+      stage: true,
       owner: { select: PERSON_CHAIN },
       requirement: {
         select: {
@@ -114,6 +124,7 @@ const JOINING_SELECT = {
               sourcingFeeBasisPoints: true,
               sourcingFeeCtcBasis: true,
               feeCtcBasis: true,
+              dropPayoutRule: true,
             },
           },
         },
@@ -123,6 +134,78 @@ const JOINING_SELECT = {
 } satisfies Prisma.JoiningSelect;
 
 type JoiningRow = Prisma.JoiningGetPayload<{ select: typeof JOINING_SELECT }>;
+
+/** The joinings a per-joining rule or term raises for: Joined, or dropped inside the period under a paying rule (T-2367a). */
+const PER_JOINING_RAISABLE: Prisma.JoiningWhereInput = {
+  OR: [JOINED_JOINING, DROPPED_PAYABLE_JOINING],
+};
+
+/** The columns of a new incentive row the client's drop payout rule decides (T-2367a). */
+type DropRaise = Pick<
+  Prisma.IncentiveCreateManyInput,
+  'amountPaise' | 'amountBeforeDropPaise' | 'heldAt' | 'holdReason'
+>;
+
+/**
+ * What a per-joining raise writes for a joining (T-2367a, D-22367, D-22367a): a Joined one its full amount. A joining
+ * dropped inside the replacement period (`DROPPED_PAYABLE_JOINING`) before its incentive was raised gets what the client's
+ * drop payout rule keeps (`raisedDropAmountPaise`, the one pro-rata formula), over the replacement days the case was
+ * opened on (`commercialFor`, as `openReplacementCase`): Pro rata the share served, the full amount kept in
+ * `amountBeforeDropPaise` so a replacement joining or a return to Joined restores it (`releaseIncentiveHold`); Full the
+ * whole, held for a replacement like a row raised before the drop (`applyDropIncentiveRule` leaves those held). Null
+ * raises nothing: Zero, unknown replacement days, or a cut below 1 paise.
+ */
+export function dropRaise(
+  joining: Pick<
+    JoiningRow,
+    | 'joiningDate'
+    | 'droppedOn'
+    | 'rateSnapshotAt'
+    | 'rateFeePaise'
+    | 'rateFeePercentBp'
+    | 'rateReplacementDays'
+  > & {
+    submission: {
+      stage: JoiningRow['submission']['stage'];
+      requirement: Pick<
+        JoiningRow['submission']['requirement'],
+        'approvalStatus' | 'feePaise' | 'feePercentBp' | 'replacementDays'
+      > & {
+        client: Pick<
+          JoiningRow['submission']['requirement']['client'],
+          'dropPayoutRule'
+        >;
+      };
+    };
+  },
+  amountPaise: number,
+  now: Date,
+): DropRaise | null {
+  const { droppedOn, submission } = joining;
+  if (submission.stage !== 'DROPPED' || !droppedOn) return { amountPaise };
+  const rule = submission.requirement.client.dropPayoutRule;
+  const { replacementDays, jdApproved } = commercialFor(joining, {
+    approvalStatus: submission.requirement.approvalStatus,
+    feePaise: submission.requirement.feePaise,
+    feePercentBp: submission.requirement.feePercentBp,
+    replacementDays: submission.requirement.replacementDays,
+  });
+  if (!jdApproved || replacementDays === null) return null;
+  const kept = raisedDropAmountPaise(
+    rule,
+    amountPaise,
+    fromDbDate(joining.joiningDate),
+    fromDbDate(droppedOn),
+    replacementDays,
+  );
+  if (kept < 1) return null;
+  if (rule === 'FULL') {
+    return { amountPaise, heldAt: now, holdReason: DROP_HOLD_REASON };
+  }
+  return kept === amountPaise
+    ? { amountPaise }
+    : { amountPaise: kept, amountBeforeDropPaise: amountPaise };
+}
 
 type Person = {
   id: string;
@@ -274,12 +357,12 @@ export class IncentiveRaiseService {
     });
     const result: RaiseResult = { raised: 0, noFee: 0 };
     for (const rule of rules) {
-      for (const one of await this.raiseRule(rule, today)) {
+      for (const one of await this.raiseRule(rule, today, undefined, now)) {
         result.raised += one.raised;
         result.noFee += one.noFee;
       }
     }
-    for (const one of await this.raiseTerms(today)) {
+    for (const one of await this.raiseTerms(today, undefined, undefined, now)) {
       result.raised += one.raised;
       result.noFee += one.noFee;
     }
@@ -290,7 +373,12 @@ export class IncentiveRaiseService {
    * The raises one rule makes. A joining whose Recruiter (or Team Lead) holds a job term is left to the term sweep
    * (`raiseTerms`, T-2317, D-22317): a rule never prices it, so a term is priced once however many rules match.
    */
-  private async raiseRule(rule: RuleRow, today: string, invoiceIds?: string[]) {
+  private async raiseRule(
+    rule: RuleRow,
+    today: string,
+    invoiceIds?: string[],
+    now: Date = new Date(),
+  ) {
     if (invoiceIds) {
       // A payment only matters to a receipts rule; the term sweep reads the same invoices separately.
       return this.onReceipts(rule)
@@ -301,7 +389,7 @@ export class IncentiveRaiseService {
     if (this.onReceipts(rule)) {
       return [await this.raiseOnReceipts(rule, today, undefined)];
     }
-    return [await this.raisePerJoining(rule, today)];
+    return [await this.raisePerJoining(rule, today, now)];
   }
 
   /**
@@ -449,6 +537,7 @@ export class IncentiveRaiseService {
   private async raisePerJoining(
     rule: RuleRow,
     today: string,
+    now: Date,
   ): Promise<RaiseResult> {
     let raised = 0;
     let noFee = 0;
@@ -458,7 +547,8 @@ export class IncentiveRaiseService {
       const joinings = await this.prisma.joining.findMany({
         where: {
           AND: [
-            JOINED_JOINING,
+            // Joined, or dropped inside the replacement period under a Pro rata or Full client rule (T-2367a).
+            PER_JOINING_RAISABLE,
             { joiningDate: { gte: rule.activeFrom, lte: toDbDate(today) } },
             // A rule counts only the joinings of its own agency's clients (T-1500, D-780), also when it names no client.
             {
@@ -531,6 +621,9 @@ export class IncentiveRaiseService {
           amountPaise = rule.amountPaise;
         }
         if (amountPaise === null || amountPaise < 1) continue;
+        // A dropped joining gets what its client's drop payout rule keeps (T-2367a).
+        const kept = dropRaise(joining, amountPaise, now);
+        if (!kept) continue;
         data.push({
           ruleId: rule.id,
           recipientId: recipient.id,
@@ -541,8 +634,8 @@ export class IncentiveRaiseService {
           basisPoints: rule.kind === 'PERCENT_OF_FEE' ? rule.basisPoints : null,
           ratePaise: rule.kind === 'PER_JOINING' ? rule.amountPaise : null,
           feePaise,
-          amountPaise,
           dueOn: toDbDate(dueOn),
+          ...kept,
         });
       }
       raised += await this.insert(data);
@@ -693,11 +786,11 @@ export class IncentiveRaiseService {
     today: string,
     agencyId?: string,
     invoiceIds?: string[],
+    now: Date = new Date(),
   ): Promise<RaiseResult[]> {
     const thisMonth = monthStartOf(today);
     const from = lookbackStart(thisMonth);
     const base: Prisma.JoiningWhereInput[] = [
-      JOINED_JOINING,
       { joiningDate: { gte: toDbDate(from), lte: toDbDate(today) } },
       ...(agencyId
         ? [{ submission: { requirement: { client: { agencyId } } } }]
@@ -712,7 +805,12 @@ export class IncentiveRaiseService {
       for (;;) {
         const joinings = await this.prisma.joining.findMany({
           where: {
-            AND: [...base, { submission: { requirement: PER_JOINING_TERM } }],
+            AND: [
+              // Joined, or dropped inside the replacement period under a Pro rata or Full client rule (T-2367a).
+              PER_JOINING_RAISABLE,
+              ...base,
+              { submission: { requirement: PER_JOINING_TERM } },
+            ],
           },
           select: JOINING_SELECT,
           orderBy: { id: 'asc' },
@@ -754,6 +852,9 @@ export class IncentiveRaiseService {
               slabCounts,
             );
             if (!price) continue;
+            // A dropped joining gets what its client's drop payout rule keeps (T-2367a).
+            const kept = dropRaise(joining, price.amountPaise, now);
+            if (!kept) continue;
             data.push({
               ruleId: null,
               recipientId: person.id,
@@ -764,8 +865,8 @@ export class IncentiveRaiseService {
               basisPoints: null,
               ratePaise: price.ratePaise,
               feePaise: null,
-              amountPaise: price.amountPaise,
               dueOn: toDbDate(dueOn),
+              ...kept,
             });
           }
         }
@@ -782,6 +883,7 @@ export class IncentiveRaiseService {
       const joinings = await this.prisma.joining.findMany({
         where: {
           AND: [
+            JOINED_JOINING,
             ...base,
             { submission: { requirement: RECEIPT_TERM } },
             {

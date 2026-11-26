@@ -1,11 +1,15 @@
+import { droppedIncentiveKeptPaise } from '@fa/shared';
 import { describe, expect, it, vi } from 'vitest';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   IncentiveRaiseService,
   creatorCovers,
+  dropRaise,
   recipientOf,
 } from './incentive-raise.service.js';
+import { DROP_HOLD_REASON, DROPPED_PAYABLE_JOINING } from './incentive-sync.js';
 
 const tl = {
   agencyId: '00000000-0000-4000-8000-000000000001',
@@ -916,5 +920,450 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
       { raised: 0, noFee: 0 },
     );
     expect(failing.created).not.toHaveBeenCalled();
+  });
+});
+
+describe('IncentiveRaiseService on a joining dropped before it was raised (T-2367a, D-22367a)', () => {
+  const NOW = new Date('2026-11-05T06:00:00.000Z');
+  const flatRule = {
+    id: 'rule',
+    name: 'Deepa flat rule',
+    roleScope: 'RECRUITER',
+    kind: 'PER_JOINING',
+    amountPaise: 100_000,
+    basisPoints: null,
+    onReceipts: false,
+    clientId: null,
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    activeFrom: new Date('2026-01-01T00:00:00.000Z'),
+    createdBy: { id: 'boss', role: 'BOSS', archivedAt: null },
+    slabs: [],
+  };
+
+  type Dropped = {
+    dropRule?: 'ZERO' | 'PRO_RATA' | 'FULL';
+    stage?: 'JOINED' | 'DROPPED';
+    joiningDate?: string;
+    droppedOn?: string | null;
+    billingDays?: number;
+    replacementDays?: number | null;
+    snapshotDays?: number | null;
+    approvalStatus?: string;
+    ruleAmountPaise?: number;
+    terms?: unknown[];
+    rules?: unknown[];
+    returned?: { id: string }[];
+    count?: ReturnType<typeof vi.fn>;
+  };
+
+  /** One sweep over one joining; answers the rows written, the events and the joining reads. */
+  async function sweep(over: Dropped = {}) {
+    const created = vi.fn().mockResolvedValue(over.returned ?? []);
+    const events = vi.fn();
+    const snapshotDays = over.snapshotDays ?? null;
+    const findJoinings = vi.fn().mockResolvedValue([
+      {
+        id: 'joining',
+        joiningDate: new Date(
+          `${over.joiningDate ?? '2026-01-05'}T00:00:00.000Z`,
+        ),
+        droppedOn:
+          over.droppedOn === null
+            ? null
+            : new Date(`${over.droppedOn ?? '2026-02-04'}T00:00:00.000Z`),
+        annualCtcPaise: null,
+        monthlyTakeHomePaise: null,
+        rateSnapshotAt:
+          snapshotDays === null ? null : new Date('2026-01-05T06:00:00.000Z'),
+        rateFeePaise: null,
+        rateFeePercentBp: null,
+        rateReplacementDays: snapshotDays,
+        rateFeeCtcBasis: null,
+        rateMonthlyTakeHomePaise: null,
+        rateFeeSlabs: null,
+        ratePaymentTermsDays: null,
+        invoiceLines: [],
+        submission: {
+          requirementId: 'req',
+          stage: over.stage ?? 'DROPPED',
+          owner: { ...recruiter(), reportsTo: tl },
+          invoiceLines: [],
+          requirement: {
+            approvalStatus: over.approvalStatus ?? 'APPROVED',
+            commercialStatus: 'APPROVED',
+            feePaise: null,
+            feePercentBp: null,
+            replacementDays:
+              over.replacementDays === undefined ? 90 : over.replacementDays,
+            feeCtcBasis: null,
+            feeSlabs: null,
+            paymentTermsDays: null,
+            client: {
+              id: 'client',
+              feePaise: 3_600_000,
+              billingDays: over.billingDays ?? 0,
+              serviceType: 'RECRUITMENT',
+              sourcingFeePaise: null,
+              sourcingFeeBasisPoints: null,
+              sourcingFeeCtcBasis: null,
+              feeCtcBasis: null,
+              dropPayoutRule: over.dropRule ?? 'PRO_RATA',
+            },
+          },
+        },
+      },
+    ]);
+    const prisma = {
+      incentiveRule: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue(
+            over.rules ?? [
+              { ...flatRule, amountPaise: over.ruleAmountPaise ?? 100_000 },
+            ],
+          ),
+      },
+      requirementPayoutTerm: {
+        findMany: vi.fn().mockResolvedValue(over.terms ?? []),
+      },
+      incentive: { findMany: vi.fn().mockResolvedValue([]) },
+      invoice: { fields: { totalPaise: 'totalPaise' } },
+      joining: {
+        findMany: findJoinings,
+        count: over.count ?? vi.fn().mockResolvedValue(1),
+      },
+      $transaction: (fn: (tx: unknown) => unknown) =>
+        fn({
+          incentive: { createManyAndReturn: created },
+          incentiveEvent: { createMany: events },
+        }),
+    };
+    const result = await new IncentiveRaiseService(
+      prisma as unknown as PrismaService,
+      {} as FeeRevisionsService,
+    ).raise(NOW);
+    const rows = created.mock.calls.flatMap(
+      (call) => (call[0] as { data: Record<string, unknown>[] }).data,
+    );
+    const wheres = findJoinings.mock.calls.map((call) =>
+      JSON.stringify((call[0] as { where: unknown }).where),
+    );
+    return { result, rows, created, events, wheres };
+  }
+
+  it('raises the full amount under Full once the joining matured, held for a replacement like a row raised before the drop', async () => {
+    const { rows } = await sweep({ dropRule: 'FULL' });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      ruleId: 'rule',
+      recipientId: 'rec',
+      joiningId: 'joining',
+      amountPaise: 100_000,
+      heldAt: NOW,
+      holdReason: DROP_HOLD_REASON,
+    });
+    expect(rows[0]).not.toHaveProperty('amountBeforeDropPaise');
+  });
+
+  it('raises the cut under Pro rata: exactly droppedIncentiveKeptPaise for the days served, the full amount kept for a restore', async () => {
+    // Joined 2026-01-05, dropped 2026-02-04: day 30 of a 90-day period.
+    const { rows } = await sweep({ dropRule: 'PRO_RATA' });
+    const kept = droppedIncentiveKeptPaise('PRO_RATA', 100_000, 30, 90);
+    expect(kept).toBe(33_333);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      amountPaise: kept,
+      amountBeforeDropPaise: 100_000,
+      ratePaise: 100_000,
+      kind: 'PER_JOINING',
+    });
+    expect(rows[0]).not.toHaveProperty('heldAt');
+  });
+
+  it('writes a RAISED event for each row written, through the one insert (skipDuplicates)', async () => {
+    const { created, events, result } = await sweep({
+      returned: [{ id: 'inc-1' }],
+    });
+    expect(created).toHaveBeenCalledWith(
+      expect.objectContaining({ skipDuplicates: true }),
+    );
+    expect(events).toHaveBeenCalledWith({
+      data: [
+        {
+          incentiveId: 'inc-1',
+          kind: 'RAISED',
+          fromStatus: null,
+          toStatus: 'PENDING',
+          byId: null,
+        },
+      ],
+    });
+    expect(result.raised).toBe(1);
+  });
+
+  it('never raises twice: a row that already exists is skipped, with no second event', async () => {
+    const { created, events, result, wheres } = await sweep({ returned: [] });
+    expect(created).toHaveBeenCalledOnce();
+    expect(events).not.toHaveBeenCalled();
+    expect(result.raised).toBe(0);
+    // The rule's own filter leaves out a joining that holds a live row of the rule.
+    expect(wheres[0]).toContain(
+      '"incentives":{"none":{"ruleId":"rule","status":{"not":"LAPSED"}}}',
+    );
+  });
+
+  it('raises nothing under Zero (the filter leaves the client out; the amount is 0 anyway)', async () => {
+    const { rows, created } = await sweep({ dropRule: 'ZERO' });
+    expect(rows).toHaveLength(0);
+    expect(created).not.toHaveBeenCalled();
+  });
+
+  it('raises nothing for a dropped joining not yet matured', async () => {
+    // Joined 2026-10-20 with 90 billing days: due 2027-01-18, after today.
+    const { created } = await sweep({
+      joiningDate: '2026-10-20',
+      droppedOn: '2026-10-30',
+      billingDays: 90,
+    });
+    expect(created).not.toHaveBeenCalled();
+  });
+
+  it('asks only for drops inside the period under a paying rule: an OPEN case, Pro rata or Full, a drop day', async () => {
+    const { wheres } = await sweep();
+    expect(wheres[0]).toContain(JSON.stringify(DROPPED_PAYABLE_JOINING));
+    expect(wheres[0]).toContain('"dropPayoutRule":{"in":["PRO_RATA","FULL"]}');
+    expect(wheres[0]).toContain(
+      '"replacementCases":{"some":{"status":"OPEN"}}',
+    );
+    expect(wheres[0]).toContain('"droppedOn":{"not":null}');
+    // A Joined joining still counts the same way, and the replacement guard stays.
+    expect(wheres[0]).toContain(JSON.stringify(JOINED_JOINING));
+    expect(wheres[0]).toContain('"replacementFor"');
+  });
+
+  it('raises nothing when the replacement days are unknown or the JD is not released (no clause)', async () => {
+    expect(
+      (await sweep({ replacementDays: null })).created,
+    ).not.toHaveBeenCalled();
+    expect(
+      (await sweep({ approvalStatus: 'PENDING' })).created,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('takes the replacement days copied at Joined over the live JD, as the case was opened on', async () => {
+    // Snapshot 60 days, live 90: day 30 of 60 keeps half.
+    const { rows } = await sweep({ snapshotDays: 60 });
+    expect(rows[0]).toMatchObject({
+      amountPaise: droppedIncentiveKeptPaise('PRO_RATA', 100_000, 30, 60),
+      amountBeforeDropPaise: 100_000,
+    });
+    expect(rows[0]?.amountPaise).toBe(50_000);
+  });
+
+  it('skips a Pro rata cut that rounds to 0: dropped on the joining day', async () => {
+    const { created } = await sweep({ droppedOn: '2026-01-05' });
+    expect(created).not.toHaveBeenCalled();
+  });
+
+  it('raises 1 paise at the smallest cut that rounds up to it', async () => {
+    // 100 paise, day 1 of 90: 89/90 of 100 is 98.9, half up 99 off, 1 kept.
+    const { rows } = await sweep({
+      droppedOn: '2026-01-06',
+      ruleAmountPaise: 100,
+    });
+    expect(rows[0]).toMatchObject({
+      amountPaise: 1,
+      amountBeforeDropPaise: 100,
+    });
+  });
+
+  it('raises the whole amount with no amountBeforeDropPaise when the drop is on the last day of the period', async () => {
+    // 2026-01-05 plus 90 days is 2026-04-05.
+    const { rows } = await sweep({ droppedOn: '2026-04-05' });
+    expect(rows[0]).toMatchObject({ amountPaise: 100_000 });
+    expect(rows[0]).not.toHaveProperty('amountBeforeDropPaise');
+  });
+
+  it('leaves a Joined joining at its full amount: the existing path is unchanged', async () => {
+    const { rows } = await sweep({ stage: 'JOINED', droppedOn: null });
+    expect(rows[0]).toMatchObject({ amountPaise: 100_000 });
+    expect(rows[0]).not.toHaveProperty('amountBeforeDropPaise');
+    expect(rows[0]).not.toHaveProperty('heldAt');
+  });
+
+  it('cuts a flat job term the same way, and the receipts pass still reads Joined joinings only', async () => {
+    const { rows, wheres } = await sweep({
+      rules: [],
+      terms: [
+        {
+          requirementId: 'req',
+          userId: 'rec',
+          kind: 'FLAT_PER_JOINING',
+          amountPaise: 250_000,
+          basisPoints: null,
+          slabs: null,
+        },
+      ],
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      ruleId: null,
+      ruleName: 'Job term',
+      ratePaise: 250_000,
+      amountPaise: droppedIncentiveKeptPaise('PRO_RATA', 250_000, 30, 90),
+      amountBeforeDropPaise: 250_000,
+    });
+    const term = wheres.find((w) => w.includes('FLAT_PER_JOINING'));
+    expect(term).toContain(JSON.stringify(DROPPED_PAYABLE_JOINING));
+    const receipts = wheres.find((w) => w.includes('PERCENT_OF_REVENUE'));
+    expect(receipts).toContain(JSON.stringify(JOINED_JOINING));
+    expect(receipts).not.toContain('"OPEN"');
+  });
+  it('prices a closure-slab term on a dropped joining alone in its month at a count that includes itself (T-2367a)', async () => {
+    // The month holds only this dropped joining: the count includes it (1), not a Joined-only count of 0.
+    const count = vi.fn(({ where }: { where: unknown }) =>
+      Promise.resolve(
+        JSON.stringify(where).includes(JSON.stringify(DROPPED_PAYABLE_JOINING))
+          ? 1
+          : 0,
+      ),
+    );
+    const { rows } = await sweep({
+      dropRule: 'FULL',
+      rules: [],
+      count,
+      terms: [
+        {
+          requirementId: 'req',
+          userId: 'rec',
+          kind: 'CLOSURE_SLAB',
+          amountPaise: null,
+          basisPoints: null,
+          slabs: [
+            { fromJoinings: 1, amountPaise: 100_000 },
+            { fromJoinings: 2, amountPaise: 200_000 },
+          ],
+        },
+      ],
+    });
+    expect(count).toHaveBeenCalledTimes(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      ruleId: null,
+      ruleName: 'Job term',
+      recipientId: 'rec',
+      joiningId: 'joining',
+      ratePaise: 100_000,
+      amountPaise: 100_000,
+      heldAt: NOW,
+      holdReason: DROP_HOLD_REASON,
+    });
+  });
+
+  it('counts the dropped joining in its own month: one Joined joining plus it reach the second tier (T-2367a)', async () => {
+    // One other Joined joining that month; a Joined-only count (1) would price the dropped one at the first tier.
+    const count = vi.fn(({ where }: { where: unknown }) =>
+      Promise.resolve(
+        JSON.stringify(where).includes(JSON.stringify(DROPPED_PAYABLE_JOINING))
+          ? 2
+          : 1,
+      ),
+    );
+    const { rows } = await sweep({
+      dropRule: 'FULL',
+      rules: [],
+      count,
+      terms: [
+        {
+          requirementId: 'req',
+          userId: 'rec',
+          kind: 'CLOSURE_SLAB',
+          amountPaise: null,
+          basisPoints: null,
+          slabs: [
+            { fromJoinings: 1, amountPaise: 100_000 },
+            { fromJoinings: 2, amountPaise: 200_000 },
+          ],
+        },
+      ],
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ ratePaise: 200_000, amountPaise: 200_000 });
+  });
+
+  it('cuts a closure-slab term on a dropped joining under Pro rata at the tier its month reaches', async () => {
+    const { rows } = await sweep({
+      rules: [],
+      count: vi.fn().mockResolvedValue(2),
+      terms: [
+        {
+          requirementId: 'req',
+          userId: 'rec',
+          kind: 'CLOSURE_SLAB',
+          amountPaise: null,
+          basisPoints: null,
+          slabs: [
+            { fromJoinings: 1, amountPaise: 100_000 },
+            { fromJoinings: 2, amountPaise: 200_000 },
+          ],
+        },
+      ],
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      ratePaise: 200_000,
+      amountPaise: droppedIncentiveKeptPaise('PRO_RATA', 200_000, 30, 90),
+      amountBeforeDropPaise: 200_000,
+    });
+  });
+});
+
+describe('dropRaise (T-2367a)', () => {
+  const NOW = new Date('2026-11-05T06:00:00.000Z');
+  const row = (
+    rule: 'ZERO' | 'PRO_RATA' | 'FULL',
+    over: { stage?: 'JOINED' | 'DROPPED'; droppedOn?: Date | null } = {},
+  ) => ({
+    joiningDate: new Date('2026-01-05T00:00:00.000Z'),
+    droppedOn:
+      over.droppedOn === undefined
+        ? new Date('2026-02-04T00:00:00.000Z')
+        : over.droppedOn,
+    rateSnapshotAt: null,
+    rateFeePaise: null,
+    rateFeePercentBp: null,
+    rateReplacementDays: null,
+    submission: {
+      stage: over.stage ?? ('DROPPED' as const),
+      requirement: {
+        approvalStatus: 'APPROVED' as const,
+        feePaise: null,
+        feePercentBp: null,
+        replacementDays: 90,
+        client: { dropPayoutRule: rule },
+      },
+    },
+  });
+
+  it('keeps each rule: Zero none, Pro rata the cut, Full the whole held', () => {
+    expect(dropRaise(row('ZERO'), 100_000, NOW)).toBeNull();
+    expect(dropRaise(row('PRO_RATA'), 100_000, NOW)).toEqual({
+      amountPaise: 33_333,
+      amountBeforeDropPaise: 100_000,
+    });
+    expect(dropRaise(row('FULL'), 100_000, NOW)).toEqual({
+      amountPaise: 100_000,
+      heldAt: NOW,
+      holdReason: DROP_HOLD_REASON,
+    });
+  });
+
+  it('passes a Joined joining, or a Dropped one with no drop day, through at its amount', () => {
+    expect(
+      dropRaise(row('ZERO', { stage: 'JOINED', droppedOn: null }), 7, NOW),
+    ).toEqual({ amountPaise: 7 });
+    expect(dropRaise(row('ZERO', { droppedOn: null }), 7, NOW)).toEqual({
+      amountPaise: 7,
+    });
   });
 });

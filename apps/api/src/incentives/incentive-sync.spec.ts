@@ -1,5 +1,12 @@
+import { droppedIncentiveKeptPaise } from '@fa/shared';
+import { JOINED_JOINING } from '../common/joined-joining.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
+  COUNTED_JOINING,
+  DROPPED_PAYABLE_JOINING,
+  dropDaysServed,
+  raisedDropAmountPaise,
   DROP_HOLD_REASON,
   DROP_RULE_LAPSE_REASON,
   DROP_RULE_RESTORED_NOTE,
@@ -528,5 +535,123 @@ describe('undoing the drop payout rule on a restore (T-2367, D-22367)', () => {
     expect(tx.incentiveEvent.create.mock.calls[0][0].data.incentiveId).toBe(
       'i-2',
     );
+  });
+});
+
+describe('a joining dropped before its incentive was raised (T-2367a, D-22367a)', () => {
+  it('is Dropped, live, with a drop day, an OPEN case and a Pro rata or Full client rule', () => {
+    expect(DROPPED_PAYABLE_JOINING).toEqual({
+      droppedOn: { not: null },
+      submission: {
+        AND: [
+          LIVE_SUBMISSION,
+          { stage: 'DROPPED' },
+          {
+            requirement: {
+              client: { dropPayoutRule: { in: ['PRO_RATA', 'FULL'] } },
+            },
+          },
+        ],
+      },
+      replacementCases: { some: { status: 'OPEN' } },
+    });
+  });
+
+  it('counts for approve and pay next to Joined and a fulfilled replacement', () => {
+    expect(COUNTED_JOINING).toEqual({
+      OR: [
+        JOINED_JOINING,
+        { replacementCases: { some: { status: 'FULFILLED' } } },
+        DROPPED_PAYABLE_JOINING,
+      ],
+    });
+  });
+
+  it('counts the days served from the joining day to the drop day, never below 0', () => {
+    expect(dropDaysServed('2026-01-05', '2026-02-04')).toBe(30);
+    expect(dropDaysServed('2026-01-05', '2026-01-05')).toBe(0);
+    expect(dropDaysServed('2026-01-05', '2026-01-01')).toBe(0);
+    // Across a month end and a leap day.
+    expect(dropDaysServed('2028-02-28', '2028-03-01')).toBe(2);
+  });
+
+  it('keeps by each rule with the one pro-rata formula: Zero 0, Pro rata the share served, Full the whole', () => {
+    expect(
+      raisedDropAmountPaise('ZERO', 100_000, '2026-01-05', '2026-02-04', 90),
+    ).toBe(0);
+    expect(
+      raisedDropAmountPaise(
+        'PRO_RATA',
+        100_000,
+        '2026-01-05',
+        '2026-02-04',
+        90,
+      ),
+    ).toBe(droppedIncentiveKeptPaise('PRO_RATA', 100_000, 30, 90));
+    expect(
+      raisedDropAmountPaise(
+        'PRO_RATA',
+        100_000,
+        '2026-01-05',
+        '2026-02-04',
+        90,
+      ),
+    ).toBe(33_333);
+    expect(
+      raisedDropAmountPaise('FULL', 100_000, '2026-01-05', '2026-02-04', 90),
+    ).toBe(100_000);
+  });
+
+  it('keeps nothing at 0 days, the whole at the full period, and clamps a drop before joining to 0 days', () => {
+    expect(
+      raisedDropAmountPaise(
+        'PRO_RATA',
+        100_000,
+        '2026-01-05',
+        '2026-01-05',
+        90,
+      ),
+    ).toBe(0);
+    expect(
+      raisedDropAmountPaise(
+        'PRO_RATA',
+        100_000,
+        '2026-01-05',
+        '2026-04-05',
+        90,
+      ),
+    ).toBe(100_000);
+    expect(
+      raisedDropAmountPaise(
+        'PRO_RATA',
+        100_000,
+        '2026-01-05',
+        '2026-05-05',
+        90,
+      ),
+    ).toBe(100_000);
+    expect(
+      raisedDropAmountPaise(
+        'PRO_RATA',
+        100_000,
+        '2026-01-05',
+        '2025-12-25',
+        90,
+      ),
+    ).toBe(0);
+  });
+
+  it('rounds the part taken off half up in paise, and a 0 amount stays 0', () => {
+    // 1 of 3 days served: 2/3 of 100 is 66.67, 67 off, 33 kept.
+    expect(
+      raisedDropAmountPaise('PRO_RATA', 100, '2026-01-05', '2026-01-06', 3),
+    ).toBe(33);
+    // 1 of 2 days on 1 paise: 0.5 off rounds up to 1, 0 kept.
+    expect(
+      raisedDropAmountPaise('PRO_RATA', 1, '2026-01-05', '2026-01-06', 2),
+    ).toBe(0);
+    expect(
+      raisedDropAmountPaise('FULL', 0, '2026-01-05', '2026-01-06', 90),
+    ).toBe(0);
   });
 });
