@@ -23,6 +23,7 @@ import {
 } from '../vendor-payouts/payout-sync.js';
 import {
   lapseReplacementIncentives,
+  originalIncentiveStands,
   releaseIncentiveHold,
 } from '../incentives/incentive-sync.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -436,12 +437,14 @@ export class ReplacementCasesService {
           await cancelReplacementPayout(tx, replacement.id, caller.id);
         }
         // The same for the recruiter incentive, held by the drop (T-1748).
-        const incentivesRestored = await releaseIncentiveHold(
+        await releaseIncentiveHold(
           tx,
           { joiningId: found.originalJoiningId },
           caller.id,
         );
-        if (incentivesRestored > 0) {
+        // The replacement's own lapses whenever the original's stands: restored just now, or never held because a Full
+        // drop payout rule made it payable at once (T-2367aa), so the seat is never paid twice.
+        if (await originalIncentiveStands(tx, found.originalJoiningId)) {
           await lapseReplacementIncentives(tx, replacement.id, caller.id);
         }
       });

@@ -9,7 +9,7 @@ import {
   dropRaise,
   recipientOf,
 } from './incentive-raise.service.js';
-import { DROP_HOLD_REASON, DROPPED_PAYABLE_JOINING } from './incentive-sync.js';
+import { DROPPED_PAYABLE_JOINING } from './incentive-sync.js';
 
 const tl = {
   agencyId: '00000000-0000-4000-8000-000000000001',
@@ -1051,7 +1051,7 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
     return { result, rows, created, events, wheres };
   }
 
-  it('raises the full amount under Full once the joining matured, held for a replacement like a row raised before the drop', async () => {
+  it('raises the full amount under Full once the joining matured, with no drop hold: payable at once (T-2367aa)', async () => {
     const { rows } = await sweep({ dropRule: 'FULL' });
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
@@ -1059,10 +1059,10 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
       recipientId: 'rec',
       joiningId: 'joining',
       amountPaise: 100_000,
-      heldAt: NOW,
-      holdReason: DROP_HOLD_REASON,
     });
     expect(rows[0]).not.toHaveProperty('amountBeforeDropPaise');
+    expect(rows[0]).not.toHaveProperty('heldAt');
+    expect(rows[0]).not.toHaveProperty('holdReason');
   });
 
   it('raises the cut under Pro rata: exactly droppedIncentiveKeptPaise for the days served, the full amount kept for a restore', async () => {
@@ -1255,9 +1255,9 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
       joiningId: 'joining',
       ratePaise: 100_000,
       amountPaise: 100_000,
-      heldAt: NOW,
-      holdReason: DROP_HOLD_REASON,
     });
+    expect(rows[0]).not.toHaveProperty('heldAt');
+    expect(rows[0]).not.toHaveProperty('holdReason');
   });
 
   it('counts the dropped joining in its own month: one Joined joining plus it reach the second tier (T-2367a)', async () => {
@@ -1319,7 +1319,6 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
 });
 
 describe('dropRaise (T-2367a)', () => {
-  const NOW = new Date('2026-11-05T06:00:00.000Z');
   const row = (
     rule: 'ZERO' | 'PRO_RATA' | 'FULL',
     over: { stage?: 'JOINED' | 'DROPPED'; droppedOn?: Date | null } = {},
@@ -1345,24 +1344,20 @@ describe('dropRaise (T-2367a)', () => {
     },
   });
 
-  it('keeps each rule: Zero none, Pro rata the cut, Full the whole held', () => {
-    expect(dropRaise(row('ZERO'), 100_000, NOW)).toBeNull();
-    expect(dropRaise(row('PRO_RATA'), 100_000, NOW)).toEqual({
+  it('keeps each rule: Zero none, Pro rata the cut, Full the whole with no hold (T-2367aa)', () => {
+    expect(dropRaise(row('ZERO'), 100_000)).toBeNull();
+    expect(dropRaise(row('PRO_RATA'), 100_000)).toEqual({
       amountPaise: 33_333,
       amountBeforeDropPaise: 100_000,
     });
-    expect(dropRaise(row('FULL'), 100_000, NOW)).toEqual({
-      amountPaise: 100_000,
-      heldAt: NOW,
-      holdReason: DROP_HOLD_REASON,
-    });
+    expect(dropRaise(row('FULL'), 100_000)).toEqual({ amountPaise: 100_000 });
   });
 
   it('passes a Joined joining, or a Dropped one with no drop day, through at its amount', () => {
     expect(
-      dropRaise(row('ZERO', { stage: 'JOINED', droppedOn: null }), 7, NOW),
+      dropRaise(row('ZERO', { stage: 'JOINED', droppedOn: null }), 7),
     ).toEqual({ amountPaise: 7 });
-    expect(dropRaise(row('ZERO', { droppedOn: null }), 7, NOW)).toEqual({
+    expect(dropRaise(row('ZERO', { droppedOn: null }), 7)).toEqual({
       amountPaise: 7,
     });
   });

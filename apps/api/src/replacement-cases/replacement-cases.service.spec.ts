@@ -9,10 +9,28 @@ import { joiningWriteScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
+  cancelReplacementPayout,
+  releaseDropHold,
+} from '../vendor-payouts/payout-sync.js';
+import {
+  lapseReplacementIncentives,
+  releaseIncentiveHold,
+} from '../incentives/incentive-sync.js';
+import {
   NO_DEADLINE_DAYS,
   NOT_DROPPED,
   ReplacementCasesService,
 } from './replacement-cases.service.js';
+
+vi.mock('../vendor-payouts/payout-sync.js', () => ({
+  releaseDropHold: vi.fn(),
+  cancelReplacementPayout: vi.fn(),
+}));
+vi.mock('../incentives/incentive-sync.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  releaseIncentiveHold: vi.fn(),
+  lapseReplacementIncentives: vi.fn(),
+}));
 
 const AGENCY = '00000000-0000-4000-8000-000000000001';
 const NOW = new Date('2026-11-26T06:00:00.000Z');
@@ -182,5 +200,168 @@ describe('ReplacementCasesService.open after T-2365', () => {
       ),
     );
     expect(prisma.replacementCase.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367aa)', () => {
+  const caseRow = (status = 'OPEN') => ({
+    status,
+    originalJoiningId: 'j1',
+    originalJoining: {
+      submission: { requirement: { clientId: 'cl' } },
+    },
+  });
+
+  function linkMock(
+    over: {
+      found?: ReturnType<typeof caseRow> | null;
+      replacement?: object | null;
+      liveOriginal?: number;
+      updated?: number;
+      payoutsRestored?: number;
+      incentivesRestored?: number;
+    } = {},
+  ) {
+    const { prisma, service } = mock();
+    const tx = {
+      replacementCase: {
+        updateMany: vi.fn().mockResolvedValue({ count: over.updated ?? 1 }),
+      },
+      incentive: {
+        count: vi.fn().mockResolvedValue(over.liveOriginal ?? 0),
+      },
+    };
+    vi.mocked(releaseDropHold)
+      .mockReset()
+      .mockResolvedValue(over.payoutsRestored ?? 0);
+    vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(releaseIncentiveHold)
+      .mockReset()
+      .mockResolvedValue(over.incentivesRestored ?? 0);
+    vi.mocked(lapseReplacementIncentives).mockReset().mockResolvedValue(1);
+    const db = prisma as unknown as Record<string, unknown>;
+    (db.replacementCase as Record<string, unknown>).findFirst = vi
+      .fn()
+      .mockResolvedValue(over.found === undefined ? caseRow() : over.found);
+    (db.joining as Record<string, unknown>).findFirst = vi
+      .fn()
+      .mockResolvedValue(
+        over.replacement === undefined
+          ? { id: 'j2', submission: { requirement: { clientId: 'cl' } } }
+          : over.replacement,
+      );
+    db.$transaction = vi.fn((fn: (t: typeof tx) => Promise<unknown>) => fn(tx));
+    return { prisma, service, tx };
+  }
+
+  it("after a Full drop nothing is restored, yet the original incentive stands, so the replacement's own lapses", async () => {
+    const { service, tx } = linkMock({
+      incentivesRestored: 0,
+      liveOriginal: 1,
+    });
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(releaseIncentiveHold).toHaveBeenCalledWith(
+      tx,
+      { joiningId: 'j1' },
+      'me',
+    );
+    expect(tx.incentive.count).toHaveBeenCalledWith({
+      where: {
+        joiningId: 'j1',
+        status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+      },
+    });
+    expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
+  });
+
+  it("lapses the replacement's own when a held or cut original incentive is restored (Zero, Pro rata)", async () => {
+    const { service, tx } = linkMock({
+      incentivesRestored: 1,
+      liveOriginal: 1,
+    });
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
+  });
+
+  it("keeps the replacement's own when the original has no live incentive (lapsed or never raised)", async () => {
+    const { service } = linkMock({ incentivesRestored: 0, liveOriginal: 0 });
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(lapseReplacementIncentives).not.toHaveBeenCalled();
+  });
+
+  it('closes the case FULFILLED with the replacement and cancels its payout only when the original payout is restored', async () => {
+    const { service, tx } = linkMock({ payoutsRestored: 1 });
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(tx.replacementCase.updateMany).toHaveBeenCalledWith({
+      where: { id: 'case1', status: 'OPEN' },
+      data: {
+        status: 'FULFILLED',
+        replacementJoiningId: 'j2',
+        closedById: 'me',
+        closedAt: NOW,
+      },
+    });
+    expect(cancelReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
+    const again = linkMock({ payoutsRestored: 0 });
+    await again.service.link(caller(), 'case1', 'j2', NOW);
+    expect(cancelReplacementPayout).not.toHaveBeenCalled();
+  });
+
+  it('is 404 for a case outside the write scope, and touches nothing', async () => {
+    const { prisma, service } = linkMock({ found: null });
+    await expect(
+      service.link(caller('RECRUITER'), 'case1', 'j2', NOW),
+    ).rejects.toThrow(NotFoundException);
+    expect(
+      (prisma as unknown as { $transaction: ReturnType<typeof vi.fn> })
+        .$transaction,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('is 409 for a closed case, and 409 when the case closed meanwhile (no incentive touched)', async () => {
+    await expect(
+      linkMock({ found: caseRow('FULFILLED') }).service.link(
+        caller(),
+        'case1',
+        'j2',
+        NOW,
+      ),
+    ).rejects.toThrow(
+      new ConflictException('This replacement case is already closed.'),
+    );
+    const raced = linkMock({ updated: 0, liveOriginal: 1 });
+    await expect(
+      raced.service.link(caller(), 'case1', 'j2', NOW),
+    ).rejects.toThrow(
+      new ConflictException('This replacement case is already closed.'),
+    );
+    expect(lapseReplacementIncentives).not.toHaveBeenCalled();
+  });
+
+  it('is 400 for the original itself or a joining at another client, 404 for one not joined or out of scope', async () => {
+    await expect(
+      linkMock().service.link(caller(), 'case1', 'j1', NOW),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      linkMock({
+        replacement: {
+          id: 'j2',
+          submission: { requirement: { clientId: 'other' } },
+        },
+      }).service.link(caller(), 'case1', 'j2', NOW),
+    ).rejects.toThrow(
+      new BadRequestException(
+        'The replacement must be a joining at the same client.',
+      ),
+    );
+    await expect(
+      linkMock({ replacement: null }).service.link(
+        caller(),
+        'case1',
+        'j2',
+        NOW,
+      ),
+    ).rejects.toThrow(NotFoundException);
+    expect(lapseReplacementIncentives).not.toHaveBeenCalled();
   });
 });

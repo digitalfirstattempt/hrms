@@ -8,6 +8,7 @@ import {
   dropDaysServed,
   raisedDropAmountPaise,
   DROP_HOLD_REASON,
+  DROP_RULE_FULL_RELEASED_NOTE,
   DROP_RULE_LAPSE_REASON,
   DROP_RULE_RESTORED_NOTE,
   LEFT_JOINED_REASON,
@@ -18,6 +19,7 @@ import {
   coveredByOriginalTerm,
   lapseIncentives,
   lapseReplacementIncentives,
+  originalIncentiveStands,
   releaseIncentiveHold,
 } from './incentive-sync.js';
 
@@ -134,6 +136,19 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
     });
   });
 
+  it('the original incentive stands when the dropped joining has an open or paid one, any rule or term (T-2367aa)', async () => {
+    const count = vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+    const db2 = { incentive: { count } } as unknown as Prisma.TransactionClient;
+    expect(await originalIncentiveStands(db2, 'j-1')).toBe(true);
+    expect(await originalIncentiveStands(db2, 'j-1')).toBe(false);
+    expect(count.mock.calls[0][0]).toEqual({
+      where: {
+        joiningId: 'j-1',
+        status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+      },
+    });
+  });
+
   it('the raise filter covers a replacement of a seat whose incentive stands, under the same rule', () => {
     const where = JSON.stringify(coveredByOriginal('r-1'));
     expect(where).toContain('"replacementFor"');
@@ -221,6 +236,7 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
     expect(await applyDropIncentiveRule(db, input('ZERO'))).toEqual({
       lapsed: 1,
       reduced: 0,
+      released: 0,
     });
     expect(tx.incentive.updateMany).toHaveBeenCalledWith({
       where: { id: 'i-1', status: 'PENDING', amountPaise: 300_000 },
@@ -259,6 +275,7 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
     expect(await applyDropIncentiveRule(db, input('PRO_RATA'))).toEqual({
       lapsed: 0,
       reduced: 1,
+      released: 0,
     });
     // 3,000 rupees, 30 of 90 days served: 1,000 kept.
     expect(tx.incentive.updateMany).toHaveBeenCalledWith({
@@ -298,7 +315,7 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
         db,
         input('PRO_RATA', { dropDay: '2026-11-01' }),
       ),
-    ).toEqual({ lapsed: 1, reduced: 0 });
+    ).toEqual({ lapsed: 1, reduced: 0, released: 0 });
   });
 
   it('Pro rata on the last day of the period keeps all of it: nothing written', async () => {
@@ -308,7 +325,7 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
         db,
         input('PRO_RATA', { dropDay: '2027-01-30' }),
       ),
-    ).toEqual({ lapsed: 0, reduced: 0 });
+    ).toEqual({ lapsed: 0, reduced: 0, released: 0 });
     expect(tx.incentive.updateMany).not.toHaveBeenCalled();
     expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
   });
@@ -329,15 +346,98 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
         db,
         input('PRO_RATA', { dropDay: '2026-11-02', replacementDays: 2 }),
       ),
-    ).toEqual({ lapsed: 1, reduced: 0 });
+    ).toEqual({ lapsed: 1, reduced: 0, released: 0 });
   });
 
-  it('Full leaves every incentive as the drop left it and reads nothing', async () => {
+  it('Full lifts the drop hold on the joining with a guarded update and one RELEASED event each (T-2367aa)', async () => {
+    tx.incentive.findMany.mockResolvedValue([{ id: 'i-1' }, { id: 'i-2' }]);
     expect(await applyDropIncentiveRule(db, input('FULL'))).toEqual({
       lapsed: 0,
       reduced: 0,
+      released: 2,
     });
-    expect(tx.incentive.findMany).not.toHaveBeenCalled();
+    // Only PENDING rows the drop held: a PAID row and a hold with another reason are never read.
+    expect(tx.incentive.findMany).toHaveBeenCalledTimes(1);
+    expect(tx.incentive.findMany.mock.calls[0][0]).toEqual({
+      where: {
+        joiningId: 'j-1',
+        status: 'PENDING',
+        heldAt: { not: null },
+        holdReason: DROP_HOLD_REASON,
+      },
+      select: { id: true },
+    });
+    // The amount stays whole and the approval stays cleared: it goes through the normal approve and pay path.
+    expect(tx.incentive.updateMany.mock.calls).toEqual([
+      [
+        {
+          where: { id: 'i-1', status: 'PENDING', holdReason: DROP_HOLD_REASON },
+          data: { heldAt: null, holdReason: null },
+        },
+      ],
+      [
+        {
+          where: { id: 'i-2', status: 'PENDING', holdReason: DROP_HOLD_REASON },
+          data: { heldAt: null, holdReason: null },
+        },
+      ],
+    ]);
+    expect(tx.incentiveEvent.create).toHaveBeenCalledTimes(2);
+    expect(tx.incentiveEvent.create).toHaveBeenCalledWith({
+      data: {
+        incentiveId: 'i-1',
+        kind: 'RELEASED',
+        fromStatus: 'PENDING',
+        toStatus: 'PENDING',
+        note: DROP_RULE_FULL_RELEASED_NOTE,
+        byId: 'u-1',
+      },
+      select: { id: true },
+    });
+  });
+
+  it('Full with nothing held (no open row, or a hold with another reason, or already paid) writes nothing', async () => {
+    tx.incentive.findMany.mockResolvedValue([]);
+    expect(await applyDropIncentiveRule(db, input('FULL'))).toEqual({
+      lapsed: 0,
+      reduced: 0,
+      released: 0,
+    });
+    expect(tx.incentive.updateMany).not.toHaveBeenCalled();
+    expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('Full on a row changed meanwhile (guarded update hits nothing) writes no event and counts nothing', async () => {
+    tx.incentive.findMany.mockResolvedValue([{ id: 'i-1' }]);
+    tx.incentive.updateMany.mockResolvedValue({ count: 0 });
+    expect(await applyDropIncentiveRule(db, input('FULL'))).toEqual({
+      lapsed: 0,
+      reduced: 0,
+      released: 0,
+    });
+    expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('Full on the joining day keeps the whole too: no cut, only the hold lifted', async () => {
+    tx.incentive.findMany.mockResolvedValue([{ id: 'i-1' }]);
+    expect(
+      await applyDropIncentiveRule(
+        db,
+        input('FULL', { dropDay: '2026-11-01' }),
+      ),
+    ).toEqual({ lapsed: 0, reduced: 0, released: 1 });
+    expect(tx.incentive.updateMany.mock.calls[0][0].data).toEqual({
+      heldAt: null,
+      holdReason: null,
+    });
+  });
+
+  it('after Full, a replacement joining finds nothing held, cut or lapsed: returns 0 and writes nothing (no double pay)', async () => {
+    tx.incentive.findMany.mockResolvedValue([]);
+    expect(await releaseIncentiveHold(db, { joiningId: 'j-1' }, 'u-1')).toBe(0);
+    expect(tx.incentive.findMany).toHaveBeenCalledTimes(2);
+    expect(tx.incentive.updateMany).not.toHaveBeenCalled();
+    expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
   });
 
   it('a row changed meanwhile (guarded update hits nothing) writes no event', async () => {
@@ -346,6 +446,7 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
     expect(await applyDropIncentiveRule(db, input('PRO_RATA'))).toEqual({
       lapsed: 0,
       reduced: 0,
+      released: 0,
     });
     expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
   });
