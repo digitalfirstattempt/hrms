@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PayoutTermValues } from '@fa/shared';
+import { JOINED_JOINING } from '../common/joined-joining.js';
+import { DROPPED_PAYABLE_JOINING } from './incentive-sync.js';
 import {
   isReceiptTerm,
   loadRecruiterTerms,
+  slabJoiningsWhere,
   termHolders,
   termJoiningPrice,
   termKey,
@@ -142,5 +145,37 @@ describe('termHolders (T-2317)', () => {
       ),
     ).toEqual([]);
     expect(termHolders('r1', { ...owner, role: 'TL' }, terms)).toEqual([]);
+  });
+});
+
+describe('slabJoiningsWhere (T-2317, T-2367a)', () => {
+  it("counts Joined and dropped-payable joinings of the person or their team on the job, in the joining's India month", () => {
+    expect(slabJoiningsWhere('req', 'rec', '2026-01-31')).toEqual({
+      AND: [
+        { OR: [JOINED_JOINING, DROPPED_PAYABLE_JOINING] },
+        {
+          submission: {
+            requirementId: 'req',
+            owner: { OR: [{ id: 'rec' }, { reportsToId: 'rec' }] },
+          },
+        },
+        {
+          joiningDate: {
+            gte: new Date('2026-01-01T00:00:00.000Z'),
+            lt: new Date('2026-02-01T00:00:00.000Z'),
+          },
+        },
+      ],
+    });
+  });
+
+  it('bounds December by the next year', () => {
+    const where = slabJoiningsWhere('req', 'rec', '2026-12-01');
+    expect(where.AND).toContainEqual({
+      joiningDate: {
+        gte: new Date('2026-12-01T00:00:00.000Z'),
+        lt: new Date('2027-01-01T00:00:00.000Z'),
+      },
+    });
   });
 });

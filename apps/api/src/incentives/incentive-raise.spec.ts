@@ -953,6 +953,7 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
     terms?: unknown[];
     rules?: unknown[];
     returned?: { id: string }[];
+    count?: ReturnType<typeof vi.fn>;
   };
 
   /** One sweep over one joining; answers the rows written, the events and the joining reads. */
@@ -1027,7 +1028,10 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
       },
       incentive: { findMany: vi.fn().mockResolvedValue([]) },
       invoice: { fields: { totalPaise: 'totalPaise' } },
-      joining: { findMany: findJoinings, count: vi.fn().mockResolvedValue(1) },
+      joining: {
+        findMany: findJoinings,
+        count: over.count ?? vi.fn().mockResolvedValue(1),
+      },
       $transaction: (fn: (tx: unknown) => unknown) =>
         fn({
           incentive: { createManyAndReturn: created },
@@ -1214,6 +1218,103 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
     const receipts = wheres.find((w) => w.includes('PERCENT_OF_REVENUE'));
     expect(receipts).toContain(JSON.stringify(JOINED_JOINING));
     expect(receipts).not.toContain('"OPEN"');
+  });
+  it('prices a closure-slab term on a dropped joining alone in its month at a count that includes itself (T-2367a)', async () => {
+    // The month holds only this dropped joining: the count includes it (1), not a Joined-only count of 0.
+    const count = vi.fn(({ where }: { where: unknown }) =>
+      Promise.resolve(
+        JSON.stringify(where).includes(JSON.stringify(DROPPED_PAYABLE_JOINING))
+          ? 1
+          : 0,
+      ),
+    );
+    const { rows } = await sweep({
+      dropRule: 'FULL',
+      rules: [],
+      count,
+      terms: [
+        {
+          requirementId: 'req',
+          userId: 'rec',
+          kind: 'CLOSURE_SLAB',
+          amountPaise: null,
+          basisPoints: null,
+          slabs: [
+            { fromJoinings: 1, amountPaise: 100_000 },
+            { fromJoinings: 2, amountPaise: 200_000 },
+          ],
+        },
+      ],
+    });
+    expect(count).toHaveBeenCalledTimes(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      ruleId: null,
+      ruleName: 'Job term',
+      recipientId: 'rec',
+      joiningId: 'joining',
+      ratePaise: 100_000,
+      amountPaise: 100_000,
+      heldAt: NOW,
+      holdReason: DROP_HOLD_REASON,
+    });
+  });
+
+  it('counts the dropped joining in its own month: one Joined joining plus it reach the second tier (T-2367a)', async () => {
+    // One other Joined joining that month; a Joined-only count (1) would price the dropped one at the first tier.
+    const count = vi.fn(({ where }: { where: unknown }) =>
+      Promise.resolve(
+        JSON.stringify(where).includes(JSON.stringify(DROPPED_PAYABLE_JOINING))
+          ? 2
+          : 1,
+      ),
+    );
+    const { rows } = await sweep({
+      dropRule: 'FULL',
+      rules: [],
+      count,
+      terms: [
+        {
+          requirementId: 'req',
+          userId: 'rec',
+          kind: 'CLOSURE_SLAB',
+          amountPaise: null,
+          basisPoints: null,
+          slabs: [
+            { fromJoinings: 1, amountPaise: 100_000 },
+            { fromJoinings: 2, amountPaise: 200_000 },
+          ],
+        },
+      ],
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ ratePaise: 200_000, amountPaise: 200_000 });
+  });
+
+  it('cuts a closure-slab term on a dropped joining under Pro rata at the tier its month reaches', async () => {
+    const { rows } = await sweep({
+      rules: [],
+      count: vi.fn().mockResolvedValue(2),
+      terms: [
+        {
+          requirementId: 'req',
+          userId: 'rec',
+          kind: 'CLOSURE_SLAB',
+          amountPaise: null,
+          basisPoints: null,
+          slabs: [
+            { fromJoinings: 1, amountPaise: 100_000 },
+            { fromJoinings: 2, amountPaise: 200_000 },
+          ],
+        },
+      ],
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      ratePaise: 200_000,
+      amountPaise: droppedIncentiveKeptPaise('PRO_RATA', 200_000, 30, 90),
+      amountBeforeDropPaise: 200_000,
+    });
   });
 });
 
