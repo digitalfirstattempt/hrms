@@ -7059,53 +7059,56 @@ model IncentiveRuleChange {
 /// the fee are copied on, so a later rule edit changes nothing. PENDING until an approver approves it, then APPROVED
 /// until it is PAID on a payslip or by hand; LAPSED when the candidate leaves Joined first (a PAID row stays).
 model Incentive {
-  id           String            @id @default(uuid())
+  id                    String            @id @default(uuid())
   /// Human code, shown as INC-0001.
-  code         Int               @unique @default(autoincrement())
+  code                  Int               @unique @default(autoincrement())
   /// Null for a recruiter job term no global rule covers (T-2317, D-22317): one such row per joining and recruiter.
-  ruleId       String?
-  recipientId  String
+  ruleId                String?
+  recipientId           String
   /// The joining that earned it; null for a SLAB row (CHECK).
-  joiningId    String?
+  joiningId             String?
   /// First day of the month (India): the joining's, or the slab's.
-  month        DateTime          @db.Date
+  month                 DateTime          @db.Date
   /// Copies of the rule as it was when raised.
-  ruleName     String
-  kind         IncentiveRuleKind
-  basisPoints  Int?
+  ruleName              String
+  kind                  IncentiveRuleKind
+  basisPoints           Int?
   /// Paise per joining: the flat amount or the slab tier's rate. Null for PERCENT_OF_FEE.
-  ratePaise    Int?
+  ratePaise             Int?
   /// The fee billed to the client for the joining, PERCENT_OF_FEE only.
-  feePaise     Int?
+  feePaise              Int?
   /// Joinings counted in the month, SLAB only.
-  joiningCount Int?
+  joiningCount          Int?
   /// Integer paise, always > 0 (CHECK).
-  amountPaise  Int
+  amountPaise           Int
+  /// The amount before the client's drop payout rule cut it to the days served (T-2367, D-22367): set with the REDUCED
+  /// event, put back and cleared when a replacement joins or the candidate is back at Joined. Null otherwise.
+  amountBeforeDropPaise Int?
   /// Joining date + the client's billing days (SLAB: the latest of the month's joinings).
-  dueOn        DateTime          @db.Date
+  dueOn                 DateTime          @db.Date
   /// The client receipt day this row releases (T-2333, D-22333, FLOW-046/047): set on a receipts-basis row, one row per
   /// receipt day, due that day + 7. Null on every other row (flat, per-joining, slab, legacy paid-in-full receipts).
-  receiptOn    DateTime?         @db.Date
-  status       IncentiveStatus   @default(PENDING)
-  approvedById String?
-  approvedAt   DateTime?
+  receiptOn             DateTime?         @db.Date
+  status                IncentiveStatus   @default(PENDING)
+  approvedById          String?
+  approvedAt            DateTime?
   /// Why it was rejected, cancelled or lapsed; set exactly for those statuses (CHECK).
-  reason       String?
+  reason                String?
   /// The hold a drop puts on an unpaid incentive (T-1748, FLOW-048): set with `holdReason`, both or neither (CHECK).
   /// The status stays PENDING or APPROVED; a held incentive cannot be approved, paid or put on a payslip.
-  heldAt       DateTime?
-  holdReason   String?
+  heldAt                DateTime?
+  holdReason            String?
   // The payment. Set when `status` is PAID, null otherwise (CHECK).
-  paidVia      IncentivePaidVia?
+  paidVia               IncentivePaidVia?
   /// DIRECT: the day it was paid.
-  paidOn       DateTime?         @db.Date
-  method       PaymentMethod?
-  reference    String?
-  paidById     String?
+  paidOn                DateTime?         @db.Date
+  method                PaymentMethod?
+  reference             String?
+  paidById              String?
   /// PAYSLIP: the payslip that paid it.
-  payslipId    String?
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  payslipId             String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
 
   rule       IncentiveRule?   @relation(fields: [ruleId], references: [id], onDelete: Restrict)
   recipient  User             @relation("IncentiveRecipient", fields: [recipientId], references: [id])

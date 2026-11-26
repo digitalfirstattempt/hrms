@@ -686,7 +686,8 @@ async function holdDuePayout(
 /**
  * Lifts the hold a drop put on the payout (T-1720): the replacement joining was linked, or the candidate is back at Joined.
  * The row is the original one, so it is paid under the terms it was raised on. Only a hold with the drop's reason is lifted;
- * a manager's own hold stays. `where` names the payout's joining by id or by submission.
+ * a manager's own hold stays. The drop payout rule's waiting liabilities on the joining's payouts are rejected too, held
+ * or not (T-2367). `where` names the payout's joining by id or by submission. Returns how many holds were lifted.
  */
 export async function releaseDropHold(
   tx: Prisma.TransactionClient,
@@ -724,40 +725,49 @@ export async function releaseDropHold(
         byId: userId,
       },
     });
-    await rejectDropRuleLiability(tx, id, userId);
   }
+  await rejectDropRuleLiabilities(tx, joining, userId);
   return lifted;
 }
 
 /**
- * Rejects the liability the drop payout rule proposed on a payout whose drop hold was just lifted (T-2367, D-22367): the
- * restore wins over a rule that was not yet approved. An approved one stands. One LIABILITY_REJECTED event.
+ * Rejects every liability the drop payout rule proposed on the joining's payouts, whatever the payout's status (T-2367,
+ * D-22367): a replacement joined or the candidate is back at Joined, so the seat's original terms are restored and win
+ * over a rule that was not yet approved. A payout already paid at the drop had no hold to lift but still got the rule's
+ * liability, so this does not depend on a lifted hold. An approved or manual liability stands. One LIABILITY_REJECTED
+ * event per rejected row, at the payout's status; a row decided meanwhile is left alone.
  */
-async function rejectDropRuleLiability(
+async function rejectDropRuleLiabilities(
   tx: Prisma.TransactionClient,
-  payoutId: string,
+  joining: Prisma.JoiningWhereInput,
   userId: string,
 ): Promise<void> {
-  const { count } = await tx.vendorPayoutLiability.updateMany({
-    where: { payoutId, status: 'PROPOSED', note: DROP_RULE_NOTE },
-    data: {
-      status: 'REJECTED',
-      decidedById: userId,
-      decidedAt: new Date(),
-      decisionNote: DROP_RULE_REJECTED_NOTE,
-    },
+  const waiting = await tx.vendorPayoutLiability.findMany({
+    where: { status: 'PROPOSED', note: DROP_RULE_NOTE, payout: { joining } },
+    select: { id: true, payout: { select: { id: true, status: true } } },
   });
-  if (count === 0) return;
-  await tx.vendorPayoutEvent.create({
-    data: {
-      payoutId,
-      kind: 'LIABILITY_REJECTED',
-      fromStatus: 'DUE',
-      toStatus: 'DUE',
-      note: DROP_RULE_REJECTED_NOTE,
-      byId: userId,
-    },
-  });
+  for (const { id, payout } of waiting) {
+    const { count } = await tx.vendorPayoutLiability.updateMany({
+      where: { id, status: 'PROPOSED' },
+      data: {
+        status: 'REJECTED',
+        decidedById: userId,
+        decidedAt: new Date(),
+        decisionNote: DROP_RULE_REJECTED_NOTE,
+      },
+    });
+    if (count === 0) continue;
+    await tx.vendorPayoutEvent.create({
+      data: {
+        payoutId: payout.id,
+        kind: 'LIABILITY_REJECTED',
+        fromStatus: payout.status,
+        toStatus: payout.status,
+        note: DROP_RULE_REJECTED_NOTE,
+        byId: userId,
+      },
+    });
+  }
 }
 
 /**
