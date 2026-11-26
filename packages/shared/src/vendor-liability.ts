@@ -1,3 +1,4 @@
+import type { ClientDropPayoutRule } from "./clients.js";
 import type { Role } from "./roles.js";
 
 /**
@@ -65,6 +66,38 @@ export function liabilityAmountPaise(
   if (rule === "FULL" || periodDays <= 0) return amountPaise;
   const unserved = Math.max(0, periodDays - daysServed);
   return Math.min(amountPaise, Math.floor((amountPaise * unserved * 2 + periodDays) / (periodDays * 2)));
+}
+
+/**
+ * The vendor liability a client's drop payout rule presets on a drop after joining inside the replacement period
+ * (T-2367, D-22367): `ZERO` owes the whole payout back (`FULL`), `PRO_RATA` the share of the period not served
+ * (`PRO_RATA`), `FULL` nothing (null: no liability).
+ */
+export function dropLiabilityRule(rule: ClientDropPayoutRule): VendorLiabilityRule | null {
+  switch (rule) {
+    case "ZERO":
+      return "FULL";
+    case "PRO_RATA":
+      return "PRO_RATA";
+    case "FULL":
+      return null;
+  }
+}
+
+/**
+ * What is kept of a recruiter incentive on a drop after joining inside the replacement period (T-2367, D-22367): the
+ * amount less what the vendor would owe back under the same rule (`liabilityAmountPaise`, the one pro-rata formula), so
+ * `ZERO` keeps 0, `PRO_RATA` the share of the period served (half up in paise on the part taken off) and `FULL` all.
+ */
+export function droppedIncentiveKeptPaise(
+  rule: ClientDropPayoutRule,
+  amountPaise: number,
+  daysServed: number,
+  periodDays: number,
+): number {
+  const liability = dropLiabilityRule(rule);
+  if (!liability) return amountPaise;
+  return amountPaise - liabilityAmountPaise(liability, amountPaise, daysServed, periodDays);
 }
 
 /**

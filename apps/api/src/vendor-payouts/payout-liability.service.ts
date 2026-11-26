@@ -10,6 +10,9 @@ import {
   VENDOR_LIABILITY_REASON_LABEL,
   isOwner,
   liabilityAmountPaise,
+  dropLiabilityRule,
+  type ClientDropPayoutRule,
+  type VendorLiabilityReason,
   type VendorLiabilityRule,
   type VendorPayoutStatus,
 } from '@fa/shared';
@@ -41,7 +44,11 @@ import {
 } from './payout-clawback-offset.js';
 import { LIABILITY_SELECT, liabilityResponse } from './payout-liability.js';
 import { notifyLiabilityClawback } from './payout-liability-notices.js';
-import { PAYOUT_CHANGED } from './payout-sync.js';
+import {
+  DROP_HOLD_REASON,
+  DROP_RULE_NOTE,
+  PAYOUT_CHANGED,
+} from './payout-sync.js';
 import { lockPayout } from './vendor-payouts.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
@@ -81,7 +88,18 @@ export class PayoutLiabilityService {
         amountPaise: true,
         adjustmentPaise: true,
         replacementEndsOn: true,
-        joining: { select: { joiningDate: true } },
+        joining: {
+          select: {
+            joiningDate: true,
+            submission: {
+              select: {
+                requirement: {
+                  select: { client: { select: { dropPayoutRule: true } } },
+                },
+              },
+            },
+          },
+        },
       },
     });
     if (!payout) throw new NotFoundException(NOT_FOUND);
@@ -115,8 +133,11 @@ export class PayoutLiabilityService {
       );
     }
     const daysServed = daysBetween(joiningDay, dto.droppedOn);
-    const rule: VendorLiabilityRule =
-      dto.reason === 'REPLACED' ? 'FULL' : 'PRO_RATA';
+    const rule = manualLiabilityRule(
+      dto.reason,
+      payout.joining.submission.requirement.client.dropPayoutRule,
+    );
+    if (!rule) throw new BadRequestException(FULL_RULE_OWES_NOTHING);
     const live = await this.prisma.vendorPayoutLiability.findFirst({
       where: { payoutId, status: { not: 'REJECTED' } },
       select: { id: true },
@@ -124,61 +145,18 @@ export class PayoutLiabilityService {
     if (live) throw new ConflictException(ALREADY_LIVE);
     let id: string;
     try {
-      id = await this.prisma.$transaction(async (tx) => {
-        const locked = await lockPayout(tx, payoutId);
-        if (locked.status === 'CANCELLED') {
-          throw new ConflictException(PAYOUT_CHANGED);
-        }
-        // The amount is worked out on the locked row, never on the earlier read: an adjustment may have landed since.
-        const stands = locked.amountPaise + locked.adjustmentPaise;
-        const amountPaise = Math.min(
-          liabilityAmountPaise(
-            rule,
-            locked.amountPaise,
-            daysServed,
-            periodDays,
-          ),
-          stands,
-        );
-        if (amountPaise <= 0) {
-          throw new BadRequestException(
-            'Nothing is left on this payout to hold back or take back.',
-          );
-        }
-        const row = await tx.vendorPayoutLiability.create({
-          data: {
-            payoutId,
-            reason: dto.reason,
-            rule,
-            droppedOn: toDbDate(dto.droppedOn),
-            daysServed,
-            periodDays,
-            amountPaise,
-            note: dto.note ?? null,
-            recordedById: caller.id,
-          },
-          select: { id: true },
-        });
-        await tx.vendorPayoutEvent.create({
-          data: {
-            payoutId,
-            kind: 'LIABILITY_RECORDED',
-            fromStatus: locked.status,
-            toStatus: locked.status,
-            note: `${formatRupees(amountPaise)}, ${VENDOR_LIABILITY_REASON_LABEL[dto.reason].toLowerCase()} on day ${daysServed} of ${periodDays}`,
-            byId: caller.id,
-          },
-          select: { id: true },
-        });
-        await notifyLiabilityClawback(
-          tx,
-          caller,
-          row.id,
-          'PROPOSED',
-          amountPaise,
-        );
-        return row.id;
-      });
+      id = await this.prisma.$transaction((tx) =>
+        recordLiability(tx, {
+          payoutId,
+          reason: dto.reason,
+          rule,
+          droppedOn: dto.droppedOn,
+          daysServed,
+          periodDays,
+          note: dto.note ?? null,
+          recordedBy: caller,
+        }),
+      );
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException(ALREADY_LIVE);
       throw error;
@@ -209,6 +187,7 @@ export class PayoutLiabilityService {
           amountPaise: true,
           reason: true,
           recordedById: true,
+          note: true,
         },
       });
       if (liability?.status !== 'PROPOSED') {
@@ -333,6 +312,14 @@ export class PayoutLiabilityService {
         },
       });
       if (decided.count === 0) throw new ConflictException(LIABILITY_CHANGED);
+      // The drop payout rule settled the dropped seat (T-2367, D-22367): what is left is paid, so the drop hold goes.
+      if (
+        liability.note === DROP_RULE_NOTE &&
+        status === 'DUE' &&
+        locked.heldAt
+      ) {
+        await releaseDropRuleHold(tx, found.payoutId, caller.id);
+      }
       if (clawbackPaise > 0) {
         await notifyLiabilityClawback(
           tx,
@@ -623,6 +610,127 @@ export class PayoutLiabilityService {
     });
     return liabilityResponse(row);
   }
+}
+
+/** One liability to write: the facts are worked out by the caller (`record`, or the drop rule of T-2367). */
+export type LiabilityRecord = {
+  payoutId: string;
+  reason: VendorLiabilityReason;
+  rule: VendorLiabilityRule;
+  /** `YYYY-MM-DD`, inside the payout's replacement period. */
+  droppedOn: string;
+  daysServed: number;
+  periodDays: number;
+  note: string | null;
+  recordedBy: { id: string; agencyId: string };
+};
+
+/**
+ * Writes a `PROPOSED` liability in the caller's transaction (T-851; shared with the drop payout rule, T-2367, D-22367):
+ * locks the payout, works the amount out on the locked row (`liabilityAmountPaise`, never more than the payout stands
+ * at), writes the row, its `LIABILITY_RECORDED` event and the claw-back notice. A cancelled payout is a 409, nothing
+ * left to take back a 400; a second live liability is the partial unique index's violation, which the caller maps.
+ * Returns the new liability's id.
+ */
+export async function recordLiability(
+  tx: Prisma.TransactionClient,
+  input: LiabilityRecord,
+): Promise<string> {
+  const { payoutId, rule, daysServed, periodDays } = input;
+  const locked = await lockPayout(tx, payoutId);
+  if (locked.status === 'CANCELLED') {
+    throw new ConflictException(PAYOUT_CHANGED);
+  }
+  // The amount is worked out on the locked row, never on an earlier read: an adjustment may have landed since.
+  const stands = locked.amountPaise + locked.adjustmentPaise;
+  const amountPaise = Math.min(
+    liabilityAmountPaise(rule, locked.amountPaise, daysServed, periodDays),
+    stands,
+  );
+  if (amountPaise <= 0) {
+    throw new BadRequestException(NOTHING_LEFT);
+  }
+  const row = await tx.vendorPayoutLiability.create({
+    data: {
+      payoutId,
+      reason: input.reason,
+      rule,
+      droppedOn: toDbDate(input.droppedOn),
+      daysServed,
+      periodDays,
+      amountPaise,
+      note: input.note,
+      recordedById: input.recordedBy.id,
+    },
+    select: { id: true },
+  });
+  await tx.vendorPayoutEvent.create({
+    data: {
+      payoutId,
+      kind: 'LIABILITY_RECORDED',
+      fromStatus: locked.status,
+      toStatus: locked.status,
+      note: `${formatRupees(amountPaise)}, ${VENDOR_LIABILITY_REASON_LABEL[input.reason].toLowerCase()} on day ${daysServed} of ${periodDays}`,
+      byId: input.recordedBy.id,
+    },
+    select: { id: true },
+  });
+  await notifyLiabilityClawback(
+    tx,
+    input.recordedBy,
+    row.id,
+    'PROPOSED',
+    amountPaise,
+  );
+  return row.id;
+}
+
+/** The 400 for a dropout on a client whose drop payout rule pays in full (T-2367, D-22367). */
+export const FULL_RULE_OWES_NOTHING =
+  "This client's drop payout rule is Full, so the vendor owes nothing back for a dropout.";
+
+/**
+ * The rule of a liability recorded by hand (T-851; T-2367, D-22367): a replacement is the whole payout (D-351); a dropout
+ * follows the client's drop payout rule (`dropLiabilityRule`: Zero the whole payout, Pro rata the days not served, Full
+ * none, so null). Every client before T-2367 is Pro rata, the old dropout rule.
+ */
+export function manualLiabilityRule(
+  reason: VendorLiabilityReason,
+  clientRule: ClientDropPayoutRule,
+): VendorLiabilityRule | null {
+  return reason === 'REPLACED' ? 'FULL' : dropLiabilityRule(clientRule);
+}
+
+/** The 400 when a liability would take nothing: the payout already stands at 0. */
+export const NOTHING_LEFT =
+  'Nothing is left on this payout to hold back or take back.';
+
+/** Why the drop hold is lifted when a drop-rule liability is approved (T-2367, D-22367). */
+export const DROP_RULE_RELEASE_NOTE =
+  "The client's drop payout rule was approved, so the rest of the payout is no longer held for a replacement.";
+
+/** Lifts the drop's hold (T-1720) on a payout, only a hold with the drop's reason; one RELEASED event. */
+async function releaseDropRuleHold(
+  tx: Prisma.TransactionClient,
+  payoutId: string,
+  byId: string,
+): Promise<void> {
+  const { count } = await tx.vendorPayout.updateMany({
+    where: { id: payoutId, status: 'DUE', holdReason: DROP_HOLD_REASON },
+    data: { heldAt: null, heldById: null, holdReason: null },
+  });
+  if (count === 0) return;
+  await tx.vendorPayoutEvent.create({
+    data: {
+      payoutId,
+      kind: 'RELEASED',
+      fromStatus: 'DUE',
+      toStatus: 'DUE',
+      note: DROP_RULE_RELEASE_NOTE,
+      byId,
+    },
+    select: { id: true },
+  });
 }
 
 /** Locks the liability row for the rest of the transaction, so a balance is spent by one writer at a time (T-2303). */

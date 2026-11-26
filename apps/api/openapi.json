@@ -63431,6 +63431,14 @@
             ],
             "nullable": true
           },
+          "dropPayoutRule": {
+            "type": "string",
+            "enum": [
+              "ZERO",
+              "PRO_RATA",
+              "FULL"
+            ]
+          },
           "feeModel": {
             "type": "string",
             "enum": [
@@ -63601,6 +63609,7 @@
           "replacementDeadlineDays",
           "replacementConditions",
           "billingCycle",
+          "dropPayoutRule",
           "feeModel",
           "serviceType",
           "feePaise",
@@ -64253,6 +64262,14 @@
             ],
             "nullable": true
           },
+          "dropPayoutRule": {
+            "type": "string",
+            "enum": [
+              "ZERO",
+              "PRO_RATA",
+              "FULL"
+            ]
+          },
           "feeModel": {
             "type": "string",
             "enum": [
@@ -64424,6 +64441,14 @@
               "QUARTERLY"
             ],
             "nullable": true
+          },
+          "dropPayoutRule": {
+            "type": "string",
+            "enum": [
+              "ZERO",
+              "PRO_RATA",
+              "FULL"
+            ]
           },
           "feeModel": {
             "type": "string",

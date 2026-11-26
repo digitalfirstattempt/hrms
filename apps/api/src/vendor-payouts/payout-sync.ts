@@ -37,6 +37,17 @@ export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
 export const DROP_HOLD_REASON =
   'The candidate was dropped. The payout is held until a replacement joins.';
 
+/**
+ * The note of a liability the client's drop payout rule proposed at the drop (T-2367, D-22367). It marks the row as the
+ * rule's: a replacement joining (or a return to Joined) before approval rejects it, and its approval lifts the drop hold.
+ */
+export const DROP_RULE_NOTE =
+  "Proposed by the client's drop payout rule when the candidate dropped inside the replacement period.";
+
+/** Why a waiting drop-rule liability is rejected when the drop hold is lifted (T-2367, D-22367). */
+export const DROP_RULE_REJECTED_NOTE =
+  'A replacement joined, or the candidate is back at Joined, so the payout is restored and the drop rule does not apply.';
+
 /** Why the own payout of a replacement is cancelled when the dropped placement's held payout is restored (T-1747, FLOW-048). */
 export const REPLACEMENT_SEAT_REASON =
   'This joining replaces a dropped candidate whose held payout was restored, so the seat is paid once, on the original payout.';
@@ -713,8 +724,40 @@ export async function releaseDropHold(
         byId: userId,
       },
     });
+    await rejectDropRuleLiability(tx, id, userId);
   }
   return lifted;
+}
+
+/**
+ * Rejects the liability the drop payout rule proposed on a payout whose drop hold was just lifted (T-2367, D-22367): the
+ * restore wins over a rule that was not yet approved. An approved one stands. One LIABILITY_REJECTED event.
+ */
+async function rejectDropRuleLiability(
+  tx: Prisma.TransactionClient,
+  payoutId: string,
+  userId: string,
+): Promise<void> {
+  const { count } = await tx.vendorPayoutLiability.updateMany({
+    where: { payoutId, status: 'PROPOSED', note: DROP_RULE_NOTE },
+    data: {
+      status: 'REJECTED',
+      decidedById: userId,
+      decidedAt: new Date(),
+      decisionNote: DROP_RULE_REJECTED_NOTE,
+    },
+  });
+  if (count === 0) return;
+  await tx.vendorPayoutEvent.create({
+    data: {
+      payoutId,
+      kind: 'LIABILITY_REJECTED',
+      fromStatus: 'DUE',
+      toStatus: 'DUE',
+      note: DROP_RULE_REJECTED_NOTE,
+      byId: userId,
+    },
+  });
 }
 
 /**

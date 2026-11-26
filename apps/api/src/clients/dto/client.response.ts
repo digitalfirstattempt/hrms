@@ -2,6 +2,7 @@ import {
   CLIENT_APPROVAL_STATUSES,
   CLIENT_FEE_CTC_BASES,
   CLIENT_BILLING_CYCLES,
+  CLIENT_DROP_PAYOUT_RULES,
   CLIENT_FEE_MODELS,
   CLIENT_SERVICE_TYPES,
   CLIENT_SOURCING_FEE_BASES,
@@ -10,6 +11,7 @@ import {
   type ClientApprovalStatus,
   type ClientFeeCtcBasis,
   type ClientBillingCycle,
+  type ClientDropPayoutRule,
   type ClientFeeModel,
   type ClientServiceType,
   type ClientSourcingFeeBasis,
@@ -106,6 +108,10 @@ export class ClientResponse {
   /** How often the client is billed (T-2344); null = none agreed. */
   @ApiProperty({ enum: CLIENT_BILLING_CYCLES, nullable: true })
   billingCycle: ClientBillingCycle | null;
+
+  /** What a drop after joining inside the replacement period does to the vendor payout and the incentive (T-2367). */
+  @ApiProperty({ enum: CLIENT_DROP_PAYOUT_RULES })
+  dropPayoutRule: ClientDropPayoutRule;
 
   /** How the recruitment fee is earned; null for a Payroll Staffing client, which has no recruitment fee (T-2344c). */
   @ApiProperty({ enum: CLIENT_FEE_MODELS, nullable: true })

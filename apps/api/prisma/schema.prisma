@@ -450,6 +450,13 @@ enum ClientBillingCycle {
   QUARTERLY
 }
 
+/// A client's drop payout rule (T-2367, D-22367). Matches `CLIENT_DROP_PAYOUT_RULES` in @fa/shared.
+enum ClientDropPayoutRule {
+  ZERO
+  PRO_RATA
+  FULL
+}
+
 enum ClientServiceType {
   RECRUITMENT
   PAYROLL_STAFFING
@@ -1610,6 +1617,8 @@ model Client {
   replacementConditions    String?                 @db.VarChar(2000)
   /// How often the client is billed (T-2344, D-22344). Null = none agreed. Common to both service types.
   billingCycle             ClientBillingCycle?
+  /// What a drop after joining inside the replacement period does to the vendor payout and the recruiter incentive (T-2367, D-22367): Zero, Pro rata by days served, or Full. Existing rows are Pro rata. Never credits the client fee.
+  dropPayoutRule           ClientDropPayoutRule    @default(PRO_RATA)
   /// When the fee is earned (D-012). The amount is feePaise.
   feeModel                 ClientFeeModel          @default(PER_JOINING)
   /// What the client buys (T-892, D-186). Existing rows are Recruitment.
@@ -6954,6 +6963,8 @@ enum IncentiveEventKind {
   LAPSED
   HELD
   RELEASED
+  /// The amount was cut to the days served by the client's drop payout rule (T-2367, D-22367).
+  REDUCED
 }
 
 /// What an incentive rule's change row records (T-783, D-119). Matches `INCENTIVE_RULE_ACTIONS` in @fa/shared.

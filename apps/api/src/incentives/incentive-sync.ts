@@ -1,6 +1,13 @@
-import type { Stage } from '@fa/shared';
+import {
+  CLIENT_DROP_PAYOUT_RULE_LABEL,
+  droppedIncentiveKeptPaise,
+  type ClientDropPayoutRule,
+  type Stage,
+} from '@fa/shared';
+import { daysBetween } from '../common/date-only.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { formatRupees } from '../payments/rupees.js';
 
 /** Why an incentive lapses when its candidate is moved out of Joined (kept on the row and in the audit log). */
 export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
@@ -89,6 +96,127 @@ export async function lapseIncentives(
       select: { id: true },
     });
   }
+}
+
+/** Why an incentive lapses under a client's Zero drop payout rule (T-2367, D-22367). */
+export const DROP_RULE_LAPSE_REASON =
+  "The candidate dropped inside the replacement period and the client's drop payout rule is Zero.";
+
+/** What the drop payout rule did to each open incentive of the joining. */
+export type DropIncentiveOutcome = {
+  lapsed: number;
+  reduced: number;
+};
+
+/**
+ * The incentive side of a client's drop payout rule (T-2367, D-22367, Owner answer 2026-11-26), in the drop's
+ * transaction, on a drop after joining inside the replacement period: each per-joining incentive of the joining still
+ * `PENDING` or `APPROVED` keeps `droppedIncentiveKeptPaise` (the vendor's pro-rata formula over the clause's days):
+ * `ZERO` lapses it, `PRO_RATA` cuts it to the share served (a `REDUCED` event; a cut to nothing lapses it) and lifts the
+ * drop's hold so it can be approved and paid at that amount, `FULL` leaves it as the drop left it (held for a
+ * replacement). A `PAID` incentive stays (recovery is outside the system, D-119). Each write is guarded on the status
+ * and amount read, so a row changed meanwhile is left alone. Nothing is raised here: a joining not yet matured at the
+ * drop earns nothing, as before (T-2367a).
+ */
+export async function applyDropIncentiveRule(
+  tx: Prisma.TransactionClient,
+  input: {
+    rule: ClientDropPayoutRule;
+    joiningId: string;
+    joiningDay: string;
+    dropDay: string;
+    replacementDays: number;
+    userId: string;
+  },
+): Promise<DropIncentiveOutcome> {
+  const outcome: DropIncentiveOutcome = { lapsed: 0, reduced: 0 };
+  if (input.rule === 'FULL') return outcome;
+  const daysServed = Math.max(0, daysBetween(input.joiningDay, input.dropDay));
+  const open = await tx.incentive.findMany({
+    where: {
+      joiningId: input.joiningId,
+      status: { in: ['PENDING', 'APPROVED'] },
+    },
+    select: { id: true, status: true, amountPaise: true, holdReason: true },
+  });
+  for (const row of open) {
+    const kept = droppedIncentiveKeptPaise(
+      input.rule,
+      row.amountPaise,
+      daysServed,
+      input.replacementDays,
+    );
+    if (kept === row.amountPaise) continue;
+    const guard = {
+      id: row.id,
+      status: row.status,
+      amountPaise: row.amountPaise,
+    };
+    if (kept <= 0) {
+      const { count } = await tx.incentive.updateMany({
+        where: guard,
+        data: {
+          status: 'LAPSED',
+          reason: DROP_RULE_LAPSE_REASON,
+          heldAt: null,
+          holdReason: null,
+        },
+      });
+      if (count === 0) continue;
+      outcome.lapsed += 1;
+      await tx.incentiveEvent.create({
+        data: {
+          incentiveId: row.id,
+          kind: 'LAPSED',
+          fromStatus: row.status,
+          toStatus: 'LAPSED',
+          note: DROP_RULE_LAPSE_REASON,
+          byId: input.userId,
+        },
+        select: { id: true },
+      });
+      continue;
+    }
+    const dropHeld = row.holdReason === DROP_HOLD_REASON;
+    const { count } = await tx.incentive.updateMany({
+      where: guard,
+      data: {
+        amountPaise: kept,
+        ...(dropHeld && { heldAt: null, holdReason: null }),
+      },
+    });
+    if (count === 0) continue;
+    outcome.reduced += 1;
+    await tx.incentiveEvent.create({
+      data: {
+        incentiveId: row.id,
+        kind: 'REDUCED',
+        fromStatus: row.status,
+        toStatus: row.status,
+        note: droppedIncentiveNote(
+          input.rule,
+          row.amountPaise,
+          kept,
+          daysServed,
+          input.replacementDays,
+        ),
+        byId: input.userId,
+      },
+      select: { id: true },
+    });
+  }
+  return outcome;
+}
+
+/** The `REDUCED` event's note: what it was, what is kept and why. */
+export function droppedIncentiveNote(
+  rule: ClientDropPayoutRule,
+  fromPaise: number,
+  toPaise: number,
+  daysServed: number,
+  periodDays: number,
+): string {
+  return `${formatRupees(fromPaise)} cut to ${formatRupees(toPaise)}: dropped on day ${daysServed} of the ${periodDays}-day replacement period, client's drop payout rule ${CLIENT_DROP_PAYOUT_RULE_LABEL[rule].toLowerCase()}.`;
 }
 
 /**

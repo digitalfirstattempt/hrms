@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_BILLING_CYCLES } from "@fa/shared";
+import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_BILLING_CYCLES, CLIENT_DROP_PAYOUT_RULE_FIELD, CLIENT_DROP_PAYOUT_RULE_LABEL, CLIENT_DROP_PAYOUT_RULES } from "@fa/shared";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -59,6 +59,7 @@ const client = (over: Partial<Client>) =>
     feeModel: "PER_JOINING",
     feeCtcBasis: null,
     billingCycle: null,
+    dropPayoutRule: "PRO_RATA",
     sourcingFeePaise: null,
     sourcingFeeBasisPoints: null,
     sourcingFeeCtcBasis: null,
@@ -154,6 +155,25 @@ describe("ClientFormSheet", () => {
     expect(screen.getByLabelText(/^Payment days/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Add client" }));
     expect(mocks.bodies[0]?.billingCycle).toBe("QUARTERLY");
+  });
+
+  it("offers the drop payout rules in Replacement policy, starts at Pro rata and sends the chosen one (T-2367)", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.type(screen.getByLabelText(/^Client name/), "Deepa Textiles");
+    await user.click(screen.getByRole("tab", { name: "Replacement policy" }));
+    expect(screen.getByText(CLIENT_DROP_PAYOUT_RULE_FIELD.hint)).toBeTruthy();
+    expect(await options(user, CLIENT_DROP_PAYOUT_RULE_FIELD.label)).toEqual(CLIENT_DROP_PAYOUT_RULES.map((r) => CLIENT_DROP_PAYOUT_RULE_LABEL[r]));
+    await pick(user, CLIENT_DROP_PAYOUT_RULE_FIELD.label, CLIENT_DROP_PAYOUT_RULE_LABEL.ZERO);
+    await user.click(screen.getByRole("button", { name: "Add client" }));
+    expect(mocks.bodies[0]?.dropPayoutRule).toBe("ZERO");
+  });
+
+  it("keeps the saved drop payout rule on an edit that does not touch it (T-2367)", async () => {
+    const user = userEvent.setup();
+    open(client({ dropPayoutRule: "FULL" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.bodies[0]?.dropPayoutRule).toBe("FULL");
   });
 
   it.each([

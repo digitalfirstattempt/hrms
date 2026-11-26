@@ -40,6 +40,12 @@ describe("clientFormTabs (T-2347)", () => {
 });
 
 describe("tabOfField (T-2347)", () => {
+  it("puts the drop payout rule with the replacement policy, or the payroll terms tab (T-2367)", () => {
+    expect(tabOfField("dropPayoutRule", "RECRUITMENT")).toBe("replacementPolicy");
+    expect(tabOfField("dropPayoutRule", "BOTH")).toBe("replacementPolicy");
+    expect(tabOfField("dropPayoutRule", "PAYROLL_STAFFING")).toBe("billingTerms");
+  });
+
   it("puts billing cycle and payment days in Recruitment commercials, or the payroll terms tab", () => {
     expect(tabOfField("creditDays", "RECRUITMENT")).toBe("recruitmentCommercials");
     expect(tabOfField("billingCycle", "RECRUITMENT")).toBe("recruitmentCommercials");

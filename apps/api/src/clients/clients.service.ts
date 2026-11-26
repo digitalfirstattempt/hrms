@@ -83,6 +83,7 @@ const CLIENT_SELECT = {
   replacementDeadlineDays: true,
   replacementConditions: true,
   billingCycle: true,
+  dropPayoutRule: true,
   feeModel: true,
   serviceType: true,
   feePaise: true,
@@ -137,6 +138,7 @@ const COMMERCIAL_FIELDS_SELECT = {
   replacementDeadlineDays: true,
   replacementConditions: true,
   billingCycle: true,
+  dropPayoutRule: true,
   targetJoinings: true,
 } satisfies Prisma.ClientSelect;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_FEE_MODEL_LABEL, canSetSubmissionFields, CLIENT_SERVICE_TYPE_LABEL, feeBasisPhrase, sourcingBasisPhrase, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
+import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_DROP_PAYOUT_RULE_FIELD, CLIENT_DROP_PAYOUT_RULE_LABEL, CLIENT_FEE_MODEL_LABEL, canSetSubmissionFields, CLIENT_SERVICE_TYPE_LABEL, feeBasisPhrase, sourcingBasisPhrase, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
 import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -150,6 +150,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
     ["Target joinings", client.targetJoinings === null ? null : <span className="tabular">{client.targetJoinings}</span>],
     ["Replacement deadline", client.replacementDeadlineDays === null ? null : <span className="tabular">{client.replacementDeadlineDays} days</span>],
     ["Replacement conditions", client.replacementConditions],
+    [CLIENT_DROP_PAYOUT_RULE_FIELD.label, CLIENT_DROP_PAYOUT_RULE_LABEL[client.dropPayoutRule]],
     ["Onboarding owner", client.onboardingOwner?.name ?? null],
     ["Contract starts", client.contractStartsOn && formatBusinessDay(client.contractStartsOn)],
     ["Contract ends", client.contractEndsOn && formatBusinessDay(client.contractEndsOn)],
