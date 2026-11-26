@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fieldInputsBody, flowStep, missingFieldsOf, stepShown, toSubmissionFieldCandidate } from "./interested-flow";
+import { CONTACT_OUTCOMES, ROLES } from "@fa/shared";
+import { addToRequirementShown, fieldInputsBody, flowStep, mayAddToRequirement, missingFieldsOf, stepShown, toSubmissionFieldCandidate } from "./interested-flow";
 
 const EMPTY = {
   currentCtcPaise: null,
@@ -118,5 +119,43 @@ describe("fieldInputsBody (T-2356)", () => {
     expect(fieldInputsBody(["resume"], { resume: null }).errors.resume).toBe("Choose the resume file.");
     expect(fieldInputsBody(["resume"], { resume: file("cv.png", 10) }).errors.resume).toMatch(/PDF, DOC or DOCX/);
     expect(fieldInputsBody(["resume"], { resume: file("cv.pdf", 0) }).errors.resume).toMatch(/empty/);
+  });
+});
+
+describe("mayAddToRequirement (T-2356a)", () => {
+  it("lets the recruiting roles add a candidate that is not archived", () => {
+    for (const role of ["BOSS", "MANAGER", "TL", "RECRUITER"] as const) expect(mayAddToRequirement(role, false)).toBe(true);
+  });
+
+  it("refuses Accounts and every other role outside the submission roles", () => {
+    expect(mayAddToRequirement("ACCOUNTS", false)).toBe(false);
+    for (const role of ROLES.filter((r) => !["BOSS", "MANAGER", "TL", "RECRUITER"].includes(r))) expect(mayAddToRequirement(role, false)).toBe(false);
+  });
+
+  it("refuses an archived candidate for every role", () => {
+    for (const role of ROLES) expect(mayAddToRequirement(role, true)).toBe(false);
+  });
+});
+
+describe("addToRequirementShown (T-2356a)", () => {
+  const base = { role: "RECRUITER" as const, archived: false, lastContactOutcome: "INTERESTED" as const };
+
+  it("shows when the newest contact is Interested and the person may add", () => {
+    expect(addToRequirementShown(base)).toBe(true);
+    expect(addToRequirementShown({ ...base, role: "BOSS" })).toBe(true);
+  });
+
+  it("hides for every other newest outcome", () => {
+    for (const outcome of CONTACT_OUTCOMES.filter((o) => o !== "INTERESTED")) expect(addToRequirementShown({ ...base, lastContactOutcome: outcome })).toBe(false);
+  });
+
+  it("hides when there is no contact yet or the gate is still loading", () => {
+    expect(addToRequirementShown({ ...base, lastContactOutcome: null })).toBe(false);
+    expect(addToRequirementShown({ ...base, lastContactOutcome: undefined })).toBe(false);
+  });
+
+  it("hides without permission or on an archived candidate, even when Interested", () => {
+    expect(addToRequirementShown({ ...base, role: "ACCOUNTS" })).toBe(false);
+    expect(addToRequirementShown({ ...base, archived: true })).toBe(false);
   });
 });
