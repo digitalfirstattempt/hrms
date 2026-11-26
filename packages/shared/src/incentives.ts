@@ -39,7 +39,7 @@ export const INCENTIVE_PAID_VIAS = ["PAYSLIP", "DIRECT"] as const;
 export type IncentivePaidVia = (typeof INCENTIVE_PAID_VIAS)[number];
 
 /** What an incentive's event row records. */
-export const INCENTIVE_EVENT_KINDS = ["RAISED", "APPROVED", "REJECTED", "PAID", "REVERSED", "CANCELLED", "LAPSED", "HELD", "RELEASED"] as const;
+export const INCENTIVE_EVENT_KINDS = ["RAISED", "APPROVED", "REJECTED", "PAID", "REVERSED", "CANCELLED", "LAPSED", "HELD", "RELEASED", "REDUCED"] as const;
 export type IncentiveEventKind = (typeof INCENTIVE_EVENT_KINDS)[number];
 
 /** What a rule's change-log row records. */

@@ -156,9 +156,23 @@ export const NOT_DROPPED =
 export const NO_DEADLINE_DAYS =
   "Set this client's replacement deadline days first.";
 
+/** A dropped placement inside its replacement clause: `YYYY-MM-DD` days and the clause's length in days. */
+export type DroppedPlacement = {
+  joiningId: string;
+  joiningDay: string;
+  dropDay: string;
+  replacementDays: number;
+};
+
 /** What `openReplacementCase` did: opened one, found no joining, refused with the reason, or found a case already. */
 export type CaseOpening =
-  | { status: 'OPENED'; caseId: string; deadlineOn: string }
+  | {
+      status: 'OPENED';
+      caseId: string;
+      deadlineOn: string;
+      /** The placement the case is for, as the clause read it; the drop payout rule works on it (T-2367). */
+      placement: DroppedPlacement;
+    }
   | { status: 'NOT_FOUND' }
   | { status: 'REFUSED'; reason: string }
   | { status: 'EXISTS' };
@@ -248,7 +262,18 @@ export async function openReplacementCase(
       },
       select: { id: true },
     });
-    return { status: 'OPENED', caseId: row.id, deadlineOn };
+    return {
+      status: 'OPENED',
+      caseId: row.id,
+      deadlineOn,
+      // Not null here: the clause refuses an unknown drop day or replacement days.
+      placement: {
+        joiningId: joining.id,
+        joiningDay: fromDbDate(joining.joiningDate),
+        dropDay: dropDay as string,
+        replacementDays: replacementDays as number,
+      },
+    };
   } catch (error) {
     if (isUniqueViolation(error)) return { status: 'EXISTS' };
     throw error;

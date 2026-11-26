@@ -3,7 +3,10 @@ import type { OnboardingPerson } from '../clients/onboarding-owner.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { applyDropIncentiveRule } from '../incentives/incentive-sync.js';
+import { presetDropLiability } from '../vendor-payouts/payout-drop-rule.js';
 import {
+  applyDropPayoutRule,
   caseOpenedMessage,
   droppedMessage,
   dropRecipientIds,
@@ -13,6 +16,13 @@ import {
 
 vi.mock('../common/create-notifications.js', () => ({
   createNotifications: vi.fn().mockResolvedValue(1),
+}));
+// The appliers have their own specs (payout-drop-rule.spec.ts, incentive-sync.spec.ts); here only the wiring (T-2367).
+vi.mock('../vendor-payouts/payout-drop-rule.js', () => ({
+  presetDropLiability: vi.fn().mockResolvedValue({ status: 'NONE' }),
+}));
+vi.mock('../incentives/incentive-sync.js', () => ({
+  applyDropIncentiveRule: vi.fn().mockResolvedValue({ lapsed: 0, reduced: 0 }),
 }));
 
 const AGENCY = '00000000-0000-4000-8000-000000000001';
@@ -87,6 +97,7 @@ function fakeTx(
     submission?: ReturnType<typeof submission>;
     recipients?: { id: string }[];
     lastDropFrom?: string | null;
+    dropPayoutRule?: 'ZERO' | 'PRO_RATA' | 'FULL';
   } = {},
 ) {
   const sql: string[] = [];
@@ -103,6 +114,16 @@ function fakeTx(
         .mockResolvedValue(
           over.joining === undefined ? joining() : over.joining,
         ),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({
+        submission: {
+          requirement: {
+            client: {
+              dropPayoutRule: over.dropPayoutRule ?? 'PRO_RATA',
+              agencyId: AGENCY,
+            },
+          },
+        },
+      }),
     },
     replacementCase: {
       findFirst: vi
@@ -151,6 +172,13 @@ const notices = () => vi.mocked(createNotifications).mock.calls;
 beforeEach(() => {
   vi.mocked(createNotifications).mockClear();
   vi.mocked(createNotifications).mockResolvedValue(1);
+  vi.mocked(presetDropLiability).mockReset();
+  vi.mocked(presetDropLiability).mockResolvedValue({ status: 'NONE' });
+  vi.mocked(applyDropIncentiveRule).mockReset();
+  vi.mocked(applyDropIncentiveRule).mockResolvedValue({
+    lapsed: 0,
+    reduced: 0,
+  });
 });
 
 describe('onDropAfterJoining: the replacement case (T-2365)', () => {
@@ -161,6 +189,12 @@ describe('onDropAfterJoining: the replacement case (T-2365)', () => {
       status: 'OPENED',
       caseId: 'case1',
       deadlineOn: '2027-02-24',
+      placement: {
+        joiningId: 'j1',
+        joiningDay: '2026-11-01',
+        dropDay: '2026-11-20',
+        replacementDays: 90,
+      },
     });
     expect(raw.joining.findFirst.mock.calls[0]?.[0].where).toEqual({
       submissionId: 's1',
@@ -179,10 +213,12 @@ describe('onDropAfterJoining: the replacement case (T-2365)', () => {
       },
       select: { id: true },
     });
-    // The case is kept (released), the notice runs in its own savepoint.
+    // The case is kept (released); the drop rule wrote no liability (rolled back); the notice runs in its own savepoint.
     expect(sql).toEqual([
       'SAVEPOINT drop_case',
       'RELEASE SAVEPOINT drop_case',
+      'SAVEPOINT drop_payout',
+      'ROLLBACK TO SAVEPOINT drop_payout',
       'SAVEPOINT drop_notice',
       'RELEASE SAVEPOINT drop_notice',
     ]);
@@ -436,6 +472,8 @@ describe('onDropAfterJoining: the notice (T-2365)', () => {
     expect(sql).toEqual([
       'SAVEPOINT drop_case',
       'RELEASE SAVEPOINT drop_case',
+      'SAVEPOINT drop_payout',
+      'ROLLBACK TO SAVEPOINT drop_payout',
       'SAVEPOINT drop_notice',
       'ROLLBACK TO SAVEPOINT drop_notice',
     ]);
@@ -481,5 +519,131 @@ describe('drop notice helpers', () => {
         moverId: 'tl',
       }),
     ).toEqual(['rec', 'mgr']);
+  });
+});
+
+describe('onDropAfterJoining: the client drop payout rule (T-2367)', () => {
+  const PLACEMENT = {
+    joiningId: 'j1',
+    joiningDay: '2026-11-01',
+    dropDay: '2026-11-20',
+    replacementDays: 90,
+  };
+
+  it.each(['ZERO', 'PRO_RATA', 'FULL'] as const)(
+    "inside the period applies the client's %s rule to the vendor payout and the incentives, by the mover",
+    async (rule) => {
+      const { tx, raw } = fakeTx({ dropPayoutRule: rule });
+      await onDropAfterJoining(tx, move());
+      expect(raw.joining.findUniqueOrThrow.mock.calls[0]?.[0].where).toEqual({
+        id: 'j1',
+      });
+      expect(presetDropLiability).toHaveBeenCalledWith(tx, {
+        rule,
+        placement: PLACEMENT,
+        recordedBy: { id: 'mover', agencyId: AGENCY },
+      });
+      expect(applyDropIncentiveRule).toHaveBeenCalledWith(tx, {
+        rule,
+        ...PLACEMENT,
+        userId: 'mover',
+      });
+    },
+  );
+
+  it('keeps a proposed liability (savepoint released)', async () => {
+    vi.mocked(presetDropLiability).mockResolvedValue({
+      status: 'PROPOSED',
+      liabilityId: 'l1',
+    });
+    const { tx, sql } = fakeTx();
+    await onDropAfterJoining(tx, move());
+    expect(sql.slice(2, 4)).toEqual([
+      'SAVEPOINT drop_payout',
+      'RELEASE SAVEPOINT drop_payout',
+    ]);
+  });
+
+  it('rolls a skipped liability back to its savepoint and goes on with the incentives', async () => {
+    vi.mocked(presetDropLiability).mockResolvedValue({ status: 'SKIPPED' });
+    const { tx, sql } = fakeTx();
+    await onDropAfterJoining(tx, move());
+    expect(sql.slice(2, 4)).toEqual([
+      'SAVEPOINT drop_payout',
+      'ROLLBACK TO SAVEPOINT drop_payout',
+    ]);
+    expect(applyDropIncentiveRule).toHaveBeenCalledTimes(1);
+  });
+
+  it('any other error of the payout rule fails the drop after rolling its savepoint back', async () => {
+    vi.mocked(presetDropLiability).mockRejectedValue(new Error('disk full'));
+    const { tx, sql } = fakeTx();
+    await expect(onDropAfterJoining(tx, move())).rejects.toThrow('disk full');
+    expect(sql.slice(2)).toEqual([
+      'SAVEPOINT drop_payout',
+      'ROLLBACK TO SAVEPOINT drop_payout',
+    ]);
+    expect(applyDropIncentiveRule).not.toHaveBeenCalled();
+  });
+
+  it('outside the period (no case) nothing changes on the payout or the incentives', async () => {
+    const { tx, raw } = fakeTx({
+      joining: joining({ droppedOn: day('2027-01-31') }),
+    });
+    await onDropAfterJoining(tx, move());
+    expect(raw.joining.findUniqueOrThrow).not.toHaveBeenCalled();
+    expect(presetDropLiability).not.toHaveBeenCalled();
+    expect(applyDropIncentiveRule).not.toHaveBeenCalled();
+  });
+
+  it('a case already open applies nothing a second time', async () => {
+    const { tx } = fakeTx({ existing: { id: 'old' } });
+    await onDropAfterJoining(tx, move());
+    expect(presetDropLiability).not.toHaveBeenCalled();
+    expect(applyDropIncentiveRule).not.toHaveBeenCalled();
+  });
+
+  it('a corrected drop day that opens the case applies the rule; one that opens none does not', async () => {
+    const a = fakeTx();
+    await onDropAfterJoining(a.tx, move({ trigger: 'DROP_DAY' }));
+    expect(presetDropLiability).toHaveBeenCalledTimes(1);
+    const b = fakeTx({ existing: { id: 'old' } });
+    await onDropAfterJoining(b.tx, move({ trigger: 'DROP_DAY' }));
+    expect(presetDropLiability).toHaveBeenCalledTimes(1);
+  });
+
+  it('never touches the client fee or an invoice', async () => {
+    const { tx, raw } = fakeTx({ dropPayoutRule: 'ZERO' });
+    await onDropAfterJoining(tx, move());
+    // The fake has no client, invoice or invoice line writer: a call would throw. Only the joining read happens.
+    expect(Object.keys(raw)).not.toContain('invoice');
+    expect(Object.keys(raw)).not.toContain('client');
+    expect(raw.joining.findUniqueOrThrow.mock.calls[0]?.[0].select).toEqual({
+      submission: {
+        select: {
+          requirement: {
+            select: {
+              client: { select: { dropPayoutRule: true, agencyId: true } },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it('applyDropPayoutRule returns what each side did', async () => {
+    vi.mocked(presetDropLiability).mockResolvedValue({
+      status: 'PROPOSED',
+      liabilityId: 'l1',
+    });
+    vi.mocked(applyDropIncentiveRule).mockResolvedValue({
+      lapsed: 1,
+      reduced: 0,
+    });
+    const { tx } = fakeTx({ dropPayoutRule: 'ZERO' });
+    expect(await applyDropPayoutRule(tx, PLACEMENT, 'mover')).toEqual({
+      payout: { status: 'PROPOSED', liabilityId: 'l1' },
+      incentives: { lapsed: 1, reduced: 0 },
+    });
   });
 });

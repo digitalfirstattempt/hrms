@@ -34,4 +34,21 @@ describe('commercialEditRows (T-1914)', () => {
       ),
     ).toEqual([{ field: 'agreement.feePaise', fromValue: '1', toValue: '2' }]);
   });
+
+  it('records a changed drop payout rule (T-2367)', () => {
+    expect(
+      commercialEditRows(
+        { dropPayoutRule: 'PRO_RATA', billingDays: 30 },
+        { dropPayoutRule: 'ZERO', billingDays: 30 },
+      ),
+    ).toEqual([
+      { field: 'dropPayoutRule', fromValue: 'PRO_RATA', toValue: 'ZERO' },
+    ]);
+    expect(
+      commercialEditRows(
+        { dropPayoutRule: 'FULL' },
+        { dropPayoutRule: 'FULL' },
+      ),
+    ).toEqual([]);
+  });
 });

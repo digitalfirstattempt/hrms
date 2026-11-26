@@ -68,6 +68,33 @@ export const CLIENT_BILLING_CYCLE_FIELD = {
   hint: "How often the client is invoiced",
 } as const;
 
+/**
+ * What a drop after joining inside the replacement period does to the vendor payout and the recruiter incentive of the
+ * placement (T-2367, D-22367, Owner answer 2026-11-26). One setting per client, default `PRO_RATA`; the Prisma enum
+ * `ClientDropPayoutRule` uses this list. The client fee is never credited by it: Accounts raises a credit note by hand.
+ *
+ * - `ZERO`: nothing is paid; the vendor owes the whole payout back and the incentive lapses.
+ * - `PRO_RATA`: paid for the days served of the replacement period; the vendor owes the rest back.
+ * - `FULL`: paid in full; nothing changes.
+ */
+export const CLIENT_DROP_PAYOUT_RULES = ["ZERO", "PRO_RATA", "FULL"] as const;
+export type ClientDropPayoutRule = (typeof CLIENT_DROP_PAYOUT_RULES)[number];
+
+export const CLIENT_DROP_PAYOUT_RULE_LABEL: Record<ClientDropPayoutRule, string> = {
+  ZERO: "Zero",
+  PRO_RATA: "Pro rata by days served",
+  FULL: "Full",
+};
+
+/** The default for a new client and for every client that existed before the setting (T-2367). */
+export const DEFAULT_CLIENT_DROP_PAYOUT_RULE: ClientDropPayoutRule = "PRO_RATA";
+
+/** The one label and hint of `clients.dropPayoutRule` on the client form and the detail sheet (T-2367). */
+export const CLIENT_DROP_PAYOUT_RULE_FIELD = {
+  label: "Drop payout rule",
+  hint: "Vendor payout and incentive when a candidate drops inside the replacement period",
+} as const;
+
 /** Longest replacement conditions text on a client (T-2344). */
 export const CLIENT_REPLACEMENT_CONDITIONS_MAX = 2000;
 
@@ -262,6 +289,7 @@ export const CLIENT_COMMERCIAL_FIELD_LABEL = {
   feeBase: "Fee calculation base",
   billingCycle: "Billing cycle",
   replacementConditions: "Replacement conditions",
+  dropPayoutRule: "Drop payout rule",
 } as const;
 export type ClientCommercialField = keyof typeof CLIENT_COMMERCIAL_FIELD_LABEL;
 export const CLIENT_COMMERCIAL_FIELDS = Object.keys(CLIENT_COMMERCIAL_FIELD_LABEL) as ClientCommercialField[];

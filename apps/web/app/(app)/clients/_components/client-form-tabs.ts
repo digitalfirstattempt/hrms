@@ -79,6 +79,8 @@ const FIELD_TABS: Record<string, readonly ClientFormTab[]> = {
   commercial: ["payrollCommercials", "recruitmentCommercials"],
   replacementDeadlineDays: ["replacementPolicy"],
   replacementConditions: ["replacementPolicy"],
+  // Common to every type (T-2367): with the replacement policy, else (Payroll Staffing) with the billing terms.
+  dropPayoutRule: ["replacementPolicy", "billingTerms"],
   billingCycle: ["recruitmentCommercials", "billingTerms"],
   creditDays: ["recruitmentCommercials", "billingTerms"],
   billingDays: ["paymentTerms", "billingTerms"],

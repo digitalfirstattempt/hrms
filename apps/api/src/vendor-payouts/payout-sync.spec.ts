@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   DROP_HOLD_REASON,
+  DROP_RULE_NOTE,
+  DROP_RULE_REJECTED_NOTE,
   LEFT_JOINED_REASON,
   cancelReplacementPayout,
   releaseDropHold,
@@ -61,6 +63,10 @@ describe('syncVendorPayout', () => {
       updateMany: vi.fn(),
     },
     vendorPayoutEvent: { create: vi.fn() },
+    vendorPayoutLiability: {
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const move = (from: string, to: string) =>
@@ -486,11 +492,98 @@ describe('releaseDropHold', () => {
   const tx = {
     vendorPayout: { findMany: vi.fn(), updateMany: vi.fn() },
     vendorPayoutEvent: { create: vi.fn() },
+    vendorPayoutLiability: { findMany: vi.fn(), updateMany: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
 
   beforeEach(() => {
     vi.resetAllMocks();
+    tx.vendorPayout.findMany.mockResolvedValue([]);
+    tx.vendorPayoutLiability.findMany.mockResolvedValue([]);
+    tx.vendorPayoutLiability.updateMany.mockResolvedValue({ count: 0 });
+  });
+
+  it("rejects the drop rule's waiting liability on the restored payout, with its own event (T-2367)", async () => {
+    tx.vendorPayout.findMany.mockResolvedValue([{ id: 'p-1' }]);
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+    tx.vendorPayoutLiability.findMany.mockResolvedValue([
+      { id: 'l-1', payout: { id: 'p-1', status: 'DUE' } },
+    ]);
+    tx.vendorPayoutLiability.updateMany.mockResolvedValue({ count: 1 });
+    await releaseDropHold(db, { joiningId: 'j-1' }, 'u-1');
+    // Only a PROPOSED row the rule wrote, on any payout of the joining: a manual liability or an approved one stands.
+    expect(tx.vendorPayoutLiability.findMany.mock.calls[0][0]).toEqual({
+      where: {
+        status: 'PROPOSED',
+        note: DROP_RULE_NOTE,
+        payout: { joining: { id: 'j-1' } },
+      },
+      select: { id: true, payout: { select: { id: true, status: true } } },
+    });
+    const call = tx.vendorPayoutLiability.updateMany.mock.calls[0][0];
+    expect(call.where).toEqual({ id: 'l-1', status: 'PROPOSED' });
+    expect(call.data).toMatchObject({
+      status: 'REJECTED',
+      decidedById: 'u-1',
+      decisionNote: DROP_RULE_REJECTED_NOTE,
+    });
+    expect(call.data.decidedAt).toBeInstanceOf(Date);
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledTimes(2);
+    expect(tx.vendorPayoutEvent.create.mock.calls[1][0].data).toEqual({
+      payoutId: 'p-1',
+      kind: 'LIABILITY_REJECTED',
+      fromStatus: 'DUE',
+      toStatus: 'DUE',
+      note: DROP_RULE_REJECTED_NOTE,
+      byId: 'u-1',
+    });
+  });
+
+  it('rejects the waiting liability on a payout already PAID at the drop, which had no hold to lift (T-2367)', async () => {
+    tx.vendorPayoutLiability.findMany.mockResolvedValue([
+      { id: 'l-1', payout: { id: 'p-1', status: 'PAID' } },
+    ]);
+    tx.vendorPayoutLiability.updateMany.mockResolvedValue({ count: 1 });
+    // No hold lifted, so the replacement's own payout is not cancelled; the liability still goes.
+    expect(await releaseDropHold(db, { submissionId: 's-1' }, 'u-1')).toBe(0);
+    expect(tx.vendorPayout.updateMany).not.toHaveBeenCalled();
+    expect(
+      tx.vendorPayoutLiability.findMany.mock.calls[0][0].where.payout,
+    ).toEqual({ joining: { submissionId: 's-1' } });
+    expect(tx.vendorPayoutLiability.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledTimes(1);
+    expect(tx.vendorPayoutEvent.create.mock.calls[0][0].data).toEqual({
+      payoutId: 'p-1',
+      kind: 'LIABILITY_REJECTED',
+      fromStatus: 'PAID',
+      toStatus: 'PAID',
+      note: DROP_RULE_REJECTED_NOTE,
+      byId: 'u-1',
+    });
+  });
+
+  it('a liability decided meanwhile writes no event; the next one is still rejected', async () => {
+    tx.vendorPayoutLiability.findMany.mockResolvedValue([
+      { id: 'l-1', payout: { id: 'p-1', status: 'CANCELLED' } },
+      { id: 'l-2', payout: { id: 'p-2', status: 'DUE' } },
+    ]);
+    tx.vendorPayoutLiability.updateMany
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 1 });
+    await releaseDropHold(db, { joiningId: 'j-1' }, 'u-1');
+    expect(tx.vendorPayoutLiability.updateMany).toHaveBeenCalledTimes(2);
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledTimes(1);
+    expect(tx.vendorPayoutEvent.create.mock.calls[0][0].data.payoutId).toBe(
+      'p-2',
+    );
+  });
+
+  it('rejects nothing when no drop-rule liability waits', async () => {
+    tx.vendorPayout.findMany.mockResolvedValue([{ id: 'p-1' }]);
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+    await releaseDropHold(db, { joiningId: 'j-1' }, 'u-1');
+    expect(tx.vendorPayoutLiability.updateMany).not.toHaveBeenCalled();
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledTimes(1);
   });
 
   it('releases only a hold carrying the drop reason, on the original payout', async () => {

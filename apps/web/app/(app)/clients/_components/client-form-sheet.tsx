@@ -10,6 +10,10 @@ import {
   CLIENT_REPLACEMENT_CONDITIONS_MAX,
   CLIENT_SERVICE_TYPE_LABEL,
   CLIENT_BILLING_CYCLE_FIELD,
+  CLIENT_DROP_PAYOUT_RULE_FIELD,
+  CLIENT_DROP_PAYOUT_RULE_LABEL,
+  CLIENT_DROP_PAYOUT_RULES,
+  DEFAULT_CLIENT_DROP_PAYOUT_RULE,
   CLIENT_SERVICE_TYPES,
   CLIENT_SOURCING_FEE_BASES,
   CLIENT_SOURCING_FEE_BASIS_LABEL,
@@ -27,6 +31,7 @@ import {
   isOwner,
   sourcingBasisPhrase,
   type ClientBillingCycle,
+  type ClientDropPayoutRule,
   type ClientFeeCtcBasis,
   type ClientFeeModel,
   type ClientServiceType,
@@ -119,6 +124,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   const [serviceType, setServiceType] = useState<ClientServiceType>(client?.serviceType ?? "RECRUITMENT");
   const [feeCtcBasis, setFeeCtcBasis] = useState<ClientFeeCtcBasis | null>(client?.feeCtcBasis ?? null);
   const [billingCycle, setBillingCycle] = useState<ClientBillingCycle | null>(client?.billingCycle ?? null);
+  const [dropPayoutRule, setDropPayoutRule] = useState<ClientDropPayoutRule>(client?.dropPayoutRule ?? DEFAULT_CLIENT_DROP_PAYOUT_RULE);
   const [sourcingError, setSourcingError] = useState<string | null>(null);
   // A sourcing fee is a flat amount or a percent of the annual CTC, never both (T-2053, D-2132).
   const [sourcingBasis, setSourcingBasis] = useState<ClientSourcingFeeBasis | null>(client?.sourcingFeeCtcBasis ?? null);
@@ -250,6 +256,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       // Only a percent sourcing fee has a basis; a flat one clears it.
       sourcingFeeCtcBasis: sourcingFeeBasisPoints === null ? null : sourcingBasis,
       billingCycle,
+      dropPayoutRule,
       billingDays: wholeOrNull(text("billingDays")),
       creditDays: wholeOrNull(text("creditDays")),
       ...(shows("targetJoinings") ? { targetJoinings: wholeOrNull(text("targetJoinings")) } : clears("targetJoinings") ? { targetJoinings: null } : {}),
@@ -601,6 +608,23 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
             {CLIENT_BILLING_CYCLES.map((c) => (
               <SelectItem key={c} value={c}>
                 {CLIENT_BILLING_CYCLE_LABEL[c]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>,
+    ],
+    [
+      "dropPayoutRule",
+      <Field key="dropPayoutRule" id="dropPayoutRule" label={CLIENT_DROP_PAYOUT_RULE_FIELD.label} hint={CLIENT_DROP_PAYOUT_RULE_FIELD.hint}>
+        <Select value={dropPayoutRule} onValueChange={(v) => setDropPayoutRule(CLIENT_DROP_PAYOUT_RULES.find((r) => r === v) ?? DEFAULT_CLIENT_DROP_PAYOUT_RULE)}>
+          <SelectTrigger id="dropPayoutRule" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {CLIENT_DROP_PAYOUT_RULES.map((r) => (
+              <SelectItem key={r} value={r}>
+                {CLIENT_DROP_PAYOUT_RULE_LABEL[r]}
               </SelectItem>
             ))}
           </SelectContent>

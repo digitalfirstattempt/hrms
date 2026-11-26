@@ -1,6 +1,13 @@
-import type { Stage } from '@fa/shared';
+import {
+  CLIENT_DROP_PAYOUT_RULE_LABEL,
+  droppedIncentiveKeptPaise,
+  type ClientDropPayoutRule,
+  type Stage,
+} from '@fa/shared';
+import { daysBetween } from '../common/date-only.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { formatRupees } from '../payments/rupees.js';
 
 /** Why an incentive lapses when its candidate is moved out of Joined (kept on the row and in the audit log). */
 export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
@@ -91,10 +98,135 @@ export async function lapseIncentives(
   }
 }
 
+/** Why an incentive lapses under a client's Zero drop payout rule (T-2367, D-22367). */
+export const DROP_RULE_LAPSE_REASON =
+  "The candidate dropped inside the replacement period and the client's drop payout rule is Zero.";
+
+/** What the drop payout rule did to each open incentive of the joining. */
+export type DropIncentiveOutcome = {
+  lapsed: number;
+  reduced: number;
+};
+
+/**
+ * The incentive side of a client's drop payout rule (T-2367, D-22367, Owner answer 2026-11-26), in the drop's
+ * transaction, on a drop after joining inside the replacement period: each per-joining incentive of the joining still
+ * `PENDING` or `APPROVED` keeps `droppedIncentiveKeptPaise` (the vendor's pro-rata formula over the clause's days):
+ * `ZERO` lapses it, `PRO_RATA` cuts it to the share served (a `REDUCED` event, the old amount kept in
+ * `amountBeforeDropPaise`; a cut to nothing lapses it) and lifts the drop's hold so it can be approved and paid at that
+ * amount, `FULL` leaves it as the drop left it (held for a replacement). Like the vendor liability the rule proposes, this
+ * is undone when a replacement joins or the candidate is back at Joined (`releaseIncentiveHold`). A `PAID` incentive stays (recovery is outside the system, D-119). Each write is guarded on the status
+ * and amount read, so a row changed meanwhile is left alone. Nothing is raised here: a joining not yet matured at the
+ * drop earns nothing, as before (T-2367a).
+ */
+export async function applyDropIncentiveRule(
+  tx: Prisma.TransactionClient,
+  input: {
+    rule: ClientDropPayoutRule;
+    joiningId: string;
+    joiningDay: string;
+    dropDay: string;
+    replacementDays: number;
+    userId: string;
+  },
+): Promise<DropIncentiveOutcome> {
+  const outcome: DropIncentiveOutcome = { lapsed: 0, reduced: 0 };
+  if (input.rule === 'FULL') return outcome;
+  const daysServed = Math.max(0, daysBetween(input.joiningDay, input.dropDay));
+  const open = await tx.incentive.findMany({
+    where: {
+      joiningId: input.joiningId,
+      status: { in: ['PENDING', 'APPROVED'] },
+    },
+    select: { id: true, status: true, amountPaise: true, holdReason: true },
+  });
+  for (const row of open) {
+    const kept = droppedIncentiveKeptPaise(
+      input.rule,
+      row.amountPaise,
+      daysServed,
+      input.replacementDays,
+    );
+    if (kept === row.amountPaise) continue;
+    const guard = {
+      id: row.id,
+      status: row.status,
+      amountPaise: row.amountPaise,
+    };
+    if (kept <= 0) {
+      const { count } = await tx.incentive.updateMany({
+        where: guard,
+        data: {
+          status: 'LAPSED',
+          reason: DROP_RULE_LAPSE_REASON,
+          heldAt: null,
+          holdReason: null,
+        },
+      });
+      if (count === 0) continue;
+      outcome.lapsed += 1;
+      await tx.incentiveEvent.create({
+        data: {
+          incentiveId: row.id,
+          kind: 'LAPSED',
+          fromStatus: row.status,
+          toStatus: 'LAPSED',
+          note: DROP_RULE_LAPSE_REASON,
+          byId: input.userId,
+        },
+        select: { id: true },
+      });
+      continue;
+    }
+    const dropHeld = row.holdReason === DROP_HOLD_REASON;
+    const { count } = await tx.incentive.updateMany({
+      where: guard,
+      data: {
+        amountPaise: kept,
+        // Kept so a replacement joining or a return to Joined can put the amount back (`restoreDropRuleIncentives`).
+        amountBeforeDropPaise: row.amountPaise,
+        ...(dropHeld && { heldAt: null, holdReason: null }),
+      },
+    });
+    if (count === 0) continue;
+    outcome.reduced += 1;
+    await tx.incentiveEvent.create({
+      data: {
+        incentiveId: row.id,
+        kind: 'REDUCED',
+        fromStatus: row.status,
+        toStatus: row.status,
+        note: droppedIncentiveNote(
+          input.rule,
+          row.amountPaise,
+          kept,
+          daysServed,
+          input.replacementDays,
+        ),
+        byId: input.userId,
+      },
+      select: { id: true },
+    });
+  }
+  return outcome;
+}
+
+/** The `REDUCED` event's note: what it was, what is kept and why. */
+export function droppedIncentiveNote(
+  rule: ClientDropPayoutRule,
+  fromPaise: number,
+  toPaise: number,
+  daysServed: number,
+  periodDays: number,
+): string {
+  return `${formatRupees(fromPaise)} cut to ${formatRupees(toPaise)}: dropped on day ${daysServed} of the ${periodDays}-day replacement period, client's drop payout rule ${CLIENT_DROP_PAYOUT_RULE_LABEL[rule].toLowerCase()}.`;
+}
+
 /**
  * Lifts the hold a drop put on the incentives of a joining (T-1748): a replacement joining was linked, or the candidate is
  * back at Joined. The rows are the original ones, so they keep their rule and amount. Only a hold with the drop's reason
- * is lifted. Returns how many were lifted.
+ * is lifted. What the client's drop payout rule did to them is undone too (`restoreDropRuleIncentives`, T-2367). Returns
+ * how many were lifted or restored: the seat's original incentive stands again, so a replacement's own one lapses.
  */
 export async function releaseIncentiveHold(
   tx: Prisma.TransactionClient,
@@ -134,7 +266,92 @@ export async function releaseIncentiveHold(
       select: { id: true },
     });
   }
-  return lifted;
+  return lifted + (await restoreDropRuleIncentives(tx, joining, userId));
+}
+
+/** The note of the event that undoes the client's drop payout rule on an incentive (T-2367, D-22367). */
+export const DROP_RULE_RESTORED_NOTE =
+  "A replacement joined, or the candidate is back at Joined, so the client's drop payout rule no longer applies and the incentive is restored.";
+
+/**
+ * Undoes the client's drop payout rule on the incentives of a joining (T-2367, D-22367), as the vendor side rejects the
+ * liability the rule proposed: a row the rule lapsed (reason `DROP_RULE_LAPSE_REASON`) goes back to `PENDING`, and an
+ * open row it cut gets `amountBeforeDropPaise` back and goes to `PENDING` (an approval of the cut amount ends, so it is
+ * approved again at the full one). A hold that is not the drop's stays. A row the cut amount was already paid on stays
+ * (recovery is outside the system, D-119). A lapsed row is skipped when a live row already takes its place (the partial
+ * unique indexes). Each write is guarded on the status and amount read; one `RELEASED` event per restored row. Returns
+ * how many were restored.
+ */
+async function restoreDropRuleIncentives(
+  tx: Prisma.TransactionClient,
+  joining: Prisma.JoiningWhereInput,
+  userId: string,
+): Promise<number> {
+  const rows = await tx.incentive.findMany({
+    where: {
+      joining,
+      OR: [
+        { status: 'LAPSED', reason: DROP_RULE_LAPSE_REASON },
+        {
+          status: { in: ['PENDING', 'APPROVED'] },
+          amountBeforeDropPaise: { not: null },
+        },
+      ],
+    },
+    select: {
+      id: true,
+      status: true,
+      amountPaise: true,
+      amountBeforeDropPaise: true,
+      ruleId: true,
+      recipientId: true,
+      joiningId: true,
+      receiptOn: true,
+    },
+  });
+  let restored = 0;
+  for (const row of rows) {
+    if (row.status === 'LAPSED') {
+      const live = await tx.incentive.findFirst({
+        where: {
+          id: { not: row.id },
+          joiningId: row.joiningId,
+          receiptOn: row.receiptOn,
+          status: { not: 'LAPSED' },
+          ...(row.ruleId === null
+            ? { ruleId: null, recipientId: row.recipientId }
+            : { ruleId: row.ruleId }),
+        },
+        select: { id: true },
+      });
+      if (live) continue;
+    }
+    const { count } = await tx.incentive.updateMany({
+      where: { id: row.id, status: row.status, amountPaise: row.amountPaise },
+      data: {
+        status: 'PENDING',
+        reason: null,
+        approvedAt: null,
+        approvedById: null,
+        amountPaise: row.amountBeforeDropPaise ?? row.amountPaise,
+        amountBeforeDropPaise: null,
+      },
+    });
+    if (count === 0) continue;
+    restored += 1;
+    await tx.incentiveEvent.create({
+      data: {
+        incentiveId: row.id,
+        kind: 'RELEASED',
+        fromStatus: row.status,
+        toStatus: 'PENDING',
+        note: DROP_RULE_RESTORED_NOTE,
+        byId: userId,
+      },
+      select: { id: true },
+    });
+  }
+  return restored;
 }
 
 /**

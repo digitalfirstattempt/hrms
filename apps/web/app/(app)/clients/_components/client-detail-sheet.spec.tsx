@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { ClientDetailSheet } from "./client-detail-sheet";
 
-const mocks = vi.hoisted(() => ({ role: "MANAGER", perms: {} as Record<string, boolean>, basis: null as string | null, sourcing: null as string | null, serviceType: "PERMANENT", feeModel: "PERCENT" as string | null }));
+const mocks = vi.hoisted(() => ({ role: "MANAGER", perms: {} as Record<string, boolean>, basis: null as string | null, sourcing: null as string | null, serviceType: "PERMANENT", feeModel: "PERCENT" as string | null, dropPayoutRule: "PRO_RATA" as "ZERO" | "PRO_RATA" | "FULL" }));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (s: string) => s }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
 vi.mock("@/lib/permissions", () => ({ useCan: (m: string, a: string) => mocks.perms[`${m}.${a}`] ?? true }));
@@ -15,7 +15,7 @@ vi.mock("./queries", () => ({
       manager: { id: "u1", name: "Deepa" }, industry: null, city: null, state: null, address: null, gstin: null,
       locations: [{ city: "Pune", state: "Maharashtra", address: "Hinjewadi" }, { city: "Nashik", state: null, address: null }],
       serviceType: mocks.serviceType, feePaise: null, sourcingFeePaise: null, sourcingFeeBasisPoints: 833, feeCtcBasis: mocks.basis, sourcingFeeCtcBasis: mocks.sourcing, feeModel: mocks.feeModel, billingDays: null, creditDays: null, targetJoinings: null,
-      billingCycle: "QUARTERLY", replacementConditions: "One free replacement.",
+      billingCycle: "QUARTERLY", replacementConditions: "One free replacement.", dropPayoutRule: mocks.dropPayoutRule,
       contractStartsOn: null, contractEndsOn: null, contractEndsInDays: null, closingDate: null, createdAt: "2026-01-01T00:00:00.000Z",
       approvalDecidedBy: null, approvalDecidedAt: null, approvalReason: null,
     },
@@ -50,6 +50,7 @@ beforeEach(() => {
   mocks.sourcing = null;
   mocks.serviceType = "PERMANENT";
   mocks.feeModel = "PERCENT";
+  mocks.dropPayoutRule = "PRO_RATA";
 });
 afterEach(cleanup);
 
@@ -61,6 +62,17 @@ describe("ClientDetailSheet fields (T-2347)", () => {
     expect(screen.getByText("Billing cycle")).toBeTruthy();
     expect(screen.getByText("Quarterly")).toBeTruthy();
     expect(screen.getByText("One free replacement.")).toBeTruthy();
+  });
+
+  it.each([
+    ["ZERO", "Zero"],
+    ["PRO_RATA", "Pro rata by days served"],
+    ["FULL", "Full"],
+  ] as const)("prints the drop payout rule %s as its label (T-2367)", (rule, label) => {
+    mocks.dropPayoutRule = rule;
+    show();
+    expect(screen.getByText("Drop payout rule")).toBeTruthy();
+    expect(screen.getByText(label)).toBeTruthy();
   });
 });
 

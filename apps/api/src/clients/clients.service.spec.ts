@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { APP_SETTINGS, MANAGEMENT_ROLES, type AppSettingKey } from '@fa/shared';
+import { COMMERCIAL_CHANGE_APPROVAL_REASON } from './client-commercial-edits.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { ClientContactsService } from './client-contacts.service.js';
@@ -1081,5 +1082,173 @@ describe('ClientContactsService primary contact', () => {
     expect(updateMany).not.toHaveBeenCalled();
     expect(contactCreate).not.toHaveBeenCalled();
     expect(contactUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe('ClientsService: the drop payout rule (T-2367)', () => {
+  let clientFindFirst: ReturnType<typeof vi.fn>;
+  let tx: {
+    client: Record<string, ReturnType<typeof vi.fn>>;
+    clientCommercialEdit: { createMany: ReturnType<typeof vi.fn> };
+    clientApprovalChange: { create: ReturnType<typeof vi.fn> };
+    clientChange: { create: ReturnType<typeof vi.fn> };
+    onboardingOwnerChange: { create: ReturnType<typeof vi.fn> };
+    clientCommercialSnapshot: Record<string, ReturnType<typeof vi.fn>>;
+    $queryRaw: ReturnType<typeof vi.fn>;
+  };
+  let service: ClientsService;
+  /** The fee columns `feeEditOf` compares: unchanged by a rule edit. */
+  const FEES = {
+    feePaise: null,
+    sourcingFeePaise: null,
+    sourcingFeeBasisPoints: null,
+    feeCtcBasis: null,
+    sourcingFeeCtcBasis: null,
+  };
+  const before = {
+    serviceType: 'RECRUITMENT',
+    feeModel: 'PER_JOINING',
+    feePaise: null,
+    sourcingFeePaise: null,
+    sourcingFeeBasisPoints: null,
+    sourcingFeeCtcBasis: null,
+    feeCtcBasis: null,
+    billingDays: null,
+    creditDays: null,
+    replacementDeadlineDays: null,
+    replacementConditions: null,
+    billingCycle: null,
+    targetJoinings: null,
+    dropPayoutRule: 'PRO_RATA',
+  };
+
+  beforeEach(() => {
+    clientFindFirst = vi
+      .fn()
+      .mockResolvedValue({ id: id(10), managerId: id(5) });
+    tx = {
+      client: {
+        create: vi
+          .fn()
+          .mockResolvedValue({ ...row, ...FEES, dropPayoutRule: 'PRO_RATA' }),
+        update: vi
+          .fn()
+          .mockResolvedValue({ ...row, ...FEES, dropPayoutRule: 'ZERO' }),
+        // The commercial read before the edit; the re-read of the whole row after the client went back to pending.
+        findUniqueOrThrow: vi.fn((args: { select: Record<string, unknown> }) =>
+          Promise.resolve(
+            'manager' in args.select
+              ? { ...row, ...FEES, dropPayoutRule: 'ZERO' }
+              : before,
+          ),
+        ),
+        // The client was approved: a commercial edit sends it back to pending (T-2052).
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      clientCommercialEdit: { createMany: vi.fn() },
+      clientApprovalChange: {
+        create: vi.fn().mockResolvedValue({ id: 'ap1' }),
+      },
+      clientChange: { create: vi.fn() },
+      onboardingOwnerChange: { create: vi.fn() },
+      clientCommercialSnapshot: {
+        aggregate: vi.fn().mockResolvedValue({ _max: { version: null } }),
+        create: vi.fn(),
+      },
+      $queryRaw: vi.fn().mockResolvedValue([{ ...LOCKED, ...FEES }]),
+    };
+    const prisma = {
+      client: { findFirst: clientFindFirst },
+      user: { findFirst: vi.fn().mockResolvedValue({ id: MANAGER.id }) },
+      $transaction: vi.fn((fn: unknown) =>
+        typeof fn === 'function' ? fn(tx) : Promise.all(fn as unknown[]),
+      ),
+    } as unknown as PrismaService;
+    service = new ClientsService(prisma, settings, noRevisions);
+  });
+
+  it.each([MANAGER, BOSS])(
+    'a %s change writes the rule, a before and after row, and sends the approved client back to pending',
+    async (caller) => {
+      await service.update(caller, id(10), { dropPayoutRule: 'ZERO' });
+      expect(tx.client.update.mock.calls[0]?.[0].data).toMatchObject({
+        dropPayoutRule: 'ZERO',
+      });
+      expect(tx.client.update.mock.calls[0]?.[0].select).toMatchObject({
+        dropPayoutRule: true,
+      });
+      // The diff reads the rule before the edit.
+      expect(
+        tx.client.findUniqueOrThrow.mock.calls[0]?.[0].select,
+      ).toMatchObject({ dropPayoutRule: true });
+      expect(tx.client.updateMany).toHaveBeenCalledWith({
+        where: { id: id(10), approvalStatus: 'APPROVED' },
+        data: {
+          approvalStatus: 'PENDING',
+          approvalDecidedById: null,
+          approvalDecidedAt: null,
+          approvalReason: null,
+        },
+      });
+      expect(tx.clientApprovalChange.create.mock.calls[0]?.[0].data).toEqual({
+        clientId: id(10),
+        fromStatus: 'APPROVED',
+        toStatus: 'PENDING',
+        reason: COMMERCIAL_CHANGE_APPROVAL_REASON,
+        changedById: caller.id,
+      });
+      expect(tx.clientCommercialEdit.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            clientId: id(10),
+            field: 'dropPayoutRule',
+            fromValue: 'PRO_RATA',
+            toValue: 'ZERO',
+            reason: null,
+            changedById: caller.id,
+            approvalChangeId: 'ap1',
+          },
+        ],
+      });
+    },
+  );
+
+  it('an unchanged rule writes no edit row and keeps the approval', async () => {
+    tx.client.update.mockResolvedValueOnce({
+      ...row,
+      ...FEES,
+      dropPayoutRule: 'PRO_RATA',
+    });
+    await service.update(BOSS, id(10), { dropPayoutRule: 'PRO_RATA' });
+    expect(tx.clientCommercialEdit.createMany).not.toHaveBeenCalled();
+    expect(tx.client.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("a client outside the Manager's clients is a 404, and nothing is written", async () => {
+    clientFindFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.update(MANAGER, id(10), { dropPayoutRule: 'FULL' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(clientFindFirst.mock.calls[0]?.[0].where).toEqual({
+      AND: [{ id: id(10) }, { archivedAt: null }, { managerId: MANAGER.id }],
+    });
+    expect(tx.client.update).not.toHaveBeenCalled();
+  });
+
+  it('a new client without a rule leaves it to the column default (Pro rata); one sent is written', async () => {
+    await service.create(MANAGER, { name: 'Deepa Textiles' });
+    expect(
+      tx.client.create.mock.calls[0]?.[0].data.dropPayoutRule,
+    ).toBeUndefined();
+    expect(tx.client.create.mock.calls[0]?.[0].select).toMatchObject({
+      dropPayoutRule: true,
+    });
+    await service.create(MANAGER, {
+      name: 'Deepa Textiles',
+      dropPayoutRule: 'FULL',
+    });
+    expect(tx.client.create.mock.calls[1]?.[0].data.dropPayoutRule).toBe(
+      'FULL',
+    );
   });
 });

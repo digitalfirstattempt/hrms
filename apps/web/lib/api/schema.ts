@@ -17152,6 +17152,8 @@ export interface components {
             replacementConditions: string | null;
             /** @enum {string|null} */
             billingCycle: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
+            /** @enum {string} */
+            dropPayoutRule: "ZERO" | "PRO_RATA" | "FULL";
             /** @enum {string|null} */
             feeModel: "PER_JOINING" | "PER_SELECTION" | null;
             /** @enum {string} */
@@ -17361,6 +17363,8 @@ export interface components {
             /** @enum {string|null} */
             billingCycle?: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
             /** @enum {string} */
+            dropPayoutRule?: "ZERO" | "PRO_RATA" | "FULL";
+            /** @enum {string} */
             feeModel?: "PER_JOINING" | "PER_SELECTION";
             feePaise?: number | null;
             /** @enum {string|null} */
@@ -17420,6 +17424,8 @@ export interface components {
             replacementConditions?: string | null;
             /** @enum {string|null} */
             billingCycle?: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
+            /** @enum {string} */
+            dropPayoutRule?: "ZERO" | "PRO_RATA" | "FULL";
             /** @enum {string} */
             feeModel?: "PER_JOINING" | "PER_SELECTION";
             feePaise?: number | null;

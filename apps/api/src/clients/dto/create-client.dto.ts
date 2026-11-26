@@ -1,5 +1,6 @@
 import {
   CLIENT_BILLING_CYCLES,
+  CLIENT_DROP_PAYOUT_RULES,
   CLIENT_MAX_LOCATIONS,
   CLIENT_REPLACEMENT_CONDITIONS_MAX,
   CLIENT_FEE_CTC_BASES,
@@ -8,6 +9,7 @@ import {
   CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
   type ClientBillingCycle,
+  type ClientDropPayoutRule,
   type ClientFeeCtcBasis,
   type ClientFeeModel,
   type ClientServiceType,
@@ -246,6 +248,15 @@ export class CreateClientDto {
     message: 'Choose monthly, on joining, on milestones or quarterly.',
   })
   billingCycle?: ClientBillingCycle | null;
+
+  /**
+   * What a drop after joining inside the replacement period does to the vendor payout and the incentive (T-2367,
+   * D-22367); left out = the stored value (Pro rata on a new client). A required column, so null is refused.
+   */
+  @ApiPropertyOptional({ enum: CLIENT_DROP_PAYOUT_RULES })
+  @unlessUndefined
+  @IsIn(CLIENT_DROP_PAYOUT_RULES, { message: 'Choose zero, pro rata or full.' })
+  dropPayoutRule?: ClientDropPayoutRule;
 
   /**
    * How the recruitment fee is earned; left out = the stored value (per joining on a new client). No `default` in the

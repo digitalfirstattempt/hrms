@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { defaultPermission, isGrantablePermission } from "./permissions.js";
+import { ROLES } from "./roles.js";
 import {
   CLIENT_BILLING_CYCLE_FIELD,
+  CLIENT_COMMERCIAL_FIELD_LABEL,
+  CLIENT_DROP_PAYOUT_RULES,
+  CLIENT_DROP_PAYOUT_RULE_FIELD,
+  CLIENT_DROP_PAYOUT_RULE_LABEL,
+  DEFAULT_CLIENT_DROP_PAYOUT_RULE,
   CLIENT_COMMERCIAL_FIELDS,
   CLIENT_FEE_HISTORY_ROLES,
   CLIENT_STATUS_LABEL,
@@ -144,5 +151,31 @@ describe("clientFieldsForServiceType (T-2344, D-22344)", () => {
 describe("CLIENT_BILLING_CYCLE_FIELD (T-2347a, D-22347a)", () => {
   it("names the billing cycle one way for every client type", () => {
     expect(CLIENT_BILLING_CYCLE_FIELD).toEqual({ label: "Billing cycle", hint: "How often the client is invoiced" });
+  });
+});
+
+describe("client drop payout rule (T-2367)", () => {
+  it("lists Zero, Pro rata and Full with a label each, Pro rata by default", () => {
+    expect(CLIENT_DROP_PAYOUT_RULES).toEqual(["ZERO", "PRO_RATA", "FULL"]);
+    expect(Object.keys(CLIENT_DROP_PAYOUT_RULE_LABEL).sort()).toEqual([...CLIENT_DROP_PAYOUT_RULES].sort());
+    expect(DEFAULT_CLIENT_DROP_PAYOUT_RULE).toBe("PRO_RATA");
+    expect(CLIENT_DROP_PAYOUT_RULE_FIELD.label).toBe("Drop payout rule");
+  });
+
+  it("is a commercial field, so an edit leaves a before and after row and sends an approved client back", () => {
+    expect(CLIENT_COMMERCIAL_FIELDS).toContain("dropPayoutRule");
+    expect(CLIENT_COMMERCIAL_FIELD_LABEL.dropPayoutRule).toBe("Drop payout rule");
+  });
+
+  it("is common to every service type (a required column, never refused on Payroll Staffing)", () => {
+    expect(RECRUITMENT_ONLY_CLIENT_FIELDS as readonly string[]).not.toContain("dropPayoutRule");
+  });
+
+  it("is edited by the roles that edit a client: the Owner and a Manager, nobody else even by a grant", () => {
+    for (const role of ROLES) {
+      const may = role === "BOSS" || role === "MANAGER";
+      expect(defaultPermission(role, "clients", "edit")).toBe(may);
+      expect(isGrantablePermission(role, "clients", "edit")).toBe(may);
+    }
   });
 });

@@ -37,6 +37,17 @@ export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
 export const DROP_HOLD_REASON =
   'The candidate was dropped. The payout is held until a replacement joins.';
 
+/**
+ * The note of a liability the client's drop payout rule proposed at the drop (T-2367, D-22367). It marks the row as the
+ * rule's: a replacement joining (or a return to Joined) before approval rejects it, and its approval lifts the drop hold.
+ */
+export const DROP_RULE_NOTE =
+  "Proposed by the client's drop payout rule when the candidate dropped inside the replacement period.";
+
+/** Why a waiting drop-rule liability is rejected when the drop hold is lifted (T-2367, D-22367). */
+export const DROP_RULE_REJECTED_NOTE =
+  'A replacement joined, or the candidate is back at Joined, so the payout is restored and the drop rule does not apply.';
+
 /** Why the own payout of a replacement is cancelled when the dropped placement's held payout is restored (T-1747, FLOW-048). */
 export const REPLACEMENT_SEAT_REASON =
   'This joining replaces a dropped candidate whose held payout was restored, so the seat is paid once, on the original payout.';
@@ -675,7 +686,8 @@ async function holdDuePayout(
 /**
  * Lifts the hold a drop put on the payout (T-1720): the replacement joining was linked, or the candidate is back at Joined.
  * The row is the original one, so it is paid under the terms it was raised on. Only a hold with the drop's reason is lifted;
- * a manager's own hold stays. `where` names the payout's joining by id or by submission.
+ * a manager's own hold stays. The drop payout rule's waiting liabilities on the joining's payouts are rejected too, held
+ * or not (T-2367). `where` names the payout's joining by id or by submission. Returns how many holds were lifted.
  */
 export async function releaseDropHold(
   tx: Prisma.TransactionClient,
@@ -714,7 +726,48 @@ export async function releaseDropHold(
       },
     });
   }
+  await rejectDropRuleLiabilities(tx, joining, userId);
   return lifted;
+}
+
+/**
+ * Rejects every liability the drop payout rule proposed on the joining's payouts, whatever the payout's status (T-2367,
+ * D-22367): a replacement joined or the candidate is back at Joined, so the seat's original terms are restored and win
+ * over a rule that was not yet approved. A payout already paid at the drop had no hold to lift but still got the rule's
+ * liability, so this does not depend on a lifted hold. An approved or manual liability stands. One LIABILITY_REJECTED
+ * event per rejected row, at the payout's status; a row decided meanwhile is left alone.
+ */
+async function rejectDropRuleLiabilities(
+  tx: Prisma.TransactionClient,
+  joining: Prisma.JoiningWhereInput,
+  userId: string,
+): Promise<void> {
+  const waiting = await tx.vendorPayoutLiability.findMany({
+    where: { status: 'PROPOSED', note: DROP_RULE_NOTE, payout: { joining } },
+    select: { id: true, payout: { select: { id: true, status: true } } },
+  });
+  for (const { id, payout } of waiting) {
+    const { count } = await tx.vendorPayoutLiability.updateMany({
+      where: { id, status: 'PROPOSED' },
+      data: {
+        status: 'REJECTED',
+        decidedById: userId,
+        decidedAt: new Date(),
+        decisionNote: DROP_RULE_REJECTED_NOTE,
+      },
+    });
+    if (count === 0) continue;
+    await tx.vendorPayoutEvent.create({
+      data: {
+        payoutId: payout.id,
+        kind: 'LIABILITY_REJECTED',
+        fromStatus: payout.status,
+        toStatus: payout.status,
+        note: DROP_RULE_REJECTED_NOTE,
+        byId: userId,
+      },
+    });
+  }
 }
 
 /**
