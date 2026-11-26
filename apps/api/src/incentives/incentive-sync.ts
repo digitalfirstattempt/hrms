@@ -557,8 +557,9 @@ export function coveredByOriginalTerm(): Prisma.JoiningWhereInput {
 /**
  * A joining dropped after joining inside the replacement period whose client's drop payout rule still pays an incentive
  * (T-2367a, D-22367a): the submission is live and Dropped, the joining has its drop day, the drop opened a replacement
- * case that is still `OPEN` (the clause's own test, `openReplacementCase`), and the client's rule is Pro rata or Full. A
- * Zero client, a drop outside the period (no case) or a cancelled case is not one; a fulfilled case is the replacement
+ * case (the clause's own test, `openReplacementCase`) that is `OPEN` or `CANCELLED`, and the client's rule is Pro rata
+ * or Full. A cancelled case (no replacement) keeps it payable: the client rule already settled the payout (T-2367aaa,
+ * Owner answer). A Zero client or a drop outside the period (no case) is not one; a fulfilled case is the replacement
  * path (`COUNTED_JOINING`). The raise sweep prices it with `raisedDropAmountPaise`.
  */
 export const DROPPED_PAYABLE_JOINING: Prisma.JoiningWhereInput = {
@@ -574,14 +575,14 @@ export const DROPPED_PAYABLE_JOINING: Prisma.JoiningWhereInput = {
       },
     ],
   },
-  replacementCases: { some: { status: 'OPEN' } },
+  replacementCases: { some: { status: { in: ['OPEN', 'CANCELLED'] } } },
 };
 
 /**
  * A joining whose incentive still counts (T-1748): one that is Joined, a dropped one whose seat a replacement
  * filled (FULFILLED case), whose held incentive was restored under its original terms, or a dropped one inside the
- * replacement period whose client's drop payout rule pays (`DROPPED_PAYABLE_JOINING`, T-2367a), so the cut or full
- * incentive the rule keeps can be approved and paid.
+ * replacement period whose client's drop payout rule pays (`DROPPED_PAYABLE_JOINING`, T-2367a; its case open or
+ * cancelled, T-2367aaa), so the cut or full incentive the rule keeps can be approved and paid.
  */
 export const COUNTED_JOINING: Prisma.JoiningWhereInput = {
   OR: [

@@ -147,7 +147,8 @@ type DropRaise = Pick<
 
 /**
  * What a per-joining raise writes for a joining (T-2367a, D-22367, D-22367a): a Joined one its full amount. A joining
- * dropped inside the replacement period (`DROPPED_PAYABLE_JOINING`) before its incentive was raised gets what the client's
+ * dropped inside the replacement period (`DROPPED_PAYABLE_JOINING`, its case open or cancelled, T-2367aaa) before its
+ * incentive was raised gets what the client's
  * drop payout rule keeps (`raisedDropAmountPaise`, the one pro-rata formula), over the replacement days the case was
  * opened on (`commercialFor`, as `openReplacementCase`): Pro rata the share served, the full amount kept in
  * `amountBeforeDropPaise` so a replacement joining or a return to Joined restores it (`releaseIncentiveHold`); Full the

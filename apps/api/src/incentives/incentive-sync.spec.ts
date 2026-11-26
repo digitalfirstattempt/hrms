@@ -640,7 +640,7 @@ describe('undoing the drop payout rule on a restore (T-2367, D-22367)', () => {
 });
 
 describe('a joining dropped before its incentive was raised (T-2367a, D-22367a)', () => {
-  it('is Dropped, live, with a drop day, an OPEN case and a Pro rata or Full client rule', () => {
+  it('is Dropped, live, with a drop day, an OPEN or CANCELLED case and a Pro rata or Full client rule (T-2367aaa)', () => {
     expect(DROPPED_PAYABLE_JOINING).toEqual({
       droppedOn: { not: null },
       submission: {
@@ -654,8 +654,23 @@ describe('a joining dropped before its incentive was raised (T-2367a, D-22367a)'
           },
         ],
       },
-      replacementCases: { some: { status: 'OPEN' } },
+      replacementCases: { some: { status: { in: ['OPEN', 'CANCELLED'] } } },
     });
+  });
+
+  it('keeps a cancelled case payable but never a fulfilled one, which is the replacement path (T-2367aaa)', () => {
+    const statuses = (
+      DROPPED_PAYABLE_JOINING.replacementCases as {
+        some: { status: { in: string[] } };
+      }
+    ).some.status.in;
+    expect(statuses).toContain('CANCELLED');
+    expect(statuses).toContain('OPEN');
+    expect(statuses).not.toContain('FULFILLED');
+  });
+
+  it('never counts a Zero client rule (T-2367aaa)', () => {
+    expect(JSON.stringify(DROPPED_PAYABLE_JOINING)).not.toContain('ZERO');
   });
 
   it('counts for approve and pay next to Joined and a fulfilled replacement', () => {

@@ -1118,6 +1118,33 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
     expect(created).not.toHaveBeenCalled();
   });
 
+  it('still raises a joining whose case was cancelled, once: a second sweep after the cancel writes nothing (T-2367aaa)', async () => {
+    for (const dropRule of ['PRO_RATA', 'FULL'] as const) {
+      const first = await sweep({ dropRule, returned: [{ id: 'inc-1' }] });
+      expect(first.wheres[0]).toContain('"CANCELLED"');
+      expect(first.rows).toHaveLength(1);
+      expect(first.rows[0]).not.toHaveProperty('heldAt');
+      expect(first.rows[0]).not.toHaveProperty('holdReason');
+      expect(first.result.raised).toBe(1);
+      // The row exists now: the insert skips it (skipDuplicates) and no second RAISED event is written.
+      const second = await sweep({ dropRule, returned: [] });
+      expect(second.created).toHaveBeenCalledWith(
+        expect.objectContaining({ skipDuplicates: true }),
+      );
+      expect(second.events).not.toHaveBeenCalled();
+      expect(second.result.raised).toBe(0);
+      expect(second.wheres[0]).toContain(
+        '"incentives":{"none":{"ruleId":"rule","status":{"not":"LAPSED"}}}',
+      );
+    }
+  });
+
+  it('raises nothing under Zero after a cancel either (T-2367aaa)', async () => {
+    const { created, wheres } = await sweep({ dropRule: 'ZERO' });
+    expect(created).not.toHaveBeenCalled();
+    expect(wheres[0]).not.toContain('"ZERO"');
+  });
+
   it('raises nothing for a dropped joining not yet matured', async () => {
     // Joined 2026-10-20 with 90 billing days: due 2027-01-18, after today.
     const { created } = await sweep({
@@ -1128,12 +1155,12 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
     expect(created).not.toHaveBeenCalled();
   });
 
-  it('asks only for drops inside the period under a paying rule: an OPEN case, Pro rata or Full, a drop day', async () => {
+  it('asks only for drops inside the period under a paying rule: an OPEN or CANCELLED case, Pro rata or Full, a drop day', async () => {
     const { wheres } = await sweep();
     expect(wheres[0]).toContain(JSON.stringify(DROPPED_PAYABLE_JOINING));
     expect(wheres[0]).toContain('"dropPayoutRule":{"in":["PRO_RATA","FULL"]}');
     expect(wheres[0]).toContain(
-      '"replacementCases":{"some":{"status":"OPEN"}}',
+      '"replacementCases":{"some":{"status":{"in":["OPEN","CANCELLED"]}}}',
     );
     expect(wheres[0]).toContain('"droppedOn":{"not":null}');
     // A Joined joining still counts the same way, and the replacement guard stays.
