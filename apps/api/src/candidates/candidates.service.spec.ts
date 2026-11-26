@@ -777,12 +777,20 @@ describe('CandidatesService.list', () => {
     let extra: {
       $queryRaw: ReturnType<typeof vi.fn>;
       candidateContact: { findMany: ReturnType<typeof vi.fn> };
-      submission: { findMany: ReturnType<typeof vi.fn> };
+      submission: {
+        findMany: ReturnType<typeof vi.fn>;
+        groupBy: ReturnType<typeof vi.fn>;
+      };
     };
 
     beforeEach(() => {
       extra = {
-        $queryRaw: vi.fn().mockResolvedValue([{ candidateId: CALL_ID }]),
+        $queryRaw: vi.fn().mockResolvedValue([
+          {
+            candidateId: CALL_ID,
+            createdAt: new Date('2026-11-20T10:00:00Z'),
+          },
+        ]),
         candidateContact: {
           findMany: vi.fn().mockResolvedValue([
             {
@@ -793,7 +801,10 @@ describe('CandidatesService.list', () => {
             },
           ]),
         },
-        submission: { findMany: vi.fn().mockResolvedValue([]) },
+        submission: {
+          findMany: vi.fn().mockResolvedValue([]),
+          groupBy: vi.fn().mockResolvedValue([]),
+        },
       };
       Object.assign(prisma, extra);
     });
@@ -802,7 +813,57 @@ describe('CandidatesService.list', () => {
       const res = await service.list(caller, { page: 1, pageSize: 20 });
       expect(extra.$queryRaw).not.toHaveBeenCalled();
       expect(extra.candidateContact.findMany).not.toHaveBeenCalled();
+      expect(extra.submission.groupBy).not.toHaveBeenCalled();
       expect(res.items[0]).not.toHaveProperty('drop');
+    });
+
+    it('leaves out a candidate back in a pipeline since the drop, in the same where as the count (T-2358a)', async () => {
+      extra.submission.groupBy
+        .mockResolvedValueOnce([
+          {
+            candidateId: CALL_ID,
+            _max: { updatedAt: new Date('2026-11-21T10:00:00Z') },
+          },
+        ])
+        .mockResolvedValueOnce([]);
+      await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        notInterested: true,
+      });
+      const active = extra.submission.groupBy.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      // The active-submission read stays in the caller's submission scope.
+      expect(active.where.AND[0]).toEqual({ ownerId: caller.id });
+      const args = prisma.candidate.findMany.mock.calls[0][0] as {
+        where: { AND: { AND?: unknown[] }[] };
+      };
+      const view = args.where.AND.find((t) => Array.isArray(t.AND));
+      expect(view?.AND?.[1]).toEqual({ id: { notIn: [CALL_ID] } });
+      expect(prisma.candidate.count).toHaveBeenCalledWith({
+        where: args.where,
+      });
+    });
+
+    it('keeps a call candidate whose live submission is older than the call (T-2358a)', async () => {
+      extra.submission.groupBy
+        .mockResolvedValueOnce([
+          {
+            candidateId: CALL_ID,
+            _max: { updatedAt: new Date('2026-11-19T10:00:00Z') },
+          },
+        ])
+        .mockResolvedValueOnce([]);
+      await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        notInterested: true,
+      });
+      const args = prisma.candidate.findMany.mock.calls[0][0] as {
+        where: { AND: { AND?: unknown[] }[] };
+      };
+      expect(args.where.AND.some((t) => Array.isArray(t.AND))).toBe(false);
     });
 
     it("filters by the agency's Not interested calls or a scoped dropped submission, inside the candidate scope", async () => {

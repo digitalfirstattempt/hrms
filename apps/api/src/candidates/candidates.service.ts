@@ -65,8 +65,9 @@ import { resumeText } from './resume-text.js';
 import type { ParsedResumeResponse } from './dto/parsed-resume.response.js';
 import { LimitsService } from '../limits/limits.service.js';
 import {
+  backInPipelineIds,
   dropsFor,
-  notInterestedCallIds,
+  notInterestedCalls,
   notInterestedWhere,
 } from './not-interested.js';
 
@@ -377,10 +378,12 @@ export class CandidatesService {
     }
     if (query.q) filters.push(candidateSearch(query.q));
     if (query.notInterested) {
+      const calls = await notInterestedCalls(this.prisma, caller.agencyId);
       filters.push(
         notInterestedWhere(
           caller,
-          await notInterestedCallIds(this.prisma, caller.agencyId),
+          calls.map((c) => c.candidateId),
+          await backInPipelineIds(this.prisma, caller, calls),
         ),
       );
     }
