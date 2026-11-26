@@ -149,6 +149,11 @@ describe('Interviews (e2e)', () => {
     await prisma.permissionOverride.deleteMany({
       where: { updatedById: { in: userIds } },
     });
+    // A Recruiter's No show raises a drop request (T-2357, D-22357).
+    await prisma.stageRequestStatusChange.deleteMany({
+      where: { request: { submission: mine } },
+    });
+    await prisma.stageChangeRequest.deleteMany({ where: { submission: mine } });
     await prisma.interviewChange.deleteMany({
       where: { interview: { submission: mine } },
     });

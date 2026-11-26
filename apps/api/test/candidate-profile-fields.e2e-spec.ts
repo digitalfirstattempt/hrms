@@ -167,6 +167,8 @@ describe('Candidate profile fields (e2e, T-1647)', () => {
       gender: 'FEMALE',
       skills: 'Tally, GST filing',
       education: 'B.Com',
+      // The resume states no total experience (T-2354).
+      experienceMonths: null,
     });
     expect(await mine()).toBe(before);
   });

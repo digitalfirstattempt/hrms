@@ -160,6 +160,25 @@ describe('Replacement cases (e2e)', () => {
       stage: 'DROPPED',
     }).expect(200);
 
+  /**
+   * The case a drop after joining inside the replacement period opened on its own (T-2365, D-22365), as the list shows
+   * it. A second open by hand is refused (409, one live case per joining).
+   */
+  async function openedByDrop(joiningId: string): Promise<CaseBody> {
+    const row = await prisma.replacementCase.findFirstOrThrow({
+      where: { originalJoiningId: joiningId, status: 'OPEN' },
+      select: { id: true },
+    });
+    const list = await get(
+      c.manager,
+      '/replacement-cases?status=OPEN&pageSize=100',
+    ).expect(200);
+    const found = (list.body.items as CaseBody[]).find((x) => x.id === row.id);
+    expect(found).toBeDefined();
+    await post(c.manager, '/replacement-cases', { joiningId }).expect(409);
+    return found!;
+  }
+
   beforeAll(async () => {
     for (const key of Object.keys(MAIL_ENV)) {
       savedEnv.set(key, process.env[key]);
@@ -293,34 +312,28 @@ describe('Replacement cases (e2e)', () => {
     await post(c.manager, '/replacement-cases', {
       joiningId: original.joiningId,
     }).expect(400);
-    await drop(original.submissionId);
 
     // The JD's live days would override the client's deadline (T-1746); with none, the client's 5 apply. The clause
-    // was copied onto the joining at Joined, so the drop is still inside it.
+    // was copied onto the joining at Joined, so the drop is still inside it, and the drop opens the case (T-2365).
     await prisma.requirement.update({
       where: { id: requirementId },
       data: { replacementDays: null },
     });
-    let opened: request.Response;
+    let body: CaseBody;
     try {
-      opened = await post(c.manager, '/replacement-cases', {
-        joiningId: original.joiningId,
-      }).expect(201);
+      await drop(original.submissionId);
+      // One live case per joining: a second open by hand is a 409.
+      body = await openedByDrop(original.joiningId);
     } finally {
       await prisma.requirement.update({
         where: { id: requirementId },
         data: { replacementDays: 3650 },
       });
     }
-    const body = opened.body as CaseBody;
     expect(body.status).toBe('OPEN');
     expect(body.deadlineOn).toBe(addDays(TODAY, 5));
     expect(body.daysLeft).toBe(5);
     expect(body.overdue).toBe(false);
-    // One live case per joining.
-    await post(c.manager, '/replacement-cases', {
-      joiningId: original.joiningId,
-    }).expect(409);
 
     // A replacement that is the dropped joining, or has not joined, is refused.
     await post(c.manager, `/replacement-cases/${body.id}/link`, {
@@ -352,10 +365,8 @@ describe('Replacement cases (e2e)', () => {
     // The same joining cannot replace two candidates.
     const other = await placed('2026-11-04', false);
     await drop(other.submissionId);
-    const second = await post(c.manager, '/replacement-cases', {
-      joiningId: other.joiningId,
-    }).expect(201);
-    await post(c.manager, `/replacement-cases/${second.body.id}/link`, {
+    const second = await openedByDrop(other.joiningId);
+    await post(c.manager, `/replacement-cases/${second.id}/link`, {
       replacementJoiningId: replacement.joiningId,
     }).expect(409);
   });
@@ -363,18 +374,12 @@ describe('Replacement cases (e2e)', () => {
   it('the Link picker lists only Joined placements of the client not already used as replacements (T-2102)', async () => {
     const original = await placed('2026-11-04', false);
     await drop(original.submissionId);
-    const opened = await post(c.manager, '/replacement-cases', {
-      joiningId: original.joiningId,
-    }).expect(201);
+    const opened = await openedByDrop(original.joiningId);
     const used = await placed('2026-12-02', false);
     const free = await placed('2026-12-03', false);
-    await post(
-      c.manager,
-      `/replacement-cases/${opened.body.id as string}/link`,
-      {
-        replacementJoiningId: used.joiningId,
-      },
-    ).expect(200);
+    await post(c.manager, `/replacement-cases/${opened.id}/link`, {
+      replacementJoiningId: used.joiningId,
+    }).expect(200);
     const ids = async (query: string) =>
       (
         (await get(c.manager, `/joinings?${query}&pageSize=100`).expect(200))
@@ -399,26 +404,42 @@ describe('Replacement cases (e2e)', () => {
           status: true,
           heldAt: true,
           holdReason: true,
-          events: { select: { kind: true }, orderBy: { createdAt: 'asc' } },
+          // Rows of one transaction share `createdAt`; `seq` is the insertion order.
+          events: { select: { kind: true }, orderBy: { seq: 'asc' } },
         },
+      });
+    // The client's drop payout rule is the default Pro rata (T-2367, D-22367): the drop also proposes a liability.
+    const ruleLiabilities = (joiningId: string) =>
+      prisma.vendorPayoutLiability.findMany({
+        where: { payout: { joiningId } },
+        select: { status: true, rule: true },
       });
     const original = await placed('2026-11-05', true);
     await drop(original.submissionId);
     const afterDrop = await held(original.joiningId);
     expect(afterDrop.status).toBe('DUE');
     expect(afterDrop.heldAt).not.toBeNull();
-    expect(afterDrop.events.map((e) => e.kind)).toEqual(['CREATED', 'HELD']);
+    expect(afterDrop.events.map((e) => e.kind)).toEqual([
+      'CREATED',
+      'HELD',
+      'LIABILITY_RECORDED',
+    ]);
+    expect(await ruleLiabilities(original.joiningId)).toEqual([
+      { status: 'PROPOSED', rule: 'PRO_RATA' },
+    ]);
 
-    const opened = await post(c.manager, '/replacement-cases', {
-      joiningId: original.joiningId,
-    }).expect(201);
+    const opened = await openedByDrop(original.joiningId);
     const replacement = await placed('2026-12-02', false);
-    await post(c.manager, `/replacement-cases/${opened.body.id}/link`, {
+    await post(c.manager, `/replacement-cases/${opened.id}/link`, {
       replacementJoiningId: replacement.joiningId,
     }).expect(200);
     const released = await held(original.joiningId);
     expect(released.status).toBe('DUE');
     expect(released.heldAt).toBeNull();
+    // The replacement restores the original terms, so the rule's waiting liability is rejected.
+    expect(await ruleLiabilities(original.joiningId)).toEqual([
+      { status: 'REJECTED', rule: 'PRO_RATA' },
+    ]);
     // Released is not approved: it still needs approval (and client receipt) before it can be paid.
     const releasedRow = await prisma.vendorPayout.findFirstOrThrow({
       where: { joiningId: original.joiningId },
@@ -434,7 +455,9 @@ describe('Replacement cases (e2e)', () => {
     expect(released.events.map((e) => e.kind)).toEqual([
       'CREATED',
       'HELD',
+      'LIABILITY_RECORDED',
       'RELEASED',
+      'LIABILITY_REJECTED',
     ]);
 
     // A manager's own hold has another reason, so a replacement does not lift it.
@@ -447,11 +470,9 @@ describe('Replacement cases (e2e)', () => {
       reason: 'Checking documents.',
     }).expect(200);
     await drop(manual.submissionId);
-    const second = await post(c.manager, '/replacement-cases', {
-      joiningId: manual.joiningId,
-    }).expect(201);
+    const second = await openedByDrop(manual.joiningId);
     const replacement2 = await placed('2026-12-03', false);
-    await post(c.manager, `/replacement-cases/${second.body.id}/link`, {
+    await post(c.manager, `/replacement-cases/${second.id}/link`, {
       replacementJoiningId: replacement2.joiningId,
     }).expect(200);
     expect((await held(manual.joiningId)).heldAt).not.toBeNull();
@@ -495,20 +516,26 @@ describe('Replacement cases (e2e)', () => {
     const originalIncentive = await incentiveOf(original.joiningId, 'APPROVED');
 
     await drop(original.submissionId);
-    const held = await prisma.incentive.findUniqueOrThrow({
+    // The drop sends the approved incentive back for approval; the client's default Pro rata rule (T-2367, D-22367)
+    // then cuts it to the share of the period served, keeps the full amount for a restore and lifts the drop hold.
+    const cut = await prisma.incentive.findUniqueOrThrow({
       where: { id: originalIncentive.id },
-      select: { status: true, heldAt: true, approvedAt: true },
+      select: {
+        status: true,
+        heldAt: true,
+        approvedAt: true,
+        amountPaise: true,
+        amountBeforeDropPaise: true,
+        events: { select: { kind: true } },
+      },
     });
-    expect(held.status).toBe('PENDING');
-    expect(held.heldAt).not.toBeNull();
-    expect(held.approvedAt).toBeNull();
-    // Approving a held incentive is refused until the replacement joins.
-    const refused = await post(
-      c.boss,
-      `/incentives/${originalIncentive.id}/approve`,
-      {},
-    ).expect(409);
-    expect(JSON.stringify(refused.body)).toContain('on hold');
+    expect(cut.status).toBe('PENDING');
+    expect(cut.heldAt).toBeNull();
+    expect(cut.approvedAt).toBeNull();
+    expect(cut.amountBeforeDropPaise).toBe(100_000);
+    expect(cut.amountPaise).toBeGreaterThan(0);
+    expect(cut.amountPaise).toBeLessThan(100_000);
+    expect(cut.events.map((e) => e.kind)).toContain('REDUCED');
     const listed = await request(app.getHttpServer())
       .get('/api/v1/incentives?pageSize=100')
       .set('Cookie', c.boss)
@@ -517,11 +544,9 @@ describe('Replacement cases (e2e)', () => {
       listed.body.items.find(
         (i: { id: string }) => i.id === originalIncentive.id,
       ).onHold,
-    ).toBe(true);
+    ).toBe(false);
 
-    const opened = await post(c.manager, '/replacement-cases', {
-      joiningId: original.joiningId,
-    }).expect(201);
+    const opened = await openedByDrop(original.joiningId);
     // The replacement is a vendor candidate too, so it raised its own payout and has its own open incentive.
     const replacement = await placed('2026-12-04', true);
     const replacementIncentive = await incentiveOf(
@@ -534,7 +559,7 @@ describe('Replacement cases (e2e)', () => {
     });
     expect(ownPayout.status).toBe('DUE');
 
-    await post(c.manager, `/replacement-cases/${opened.body.id}/link`, {
+    await post(c.manager, `/replacement-cases/${opened.id}/link`, {
       replacementJoiningId: replacement.joiningId,
     }).expect(200);
 
@@ -549,12 +574,14 @@ describe('Replacement cases (e2e)', () => {
 
     const incentives = await prisma.incentive.findMany({
       where: { id: { in: [originalIncentive.id, replacementIncentive.id] } },
-      select: { id: true, status: true, heldAt: true },
+      select: { id: true, status: true, heldAt: true, amountPaise: true },
     });
     const byId = new Map(incentives.map((i) => [i.id, i]));
+    // The cut is undone: the original amount is back (T-2367).
     expect(byId.get(originalIncentive.id)).toMatchObject({
       status: 'PENDING',
       heldAt: null,
+      amountPaise: 100_000,
     });
     expect(byId.get(replacementIncentive.id)?.status).toBe('LAPSED');
     // Restored, so it can be approved again.
@@ -568,15 +595,13 @@ describe('Replacement cases (e2e)', () => {
   it('cancels with a reason, which a new case may follow', async () => {
     const original = await placed('2026-11-05', false);
     await drop(original.submissionId);
-    const opened = await post(c.manager, '/replacement-cases', {
-      joiningId: original.joiningId,
-    }).expect(201);
-    await post(c.manager, `/replacement-cases/${opened.body.id}/cancel`, {
+    const opened = await openedByDrop(original.joiningId);
+    await post(c.manager, `/replacement-cases/${opened.id}/cancel`, {
       reason: '  ',
     }).expect(400);
     const cancelled = await post(
       c.manager,
-      `/replacement-cases/${opened.body.id}/cancel`,
+      `/replacement-cases/${opened.id}/cancel`,
       { reason: 'The client withdrew the opening.' },
     ).expect(200);
     expect((cancelled.body as CaseBody).status).toBe('CANCELLED');
@@ -624,10 +649,14 @@ describe('Replacement cases (e2e)', () => {
       joiningId: original.joiningId,
     }).expect(400);
     expect(early.body.message).toMatch(/before the joining date 1 Nov 2026/);
+    // Outside the period (late or early) the drop opened no case; a correction into it opens one (T-2365, D-22365).
+    expect(
+      await prisma.replacementCase.count({
+        where: { originalJoiningId: original.joiningId },
+      }),
+    ).toBe(0);
     await fix('2026-11-06');
-    await post(c.manager, '/replacement-cases', {
-      joiningId: original.joiningId,
-    }).expect(201);
+    expect((await openedByDrop(original.joiningId)).status).toBe('OPEN');
   });
 
   it('refuses a placement whose job has no approved replacement days', async () => {
@@ -689,10 +718,8 @@ describe('Replacement cases (e2e)', () => {
     try {
       const original = await placed('2026-11-08', false);
       await drop(original.submissionId);
-      const res = await post(c.manager, '/replacement-cases', {
-        joiningId: original.joiningId,
-      }).expect(201);
-      expect((res.body as CaseBody).deadlineOn).toBe(addDays(TODAY, 20));
+      const opened = await openedByDrop(original.joiningId);
+      expect(opened.deadlineOn).toBe(addDays(TODAY, 20));
     } finally {
       await prisma.requirement.update({
         where: { id: requirementId },
@@ -728,10 +755,7 @@ describe('Replacement cases (e2e)', () => {
   it('reminds at 3 days, 1 day and the due day, once each', async () => {
     const original = await placed('2026-11-07', false);
     await drop(original.submissionId);
-    const opened = await post(c.manager, '/replacement-cases', {
-      joiningId: original.joiningId,
-    }).expect(201);
-    const id = opened.body.id as string;
+    const { id } = await openedByDrop(original.joiningId);
     const keys = async () =>
       (
         await prisma.notification.findMany({
@@ -801,10 +825,7 @@ describe('Replacement cases (e2e)', () => {
   it('a missed deadline alerts the Owner and Manager once and offers a liability on the dropped payout, held until approved (T-1700)', async () => {
     const original = await placed('2026-11-10', true, recruiter.id);
     await drop(original.submissionId);
-    const opened = await post(c.manager, '/replacement-cases', {
-      joiningId: original.joiningId,
-    }).expect(201);
-    const id = opened.body.id as string;
+    const { id } = await openedByDrop(original.joiningId);
     const overdueKey = `replacement-overdue:${id}`;
     const told = (userId: string) =>
       prisma.notification.count({
@@ -840,20 +861,24 @@ describe('Replacement cases (e2e)', () => {
     expect((await payouts(c.recruiter)).status).toBe(403);
     await get(c.manager, '/vendor-payouts?joiningId=nope').expect(400);
 
-    // Recorded through the liability API it waits for a decision and deducts nothing yet.
-    const recorded = await post(
-      c.boss,
-      `/vendor-payouts/${payout.id}/liabilities`,
-      { reason: 'REPLACED', droppedOn: TODAY },
-    ).expect(201);
-    expect(recorded.body.status).toBe('PROPOSED');
+    // The drop already proposed the client's Pro rata liability (T-2367, D-22367): it waits for a decision and deducts
+    // nothing yet, and a second one by hand is refused.
+    const recorded = await prisma.vendorPayoutLiability.findFirstOrThrow({
+      where: { payoutId: payout.id },
+      select: { id: true, status: true, rule: true },
+    });
+    expect(recorded).toMatchObject({ status: 'PROPOSED', rule: 'PRO_RATA' });
+    await post(c.boss, `/vendor-payouts/${payout.id}/liabilities`, {
+      reason: 'REPLACED',
+      droppedOn: TODAY,
+    }).expect(409);
     const before = await prisma.vendorPayoutAdjustment.count({
       where: { payoutId: payout.id },
     });
     expect(before).toBe(0);
     await post(
       c.manager,
-      `/vendor-payouts/liabilities/${recorded.body.id as string}/approve`,
+      `/vendor-payouts/liabilities/${recorded.id}/approve`,
     ).expect(200);
     expect(
       await prisma.vendorPayoutAdjustment.count({
@@ -865,10 +890,7 @@ describe('Replacement cases (e2e)', () => {
   it('tells the assigned Recruiter and the Manager, never another Recruiter or Accounts (T-1719)', async () => {
     const original = await placed('2026-11-08', false, recruiter.id);
     await drop(original.submissionId);
-    const opened = await post(c.manager, '/replacement-cases', {
-      joiningId: original.joiningId,
-    }).expect(201);
-    const id = opened.body.id as string;
+    const { id } = await openedByDrop(original.joiningId);
     await prisma.replacementCase.update({
       where: { id },
       data: { deadlineOn: toDbDate(addDays(TODAY, 3)) },
@@ -892,10 +914,7 @@ describe('Replacement cases (e2e)', () => {
   it('emails the recruiter, vendor and Manager on request, only inside scope and only while open (T-1719)', async () => {
     const original = await placed('2026-11-09', true, recruiter.id);
     await drop(original.submissionId);
-    const opened = await post(c.manager, '/replacement-cases', {
-      joiningId: original.joiningId,
-    }).expect(201);
-    const id = opened.body.id as string;
+    const { id } = await openedByDrop(original.joiningId);
     const url = `/replacement-cases/${id}/email-reminder`;
 
     // Moves to Joined mail their own confirmation; start counting after them.

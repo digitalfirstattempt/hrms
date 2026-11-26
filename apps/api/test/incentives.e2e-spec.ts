@@ -1456,7 +1456,7 @@ describe('Incentives (e2e)', () => {
       expect(live).toEqual([{ ruleId: null, amountPaise: 250_000 }]);
     });
 
-    it('holds a term row on a drop and a replacement of the standing original earns none (T-2317, FLOW-048)', async () => {
+    it('cuts a term row on a drop by the client rule and a replacement of the standing original earns none (T-2317, FLOW-048, T-2367)', async () => {
       const jobR = await prisma.requirement.create({
         data: {
           clientId: termClientId,
@@ -1500,7 +1500,8 @@ describe('Incentives (e2e)', () => {
         amountPaise: 300_000,
       });
 
-      // The drop holds the term row, which has no rule, like any other.
+      // The drop treats the term row, which has no rule, like any other: the client's default Pro rata drop payout rule
+      // (T-2367, D-22367) cuts it to the share of the period served and keeps the full amount for a restore.
       const originalSubmission = await prisma.joining.findUniqueOrThrow({
         where: { id: original },
         select: { submissionId: true },
@@ -1514,25 +1515,41 @@ describe('Incentives (e2e)', () => {
           )
         ).status,
       ).toBe(200);
-      expect((await termRow(original))[0]?.heldAt).not.toBeNull();
-
-      // The replacement raises its own term row until it is linked, then that row lapses and the original is released.
-      const opened = await post(manager, '/replacement-cases', {
-        joiningId: original,
+      const cut = await prisma.incentive.findUniqueOrThrow({
+        where: { id: originalRow!.id },
+        select: {
+          status: true,
+          amountPaise: true,
+          amountBeforeDropPaise: true,
+        },
       });
-      expect(opened.status, JSON.stringify(opened.body)).toBe(201);
+      expect(cut.status).toBe('PENDING');
+      expect(cut.amountBeforeDropPaise).toBe(300_000);
+      expect(cut.amountPaise).toBeLessThan(300_000);
+
+      // The drop inside the period opened the case (T-2365, D-22365); a second by hand is refused.
+      const opened = await prisma.replacementCase.findFirstOrThrow({
+        where: { originalJoiningId: original, status: 'OPEN' },
+        select: { id: true },
+      });
+      expect(
+        (await post(manager, '/replacement-cases', { joiningId: original }))
+          .status,
+      ).toBe(409);
+      // The replacement raises its own term row until it is linked, then that row lapses and the original is restored.
       const replacement = await joinOn(jobR.id, ann);
       expect((await post(boss, '/incentives/refresh')).status).toBe(200);
       expect(await termRow(replacement)).toHaveLength(1);
       const linked = await post(
         manager,
-        `/replacement-cases/${opened.body.id}/link`,
+        `/replacement-cases/${opened.id}/link`,
         { replacementJoiningId: replacement },
       );
       expect(linked.status, JSON.stringify(linked.body)).toBe(200);
       expect((await termRow(original))[0]).toMatchObject({
         status: 'PENDING',
         heldAt: null,
+        amountPaise: 300_000,
       });
       expect((await termRow(replacement)).map((r) => r.status)).toEqual([
         'LAPSED',
