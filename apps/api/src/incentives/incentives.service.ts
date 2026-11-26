@@ -514,7 +514,7 @@ export class IncentivesService {
     );
   }
 
-  /** A per-joining incentive needs its candidate still at Joined, or a dropped seat a replacement filled (`COUNTED_JOINING`); a slab month has no joining. */
+  /** A per-joining incentive needs its candidate still at Joined, a dropped seat a replacement filled, or a drop under a paying client rule whose case is open or cancelled (`COUNTED_JOINING`, T-2367aaa); a slab month has no joining. */
   private async assertStillCounted(
     tx: Prisma.TransactionClient,
     joiningId: string | null,

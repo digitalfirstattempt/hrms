@@ -121,7 +121,8 @@ export function isReceiptTerm(term: PayoutTermValues | undefined): boolean {
 
 /**
  * The joinings a closure-slab term counts for one person on one job in the month of `joiningDay`: Joined now, or dropped
- * inside the replacement period under a paying client drop rule (`DROPPED_PAYABLE_JOINING`, T-2367a, D-22367a: the same
+ * inside the replacement period under a paying client drop rule (`DROPPED_PAYABLE_JOINING`, T-2367a, D-22367a, its case
+ * open or cancelled, T-2367aaa: the same
  * set the term pass raises for, so a dropped joining is priced at a count that includes itself), owned by them (or by
  * someone who reports to them, a Team Lead's team), joining date in that India month.
  */

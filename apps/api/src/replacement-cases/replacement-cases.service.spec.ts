@@ -365,3 +365,117 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     expect(lapseReplacementIncentives).not.toHaveBeenCalled();
   });
 });
+
+describe('ReplacementCasesService: a cancelled case keeps the incentive as it is (T-2367aaa, D-22367a)', () => {
+  const caseRow = (status = 'OPEN') => ({
+    status,
+    originalJoiningId: 'j1',
+    originalJoining: {
+      submission: { requirement: { clientId: 'cl' } },
+    },
+  });
+
+  function cancelMock(updated = 1, status = 'OPEN') {
+    const { prisma, service } = mock();
+    const db = prisma as unknown as Record<string, Record<string, unknown>>;
+    db.replacementCase.findFirst = vi.fn().mockResolvedValue(caseRow(status));
+    db.replacementCase.updateMany = vi
+      .fn()
+      .mockResolvedValue({ count: updated });
+    const incentive = {
+      updateMany: vi.fn(),
+      update: vi.fn(),
+      count: vi.fn(),
+    };
+    db.incentive = incentive;
+    const transaction = vi.fn();
+    (db as Record<string, unknown>).$transaction = transaction;
+    vi.mocked(releaseIncentiveHold).mockReset();
+    vi.mocked(lapseReplacementIncentives).mockReset();
+    vi.mocked(releaseDropHold).mockReset();
+    return { prisma: db, service, incentive, transaction };
+  }
+
+  it('closes the case CANCELLED and never holds, cuts, restores or lapses an incentive', async () => {
+    const { prisma, service, incentive, transaction } = cancelMock();
+    await service.cancel(caller(), 'case1', { reason: 'No replacement.' }, NOW);
+    expect(prisma.replacementCase.updateMany).toHaveBeenCalledWith({
+      where: { id: 'case1', status: 'OPEN' },
+      data: {
+        status: 'CANCELLED',
+        note: 'No replacement.',
+        closedById: 'me',
+        closedAt: NOW,
+      },
+    });
+    expect(incentive.updateMany).not.toHaveBeenCalled();
+    expect(incentive.update).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+    expect(releaseIncentiveHold).not.toHaveBeenCalled();
+    expect(lapseReplacementIncentives).not.toHaveBeenCalled();
+    expect(releaseDropHold).not.toHaveBeenCalled();
+  });
+
+  it('is 409 for a case already closed, and touches no incentive', async () => {
+    const { service, incentive } = cancelMock(0, 'CANCELLED');
+    await expect(
+      service.cancel(caller(), 'case1', { reason: 'Again.' }, NOW),
+    ).rejects.toThrow(ConflictException);
+    expect(incentive.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('is 404 for a case outside the write scope', async () => {
+    const { prisma, service } = cancelMock();
+    prisma.replacementCase.findFirst = vi.fn().mockResolvedValue(null);
+    await expect(
+      service.cancel(caller('RECRUITER'), 'case1', { reason: 'No.' }, NOW),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.replacementCase.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('lets a new case open after a cancel: only a case not cancelled blocks it', async () => {
+    const { prisma, service } = mock();
+    await service.open(caller(), 'j1', NOW);
+    expect(prisma.replacementCase.findFirst).toHaveBeenCalledWith({
+      where: { originalJoiningId: 'j1', status: { not: 'CANCELLED' } },
+      select: { id: true },
+    });
+    expect(prisma.replacementCase.create).toHaveBeenCalledOnce();
+  });
+
+  it('a replacement linked to the new case follows the one-seat rule: the original still stands, so the replacement lapses', async () => {
+    const { prisma, service } = mock();
+    const tx = {
+      replacementCase: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      incentive: { count: vi.fn().mockResolvedValue(1) },
+    };
+    vi.mocked(releaseDropHold).mockReset().mockResolvedValue(0);
+    vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(releaseIncentiveHold).mockReset().mockResolvedValue(0);
+    vi.mocked(lapseReplacementIncentives).mockReset().mockResolvedValue(1);
+    const db = prisma as unknown as Record<string, Record<string, unknown>>;
+    db.replacementCase.findFirst = vi.fn().mockResolvedValue(caseRow('OPEN'));
+    db.joining.findFirst = vi.fn().mockResolvedValue({
+      id: 'j2',
+      submission: { requirement: { clientId: 'cl' } },
+    });
+    (db as Record<string, unknown>).$transaction = vi.fn(
+      (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+    );
+    await service.link(caller(), 'case2', 'j2', NOW);
+    expect(tx.replacementCase.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'case2', status: 'OPEN' },
+      }),
+    );
+    expect(tx.incentive.count).toHaveBeenCalledWith({
+      where: {
+        joiningId: 'j1',
+        status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+      },
+    });
+    expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
+  });
+});
