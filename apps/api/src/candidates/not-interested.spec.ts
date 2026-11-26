@@ -1,11 +1,14 @@
 import { BadRequestException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
+  ACTIVE_SUBMISSION,
+  backInPipeline,
+  backInPipelineIds,
   dropsFor,
   droppedSubmissionWhere,
   newestDrop,
   NOT_INTERESTED_CALL_MAX,
-  notInterestedCallIds,
+  notInterestedCalls,
   notInterestedWhere,
   reprocessFrom,
   TOO_MANY_NOT_INTERESTED,
@@ -104,7 +107,7 @@ describe('droppedSubmissionWhere (T-2358)', () => {
 
 describe('notInterestedWhere (T-2358)', () => {
   it('matches the Not interested calls or a dropped submission', () => {
-    expect(notInterestedWhere(boss, [C1, C2])).toEqual({
+    expect(notInterestedWhere(boss, [C1, C2], [])).toEqual({
       OR: [
         { id: { in: [C1, C2] } },
         { submissions: { some: droppedSubmissionWhere(boss) } },
@@ -113,13 +116,27 @@ describe('notInterestedWhere (T-2358)', () => {
   });
 
   it('leaves the call term out when no newest call was Not interested', () => {
-    expect(notInterestedWhere(recruiter, [])).toEqual({
+    expect(notInterestedWhere(recruiter, [], [])).toEqual({
       OR: [{ submissions: { some: droppedSubmissionWhere(recruiter) } }],
+    });
+  });
+
+  it('leaves out the candidates back in a pipeline since the drop (T-2358a)', () => {
+    expect(notInterestedWhere(boss, [C1], [C2])).toEqual({
+      AND: [
+        {
+          OR: [
+            { id: { in: [C1] } },
+            { submissions: { some: droppedSubmissionWhere(boss) } },
+          ],
+        },
+        { id: { notIn: [C2] } },
+      ],
     });
   });
 });
 
-describe('notInterestedCallIds (T-2358)', () => {
+describe('notInterestedCalls (T-2358)', () => {
   function sqlOf(mock: ReturnType<typeof vi.fn>): {
     text: string;
     values: unknown[];
@@ -132,15 +149,18 @@ describe('notInterestedCallIds (T-2358)', () => {
   }
 
   it("reads the newest call per candidate in the caller's agency, unarchived, and keeps Not interested", async () => {
-    const $queryRaw = vi
-      .fn()
-      .mockResolvedValue([{ candidateId: C1 }, { candidateId: C2 }]);
-    const ids = await notInterestedCallIds(
+    const rows = [
+      { candidateId: C1, createdAt: new Date('2026-11-15T10:00:00Z') },
+      { candidateId: C2, createdAt: new Date('2026-11-16T10:00:00Z') },
+    ];
+    const $queryRaw = vi.fn().mockResolvedValue(rows);
+    const calls = await notInterestedCalls(
       { $queryRaw } as unknown as PrismaService,
       AGENCY,
     );
-    expect(ids).toEqual([C1, C2]);
+    expect(calls).toEqual(rows);
     const { text, values } = sqlOf($queryRaw);
+    expect(text).toContain('SELECT t."candidateId", t."createdAt" FROM');
     expect(text).toContain('DISTINCT ON (cc."candidateId")');
     expect(text).toContain('ORDER BY cc."candidateId", cc."createdAt" DESC');
     expect(text).toContain('c."archivedAt" IS NULL');
@@ -151,17 +171,18 @@ describe('notInterestedCallIds (T-2358)', () => {
   it('returns no ids when nobody said Not interested', async () => {
     const $queryRaw = vi.fn().mockResolvedValue([]);
     await expect(
-      notInterestedCallIds({ $queryRaw } as unknown as PrismaService, AGENCY),
+      notInterestedCalls({ $queryRaw } as unknown as PrismaService, AGENCY),
     ).resolves.toEqual([]);
   });
 
   it('accepts exactly the cap', async () => {
     const rows = Array.from({ length: NOT_INTERESTED_CALL_MAX }, (_, i) => ({
       candidateId: String(i),
+      createdAt: new Date(0),
     }));
     const $queryRaw = vi.fn().mockResolvedValue(rows);
     await expect(
-      notInterestedCallIds({ $queryRaw } as unknown as PrismaService, AGENCY),
+      notInterestedCalls({ $queryRaw } as unknown as PrismaService, AGENCY),
     ).resolves.toHaveLength(NOT_INTERESTED_CALL_MAX);
   });
 
@@ -170,16 +191,248 @@ describe('notInterestedCallIds (T-2358)', () => {
       { length: NOT_INTERESTED_CALL_MAX + 1 },
       (_, i) => ({
         candidateId: String(i),
+        createdAt: new Date(0),
       }),
     );
     const $queryRaw = vi.fn().mockResolvedValue(rows);
-    const err = await notInterestedCallIds(
+    const err = await notInterestedCalls(
       { $queryRaw } as unknown as PrismaService,
       AGENCY,
     ).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(BadRequestException);
     expect((err as BadRequestException).getStatus()).toBe(400);
     expect((err as BadRequestException).message).toBe(TOO_MANY_NOT_INTERESTED);
+  });
+});
+
+describe('backInPipeline (T-2358a)', () => {
+  const at = (iso: string) => new Date(iso);
+
+  it('is true for a submission changed after the drop', () => {
+    expect(
+      backInPipeline(
+        at('2026-11-21T10:00:00Z'),
+        undefined,
+        at('2026-11-20T10:00:00Z'),
+      ),
+    ).toBe(true);
+  });
+
+  it('is false for a submission last changed before the drop', () => {
+    expect(
+      backInPipeline(
+        at('2026-11-19T10:00:00Z'),
+        undefined,
+        at('2026-11-20T10:00:00Z'),
+      ),
+    ).toBe(false);
+  });
+
+  it('is false at the same instant as the drop (the drop wins a tie)', () => {
+    expect(
+      backInPipeline(
+        at('2026-11-20T10:00:00Z'),
+        at('2026-11-20T10:00:00Z'),
+        null,
+      ),
+    ).toBe(false);
+  });
+
+  it('measures from the later of the call and the drop', () => {
+    // Changed after the drop but before a newer Not interested call: still in the view.
+    expect(
+      backInPipeline(
+        at('2026-11-21T10:00:00Z'),
+        at('2026-11-22T10:00:00Z'),
+        at('2026-11-20T10:00:00Z'),
+      ),
+    ).toBe(false);
+    // Changed after a call that came before the drop, but before the drop: still in the view.
+    expect(
+      backInPipeline(
+        at('2026-11-19T10:00:00Z'),
+        at('2026-11-18T10:00:00Z'),
+        at('2026-11-20T10:00:00Z'),
+      ),
+    ).toBe(false);
+  });
+
+  it('is true when neither a call nor a drop is known', () => {
+    expect(
+      backInPipeline(at('2026-11-21T10:00:00Z'), undefined, undefined),
+    ).toBe(true);
+  });
+});
+
+describe('backInPipelineIds (T-2358a, D-22358a)', () => {
+  const C3 = '00000000-0000-4000-8000-000000000103';
+  const C4 = '00000000-0000-4000-8000-000000000104';
+  const C5 = '00000000-0000-4000-8000-000000000105';
+  const DROP_AT = new Date('2026-11-20T10:00:00Z');
+  const BEFORE = new Date('2026-11-19T10:00:00Z');
+  const AFTER = new Date('2026-11-21T10:00:00Z');
+
+  function db(
+    active: { candidateId: string; _max: { updatedAt: Date | null } }[],
+    drops: { candidateId: string; _max: { updatedAt: Date | null } }[] = [],
+  ) {
+    const groupBy = vi
+      .fn()
+      .mockResolvedValueOnce(active)
+      .mockResolvedValueOnce(drops);
+    return {
+      groupBy,
+      prisma: { submission: { groupBy } } as unknown as PrismaService,
+    };
+  }
+
+  it("groups the caller's scoped active submissions of the view's candidates, bounded", async () => {
+    const { groupBy, prisma } = db([]);
+    const calls = [{ candidateId: C1, createdAt: DROP_AT }];
+    await expect(backInPipelineIds(prisma, recruiter, calls)).resolves.toEqual(
+      [],
+    );
+    expect(groupBy).toHaveBeenCalledTimes(1);
+    expect(groupBy).toHaveBeenCalledWith({
+      by: ['candidateId'],
+      where: {
+        AND: [
+          { ownerId: recruiter.id },
+          { archivedAt: null, stage: { not: 'DROPPED' } },
+          { candidate: notInterestedWhere(recruiter, [C1], []) },
+        ],
+      },
+      _max: { updatedAt: true },
+      orderBy: { candidateId: 'asc' },
+      take: NOT_INTERESTED_CALL_MAX + 1,
+    });
+  });
+
+  it('counts a Joined submission as active: only Dropped and archived rows are left out', () => {
+    expect(ACTIVE_SUBMISSION).toEqual({
+      archivedAt: null,
+      stage: { not: 'DROPPED' },
+    });
+  });
+
+  it("binds the Owner's reads to the agency", async () => {
+    const { groupBy, prisma } = db([
+      { candidateId: C1, _max: { updatedAt: AFTER } },
+    ]);
+    await backInPipelineIds(prisma, boss, []);
+    const first = groupBy.mock.calls[0][0] as { where: { AND: unknown[] } };
+    expect(first.where.AND[0]).toEqual({
+      requirement: { client: { agencyId: AGENCY } },
+    });
+    const second = groupBy.mock.calls[1][0] as {
+      where: { AND: unknown[] };
+      take: number;
+    };
+    expect(second.where.AND).toEqual([
+      { candidateId: { in: [C1] } },
+      droppedSubmissionWhere(boss),
+    ]);
+    expect(second.take).toBe(1);
+  });
+
+  it('hides a live submission moved after the drop and keeps one untouched since before it', async () => {
+    const { prisma } = db(
+      [
+        { candidateId: C1, _max: { updatedAt: AFTER } },
+        { candidateId: C2, _max: { updatedAt: BEFORE } },
+      ],
+      [
+        { candidateId: C1, _max: { updatedAt: DROP_AT } },
+        { candidateId: C2, _max: { updatedAt: DROP_AT } },
+      ],
+    );
+    await expect(backInPipelineIds(prisma, manager, [])).resolves.toEqual([C1]);
+  });
+
+  it('hides a candidate who joined after the drop (a Joined row is active)', async () => {
+    const { prisma } = db(
+      [{ candidateId: C3, _max: { updatedAt: AFTER } }],
+      [{ candidateId: C3, _max: { updatedAt: DROP_AT } }],
+    );
+    await expect(backInPipelineIds(prisma, boss, [])).resolves.toEqual([C3]);
+  });
+
+  it('keeps a candidate dropped again: the newer drop is later than their other active row', async () => {
+    const { prisma } = db(
+      [{ candidateId: C4, _max: { updatedAt: AFTER } }],
+      [
+        {
+          candidateId: C4,
+          _max: { updatedAt: new Date('2026-11-22T10:00:00Z') },
+        },
+      ],
+    );
+    await expect(backInPipelineIds(prisma, boss, [])).resolves.toEqual([]);
+  });
+
+  it('hides a call-only candidate with a live submission after the call, keeps one with an older live row', async () => {
+    const { prisma } = db([
+      { candidateId: C1, _max: { updatedAt: AFTER } },
+      { candidateId: C5, _max: { updatedAt: BEFORE } },
+    ]);
+    const calls = [
+      { candidateId: C1, createdAt: DROP_AT },
+      { candidateId: C5, createdAt: DROP_AT },
+    ];
+    await expect(backInPipelineIds(prisma, boss, calls)).resolves.toEqual([C1]);
+  });
+
+  it('measures a call candidate from the later of the call and a scoped drop', async () => {
+    const { prisma } = db(
+      [{ candidateId: C1, _max: { updatedAt: AFTER } }],
+      [
+        {
+          candidateId: C1,
+          _max: { updatedAt: new Date('2026-11-22T10:00:00Z') },
+        },
+      ],
+    );
+    await expect(
+      backInPipelineIds(prisma, boss, [{ candidateId: C1, createdAt: BEFORE }]),
+    ).resolves.toEqual([]);
+  });
+
+  it('skips a group with no updatedAt', async () => {
+    const { prisma } = db([{ candidateId: C1, _max: { updatedAt: null } }]);
+    await expect(backInPipelineIds(prisma, boss, [])).resolves.toEqual([]);
+  });
+
+  it('accepts exactly the cap', async () => {
+    const active = Array.from({ length: NOT_INTERESTED_CALL_MAX }, (_, i) => ({
+      candidateId: String(i),
+      _max: { updatedAt: BEFORE },
+    }));
+    const { prisma } = db(active, []);
+    await expect(backInPipelineIds(prisma, boss, [])).resolves.toHaveLength(
+      NOT_INTERESTED_CALL_MAX,
+    );
+  });
+
+  it('answers 400 past the cap without reading drops', async () => {
+    const active = Array.from(
+      { length: NOT_INTERESTED_CALL_MAX + 1 },
+      (_, i) => ({ candidateId: String(i), _max: { updatedAt: AFTER } }),
+    );
+    const { groupBy, prisma } = db(active);
+    const err = await backInPipelineIds(prisma, boss, []).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect((err as BadRequestException).getStatus()).toBe(400);
+    expect((err as BadRequestException).message).toBe(TOO_MANY_NOT_INTERESTED);
+    expect(groupBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches nothing for Accounts', async () => {
+    const { groupBy, prisma } = db([]);
+    await backInPipelineIds(prisma, accounts, []);
+    const first = groupBy.mock.calls[0][0] as { where: { AND: unknown[] } };
+    expect(first.where.AND[0]).toEqual({ id: { in: [] } });
   });
 });
 

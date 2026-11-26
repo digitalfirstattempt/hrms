@@ -13,7 +13,8 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 /*
  * The Not interested view of Candidates (T-2358, D-22358). A candidate is in it when their newest call outcome is
  * Not interested, or when a submission the caller can see was dropped as Not interested, Rejected or No show
- * (`REPROCESS_DROP_STATUSES`, T-2357).
+ * (`REPROCESS_DROP_STATUSES`, T-2357). A candidate back in a pipeline since that drop is left out (T-2358a, D-22358a):
+ * one with a live submission (not dropped, not archived, Joined included) changed after their newest drop or call.
  */
 
 /** At most this many candidates whose newest call was Not interested are matched at once (one agency); more is a 400. */
@@ -38,30 +39,36 @@ export function droppedSubmissionWhere(
 
 /**
  * The candidate filter of the view. `callIds` are the candidates whose newest call was Not interested
- * (`notInterestedCallIds`); the caller's candidate scope is applied by the list itself.
+ * (`notInterestedCalls`); `hiddenIds` are those back in a pipeline since (`backInPipelineIds`). The caller's candidate
+ * scope is applied by the list itself.
  */
 export function notInterestedWhere(
   caller: Caller,
   callIds: string[],
+  hiddenIds: string[],
 ): Prisma.CandidateWhereInput {
   const terms: Prisma.CandidateWhereInput[] = [
     { submissions: { some: droppedSubmissionWhere(caller) } },
   ];
   if (callIds.length > 0) terms.unshift({ id: { in: callIds } });
-  return { OR: terms };
+  if (hiddenIds.length === 0) return { OR: terms };
+  return { AND: [{ OR: terms }, { id: { notIn: hiddenIds } }] };
 }
 
+/** A candidate's newest call, when it was Not interested. */
+export type NotInterestedCall = { candidateId: string; createdAt: Date };
+
 /**
- * Ids of the agency's unarchived candidates whose newest call outcome is Not interested. Prisma can't pick the newest
+ * The agency's unarchived candidates whose newest call outcome is Not interested, with that call's time. Prisma can't pick the newest
  * contact per candidate in a filter, so this is one SQL query (agency-bound); 400 past `NOT_INTERESTED_CALL_MAX`.
  */
-export async function notInterestedCallIds(
+export async function notInterestedCalls(
   prisma: Pick<PrismaService, '$queryRaw'>,
   agencyId: string,
-): Promise<string[]> {
-  const rows = await prisma.$queryRaw<{ candidateId: string }[]>`
-    SELECT t."candidateId" FROM (
-      SELECT DISTINCT ON (cc."candidateId") cc."candidateId", cc."outcome"
+): Promise<NotInterestedCall[]> {
+  const rows = await prisma.$queryRaw<NotInterestedCall[]>`
+    SELECT t."candidateId", t."createdAt" FROM (
+      SELECT DISTINCT ON (cc."candidateId") cc."candidateId", cc."outcome", cc."createdAt"
       FROM "candidate_contacts" cc
       JOIN "candidates" c ON c."id" = cc."candidateId"
       WHERE c."agencyId" = ${agencyId} AND c."archivedAt" IS NULL
@@ -72,7 +79,88 @@ export async function notInterestedCallIds(
   if (rows.length > NOT_INTERESTED_CALL_MAX) {
     throw new BadRequestException(TOO_MANY_NOT_INTERESTED);
   }
-  return rows.map((r) => r.candidateId);
+  return rows;
+}
+
+/** A submission still in a pipeline (any stage but Dropped, Joined included) and not archived. */
+export const ACTIVE_SUBMISSION: Prisma.SubmissionWhereInput = {
+  archivedAt: null,
+  stage: { not: 'DROPPED' },
+};
+
+/**
+ * True when a candidate's active submission changed (`activeAt`: created or moved, its `updatedAt`) after their newest
+ * qualifying drop or Not interested call. With neither it is true: nothing keeps them in the view.
+ */
+export function backInPipeline(
+  activeAt: Date,
+  callAt: Date | undefined,
+  dropAt: Date | null | undefined,
+): boolean {
+  const since = Math.max(
+    callAt?.getTime() ?? -Infinity,
+    dropAt?.getTime() ?? -Infinity,
+  );
+  return activeAt.getTime() > since;
+}
+
+/**
+ * Ids of the view's candidates back in a pipeline since their drop (T-2358a, D-22358a): an `ACTIVE_SUBMISSION` in the
+ * caller's `submissionScope` whose newest `updatedAt` is later than both the Not interested call and the newest
+ * qualifying dropped submission (its `updatedAt`, so both sides use the same clock). Prisma can't compare rows in a
+ * filter, so this is two grouped reads, bounded by `NOT_INTERESTED_CALL_MAX` (more is a 400).
+ */
+export async function backInPipelineIds(
+  prisma: Pick<PrismaService, 'submission'>,
+  caller: Caller,
+  calls: NotInterestedCall[],
+): Promise<string[]> {
+  const active = await prisma.submission.groupBy({
+    by: ['candidateId'],
+    where: {
+      AND: [
+        submissionScope(caller),
+        ACTIVE_SUBMISSION,
+        {
+          candidate: notInterestedWhere(
+            caller,
+            calls.map((c) => c.candidateId),
+            [],
+          ),
+        },
+      ],
+    },
+    _max: { updatedAt: true },
+    orderBy: { candidateId: 'asc' },
+    take: NOT_INTERESTED_CALL_MAX + 1,
+  });
+  if (active.length > NOT_INTERESTED_CALL_MAX) {
+    throw new BadRequestException(TOO_MANY_NOT_INTERESTED);
+  }
+  if (active.length === 0) return [];
+  const ids = active.map((a) => a.candidateId);
+  const drops = await prisma.submission.groupBy({
+    by: ['candidateId'],
+    where: {
+      AND: [{ candidateId: { in: ids } }, droppedSubmissionWhere(caller)],
+    },
+    _max: { updatedAt: true },
+    orderBy: { candidateId: 'asc' },
+    take: ids.length,
+  });
+  const callAt = new Map(calls.map((c) => [c.candidateId, c.createdAt]));
+  const dropAt = new Map(drops.map((d) => [d.candidateId, d._max.updatedAt]));
+  return active
+    .filter(
+      (a) =>
+        a._max.updatedAt !== null &&
+        backInPipeline(
+          a._max.updatedAt,
+          callAt.get(a.candidateId),
+          dropAt.get(a.candidateId),
+        ),
+    )
+    .map((a) => a.candidateId);
 }
 
 /**
