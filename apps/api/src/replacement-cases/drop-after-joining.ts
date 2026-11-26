@@ -135,7 +135,7 @@ export type DropRuleOutcome = {
  * Applies the client's drop payout rule to a placement dropped inside its replacement period (T-2367, D-22367, Owner
  * answer 2026-11-26), in the drop's transaction: the vendor payout gets the liability the rule presets
  * (`presetDropLiability`, `PROPOSED`, in its own savepoint so a refused write leaves nothing behind) and the open
- * incentives are lapsed, cut or kept (`applyDropIncentiveRule`). The client fee and its invoices are never touched:
+ * incentives are lapsed, cut, or (Full, T-2367aa) released from the drop's hold (`applyDropIncentiveRule`). The client fee and its invoices are never touched:
  * Accounts raises a credit note by hand.
  */
 export async function applyDropPayoutRule(

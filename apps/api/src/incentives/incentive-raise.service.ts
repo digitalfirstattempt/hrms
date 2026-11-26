@@ -31,7 +31,6 @@ import { commercialFor } from '../invoices/rate-snapshot.js';
 import {
   coveredByOriginal,
   coveredByOriginalTerm,
-  DROP_HOLD_REASON,
   DROPPED_PAYABLE_JOINING,
   raisedDropAmountPaise,
 } from './incentive-sync.js';
@@ -143,7 +142,7 @@ const PER_JOINING_RAISABLE: Prisma.JoiningWhereInput = {
 /** The columns of a new incentive row the client's drop payout rule decides (T-2367a). */
 type DropRaise = Pick<
   Prisma.IncentiveCreateManyInput,
-  'amountPaise' | 'amountBeforeDropPaise' | 'heldAt' | 'holdReason'
+  'amountPaise' | 'amountBeforeDropPaise'
 >;
 
 /**
@@ -152,8 +151,8 @@ type DropRaise = Pick<
  * drop payout rule keeps (`raisedDropAmountPaise`, the one pro-rata formula), over the replacement days the case was
  * opened on (`commercialFor`, as `openReplacementCase`): Pro rata the share served, the full amount kept in
  * `amountBeforeDropPaise` so a replacement joining or a return to Joined restores it (`releaseIncentiveHold`); Full the
- * whole, held for a replacement like a row raised before the drop (`applyDropIncentiveRule` leaves those held). Null
- * raises nothing: Zero, unknown replacement days, or a cut below 1 paise.
+ * whole with no hold, payable at once like a row raised before the drop (`applyDropIncentiveRule` lifts that one's hold;
+ * T-2367aa, D-22367a). Null raises nothing: Zero, unknown replacement days, or a cut below 1 paise.
  */
 export function dropRaise(
   joining: Pick<
@@ -179,7 +178,6 @@ export function dropRaise(
     };
   },
   amountPaise: number,
-  now: Date,
 ): DropRaise | null {
   const { droppedOn, submission } = joining;
   if (submission.stage !== 'DROPPED' || !droppedOn) return { amountPaise };
@@ -199,9 +197,6 @@ export function dropRaise(
     replacementDays,
   );
   if (kept < 1) return null;
-  if (rule === 'FULL') {
-    return { amountPaise, heldAt: now, holdReason: DROP_HOLD_REASON };
-  }
   return kept === amountPaise
     ? { amountPaise }
     : { amountPaise: kept, amountBeforeDropPaise: amountPaise };
@@ -357,12 +352,12 @@ export class IncentiveRaiseService {
     });
     const result: RaiseResult = { raised: 0, noFee: 0 };
     for (const rule of rules) {
-      for (const one of await this.raiseRule(rule, today, undefined, now)) {
+      for (const one of await this.raiseRule(rule, today)) {
         result.raised += one.raised;
         result.noFee += one.noFee;
       }
     }
-    for (const one of await this.raiseTerms(today, undefined, undefined, now)) {
+    for (const one of await this.raiseTerms(today)) {
       result.raised += one.raised;
       result.noFee += one.noFee;
     }
@@ -373,12 +368,7 @@ export class IncentiveRaiseService {
    * The raises one rule makes. A joining whose Recruiter (or Team Lead) holds a job term is left to the term sweep
    * (`raiseTerms`, T-2317, D-22317): a rule never prices it, so a term is priced once however many rules match.
    */
-  private async raiseRule(
-    rule: RuleRow,
-    today: string,
-    invoiceIds?: string[],
-    now: Date = new Date(),
-  ) {
+  private async raiseRule(rule: RuleRow, today: string, invoiceIds?: string[]) {
     if (invoiceIds) {
       // A payment only matters to a receipts rule; the term sweep reads the same invoices separately.
       return this.onReceipts(rule)
@@ -389,7 +379,7 @@ export class IncentiveRaiseService {
     if (this.onReceipts(rule)) {
       return [await this.raiseOnReceipts(rule, today, undefined)];
     }
-    return [await this.raisePerJoining(rule, today, now)];
+    return [await this.raisePerJoining(rule, today)];
   }
 
   /**
@@ -537,7 +527,6 @@ export class IncentiveRaiseService {
   private async raisePerJoining(
     rule: RuleRow,
     today: string,
-    now: Date,
   ): Promise<RaiseResult> {
     let raised = 0;
     let noFee = 0;
@@ -622,7 +611,7 @@ export class IncentiveRaiseService {
         }
         if (amountPaise === null || amountPaise < 1) continue;
         // A dropped joining gets what its client's drop payout rule keeps (T-2367a).
-        const kept = dropRaise(joining, amountPaise, now);
+        const kept = dropRaise(joining, amountPaise);
         if (!kept) continue;
         data.push({
           ruleId: rule.id,
@@ -786,7 +775,6 @@ export class IncentiveRaiseService {
     today: string,
     agencyId?: string,
     invoiceIds?: string[],
-    now: Date = new Date(),
   ): Promise<RaiseResult[]> {
     const thisMonth = monthStartOf(today);
     const from = lookbackStart(thisMonth);
@@ -853,7 +841,7 @@ export class IncentiveRaiseService {
             );
             if (!price) continue;
             // A dropped joining gets what its client's drop payout rule keeps (T-2367a).
-            const kept = dropRaise(joining, price.amountPaise, now);
+            const kept = dropRaise(joining, price.amountPaise);
             if (!kept) continue;
             data.push({
               ruleId: null,

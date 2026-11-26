@@ -22,7 +22,9 @@ vi.mock('../vendor-payouts/payout-drop-rule.js', () => ({
   presetDropLiability: vi.fn().mockResolvedValue({ status: 'NONE' }),
 }));
 vi.mock('../incentives/incentive-sync.js', () => ({
-  applyDropIncentiveRule: vi.fn().mockResolvedValue({ lapsed: 0, reduced: 0 }),
+  applyDropIncentiveRule: vi
+    .fn()
+    .mockResolvedValue({ lapsed: 0, reduced: 0, released: 0 }),
 }));
 
 const AGENCY = '00000000-0000-4000-8000-000000000001';
@@ -178,6 +180,7 @@ beforeEach(() => {
   vi.mocked(applyDropIncentiveRule).mockResolvedValue({
     lapsed: 0,
     reduced: 0,
+    released: 0,
   });
 });
 
@@ -639,11 +642,12 @@ describe('onDropAfterJoining: the client drop payout rule (T-2367)', () => {
     vi.mocked(applyDropIncentiveRule).mockResolvedValue({
       lapsed: 1,
       reduced: 0,
+      released: 0,
     });
     const { tx } = fakeTx({ dropPayoutRule: 'ZERO' });
     expect(await applyDropPayoutRule(tx, PLACEMENT, 'mover')).toEqual({
       payout: { status: 'PROPOSED', liabilityId: 'l1' },
-      incentives: { lapsed: 1, reduced: 0 },
+      incentives: { lapsed: 1, reduced: 0, released: 0 },
     });
   });
 });
