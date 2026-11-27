@@ -17,12 +17,13 @@ const CANDIDATES = "candidates";
 
 /**
  * The palette's entries for a section: each module, then each of its children as an entry of its own titled
- * "<Module>: <Child>" ("Invoices: Drafts", T-2370), except the child that repeats its module's slug.
+ * "<Module>: <Child>" ("Invoices: Drafts", "Lineups: Interviews", T-2370), except the child that repeats its module's
+ * title ("Invoices: Invoices"), which the module's own entry already covers.
  */
 export function paletteEntries(items: NavItem[]): { item: NavItem; title: string }[] {
   return items.flatMap((item) => [
     { item, title: item.title },
-    ...(item.children ?? []).filter((c) => c.slug !== item.slug).map((c) => ({ item: c, title: `${item.title}: ${c.title}` })),
+    ...(item.children ?? []).filter((c) => c.title !== item.title).map((c) => ({ item: c, title: `${item.title}: ${c.title}` })),
   ]);
 }
 
@@ -51,7 +52,7 @@ function PaletteBody({ sections, onGo }: { sections: NavSection[]; onGo: (href: 
             {paletteEntries(section.items).map(({ item, title }) => {
               const Icon = NAV_ICONS[item.icon];
               return (
-                <CommandItem key={item.slug} value={title} onSelect={() => onGo(navHref(item))}>
+                <CommandItem key={title} value={title} onSelect={() => onGo(navHref(item))}>
                   <Icon />
                   {title}
                 </CommandItem>

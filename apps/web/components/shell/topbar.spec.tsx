@@ -90,6 +90,18 @@ describe("Topbar", () => {
     expect(screen.getByText("Line-up sheet")).toBeTruthy();
   });
 
+  it("keeps each separator a sibling of the crumbs, never an <li> inside an <li>", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    show("BOSS", "/invoices/drafts");
+    const list = document.querySelector("ol");
+    expect(Array.from(list?.children ?? []).map((li) => li.getAttribute("data-slot"))).toEqual([
+      "breadcrumb-item", "breadcrumb-separator", "breadcrumb-item",
+    ]);
+    expect(document.querySelectorAll("li li")).toHaveLength(0);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
   it("shows one crumb and no link on the dashboard", () => {
     show("BOSS", "/dashboard");
     expect(screen.getByText("Dashboard").getAttribute("aria-current")).toBe("page");

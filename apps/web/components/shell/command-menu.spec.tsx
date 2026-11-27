@@ -33,10 +33,18 @@ describe("paletteEntries", () => {
     expect(titles).toContain("Cost sheet: Profitability");
   });
 
-  it("skips the child that repeats its module's slug", () => {
+  it("skips only the child that repeats its module's title", () => {
     const titles = paletteEntries(sectionItems("Finance")).map((e) => e.title);
     expect(titles).not.toContain("Invoices: Invoices");
     expect(titles).not.toContain("Cost sheet: Cost sheet");
+  });
+
+  it("keeps a first child whose title differs from its module, though it shares the slug", () => {
+    const entries = paletteEntries([...sectionItems("Business"), ...sectionItems("Hiring")]);
+    const titles = entries.map((e) => e.title);
+    expect(titles).toEqual(expect.arrayContaining(["Lineups: Interviews", "Clients: All clients", "Vendors: All vendors", "Sourcing: Leads"]));
+    expect(entries.find((e) => e.title === "Lineups: Interviews")?.item.slug).toBe("interviews");
+    expect(new Set(titles).size).toBe(titles.length);
   });
 
   it("keeps entries without children as they are", () => {
@@ -58,6 +66,15 @@ describe("CommandMenu", () => {
     await user.click(screen.getByRole("button", { name: "Search" }));
     await user.click(await screen.findByText("Invoices: Drafts"));
     expect(mocks.push).toHaveBeenCalledWith("/invoices/drafts");
+  });
+
+  it("finds the interviews page by typing 'Interviews'", async () => {
+    const user = userEvent.setup();
+    render(<CommandMenu sections={navForRole("RECRUITER").sections} />);
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.type(screen.getByRole("combobox"), "Interviews");
+    await user.click(await screen.findByText("Lineups: Interviews"));
+    expect(mocks.push).toHaveBeenCalledWith("/interviews");
   });
 
   it("goes to the line-up sheet with its query", async () => {
