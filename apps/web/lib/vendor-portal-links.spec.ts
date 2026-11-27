@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { VENDOR_PORTAL_LINKS, vendorPortalLinkFor, vendorPortalLinks, vendorSubmitHref } from "./vendor-portal-links";
+import { VENDOR_PORTAL_LINKS, vendorPortalLinkFor, vendorPortalLinks, vendorSubmissionHref, vendorSubmitHref } from "./vendor-portal-links";
 
 const hrefs = (links: { href: string }[]) => links.map((link) => link.href);
 
@@ -77,5 +77,21 @@ describe("vendorSubmitHref", () => {
     expect(vendorSubmitHref()).toBe("/vendor/submit");
     expect(vendorSubmitHref(null)).toBe("/vendor/submit");
     expect(vendorSubmitHref("")).toBe("/vendor/submit");
+  });
+});
+
+describe("vendorSubmissionHref (T-2375)", () => {
+  it("opens My submissions with that candidate's timeline", () => {
+    expect(vendorSubmissionHref("c1")).toBe("/vendor/submissions?open=c1");
+  });
+
+  it("encodes the id", () => {
+    expect(vendorSubmissionHref("a b&c")).toBe("/vendor/submissions?open=a%20b%26c");
+  });
+
+  it("opens the plain list without an id", () => {
+    expect(vendorSubmissionHref()).toBe("/vendor/submissions");
+    expect(vendorSubmissionHref(null)).toBe("/vendor/submissions");
+    expect(vendorSubmissionHref("")).toBe("/vendor/submissions");
   });
 });

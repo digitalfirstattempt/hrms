@@ -1,47 +1,13 @@
-"use client";
-
-import { VENDOR_CANDIDATE_STATUS_LABEL, type VendorCandidateStatus } from "@fa/shared";
-import { useState } from "react";
-import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
-import { Button } from "@/components/ui/button";
-import { formatDateTime } from "@/lib/datetime";
-import { useStatusHistory, type VendorSubmission } from "./queries";
-
-const TONE: Record<VendorCandidateStatus, Tone> = {
-  SCHEDULED: "info",
-  DONE: "info",
-  SELECTED: "success",
-  JOINING: "success",
-  REJECTED: "danger",
-  NOT_INTERESTED: "warning",
-  DROPPED: "danger",
-};
+import { VENDOR_CANDIDATE_STATUS_LABEL } from "@fa/shared";
+import { StatusBadge } from "@/components/patterns/status-badge";
+import { VENDOR_STATUS_TONE } from "./submission-timeline";
+import type { VendorSubmission } from "./queries";
 
 /**
- * The read-only status of one candidate and its history (T-1903, D-1736). The vendor cannot change it or schedule
- * an interview: First Attempt does both. The status and every step are the API's; nothing is worked out here.
+ * The read-only status pill of one candidate (T-1903, D-1736): the API's status in its words. Nothing while the agency
+ * has not reached one. The steps and their dates are in the timeline sheet (T-2375).
  */
-export function SubmissionStatus({ submission }: { submission: VendorSubmission }) {
-  const [open, setOpen] = useState(false);
-  const history = useStatusHistory(submission.id, open);
+export function SubmissionStatus({ submission }: { submission: Pick<VendorSubmission, "status" | "statusLabel"> }) {
   if (!submission.status) return null;
-  return (
-    <div className="grid justify-items-start gap-1">
-      <StatusBadge tone={TONE[submission.status]}>{submission.statusLabel ?? VENDOR_CANDIDATE_STATUS_LABEL[submission.status]}</StatusBadge>
-      <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        {open ? "Hide history" : "Status history"}
-      </Button>
-      {open && (
-        <ul className="grid gap-0.5 text-xs text-muted-foreground" aria-label={`Status history of ${submission.name}`}>
-          {history.isPending && <li>Loading…</li>}
-          {history.isError && <li>Could not load the history.</li>}
-          {history.data?.items.map((step) => (
-            <li key={`${step.status}-${step.at}`}>
-              <span className="font-medium text-foreground">{step.label}</span> · {formatDateTime(step.at)}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
+  return <StatusBadge tone={VENDOR_STATUS_TONE[submission.status]}>{submission.statusLabel ?? VENDOR_CANDIDATE_STATUS_LABEL[submission.status]}</StatusBadge>;
 }

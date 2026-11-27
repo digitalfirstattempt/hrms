@@ -10,7 +10,8 @@ import { requirementLabel, withSelected } from "./format";
 import { type AssignedRequirement, PICKER_SIZE, useRequirementChoices } from "./queries";
 
 export type Question = AssignedRequirement["prescreenQuestions"][number];
-export type Choice = { id: string; label: string; questions: Question[]; requiredFields: string[] };
+/** `job` is the assigned requirement itself: the submit wizard pins its client, location and salary (T-2375). */
+export type Choice = { id: string; label: string; questions: Question[]; requiredFields: string[]; job: AssignedRequirement };
 
 /** The picker's value for "none": a Select item cannot have an empty value. */
 const NO_REQUIREMENT = "none";
@@ -19,7 +20,7 @@ export type Answers = Record<string, string>;
 
 /** An assigned requirement as a picker choice: its label, questions and required fields. */
 export function toChoice(item: AssignedRequirement): Choice {
-  return { id: item.id, label: requirementLabel(item), questions: item.prescreenQuestions, requiredFields: item.requiredSubmissionFields };
+  return { id: item.id, label: requirementLabel(item), questions: item.prescreenQuestions, requiredFields: item.requiredSubmissionFields, job: item };
 }
 
 /** What the API takes: only the questions that were answered. */

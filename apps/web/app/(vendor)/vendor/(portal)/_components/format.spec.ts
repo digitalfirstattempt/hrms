@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_JDS_FILE_NAME, experienceToMonths, formatExperienceMonths, jdFileName, linkedJob, noticeLabel, requirementLabel, withSelected } from "./format";
+import { ALL_JDS_FILE_NAME, experienceToMonths, formatExperienceMonths, jdFileName, linkedJob, noticeLabel, pinnedJobRows, requirementLabel, withSelected } from "./format";
 
 describe("ALL_JDS_FILE_NAME", () => {
   it("is the zip name the API sends in its Content-Disposition, so both sides agree", () => {
@@ -118,5 +118,28 @@ describe("linkedJob (T-2372)", () => {
   it("is null for a job that is not one of the vendor's open jobs", () => {
     expect(linkedJob([a, b], "zzz")).toBeNull();
     expect(linkedJob([], "a")).toBeNull();
+  });
+});
+
+describe("pinnedJobRows (T-2375, spec R4)", () => {
+  const job = { clientName: "Deepa Textiles", location: "Pune", salaryMinPaise: 2_500_000, salaryMaxPaise: 3_500_000, salaryBasis: "MONTHLY_CTC" as const };
+
+  it("lists the client, the location and the salary range with its basis", () => {
+    expect(pinnedJobRows(job)).toEqual([
+      { label: "Client", value: "Deepa Textiles" },
+      { label: "Location", value: "Pune" },
+      { label: "Salary", value: "₹25,000 to ₹35,000 (Monthly CTC)" },
+    ]);
+  });
+
+  it.each([null, "", "   "])("shows Confidential Client for a hidden client name (%j), never a blank", (clientName) => {
+    expect(pinnedJobRows({ ...job, clientName })[0]).toEqual({ label: "Client", value: "Confidential Client" });
+  });
+
+  it("leaves a missing location and salary null (Not stated in the card)", () => {
+    const rows = pinnedJobRows({ ...job, location: null, salaryMinPaise: null, salaryMaxPaise: null });
+    expect(rows[1]).toEqual({ label: "Location", value: null });
+    expect(rows[2]).toEqual({ label: "Salary", value: null });
+    expect(pinnedJobRows({ ...job, location: "  " })[1]?.value).toBeNull();
   });
 });

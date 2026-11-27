@@ -1,9 +1,11 @@
 import {
   STAGES,
   VENDOR_CANDIDATE_STATUSES,
+  VENDOR_PAYOUT_STATUSES,
   type Page,
   type Stage,
   type VendorCandidateStatus,
+  type VendorPayoutStatus,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { CandidateResumeResponse } from '../../candidates/dto/candidate-resume.response.js';
@@ -12,6 +14,25 @@ import { CandidateResumeResponse } from '../../candidates/dto/candidate-resume.r
 export class VendorRejection {
   @ApiProperty()
   vendorFeedback: string;
+}
+
+/**
+ * The payout raised for a candidate's placement, as its status timeline needs it (T-2375, D-22375): the state and the
+ * two days only. No amount, rate, client or staff: the Payouts page (`GET /vendor-portal/payouts`) has the money.
+ */
+export class VendorSubmissionPayout {
+  @ApiProperty({ enum: VENDOR_PAYOUT_STATUSES })
+  status: VendorPayoutStatus;
+
+  /** A `DUE` payout that is on hold, so not payable yet. No reason is shown. */
+  @ApiProperty()
+  onHold: boolean;
+
+  @ApiProperty({ example: '2026-12-03' })
+  dueOn: string;
+
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-05' })
+  paidOn: string | null;
 }
 
 /**
@@ -87,6 +108,31 @@ export class VendorSubmissionResponse {
 
   @ApiProperty({ type: String, format: 'date-time' })
   submittedAt: string;
+
+  /**
+   * The payout of the candidate's placement (T-2375, D-22375): the live one, else the latest cancelled one. Null while
+   * none was raised, and always null for a recruiter seat, which cannot read payouts (403 on `/vendor-portal/payouts`).
+   */
+  @ApiProperty({ type: VendorSubmissionPayout, nullable: true })
+  payout: VendorSubmissionPayout | null;
+}
+
+/**
+ * How many candidates the signed-in vendor login has in all (T-2375, D-22375): the main login's are the vendor's, a
+ * recruiter seat's are its own. They follow the login's scope only, never the list's search or page.
+ */
+export class VendorSubmissionCounts {
+  /** Every candidate submitted. */
+  @ApiProperty({ type: 'integer' })
+  total: number;
+
+  /** Candidates with a live pipeline entry at Selected or Joined. */
+  @ApiProperty({ type: 'integer' })
+  selected: number;
+
+  /** Candidates with a live pipeline entry at Joined. */
+  @ApiProperty({ type: 'integer' })
+  joined: number;
 }
 
 /** One step of a candidate's vendor-visible status history (T-1903). */
@@ -128,4 +174,8 @@ export class VendorSubmissionPage implements Page<VendorSubmissionResponse> {
 
   @ApiProperty()
   pageSize: number;
+
+  /** Over all the login's candidates, whatever the search or page (T-2375). */
+  @ApiProperty({ type: VendorSubmissionCounts })
+  counts: VendorSubmissionCounts;
 }

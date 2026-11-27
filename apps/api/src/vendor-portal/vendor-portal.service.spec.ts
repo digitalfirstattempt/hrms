@@ -67,6 +67,8 @@ describe('VendorPortalService', () => {
     findFirst: vi.fn(),
   };
   const user = { findFirst: vi.fn() };
+  // The payout summaries of a page (T-2375): none unless a test gives some.
+  const vendorPayout = { findMany: vi.fn() };
   const requirement = { findFirst: vi.fn() };
   // The list runs an array of queries, `submit` an interactive transaction over `tx`.
   // The vendor is approved unless a test says so (T-846, D-295).
@@ -85,6 +87,7 @@ describe('VendorPortalService', () => {
   const pipelineStageRule = { findMany: vi.fn().mockResolvedValue([]) };
   const prisma = {
     candidate,
+    vendorPayout,
     user,
     vendor: vendorRow,
     pipelineStageRule,
@@ -130,6 +133,8 @@ describe('VendorPortalService', () => {
     agreementAcceptance.findFirst.mockResolvedValue({ version: 1 });
     vendorRow.findUnique.mockReset();
     vendorRow.findUnique.mockResolvedValue({ verificationStatus: 'APPROVED' });
+    vendorPayout.findMany.mockReset();
+    vendorPayout.findMany.mockResolvedValue([]);
     service = new VendorPortalService(
       prisma,
       candidates,
@@ -154,6 +159,185 @@ describe('VendorPortalService', () => {
       AND: [{ vendorId: vendor.id }, { archivedAt: null }],
     });
     expect(candidate.count).toHaveBeenCalledWith({ where: args.where });
+  });
+
+  describe('counts and payout summary (T-2375, D-22375)', () => {
+    const seat: VendorSession = { ...vendor, userId: 'seat-9', isMain: false };
+    const payoutRow = (
+      candidateId: string,
+      extra: Partial<{
+        status: 'DUE' | 'PAID' | 'CANCELLED';
+        heldAt: Date | null;
+        dueOn: Date;
+        paidOn: Date | null;
+      }> = {},
+    ) => ({
+      status: 'DUE' as const,
+      heldAt: null,
+      dueOn: new Date('2026-12-03T00:00:00.000Z'),
+      paidOn: null,
+      ...extra,
+      joining: { submission: { candidateId } },
+    });
+
+    it('counts over the login’s scope only: the rows’ two scope filters, never the search', async () => {
+      candidate.findMany.mockResolvedValue([row]);
+      candidate.count
+        .mockResolvedValueOnce(1)
+        .mockResolvedValueOnce(12)
+        .mockResolvedValueOnce(4)
+        .mockResolvedValueOnce(3);
+      const page = await service.list(vendor, query({ q: 'Deepa' }));
+      expect(page.total).toBe(1);
+      expect(page.counts).toEqual({ total: 12, selected: 4, joined: 3 });
+      const rowsWhere = candidate.findMany.mock.calls[0][0].where;
+      const scope = [{ vendorId: vendor.id }, { archivedAt: null }];
+      // The rows carry the scope plus the search; the counts the same scope and no search.
+      expect(rowsWhere.AND.slice(0, 2)).toEqual(scope);
+      expect(rowsWhere.AND).toHaveLength(3);
+      expect(candidate.count.mock.calls.map((call) => call[0])).toEqual([
+        { where: rowsWhere },
+        { where: { AND: scope } },
+        {
+          where: {
+            AND: [
+              ...scope,
+              {
+                submissions: {
+                  some: {
+                    archivedAt: null,
+                    stage: { in: ['SELECTED', 'JOINED'] },
+                  },
+                },
+              },
+            ],
+          },
+        },
+        {
+          where: {
+            AND: [
+              ...scope,
+              { submissions: { some: { archivedAt: null, stage: 'JOINED' } } },
+            ],
+          },
+        },
+      ]);
+    });
+
+    it('counts a recruiter seat’s own candidates only', async () => {
+      candidate.findMany.mockResolvedValue([]);
+      candidate.count.mockResolvedValue(0);
+      const page = await service.list(seat, query());
+      expect(page.counts).toEqual({ total: 0, selected: 0, joined: 0 });
+      const own = { vendorId: vendor.id, submittedByVendorUserId: 'seat-9' };
+      for (const [args] of candidate.count.mock.calls) {
+        expect(args.where.AND[0]).toEqual(own);
+        expect(args.where.AND[1]).toEqual({ archivedAt: null });
+      }
+      expect(candidate.findMany.mock.calls[0][0].where.AND[0]).toEqual(own);
+    });
+
+    it('gives the main login each candidate’s payout, read under the vendor’s own payout scope', async () => {
+      candidate.findMany.mockResolvedValue([row, { ...row, id: 'cand-2' }]);
+      candidate.count.mockResolvedValue(2);
+      vendorPayout.findMany.mockResolvedValue([
+        payoutRow('cand-1', {
+          status: 'PAID',
+          paidOn: new Date('2026-12-05T00:00:00.000Z'),
+        }),
+      ]);
+      const { items } = await service.list(vendor, query());
+      expect(items[0].payout).toEqual({
+        status: 'PAID',
+        onHold: false,
+        dueOn: '2026-12-03',
+        paidOn: '2026-12-05',
+      });
+      expect(items[1].payout).toBeNull();
+      const args = vendorPayout.findMany.mock.calls[0][0];
+      expect(args.where).toEqual({
+        AND: [
+          { vendorId: vendor.id },
+          {
+            joining: {
+              submission: { candidateId: { in: ['cand-1', 'cand-2'] } },
+            },
+          },
+        ],
+      });
+      expect(args.take).toBe(500);
+      // Only the state and the days: no amount, rate, client, job or staff.
+      expect(args.select).toEqual({
+        status: true,
+        heldAt: true,
+        dueOn: true,
+        paidOn: true,
+        joining: { select: { submission: { select: { candidateId: true } } } },
+      });
+    });
+
+    it('marks a held DUE payout on hold, and never a held one that is not DUE', async () => {
+      candidate.findMany.mockResolvedValue([row, { ...row, id: 'cand-2' }]);
+      candidate.count.mockResolvedValue(2);
+      vendorPayout.findMany.mockResolvedValue([
+        payoutRow('cand-1', { heldAt: new Date('2026-11-20T10:00:00.000Z') }),
+        payoutRow('cand-2', {
+          status: 'CANCELLED',
+          heldAt: new Date('2026-11-20T10:00:00.000Z'),
+        }),
+      ]);
+      const { items } = await service.list(vendor, query());
+      expect(items[0].payout).toMatchObject({ status: 'DUE', onHold: true });
+      expect(items[1].payout).toMatchObject({
+        status: 'CANCELLED',
+        onHold: false,
+      });
+    });
+
+    it('prefers the live payout over a newer or older cancelled one, and the newest of two cancelled', async () => {
+      candidate.findMany.mockResolvedValue([
+        row,
+        { ...row, id: 'cand-2' },
+        { ...row, id: 'cand-3' },
+      ]);
+      candidate.count.mockResolvedValue(3);
+      // Newest first, as the query orders them.
+      vendorPayout.findMany.mockResolvedValue([
+        payoutRow('cand-1', { status: 'CANCELLED' }),
+        payoutRow('cand-1', { status: 'DUE' }),
+        payoutRow('cand-2', { status: 'PAID' }),
+        payoutRow('cand-2', { status: 'CANCELLED' }),
+        payoutRow('cand-3', {
+          status: 'CANCELLED',
+          dueOn: new Date('2026-12-09T00:00:00.000Z'),
+        }),
+        payoutRow('cand-3', { status: 'CANCELLED' }),
+      ]);
+      const { items } = await service.list(vendor, query());
+      expect(items.map((item) => item.payout?.status)).toEqual([
+        'DUE',
+        'PAID',
+        'CANCELLED',
+      ]);
+      expect(items[2].payout?.dueOn).toBe('2026-12-09');
+    });
+
+    it('gives a recruiter seat no payout and reads none', async () => {
+      candidate.findMany.mockResolvedValue([row]);
+      candidate.count.mockResolvedValue(1);
+      vendorPayout.findMany.mockResolvedValue([payoutRow('cand-1')]);
+      const { items } = await service.list(seat, query());
+      expect(items[0].payout).toBeNull();
+      expect(vendorPayout.findMany).not.toHaveBeenCalled();
+    });
+
+    it('reads no payout for an empty page', async () => {
+      candidate.findMany.mockResolvedValue([]);
+      candidate.count.mockResolvedValue(0);
+      const page = await service.list(vendor, query({ page: 9 }));
+      expect(page.items).toEqual([]);
+      expect(vendorPayout.findMany).not.toHaveBeenCalled();
+    });
   });
 
   it('selects no owner, client, requirement or vendor data', async () => {

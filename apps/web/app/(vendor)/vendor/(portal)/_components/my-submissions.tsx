@@ -22,6 +22,7 @@ import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { formatExperienceMonths, noticeLabel } from "./format";
 import { PutForwardDialog } from "./put-forward-dialog";
 import { SubmissionStatus } from "./submission-status";
+import { SubmissionTimelineSheet } from "./submission-timeline-sheet";
 import { useSubmissions, useUploadResume, type VendorSubmission } from "./queries";
 
 const NONE = <span className="text-muted-foreground">—</span>;
@@ -29,7 +30,8 @@ const NONE = <span className="text-muted-foreground">—</span>;
 /**
  * "My submissions" (T-701, D-041): only the candidates this vendor submitted, with where they are
  * in the pipeline and the remark staff left for the vendor. No job, client or staff name is ever
- * in the response. Search and page live in the URL.
+ * in the response. Search and page live in the URL, and so does the candidate whose read-only status timeline is open
+ * (`?open=<id>`, T-2375, D-22375: a row's "View timeline", the submit wizard and the dashboard link to it).
  */
 export function MySubmissions() {
   const { searchParams, page, setParams } = useListParams();
@@ -37,6 +39,9 @@ export function MySubmissions() {
   const { data, isPending, error, isFetching } = useSubmissions({ q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
 
   const [forwarding, setForwarding] = useState<VendorSubmission | null>(null);
+  // The open candidate is read from the page shown; an id that is not on it opens nothing.
+  const openId = searchParams.get("open");
+  const opened = (openId && data?.items.find((item) => item.id === openId)) || null;
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
@@ -77,7 +82,7 @@ export function MySubmissions() {
               </TableHeader>
               <TableBody>
                 {data.items.map((submission) => (
-                  <SubmissionRow key={submission.id} submission={submission} onPutForward={setForwarding} />
+                  <SubmissionRow key={submission.id} submission={submission} onPutForward={setForwarding} onTimeline={(id) => setParams({ open: id })} />
                 ))}
               </TableBody>
             </Table>
@@ -88,11 +93,25 @@ export function MySubmissions() {
         )}
       </CardContent>
       <PutForwardDialog submission={forwarding} onOpenChange={(open) => !open && setForwarding(null)} />
+      <SubmissionTimelineSheet submission={opened} onOpenChange={(open) => !open && setParams({ open: null })} />
     </Card>
   );
 }
 
-function SubmissionRow({ submission, onPutForward }: { submission: VendorSubmission; onPutForward: (submission: VendorSubmission) => void }) {
+function SubmissionRow({
+  submission,
+  onPutForward,
+  onTimeline,
+}: {
+  submission: VendorSubmission;
+  onPutForward: (submission: VendorSubmission) => void;
+  onTimeline: (id: string) => void;
+}) {
+  const timeline = (
+    <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => onTimeline(submission.id)} aria-label={`View the status timeline of ${submission.name}`}>
+      View timeline
+    </Button>
+  );
   const experience = formatExperienceMonths(submission.experienceMonths);
   return (
     <TableRow>
@@ -113,6 +132,7 @@ function SubmissionRow({ submission, onPutForward }: { submission: VendorSubmiss
           <div className="grid justify-items-start gap-1">
             <StageLabelBadge stage={submission.stage} label={submission.stageLabel ?? submission.stage} />
             <SubmissionStatus submission={submission} />
+            {timeline}
           </div>
         ) : (
           <div className="grid justify-items-start gap-1">
@@ -120,6 +140,7 @@ function SubmissionRow({ submission, onPutForward }: { submission: VendorSubmiss
             <Button type="button" variant="outline" size="sm" onClick={() => onPutForward(submission)}>
               Put forward
             </Button>
+            {timeline}
           </div>
         )}
       </TableCell>

@@ -40,7 +40,9 @@ import {
   peopleScope,
   requirementScope,
   vendorCandidateScope,
+  vendorPayoutPortalScope,
 } from '../common/data-scope.js';
+import { fromDbDate } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -62,6 +64,7 @@ import type {
   VendorStatusHistoryPage,
   VendorStatusStep,
   VendorSubmissionPage,
+  VendorSubmissionPayout,
   VendorSubmissionResponse,
 } from './dto/vendor-submission.response.js';
 
@@ -138,9 +141,28 @@ type SubmissionRow = Prisma.CandidateGetPayload<{
   select: typeof SUBMISSION_SELECT;
 }>;
 
+/**
+ * Payouts read for one page of candidates (T-2375): a page is at most `MAX_PAGE_SIZE` candidates, and a candidate has
+ * one live payout per joining plus the cancelled ones before it.
+ */
+export const PAYOUT_READ_MAX = 500;
+
+/** The pipeline stages that count as selected (T-2375): Selected, and Joined, which comes after it. */
+export const SELECTED_STAGES = ['SELECTED', 'JOINED'] as const;
+
+/** Only the state and the two days of a payout, with the candidate it belongs to. No amount, client, job or staff. */
+const SUBMISSION_PAYOUT_SELECT = {
+  status: true,
+  heldAt: true,
+  dueOn: true,
+  paidOn: true,
+  joining: { select: { submission: { select: { candidateId: true } } } },
+} satisfies Prisma.VendorPayoutSelect;
+
 function toResponse(
   row: SubmissionRow,
   rules: readonly PipelineStageRule[],
+  payout: VendorSubmissionPayout | null,
 ): VendorSubmissionResponse {
   const {
     resumeFileName,
@@ -188,6 +210,7 @@ function toResponse(
       : null,
     remark: vendorRemark,
     submittedAt: createdAt.toISOString(),
+    payout,
   };
 }
 
@@ -241,10 +264,11 @@ export class VendorPortalService {
     vendor: VendorSession,
     query: ListVendorSubmissionsQuery,
   ): Promise<VendorSubmissionPage> {
-    const filters: Prisma.CandidateWhereInput[] = [
+    const scope: Prisma.CandidateWhereInput[] = [
       vendorCandidateScope(vendor),
       { archivedAt: null },
     ];
+    const filters = [...scope];
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       const match: Prisma.CandidateWhereInput[] = [
@@ -258,22 +282,85 @@ export class VendorPortalService {
       filters.push({ OR: match });
     }
     const where: Prisma.CandidateWhereInput = { AND: filters };
+    // The counts follow the login's scope only (T-2375, D-22375): the same two scope filters as the rows, no search.
+    const reached = (
+      stage: Prisma.SubmissionWhereInput['stage'],
+    ): Prisma.CandidateWhereInput => ({
+      AND: [...scope, { submissions: { some: { archivedAt: null, stage } } }],
+    });
     const rules = await loadPipelineRules(this.prisma, vendor.agencyId);
-    const [rows, total] = await this.prisma.$transaction([
-      this.prisma.candidate.findMany({
-        where,
-        select: SUBMISSION_SELECT,
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        ...pageArgs(query),
-      }),
-      this.prisma.candidate.count({ where }),
-    ]);
+    const [rows, total, all, selected, joined] = await this.prisma.$transaction(
+      [
+        this.prisma.candidate.findMany({
+          where,
+          select: SUBMISSION_SELECT,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          ...pageArgs(query),
+        }),
+        this.prisma.candidate.count({ where }),
+        this.prisma.candidate.count({ where: { AND: scope } }),
+        this.prisma.candidate.count({
+          where: reached({ in: [...SELECTED_STAGES] }),
+        }),
+        this.prisma.candidate.count({ where: reached('JOINED') }),
+      ],
+    );
+    const payouts = await this.payoutsOf(
+      vendor,
+      rows.map((row) => row.id),
+    );
     return {
-      items: rows.map((row) => toResponse(row, rules)),
+      items: rows.map((row) =>
+        toResponse(row, rules, payouts.get(row.id) ?? null),
+      ),
       total,
       page: query.page,
       pageSize: query.pageSize,
+      counts: { total: all, selected, joined },
     };
+  }
+
+  /**
+   * The payout summary of each of these candidates, by candidate id (T-2375, D-22375): the live payout, else the latest
+   * cancelled one. Only for the main login: a recruiter seat cannot read payouts, so it gets none. The payouts are the
+   * session vendor's own (`vendorPayoutPortalScope`), and the candidate ids come from rows already read in scope.
+   */
+  private async payoutsOf(
+    vendor: VendorSession,
+    candidateIds: readonly string[],
+  ): Promise<Map<string, VendorSubmissionPayout>> {
+    const byCandidate = new Map<string, VendorSubmissionPayout>();
+    if (!vendor.isMain || candidateIds.length === 0) return byCandidate;
+    const rows = await this.prisma.vendorPayout.findMany({
+      where: {
+        AND: [
+          vendorPayoutPortalScope(vendor.id),
+          {
+            joining: {
+              submission: { candidateId: { in: [...candidateIds] } },
+            },
+          },
+        ],
+      },
+      select: SUBMISSION_PAYOUT_SELECT,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      take: PAYOUT_READ_MAX,
+    });
+    for (const row of rows) {
+      const candidateId = row.joining.submission.candidateId;
+      const kept = byCandidate.get(candidateId);
+      // Newest first: keep the first row, unless it is cancelled and a live one follows.
+      if (kept && (kept.status !== 'CANCELLED' || row.status === 'CANCELLED')) {
+        continue;
+      }
+      byCandidate.set(candidateId, {
+        status: row.status,
+        onHold: row.heldAt !== null && row.status === 'DUE',
+        dueOn: fromDbDate(row.dueOn),
+        paidOn: fromDbDate(row.paidOn),
+      });
+    }
+    return byCandidate;
   }
 
   /**
@@ -672,9 +759,11 @@ export class VendorPortalService {
       select: SUBMISSION_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
+    const payouts = await this.payoutsOf(vendor, [row.id]);
     return toResponse(
       row,
       await loadPipelineRules(this.prisma, vendor.agencyId),
+      payouts.get(row.id) ?? null,
     );
   }
 }

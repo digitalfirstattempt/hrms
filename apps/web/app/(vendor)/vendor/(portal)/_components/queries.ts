@@ -8,6 +8,12 @@ import { VENDOR_PORTAL } from "@/lib/vendor-session";
 
 export type VendorSubmission = components["schemas"]["VendorSubmissionResponse"];
 export type SubmitCandidateBody = components["schemas"]["SubmitCandidateDto"];
+/** How many candidates the login has in all, selected and joined (T-2375): from the submissions page, never added up here. */
+export type SubmissionCounts = components["schemas"]["VendorSubmissionCounts"];
+/** The state and days of a candidate's payout (T-2375); null for a recruiter seat. */
+export type SubmissionPayout = components["schemas"]["VendorSubmissionPayout"];
+/** What is owed and paid over all the vendor's payouts (the payouts page's `totals`). */
+export type PayoutTotals = components["schemas"]["VendorPayoutTotals"];
 export type AssignedRequirement = components["schemas"]["PortalRequirementResponse"];
 export type RequirementListParams = NonNullable<operations["VendorPortalRequirementsController_list"]["parameters"]["query"]>;
 export type PortalPayout = components["schemas"]["PortalPayoutResponse"];
@@ -51,11 +57,13 @@ export function useDownloadPayoutAgreement() {
 }
 
 /** One page of the signed-in vendor's own payouts, with its totals (`GET /vendor-portal/payouts`, T-702). */
-export function usePortalPayouts(params: PayoutListParams) {
+export function usePortalPayouts(params: PayoutListParams, enabled = true) {
   return useQuery({
     queryKey: [VENDOR_PORTAL, "payouts", "list", params],
     queryFn: () => unwrap(api.GET("/vendor-portal/payouts", { params: { query: params } })),
     placeholderData: keepPreviousData,
+    // A recruiter seat gets 403 on payouts (T-886): the dashboard passes `false` for it (T-2375).
+    enabled,
   });
 }
 

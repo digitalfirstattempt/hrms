@@ -38,3 +38,8 @@ export function vendorPortalLinkFor(pathname: string): VendorPortalLink | undefi
 export function vendorSubmitHref(jobId?: string | null): string {
   return jobId ? `/vendor/submit?job=${encodeURIComponent(jobId)}` : "/vendor/submit";
 }
+
+/** One submission's status timeline: My submissions with that candidate open (`?open=<id>`, T-2375, D-22375). No id, the plain list. */
+export function vendorSubmissionHref(id?: string | null): string {
+  return id ? `/vendor/submissions?open=${encodeURIComponent(id)}` : "/vendor/submissions";
+}

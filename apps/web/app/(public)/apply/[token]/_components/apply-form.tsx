@@ -77,7 +77,7 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
     );
   }
 
-  // The client's name is sent only when staff chose to show it (T-2054, D-2151), else "Confidential client" (spec R4); the salary always carries its basis (T-2079).
+  // The client's name is sent only when staff chose to show it (T-2054, D-2151), else "Confidential Client" (spec R4); the salary always carries its basis (T-2079).
   const facts = [clientDisplayName(job.clientName), job.location, experienceText(job), salaryRangeText(job), job.qualification, job.industry].filter(Boolean);
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
