@@ -28,7 +28,6 @@ import { useClampPage } from "@/lib/pagination";
 import { useCan } from "@/lib/permissions";
 import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
-import { ViewSwitch } from "../../_components/view-switch";
 import { errorMessage } from "@/lib/api/errors";
 import {
   useApplicationJobOptions,
@@ -112,7 +111,6 @@ function ApplicationsBody() {
       <PageHeader
         title="Applications"
         description="Forms sent through public job links. Search by skill, see where each person came from, and open one to mark it seen."
-        actions={<ViewSwitch current="applications" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <form role="search" onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">

@@ -31,7 +31,6 @@ import {
 import { useManagerOptions, useVendorPerformance, useVendorRecruiterOptions } from "./queries";
 import { VendorStatusBadge } from "./vendor-status-badge";
 import { VisibilityRankingSheet } from "./visibility-ranking-sheet";
-import { VendorsViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
@@ -131,12 +130,7 @@ function PerformanceTable() {
       <PageHeader
         title="Vendor performance"
         description="How many candidates each partner agency supplied, how many were shortlisted, selected and placed, how fast they were put forward, and which recruiter it is mapped to."
-        actions={
-          <>
-            {canOverrideVendorVisibility(me.role) && <VisibilityRankingSheet />}
-            <VendorsViewSwitch current="performance" />
-          </>
-        }
+        actions={canOverrideVendorVisibility(me.role) && <VisibilityRankingSheet />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">

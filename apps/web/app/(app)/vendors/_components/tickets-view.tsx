@@ -29,7 +29,6 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { TicketSheet } from "./ticket-sheet";
 import { useVendorTickets, type VendorTicket } from "./queries";
-import { VendorsViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
@@ -63,7 +62,7 @@ function TicketsList() {
 
   return (
     <>
-      <PageHeader title="Vendor tickets" description="Submission and payout disputes raised by vendors: review them, ask for evidence and record the decision." actions={<VendorsViewSwitch current="tickets" />} />
+      <PageHeader title="Vendor tickets" description="Submission and payout disputes raised by vendors: review them, ask for evidence and record the decision." />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search subject, vendor or candidate" label="Search tickets" />

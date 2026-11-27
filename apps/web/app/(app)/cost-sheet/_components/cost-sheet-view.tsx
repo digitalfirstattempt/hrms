@@ -21,7 +21,6 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { errorMessage } from "@/lib/api/errors";
 import { useCostSheet, useDownloadCostSheet, type CostSheetFigures } from "./queries";
-import { CostSheetViewSwitch } from "./view-switch";
 
 /**
  * Monthly payroll cost sheet (T-899, F-166, D-315 to D-317): what payroll cost for the people deployed at each client
@@ -62,7 +61,7 @@ function CostSheet({ description }: { description: string }) {
 
   return (
     <>
-      <PageHeader title="Payroll cost sheet" description={description} actions={<CostSheetViewSwitch current="sheet" />} />
+      <PageHeader title="Payroll cost sheet" description={description} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <MonthSwitch month={month} onChange={(next) => setParams({ month: next === currentMonthInIndia() ? null : next, page: null })} />

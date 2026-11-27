@@ -13,7 +13,6 @@ import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
 import { formatPercent } from "./format";
 import { useLeadChannels } from "./queries";
-import { LeadsViewSwitch } from "./view-switch";
 
 /**
  * Sourcing channels (T-771, D-102): one read-only row per lead source with the leads added, the
@@ -43,7 +42,6 @@ function ChannelsTable() {
       <PageHeader
         title="Sourcing channels"
         description="Which job portals, social channels and routes bring in people who get put forward and join."
-        actions={<LeadsViewSwitch current="channels" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

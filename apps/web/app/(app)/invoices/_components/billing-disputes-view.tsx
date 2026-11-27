@@ -64,7 +64,6 @@ import {
   useWithdrawBillingDispute,
   type BillingDispute,
 } from "./queries";
-import { InvoicesViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
@@ -111,7 +110,6 @@ function DisputesList() {
       <PageHeader
         title="Billing disputes"
         description="Disputes and deductions a client raises on an invoice. A resolution is approved by someone else, and approving a credit or debit raises the note on the invoice."
-        actions={<InvoicesViewSwitch current="disputes" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">

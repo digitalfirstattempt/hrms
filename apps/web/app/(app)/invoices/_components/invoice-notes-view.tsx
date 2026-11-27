@@ -43,7 +43,6 @@ import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { useInvoiceNotes, useInvoices, useRaiseInvoiceNote, useSetDebitNotePaid } from "./queries";
-import { InvoicesViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
@@ -78,7 +77,6 @@ function InvoiceNotesList() {
       <PageHeader
         title="Credit & debit notes"
         description="Corrections, replacements and cancellations against issued invoices. A credit note lowers what an invoice owes; a debit note is recorded and leaves the invoice as it is."
-        actions={<InvoicesViewSwitch current="notes" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">

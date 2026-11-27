@@ -33,7 +33,6 @@ import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { CompanySettingsSheet } from "./company-settings-sheet";
 import { InvoiceDetailSheet } from "./invoice-detail-sheet";
-import { InvoicesViewSwitch } from "./view-switch";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { LoadError } from "@/components/patterns/load-error";
 import { SearchBox } from "@/components/patterns/search-box";
@@ -108,7 +107,6 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
         description={purpose}
         actions={
           <>
-            <InvoicesViewSwitch current="list" />
             {canSeeSettings && (
               <Button variant="outline" onClick={() => setSettingsOpen(true)}>
                 <Landmark /> Company GST

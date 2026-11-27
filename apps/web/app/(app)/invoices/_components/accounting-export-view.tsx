@@ -28,7 +28,6 @@ import { useCan } from "@/lib/permissions";
 import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
 import { useAccountingExport } from "./queries";
-import { InvoicesViewSwitch } from "./view-switch";
 
 /**
  * Accounting export (T-863, F-130, D-165): the invoices, the payments or the billing disputes of a date range as a CSV laid out for
@@ -67,7 +66,6 @@ function ExportForm() {
       <PageHeader
         title="Accounting export"
         description="Download invoices, payments or billing disputes as a CSV your accountant can import into Tally or Zoho Books."
-        actions={<InvoicesViewSwitch current="export" />}
       />
       <div className="grid max-w-xl gap-4 rounded-xl border bg-card p-4">
         <Field id="export-kind" label="What to export" hint={ACCOUNTING_EXPORT_KIND_HINT[kind]}>

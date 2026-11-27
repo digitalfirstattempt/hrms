@@ -35,7 +35,6 @@ import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { useCreateStaffingInvoiceDraft, usePreviewStaffingInvoice, useRaiseStaffingInvoice, useStaffingSites, type Invoice, type StaffingInvoiceBody } from "./queries";
 import { StaffingExtrasPanel } from "./staffing-extras-panel";
-import { InvoicesViewSwitch } from "./view-switch";
 
 type AdjustmentRow = { key: number; description: string; amount: string; direction: "CREDIT" | "CHARGE" };
 
@@ -181,7 +180,6 @@ function StaffingInvoiceForm() {
       <PageHeader
         title="Staffing invoice"
         description="One month of payroll staffing for a client: people with a client-approved timesheet and a payslip, the fee terms in force that month, GST and your adjustments. Raised on the same numbered series as every invoice."
-        actions={<InvoicesViewSwitch current="staffing" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <Form error={preview.error} onSubmit={onPreview} aria-label="Staffing invoice" className="grid grid-cols-[minmax(0,1fr)] content-start gap-4 rounded-xl border bg-card p-4">

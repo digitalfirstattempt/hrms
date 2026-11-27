@@ -28,7 +28,6 @@ import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { AgreementRenewalActions } from "./agreement-renewal-actions";
-import { ClientsViewSwitch } from "./clients-view-switch";
 import { RateEscalationActions } from "./rate-escalation-actions";
 import { escalationSummary } from "./rate-escalation-text";
 import { RenewalStatusBadge } from "./renewal-status-badge";
@@ -78,7 +77,6 @@ function RenewalsBody({ canWrite }: { canWrite: boolean }) {
       <PageHeader
         title="Renewals and rate escalation"
         description="Agreements that end soon, and the rate rises planned for each client. A proposed rise is a fee revision that waits for approval."
-        actions={<ClientsViewSwitch current="renewals" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div role="tablist" aria-label="Renewals" className="inline-flex w-fit gap-1 rounded-lg bg-muted p-[3px] text-sm">

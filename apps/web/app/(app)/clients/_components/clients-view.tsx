@@ -20,7 +20,6 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { ClientApprovalBadge } from "./client-approval-badge";
-import { ClientsViewSwitch } from "./clients-view-switch";
 import { ClientDetailSheet } from "./client-detail-sheet";
 import { ClientFormSheet } from "./client-form-sheet";
 import { ClientStatusBadge } from "./client-status-badge";
@@ -73,16 +72,11 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const filtered = Boolean(q || status || approvalStatus || serviceType || feeRevision || managerId);
-  const addButton = (
-    <div className="flex max-w-full flex-wrap items-center gap-2">
-      <ClientsViewSwitch current="list" />
-      {canCreate && (
-        <Button onClick={() => setEditing("new")}>
-          <Plus /> Add client
-        </Button>
-      )}
-    </div>
-  );
+  const addButton = canCreate ? (
+    <Button onClick={() => setEditing("new")}>
+      <Plus /> Add client
+    </Button>
+  ) : undefined;
 
   return (
     <>

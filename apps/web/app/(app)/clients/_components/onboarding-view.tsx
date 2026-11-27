@@ -25,7 +25,6 @@ import { formatDateTime } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
-import { ClientsViewSwitch } from "./clients-view-switch";
 import { OnboardingInvites } from "./onboarding-invites";
 import { OnboardingLinkDialog } from "./onboarding-link-dialog";
 import { OnboardingStatusBadge } from "./onboarding-status-badge";
@@ -61,7 +60,6 @@ function OnboardingBody() {
         description="Send a client a link to give you their company details and documents. Review what comes back, then approve it into a client or reject it."
         actions={
           <div className="flex max-w-full flex-wrap items-center gap-2">
-            <ClientsViewSwitch current="onboarding" />
             <Button type="button" size="sm" onClick={() => setCreating(true)}>
               <Plus /> New link
             </Button>

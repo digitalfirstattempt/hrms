@@ -22,7 +22,6 @@ import { errorMessage } from "@/lib/api/errors";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { useDownloadPayrollProfitability, usePayrollProfitability, type ProfitabilityFigures } from "./queries";
-import { CostSheetViewSwitch } from "./view-switch";
 
 /**
  * Client-wise payroll profitability (T-905, F-172, D-345 to D-347): for one month (`?month`, `?q`, `?page`), what each
@@ -89,7 +88,6 @@ function Profitability() {
       <PageHeader
         title="Payroll profitability"
         description="What each client was billed for the month on staffing invoices against what payroll cost for the work of that month. Payroll is often invoiced the month after, so compare two months."
-        actions={<CostSheetViewSwitch current="profitability" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">

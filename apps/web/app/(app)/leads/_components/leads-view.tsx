@@ -24,7 +24,6 @@ import { LeadDetailSheet } from "./lead-detail-sheet";
 import { LeadFormSheet } from "./lead-form-sheet";
 import { LeadImportSheet } from "./lead-import-sheet";
 import { LeadStatusBadge } from "./lead-status-badge";
-import { LeadsViewSwitch } from "./view-switch";
 import { useLeads, type Lead } from "./queries";
 
 const ALL = "all";
@@ -104,7 +103,6 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
         description={purpose}
         actions={
           <>
-            <LeadsViewSwitch current="list" />
             <Button variant="outline" onClick={() => setImporting(true)}>
               <Upload /> Import CSV
             </Button>

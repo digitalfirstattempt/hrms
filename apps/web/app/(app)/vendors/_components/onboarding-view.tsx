@@ -33,7 +33,6 @@ import { useResumeVendorDraft, useVendorOnboarding, type VendorDraft } from "./q
 import { VendorFormSheet } from "./vendor-form-sheet";
 import { VendorOnboardingBadge } from "@/components/patterns/vendor-onboarding-badge";
 import { VendorStatusBadge } from "./vendor-status-badge";
-import { VendorsViewSwitch } from "./view-switch";
 
 const NONE = <span className="text-muted-foreground">—</span>;
 
@@ -71,7 +70,6 @@ function OnboardingList() {
       <PageHeader
         title="Vendor onboarding"
         description="Where each new vendor stands, from a saved draft to approved or rejected, and what happened on the way."
-        actions={<VendorsViewSwitch current="onboarding" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by onboarding state">
