@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { NavSection } from "@fa/shared";
+import { navHref, type NavItem, type NavSection } from "@fa/shared";
 import { Search, User } from "lucide-react";
 import { NAV_ICONS } from "@/components/nav-icons";
 import { useSettledSearch } from "@/components/patterns/option-picker";
@@ -14,6 +14,18 @@ import { candidateCode } from "@/lib/codes";
 import { CANDIDATE_SEARCH_MIN_LENGTH, useCandidateSearch } from "@/lib/candidate-search";
 
 const CANDIDATES = "candidates";
+
+/**
+ * The palette's entries for a section: each module, then each of its children as an entry of its own titled
+ * "<Module>: <Child>" ("Invoices: Drafts", "Lineups: Interviews", T-2370), except the child that repeats its module's
+ * title ("Invoices: Invoices"), which the module's own entry already covers.
+ */
+export function paletteEntries(items: NavItem[]): { item: NavItem; title: string }[] {
+  return items.flatMap((item) => [
+    { item, title: item.title },
+    ...(item.children ?? []).filter((c) => c.title !== item.title).map((c) => ({ item: c, title: `${item.title}: ${c.title}` })),
+  ]);
+}
 
 /** Modules, then the candidates matching the typed text. Mounted only while the palette is open, so closing it clears the search. */
 function PaletteBody({ sections, onGo }: { sections: NavSection[]; onGo: (href: string) => void }) {
@@ -37,12 +49,12 @@ function PaletteBody({ sections, onGo }: { sections: NavSection[]; onGo: (href: 
         )}
         {sections.filter((s) => s.items.length > 0).map((section) => (
           <CommandGroup key={section.title} heading={section.title}>
-            {section.items.map((item) => {
+            {paletteEntries(section.items).map(({ item, title }) => {
               const Icon = NAV_ICONS[item.icon];
               return (
-                <CommandItem key={item.slug} value={item.title} onSelect={() => onGo(`/${item.slug}`)}>
+                <CommandItem key={title} value={title} onSelect={() => onGo(navHref(item))}>
                   <Icon />
-                  {item.title}
+                  {title}
                 </CommandItem>
               );
             })}
