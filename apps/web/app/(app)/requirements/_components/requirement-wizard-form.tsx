@@ -22,23 +22,23 @@ import {
   type RequirementSalaryBasis,
   type RequirementStatus,
 } from "@fa/shared";
-import { Check } from "lucide-react";
+import { BriefcaseBusiness, ClipboardCheck, ClipboardPlus, IndianRupee, UserSearch } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { HelperPanel } from "@/components/patterns/helper-panel";
 import type { PickerOption } from "@/components/patterns/option-picker";
-import { Stepper } from "@/components/patterns/stepper";
+import { ReviewCards, type ReviewSection } from "@/components/patterns/review-cards";
+import { WizardLayout, type WizardStep } from "@/components/patterns/wizard-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { basisPointsToPercentInput, paiseToRupeeInput } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { cn } from "@/lib/utils";
 import { ClientPicker } from "@/components/patterns/client-picker";
 import { JobDescriptionWriter } from "./job-description-writer";
 import { statusChoices, statusNeedsRequest } from "./format";
@@ -52,45 +52,29 @@ import {
   LAST_REQUIREMENT_STEP,
   MAX_OPENINGS,
   readRequirementForm,
+  REQUIREMENT_REVIEW_STEP,
+  REQUIREMENT_STEP_SUBTITLE,
   REQUIREMENT_WIZARD_STEPS,
   requirementHints,
+  requirementReviewSections,
+  requirementStepValue,
+  reviewMissing,
   stepProblems,
   withProblem,
+  type RequirementFormInput,
 } from "./requirement-wizard";
 
-/**
- * Add requirement (`requirement` null) or edit requirement, in a right-hand sheet: a three-step wizard with a helper
- * panel (T-2374, spec R-6, D-22374). Owner and Managers only.
- */
-export function RequirementFormSheet({
-  requirement,
-  open,
-  onOpenChange,
-  onSaved,
-}: {
-  requirement: Requirement | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSaved: (requirement: Requirement) => void;
-}) {
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg data-[side=right]:lg:max-w-4xl">
-        <SheetHeader>
-          <SheetTitle>{requirement ? "Edit requirement" : "Add requirement"}</SheetTitle>
-          <SheetDescription>
-            {requirement ? `${requirement.title} · ${requirement.client.name}` : "A job opening for a client. Assign people after you save."}
-          </SheetDescription>
-        </SheetHeader>
-        {open && (
-          <RequirementForm key={requirement?.id ?? "new"} requirement={requirement} onCancel={() => onOpenChange(false)} onSaved={onSaved} />
-        )}
-      </SheetContent>
-    </Sheet>
-  );
-}
+const STEP_ICON = { role: BriefcaseBusiness, profile: UserSearch, commercials: IndianRupee, review: ClipboardCheck } as const;
 
-function RequirementForm({
+/** The review step's read-back, taken when the review opens. */
+type Review = { sections: ReviewSection[]; missing: string[] };
+
+/**
+ * Add requirement (`requirement` null) or edit requirement as a full-page wizard (T-2386, D-22386, spec PT-7 and PT-8,
+ * D-22384): Client & role, Candidate profile, Commercials & sharing and a Review step, with the helper panel on the
+ * right. The steps, checks and request body are those of the T-2374 sheet (D-22374). Owner and Managers only.
+ */
+export function RequirementWizardForm({
   requirement,
   onCancel,
   onSaved,
@@ -135,14 +119,21 @@ function RequirementForm({
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  // The wizard (T-2374): every step's inputs stay mounted (`hidden` when not current), so one form and one FormData
-  // hold the whole requirement. Adding moves forward with Continue; editing opens on step 1 with every step open and
-  // Save on each.
+  // The wizard (T-2374, T-2386): every step's inputs stay mounted (`hidden` when not current), so one form and one
+  // FormData hold the whole requirement. Adding moves forward with Continue to the Review step, which saves; editing
+  // opens on step 1 with every step, Review included, open from the tabs.
   const editing = requirement !== null;
   const [step, setStep] = useState(0);
-  const [reached, setReached] = useState(editing ? LAST_REQUIREMENT_STEP : 0);
+  const [reached, setReached] = useState(editing ? REQUIREMENT_REVIEW_STEP : 0);
   const [done, setDone] = useState<boolean[]>(REQUIREMENT_WIZARD_STEPS.map(() => editing));
   const [problems, setProblems] = useState<Record<string, string>>({});
+  const [review, setReview] = useState<Review | null>(null);
+  // The tabs' chosen-value lines, refreshed whenever a step is left.
+  const [values, setValues] = useState<(string | null)[]>(() =>
+    REQUIREMENT_WIZARD_STEPS.map((_, index) =>
+      requirement ? requirementStepValue(index, { text: (name) => (name === "title" ? requirement.title : ""), confidential: confidentialOf(requirement.showClientName) }) : null,
+    ),
+  );
   // Bumped when a check or the API refuses, so focus goes to the first bad input of the step shown.
   const [refusals, setRefusals] = useState(0);
   const moved = useRef(false);
@@ -159,9 +150,9 @@ function RequirementForm({
     (invalid.find((el) => !el.closest("[hidden]")) ?? headingRef.current)?.focus();
   }, [refusals]);
 
-  const check = () => {
+  const formInput = (): RequirementFormInput => {
     const data = formRef.current ? new FormData(formRef.current) : null;
-    return readRequirementForm({
+    return {
       editing: requirement,
       clientId: client?.id ?? null,
       text: (name) => String(data?.get(name) ?? "").trim(),
@@ -181,13 +172,23 @@ function RequirementForm({
       jdFileProblem: jdFile ? jdFileProblem(jdFile) : null,
       withCommercials,
       canPublish,
-    });
+    };
   };
+  const check = () => readRequirementForm(formInput());
   const markDone = (index: number, value: boolean) => setDone((prev) => prev.map((d, i) => (i === index ? value : d)));
   const goTo = (next: number) => {
     // Leaving a step ticks it in the helper panel when nothing on it is wrong; no message shows until Continue or Save.
-    const result = check();
-    markDone(step, "fields" in result || Object.keys(stepProblems(step, result.problems)).length === 0);
+    const input = formInput();
+    const result = readRequirementForm(input);
+    if (step < REQUIREMENT_REVIEW_STEP) markDone(step, "fields" in result || Object.keys(stepProblems(step, result.problems)).length === 0);
+    setValues(REQUIREMENT_WIZARD_STEPS.map((_, index) => requirementStepValue(index, input)));
+    // The review reads the form as it is now; Edit on a card comes back here through the tabs or Continue.
+    if (next === REQUIREMENT_REVIEW_STEP) {
+      setReview({
+        sections: requirementReviewSections({ ...input, clientName: requirement?.client.name ?? client?.title ?? null, jdFileName: jdFile?.name ?? null }),
+        missing: "problems" in result ? reviewMissing(result.problems) : [],
+      });
+    }
     setProblems({});
     setStep(next);
     setReached((r) => Math.max(r, next));
@@ -207,7 +208,8 @@ function RequirementForm({
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editing && step < LAST_REQUIREMENT_STEP) return onContinue();
+    // Enter or Continue on a field step moves on; only the Review step saves.
+    if (step < REQUIREMENT_REVIEW_STEP) return onContinue();
     const result = check();
     if ("problems" in result) {
       // Save checks every step and opens the first one with something wrong.
@@ -260,35 +262,46 @@ function RequirementForm({
   };
 
   const problem = (name: string) => problems[name] ?? null;
-  const heading = (index: number) => (
-    <h3
-      ref={step === index ? headingRef : undefined}
-      tabIndex={-1}
-      aria-describedby="requirement-wizard-progress"
-      className="text-overline text-muted-foreground uppercase outline-none"
-    >
-      {REQUIREMENT_WIZARD_STEPS[index].label}
-    </h3>
-  );
   const section = "grid grid-cols-[minmax(0,1fr)] gap-4";
   const pending = save.isPending || upload.isPending || ask.isPending;
+  const steps: WizardStep[] = [
+    ...REQUIREMENT_WIZARD_STEPS.map((s, index) => ({ key: s.key, label: s.label, subtitle: REQUIREMENT_STEP_SUBTITLE[s.key], icon: STEP_ICON[s.key], value: values[index] ?? null })),
+    { key: "review", label: "Review", subtitle: REQUIREMENT_STEP_SUBTITLE.review, icon: STEP_ICON.review },
+  ];
+  const isDone = (index: number) => done[index] ?? false;
 
   return (
-    <Form ref={formRef} error={save.error ?? ask.error} className="flex flex-1 flex-col" noValidate onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 lg:grid-cols-[minmax(0,1fr)_15rem]">
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
-          <Stepper
-            id="requirement-wizard-progress"
-            label={editing ? "Edit requirement steps" : "Add requirement progress"}
-            steps={REQUIREMENT_WIZARD_STEPS}
+    <Form ref={formRef} error={save.error ?? ask.error} noValidate onSubmit={onSubmit}>
+      <WizardLayout
+        breadcrumb={[{ label: "Requirements", href: "/requirements" }, { label: editing ? "Edit requirement" : "Add requirement" }]}
+        title={editing ? "Edit requirement" : "Add requirement"}
+        subtitle={requirement ? `${requirement.title} · ${requirement.client.name}` : "A job opening for a client. Assign people after you save."}
+        back={{ label: "Back to requirements", href: "/requirements" }}
+        steps={steps}
+        current={step}
+        done={isDone}
+        onSelect={goTo}
+        reachable={(index) => index <= reached}
+        headingRef={headingRef}
+        progressId="requirement-wizard-progress"
+        onCancel={onCancel}
+        onPrevious={() => goTo(step - 1)}
+        continueLabel={step === LAST_REQUIREMENT_STEP ? "Continue to review" : "Continue"}
+        finalLabel={editing ? "Save changes" : "Add requirement"}
+        pending={pending}
+        panel={
+          <HelperPanel
+            icon={ClipboardPlus}
+            title={editing ? "This requirement" : "A new requirement"}
+            line="A job opening for a client. Recruiters and vendors work on it once it is open and approved."
+            steps={steps}
             current={step}
-            onSelect={goTo}
-            reachable={(index) => index <= reached}
-            done={(index) => done[index] ?? false}
+            done={isDone}
+            tips={requirementHints(role)}
           />
-
+        }
+      >
           <section hidden={step !== 0} className={section}>
-            {heading(0)}
             {requirement ? (
               <Field id="client" label="Client">
                 <Input id="client" value={requirement.client.name} readOnly disabled />
@@ -396,7 +409,6 @@ function RequirementForm({
           </section>
 
           <section hidden={step !== 1} className={section}>
-            {heading(1)}
             <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
               <Field id="experienceMinYears" label="Experience from (years)" error={problem("experienceMinYears")}>
                 <Input id="experienceMinYears" name="experienceMinYears" type="number" min={0} max={60} step={1} defaultValue={requirement?.experienceMinYears ?? ""} className="tabular" />
@@ -517,7 +529,6 @@ function RequirementForm({
           </section>
 
           <section hidden={step !== 2} className={section}>
-            {heading(2)}
             <Field id="fee" name="feePaise" label="Fee (₹)" error={problem("feePaise")}>
               <Input
                 id="fee"
@@ -598,69 +609,26 @@ function RequirementForm({
               </Field>
             )}
           </section>
-          <FormErrorNote />
-        </div>
-        <RequirementHelper editing={editing} done={done} current={step} hints={requirementHints(role)} />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-        {step > 0 && (
-          <Button type="button" variant="outline" onClick={() => goTo(step - 1)}>
-            Back
-          </Button>
-        )}
-        {editing && step < LAST_REQUIREMENT_STEP && (
-          <Button type="button" variant="outline" onClick={onContinue}>
-            Continue
-          </Button>
-        )}
-        {editing || step === LAST_REQUIREMENT_STEP ? (
-          <Button type="submit" disabled={pending}>
-            {pending ? "Saving…" : editing ? "Save changes" : "Add requirement"}
-          </Button>
-        ) : (
-          <Button type="submit">Continue</Button>
-        )}
-      </SheetFooter>
-    </Form>
-  );
-}
 
-/** The helper panel (spec R-6): the steps as a checklist, ticked when done, and a few "Good to know" lines. */
-function RequirementHelper({ editing, done, current, hints }: { editing: boolean; done: readonly boolean[]; current: number; hints: readonly string[] }) {
-  return (
-    <aside aria-label="Help" className="grid content-start gap-4 rounded-xl border bg-muted/40 p-4 text-sm">
-      <div className="grid gap-2">
-        <p className="font-medium">{editing ? "This requirement" : "A new requirement"}</p>
-        <ol className="grid gap-2">
-          {REQUIREMENT_WIZARD_STEPS.map((s, index) => (
-            <li key={s.key} className={cn("flex items-center gap-2", index === current ? "font-medium" : "text-muted-foreground")}>
-              <span
-                className={cn(
-                  "flex size-5 shrink-0 items-center justify-center rounded-full border text-xs tabular",
-                  done[index] && "border-primary bg-primary text-primary-foreground",
-                )}
-              >
-                {done[index] ? <Check className="size-3" aria-hidden /> : index + 1}
-              </span>
-              <span>
-                {s.label}
-                {done[index] && <span className="sr-only"> (done)</span>}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </div>
-      <div className="grid gap-2">
-        <p className="font-medium">Good to know</p>
-        <ul className="grid list-disc gap-1 pl-4 text-xs text-muted-foreground">
-          {hints.map((hint) => (
-            <li key={hint}>{hint}</li>
-          ))}
-        </ul>
-      </div>
-    </aside>
+          <section hidden={step !== REQUIREMENT_REVIEW_STEP} className={section}>
+            {review && (
+              <ReviewCards
+                sections={review.sections}
+                missing={review.missing}
+                onEdit={goTo}
+                next={
+                  editing
+                    ? { text: "Your changes are saved and the requirement opens in the list. A fee or terms change by a Manager waits for the Owner's approval." }
+                    : {
+                        text: "The requirement is added and opens in the list, where you assign recruiters and send it for approval.",
+                        time: "Ready to assign as soon as it is saved.",
+                      }
+                }
+              />
+            )}
+          </section>
+          <FormErrorNote />
+      </WizardLayout>
+    </Form>
   );
 }

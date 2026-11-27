@@ -11,7 +11,19 @@ import {
   stepOfField,
   stepProblems,
   withProblem,
+  descriptionPreview,
+  REQUIREMENT_REVIEW_STEP,
+  REQUIREMENT_STEP_SUBTITLE,
+  requirementEditHref,
+  requirementListHref,
+  requirementNewHref,
+  requirementReviewSections,
+  requirementStepValue,
+  reviewMissing,
+  rupeesText,
+  typedRange,
   type RequirementFormInput,
+  type RequirementReviewInput,
 } from "./requirement-wizard";
 
 /** A form with nothing typed but the required fields, as a Manager with every role-limited part shown. */
@@ -344,5 +356,229 @@ describe("requirementHints", () => {
     for (const role of ["TL", "RECRUITER"] as const) {
       expect(requirementHints(role)).toEqual(['A confidential client shows as "Confidential client" to vendors and on the website.']);
     }
+  });
+});
+
+/** The review reads the same input plus the client's name and the JD file chosen. */
+const reviewInput = (text: Record<string, string> = {}, over: Partial<RequirementReviewInput> = {}): RequirementReviewInput => ({
+  ...input(text),
+  clientName: "Deepa Mills",
+  jdFileName: null,
+  ...over,
+});
+const rowsOf = (i: RequirementReviewInput, step: number) => Object.fromEntries((requirementReviewSections(i)[step]?.rows ?? []).map((r) => [r.label, r.value]));
+
+describe("the full-page wizard steps (T-2386)", () => {
+  it("puts the Review step after the three field steps", () => {
+    expect(REQUIREMENT_REVIEW_STEP).toBe(3);
+    expect(REQUIREMENT_REVIEW_STEP).toBe(LAST_REQUIREMENT_STEP + 1);
+  });
+
+  it("has a subtitle for every field step and the review", () => {
+    expect(REQUIREMENT_WIZARD_STEPS.map((s) => REQUIREMENT_STEP_SUBTITLE[s.key])).toEqual(["Client, title and openings", "Who you are looking for", "Fee and who sees the job"]);
+    expect(REQUIREMENT_STEP_SUBTITLE.review).toBe("Check everything, then save");
+  });
+
+  it("links the add page, an edit page and the list with a requirement open", () => {
+    expect(requirementNewHref).toBe("/requirements/new");
+    expect(requirementEditHref("r-1")).toBe("/requirements/r-1/edit");
+    expect(requirementEditHref("r/1")).toBe("/requirements/r%2F1/edit");
+    expect(requirementListHref()).toBe("/requirements");
+    expect(requirementListHref("r-1")).toBe("/requirements?open=r-1");
+    expect(requirementListHref("")).toBe("/requirements");
+  });
+});
+
+describe("rupeesText", () => {
+  it("formats typed rupees, keeps empty as null and leaves text that is not an amount as typed", () => {
+    expect(rupeesText("25000")).toBe("₹25,000");
+    expect(rupeesText(" 25000.50 ")).toBe("₹25,000.50");
+    expect(rupeesText("0")).toBe("₹0");
+    expect(rupeesText("")).toBeNull();
+    expect(rupeesText("  ")).toBeNull();
+    expect(rupeesText("abc")).toBe("abc");
+    expect(rupeesText("-5")).toBe("-5");
+  });
+});
+
+describe("typedRange", () => {
+  const id = (n: string) => n;
+  it("reads both ends, one end or neither", () => {
+    expect(typedRange("2", "5", id)).toBe("2 to 5");
+    expect(typedRange("3", "3", id)).toBe("3");
+    expect(typedRange("2", "", id)).toBe("From 2");
+    expect(typedRange(" ", "5", id)).toBe("Up to 5");
+    expect(typedRange("", "", id)).toBeNull();
+  });
+});
+
+describe("descriptionPreview", () => {
+  it("is null for an empty description and folds spaces", () => {
+    expect(descriptionPreview("   ")).toBeNull();
+    expect(descriptionPreview(" Night\n\n shift  ")).toBe("Night shift");
+  });
+
+  it("keeps 160 characters whole and cuts a longer one to 159 plus an ellipsis", () => {
+    expect(descriptionPreview("a".repeat(160))).toBe("a".repeat(160));
+    const long = descriptionPreview("b".repeat(161));
+    expect(long).toBe(`${"b".repeat(159)}…`);
+    expect(long).toHaveLength(160);
+  });
+});
+
+describe("requirementReviewSections", () => {
+  it("gives one card per field step, each editing its own step", () => {
+    expect(requirementReviewSections(reviewInput()).map((s) => [s.key, s.title, s.step])).toEqual([
+      ["role", "Client & role", 0],
+      ["profile", "Candidate profile", 1],
+      ["commercials", "Commercials & sharing", 2],
+    ]);
+  });
+
+  it("reads the role step, with no reason and no reopen row while the filled rule is off", () => {
+    const role = rowsOf(reviewInput({ location: "Pune" }), 0);
+    expect(role.Client).toBe("Deepa Mills");
+    expect(role["Job title"]).toBe("Customer support executive");
+    expect(role.Openings).toBe("3");
+    expect(role.Location).toBe("Pune");
+    expect(role.Status).toBe("Open");
+    expect(role.Priority).toBe("Medium");
+    expect(role["Open it again if a joiner leaves"]).toBeNull();
+    expect("Reason" in role).toBe(false);
+  });
+
+  it("reads the reopen choice once a filled rule is set", () => {
+    expect(rowsOf(reviewInput({}, { filledRule: "CLOSE", autoReopen: false }), 0)["Open it again if a joiner leaves"]).toBe("No");
+    expect(rowsOf(reviewInput({}, { filledRule: "CLOSE", autoReopen: true }), 0)["Open it again if a joiner leaves"]).toBe("Yes");
+  });
+
+  it("shows a Manager's hold request as the current status asking for the new one, with the reason", () => {
+    const role = rowsOf(reviewInput({}, { editing: { status: "OPEN" }, status: "ON_HOLD", requesting: true, reason: " Client paused " }), 0);
+    expect(role.Status).toBe("Open (asking the Owner for on hold)");
+    expect(role.Reason).toBe("Client paused");
+  });
+
+  it("leaves an empty reason empty and a missing client name empty", () => {
+    const role = rowsOf(reviewInput({}, { editing: { status: "OPEN" }, status: "CLOSED", requesting: true, reason: "  ", clientName: null }), 0);
+    expect(role.Reason).toBeNull();
+    expect(role.Client).toBeNull();
+  });
+
+  it("reads the profile in words: years, rupees, labels and the short description", () => {
+    const profile = rowsOf(
+      reviewInput(
+        { experienceMinYears: "1", experienceMaxYears: "1", salaryMin: "15000", salaryMax: "25000", qualification: "Graduate", ageMin: "21", ageMax: "" },
+        { description: "Inbound calls", gender: "FEMALE", salaryBasis: "ANNUAL_CTC" },
+      ),
+      1,
+    );
+    expect(profile.Experience).toBe("1 year");
+    expect(profile.Salary).toBe("₹15,000 to ₹25,000");
+    expect(profile.Qualification).toBe("Graduate");
+    expect(profile.Industry).toBeNull();
+    expect(profile.Age).toBe("From 21");
+    expect(profile["Job description"]).toBe("Inbound calls");
+    expect(profile.Gender).not.toBe("FEMALE");
+    expect(profile["Salary basis"]).not.toBe("ANNUAL_CTC");
+  });
+
+  it("reads plural years and an empty profile", () => {
+    expect(rowsOf(reviewInput({ experienceMinYears: "2", experienceMaxYears: "5" }), 1).Experience).toBe("2 to 5 years");
+    const empty = rowsOf(reviewInput(), 1);
+    expect(empty.Experience).toBeNull();
+    expect(empty.Salary).toBeNull();
+    expect(empty.Age).toBeNull();
+    expect(empty["Job description"]).toBeNull();
+  });
+
+  it("shows the JD file only when adding", () => {
+    expect(rowsOf(reviewInput({}, { jdFileName: "jd.pdf" }), 1)["JD file"]).toBe("jd.pdf");
+    expect(rowsOf(reviewInput(), 1)["JD file"]).toBeNull();
+    expect("JD file" in rowsOf(reviewInput({}, { editing: { status: "OPEN" } }), 1)).toBe(false);
+  });
+
+  it("reads the commercials for a fee role: the client's fee and basis when empty", () => {
+    const terms = rowsOf(reviewInput(), 2);
+    expect(terms.Fee).toBe("The client's fee");
+    expect(terms["Fee (% of CTC)"]).toBeNull();
+    expect(terms["Fee basis"]).toBe("The client's basis");
+    expect(terms["Payment terms"]).toBeNull();
+    expect(terms["Salary slabs"]).toBeNull();
+    expect(terms["Confidential client"]).toBe("Yes, the name is hidden");
+    expect(terms["Publish on website"]).toBe("No");
+  });
+
+  it("reads typed commercials, counting only filled slabs", () => {
+    const terms = rowsOf(
+      reviewInput(
+        { fee: "50000", feePercent: "8.33", replacementDays: "90", paymentTermsDays: "30" },
+        {
+          feeCtcBasis: "ANNUAL_CTC",
+          confidential: false,
+          publish: true,
+          slabRows: [
+            { upTo: "500000", kind: "FLAT", value: "25000" },
+            { upTo: "", kind: "PERCENT", value: " " },
+          ],
+        },
+      ),
+      2,
+    );
+    expect(terms.Fee).toBe("₹50,000");
+    expect(terms["Fee (% of CTC)"]).toBe("8.33%");
+    expect(terms["Replacement days"]).toBe("90");
+    expect(terms["Fee basis"]).not.toBe("The client's basis");
+    expect(terms["Payment terms"]).toBe("30 days");
+    expect(terms["Salary slabs"]).toBe("1 slab");
+    expect(terms["Confidential client"]).toBe("No, the name is shown");
+    expect(terms["Publish on website"]).toBe("Yes");
+  });
+
+  it("says slabs in the plural", () => {
+    const rows = [
+      { upTo: "500000", kind: "FLAT" as const, value: "25000" },
+      { upTo: "", kind: "PERCENT" as const, value: "8" },
+    ];
+    expect(rowsOf(reviewInput({}, { slabRows: rows }), 2)["Salary slabs"]).toBe("2 slabs");
+  });
+
+  it("hides the fee terms from a role without fees and Publish from a role that cannot publish", () => {
+    const terms = rowsOf(reviewInput({}, { withCommercials: false, canPublish: false }), 2);
+    expect(Object.keys(terms)).toEqual(["Fee", "Confidential client"]);
+  });
+});
+
+describe("reviewMissing", () => {
+  it("is empty when nothing is wrong", () => {
+    expect(reviewMissing({})).toEqual([]);
+  });
+
+  it("names each problem with its step, in step order", () => {
+    expect(reviewMissing({ feePaise: "Enter the fee.", title: "Enter the job title.", ageMin: "Too young." })).toEqual([
+      "Client & role: Enter the job title.",
+      "Candidate profile: Too young.",
+      "Commercials & sharing: Enter the fee.",
+    ]);
+  });
+
+  it("leaves out a key no step shows", () => {
+    expect(reviewMissing({ somethingElse: "?" })).toEqual([]);
+  });
+});
+
+describe("requirementStepValue", () => {
+  it("shows the title, the experience and the client-name choice", () => {
+    const i = input({ title: " Deepa role ", experienceMinYears: "2" });
+    expect(requirementStepValue(0, i)).toBe("Deepa role");
+    expect(requirementStepValue(1, i)).toBe("From 2 years");
+    expect(requirementStepValue(2, i)).toBe("Confidential client");
+    expect(requirementStepValue(2, { ...i, confidential: false })).toBe("Client name shown");
+    expect(requirementStepValue(3, i)).toBeNull();
+  });
+
+  it("is empty for an empty title or no experience", () => {
+    const i = input({ title: "" });
+    expect(requirementStepValue(0, i)).toBeNull();
+    expect(requirementStepValue(1, i)).toBeNull();
   });
 });

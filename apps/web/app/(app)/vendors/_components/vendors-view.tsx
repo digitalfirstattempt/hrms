@@ -2,6 +2,8 @@
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_SPECIALTIES, VENDOR_SPECIALTY_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, VENDOR_VERIFICATION_STATUSES, VENDOR_VERIFICATION_STATUS_LABEL, canAccess, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
 import { FileClock, Handshake, Lock, Plus } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -10,13 +12,13 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
 import { SearchBox } from "@/components/patterns/search-box";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { vendorCode } from "@/lib/codes";
 import { useListParams } from "@/lib/list-params";
-import { useOpenCreateFromUrl } from "@/lib/quick-action";
+import { useCreatePageFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { describePayoutTerms } from "@/lib/vendor-payouts";
@@ -30,7 +32,8 @@ import { VendorAgreementBadge } from "./vendor-agreement-badge";
 import { VendorVerificationBadge } from "./vendor-verification-badge";
 import { recruiterFilter, UNMAPPED_RECRUITER } from "./format";
 import { VENDOR_PANEL_KEYS, vendorPanelCount } from "./list-filters";
-import { useManagerOptions, useResumeVendorDraft, useVendorRecruiterOptions, useVendors, type Vendor, type VendorDraft } from "./queries";
+import { useManagerOptions, useResumeVendorDraft, useVendorRecruiterOptions, useVendors, type Vendor } from "./queries";
+import { vendorNewHref } from "./vendor-wizard";
 
 const ALL = "all";
 const NONE = <span className="text-muted-foreground">—</span>;
@@ -68,19 +71,17 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   const { recruiterId, unmapped } = recruiterFilter(recruiterParam ?? null);
   const ownerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
 
-  // `"new"` = the add form; a vendor = its edit form.
-  const [editing, setEditing] = useState<Vendor | "new" | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // The vendor in the edit sheet. Adding is the full page `/vendors/new` (T-2386, D-22386); the detail sheet's vendor is
+  // `?open=<id>`, so the add page comes back here with the saved vendor open.
+  const router = useRouter();
+  const [editing, setEditing] = useState<Vendor | null>(null);
+  const openId = searchParams.get("open");
+  const setOpenId = (id: string | null) => setParams({ open: id });
 
-  // A saved add-vendor draft the form opens from, and the list of them (T-875, D-384).
-  const [draft, setDraft] = useState<VendorDraft | null>(null);
+  // The list of saved add-vendor drafts (T-875, D-384); Resume opens the add page on that draft.
   const [draftsOpen, setDraftsOpen] = useState(false);
-  const closeForm = () => {
-    setEditing(null);
-    setDraft(null);
-  };
 
-  useOpenCreateFromUrl(canWrite, () => setEditing("new"));
+  useCreatePageFromUrl(canWrite, vendorNewHref());
 
   // `#resume=<token>` is a draft's resume link (T-875, D-385). A fragment is never sent to a server or copied into a
   // `/login?next=` address; it is read here and removed from the bar at once, for every role (only a writer redeems it).
@@ -95,17 +96,14 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
       if (!canWrite || resumed.current === token) return;
       resumed.current = token;
       redeem({ token }, {
-        onSuccess: (found) => {
-          setDraft(found);
-          setEditing("new");
-        },
+        onSuccess: (found) => router.push(vendorNewHref(found.id)),
         onError: (failure) => toast.error(failure.message),
       });
     };
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
-  }, [canWrite, redeem]);
+  }, [canWrite, redeem, router]);
 
   const managers = useManagerOptions(meIsOwner);
   const recruiters = useVendorRecruiterOptions(canWrite);
@@ -115,9 +113,9 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
 
   const filtered = Boolean(q || status || specialty || verification || reviewDue || filesWaiting || ownerId || recruiterParam);
   const addButton = canWrite && (
-    <Button onClick={() => setEditing("new")}>
+    <Link href={vendorNewHref()} className={buttonVariants()}>
       <Plus /> Add vendor
-    </Button>
+    </Link>
   );
 
   return (
@@ -331,14 +329,13 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
       </div>
       {canWrite && (
         <VendorFormSheet
-          vendor={editing === "new" ? null : editing}
-          draft={draft}
+          vendor={editing}
           open={editing !== null}
-          onOpenChange={(isOpen) => !isOpen && closeForm()}
+          onOpenChange={(isOpen) => !isOpen && setEditing(null)}
           onSaved={(saved) => {
-            // After an add or an edit, show the vendor.
+            // After an edit, show the vendor.
             setOpenId(saved.id);
-            closeForm();
+            setEditing(null);
           }}
         />
       )}
@@ -348,8 +345,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
           onOpenChange={setDraftsOpen}
           onResume={(picked) => {
             setDraftsOpen(false);
-            setDraft(picked);
-            setEditing("new");
+            router.push(vendorNewHref(picked.id));
           }}
         />
       )}

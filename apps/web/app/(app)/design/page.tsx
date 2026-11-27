@@ -16,6 +16,7 @@ import { FiltersPopoverDemo } from "./_components/filters-popover-demo";
 import { PagerDemo } from "./_components/pager-demo";
 import { ListKitSection } from "./_sections/list-kit";
 import { DetailKitSection } from "./_sections/detail-kit";
+import { WizardKitSection } from "./_sections/wizard-kit";
 
 export const metadata: Metadata = { title: "Design system" };
 
@@ -156,6 +157,8 @@ export default function DesignPage() {
       </Section>
 
       <Section title="Detail page kit (PT-11, PT-12)"><DetailKitSection /></Section>
+
+      <Section title="Wizard kit · PT-7, PT-8, PT-9"><WizardKitSection /></Section>
 
       <Section title="Empty state">
         <EmptyState icon={Inbox} title="No candidates yet" hint="Add your first candidate or import from a job portal." action={<Button><Plus /> Add candidate</Button>} />
