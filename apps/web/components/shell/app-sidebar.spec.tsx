@@ -410,6 +410,34 @@ describe("AppSidebar badges", () => {
     expect(screen.getByLabelText("100 applications waiting").textContent).toBe("99+");
   });
 
+  it("draws entry counts in the danger red, never the indigo primary (PT-1)", () => {
+    mocks.badges = { chat: 3, "candidates/applications": 4, "candidates/partner-applications": 12 };
+    show("BOSS", "/chat");
+    for (const label of ["4 applications waiting", "12 partner applications waiting", "3 unread chat messages"]) {
+      const classes = screen.getByLabelText(label).className.split(/\s+/);
+      expect(classes).toContain("bg-danger");
+      expect(classes).toContain("text-background");
+      expect(classes).not.toContain("bg-primary");
+      expect(classes).not.toContain("text-primary-foreground");
+      // The text stays on the red while the entry is hovered or is the current page.
+      expect(classes).toContain("peer-hover/menu-button:text-background");
+      expect(classes).toContain("peer-data-active/menu-button:text-background");
+      expect(classes.some((name) => name.endsWith("text-sidebar-accent-foreground"))).toBe(false);
+    }
+  });
+
+  it("draws the closed section's count in the same danger red", async () => {
+    mocks.badges = { chat: 2, "candidates/applications": 4 };
+    show("TL", "/dashboard");
+    await userEvent.setup().click(section("Hiring"));
+    for (const title of ["Hiring", "More"]) {
+      const classes = sectionBadge(title)?.className.split(/\s+/) ?? [];
+      expect(classes).toContain("bg-danger");
+      expect(classes).toContain("text-background");
+      expect(classes).not.toContain("bg-primary");
+    }
+  });
+
   it("shows the count on the entry of the section the page is inside", () => {
     mocks.badges = { chat: 1 };
     show("BOSS", "/chat");

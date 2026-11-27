@@ -22,11 +22,15 @@ import {
   SidebarMenuSubItem, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
 
-/** The count beside an entry (Chat unread, T-812; Applications and Partner applications waiting, T-2393); nothing at zero. */
+/** Red with the page colour as text; the hover and active variants repeat it so the base badge's accent text never lands on the red. */
+const COUNT_BADGE =
+  "rounded-full bg-danger text-background ring-2 ring-sidebar peer-hover/menu-button:text-background peer-data-active/menu-button:text-background";
+
+/** The count beside an entry (Chat unread, T-812; Applications and Partner applications waiting, T-2393), in the danger red (PT-1); nothing at zero. */
 function CountBadge({ slug, count }: { slug: string; count: number }) {
   if (count === 0) return null;
   return (
-    <SidebarMenuBadge aria-label={badgeLabel(slug, count)} className="rounded-full bg-primary text-primary-foreground ring-2 ring-sidebar">
+    <SidebarMenuBadge aria-label={badgeLabel(slug, count)} className={COUNT_BADGE}>
       {badgeText(count)}
     </SidebarMenuBadge>
   );
@@ -186,7 +190,7 @@ function CollapsibleSection({ section, trail, role, badges }: { section: NavSect
               <span
                 data-slot="section-badge"
                 aria-label={`${waiting} new in ${section.title}`}
-                className="tabular ml-auto rounded-full bg-primary px-1.5 py-px text-xs font-medium tracking-normal text-primary-foreground"
+                className="tabular ml-auto rounded-full bg-danger px-1.5 py-px text-xs font-medium tracking-normal text-background"
               >
                 {badgeText(waiting)}
               </span>
