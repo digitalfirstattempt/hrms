@@ -98,4 +98,13 @@ describe("MySubmissions status timeline (T-2375, spec V7)", () => {
     // A candidate not put forward keeps its one action.
     expect(screen.getByRole("button", { name: "Put forward" })).toBeTruthy();
   });
+
+  it("labels a candidate in no pipeline Not put forward beside its Put forward button, never Submitted (T-2396)", () => {
+    render(<MySubmissions />);
+    const cell = screen.getByRole("button", { name: "Put forward" }).closest("td");
+    expect(cell?.textContent).toContain("Not put forward");
+    // "Submitted" stays only as the date column's heading.
+    expect(screen.getAllByText("Submitted")).toHaveLength(1);
+    expect(screen.getByRole("columnheader", { name: "Submitted" })).toBeTruthy();
+  });
 });

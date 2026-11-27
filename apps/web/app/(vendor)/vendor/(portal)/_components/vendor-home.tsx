@@ -18,6 +18,7 @@ import { useCurrentVendor } from "@/lib/vendor-session";
 import { MyNotifications } from "./my-notifications";
 import { MyTurnaround } from "./my-turnaround";
 import { useAssignedRequirements, usePortalPayouts, useSubmissions } from "./queries";
+import { NOT_PUT_FORWARD_LABEL } from "./submission-timeline";
 import { kpiCards, type DashboardKpi } from "./vendor-dashboard";
 import { VerificationSummary } from "./verification-summary";
 
@@ -147,9 +148,12 @@ function RecentUpdates({ query }: { query: ReturnType<typeof useSubmissions> }) 
                 >
                   <span className="grid min-w-0 gap-0.5">
                     <span className="text-sm font-medium break-words">{submission.name}</span>
-                    <span className="text-xs text-muted-foreground">Submitted {formatBusinessDate(kolkataDay(submission.submittedAt))}</span>
+                    {/* In no pipeline = saved, not put forward: nothing proves "Submitted" (T-2396). */}
+                    <span className="text-xs text-muted-foreground">
+                      {submission.stage ? "Submitted" : "Saved"} {formatBusinessDate(kolkataDay(submission.submittedAt))}
+                    </span>
                   </span>
-                  {submission.stage ? <StageLabelBadge stage={submission.stage} label={submission.stageLabel ?? submission.stage} /> : <StatusBadge tone="info">Submitted</StatusBadge>}
+                  {submission.stage ? <StageLabelBadge stage={submission.stage} label={submission.stageLabel ?? submission.stage} /> : <StatusBadge tone="warning">{NOT_PUT_FORWARD_LABEL}</StatusBadge>}
                 </Link>
               </li>
             ))}

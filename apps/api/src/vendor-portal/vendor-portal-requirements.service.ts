@@ -54,11 +54,22 @@ const JD_SELECT = {
 
 type JdRow = Prisma.RequirementGetPayload<{ select: typeof JD_SELECT }>;
 
+/**
+ * The client's name as a vendor may see it (T-2054, D-2151): the name only when the requirement shows it, else null,
+ * which the portal prints as "Confidential Client". The one rule for the job list and a submission's job (T-2396).
+ */
+export function clientNameOf(requirement: {
+  showClientName: boolean;
+  client: { name: string };
+}): string | null {
+  return requirement.showClientName ? requirement.client.name : null;
+}
+
 /** The job as a vendor may see it: the client's name only when the requirement shows it, else null. */
 export function portalJob({ showClientName, client, ...job }: JdRow) {
   return {
     ...job,
-    clientName: showClientName ? client.name : null,
+    clientName: clientNameOf({ showClientName, client }),
     // The extra candidate fields the client needs (T-2316); the field names only, never anything else of the client.
     requiredSubmissionFields: client.requiredSubmissionFields,
   };

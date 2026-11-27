@@ -42,7 +42,14 @@ import {
   vendorCandidateScope,
   vendorPayoutPortalScope,
 } from '../common/data-scope.js';
-import { fromDbDate } from '../common/date-only.js';
+import { fromDbDate, indiaDay } from '../common/date-only.js';
+import { payoutEligible } from '../vendor-payouts/payout-earnings.js';
+import {
+  EARNINGS_LINE,
+  EARNINGS_SELECT,
+  earningsPayout,
+} from '../vendor-payouts/payout-earnings-read.js';
+import { clientNameOf } from './vendor-portal-requirements.service.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -108,7 +115,10 @@ export const SUBMISSIONS_UNAVAILABLE =
 export const REQUIREMENT_UNAVAILABLE =
   'Choose one of your available requirements.';
 
-/** The fields of `VendorSubmissionResponse`: nothing about staff, clients, requirements or other vendors. */
+/**
+ * The fields of `VendorSubmissionResponse`: nothing about staff or other vendors. Of the job only the title, the code
+ * and whether its client's name may be shown (T-2396).
+ */
 const SUBMISSION_SELECT = {
   id: true,
   name: true,
@@ -124,12 +134,23 @@ const SUBMISSION_SELECT = {
   resumeSizeBytes: true,
   resumeUploadedAt: true,
   vendorRemark: true,
-  // Only the stage of the most recently changed submission, never its job or client.
+  // Only the stage and the job of the most recently changed submission. The client's name is read only to pass on
+  // when the requirement shows it (`clientNameOf`): a confidential client never leaves the API.
   submissions: {
     where: { archivedAt: null },
     select: {
       stage: true,
       rejectionReason: { select: { vendorFeedback: true, vendorStatus: true } },
+      requirement: {
+        select: {
+          // Only to ask whether the vendor may see the job (`visibleJobIds`); never sent.
+          id: true,
+          title: true,
+          code: true,
+          showClientName: true,
+          client: { select: { name: true } },
+        },
+      },
     },
     orderBy: { updatedAt: 'desc' },
     take: 1,
@@ -150,19 +171,29 @@ export const PAYOUT_READ_MAX = 500;
 /** The pipeline stages that count as selected (T-2375): Selected, and Joined, which comes after it. */
 export const SELECTED_STAGES = ['SELECTED', 'JOINED'] as const;
 
-/** Only the state and the two days of a payout, with the candidate it belongs to. No amount, client, job or staff. */
+/**
+ * A payout as the timeline needs it, with the candidate it belongs to: what the earnings buckets read
+ * (`EARNINGS_SELECT`, so "Payout eligible" follows the Payouts page's rule, T-2396) and the paid day. Only the state,
+ * the two days and `eligible` are sent on: no amount, client, job or staff.
+ */
 const SUBMISSION_PAYOUT_SELECT = {
-  status: true,
-  heldAt: true,
-  dueOn: true,
+  ...EARNINGS_SELECT,
   paidOn: true,
-  joining: { select: { submission: { select: { candidateId: true } } } },
+  joining: {
+    select: {
+      invoiceLines: EARNINGS_LINE,
+      submission: {
+        select: { candidateId: true, invoiceLines: EARNINGS_LINE },
+      },
+    },
+  },
 } satisfies Prisma.VendorPayoutSelect;
 
 function toResponse(
   row: SubmissionRow,
   rules: readonly PipelineStageRule[],
   payout: VendorSubmissionPayout | null,
+  visibleJobIds: ReadonlySet<string>,
 ): VendorSubmissionResponse {
   const {
     resumeFileName,
@@ -204,6 +235,16 @@ function toResponse(
     status,
     statusLabel: status ? VENDOR_CANDIDATE_STATUS_LABEL[status] : null,
     stage: submissions[0]?.stage ?? null,
+    // Only a job the vendor may see in its own job list (T-2396): staff can place a vendor's candidate on a
+    // requirement that was never shared with the vendor, and its title, code and client must not leak this way.
+    job:
+      submissions[0] && visibleJobIds.has(submissions[0].requirement.id)
+        ? {
+            title: submissions[0].requirement.title,
+            code: submissions[0].requirement.code,
+            clientName: clientNameOf(submissions[0].requirement),
+          }
+        : null,
     stageLabel: submissions[0] ? stageName(rules, submissions[0].stage) : null,
     rejection: submissions[0]?.rejectionReason
       ? { vendorFeedback: submissions[0].rejectionReason.vendorFeedback }
@@ -259,10 +300,11 @@ export class VendorPortalService {
     };
   }
 
-  /** The vendor's own submissions, newest first. */
+  /** The vendor's own submissions, newest first. `now` decides the India day a payout is eligible on. */
   async list(
     vendor: VendorSession,
     query: ListVendorSubmissionsQuery,
+    now: Date = new Date(),
   ): Promise<VendorSubmissionPage> {
     const scope: Prisma.CandidateWhereInput[] = [
       vendorCandidateScope(vendor),
@@ -308,10 +350,12 @@ export class VendorPortalService {
     const payouts = await this.payoutsOf(
       vendor,
       rows.map((row) => row.id),
+      indiaDay(now),
     );
+    const visibleJobs = await this.visibleJobIds(vendor, rows);
     return {
       items: rows.map((row) =>
-        toResponse(row, rules, payouts.get(row.id) ?? null),
+        toResponse(row, rules, payouts.get(row.id) ?? null, visibleJobs),
       ),
       total,
       page: query.page,
@@ -321,13 +365,43 @@ export class VendorPortalService {
   }
 
   /**
+   * Which of these candidates' jobs the vendor may see (T-2396): the ids of their latest submissions' requirements
+   * that pass `VendorVisibilityService.visibleWhere`, the one rule every portal read of a job goes through (the job
+   * list, one job, the JD, submit). A submission's `job` is sent only for these, so it never shows a requirement the
+   * vendor's own job list would not. One read per page; none when no candidate is in a pipeline.
+   */
+  private async visibleJobIds(
+    vendor: VendorSession,
+    rows: readonly SubmissionRow[],
+  ): Promise<Set<string>> {
+    const ids = [
+      ...new Set(
+        rows.flatMap((row) =>
+          row.submissions[0] ? [row.submissions[0].requirement.id] : [],
+        ),
+      ),
+    ];
+    if (ids.length === 0) return new Set();
+    const visible = await this.prisma.requirement.findMany({
+      where: {
+        AND: [{ id: { in: ids } }, await this.visibility.visibleWhere(vendor)],
+      },
+      select: { id: true },
+      take: ids.length,
+    });
+    return new Set(visible.map((job) => job.id));
+  }
+
+  /**
    * The payout summary of each of these candidates, by candidate id (T-2375, D-22375): the live payout, else the latest
    * cancelled one. Only for the main login: a recruiter seat cannot read payouts, so it gets none. The payouts are the
    * session vendor's own (`vendorPayoutPortalScope`), and the candidate ids come from rows already read in scope.
+   * `eligible` is the Payouts page's rule on `today` (`payoutEligible`, T-2396).
    */
   private async payoutsOf(
     vendor: VendorSession,
     candidateIds: readonly string[],
+    today: string,
   ): Promise<Map<string, VendorSubmissionPayout>> {
     const byCandidate = new Map<string, VendorSubmissionPayout>();
     if (!vendor.isMain || candidateIds.length === 0) return byCandidate;
@@ -358,6 +432,7 @@ export class VendorPortalService {
         onHold: row.heldAt !== null && row.status === 'DUE',
         dueOn: fromDbDate(row.dueOn),
         paidOn: fromDbDate(row.paidOn),
+        eligible: payoutEligible(earningsPayout(row), today),
       });
     }
     return byCandidate;
@@ -759,11 +834,16 @@ export class VendorPortalService {
       select: SUBMISSION_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    const payouts = await this.payoutsOf(vendor, [row.id]);
+    const payouts = await this.payoutsOf(
+      vendor,
+      [row.id],
+      indiaDay(new Date()),
+    );
     return toResponse(
       row,
       await loadPipelineRules(this.prisma, vendor.agencyId),
       payouts.get(row.id) ?? null,
+      await this.visibleJobIds(vendor, [row]),
     );
   }
 }

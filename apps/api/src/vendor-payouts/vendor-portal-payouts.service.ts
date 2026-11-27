@@ -17,6 +17,7 @@ import type {
 import { openClawbackPaise } from './payout-clawback-offset.js';
 import { payoutTotals } from './payout-totals.js';
 import { addPayout, emptyBuckets } from './payout-earnings.js';
+import { EARNINGS_SELECT, earningsPayout } from './payout-earnings-read.js';
 import type { EarningsSummaryResponse } from '../common/earnings.response.js';
 import { VendorAgreementFileService } from '../vendors/vendor-agreement-file.service.js';
 
@@ -78,52 +79,6 @@ const PORTAL_SELECT = {
 
 /** Payouts read per batch by `earnings`. */
 const EARNINGS_BATCH = 500;
-
-/** The placement's live client invoice with its receipts, for the release (T-1711). */
-const EARNINGS_LINE = {
-  where: { archivedAt: null },
-  select: {
-    invoice: {
-      select: {
-        totalPaise: true,
-        offsetPaise: true,
-        payments: {
-          where: { archivedAt: null },
-          select: { receivedOn: true, amountPaise: true, tdsPaise: true },
-          // Far more receipts than one invoice is paid in.
-          take: 500,
-        },
-      },
-    },
-  },
-  take: 1,
-} as const satisfies Prisma.Joining$invoiceLinesArgs;
-
-const EARNINGS_SELECT = {
-  id: true,
-  status: true,
-  heldAt: true,
-  kind: true,
-  basisPoints: true,
-  amountPaise: true,
-  adjustmentPaise: true,
-  paidPaise: true,
-  dueOn: true,
-  seatEligibleOn: true,
-  needsClientPaid: true,
-  // The approved liability's claw-back still to recover counts in `adjustedPaise` (T-2304).
-  liabilities: {
-    where: { status: 'APPROVED', recoveredAt: null },
-    take: 1,
-    select: { clawbackPaise: true },
-  },
-  joining: {
-    select: {
-      invoiceLines: EARNINGS_LINE,
-      submission: { select: { invoiceLines: EARNINGS_LINE } },
-    },
-  },
-} satisfies Prisma.VendorPayoutSelect;
 
 type PortalRow = Prisma.VendorPayoutGetPayload<{
   select: typeof PORTAL_SELECT;
@@ -228,32 +183,7 @@ export class VendorPortalPayoutsService {
         take: EARNINGS_BATCH,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
-      for (const row of rows) {
-        const line =
-          row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0];
-        addPayout(
-          buckets,
-          {
-            ...row,
-            openClawbackPaise: row.liabilities[0]?.clawbackPaise ?? 0,
-            dueOn: fromDbDate(row.dueOn),
-            seatEligibleOn: row.seatEligibleOn
-              ? fromDbDate(row.seatEligibleOn)
-              : null,
-            invoice: line
-              ? {
-                  totalPaise: line.invoice.totalPaise,
-                  offsetPaise: line.invoice.offsetPaise,
-                  receipts: line.invoice.payments.map((p) => ({
-                    receivedOn: fromDbDate(p.receivedOn),
-                    paise: p.amountPaise + p.tdsPaise,
-                  })),
-                }
-              : null,
-          },
-          today,
-        );
-      }
+      for (const row of rows) addPayout(buckets, earningsPayout(row), today);
       if (rows.length < EARNINGS_BATCH) break;
       cursor = rows[rows.length - 1]?.id;
     }

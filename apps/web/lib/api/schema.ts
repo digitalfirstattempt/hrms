@@ -23299,6 +23299,11 @@ export interface components {
             /** Format: password */
             password: string;
         };
+        VendorSubmissionJob: {
+            title: string;
+            code: number;
+            clientName: string | null;
+        };
         VendorRejection: {
             vendorFeedback: string;
         };
@@ -23310,6 +23315,7 @@ export interface components {
             dueOn: string;
             /** @example 2026-12-05 */
             paidOn: string | null;
+            eligible: boolean;
         };
         VendorSubmissionResponse: {
             /** Format: uuid */
@@ -23329,6 +23335,7 @@ export interface components {
             statusLabel: string | null;
             /** @enum {string|null} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
+            job: components["schemas"]["VendorSubmissionJob"] | null;
             stageLabel: string | null;
             rejection: components["schemas"]["VendorRejection"] | null;
             remark: string | null;

@@ -1,16 +1,21 @@
+import { missingVendorGateFields, VENDOR_SUBMISSION_GATE_FIELDS } from "@fa/shared";
 import { describe, expect, it } from "vitest";
 import { rupeeInputToPaise } from "@/lib/money";
 import { RESUME_MAX_BYTES } from "@/lib/resume-file";
 import { experienceToMonths } from "./format";
 import {
   BLANK_SUBMIT_INPUT,
+  continueFrom,
   firstFailingStep,
   firstStepWithFieldError,
+  GATE_FIELD_ERROR,
   isDirty,
   LAST_SUBMIT_STEP,
   NO_JOB_TEXT,
+  REQUIRED_SUBMIT_FIELDS,
   reviewMissing,
   reviewSections,
+  stepDone,
   stepOfField,
   stepValue,
   submitBody,
@@ -89,6 +94,7 @@ describe("validateStep: Candidate details", () => {
       location: "Enter the current location.",
       experience: "Enter the total experience (0 for a fresher).",
       currentCtc: "Enter the current CTC in rupees a year.",
+      expectedCtc: "Enter the expected CTC in rupees a year.",
       notice: "Choose the notice period.",
     });
   });
@@ -121,9 +127,17 @@ describe("validateStep: Candidate details", () => {
     expect(validateStep(1, { ...good, currentCtc }, none).currentCtc).toBe(message);
   });
 
-  it("leaves the expected CTC optional but refuses one that is not an amount", () => {
-    expect(validateStep(1, { ...good, expectedCtc: "" }, none).expectedCtc).toBeUndefined();
-    expect(validateStep(1, { ...good, expectedCtc: "lots" }, none).expectedCtc).toBe("Enter the amount in rupees, like 300000.");
+  // T-2396: the put-forward gate needs it and a vendor cannot edit a saved candidate, so the wizard asks for it.
+  it.each([
+    ["0", undefined],
+    ["300000", undefined],
+    ["3,00,000.50", undefined],
+    ["", "Enter the expected CTC in rupees a year."],
+    ["   ", "Enter the expected CTC in rupees a year."],
+    ["lots", "Enter the amount in rupees, like 300000."],
+    ["1.234", "Enter the amount in rupees, like 300000."],
+  ])("expected CTC %j", (expectedCtc, message) => {
+    expect(validateStep(1, { ...good, expectedCtc }, none).expectedCtc).toBe(message);
   });
 
   it("takes notice 0 (can join at once) as chosen", () => {
@@ -187,6 +201,71 @@ describe("firstFailingStep and reviewMissing", () => {
   });
 });
 
+describe("the put-forward gate and the wizard ask for the same fields (T-2396)", () => {
+  /** Every problem of a blank form, over the steps before the review. */
+  const blankErrors = () => SUBMIT_WIZARD_STEPS.slice(0, LAST_SUBMIT_STEP).flatMap((_step, index) => Object.keys(validateStep(index, BLANK_SUBMIT_INPUT, none)));
+
+  it.each(VENDOR_SUBMISSION_GATE_FIELDS)("the wizard holds a blank %s back before the review", (field) => {
+    expect(blankErrors()).toContain(GATE_FIELD_ERROR[field]);
+  });
+
+  it("maps every gate field, and no other, to one of its own checks", () => {
+    expect(Object.keys(GATE_FIELD_ERROR).sort()).toEqual([...VENDOR_SUBMISSION_GATE_FIELDS].sort());
+    expect(new Set(Object.values(GATE_FIELD_ERROR)).size).toBe(VENDOR_SUBMISSION_GATE_FIELDS.length);
+  });
+
+  it("builds a body that passes the gate once the resume is there: no gate field is ever sent null", () => {
+    /** What the gate would still refuse of the candidate this input saves, with its resume stored. */
+    const gaps = (typed: SubmitInput) => {
+      const body = submitBody(typed);
+      if (!body) throw new Error("The input did not pass the wizard's own checks.");
+      // A key the body leaves out is saved as null.
+      return missingVendorGateFields({ ...body, expectedCtcPaise: body.expectedCtcPaise ?? null, resume: "stored" });
+    };
+    expect(gaps(good)).toEqual([]);
+    // The least a vendor can type: a fresher on no pay who can join at once.
+    expect(gaps({ ...good, years: "0", months: "", currentCtc: "0", expectedCtc: "0", notice: "0" })).toEqual([]);
+  });
+
+  it("marks every gate field of a step as required on that step", () => {
+    for (const field of VENDOR_SUBMISSION_GATE_FIELDS) expect(REQUIRED_SUBMIT_FIELDS).toContain(GATE_FIELD_ERROR[field]);
+  });
+});
+
+describe("continueFrom and stepDone (T-2396): a job chosen by a link skips no check", () => {
+  const unanswered: SubmitContext = { resume: null, questionProblem: "Answer “Has a bike?”." };
+
+  it("goes on to the next step when this step and the ones before it pass", () => {
+    expect(continueFrom(0, BLANK_SUBMIT_INPUT, none)).toEqual({ step: 1, errors: {} });
+    expect(continueFrom(1, good, none)).toEqual({ step: 2, errors: {} });
+    expect(continueFrom(2, good, ready)).toEqual({ step: 3, errors: {} });
+  });
+
+  it("stays on the step with its problems", () => {
+    expect(continueFrom(1, BLANK_SUBMIT_INPUT, none).step).toBe(1);
+    expect(continueFrom(2, good, none)).toEqual({ step: 2, errors: { resume: "Choose the resume." } });
+  });
+
+  it("opens Select job from the candidate step when the linked job has a mandatory question left blank", () => {
+    expect(continueFrom(1, good, unanswered)).toEqual({ step: 0, errors: { questions: "Answer “Has a bike?”." } });
+    expect(continueFrom(2, good, { ...unanswered, resume: file() })).toEqual({ step: 0, errors: { questions: "Answer “Has a bike?”." } });
+  });
+
+  it("reports the earlier step before this one's own problems", () => {
+    expect(continueFrom(1, BLANK_SUBMIT_INPUT, unanswered).step).toBe(0);
+  });
+
+  it("shows a passed step as done only while it still passes", () => {
+    expect(stepDone(0, 1, good, none)).toBe(true);
+    expect(stepDone(0, 1, good, unanswered)).toBe(false);
+    expect(stepDone(1, 2, BLANK_SUBMIT_INPUT, none)).toBe(false);
+    expect(stepDone(1, 2, good, none)).toBe(true);
+    // Not passed yet: the current step and the ones after it.
+    expect(stepDone(1, 1, good, none)).toBe(false);
+    expect(stepDone(2, 1, good, ready)).toBe(false);
+  });
+});
+
 describe("submitBody", () => {
   it("builds the API's body: trimmed text, months, paise and the notice as a number", () => {
     expect(submitBody(good)).toEqual({
@@ -204,8 +283,8 @@ describe("submitBody", () => {
 
   it.each([
     ["all fields", good],
-    ["no email and no expected CTC", { ...good, email: "", expectedCtc: "" }],
-    ["a fresher who can join at once", { ...good, years: "0", months: "", currentCtc: "0", notice: "0" }],
+    ["no email", { ...good, email: "" }],
+    ["a fresher who can join at once", { ...good, years: "0", months: "", currentCtc: "0", expectedCtc: "0", notice: "0" }],
     ["months only and paise", { ...good, years: "", months: "11", currentCtc: "₹ 1,200.5", expectedCtc: "0.01" }],
     ["the largest experience", { ...good, years: "50", months: "0" }],
   ] as const)("sends exactly what the one-page form sent: %s", (_name, typed) => {
@@ -221,8 +300,8 @@ describe("submitBody", () => {
     for (const key of ["vendorId", "ownerId", "stage", "requirementId", "status"]) expect(body).not.toHaveProperty(key);
   });
 
-  it("sends null, not zero, for an empty email and expected CTC", () => {
-    expect(submitBody({ ...good, email: "  ", expectedCtc: " " })).toMatchObject({ email: null, expectedCtcPaise: null });
+  it("sends null, not an empty text, for an empty email, and zero as zero for the expected CTC", () => {
+    expect(submitBody({ ...good, email: "  ", expectedCtc: "0" })).toMatchObject({ email: null, expectedCtcPaise: 0 });
   });
 
   it.each([
@@ -230,6 +309,7 @@ describe("submitBody", () => {
     ["no experience", { years: "", months: "" }],
     ["a bad CTC", { currentCtc: "x" }],
     ["a bad expected CTC", { expectedCtc: "x" }],
+    ["no expected CTC (T-2396)", { expectedCtc: " " }],
     ["no notice", { notice: "" }],
     ["no consent", { consent: false }],
   ])("is null with %s", (_name, patch) => {

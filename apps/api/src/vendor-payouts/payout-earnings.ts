@@ -100,6 +100,20 @@ export function addPayout(
   buckets.duePaise += unpaidReleased - overdue;
 }
 
+/**
+ * Whether any of a payout is due or overdue on `today` by the buckets above (T-2396): the one rule behind the Payouts
+ * page's Due and Overdue tiles and the "Payout eligible" step of a submission's timeline, so the two cannot disagree.
+ * False while all that is owed is still expected (the client has not paid for it), on hold, paid or cancelled.
+ */
+export function payoutEligible(
+  payout: PayoutForEarnings,
+  today: string,
+): boolean {
+  const buckets = emptyBuckets();
+  addPayout(buckets, payout, today);
+  return buckets.duePaise + buckets.overduePaise > 0;
+}
+
 /** The later of two `YYYY-MM-DD` days; a null second day is ignored. */
 function laterDay(a: string, b: string | null): string {
   return b !== null && b > a ? b : a;

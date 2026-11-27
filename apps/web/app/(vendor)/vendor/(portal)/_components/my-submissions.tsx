@@ -22,6 +22,7 @@ import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { formatExperienceMonths, noticeLabel } from "./format";
 import { PutForwardDialog } from "./put-forward-dialog";
 import { SubmissionStatus } from "./submission-status";
+import { NOT_PUT_FORWARD_LABEL } from "./submission-timeline";
 import { SubmissionTimelineSheet } from "./submission-timeline-sheet";
 import { useSubmissions, useUploadResume, type VendorSubmission } from "./queries";
 
@@ -136,7 +137,7 @@ function SubmissionRow({
           </div>
         ) : (
           <div className="grid justify-items-start gap-1">
-            <StatusBadge tone="info">Submitted</StatusBadge>
+            <StatusBadge tone="warning">{NOT_PUT_FORWARD_LABEL}</StatusBadge>
             <Button type="button" variant="outline" size="sm" onClick={() => onPutForward(submission)}>
               Put forward
             </Button>

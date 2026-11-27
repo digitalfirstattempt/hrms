@@ -135,8 +135,13 @@ describe("VendorHome recent updates", () => {
   it("links each latest submission to its status timeline, with its stage", () => {
     render(<VendorHome />);
     expect(screen.getByRole("link", { name: "Open the status timeline of Deepa" }).getAttribute("href")).toBe("/vendor/submissions?open=c1");
-    expect(screen.getByRole("link", { name: "Open the status timeline of Deepa K" }).textContent).toContain("Submitted");
+    // T-2396: a candidate in no pipeline is saved, not put forward; nothing proves "Submitted".
+    const saved = screen.getByRole("link", { name: "Open the status timeline of Deepa K" }).textContent;
+    expect(saved).toContain("Not put forward");
+    expect(saved).toContain("Saved 2 Nov 2026");
+    expect(saved).not.toContain("Submitted");
     expect(screen.getByRole("link", { name: "Open the status timeline of Deepa" }).textContent).toContain("Screening");
+    expect(screen.getByRole("link", { name: "Open the status timeline of Deepa" }).textContent).toContain("Submitted 2 Nov 2026");
     expect(screen.getByRole("link", { name: "View all submissions" }).getAttribute("href")).toBe("/vendor/submissions");
   });
 
