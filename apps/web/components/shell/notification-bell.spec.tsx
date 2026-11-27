@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installDomPolyfills } from "@/lib/testing/dom";
+import type { AppNotification } from "@/lib/notifications";
+import { NotificationBell } from "./notification-bell";
+
+const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  markRead: vi.fn(),
+  markAll: vi.fn(),
+  count: 1,
+  items: [] as unknown[],
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: "RECRUITER" }) }));
+vi.mock("@/lib/notifications", () => ({
+  useUnreadCount: () => ({ data: { count: mocks.count } }),
+  useLatestNotifications: () => ({ error: null, isPending: false, data: { items: mocks.items, total: mocks.items.length, page: 1, pageSize: 10 } }),
+  useMarkNotificationRead: () => ({ mutate: mocks.markRead }),
+  useMarkAllNotificationsRead: () => ({ mutate: mocks.markAll, isPending: false }),
+}));
+
+const NOW = new Date("2026-11-27T10:00:00Z");
+
+function notification(over: Partial<AppNotification>): AppNotification {
+  return {
+    id: "n1",
+    kind: "TASK_ASSIGNED",
+    message: "Deepa assigned you: Call the client about the shortlist",
+    taskId: null,
+    meetingId: null,
+    month: null,
+    slaClock: null,
+    clientId: null,
+    readAt: null,
+    createdAt: new Date(NOW.getTime() - 4 * 60_000).toISOString(),
+    ...over,
+  } as AppNotification;
+}
+
+beforeEach(() => {
+  installDomPolyfills();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  mocks.count = 1;
+  mocks.items = [
+    notification({}),
+    notification({ id: "n2", kind: "LEAVE_DECIDED", message: "Your leave was approved", readAt: "2026-11-27T09:00:00Z", createdAt: "2026-11-27T07:00:00Z" }),
+  ];
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+async function openMenu() {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: /Notifications/ }));
+  return user;
+}
+
+describe("NotificationBell menu (PT-14)", () => {
+  it("shows the header with Mark all read, and each item's bold kind title, message and relative time", async () => {
+    render(<NotificationBell />);
+    await openMenu();
+    expect(screen.getByText("Notifications")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mark all read" })).toBeTruthy();
+    const items = screen.getAllByRole("menuitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]!.textContent).toContain("Task assigned");
+    expect(items[0]!.querySelector(".font-semibold")?.textContent).toBe("Task assigned (unread)");
+    expect(screen.getByText("Deepa assigned you: Call the client about the shortlist").className).toContain("line-clamp-1");
+    expect(screen.getByText("4 minutes ago")).toBeTruthy();
+    expect(items[1]!.textContent).toContain("Leave decided");
+    expect(screen.getByText("3 hours ago")).toBeTruthy();
+  });
+
+  it("marks unread items with a dot and screen-reader text, read ones without", async () => {
+    render(<NotificationBell />);
+    await openMenu();
+    const [unread, read] = screen.getAllByRole("menuitem");
+    expect(unread!.hasAttribute("data-unread")).toBe(true);
+    expect(unread!.textContent).toContain("(unread)");
+    expect(unread!.querySelector(".bg-primary")).toBeTruthy();
+    expect(read!.hasAttribute("data-unread")).toBe(false);
+    expect(read!.textContent).not.toContain("(unread)");
+  });
+
+  it("marks an unread item read and opens its page; a read one only opens", async () => {
+    render(<NotificationBell />);
+    const user = await openMenu();
+    await user.click(screen.getAllByRole("menuitem")[0]!);
+    expect(mocks.markRead).toHaveBeenCalledWith("n1", expect.anything());
+    expect(mocks.push).toHaveBeenCalledWith("/tasks");
+    mocks.markRead.mockClear();
+    await openMenu();
+    await user.click(screen.getAllByRole("menuitem")[1]!);
+    expect(mocks.markRead).not.toHaveBeenCalled();
+  });
+
+  it("runs the existing mark-all mutation, and disables it with nothing unread", async () => {
+    const { unmount } = render(<NotificationBell />);
+    const user = await openMenu();
+    await user.click(screen.getByRole("button", { name: "Mark all read" }));
+    expect(mocks.markAll).toHaveBeenCalledOnce();
+    unmount();
+    mocks.count = 0;
+    render(<NotificationBell />);
+    await openMenu();
+    expect((screen.getByRole("button", { name: "Mark all read" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shows the empty sentence with no notifications", async () => {
+    mocks.items = [];
+    render(<NotificationBell />);
+    await openMenu();
+    expect(screen.getByText("You have no notifications yet.")).toBeTruthy();
+  });
+});

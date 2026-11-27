@@ -161,3 +161,27 @@ export function monthRange(month: string): { from: string; to: string } | null {
   const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
   return { from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, "0")}` };
 }
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+/** From this many days on, a relative time shows the India date and time instead of "n days ago". */
+const RELATIVE_DAYS = 7;
+
+function ago(count: number, unit: string) {
+  return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
+}
+
+/**
+ * How long ago an instant was, for the notifications menu (PT-14, T-2387): "just now" under a minute (and for a
+ * time ahead of this clock), then "4 minutes ago", "2 hours ago", "3 days ago" (whole units, rounded down); from a
+ * week on, the India date and time as `formatDateTime` ("9 Oct, 5:30 pm").
+ */
+export function formatRelativeTime(iso: string, now: Date = new Date()) {
+  const elapsed = now.getTime() - new Date(iso).getTime();
+  if (elapsed < MINUTE_MS) return "just now";
+  if (elapsed < HOUR_MS) return ago(Math.floor(elapsed / MINUTE_MS), "minute");
+  if (elapsed < DAY_MS) return ago(Math.floor(elapsed / HOUR_MS), "hour");
+  if (elapsed < RELATIVE_DAYS * DAY_MS) return ago(Math.floor(elapsed / DAY_MS), "day");
+  return formatDateTime(iso);
+}

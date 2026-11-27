@@ -1,18 +1,14 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 
-/** Confirms archiving a record (a client, a contact, a requirement). Records are archived, not deleted; there is no undo yet. */
+/**
+ * Confirms archiving a record (a client, a contact, a requirement): `ConfirmDialog` with the destructive button.
+ * Records are archived, not deleted; there is no undo yet.
+ */
 export function ArchiveDialog({
-  open,
-  onOpenChange,
-  title,
-  description,
-  confirmLabel,
   pendingLabel = "Archiving…",
-  pending,
-  onConfirm,
+  ...props
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -24,22 +20,5 @@ export function ArchiveDialog({
   pending: boolean;
   onConfirm: () => void;
 }) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button type="button" variant="destructive" disabled={pending} onClick={onConfirm}>
-            {pending ? pendingLabel : confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
+  return <ConfirmDialog {...props} pendingLabel={pendingLabel} tone="destructive" />;
 }
