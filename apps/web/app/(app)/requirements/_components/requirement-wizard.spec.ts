@@ -11,6 +11,7 @@ import {
   stepOfField,
   stepProblems,
   withProblem,
+  withoutEditedProblem,
   descriptionPreview,
   REQUIREMENT_REVIEW_STEP,
   REQUIREMENT_STEP_SUBTITLE,
@@ -161,6 +162,33 @@ describe("withProblem", () => {
     expect(withProblem({ jdFile: "Old.", title: "t" }, "jdFile", "New.")).toEqual({ title: "t", jdFile: "New." });
     expect(withProblem({ jdFile: "Old.", title: "t" }, "jdFile", null)).toEqual({ title: "t" });
     expect(withProblem({}, "jdFile", null)).toEqual({});
+  });
+});
+
+describe("withoutEditedProblem", () => {
+  it("drops the edited field's problem and keeps the rest", () => {
+    expect(withoutEditedProblem({ title: "Enter the job title.", openings: "x" }, "title")).toEqual({ openings: "x" });
+  });
+
+  it("drops a range's message from either end", () => {
+    const range = { experienceMaxYears: "The maximum experience cannot be below the minimum.", title: "t" };
+    expect(withoutEditedProblem(range, "experienceMaxYears")).toEqual({ title: "t" });
+    expect(withoutEditedProblem(range, "experienceMinYears")).toEqual({ title: "t" });
+    expect(withoutEditedProblem({ ageMax: "a", ageMin: "b" }, "ageMin")).toEqual({});
+  });
+
+  it("maps the rupee and percent boxes to the keys their problems use", () => {
+    expect(withoutEditedProblem({ salaryMaxPaise: "s" }, "salaryMin")).toEqual({});
+    expect(withoutEditedProblem({ salaryMinPaise: "s" }, "salaryMax")).toEqual({});
+    expect(withoutEditedProblem({ feePaise: "f", feePercentBp: "p" }, "fee")).toEqual({ feePercentBp: "p" });
+    expect(withoutEditedProblem({ feePercentBp: "p" }, "feePercent")).toEqual({});
+  });
+
+  it("returns the same object when the field had no problem, and handles none at all", () => {
+    const problems = { title: "t" };
+    expect(withoutEditedProblem(problems, "industry")).toBe(problems);
+    const none = {};
+    expect(withoutEditedProblem(none, "salaryMin")).toBe(none);
   });
 });
 

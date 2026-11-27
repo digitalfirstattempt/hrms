@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import type { MouseEvent, ReactNode, Ref } from "react";
+import { Fragment, type MouseEvent, type ReactNode, type Ref } from "react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -127,18 +127,20 @@ export function WizardLayout({
           <Breadcrumb>
             <BreadcrumbList>
               {breadcrumb.map((crumb, index) => (
-                <BreadcrumbItem key={crumb.label}>
+                <Fragment key={crumb.label}>
                   {index > 0 && <BreadcrumbSeparator />}
-                  {crumb.href ? (
-                    <BreadcrumbLink asChild>
-                      <Link href={crumb.href} onClick={guard(crumb.href)}>
-                        {crumb.label}
-                      </Link>
-                    </BreadcrumbLink>
-                  ) : (
-                    <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
-                  )}
-                </BreadcrumbItem>
+                  <BreadcrumbItem>
+                    {crumb.href ? (
+                      <BreadcrumbLink asChild>
+                        <Link href={crumb.href} onClick={guard(crumb.href)}>
+                          {crumb.label}
+                        </Link>
+                      </BreadcrumbLink>
+                    ) : (
+                      <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+                    )}
+                  </BreadcrumbItem>
+                </Fragment>
               ))}
             </BreadcrumbList>
           </Breadcrumb>

@@ -40,7 +40,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { basisPointsToPercentInput, paiseToRupeeInput } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { ClientPicker } from "@/components/patterns/client-picker";
-import { JobDescriptionWriter } from "./job-description-writer";
+import { JobDescriptionWriter, type JobDescriptionSource } from "./job-description-writer";
 import { statusChoices, statusNeedsRequest } from "./format";
 import { JdFeeSlabs } from "./jd-fee-slabs";
 import { slabRowsOf, type SlabRow } from "./jd-fields";
@@ -62,6 +62,7 @@ import {
   stepProblems,
   requirementListHref,
   withProblem,
+  withoutEditedProblem,
   type RequirementFormInput,
 } from "./requirement-wizard";
 
@@ -122,13 +123,24 @@ export function RequirementWizardForm({
   // The description is controlled so "Write with AI" can fill it; `before` is what it held, for Undo.
   const [description, setDescription] = useState(requirement?.description ?? "");
   const [before, setBefore] = useState<string | null>(null);
+  // What filled it: the AI service or the template used when AI is off (T-2386c), for the note under the box.
+  const [filledBy, setFilledBy] = useState<JobDescriptionSource>("AI");
   // Set once the save succeeded: the buttons stay disabled until the page has left, so a second click cannot post twice.
   const [leaving, setLeaving] = useState(false);
+  // Set before the save's request and cleared only when it fails (T-2386c): a second click that lands before the
+  // re-render that disables the button finds it set and does nothing.
+  const submitting = useRef(false);
   const finish = (saved: Requirement) => {
     setLeaving(true);
     onSaved(saved);
   };
   const touch = () => onDirty?.(true);
+  // A changed field drops its own client-side message (and its range pair's), so a corrected value stops looking wrong.
+  const onFormChange = (event: React.FormEvent<HTMLFormElement>) => {
+    touch();
+    const name = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement ? event.target.name : "";
+    if (name !== "") setProblems((prev) => withoutEditedProblem(prev, name));
+  };
   const pending = save.isPending || upload.isPending || ask.isPending || leaving;
   const titleRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -223,7 +235,7 @@ export function RequirementWizardForm({
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || submitting.current) return;
     // Adding: Enter or Continue on a field step moves on; only the Review step saves. Editing: every step has Save
     // changes (the submit button) and Enter saves; Continue only moves on.
     if (!editing && step < REQUIREMENT_REVIEW_STEP) return onContinue();
@@ -240,6 +252,7 @@ export function RequirementWizardForm({
     const fields = result.fields;
     // The API checks everything again; a refused field opens the step that shows it.
     const onError = (error: Error) => {
+      submitting.current = false;
       const refused = error instanceof ApiError ? firstStepOf(Object.keys(error.fields)) : null;
       if (refused !== null) {
         setStep(refused);
@@ -256,6 +269,9 @@ export function RequirementWizardForm({
       ask.mutate(
         { id: saved.id, body: { status, reason: reason.trim() } },
         {
+          onError: () => {
+            submitting.current = false;
+          },
           onSuccess: () => {
             toast.success(`${saved.title} updated. The ${REQUIREMENT_STATUS_LABEL[status].toLowerCase()} request is waiting for the Owner.`);
             finish(saved);
@@ -274,6 +290,8 @@ export function RequirementWizardForm({
         finish(saved);
       }
     };
+    if (!requirement && !client) return;
+    submitting.current = true;
     if (requirement) update.mutate({ id: requirement.id, body: fields }, { onSuccess: onUpdated, onError });
     else if (client) create.mutate({ clientId: client.id, ...fields }, { onSuccess: onCreated, onError });
   };
@@ -291,7 +309,7 @@ export function RequirementWizardForm({
   const listHref = requirementListHref(requirement?.id);
 
   return (
-    <Form ref={formRef} error={save.error ?? ask.error} noValidate onChange={touch} onSubmit={onSubmit}>
+    <Form ref={formRef} error={save.error ?? ask.error} noValidate onChange={onFormChange} onSubmit={onSubmit}>
       <WizardLayout
         breadcrumb={[{ label: "Requirements", href: listHref }, { label: editing ? "Edit requirement" : "Add requirement" }]}
         title={editing ? "Edit requirement" : "Add requirement"}
@@ -516,7 +534,8 @@ export function RequirementWizardForm({
             <div className="grid min-w-0 gap-2">
               <JobDescriptionWriter
                 getTitle={() => titleRef.current?.value.trim() ?? ""}
-                onDraft={(text) => {
+                onDraft={(text, source) => {
+                  setFilledBy(source);
                   setBefore(description);
                   setDescription(text);
                   touch();
@@ -525,7 +544,9 @@ export function RequirementWizardForm({
               />
               {before !== null && (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span>The AI draft replaced {before.trim() === "" ? "an empty description" : "your text"}.</span>
+                  <span>
+                    {filledBy === "AI" ? "The AI draft" : "The template"} replaced {before.trim() === "" ? "an empty description" : "your text"}.
+                  </span>
                   <Button
                     type="button"
                     variant="link"

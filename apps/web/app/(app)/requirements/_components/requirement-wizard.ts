@@ -82,6 +82,27 @@ export function withProblem(problems: Readonly<Record<string, string>>, name: st
   return problem === null ? rest : { ...rest, [name]: problem };
 }
 
+/** The problem key of an input whose name differs from it (the rupee and percent boxes send converted values). */
+const PROBLEM_KEY_OF_INPUT: Readonly<Record<string, string>> = { salaryMin: "salaryMinPaise", salaryMax: "salaryMaxPaise", fee: "feePaise", feePercent: "feePercentBp" };
+/** Each range's two ends: "the maximum cannot be below the minimum" sits on the maximum, so editing either end clears it. */
+const RANGE_PAIRS: readonly (readonly [string, string])[] = [
+  ["experienceMinYears", "experienceMaxYears"],
+  ["salaryMinPaise", "salaryMaxPaise"],
+  ["ageMin", "ageMax"],
+];
+
+/**
+ * `problems` without the one on the input named `inputName` (and its range pair) once the person changes it (T-2386c):
+ * a corrected value stops showing the old message; Continue or Save checks it again. Unchanged problems keep the same
+ * object, so typing in a field with no message does not re-render.
+ */
+export function withoutEditedProblem(problems: Readonly<Record<string, string>>, inputName: string): Readonly<Record<string, string>> {
+  const key = PROBLEM_KEY_OF_INPUT[inputName] ?? inputName;
+  const pair = RANGE_PAIRS.find((range) => range.includes(key)) ?? [key];
+  if (!pair.some((name) => name in problems)) return problems;
+  return Object.fromEntries(Object.entries(problems).filter(([name]) => !pair.includes(name)));
+}
+
 /** "Confidential client" is the switch (on = name hidden); the API keeps `showClientName`, its inverse (spec R4). */
 export const confidentialOf = (showClientName: boolean) => !showClientName;
 export const showClientNameOf = (confidential: boolean) => !confidential;

@@ -11,7 +11,7 @@ import {
   type ValidatorConstraintInterface,
 } from 'class-validator';
 import { isGstinChecksumValid } from '@fa/shared';
-import { GSTIN_PATTERN } from '../../clients/dto/create-client.dto.js';
+import { GSTIN_PATTERN } from '@fa/shared';
 import { trim, trimOrNull } from '../../common/text.js';
 
 /** The IFSC of an Indian bank branch: four letters, a zero, six letters or digits. */

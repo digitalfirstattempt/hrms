@@ -114,7 +114,14 @@ export function VendorForm({
   const managers = useManagerOptions(meIsOwner);
   // Set once the vendor is saved: the buttons stay disabled until the page has left, so a second click cannot post twice.
   const [leaving, setLeaving] = useState(false);
-  const pending = save.isPending || saveDraft.isPending || leaving;
+  // Set before the save's first request and cleared only when it fails (T-2386c): a second click that lands before the
+  // re-render that disables the button finds it set and does nothing, so the draft is never submitted twice.
+  const submitting = useRef(false);
+  const release = () => {
+    submitting.current = false;
+  };
+  // Every request the final button can fire: a new vendor goes through Save draft then Submit, an edit through Update.
+  const pending = create.isPending || update.isPending || submitDraft.isPending || saveDraft.isPending || leaving;
   // Adding is a wizard (T-874, D-366): every step's inputs stay mounted (`hidden` when not current), so one form and one
   // FormData hold the whole vendor. Editing shows every section at once, as before.
   const wizard = vendor === null;
@@ -198,7 +205,7 @@ export function VendorForm({
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || submitting.current) return;
     const { fields, text } = read(event.currentTarget);
     // Enter or "Next" on a step before the last: check the step, then move on; nothing is sent yet.
     if (wizard && step < LAST_VENDOR_WIZARD_STEP) {
@@ -223,14 +230,16 @@ export function VendorForm({
     };
     // The API checks everything again; a refused field sends the wizard back to the step that shows it.
     const onError = (error: Error) => {
+      release();
       const refused = wizard && error instanceof ApiError ? firstStepWithFieldError(error.fields) : null;
       if (refused !== null) {
         setStep(refused);
         setRefusals((n) => n + 1);
       }
     };
+    submitting.current = true;
     if (vendor) {
-      update.mutate({ id: vendor.id, body }, { onSuccess });
+      update.mutate({ id: vendor.id, body }, { onSuccess, onError: release });
       return;
     }
     const submitWith = (id: string) =>
@@ -246,7 +255,7 @@ export function VendorForm({
       // Every add goes through a draft (D-1701).
       saveDraft.mutate(
         { id: null, body: { data: draftDataFrom(text, { vendorType, status, payoutKind, specialties }, { baseState, locations }), step } },
-        { onSuccess: (next) => { setSaved(next); submitWith(next.id); } },
+        { onSuccess: (next) => { setSaved(next); submitWith(next.id); }, onError: release },
       );
     }
   };

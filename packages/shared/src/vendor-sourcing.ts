@@ -43,5 +43,8 @@ export function cleanCityList(cities: readonly string[]): string[] {
  */
 export const MAX_VENDOR_CAP = 1000;
 
+/** Longest vendor replacement period, in days (ten years); the database CHECK holds the same bound (moved from the API, T-2386c). */
+export const MAX_REPLACEMENT_DAYS = 3650;
+
 /** A submission stops counting against a vendor's caps once it is Joined or Dropped; every other stage is open. */
 export const VENDOR_CAP_CLOSED_STAGES = ["JOINED", "DROPPED"] as const;

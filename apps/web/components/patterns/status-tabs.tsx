@@ -52,7 +52,8 @@ type StatusTabsProps = {
 
 /**
  * Status tabs (PT-5, T-2384): an underlined row of links that each set one URL param, with a count pill, "All" first,
- * extra tabs in a "More +n" menu and an optional search at the right end. Links with `aria-current`, arrow keys move.
+ * extra tabs in a "More +n" menu (it reads the current tab's label and count when that tab is folded into it, T-2386c)
+ * and an optional search at the right end. Links with `aria-current`, arrow keys move.
  */
 export function StatusTabs({ label, tabs, param = "status", all = {}, maxVisible = 7, search }: StatusTabsProps) {
   const pathname = usePathname();
@@ -61,7 +62,8 @@ export function StatusTabs({ label, tabs, param = "status", all = {}, maxVisible
   const entries: StatusTab[] = all === false ? tabs : [{ value: "", label: all.label ?? "All", count: all.count }, ...tabs];
   const { visible, overflow } = splitTabs(entries, maxVisible);
   const hrefFor = (value: string) => listParamsUrl(pathname, searchParams, { [param]: value || null, page: null });
-  const activeInOverflow = overflow.some((t) => t.value === current);
+  // The current tab when it is folded into More (T-2386c): the trigger then reads its label and count and is marked current.
+  const activeInOverflow = overflow.find((t) => t.value === current);
 
   return (
     <div className="flex min-w-0 items-end gap-2 border-b">
@@ -90,12 +92,23 @@ export function StatusTabs({ label, tabs, param = "status", all = {}, maxVisible
               <button
                 type="button"
                 data-status-tab=""
+                aria-current={activeInOverflow ? "true" : undefined}
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1 border-b-2 border-transparent px-3 pt-1 pb-2 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                   activeInOverflow && "border-primary text-foreground",
+                  activeInOverflow?.danger && "border-danger text-danger hover:text-danger",
                 )}
               >
-                More +{overflow.length}
+                {activeInOverflow ? (
+                  <>
+                    {activeInOverflow.danger && <TriangleAlert className="size-4" aria-hidden="true" />}
+                    {activeInOverflow.label}
+                    <CountPill count={activeInOverflow.count} active danger={activeInOverflow.danger} />
+                    <span className="sr-only">, {overflow.length} more statuses</span>
+                  </>
+                ) : (
+                  <>More +{overflow.length}</>
+                )}
                 <ChevronDown className="size-4" aria-hidden="true" />
               </button>
             </DropdownMenuTrigger>

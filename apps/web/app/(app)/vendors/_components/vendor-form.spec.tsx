@@ -95,6 +95,25 @@ describe("VendorForm wizard", () => {
     expect(mocks.submitDraft).toHaveBeenCalledOnce();
   });
 
+  it("sends one submit for two rapid clicks on Add vendor while the first is in flight (T-2386c)", async () => {
+    // The mutation never settles here, as a real request is still running when the second click lands.
+    setup(draftOf(FILLED));
+    const form = (screen.getByRole("button", { name: "Add vendor" }) as HTMLButtonElement).closest("form") as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(mocks.submitDraft).toHaveBeenCalledOnce();
+    expect(mocks.saveDraft).not.toHaveBeenCalled();
+  });
+
+  it("lets Add vendor try again after the submit fails", async () => {
+    mocks.submitDraft.mockImplementation((_vars: unknown, options: { onError: (error: Error) => void }) => options.onError(new Error("Network down")));
+    setup(draftOf(FILLED));
+    const form = (screen.getByRole("button", { name: "Add vendor" }) as HTMLButtonElement).closest("form") as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(mocks.submitDraft).toHaveBeenCalledTimes(2);
+  });
+
   it("sends the back link and the Vendors breadcrumb through onBack", async () => {
     const user = setup(null);
     await user.click(screen.getByRole("link", { name: /Back to vendors/ }));

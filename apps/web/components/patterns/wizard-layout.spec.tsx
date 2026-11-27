@@ -269,4 +269,20 @@ describe("WizardLayout", () => {
     render(<PinnedRecordCard icon={Briefcase} overline="Job" title="Deepa role" rows={[]} />);
     expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
   });
+
+  it("keeps every breadcrumb item and separator a direct child of the list (no li inside li)", () => {
+    setup({ breadcrumb: [{ label: "Home", href: "/" }, { label: "Requirements", href: "/requirements" }, { label: "Add requirement" }] });
+    const list = screen.getByRole("link", { name: "Requirements" }).closest("ol");
+    expect(list).toBeTruthy();
+    expect(list?.querySelectorAll("li li")).toHaveLength(0);
+    // Two separators between three crumbs, each beside the items.
+    expect(list?.querySelectorAll(":scope > li[role=presentation]")).toHaveLength(2);
+  });
+
+  it("gives the step tabs' scroll box a positioning context so the hidden labels cannot widen the page", () => {
+    setup();
+    const box = screen.getByRole("list", { name: "Add requirement steps" }).parentElement;
+    expect(box?.className).toContain("overflow-x-auto");
+    expect(box?.className).toContain("relative");
+  });
 });

@@ -59,9 +59,9 @@ describe("JobDescriptionWriter", () => {
     const user = setup();
     await user.click(screen.getByRole("button", { name: "Write with AI" }));
     await user.click(screen.getByRole("button", { name: "Write draft" }));
-    const options = mutate.mock.calls[0]?.[1] as { onSuccess: (r: { description: string }) => void };
-    options.onSuccess({ description: "About the role:" });
-    expect(onDraft).toHaveBeenCalledWith("About the role:");
+    const options = mutate.mock.calls[0]?.[1] as { onSuccess: (r: { description: string; source: "AI" | "RULES" }) => void };
+    options.onSuccess({ description: "About the role:", source: "AI" });
+    expect(onDraft).toHaveBeenCalledWith("About the role:", "AI");
   });
 
   it("asks for the job title first and sends nothing without one", async () => {

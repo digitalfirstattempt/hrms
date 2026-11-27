@@ -28,7 +28,7 @@ import {
   ValidatorConstraint,
   type ValidatorConstraintInterface,
 } from 'class-validator';
-import { GSTIN_PATTERN } from '../../clients/dto/create-client.dto.js';
+import { GSTIN_PATTERN } from '@fa/shared';
 import { PaginationQuery } from '../../common/pagination.query.js';
 import { trim, trimOrNull } from '../../common/text.js';
 

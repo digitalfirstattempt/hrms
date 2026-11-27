@@ -46,6 +46,7 @@ vi.mock("./requirement-wizard-form", () => ({
 }));
 
 const REQUIREMENT = { id: "r1", title: "Customer support executive" } as Requirement;
+const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
 beforeEach(() => {
   installDomPolyfills();
@@ -121,8 +122,8 @@ describe("RequirementWizardPage add", () => {
 describe("RequirementWizardPage edit", () => {
   it("loads the requirement and goes back to the list with it open on save and Cancel", async () => {
     const user = userEvent.setup();
-    render(<RequirementWizardPage id="r1" />);
-    expect(mocks.useRequirement).toHaveBeenCalledWith("r1");
+    render(<RequirementWizardPage id={ID} />);
+    expect(mocks.useRequirement).toHaveBeenCalledWith(ID);
     expect(screen.getByText("Form for Customer support executive")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(mocks.push).toHaveBeenLastCalledWith("/requirements?open=r1");
@@ -132,18 +133,35 @@ describe("RequirementWizardPage edit", () => {
 
   it("shows a skeleton while loading, not the form", () => {
     mocks.useRequirement.mockReturnValue({ data: undefined, isPending: true, error: null, refetch: vi.fn() });
-    render(<RequirementWizardPage id="r1" />);
+    render(<RequirementWizardPage id={ID} />);
     expect(screen.queryByText(/Form for/)).toBeNull();
   });
 
-  it("shows the API's sentence and Try again for a bad id or a requirement out of scope (404)", async () => {
-    const refetch = vi.fn();
+  it("shows the not-found state without Try again for an id that is not a UUID, and asks the API nothing (T-2386c)", () => {
+    render(<RequirementWizardPage id="not-a-uuid" />);
+    expect(screen.getByRole("heading", { name: "Requirement not found" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Back to requirements" }).getAttribute("href")).toBe("/requirements");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByText(/Validation failed/)).toBeNull();
+    expect(mocks.useRequirement).not.toHaveBeenCalled();
+  });
+
+  it("shows the same not-found state for a requirement missing or out of scope (404)", () => {
     const error = new ApiError(404, ["Requirement not found."]);
+    mocks.useRequirement.mockReturnValue({ data: undefined, isPending: false, error, refetch: vi.fn() });
+    render(<RequirementWizardPage id={ID} />);
+    expect(screen.getByRole("heading", { name: "Requirement not found" })).toBeTruthy();
+    expect(screen.queryByText(/Form for/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("keeps the API's sentence and Try again for another failure", async () => {
+    const refetch = vi.fn();
+    const error = new ApiError(503, ["The server is busy. Try again."]);
     mocks.useRequirement.mockReturnValue({ data: undefined, isPending: false, error, refetch });
     const user = userEvent.setup();
-    render(<RequirementWizardPage id="nope" />);
-    expect(screen.getByText("Requirement not found.")).toBeTruthy();
-    expect(screen.queryByText(/Form for/)).toBeNull();
+    render(<RequirementWizardPage id={ID} />);
+    expect(screen.getByText("The server is busy. Try again.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalledOnce();
   });
@@ -151,7 +169,7 @@ describe("RequirementWizardPage edit", () => {
   it("shows No access for a 403 on the load", () => {
     const error = new ApiError(403, ["Forbidden"]);
     mocks.useRequirement.mockReturnValue({ data: undefined, isPending: false, error, refetch: vi.fn() });
-    render(<RequirementWizardPage id="r1" />);
+    render(<RequirementWizardPage id={ID} />);
     expect(screen.getByText(/No access/)).toBeTruthy();
   });
 });

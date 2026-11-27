@@ -1,4 +1,10 @@
 /**
+ * GSTIN (T-2386c, moved from the API's client DTO so the web checks the same rule): 2-digit state code, PAN (5 letters,
+ * 4 digits, 1 letter), entity number, `Z`, check character. Upper case; callers upper-case typed text first.
+ */
+export const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+/**
  * The GST state and union-territory codes: the first two digits of a GSTIN (T-518, D-098). The same
  * digits decide CGST + SGST or IGST (D-038); they also name the place of supply on an invoice.
  * Codes 25 and 28 are retired (Daman and Diu joined 26; the old Andhra Pradesh became 37).

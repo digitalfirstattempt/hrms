@@ -95,8 +95,28 @@ describe("StatusTabs", () => {
   it("underlines More when the current tab is folded into it", () => {
     nav.search = "status=S5";
     render(<StatusTabs label="Lineup status" tabs={tabs(5)} maxVisible={3} />);
-    expect(screen.getByRole("button", { name: /More \+3/ }).className).toContain("border-primary");
+    const more = screen.getByRole("button", { name: /Status 5/ });
+    expect(more.className).toContain("border-primary");
     expect(tabLinks().some((l) => l.getAttribute("aria-current") === "page")).toBe(false);
+  });
+
+  it("names the folded current tab with its count on the More trigger and marks it current (T-2386c)", () => {
+    nav.search = "status=S5";
+    render(<StatusTabs label="Lineup status" tabs={tabs(5)} maxVisible={3} />);
+    const more = screen.getByRole("button", { name: /Status 5/ });
+    expect(more.getAttribute("aria-current")).toBe("true");
+    expect(more.textContent).toContain("Status 5");
+    expect(more.textContent).toContain("4");
+    expect(more.textContent).not.toContain("More +3");
+    expect(more.textContent).toContain("more statuses");
+  });
+
+  it("keeps More +n, not current, while the current tab is in the row", () => {
+    nav.search = "status=S1";
+    render(<StatusTabs label="Lineup status" tabs={tabs(5)} maxVisible={3} />);
+    const more = screen.getByRole("button", { name: /More \+3/ });
+    expect(more.getAttribute("aria-current")).toBeNull();
+    expect(more.className).not.toContain("border-primary");
   });
 
   it("moves focus with the arrow keys, Home and End, wrapping around", async () => {

@@ -14,7 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { trim, trimOrNull } from '../../common/text.js';
-import { GSTIN_PATTERN } from '../../clients/dto/create-client.dto.js';
+import { GSTIN_PATTERN } from '@fa/shared';
 
 /** One person at the client company, as the client types them. The first one is the main contact. */
 export class OnboardingContactDto {
