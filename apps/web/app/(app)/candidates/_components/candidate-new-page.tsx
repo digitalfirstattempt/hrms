@@ -2,12 +2,11 @@
 
 import { ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
 import { Lock } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { pageCrumbs } from "@/components/patterns/page-crumbs";
-import { useBeforeUnload } from "@/lib/before-unload";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { candidateListHref } from "./candidate-wizard";
@@ -16,8 +15,9 @@ import { CandidateWizardForm } from "./candidate-wizard-form";
 /**
  * `/candidates/new` (T-2378, D-22378): the add-candidate wizard as a full page. Only someone who may open Candidates
  * and create candidates gets the form (the API refuses everyone else). A save goes back to the list with the new
- * candidate open (`?candidate=<id>`). Once something is typed, Cancel, the back link and the breadcrumb ask before
- * they leave, and closing the tab asks the browser's own question (T-2386b).
+ * candidate open (`?candidate=<id>`). Once something is typed, nothing leaves the page without the discard dialog
+ * (`useLeaveGuard`, T-2395): Cancel, the back link, any sidebar, top bar or breadcrumb link, the command menu and the
+ * browser's Back; closing the tab asks the browser's own question (T-2386b).
  */
 export function CandidateNewPage() {
   const me = useCurrentUser();
@@ -32,11 +32,8 @@ export function CandidateNewPage() {
 
 function NewCandidate() {
   const me = useCurrentUser();
-  const router = useRouter();
   const [dirty, setDirty] = useState(false);
-  const [leavingTo, setLeavingTo] = useState<string | null>(null);
-  useBeforeUnload(dirty);
-  const leave = (href: string) => (dirty ? setLeavingTo(href) : router.push(href));
+  const guard = useLeaveGuard(dirty);
   // "Candidates" as this role's sidebar names it; the wizard adds "Add candidate" as the last step.
   const breadcrumb = pageCrumbs("/candidates", { role: me.role }).map((crumb) => ({ label: crumb.title, href: crumb.href ?? candidateListHref() }));
   return (
@@ -44,18 +41,16 @@ function NewCandidate() {
       <CandidateWizardForm
         breadcrumb={breadcrumb}
         onDirty={setDirty}
-        onBack={leave}
-        onCancel={() => leave(candidateListHref())}
+        onBack={guard.leave}
+        onCancel={() => guard.leave(candidateListHref())}
         onSaved={(saved) => {
           setDirty(false);
-          router.push(candidateListHref(saved.id));
+          guard.go(candidateListHref(saved.id));
         }}
       />
       <ConfirmDialog
-        open={leavingTo !== null}
-        onOpenChange={(open) => {
-          if (!open) setLeavingTo(null);
-        }}
+        open={guard.dialog.open}
+        onOpenChange={guard.dialog.onOpenChange}
         title="Discard this candidate?"
         description="What you entered is lost. Nothing has been saved yet."
         confirmLabel="Discard"
@@ -63,10 +58,8 @@ function NewCandidate() {
         tone="destructive"
         pending={false}
         onConfirm={() => {
-          const href = leavingTo;
-          setLeavingTo(null);
           setDirty(false);
-          if (href) router.push(href);
+          guard.dialog.onConfirm();
         }}
       />
     </>

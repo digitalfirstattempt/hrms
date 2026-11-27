@@ -9,7 +9,7 @@ import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { Field } from "@/components/patterns/field";
 import { HelperPanel } from "@/components/patterns/helper-panel";
 import { ReviewCards, type ReviewSection } from "@/components/patterns/review-cards";
-import { WizardLayout, type WizardStep } from "@/components/patterns/wizard-layout";
+import { stillWrong, WizardLayout, type WizardStep } from "@/components/patterns/wizard-layout";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -159,12 +159,13 @@ export function VendorForm({
     if (moved.current && refusalHandled.current === refusals) headingRef.current?.focus();
     moved.current = true;
   }, [wizard, step, refusals]);
+  // Only a refusal moves the focus: an error that clears while the person types must not pull it to another field (T-2395).
   useEffect(() => {
-    if (Object.keys(problems).length === 0 && refusals === refusalHandled.current) return;
+    if (refusals === refusalHandled.current) return;
     refusalHandled.current = refusals;
     const invalid = [...(formRef.current?.querySelectorAll<HTMLElement>('[aria-invalid="true"]') ?? [])];
     invalid.find((el) => !el.closest("[hidden]"))?.focus();
-  }, [problems, refusals]);
+  }, [refusals]);
 
   // A suspended vendor's status changes only by "Reinstate" in the detail sheet (T-854, D-168): no field, nothing sent.
   const suspended = vendor?.status === "SUSPENDED";
@@ -189,6 +190,14 @@ export function VendorForm({
 
   const read = (form: HTMLFormElement) => readVendorFields(form, { payoutKind, specialties, ownerId: meIsOwner ? ownerId : null, baseState, locations });
 
+  /** Any edit: the wizard is dirty, and an error on screen goes once its field is valid (T-2395). */
+  const onEdit = (event: React.FormEvent<HTMLFormElement>) => {
+    touch();
+    if (!wizard || Object.keys(problems).length === 0) return;
+    const now = stepProblems(step, { text: read(event.currentTarget).text, payoutKind });
+    setProblems((shown) => stillWrong(shown, now));
+  };
+
   const goTo = (next: number) => {
     setProblems({});
     if (formRef.current) {
@@ -210,8 +219,10 @@ export function VendorForm({
     // Enter or "Next" on a step before the last: check the step, then move on; nothing is sent yet.
     if (wizard && step < LAST_VENDOR_WIZARD_STEP) {
       const found = stepProblems(step, { text, payoutKind });
-      if (Object.keys(found).length > 0) setProblems(found);
-      else goTo(step + 1);
+      if (Object.keys(found).length > 0) {
+        setProblems(found);
+        setRefusals((n) => n + 1);
+      } else goTo(step + 1);
       return;
     }
     // Add vendor checks every step first: the tabs open Review without Continue's checks (T-2386b).
@@ -509,7 +520,7 @@ export function VendorForm({
 
   if (wizard) {
     return (
-      <Form ref={formRef} error={saveDraft.error ?? save.error} noValidate onInput={touch} onSubmit={onSubmit}>
+      <Form ref={formRef} error={saveDraft.error ?? save.error} noValidate onInput={onEdit} onSubmit={onSubmit}>
         <WizardLayout
           breadcrumb={[{ label: "Vendors", href: "/vendors" }, { label: "Add vendor" }]}
           title="Add vendor"

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { RECRUITING_ROLES, type Role } from "@fa/shared";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { leaveBlocked } from "@/lib/leave-guard";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { CandidateNewPage } from "./candidate-new-page";
 import type { Candidate } from "./queries";
@@ -11,10 +12,12 @@ const mocks = vi.hoisted(() => ({
   role: "RECRUITER" as Role,
   canCreate: true,
   push: vi.fn(),
+  // A page that was dirty leaves with `replace`: it swaps the leave guard's own history entry (T-2395).
+  replace: vi.fn(),
   beforeUnload: vi.fn(),
   can: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", name: "Deepa", role: mocks.role }) }));
 vi.mock("@/lib/before-unload", () => ({ useBeforeUnload: mocks.beforeUnload }));
 vi.mock("@/lib/permissions", () => ({
@@ -55,7 +58,7 @@ beforeEach(() => {
   installDomPolyfills();
   mocks.role = "RECRUITER";
   mocks.canCreate = true;
-  for (const fn of [mocks.push, mocks.beforeUnload, mocks.can]) fn.mockReset();
+  for (const fn of [mocks.push, mocks.replace, mocks.beforeUnload, mocks.can]) fn.mockReset();
 });
 afterEach(cleanup);
 
@@ -94,7 +97,8 @@ describe("CandidateNewPage", () => {
     render(<CandidateNewPage />);
     await user.click(screen.getByRole("button", { name: "Type" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(mocks.push).toHaveBeenCalledWith("/candidates?candidate=c9");
+    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith("/candidates?candidate=c9");
+    expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.beforeUnload).toHaveBeenLastCalledWith(false);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -120,10 +124,60 @@ describe("CandidateNewPage", () => {
     expect(mocks.push).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Keep editing" }));
     expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
     expect(mocks.beforeUnload).toHaveBeenLastCalledWith(true);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("button", { name: "Discard" }));
-    expect(mocks.push).toHaveBeenCalledExactlyOnceWith("/candidates");
+    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith("/candidates");
+    expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.beforeUnload).toHaveBeenLastCalledWith(false);
+  });
+
+  it("asks before a sidebar link, the command menu or the browser's Back throw typed text away (T-2395)", async () => {
+    const user = userEvent.setup();
+    render(<CandidateNewPage />);
+    const sidebar = document.createElement("a");
+    sidebar.href = "/clients";
+    sidebar.textContent = "Clients";
+    document.body.append(sidebar);
+    // jsdom cannot navigate; a click the guard lets through is cancelled here, after the guard has seen it.
+    const stay = (event: Event) => event.preventDefault();
+    window.addEventListener("click", stay);
+    try {
+      await user.click(sidebar);
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: "Type" }));
+      await user.click(sidebar);
+      expect(screen.getByRole("dialog")).toBeTruthy();
+      expect(screen.getByText("Discard this candidate?")).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "Keep editing" }));
+      expect(mocks.replace).not.toHaveBeenCalled();
+
+      act(() => {
+        expect(leaveBlocked("/reports")).toBe(true);
+      });
+      await user.click(screen.getByRole("button", { name: "Discard" }));
+      expect(mocks.replace).toHaveBeenCalledExactlyOnceWith("/reports");
+    } finally {
+      window.removeEventListener("click", stay);
+      sidebar.remove();
+    }
+  });
+
+  it("asks on the browser's Back while something is typed (T-2395)", async () => {
+    const user = userEvent.setup();
+    render(<CandidateNewPage />);
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Type" }));
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
   });
 });

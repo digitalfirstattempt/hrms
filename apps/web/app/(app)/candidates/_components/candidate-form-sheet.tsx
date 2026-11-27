@@ -15,7 +15,7 @@ import { todayInIndia } from "@/lib/datetime";
 import { useCandidateFields } from "@/lib/candidate-fields";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { CustomFieldInputs } from "./custom-field-inputs";
-import { candidateBody, CTC_PROBLEM, EXPERIENCE_PROBLEM, twoWheelerOf, type TwoWheeler } from "./candidate-wizard";
+import { candidateBody, CTC_PROBLEM, duplicateLookup, EXPERIENCE_PROBLEM, twoWheelerOf, type TwoWheeler } from "./candidate-wizard";
 import { customFieldsBody, customTexts, type CustomTexts } from "./custom-fields";
 import { duplicateWarning } from "./duplicate-warning";
 import { experienceFromResume, experienceToMonths, monthsToYearsAndMonths, RESUME_ACCEPT, resumeProblem } from "./format";
@@ -72,10 +72,10 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
   /** Asks the API whether the phone or email is taken when the field loses focus; a failed check just shows no warning. */
   const onCheck = (field: "phone" | "email", value: string) => {
     const typed = value.trim();
-    if (typed === "") return;
-    // Skip a half-typed number; the API would answer 400 and the save reports the real problem.
-    if (field === "phone" && !/^[+\d\s()-]{10,18}$/.test(typed)) return;
-    checkDuplicates.mutate(field === "phone" ? { phone: typed } : { email: typed }, {
+    // Skip an empty or half-typed value; the API would answer 400 and the save reports the real problem (T-2395).
+    const query = duplicateLookup(field, typed);
+    if (query === null) return;
+    checkDuplicates.mutate(query, {
       onSuccess: (check) => setWarnings((w) => ({ ...w, [field]: duplicateWarning(check, field, typed, candidate?.id) ?? undefined })),
       onError: () => setWarnings((w) => ({ ...w, [field]: undefined })),
     });

@@ -28,7 +28,9 @@ type PageHeaderProps = {
 export function PageHeader({ title, description, actions, breadcrumb, filters, period, exportMenu, primaryAction }: PageHeaderProps) {
   const slots = [filters, period, exportMenu, actions, primaryAction].filter((slot) => slot !== undefined && slot !== null && slot !== false);
   return (
-    <div className="mb-6 grid gap-2">
+    // `grid-cols-1` is `minmax(0, 1fr)`: an auto track grows to its widest child, so a row that scrolls inside itself
+    // (a view switch, the route tabs) would widen the whole page on a phone instead (T-2388).
+    <div className="mb-6 grid grid-cols-1 gap-2">
       {breadcrumb && breadcrumb.length > 0 && (
         <Breadcrumb>
           <BreadcrumbList>

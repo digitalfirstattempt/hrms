@@ -49,32 +49,28 @@ describe("PipelineStrip", () => {
     expect(href(/Interested/)).toBe("/candidates?stage=INTERESTED");
     expect(href(/CV submitted/)).toBe("/candidates?stage=CV_SUBMITTED");
     expect(href(/Screening/)).toBe("/candidates?stage=SCREENING");
-    expect(href(/Interview scheduled/)).toBe("/interviews");
-    expect(href(/Interview completed/)).toBe("/interviews");
+    expect(href(/Interview scheduled/)).toBe("/candidates?stage=INTERVIEW_SCHEDULED");
+    expect(href(/Interview completed/)).toBe("/candidates?stage=INTERVIEW_COMPLETED");
     expect(href(/Selected/)).toBe("/candidates/selected");
-    expect(href(/Joined/)).toBe("/joinings");
+    expect(href(/Joined/)).toBe("/candidates?stage=JOINED");
     expect(href(/Dropped/)).toBe("/candidates?stage=DROPPED");
     expect(screen.getAllByRole("link")).toHaveLength(STAGES.length);
   });
 
-  it("keeps a step as plain text when the role cannot open its page", () => {
+  it("keeps every step as plain text when the role cannot open its page", () => {
     show("ACCOUNTS");
-    expect(screen.queryByRole("link", { name: /Interested/ })).toBeNull();
-    expect(screen.queryByRole("link", { name: /Interview scheduled/ })).toBeNull();
-    expect(screen.queryByRole("link", { name: /Selected/ })).toBeNull();
-    expect(screen.getByRole("link", { name: /Joined/ }).getAttribute("href")).toBe("/joinings");
-    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
     const first = steps()[0]!;
     expect(within(first).getByText("Interested")).toBeTruthy();
     expect(within(first).getByText("0")).toBeTruthy();
     expect(steps()).toHaveLength(STAGES.length);
   });
 
-  it("gives a Recruiter no link to Joinings, which the role cannot open", () => {
+  it("gives a Recruiter a link for every step", () => {
     show("RECRUITER");
-    expect(screen.queryByRole("link", { name: /Joined/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /Joined/ }).getAttribute("href")).toBe("/candidates?stage=JOINED");
     expect(screen.getByRole("link", { name: /Selected/ }).getAttribute("href")).toBe("/candidates/selected");
-    expect(screen.getAllByRole("link")).toHaveLength(STAGES.length - 1);
+    expect(screen.getAllByRole("link")).toHaveLength(STAGES.length);
   });
 
   it("numbers by position when the API sends fewer stages", () => {
@@ -101,6 +97,14 @@ describe("PipelineStrip", () => {
     show("BOSS");
     expect(screen.getByRole("list").className).toContain("overflow-x-auto");
     expect(screen.getByRole("region", { name: "How work flows" }).className).not.toContain("overflow-x-auto");
+  });
+
+  it("contains its screen-reader text, so absolute text cannot widen the page (T-2395)", () => {
+    show("BOSS");
+    const row = screen.getByRole("list");
+    expect(row.querySelectorAll(".sr-only").length).toBe(STAGES.length);
+    // An absolute child escapes a scroll container that is not its containing block.
+    expect(row.className.split(" ")).toContain("relative");
   });
 
   it("renders nothing for a role the API sends no pipeline", () => {

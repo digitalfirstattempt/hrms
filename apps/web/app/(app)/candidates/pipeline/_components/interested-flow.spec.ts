@@ -26,6 +26,17 @@ describe("flowStep (T-2356)", () => {
     expect(flowStep(base)).toBe("details");
   });
 
+  it("leaves the client step out for someone who may not read clients (T-2395)", () => {
+    const noClient = { ...base, clientId: null, clientStep: false };
+    expect(flowStep({ ...noClient, requirementId: null })).toBe("requirement");
+    expect(flowStep(noClient)).toBe("details");
+    // The candidate gate still comes first.
+    expect(flowStep({ ...noClient, candidateId: null })).toBe("candidate");
+    expect(flowStep({ ...noClient, interested: false })).toBe("candidate");
+    // `clientStep: true` is the default flow.
+    expect(flowStep({ ...base, clientId: null, clientStep: true })).toBe("client");
+  });
+
   it("keeps every step up to the current one on screen", () => {
     expect(stepShown("candidate", "candidate")).toBe(true);
     expect(stepShown("candidate", "client")).toBe(false);

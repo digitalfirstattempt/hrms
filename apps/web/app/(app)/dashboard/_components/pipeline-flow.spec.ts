@@ -6,10 +6,10 @@ const OWNER_HREF: Record<Stage, string> = {
   INTERESTED: "/candidates?stage=INTERESTED",
   CV_SUBMITTED: "/candidates?stage=CV_SUBMITTED",
   SCREENING: "/candidates?stage=SCREENING",
-  INTERVIEW_SCHEDULED: "/interviews",
-  INTERVIEW_COMPLETED: "/interviews",
+  INTERVIEW_SCHEDULED: "/candidates?stage=INTERVIEW_SCHEDULED",
+  INTERVIEW_COMPLETED: "/candidates?stage=INTERVIEW_COMPLETED",
   SELECTED: "/candidates/selected",
-  JOINED: "/joinings",
+  JOINED: "/candidates?stage=JOINED",
   DROPPED: "/candidates?stage=DROPPED",
 };
 
@@ -21,6 +21,14 @@ describe("STAGE_PAGE_SLUG", () => {
   it.each(STAGES)("points %s at a page that is in the nav", (stage) => {
     expect(findNavItem(STAGE_PAGE_SLUG[stage])?.slug).toBe(STAGE_PAGE_SLUG[stage]);
   });
+
+  it("never opens a page that does not list the rows the step counts (T-2395)", () => {
+    // Lineups opens on upcoming rounds only and Joinings lists joining records, not the submissions at Joined.
+    for (const stage of STAGES) {
+      expect(STAGE_PAGE_SLUG[stage]).not.toBe("interviews");
+      expect(STAGE_PAGE_SLUG[stage]).not.toBe("joinings");
+    }
+  });
 });
 
 describe("stageHref", () => {
@@ -28,28 +36,24 @@ describe("stageHref", () => {
     expect(stageHref(stage, "BOSS")).toBe(OWNER_HREF[stage]);
   });
 
-  it("puts the stage in the URL only for the Candidates list", () => {
+  it("opens the interview stages and Joined on Candidates with that stage", () => {
+    expect(stageHref("INTERVIEW_SCHEDULED", "TL")).toBe("/candidates?stage=INTERVIEW_SCHEDULED");
+    expect(stageHref("INTERVIEW_COMPLETED", "TL")).toBe("/candidates?stage=INTERVIEW_COMPLETED");
+    expect(stageHref("JOINED", "TL")).toBe("/candidates?stage=JOINED");
+  });
+
+  it("puts the stage in the URL for every step but Selected, whose page is one stage already", () => {
     for (const stage of STAGES) {
-      const href = stageHref(stage, "BOSS");
-      expect(href?.includes("?stage=")).toBe(STAGE_PAGE_SLUG[stage] === "candidates");
+      expect(stageHref(stage, "BOSS")?.endsWith(`?stage=${stage}`)).toBe(stage !== "SELECTED");
     }
   });
 
-  it.each(["BOSS", "MANAGER", "TL"] satisfies Role[])("gives %s a link for every stage", (role) => {
+  it.each(["BOSS", "MANAGER", "TL", "RECRUITER"] satisfies Role[])("gives %s a link for every stage", (role) => {
     for (const stage of STAGES) expect(stageHref(stage, role)).toBe(OWNER_HREF[stage]);
   });
 
-  it("gives a Recruiter every link but Joinings, which the role cannot open", () => {
-    for (const stage of STAGES) {
-      expect(stageHref(stage, "RECRUITER")).toBe(STAGE_PAGE_SLUG[stage] === "joinings" ? null : OWNER_HREF[stage]);
-    }
-  });
-
-  it("gives Accounts no link to the recruiting pages, only to the ones it may open", () => {
-    for (const stage of ["INTERESTED", "CV_SUBMITTED", "SCREENING", "INTERVIEW_SCHEDULED", "INTERVIEW_COMPLETED", "SELECTED", "DROPPED"] satisfies Stage[]) {
-      expect(stageHref(stage, "ACCOUNTS")).toBeNull();
-    }
-    expect(stageHref("JOINED", "ACCOUNTS")).toBe("/joinings");
+  it("gives Accounts no link: it cannot open the recruiting pages", () => {
+    for (const stage of STAGES) expect(stageHref(stage, "ACCOUNTS")).toBeNull();
   });
 
   it("follows canAccess for every role and stage", () => {

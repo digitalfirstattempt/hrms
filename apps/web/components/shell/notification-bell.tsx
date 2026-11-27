@@ -2,6 +2,7 @@
 
 import { Bell, CheckCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { leaveBlocked } from "@/lib/leave-guard";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -46,7 +47,9 @@ export function NotificationBell() {
 
   const onOpen = (notification: AppNotification) => {
     if (!notification.readAt) markRead.mutate(notification.id, { onError: (e) => toast.error(errorMessage(e)) });
-    router.push(notificationHref(notification, me.role));
+    const href = notificationHref(notification, me.role);
+    // A dirty full-page form asks before it is left (T-2395).
+    if (!leaveBlocked(href)) router.push(href);
   };
 
   return (

@@ -5,7 +5,7 @@ import { Briefcase, ClipboardCheck, IndianRupee, UserSearch } from "lucide-react
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelperPanel } from "./helper-panel";
 import { PinnedRecordCard } from "./pinned-record-card";
-import { WizardLayout, primaryLabel, progressWidthClass, stepProgressPercent, stepProgressText, type WizardStep } from "./wizard-layout";
+import { WizardLayout, primaryLabel, progressWidthClass, stepProgressPercent, stepProgressText, type WizardStep, stillWrong } from "./wizard-layout";
 
 afterEach(cleanup);
 
@@ -284,5 +284,24 @@ describe("WizardLayout", () => {
     const box = screen.getByRole("list", { name: "Add requirement steps" }).parentElement;
     expect(box?.className).toContain("overflow-x-auto");
     expect(box?.className).toContain("relative");
+  });
+});
+
+describe("stillWrong (T-2395)", () => {
+  it("drops the error of a field that became valid and keeps the others", () => {
+    expect(stillWrong({ name: "Enter the full name.", phone: "Enter the mobile number." }, { phone: "Enter the mobile number." })).toEqual({ phone: "Enter the mobile number." });
+  });
+
+  it("clears everything once the step passes", () => {
+    expect(stillWrong({ name: "Enter the full name.", phone: "Enter the mobile number." }, {})).toEqual({});
+  });
+
+  it("shows the check's current sentence for a field that is still wrong", () => {
+    expect(stillWrong({ phone: "Enter the mobile number." }, { phone: "Enter a 10-digit mobile number." })).toEqual({ phone: "Enter a 10-digit mobile number." });
+  });
+
+  it("never adds an error the person has not been shown", () => {
+    expect(stillWrong({ name: "Enter the full name." }, { name: "Enter the full name.", email: "Enter a valid email address." })).toEqual({ name: "Enter the full name." });
+    expect(stillWrong({}, { email: "Enter a valid email address." })).toEqual({});
   });
 });

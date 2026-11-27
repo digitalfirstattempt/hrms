@@ -33,18 +33,21 @@ import { VendorFunnel } from "./vendor-funnel";
 /**
  * The card grid of each role's Figma dashboard (T-1654). Every widget still decides for itself whether the role gets it
  * and renders nothing otherwise; a cell left empty collapses (`empty:hidden`) and its row neighbours take the space.
+ * Every role starts with the KPI tiles and then the pipeline strip; the role grids follow.
  */
 export function DashboardLayout() {
   const me = useCurrentUser();
   return (
     <div className="space-y-4">
       <DashboardView />
+      {/* The map of the work sits on the first screen, right under the numbers (T-2395); no pipeline, no strip. */}
+      <PipelineStrip />
       {canManage(me.role) ? <ManagementGrid /> : isTeamLead(me.role) ? <TeamLeadGrid /> : isRecruiter(me.role) ? <RecruiterGrid /> : <AccountsGrid />}
     </div>
   );
 }
 
-/** Owner and Manager, in the Figma order: hiring, top people and alerts; revenue and payments; the pipeline; then the day. */
+/** Owner and Manager, in the Figma order: hiring, top people and alerts; revenue and payments; then the day. */
 function ManagementGrid() {
   return (
     <>
@@ -69,7 +72,6 @@ function ManagementGrid() {
           <PendingPayments />
         </Cell>
       </Row>
-      <PipelineStrip />
       <Row>
         <Cell wide>
           <TimelinesCompleted />
@@ -129,7 +131,6 @@ function TeamLeadGrid() {
           <TargetProgress />
         </Cell>
       </Row>
-      <PipelineStrip />
       <PartnerSummary />
       <Row>
         <Cell>
@@ -161,7 +162,6 @@ function RecruiterGrid() {
           <TodaysInterviews />
         </Cell>
       </Row>
-      <PipelineStrip />
       <Row>
         <Cell>
           <PartnerApplications />

@@ -73,11 +73,21 @@ export function lineupStatusQuery(status: LineupStatus | undefined): Pick<Interv
 }
 
 /**
- * The counts to read, in a fixed order: first "All" (the time tab's list), then each counted status on every date.
- * `base` (search, dashboard outcome) narrows every count the way it narrows the list.
+ * The counts to read, in a fixed order: first "All", then each counted status. Every count takes the filters of the
+ * table (T-2395): the time choice (`when`) and `base` (search, dashboard outcome), so a tab's count is the number of
+ * rows that tab lists.
  */
 export function lineupTotalFilters(when: When, base: Pick<InterviewListFilter, "q" | "outcome"> = {}): InterviewTotalFilter[] {
-  return [{ ...base, when }, ...COUNTED_STATUSES.map((status) => ({ ...base, ...lineupStatusQuery(status) }))];
+  return [{ ...base, when }, ...COUNTED_STATUSES.map((status) => ({ ...base, when, ...lineupStatusQuery(status) }))];
+}
+
+/**
+ * The count on "All" (T-2395): the number of rows the list returns with no status under the table's filters. While
+ * "All" is open that is the list's own `total`, so the tab can never disagree with the rows below it; on a status tab
+ * (or while the list loads) it is the count read for "All".
+ */
+export function lineupAllCount(status: LineupStatus | undefined, listTotal: number | undefined, read: number | undefined): number | undefined {
+  return status === undefined && listTotal !== undefined ? listTotal : read;
 }
 
 /** The totals read for `lineupTotalFilters`, by tab: `all` and each counted status; a count still loading or failed is left out. */

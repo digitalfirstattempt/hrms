@@ -13,22 +13,26 @@ const KPI_LOOK: Record<KpiStatus, { icon: LucideIcon; tone: StatTone; hint?: str
 };
 
 /**
- * The KPI strip of the Lineups list (PT-4, T-2377): one card per `KPI_STATUSES`, counted on every date like its status
- * tab, and a link to that tab. A count still loading shows the skeleton, a failed one the "can't load" note. Pending
- * is tinted while any interview waits for a result. No delta line: the API has no count for the period before (T-2377a).
+ * The KPI strip of the Lineups list (PT-4, T-2377): one card per `KPI_STATUSES`, counted under the same filters as the
+ * table and its status tab (T-2395), and a link to that tab. `scope` names the time choice the numbers are for
+ * ("Upcoming"). A count still loading shows the skeleton, a failed one the "can't load" note. Pending is tinted while
+ * any interview waits for a result. No delta line: the API has no count for the period before (T-2377a).
  */
 export function LineupKpis({
   counts,
   failed,
   hrefFor,
+  scope,
 }: {
   counts: Partial<Record<LineupStatus, number>>;
   /** The statuses whose count could not be read. */
   failed: ReadonlySet<LineupStatus>;
   hrefFor: (status: LineupStatus) => string;
+  /** The time choice of the list, as its label. */
+  scope: string;
 }) {
   return (
-    <KpiStrip label="Interview numbers, every date">
+    <KpiStrip label={`Interview numbers: ${scope}`}>
       {KPI_STATUSES.map((status) => {
         const count = counts[status];
         const { icon, tone, hint } = KPI_LOOK[status];

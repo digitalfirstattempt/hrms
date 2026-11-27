@@ -17,8 +17,8 @@ export const INTERVIEWS = "interviews";
 export type InterviewListFilter = Pick<ListQuery, "outcome" | "result" | "status" | "q">;
 
 /**
- * One page of interviews (`GET /interviews?when=`, narrowed by `filter`). A status tab of the Lineups list is searched across every
- * date, so pass no `when` with it. Read by the Interviews page and the dashboard card, so it lives here and not in a module's `_components`;
+ * One page of interviews (`GET /interviews?when=`, narrowed by `filter`). A status tab of the Lineups list is read inside the
+ * time choice (T-2395): pass `when` with it, as the counts do. Read by the Interviews page and the dashboard card, so it lives here and not in a module's `_components`;
  * its key starts with the slug, so `useScheduleInterview` and `useUpdateInterview` (interviews/_components/queries.ts) invalidate it.
  */
 export function useInterviews(when: When | undefined, page: number, pageSize: number, enabled = true, filter: InterviewListFilter = {}) {

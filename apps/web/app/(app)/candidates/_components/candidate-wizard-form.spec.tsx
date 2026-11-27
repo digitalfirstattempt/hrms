@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   upload: vi.fn(),
   parse: vi.fn(),
   check: vi.fn(),
+  // Continue on the first step: the lookup as a promise.
+  checkAsync: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   fields: [] as unknown[],
@@ -24,7 +26,7 @@ vi.mock("./queries", () => ({
   useCreateCandidate: () => ({ mutate: mocks.create, isPending: false, error: null }),
   useUploadResume: () => ({ mutateAsync: mocks.upload, isPending: false }),
   useParseResume: () => ({ mutate: mocks.parse, isPending: false }),
-  useCheckDuplicates: () => ({ mutate: mocks.check }),
+  useCheckDuplicates: () => ({ mutate: mocks.check, mutateAsync: mocks.checkAsync }),
 }));
 
 const onSaved = vi.fn();
@@ -33,6 +35,9 @@ const onDirty = vi.fn();
 const onCancel = vi.fn();
 
 const SAVED = { id: "c1", name: "Deepa" } as Candidate;
+/** The duplicates lookup's answer when nobody has the phone or email. */
+const FREE = { phoneTaken: false, emailTaken: false, matches: [] };
+const PHONE_TAKEN = { phoneTaken: true, emailTaken: false, matches: [{ id: "c7", code: 7, name: "Deepa Rao", phone: "9876543210", email: null, archivedAt: null }] };
 
 function setup() {
   render(<CandidateWizardForm breadcrumb={[{ label: "Candidates", href: "/candidates" }]} onCancel={onCancel} onSaved={onSaved} onBack={onBack} onDirty={onDirty} />);
@@ -48,6 +53,7 @@ async function toReview(user: ReturnType<typeof userEvent.setup>) {
   await user.type(input(/Full name/), "Deepa");
   await user.type(input(/Mobile number/), "9876543210");
   await user.click(screen.getByRole("button", { name: "Continue" }));
+  await screen.findByRole("heading", { level: 2, name: "Profile" });
   await user.click(screen.getByRole("button", { name: "Continue" }));
   await user.click(screen.getByRole("button", { name: "Continue to review" }));
 }
@@ -55,7 +61,8 @@ async function toReview(user: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => {
   installDomPolyfills();
   mocks.fields = [];
-  for (const fn of [mocks.create, mocks.upload, mocks.parse, mocks.check, mocks.toastSuccess, mocks.toastError, onSaved, onBack, onDirty, onCancel]) fn.mockReset();
+  for (const fn of [mocks.create, mocks.upload, mocks.parse, mocks.check, mocks.checkAsync, mocks.toastSuccess, mocks.toastError, onSaved, onBack, onDirty, onCancel]) fn.mockReset();
+  mocks.checkAsync.mockResolvedValue(FREE);
 });
 afterEach(cleanup);
 
@@ -69,6 +76,41 @@ describe("CandidateWizardForm steps", () => {
     expect(screen.getByText("Enter the mobile number.")).toBeTruthy();
     expect(input(/Full name/).getAttribute("aria-invalid")).toBe("true");
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("clears a field's error as soon as its value is valid, without waiting for Continue (T-2395)", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("Enter the full name.")).toBeTruthy();
+    expect(screen.getByText("Enter the mobile number.")).toBeTruthy();
+
+    await user.type(input(/Full name/), "D");
+    expect(screen.queryByText("Enter the full name.")).toBeNull();
+    expect(input(/Full name/).getAttribute("aria-invalid")).toBeNull();
+    // The other field's error stays, and typing keeps the focus where it is.
+    expect(screen.getByText("Enter the mobile number.")).toBeTruthy();
+    expect(document.activeElement).toBe(input(/Full name/));
+
+    await user.type(input(/Mobile number/), "98765");
+    expect(screen.queryByText("Enter the mobile number.")).toBeNull();
+    expect(screen.getByText("Enter a 10-digit mobile number, with or without +91.")).toBeTruthy();
+    expect(document.activeElement).toBe(input(/Mobile number/));
+    await user.type(input(/Mobile number/), "43210");
+    expect(screen.queryByText("Enter a 10-digit mobile number, with or without +91.")).toBeNull();
+    expect(input(/Mobile number/).getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("does not show an error for a field the person has not been told about while typing", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.type(input(/Email/), "bad");
+    expect(screen.queryByText("Enter a valid email address.")).toBeNull();
+  });
+
+  it("puts the focus on the first bad field when Continue is refused", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(document.activeElement).toBe(input(/Full name/));
   });
 
   it("refuses a mobile number that is not an Indian mobile number", async () => {
@@ -85,7 +127,7 @@ describe("CandidateWizardForm steps", () => {
     await user.type(input(/Full name/), "Deepa");
     await user.type(input(/Mobile number/), "9876543210");
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(heading("Profile")).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 2, name: "Profile" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(heading("Source and resume")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Continue to review" }));
@@ -354,7 +396,7 @@ describe("CandidateWizardForm resume", () => {
 });
 
 describe("CandidateWizardForm duplicate check, dirty and back", () => {
-  it("asks whether the mobile number is taken on blur and shows the warning without blocking the step", async () => {
+  it("asks whether the mobile number is taken on blur and shows the warning under the field", async () => {
     mocks.check.mockImplementation((_query: unknown, options: { onSuccess: (check: unknown) => void }) => options.onSuccess({ phoneTaken: true, emailTaken: false, matches: [] }));
     const user = setup();
     await user.type(input(/Full name/), "Deepa");
@@ -362,8 +404,91 @@ describe("CandidateWizardForm duplicate check, dirty and back", () => {
     await user.tab();
     expect(mocks.check).toHaveBeenCalledExactlyOnceWith({ phone: "9876543210" }, expect.anything());
     expect(screen.getByText("Another recruiter already has a candidate with this phone number.")).toBeTruthy();
+  });
+
+  it("stays on the first step when Continue finds the mobile number taken, naming who has it (T-2395)", async () => {
+    mocks.checkAsync.mockResolvedValue(PHONE_TAKEN);
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "9876543210");
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(heading("Profile")).toBeTruthy();
+    expect(await screen.findByText("Deepa Rao (CAND-0007) already has this phone number.")).toBeTruthy();
+    expect(mocks.checkAsync).toHaveBeenCalledExactlyOnceWith({ phone: "9876543210" });
+    expect(heading("Candidate")).toBeTruthy();
+    expect(input(/Mobile number/).getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(input(/Mobile number/)));
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("looks the email up with the phone on Continue and blocks on a taken email", async () => {
+    mocks.checkAsync.mockResolvedValue({ phoneTaken: false, emailTaken: true, matches: [] });
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "9876543210");
+    await user.type(input(/Email/), "deepa@example.com");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("Another recruiter already has a candidate with this email.")).toBeTruthy();
+    expect(mocks.checkAsync).toHaveBeenCalledExactlyOnceWith({ phone: "9876543210", email: "deepa@example.com" });
+    expect(heading("Candidate")).toBeTruthy();
+  });
+
+  it("moves on once the taken number is changed to a free one", async () => {
+    mocks.checkAsync.mockResolvedValueOnce(PHONE_TAKEN);
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "9876543210");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByText("Deepa Rao (CAND-0007) already has this phone number.");
+    await user.clear(input(/Mobile number/));
+    await user.type(input(/Mobile number/), "9876543211");
+    expect(screen.queryByText(/already has this phone number/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Profile" })).toBeTruthy();
+  });
+
+  it("does not look anything up while the step's own checks fail", async () => {
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "12345");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(mocks.checkAsync).not.toHaveBeenCalled();
+  });
+
+  it("lets the step pass when the lookup itself fails: the API checks again on add", async () => {
+    mocks.checkAsync.mockRejectedValue(new Error("network"));
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "9876543210");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Profile" })).toBeTruthy();
+  });
+
+  it("does not say everything is complete on Review, and sends nothing, while a taken number stands (T-2395)", async () => {
+    // The blur check finds the number taken after the tabs already opened Review.
+    const user = setup();
+    await toReview(user);
+    await user.click(screen.getByRole("button", { name: "Edit Candidate" }));
+    mocks.check.mockImplementation((_query: unknown, options: { onSuccess: (check: unknown) => void }) => options.onSuccess(PHONE_TAKEN));
+    await user.click(input(/Mobile number/));
+    await user.click(screen.getByRole("button", { name: /Review and add/ }));
+    expect(heading("Review and add")).toBeTruthy();
+    expect(screen.queryByText("All required information has been completed.")).toBeNull();
+    expect(screen.getByText(/Still missing: Candidate: Deepa Rao \(CAND-0007\) already has this phone number\./)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(heading("Candidate")).toBeTruthy();
+  });
+
+  it("does not look up a half-typed email: no request, so no 400 (T-2395)", async () => {
+    const user = setup();
+    await user.type(input(/Email/), "bad");
+    await user.tab();
+    await user.type(input(/Email/), "@example");
+    await user.tab();
+    expect(mocks.check).not.toHaveBeenCalled();
+    await user.type(input(/Email/), ".com");
+    await user.tab();
+    expect(mocks.check).toHaveBeenCalledExactlyOnceWith({ email: "bad@example.com" }, expect.anything());
   });
 
   it("checks the email too, skips an empty or half-typed value, and drops the warning on the next keystroke", async () => {

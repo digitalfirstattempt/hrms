@@ -95,4 +95,12 @@ describe("PageHeader", () => {
     const row = container.querySelector('[data-slot="page-actions"]')!;
     expect(row.children).toHaveLength(1);
   });
+
+  it("cannot be widened by a wide action row: its one column is minmax(0, 1fr) (T-2388)", () => {
+    const { container } = render(<PageHeader title="Candidates" actions={<nav aria-label="Views">List Board Requests Not interested Re-engage</nav>} />);
+    const header = container.firstElementChild!;
+    expect(header.className.split(" ")).toEqual(expect.arrayContaining(["grid", "grid-cols-1"]));
+    const row = container.querySelector('[data-slot="page-actions"]')!;
+    expect(row.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "max-w-full"]));
+  });
 });

@@ -24,10 +24,19 @@ const mocks = vi.hoisted(() => ({
   candidate: undefined as Record<string, unknown> | undefined,
   fieldsFor: [] as (string | null)[],
   clientIds: [] as (string | undefined)[],
+  // `clients.view`: false for a Recruiter, whose `GET /clients` answers 403 (T-2395).
+  canViewClients: true,
+  can: vi.fn(),
 }));
 
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("@/lib/api/errors", () => ({ errorMessage: (e: Error) => e.message, fieldMessage: () => null }));
+vi.mock("@/lib/permissions", () => ({
+  useCan: (module: string, action: string) => {
+    mocks.can(module, action);
+    return mocks.canViewClients;
+  },
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("./queries", () => ({
   useCreateSubmission: () => ({ mutate: mocks.mutate, isPending: false }),
@@ -89,6 +98,8 @@ beforeEach(() => {
   mocks.candidate = { ...EMPTY_CANDIDATE };
   mocks.fieldsFor = [];
   mocks.clientIds = [];
+  mocks.canViewClients = true;
+  mocks.can.mockReset();
 });
 afterEach(cleanup);
 
@@ -138,6 +149,68 @@ describe("AddSubmissionSheet required fields (T-2322)", () => {
     await user.click(screen.getByRole("button", { name: "Pick Candidate Deepa" }));
     expect(screen.queryByRole("button", { name: "Pick client" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Pick requirement" })).toBeNull();
+  });
+});
+
+describe("AddSubmissionSheet without clients.view (a Recruiter, T-2395)", () => {
+  beforeEach(() => {
+    mocks.canViewClients = false;
+  });
+
+  it("asks clients.view, shows no client picker and lists the caller's requirements straight away", async () => {
+    showFor();
+    expect(mocks.can).toHaveBeenCalledWith("clients", "view");
+    expect(screen.queryByRole("button", { name: "Pick client" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Pick requirement" })).toBeTruthy();
+    // No client filter: the API lists the requirements this person works on.
+    expect(mocks.clientIds.at(-1)).toBeUndefined();
+    expect(screen.getByText(/Put Deepa K forward: pick the requirement\./)).toBeTruthy();
+    expect(screen.queryByText(/pick the client/)).toBeNull();
+  });
+
+  it("adds the candidate to the picked requirement with no client chosen", async () => {
+    const user = userEvent.setup();
+    showFor();
+    expect(screen.queryByLabelText("Interview date")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Pick requirement" }));
+    expect(screen.getByLabelText("Interview date")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add to requirement" }));
+    expect(mocks.mutate).toHaveBeenCalledExactlyOnceWith({ candidateId: "cand9", requirementId: "req1", answers: [] }, expect.anything());
+    expect(screen.queryByText("Choose a client.")).toBeNull();
+  });
+
+  it("still asks for a requirement before it sends", async () => {
+    const user = userEvent.setup();
+    showFor();
+    await user.click(screen.getByRole("button", { name: "Add to requirement" }));
+    expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
+  it("names the client's required fields from the requirement itself", async () => {
+    mocks.required = ["resume", "currentCtc"];
+    const user = userEvent.setup();
+    showFor();
+    await user.click(screen.getByRole("button", { name: "Pick requirement" }));
+    expect(screen.getByText(/This client requires/).parentElement?.textContent).toContain("current CTC, resume");
+  });
+
+  it("keeps the requirement step behind the Interested gate on the board", async () => {
+    mocks.outcome = "NOT_INTERESTED";
+    const user = userEvent.setup();
+    show();
+    expect(screen.queryByRole("button", { name: "Pick requirement" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Pick Candidate Deepa" }));
+    expect(screen.queryByRole("button", { name: "Pick requirement" })).toBeNull();
+  });
+
+  it("goes candidate, then requirement, on the board", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole("button", { name: "Pick Candidate Deepa" }));
+    expect(screen.queryByRole("button", { name: "Pick client" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Pick requirement" }));
+    await user.click(screen.getByRole("button", { name: "Add to pipeline" }));
+    expect(mocks.mutate).toHaveBeenCalledExactlyOnceWith({ candidateId: "cand1", requirementId: "req1", answers: [] }, expect.anything());
   });
 });
 

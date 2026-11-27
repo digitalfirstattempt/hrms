@@ -19,10 +19,14 @@ import { resumeProblem } from "@/lib/resume-file";
 export const FLOW_STEPS = ["candidate", "client", "requirement", "details"] as const;
 export type FlowStep = (typeof FLOW_STEPS)[number];
 
-/** The first step not done yet: a candidate whose latest contact is Interested, a client, a requirement; then the details. */
-export function flowStep(state: { candidateId: string | null; interested: boolean; clientId: string | null; requirementId: string | null }): FlowStep {
+/**
+ * The first step not done yet: a candidate whose latest contact is Interested, a client, a requirement; then the details.
+ * `clientStep: false` leaves the client step out (T-2395): someone who may not read clients (a Recruiter, `clients.view`)
+ * picks straight from the requirements the API lists for them, each of which names its client.
+ */
+export function flowStep(state: { candidateId: string | null; interested: boolean; clientId: string | null; requirementId: string | null; clientStep?: boolean }): FlowStep {
   if (!state.candidateId || !state.interested) return "candidate";
-  if (!state.clientId) return "client";
+  if (state.clientStep !== false && !state.clientId) return "client";
   if (!state.requirementId) return "requirement";
   return "details";
 }

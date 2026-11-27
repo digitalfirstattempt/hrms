@@ -3,7 +3,7 @@
 import { ROLE_LABEL, VENDOR_DRAFT_IDLE_DAYS, canAccess, canWriteVendors, findNavItem, type VendorDraftState } from "@fa/shared";
 import { FileX, Lock } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -11,7 +11,7 @@ import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isNotFound } from "@/lib/api/errors";
-import { useBeforeUnload } from "@/lib/before-unload";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { useCurrentUser } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
 import { useVendorDraft, type VendorDraft } from "./queries";
@@ -80,33 +80,29 @@ function NewVendor() {
 }
 
 function NewVendorForm({ draft, from }: { draft: VendorDraft | null; from: string | null }) {
-  const router = useRouter();
-  // Four steps of typing: Cancel, the back link and the breadcrumb ask before they throw it away (Save draft keeps it),
-  // and closing the tab asks the browser's own question (T-2386b).
+  // Four steps of typing: Cancel, the back link, any in-app link, the command menu and the browser's Back ask before
+  // they throw it away (`useLeaveGuard`, T-2395; Save draft keeps it), and closing the tab asks the browser's own
+  // question (T-2386b).
   const [dirty, setDirty] = useState(false);
-  const [leavingTo, setLeavingTo] = useState<string | null>(null);
-  useBeforeUnload(dirty);
-  const leave = (href: string) => (dirty ? setLeavingTo(href) : router.push(href));
+  const guard = useLeaveGuard(dirty);
   return (
     <>
       <VendorForm
         vendor={null}
         draft={draft}
         onDirty={setDirty}
-        onBack={leave}
-        onCancel={() => leave(vendorReturnHref(from))}
-        onClose={() => router.push(vendorReturnHref(from))}
+        onBack={guard.leave}
+        onCancel={() => guard.leave(vendorReturnHref(from))}
+        onClose={() => guard.go(vendorReturnHref(from))}
         onSaved={(saved) => {
           setDirty(false);
-          router.push(vendorReturnHref(from, saved.id));
+          guard.go(vendorReturnHref(from, saved.id));
         }}
         backLink={from === "onboarding" ? { label: "Back to onboarding", href: vendorReturnHref(from) } : undefined}
       />
       <ConfirmDialog
-        open={leavingTo !== null}
-        onOpenChange={(open) => {
-          if (!open) setLeavingTo(null);
-        }}
+        open={guard.dialog.open}
+        onOpenChange={guard.dialog.onOpenChange}
         title="Discard this vendor?"
         description="What you entered since the last save is lost. Use Save draft first to keep it."
         confirmLabel="Discard"
@@ -114,10 +110,8 @@ function NewVendorForm({ draft, from }: { draft: VendorDraft | null; from: strin
         tone="destructive"
         pending={false}
         onConfirm={() => {
-          const href = leavingTo;
-          setLeavingTo(null);
           setDirty(false);
-          if (href) router.push(href);
+          guard.dialog.onConfirm();
         }}
       />
     </>
