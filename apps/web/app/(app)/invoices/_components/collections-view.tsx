@@ -31,7 +31,6 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { FollowUpSheet } from "./collection-follow-up-sheet";
 import { useCollections, type CollectionRow } from "./queries";
-import { InvoicesViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
@@ -69,7 +68,6 @@ function CollectionsList() {
       <PageHeader
         title="Collections"
         description="Overdue invoices: reminders sent, what the client promised to pay and when, and escalations."
-        actions={<InvoicesViewSwitch current="collections" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -17,7 +17,6 @@ vi.mock("./queries", () => ({
   useManagerOptions: () => ({ data: undefined }),
   useOnboardingOwnerOptions: () => ({ data: undefined }),
 }));
-vi.mock("./clients-view-switch", () => ({ ClientsViewSwitch: () => null }));
 vi.mock("./client-detail-sheet", () => ({ ClientDetailSheet: () => null }));
 vi.mock("./open-escalations", () => ({ OpenEscalations: () => null }));
 vi.mock("./client-form-sheet", () => ({

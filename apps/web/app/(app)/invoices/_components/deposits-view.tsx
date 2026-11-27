@@ -35,7 +35,6 @@ import { useCurrentUser } from "@/lib/session";
 import { DepositLedgerSheet } from "./deposit-ledger-sheet";
 import { OpenDepositForm } from "./open-deposit-form";
 import { useDeposits } from "./queries";
-import { InvoicesViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
@@ -72,7 +71,6 @@ function DepositsList() {
       <PageHeader
         title="Deposits and advances"
         description="Money clients hand over that we hold for them. Offset it against invoices, refund it, or settle it when the contract ends."
-        actions={<InvoicesViewSwitch current="deposits" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

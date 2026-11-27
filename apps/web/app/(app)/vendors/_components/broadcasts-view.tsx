@@ -32,7 +32,6 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { BroadcastFormSheet } from "./broadcast-form-sheet";
 import { useBroadcastRecipients, useVendorBroadcasts, type VendorBroadcast } from "./queries";
-import { VendorsViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
@@ -69,7 +68,6 @@ function BroadcastsList() {
         description="Tell chosen vendors about a new job, a change to one or its closure, and see who has opened it."
         actions={
           <div className="flex max-w-full flex-wrap items-center gap-2">
-            <VendorsViewSwitch current="broadcasts" />
             <Button type="button" size="sm" onClick={() => setComposing(true)}>
               <Plus /> New broadcast
             </Button>

@@ -28,7 +28,6 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { VendorStatusBadge } from "./vendor-status-badge";
 import { VendorAgreementBadge } from "./vendor-agreement-badge";
 import { VendorVerificationBadge } from "./vendor-verification-badge";
-import { VendorsViewSwitch } from "./view-switch";
 import { recruiterFilter, UNMAPPED_RECRUITER } from "./format";
 import { VENDOR_PANEL_KEYS, vendorPanelCount } from "./list-filters";
 import { useManagerOptions, useResumeVendorDraft, useVendorRecruiterOptions, useVendors, type Vendor, type VendorDraft } from "./queries";
@@ -128,7 +127,6 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
         description={purpose}
         actions={
           <>
-            <VendorsViewSwitch current="list" />
             {canWrite && (
               <Button variant="outline" onClick={() => setDraftsOpen(true)}>
                 <FileClock /> Drafts

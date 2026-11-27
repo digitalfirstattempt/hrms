@@ -31,7 +31,6 @@ import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { useVendors, useVendorStatement, useVendorStatementExport } from "./queries";
-import { VendorsViewSwitch } from "./view-switch";
 
 /** Who a line is about, or the vendor-level reference: the payout code for money lines, the ticket code for a ticket. */
 function reference(kind: VendorStatementLineKind, code: number | null) {
@@ -90,7 +89,6 @@ function Statement() {
         description="Everything one partner agency sent, placed and earned over a date range, with what is owed to it after each line."
         actions={
           <div className="flex max-w-full flex-wrap items-center gap-2 print:hidden">
-            <VendorsViewSwitch current="statement" />
             <Button type="button" variant="outline" size="sm" disabled={!data} onClick={() => window.print()}>
               <Printer /> Print
             </Button>

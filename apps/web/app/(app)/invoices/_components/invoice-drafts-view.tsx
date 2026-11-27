@@ -37,7 +37,6 @@ import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { useInvoiceDraftChanges, useInvoiceDraftStep, useInvoiceDrafts, useIssueInvoiceDraft, useUpdateInvoiceDraft, type InvoiceDraft } from "./queries";
-import { InvoicesViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
@@ -96,7 +95,6 @@ function DraftsList() {
       <PageHeader
         title="Invoice drafts"
         description="An invoice is drafted, approved by the Owner or the client's Manager, then issued. It gets its invoice number only when it is issued."
-        actions={<InvoicesViewSwitch current="drafts" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

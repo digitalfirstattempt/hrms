@@ -22,7 +22,6 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
-import { LeadsViewSwitch } from "../../_components/view-switch";
 import { DataLogFormSheet } from "./data-log-form-sheet";
 import { DATA_LOG_STATUS_TONE } from "./format";
 import { useArchiveDataLogEntry, useDataLog, type DataLogEntry } from "./queries";
@@ -86,12 +85,7 @@ function DataLogList() {
       <PageHeader
         title="Data log"
         description={canWrite ? "Your own sheet of people you are tracking: status, next follow-up and remark." : "The data logs of the Team Leads in your reporting line. Only a Team Lead changes their own."}
-        actions={
-          <>
-            <LeadsViewSwitch current="data-log" />
-            {canWrite && addButton}
-          </>
-        }
+        actions={canWrite && addButton}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">

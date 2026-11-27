@@ -39,7 +39,6 @@ import { formatDateTime } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
-import { VendorsViewSwitch } from "./view-switch";
 
 type Link = components["schemas"]["VendorRegistrationLinkResponse"];
 type Created = components["schemas"]["CreatedVendorRegistrationLinkResponse"];
@@ -89,12 +88,9 @@ function LinkList() {
         title="Registration links"
         description="Share one link and vendors register themselves. Each registration goes to Onboarding for review."
         actions={
-          <>
-            <Button type="button" onClick={() => setCreating(true)}>
-              <Link2 /> New link
-            </Button>
-            <VendorsViewSwitch current="registration-links" />
-          </>
+          <Button type="button" onClick={() => setCreating(true)}>
+            <Link2 /> New link
+          </Button>
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">

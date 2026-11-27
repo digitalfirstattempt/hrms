@@ -17,7 +17,6 @@ vi.mock("@/lib/permissions", async () => {
       mocks.perms[`${module}.${action}`] ?? defaultPermission(mocks.role as Role, module, action),
   };
 });
-vi.mock("./view-switch", () => ({ InvoicesViewSwitch: () => null }));
 
 beforeEach(() => {
   installDomPolyfills();

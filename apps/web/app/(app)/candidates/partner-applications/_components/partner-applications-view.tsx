@@ -13,7 +13,6 @@ import { useClampPage } from "@/lib/pagination";
 import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { SubmissionTable } from "../../_components/submission-table";
-import { ViewSwitch } from "../../_components/view-switch";
 import { usePartnerApplications } from "./queries";
 
 const ALL = "all";
@@ -49,7 +48,6 @@ function PartnerApplicationsBody() {
       <PageHeader
         title={SUBMISSION_ORIGIN_LABEL.VENDOR}
         description="Candidates your vendors put forward for a requirement, newest change first."
-        actions={<ViewSwitch current="partner-applications" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap items-center gap-3">

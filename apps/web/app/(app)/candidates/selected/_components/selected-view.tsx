@@ -11,7 +11,6 @@ import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { SubmissionTable } from "../../_components/submission-table";
-import { ViewSwitch } from "../../_components/view-switch";
 import { useSelectedSubmissions } from "./queries";
 
 /**
@@ -39,7 +38,7 @@ function SelectedBody() {
 
   return (
     <>
-      <PageHeader title="Selected" description="Candidates the client selected who have not joined yet, newest change first." actions={<ViewSwitch current="selected" />} />
+      <PageHeader title="Selected" description="Candidates the client selected who have not joined yet, newest change first." />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search candidate, requirement or client" label="Search selected candidates" />
         {error ? (

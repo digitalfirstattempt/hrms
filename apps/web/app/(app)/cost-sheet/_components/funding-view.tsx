@@ -24,7 +24,6 @@ import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { FundingPromisesDialog } from "./funding-promises-dialog";
 import { useDownloadPayrollFunding, usePayrollFunding, type FundingFigures } from "./queries";
-import { CostSheetViewSwitch } from "./view-switch";
 
 /**
  * Payroll funding and advance tracker (T-903, F-170, D-375 to D-377): for one month (`?month`, `?q`, `?short`, `?page`),
@@ -78,7 +77,6 @@ function Funding() {
       <PageHeader
         title="Payroll funding"
         description="What the month's payroll needs per client against the advance each client holds with us and what its invoices dated in the month have already paid. Shortage is what we must find; exposure is salary already paid out beyond that."
-        actions={<CostSheetViewSwitch current="funding" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">

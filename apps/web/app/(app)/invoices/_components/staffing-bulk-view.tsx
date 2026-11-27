@@ -22,7 +22,6 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { useRaiseStaffingBulk, useStaffingBulk, type StaffingBulkRaised, type StaffingBulkRow } from "./queries";
-import { InvoicesViewSwitch } from "./view-switch";
 
 const TONE = { READY: "success", PROBLEM: "danger", INVOICED: "info" } as const;
 const LABEL = { READY: "Ready", PROBLEM: "Problem", INVOICED: "Invoiced" } as const;
@@ -99,7 +98,6 @@ function StaffingBulkList() {
       <PageHeader
         title="Staffing invoices for every client"
         description="Preview a month for all payroll staffing clients, tick the ones to bill and raise them together. Each is raised on its own number with the same rules as a single staffing invoice. Approved overtime, incentives and reimbursements are billed with it."
-        actions={<InvoicesViewSwitch current="staffing-bulk" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

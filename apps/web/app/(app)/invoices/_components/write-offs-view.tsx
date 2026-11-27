@@ -38,7 +38,6 @@ import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { useApproveWriteOff, useCancelWriteOff, useInvoices, useRejectWriteOff, useRequestWriteOff, useWriteOffs, type WriteOff } from "./queries";
-import { InvoicesViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
@@ -84,7 +83,6 @@ function WriteOffsList() {
       <PageHeader
         title="Write-offs"
         description="Requests to forgive part or all of what an invoice still owes. An approved write-off settles that amount on the invoice."
-        actions={<InvoicesViewSwitch current="write-offs" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

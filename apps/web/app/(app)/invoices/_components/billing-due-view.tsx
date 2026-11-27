@@ -24,7 +24,6 @@ import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { BillingDaysDialog } from "./billing-days-dialog";
 import { useBillingDue, type BillingDue } from "./queries";
-import { InvoicesViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
@@ -83,7 +82,6 @@ function BillingDueList() {
       <PageHeader
         title="Billing due"
         description="Placed candidates still to bill, and the day each one matures: joining date plus the client's billing days."
-        actions={<InvoicesViewSwitch current="due" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="grid grid-cols-2 gap-3">

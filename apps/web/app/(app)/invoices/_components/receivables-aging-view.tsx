@@ -15,7 +15,6 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { useReceivablesAging } from "./queries";
-import { InvoicesViewSwitch } from "./view-switch";
 
 /**
  * Receivables aging (T-860, F-127, D-158): what each client still owes on issued invoices, by the age
@@ -43,7 +42,6 @@ function AgingList() {
       <PageHeader
         title="Receivables aging"
         description="What clients still owe on issued invoices, by how old the invoice is (days since the invoice date)."
-        actions={<InvoicesViewSwitch current="aging" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

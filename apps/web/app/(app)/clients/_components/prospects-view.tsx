@@ -42,7 +42,6 @@ import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { useManagerOptions } from "./queries";
-import { ClientsViewSwitch } from "./clients-view-switch";
 import { InquiryFormSheet, ProspectFormSheet } from "./prospect-forms";
 import {
   useArchiveProspect,
@@ -96,19 +95,16 @@ export function ProspectsView() {
         title="Client prospects"
         description={manages ? "Companies you hope to win, the inquiries that start them, and who each source or client goes to." : `Client inquiries routed to you and the prospects they started. ${ROLE_LABEL[me.role]}s see only their own.`}
         actions={
-          <>
-            <ClientsViewSwitch current="prospects" />
-            {manages && (
-              <>
-                <Button variant="outline" onClick={() => setLogging(true)}>
-                  <Inbox /> Log inquiry
-                </Button>
-                <Button onClick={() => setAdding("new")}>
-                  <Plus /> Add prospect
-                </Button>
-              </>
-            )}
-          </>
+          manages && (
+            <>
+              <Button variant="outline" onClick={() => setLogging(true)}>
+                <Inbox /> Log inquiry
+              </Button>
+              <Button onClick={() => setAdding("new")}>
+                <Plus /> Add prospect
+              </Button>
+            </>
+          )
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
