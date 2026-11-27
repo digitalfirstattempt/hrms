@@ -86663,6 +86663,37 @@
           "vendorFeedback"
         ]
       },
+      "VendorSubmissionPayout": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "DUE",
+              "PAID",
+              "CANCELLED"
+            ]
+          },
+          "onHold": {
+            "type": "boolean"
+          },
+          "dueOn": {
+            "type": "string",
+            "example": "2026-12-03"
+          },
+          "paidOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-05"
+          }
+        },
+        "required": [
+          "status",
+          "onHold",
+          "dueOn",
+          "paidOn"
+        ]
+      },
       "VendorSubmissionResponse": {
         "type": "object",
         "properties": {
@@ -86761,6 +86792,15 @@
           "submittedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "payout": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorSubmissionPayout"
+              }
+            ]
           }
         },
         "required": [
@@ -86780,7 +86820,27 @@
           "stageLabel",
           "rejection",
           "remark",
-          "submittedAt"
+          "submittedAt",
+          "payout"
+        ]
+      },
+      "VendorSubmissionCounts": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "selected": {
+            "type": "integer"
+          },
+          "joined": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "selected",
+          "joined"
         ]
       },
       "VendorSubmissionPage": {
@@ -86800,13 +86860,17 @@
           },
           "pageSize": {
             "type": "number"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/VendorSubmissionCounts"
           }
         },
         "required": [
           "items",
           "total",
           "page",
-          "pageSize"
+          "pageSize",
+          "counts"
         ]
       },
       "VendorStatusStep": {

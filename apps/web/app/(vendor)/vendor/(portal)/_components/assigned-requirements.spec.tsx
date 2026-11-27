@@ -56,8 +56,8 @@ describe("AssignedRequirements Submit candidate (T-2372)", () => {
 });
 
 describe("AssignedRequirements confidential client (spec R4)", () => {
-  it("shows Confidential client when the API sends no client name", () => {
+  it("shows Confidential Client when the API sends no client name", () => {
     render(<AssignedRequirements />);
-    expect(screen.getByText("Confidential client")).toBeTruthy();
+    expect(screen.getByText("Confidential Client")).toBeTruthy();
   });
 });

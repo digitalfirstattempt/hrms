@@ -1,5 +1,6 @@
 import {
   canSeeRequirementFee,
+  CONFIDENTIAL_CLIENT_LABEL,
   isOwner,
   REQUIREMENT_FILLED_RULE_LABEL,
   REQUIREMENT_GENDER_LABEL,
@@ -202,7 +203,7 @@ export function requirementHints(role: Role): string[] {
     );
     hints.push("Recruiters and vendors never see the client fee.");
   }
-  hints.push('A confidential client shows as "Confidential client" to vendors and on the website.');
+  hints.push(`A confidential client shows as "${CONFIDENTIAL_CLIENT_LABEL}" to vendors and on the website.`);
   return hints;
 }
 

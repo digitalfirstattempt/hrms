@@ -69,8 +69,8 @@ describe("clientDisplayName (spec R4)", () => {
   it("shows the name when staff chose to show it", () => {
     expect(clientDisplayName("Deepa Textiles")).toBe("Deepa Textiles");
   });
-  it.each([null, undefined, "", "   "])("shows Confidential client for %j", (name) => {
+  it.each([null, undefined, "", "   "])("shows Confidential Client for %j", (name) => {
     expect(clientDisplayName(name)).toBe(CONFIDENTIAL_CLIENT_LABEL);
-    expect(CONFIDENTIAL_CLIENT_LABEL).toBe("Confidential client");
+    expect(CONFIDENTIAL_CLIENT_LABEL).toBe("Confidential Client");
   });
 });

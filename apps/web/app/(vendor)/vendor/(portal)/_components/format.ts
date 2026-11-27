@@ -1,3 +1,6 @@
+import { clientDisplayName, type RequirementSalaryBasis } from "@fa/shared";
+import { salaryRangeText } from "@/lib/salary";
+
 /** Largest experience the API takes, in months (50 years). */
 export const MAX_EXPERIENCE_MONTHS = 600;
 
@@ -67,4 +70,23 @@ export function withSelected<T extends { id: string }>(choices: T[], selected: T
 export function linkedJob<T extends { id: string }>(items: readonly T[] | undefined, jobId: string | null): T | null {
   if (!jobId || !items) return null;
   return items.find((item) => item.id === jobId) ?? null;
+}
+
+/**
+ * The rows of the job pinned beside the submit wizard (T-2375, D-22375, spec PT-7): the client as an outside reader
+ * sees it ("Confidential Client" when staff hide the name, spec R4), the location and the salary range with its basis.
+ * An empty value reads "Not stated" in `PinnedRecordCard`.
+ */
+export function pinnedJobRows(requirement: {
+  clientName: string | null;
+  location: string | null;
+  salaryMinPaise: number | null;
+  salaryMaxPaise: number | null;
+  salaryBasis: RequirementSalaryBasis;
+}): { label: string; value: string | null }[] {
+  return [
+    { label: "Client", value: clientDisplayName(requirement.clientName) },
+    { label: "Location", value: requirement.location?.trim() || null },
+    { label: "Salary", value: salaryRangeText(requirement) },
+  ];
 }

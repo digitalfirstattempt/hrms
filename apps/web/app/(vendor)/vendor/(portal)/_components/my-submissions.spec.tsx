@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MySubmissions } from "./my-submissions";
+
+const mocks = vi.hoisted(() => ({ open: null as string | null, setParams: vi.fn() }));
+
+vi.mock("@/lib/api/client", () => ({ api: {} }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/list-params", () => ({
+  useListParams: () => ({ searchParams: new URLSearchParams(mocks.open ? { open: mocks.open } : {}), page: 1, setParams: mocks.setParams }),
+}));
+vi.mock("@/lib/pagination", () => ({ useClampPage: () => undefined }));
+vi.mock("./put-forward-dialog", () => ({ PutForwardDialog: () => null }));
+// The sheet has its own spec: here only which candidate the list hands it.
+vi.mock("./submission-timeline-sheet", () => ({
+  SubmissionTimelineSheet: ({ submission, onOpenChange }: { submission: { name: string } | null; onOpenChange: (open: boolean) => void }) => (
+    <div>
+      <p data-testid="sheet">{submission ? submission.name : "closed"}</p>
+      <button type="button" onClick={() => onOpenChange(false)}>
+        close sheet
+      </button>
+    </div>
+  ),
+}));
+
+const row = (id: string, name: string, stage: string | null, status: string | null = null) => ({
+  id,
+  name,
+  phone: "9876543210",
+  email: null,
+  currentLocation: "Pune",
+  experienceMonths: 12,
+  currentCtcPaise: 24_000_000,
+  expectedCtcPaise: null,
+  noticePeriodDays: 30,
+  resume: { fileName: "cv.pdf" },
+  status,
+  statusLabel: status ? "Selected" : null,
+  stage,
+  stageLabel: stage ? "Selected" : null,
+  rejection: null,
+  remark: null,
+  submittedAt: "2026-11-01T06:00:00.000Z",
+  payout: null,
+});
+
+vi.mock("./queries", () => ({
+  useSubmissions: () => ({
+    data: { items: [row("c1", "Deepa", "SELECTED", "SELECTED"), row("c2", "Deepa K", null)], total: 2, page: 1, pageSize: 20, counts: { total: 2, selected: 1, joined: 0 } },
+    isPending: false,
+    error: null,
+    isFetching: false,
+  }),
+  useUploadResume: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
+beforeEach(() => {
+  mocks.open = null;
+  mocks.setParams.mockReset();
+});
+afterEach(cleanup);
+
+describe("MySubmissions status timeline (T-2375, spec V7)", () => {
+  it("opens a row's timeline through the URL, for a candidate in the pipeline and one not put forward yet", () => {
+    render(<MySubmissions />);
+    fireEvent.click(screen.getByRole("button", { name: "View the status timeline of Deepa" }));
+    expect(mocks.setParams).toHaveBeenLastCalledWith({ open: "c1" });
+    fireEvent.click(screen.getByRole("button", { name: "View the status timeline of Deepa K" }));
+    expect(mocks.setParams).toHaveBeenLastCalledWith({ open: "c2" });
+    expect(screen.getByTestId("sheet").textContent).toBe("closed");
+  });
+
+  it("shows the candidate named by ?open", () => {
+    mocks.open = "c2";
+    render(<MySubmissions />);
+    expect(screen.getByTestId("sheet").textContent).toBe("Deepa K");
+  });
+
+  it("opens nothing for an id that is not on the page shown", () => {
+    mocks.open = "someone-else";
+    render(<MySubmissions />);
+    expect(screen.getByTestId("sheet").textContent).toBe("closed");
+  });
+
+  it("drops ?open when the sheet closes", () => {
+    mocks.open = "c1";
+    render(<MySubmissions />);
+    fireEvent.click(screen.getByRole("button", { name: "close sheet" }));
+    expect(mocks.setParams).toHaveBeenLastCalledWith({ open: null });
+  });
+
+  it("keeps the status pill and offers no way to change a status or see an inline history", () => {
+    render(<MySubmissions />);
+    expect(screen.getAllByText("Selected").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /Status history/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /schedule|move|change status/i })).toBeNull();
+    // A candidate not put forward keeps its one action.
+    expect(screen.getByRole("button", { name: "Put forward" })).toBeTruthy();
+  });
+});

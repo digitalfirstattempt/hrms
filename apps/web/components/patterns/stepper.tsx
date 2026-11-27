@@ -7,7 +7,7 @@ export type StepperStep = {
   label: string;
   /** One line under the title ("Who is going"). */
   subtitle?: string;
-  /** Shown in the marker instead of the number while the step is not done. */
+  /** Shown in the marker with the step number as a small badge on it, while the step is not done. */
   icon?: LucideIcon;
   /** What was chosen in a done step (a job title, a client), shown under its title. */
   value?: string | null;
@@ -21,8 +21,8 @@ export type StepperStep = {
  * only and the flow's buttons move between steps. With `onSelect` (T-2374, D-22374) each step whose index passes
  * `reachable` (default: every step) is a button that opens it; `done` overrides which steps show a check.
  *
- * `variant="tabs"` (T-2386, D-22386, spec PT-7) is the step tabs of a full-page wizard: a row of tabs with the icon or
- * number, the title, a one-line subtitle and, on a done step, the value chosen in it. It scrolls sideways on a phone and
+ * `variant="tabs"` (T-2386, D-22386, spec PT-7) is the step tabs of a full-page wizard: a row of tabs with the numbered
+ * icon (the number alone without an `icon`), the title, a one-line subtitle and, on a done step, the value chosen in it. It scrolls sideways on a phone and
  * prints no "Step n of N" line: `WizardLayout` shows that in its card.
  */
 export function Stepper({
@@ -52,12 +52,24 @@ export function Stepper({
           const active = index === current;
           const done = !active && (doneAt ? doneAt(index) : index < current);
           const Icon = step.icon;
-          const markerFace = done ? <Check className="size-4" aria-hidden /> : Icon && tabs ? <Icon className="size-4" aria-hidden /> : index + 1;
+          const stepNumber = <span data-slot="step-number">{index + 1}</span>;
+          const markerFace = done ? (
+            <Check className="size-4" aria-hidden />
+          ) : Icon && tabs ? (
+            <>
+              <Icon className="size-4" aria-hidden />
+              <span className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full border border-current bg-card text-[10px] leading-none font-semibold">
+                {stepNumber}
+              </span>
+            </>
+          ) : (
+            stepNumber
+          );
           const state = <span className="sr-only">{done ? " (done) " : active ? " (current) " : " "}{step.label}</span>;
           const circle = (
             <span
               className={cn(
-                "flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-medium tabular",
+                "relative flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-medium tabular",
                 done && "border-primary bg-primary text-primary-foreground",
                 active && "border-primary text-primary",
                 active && tabs && "bg-primary-soft",

@@ -1,0 +1,474 @@
+"use client";
+
+import { Briefcase, ClipboardCheck, FileUp, UserRound, UserPlus } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
+import { Field, invalidProps } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
+import { HelperPanel } from "@/components/patterns/helper-panel";
+import { PinnedRecordCard } from "@/components/patterns/pinned-record-card";
+import { ReviewCards } from "@/components/patterns/review-cards";
+import { WizardLayout, type WizardStep } from "@/components/patterns/wizard-layout";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ApiError, errorMessage } from "@/lib/api/errors";
+import { useBeforeUnload } from "@/lib/before-unload";
+import { RESUME_ACCEPT } from "@/lib/resume-file";
+import { vendorSubmissionHref } from "@/lib/vendor-portal-links";
+import { linkedJob, noticeLabel, NOTICE_CHOICES, pinnedJobRows } from "./format";
+import { NotPutForward, ResumeNotUploaded, usePutForward, useRequirementChoices, useSubmitCandidate, type VendorSubmission } from "./queries";
+import { type Answers, answersBody, blankQuestion, type Choice, RequirementAnswers, toChoice } from "./requirement-answers";
+import { SubmitConfirmDialog } from "./submit-confirm-dialog";
+import {
+  BLANK_SUBMIT_INPUT,
+  firstFailingStep,
+  firstStepWithFieldError,
+  isDirty,
+  LAST_SUBMIT_STEP,
+  reviewMissing,
+  reviewSections,
+  stepValue,
+  submitBody,
+  SUBMIT_WIZARD_STEPS,
+  validateStep,
+  type SubmitErrors,
+  type SubmitInput,
+} from "./submit-wizard";
+
+const STEP_ICON = { job: Briefcase, candidate: UserRound, resume: FileUp, review: ClipboardCheck } as const;
+
+/** Where Cancel and the back link go. */
+const JOBS_HREF = "/vendor/jobs";
+
+/**
+ * "Submit candidate" (T-2375, D-22375, spec PT-7, PT-8): four steps on `WizardLayout` (job, candidate, resume, review)
+ * with the chosen job pinned in the right panel and a "Change" link back to step 1. `?job=<id>` (a job's Submit
+ * candidate) chooses that job and opens the candidate step. The requests are the one-page form's, unchanged: the vendor,
+ * owner and stage are never sent, the resume goes in a second request and the job in a third. A second click cannot
+ * send twice, and leaving with typed text asks first.
+ */
+export function SubmitCandidateWizard() {
+  const router = useRouter();
+  const submit = useSubmitCandidate();
+  const retry = usePutForward();
+  const [step, setStep] = useState(0);
+  // The job is optional (T-708, D-090).
+  const [requirement, setRequirement] = useState<Choice | null>(null);
+  // A job's "Submit candidate" (`?job=<id>`, T-2372) chooses that job once the picker's list (same cache) has it.
+  const jobId = useSearchParams().get("job");
+  const jobs = useRequirementChoices("");
+  const [presetJob, setPresetJob] = useState<string | null>(null);
+  const linked = linkedJob(jobs.data?.items, jobId);
+  if (linked && presetJob !== linked.id) {
+    setPresetJob(linked.id);
+    setRequirement(toChoice(linked));
+    // The job is already chosen: start on the candidate, unless the vendor has moved on.
+    if (step === 0) setStep(1);
+  }
+  const [answers, setAnswers] = useState<Answers>({});
+  const [input, setInput] = useState<SubmitInput>(BLANK_SUBMIT_INPUT);
+  const [resume, setResume] = useState<File | null>(null);
+  const [errors, setErrors] = useState<SubmitErrors>({});
+  const [serverError, setServerError] = useState<unknown>(null);
+  // A candidate that was saved but refused by a gate or an answer (T-881): only the job can be tried again.
+  const [refused, setRefused] = useState<{ submission: VendorSubmission; message: string } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [leavingTo, setLeavingTo] = useState<string | null>(null);
+  // Set from the first click until the request settles: a second click or Enter sends nothing (the button's `disabled`
+  // only arrives with the next render).
+  const sending = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  const context = { resume, questionProblem: requirement ? blankQuestion(requirement.questions, answers) : null };
+  const choices = { jobLabel: requirement?.label ?? null, resumeName: resume?.name ?? null };
+  // Once the candidate is saved there is nothing typed left to lose.
+  const dirty = refused === null && isDirty(input, resume, answers);
+  useBeforeUnload(dirty);
+
+  const set = (patch: Partial<SubmitInput>) => setInput((current) => ({ ...current, ...patch }));
+  const focusFirstInvalid = () => requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+  const go = (next: number, problems: SubmitErrors = {}) => {
+    setErrors(problems);
+    setStep(next);
+  };
+  // Focus follows the step: the first marked field when the step opened with problems, else the step's heading.
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    const marked = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (marked ?? headingRef.current)?.focus();
+  }, [step]);
+
+  const leave = (href: string) => (dirty ? setLeavingTo(href) : router.push(href));
+
+  const send = () => {
+    const body = submitBody(input);
+    if (sending.current || !body || !resume) return;
+    sending.current = true;
+    setServerError(null);
+    submit.mutate(
+      {
+        resume,
+        requirement: requirement ? { id: requirement.id, answers: answersBody(requirement.questions, answers) } : undefined,
+        body,
+      },
+      {
+        onSuccess: (saved) => {
+          toast.success(`${saved.name} submitted.`);
+          router.push(vendorSubmissionHref(saved.id));
+        },
+        onError: (error) => {
+          if (error instanceof ResumeNotUploaded) {
+            toast.warning(`${error.submission.name} was submitted, but the resume did not upload: ${error.message} Add it from My submissions.`);
+            router.push(vendorSubmissionHref(error.submission.id));
+            return;
+          }
+          if (error instanceof NotPutForward) {
+            // The candidate is saved; the notice offers the second try with the answers as they are now.
+            setRefused({ submission: error.submission, message: error.message });
+            return;
+          }
+          setServerError(error);
+          const failed = error instanceof ApiError ? firstStepWithFieldError(error.fields) : null;
+          if (failed !== null) go(failed);
+        },
+        onSettled: () => {
+          sending.current = false;
+          setConfirming(false);
+        },
+      },
+    );
+  };
+
+  const tryAgain = () => {
+    if (!refused || !requirement || sending.current) return;
+    const problem = blankQuestion(requirement.questions, answers);
+    if (problem) {
+      setErrors({ questions: problem });
+      return;
+    }
+    setErrors({});
+    sending.current = true;
+    retry.mutate(
+      { id: refused.submission.id, requirement: { id: requirement.id, answers: answersBody(requirement.questions, answers) } },
+      {
+        onSuccess: (saved) => {
+          toast.success(`${saved.name} submitted.`);
+          router.push(vendorSubmissionHref(saved.id));
+        },
+        onError: (error) => setRefused({ ...refused, message: errorMessage(error) }),
+        onSettled: () => {
+          sending.current = false;
+        },
+      },
+    );
+  };
+
+  const onContinue = () => {
+    if (refused) {
+      tryAgain();
+      return;
+    }
+    if (step < LAST_SUBMIT_STEP) {
+      const problems = validateStep(step, input, context);
+      if (Object.keys(problems).length > 0) {
+        setErrors(problems);
+        focusFirstInvalid();
+        return;
+      }
+      go(step + 1);
+      return;
+    }
+    // A tab can open the review past an unfinished step: check every step before asking to confirm.
+    const failing = firstFailingStep(input, context);
+    if (failing) {
+      go(failing.step, failing.errors);
+      return;
+    }
+    setConfirming(true);
+  };
+
+  const steps: WizardStep[] = SUBMIT_WIZARD_STEPS.map((s, index) => ({
+    key: s.key,
+    label: s.label,
+    subtitle: s.subtitle,
+    icon: STEP_ICON[s.key],
+    value: index < step ? stepValue(index, input, choices) : null,
+  }));
+
+  const questions = (
+    <RequirementAnswers
+      optional
+      value={requirement}
+      onChange={setRequirement}
+      answers={answers}
+      onAnswers={setAnswers}
+      questionError={errors.questions}
+      hint="Pick the job this candidate is for, or leave it open for First Attempt to place them."
+    />
+  );
+
+  return (
+    <>
+      <Form
+        ref={formRef}
+        error={serverError}
+        aria-label="Submit a candidate"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          onContinue();
+        }}
+      >
+        <WizardLayout
+          breadcrumb={[{ label: "Dashboard", href: "/vendor" }, { label: "Submit candidate" }]}
+          title="Submit candidate"
+          subtitle="Send a candidate who agreed to be represented by your agency."
+          back={{ label: "Back to jobs", href: JOBS_HREF }}
+          onBack={leave}
+          steps={steps}
+          current={step}
+          done={(index) => index < step}
+          // Earlier steps open from the tabs; later ones only through Continue, which checks the step first.
+          reachable={(index) => refused === null && index <= step}
+          onSelect={(index) => go(index)}
+          headingRef={headingRef}
+          panel={
+            requirement ? (
+              <PinnedRecordCard icon={Briefcase} overline="Job" title={requirement.job.title} rows={pinnedJobRows(requirement.job)} onChange={refused || step === 0 ? undefined : () => go(0)} />
+            ) : (
+              <HelperPanel
+                icon={UserPlus}
+                title="A new submission"
+                line="A candidate you send to First Attempt, for one of your jobs or for any that fits."
+                steps={SUBMIT_WIZARD_STEPS}
+                current={step}
+                done={(index) => index < step}
+                tips={[
+                  "Send only candidates who agreed to be represented by your agency.",
+                  "A phone or email First Attempt already has is refused.",
+                  "You follow every step in My submissions.",
+                ]}
+              />
+            )
+          }
+          onCancel={() => leave(refused ? vendorSubmissionHref(refused.submission.id) : JOBS_HREF)}
+          onPrevious={refused ? undefined : () => go(step - 1)}
+          continueLabel={step === LAST_SUBMIT_STEP - 1 ? "Continue to review" : "Continue"}
+          finalLabel={refused ? "Try again" : "Submit candidate"}
+          pending={submit.isPending || retry.isPending}
+          pendingLabel={refused ? "Trying…" : "Submitting…"}
+        >
+          {step === 0 && (
+            <>
+              {questions}
+              {jobs.data?.total === 0 && (
+                <p className="text-sm text-muted-foreground">No job is shared with you yet. Continue to send the candidate for First Attempt to place.</p>
+              )}
+            </>
+          )}
+          {step === 1 && (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+              <Field id="name" label="Full name" required error={errors.name}>
+                <Input id="name" name="name" maxLength={120} autoComplete="off" placeholder="Candidate name" value={input.name} onChange={(e) => set({ name: e.target.value })} {...invalidProps("name", errors.name ?? null)} />
+              </Field>
+              <Field id="phone" label="Mobile" required error={errors.phone}>
+                <Input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="off"
+                  placeholder="+91 98765 43210"
+                  className="tabular"
+                  value={input.phone}
+                  onChange={(e) => set({ phone: e.target.value })}
+                  {...invalidProps("phone", errors.phone ?? null)}
+                />
+              </Field>
+              <Field id="email" label="Email">
+                <Input id="email" name="email" type="email" maxLength={254} autoComplete="off" placeholder="name@email.com" value={input.email} onChange={(e) => set({ email: e.target.value })} />
+              </Field>
+              <Field id="location" name="currentLocation" label="Current location" required error={errors.location}>
+                <Input
+                  id="location"
+                  name="location"
+                  maxLength={80}
+                  autoComplete="off"
+                  placeholder="Pune"
+                  value={input.location}
+                  onChange={(e) => set({ location: e.target.value })}
+                  {...invalidProps("location", errors.location ?? null)}
+                />
+              </Field>
+              <Field id="years" name="experienceMonths" label="Total experience" required error={errors.experience}>
+                <div className="grid grid-cols-2 gap-2">
+                  <Input
+                    id="years"
+                    name="years"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="Years"
+                    aria-label="Experience in years"
+                    className="tabular"
+                    value={input.years}
+                    onChange={(e) => set({ years: e.target.value })}
+                    {...invalidProps("years", errors.experience ?? null)}
+                  />
+                  <Input
+                    name="months"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="Months"
+                    aria-label="Experience in months"
+                    className="tabular"
+                    value={input.months}
+                    onChange={(e) => set({ months: e.target.value })}
+                  />
+                </div>
+              </Field>
+              <Field id="notice" name="noticePeriodDays" label="Notice period" required error={errors.notice}>
+                <Select value={input.notice} onValueChange={(notice) => set({ notice })}>
+                  <SelectTrigger id="notice" className="w-full" {...invalidProps("notice", errors.notice ?? null)}>
+                    <SelectValue placeholder="Choose" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {NOTICE_CHOICES.map((days) => (
+                      <SelectItem key={days} value={String(days)}>
+                        {noticeLabel(days)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field id="currentCtc" name="currentCtcPaise" label="Current CTC (₹ a year)" required error={errors.currentCtc}>
+                <Input
+                  id="currentCtc"
+                  name="currentCtc"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="240000"
+                  className="tabular"
+                  value={input.currentCtc}
+                  onChange={(e) => set({ currentCtc: e.target.value })}
+                  {...invalidProps("currentCtc", errors.currentCtc ?? null)}
+                />
+              </Field>
+              <Field id="expectedCtc" name="expectedCtcPaise" label="Expected CTC (₹ a year)" error={errors.expectedCtc}>
+                <Input
+                  id="expectedCtc"
+                  name="expectedCtc"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="300000"
+                  className="tabular"
+                  value={input.expectedCtc}
+                  onChange={(e) => set({ expectedCtc: e.target.value })}
+                  {...invalidProps("expectedCtc", errors.expectedCtc ?? null)}
+                />
+              </Field>
+            </div>
+          )}
+          {step === 2 && (
+            <>
+              <Field id="resume" label="Resume" required error={errors.resume}>
+                <Input id="resume" name="resume" type="file" accept={RESUME_ACCEPT} onChange={(event) => setResume(event.target.files?.[0] ?? null)} {...invalidProps("resume", errors.resume ?? null)} />
+                <p className="text-xs text-muted-foreground">PDF, DOC or DOCX, up to 2 MB.</p>
+                {resume && (
+                  <p className="text-xs">
+                    Chosen: <span className="font-medium break-all">{resume.name}</span>
+                  </p>
+                )}
+              </Field>
+              <div className="grid gap-1">
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    name="consent"
+                    className="mt-0.5 size-4 accent-primary"
+                    checked={input.consent}
+                    onChange={(event) => set({ consent: event.target.checked })}
+                    aria-invalid={errors.consent ? true : undefined}
+                    aria-describedby={errors.consent ? "consent-error" : undefined}
+                  />
+                  <span>The candidate has agreed to be represented by our agency.</span>
+                </label>
+                {errors.consent && (
+                  <p id="consent-error" className="text-xs text-danger">
+                    {errors.consent}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+          {step === LAST_SUBMIT_STEP &&
+            (refused ? (
+              <>
+                <div role="alert" className="grid gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
+                  <p>
+                    <span className="font-medium">{refused.submission.name} was saved, but not put forward.</span> {refused.message}
+                  </p>
+                  <p className="text-xs text-muted-foreground">The candidate is in My submissions, where you can put them forward later.</p>
+                  <div>
+                    <Button type="button" size="sm" variant="outline" onClick={() => router.push(vendorSubmissionHref(refused.submission.id))}>
+                      Open My submissions
+                    </Button>
+                  </div>
+                </div>
+                {questions}
+              </>
+            ) : (
+              <ReviewCards
+                sections={reviewSections(
+                  input,
+                  choices,
+                  (requirement?.questions ?? []).map((q) => ({ label: q.text, value: answers[q.id] ?? "" })),
+                )}
+                onEdit={(index) => go(index)}
+                missing={reviewMissing(input, context)}
+                next={{ text: "First Attempt reviews the candidate and moves them through the pipeline. You follow every step in My submissions." }}
+              />
+            ))}
+          <FormErrorNote id="submit-error" />
+        </WizardLayout>
+      </Form>
+      <SubmitConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Submit this candidate?"
+        description={
+          requirement
+            ? `${input.name.trim()} is sent to First Attempt for ${requirement.job.title}. You cannot take a submission back.`
+            : `${input.name.trim()} is sent to First Attempt to place. You cannot take a submission back.`
+        }
+        confirmLabel="Submit candidate"
+        pending={submit.isPending}
+        onConfirm={send}
+      />
+      <ConfirmDialog
+        open={leavingTo !== null}
+        onOpenChange={(open) => {
+          if (!open) setLeavingTo(null);
+        }}
+        title="Discard this submission?"
+        description="What you entered is lost. The candidate is not sent."
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        tone="destructive"
+        pending={false}
+        onConfirm={() => {
+          const href = leavingTo;
+          setLeavingTo(null);
+          if (href) router.push(href);
+        }}
+      />
+    </>
+  );
+}

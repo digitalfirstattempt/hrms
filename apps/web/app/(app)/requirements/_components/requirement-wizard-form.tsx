@@ -9,6 +9,7 @@ import {
   REQUIREMENT_GENDER_LABEL,
   REQUIREMENT_GENDERS,
   REQUIREMENT_FILLED_RULE_LABEL,
+  CONFIDENTIAL_CLIENT_LABEL,
   REQUIREMENT_FILLED_RULES,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_PRIORITY_LABEL,
@@ -639,7 +640,7 @@ export function RequirementWizardForm({
                 </p>
               </fieldset>
             )}
-            <Field id="confidential" name="showClientName" label="Confidential client" hint='Vendors and the website see "Confidential client" instead of the name.'>
+            <Field id="confidential" name="showClientName" label="Confidential client" hint={`Vendors and the website see "${CONFIDENTIAL_CLIENT_LABEL}" instead of the name.`}>
               <Switch id="confidential" checked={confidential} onCheckedChange={setConfidential} />
             </Field>
             {canPublish && (

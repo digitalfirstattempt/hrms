@@ -23302,6 +23302,15 @@ export interface components {
         VendorRejection: {
             vendorFeedback: string;
         };
+        VendorSubmissionPayout: {
+            /** @enum {string} */
+            status: "DUE" | "PAID" | "CANCELLED";
+            onHold: boolean;
+            /** @example 2026-12-03 */
+            dueOn: string;
+            /** @example 2026-12-05 */
+            paidOn: string | null;
+        };
         VendorSubmissionResponse: {
             /** Format: uuid */
             id: string;
@@ -23325,12 +23334,19 @@ export interface components {
             remark: string | null;
             /** Format: date-time */
             submittedAt: string;
+            payout: components["schemas"]["VendorSubmissionPayout"] | null;
+        };
+        VendorSubmissionCounts: {
+            total: number;
+            selected: number;
+            joined: number;
         };
         VendorSubmissionPage: {
             items: components["schemas"]["VendorSubmissionResponse"][];
             total: number;
             page: number;
             pageSize: number;
+            counts: components["schemas"]["VendorSubmissionCounts"];
         };
         VendorStatusStep: {
             /** @enum {string} */

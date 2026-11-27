@@ -382,7 +382,7 @@ describe("requirementHints", () => {
 
   it("gives a role without fees only the confidential hint", () => {
     for (const role of ["TL", "RECRUITER"] as const) {
-      expect(requirementHints(role)).toEqual(['A confidential client shows as "Confidential client" to vendors and on the website.']);
+      expect(requirementHints(role)).toEqual(['A confidential client shows as "Confidential Client" to vendors and on the website.']);
     }
   });
 });
