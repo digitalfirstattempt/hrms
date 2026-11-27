@@ -11,6 +11,7 @@ vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "MANA
 vi.mock("@/lib/permissions", () => ({ useCan: (m: string, a: string) => mocks.perms[`${m}.${a}`] ?? true }));
 vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ searchParams: new URLSearchParams(), page: 1, setParams: vi.fn() }) }));
 vi.mock("@/lib/pagination", () => ({ useClampPage: () => undefined }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("./queries", () => ({
   useClients: () => ({ data: { items: mocks.items, page: 1, pageSize: 20, total: mocks.items.length }, isPending: false, error: null, isFetching: false }),
   useManagerOptions: () => ({ data: undefined }),
