@@ -31,4 +31,11 @@ describe("notification kind definitions (T-804)", () => {
   it("opens a payslip notice on My payslips", () => {
     expect(notificationKindHref("PAYSLIP_READY")).toBe("/my-payslips");
   });
+
+  it("opens an automation notice on its Settings section by ?section, never an old #settings- anchor (T-2371)", () => {
+    expect(notificationKindHref("AUTOMATION_NOTICE")).toBe("/settings?section=automation");
+    expect(notificationKindHref("AUTOMATION_APPROVAL_ASKED")).toBe("/settings?section=automation-approvals");
+    expect(notificationKindHref("AUTOMATION_APPROVAL_DECIDED")).toBe("/settings?section=automation");
+    for (const kind of NOTIFICATION_KINDS) expect(notificationKindHref(kind)).not.toContain("#");
+  });
 });

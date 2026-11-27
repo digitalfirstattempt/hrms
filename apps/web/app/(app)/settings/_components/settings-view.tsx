@@ -1,9 +1,14 @@
 "use client";
 
 import { EMPLOYER_CONTRIBUTION_READ_ROLES, canManageAppSettings } from "@fa/shared";
-import type { ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page-header";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 import { BrandingSection } from "./branding-section";
 import { CandidateFieldsSection } from "./candidate-fields-section";
 import { CompanySection } from "./company-section";
@@ -32,87 +37,120 @@ import { RejectionReasonsSection } from "./rejection-reasons-section";
 import { PasswordSection } from "./password-section";
 import { ProfileSection } from "./profile-section";
 import { SessionSecuritySection } from "./session-security-section";
+import { resolveSettingsSection, settingsSectionFromHash, settingsSectionHref, visibleSettingsGroups, type SettingsSectionId } from "./settings-sections";
 import { ShiftsSection } from "./shifts-section";
 import { TaxSection } from "./tax-section";
 import { TwoStepSection } from "./two-step-section";
 
-type Section = { id: string; label: string; node: ReactNode };
+/** Each section's component, unchanged inside. Which role sees which, the groups and the order are in `settings-sections.ts` (T-2371, D-22371). */
+const SECTION_NODES: Record<SettingsSectionId, ReactNode> = {
+  profile: <ProfileSection />,
+  password: <PasswordSection />,
+  "two-step": <TwoStepSection />,
+  security: <SessionSecuritySection />,
+  "automation-approvals": <AutomationApprovalsSection />,
+  company: <CompanySection />,
+  branding: <BrandingSection />,
+  configuration: <ConfigurationSection />,
+  leave: <LeavePolicySection />,
+  shifts: <ShiftsSection />,
+  "attendance-rules": <AttendanceRulesSection />,
+  "pipeline-stages": <PipelineSection />,
+  "rejection-reasons": <RejectionReasonsSection />,
+  "onboarding-owner": <OnboardingOwnerSection />,
+  "candidate-fields": <CandidateFieldsSection />,
+  earnings: <EarningsSection />,
+  deductions: <DeductionsSection />,
+  exceptions: <DeductionOverridesSection />,
+  tax: <TaxSection />,
+  contributions: <EmployerContributionsSection />,
+  "payroll-cycle": <PayrollCycleSection />,
+  permissions: <PermissionsSection />,
+  "notification-events": <NotificationEventsSection />,
+  "email-log": <NotificationEmailLogSection />,
+  retention: <RetentionSection />,
+  privacy: <PrivacySection />,
+  integrations: <IntegrationsSection />,
+  automation: <AutomationSection />,
+  recovery: <DataRecoverySection />,
+  migration: <DataMigrationSection />,
+  elsewhere: <ManagedElsewhereSection />,
+};
 
-/** What every signed-in person has (T-787, T-788): who they are, their own password and sign-in security (alert on and off is the Owner's, T-2335). */
-const PERSONAL_SECTIONS: readonly Section[] = [
-  { id: "profile", label: "Your profile", node: <ProfileSection /> },
-  { id: "password", label: "Change password", node: <PasswordSection /> },
-  { id: "two-step", label: "Two-step verification", node: <TwoStepSection /> },
-  { id: "security", label: "Devices and sign-ins", node: <SessionSecuritySection /> },
-  { id: "automation-approvals", label: "Approvals for you", node: <AutomationApprovalsSection /> },
-];
-
-/** The Owner's sections in the order the Owner meets them: the company, then working time, then pay, then the rules, then the links. */
-const OWNER_SECTIONS: readonly Section[] = [
-  { id: "company", label: "Company details", node: <CompanySection /> },
-  { id: "branding", label: "Agency branding", node: <BrandingSection /> },
-  { id: "leave", label: "Leave policy", node: <LeavePolicySection /> },
-  { id: "shifts", label: "Shifts", node: <ShiftsSection /> },
-  { id: "attendance-rules", label: "Attendance rules", node: <AttendanceRulesSection /> },
-  { id: "pipeline-stages", label: "Pipeline stages", node: <PipelineSection /> },
-  { id: "rejection-reasons", label: "Rejection reasons", node: <RejectionReasonsSection /> },
-  { id: "onboarding-owner", label: "Onboarding owner", node: <OnboardingOwnerSection /> },
-  { id: "candidate-fields", label: "Candidate fields", node: <CandidateFieldsSection /> },
-  { id: "earnings", label: "Payroll earnings", node: <EarningsSection /> },
-  { id: "deductions", label: "Payroll deductions", node: <DeductionsSection /> },
-  { id: "exceptions", label: "Deduction exceptions", node: <DeductionOverridesSection /> },
-  { id: "tax", label: "TDS on salary", node: <TaxSection /> },
-  { id: "contributions", label: "Employer contributions", node: <EmployerContributionsSection /> },
-  { id: "payroll-cycle", label: "Payroll cycle", node: <PayrollCycleSection /> },
-  { id: "configuration", label: "Configuration", node: <ConfigurationSection /> },
-  { id: "permissions", label: "Permissions", node: <PermissionsSection /> },
-  { id: "notification-events", label: "Notification events", node: <NotificationEventsSection /> },
-  { id: "email-log", label: "Email send log", node: <NotificationEmailLogSection /> },
-  { id: "retention", label: "Data retention", node: <RetentionSection /> },
-  { id: "privacy", label: "Candidate privacy", node: <PrivacySection /> },
-  { id: "integrations", label: "Integrations and webhooks", node: <IntegrationsSection /> },
-  { id: "automation", label: "Workflow automation", node: <AutomationSection /> },
-  { id: "recovery", label: "Data export and recovery", node: <DataRecoverySection /> },
-  { id: "migration", label: "Data migration", node: <DataMigrationSection /> },
-  { id: "elsewhere", label: "Managed elsewhere", node: <ManagedElsewhereSection /> },
-];
-
-/** What Accounts reads without changing (T-900, D-357; T-1532): the agency branding and the employer costs, with their dated versions and the preview. */
-const ACCOUNTS_SECTIONS: readonly Section[] = [
-  { id: "branding", label: "Agency branding", node: <BrandingSection /> },
-  { id: "contributions", label: "Employer contributions", node: <EmployerContributionsSection /> },
-  { id: "payroll-cycle", label: "Payroll cycle", node: <PayrollCycleSection /> },
-];
-
-/** The Settings page. Everyone gets their profile and password first; the Owner's agency settings follow. The API enforces the Owner's, so this only hides them. */
+/**
+ * The Settings page: a grouped sub-menu on the left (a Select on phones) and one section at a time, chosen by `?section`
+ * (T-2371, D-22371). An old `#settings-<id>` anchor becomes `?section=<id>`. The API enforces the Owner's sections, so this only hides them.
+ */
 export function SettingsView() {
   const { role } = useCurrentUser();
+  const router = useRouter();
+  const { get } = useListParams();
   const owner = canManageAppSettings(role);
   const readsCosts = (EMPLOYER_CONTRIBUTION_READ_ROLES as readonly string[]).includes(role);
-  const sections = owner ? [...PERSONAL_SECTIONS, ...OWNER_SECTIONS] : readsCosts ? [...PERSONAL_SECTIONS, ...ACCOUNTS_SECTIONS] : PERSONAL_SECTIONS;
+  const groups = visibleSettingsGroups(role);
+  const current = resolveSettingsSection(role, get("section"));
+
+  useEffect(() => {
+    const openHash = () => {
+      const fromHash = settingsSectionFromHash(window.location.hash);
+      if (fromHash) router.replace(settingsSectionHref(fromHash));
+    };
+    openHash();
+    window.addEventListener("hashchange", openHash);
+    return () => window.removeEventListener("hashchange", openHash);
+  }, [router]);
+
   return (
     <>
       <PageHeader
         title="Settings"
         description={owner ? "Your own profile and password, then the choices that set how the agency's rules work. A change applies at once and is logged." : readsCosts ? "See your profile, change your password. You can read the agency branding and employer costs but not change them." : "See your profile and change your password."}
       />
-      <nav aria-label="On this page" className="mb-6 flex flex-wrap gap-2">
-        {sections.map(({ id, label }) => (
-          <a
-            key={id}
-            href={`#settings-${id}`}
-            className="rounded-full border bg-card px-3 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            {label}
-          </a>
-        ))}
-      </nav>
-      <div className="grid gap-8">
-        {sections.map(({ id, node }) => (
-          <div key={id} id={`settings-${id}`} className="min-w-0 scroll-mt-20">
-            {node}
+      <div className="mb-6 md:hidden">
+        <Select value={current.id} onValueChange={(id) => router.push(settingsSectionHref(resolveSettingsSection(role, id).id))}>
+          <SelectTrigger className="w-full" aria-label="Settings section">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {groups.map((g) => (
+              <SelectGroup key={g.id}>
+                <SelectLabel>{g.title}</SelectLabel>
+                {g.sections.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.title}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex gap-8">
+        <nav aria-label="Settings sections" className="hidden w-56 shrink-0 md:block">
+          <div className="sticky top-20 grid gap-5">
+            {groups.map((g) => (
+              <div key={g.id} className="grid gap-1">
+                <p className="px-3 text-xs font-medium text-muted-foreground">{g.title}</p>
+                {g.sections.map((s) => (
+                  <Link
+                    key={s.id}
+                    href={settingsSectionHref(s.id)}
+                    aria-current={s.id === current.id ? "page" : undefined}
+                    className={cn(
+                      "rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                      s.id === current.id && "bg-muted font-medium text-foreground",
+                    )}
+                  >
+                    {s.title}
+                  </Link>
+                ))}
+              </div>
+            ))}
           </div>
-        ))}
+        </nav>
+        <div key={current.id} id={`settings-${current.id}`} className="min-w-0 flex-1">
+          {SECTION_NODES[current.id]}
+        </div>
       </div>
     </>
   );

@@ -116,7 +116,7 @@ function TargetProgress({ targetPaise, progressPercent }: { targetPaise: number 
   if (targetPaise === null || progressPercent === null) {
     return (
       <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
-        No monthly target set. The Owner sets one in <Link href="/settings" className="underline underline-offset-2">Settings, Configuration</Link>.
+        No monthly target set. The Owner sets one in <Link href="/settings?section=configuration" className="underline underline-offset-2">Settings, Configuration</Link>.
       </p>
     );
   }
