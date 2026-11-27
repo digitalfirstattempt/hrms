@@ -1,13 +1,70 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import Link from "next/link";
+import {
+  Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import type { Crumb } from "./page-crumbs";
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+type PageHeaderProps = {
+  title: string;
+  description?: string;
+  /** Free actions (older pages, view switches). They sit after the export slot and before `primaryAction`. */
+  actions?: ReactNode;
+  /** Steps after "Home" (build them with `pageCrumbs`); leave out for no breadcrumb. */
+  breadcrumb?: Crumb[];
+  /** The action slots in their fixed order (PT-3): filters, period, export, then the one primary action at the end. */
+  filters?: ReactNode;
+  period?: ReactNode;
+  exportMenu?: ReactNode;
+  primaryAction?: ReactNode;
+};
+
+/**
+ * Page header (PT-3, T-2384): optional breadcrumb "Home › Module › Page", title and description, then the actions in one
+ * fixed order: `filters`, `period`, `exportMenu`, `actions`, `primaryAction`. Pages fill only the slots they need.
+ */
+export function PageHeader({ title, description, actions, breadcrumb, filters, period, exportMenu, primaryAction }: PageHeaderProps) {
+  const slots = [filters, period, exportMenu, actions, primaryAction].filter((slot) => slot !== undefined && slot !== null && slot !== false);
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
-      <div className="min-w-0 sm:min-w-48 sm:flex-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>}
+    <div className="mb-6 grid gap-2">
+      {breadcrumb && breadcrumb.length > 0 && (
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink asChild>
+                <Link href="/dashboard">Home</Link>
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            {breadcrumb.map((crumb, i) => (
+              <Fragment key={`${i}-${crumb.title}`}>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  {crumb.href && i < breadcrumb.length - 1 ? (
+                    <BreadcrumbLink asChild>
+                      <Link href={crumb.href}>{crumb.title}</Link>
+                    </BreadcrumbLink>
+                  ) : (
+                    <BreadcrumbPage>{crumb.title}</BreadcrumbPage>
+                  )}
+                </BreadcrumbItem>
+              </Fragment>
+            ))}
+          </BreadcrumbList>
+        </Breadcrumb>
+      )}
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+        <div className="min-w-0 sm:min-w-48 sm:flex-1">
+          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          {description && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>}
+        </div>
+        {slots.length > 0 && (
+          <div data-slot="page-actions" className="flex max-w-full min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+            {slots.map((slot, i) => (
+              <Fragment key={i}>{slot}</Fragment>
+            ))}
+          </div>
+        )}
       </div>
-      {actions && <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
     </div>
   );
 }

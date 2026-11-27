@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FiltersPopoverDemo } from "./_components/filters-popover-demo";
 import { PagerDemo } from "./_components/pager-demo";
+import { ListKitSection } from "./_sections/list-kit";
 
 export const metadata: Metadata = { title: "Design system" };
 
@@ -146,6 +147,8 @@ export default function DesignPage() {
           <TabsContent value="active"><EmptyState icon={Inbox} title="No active rows" hint="Empty states explain what goes here and how to add it." /></TabsContent>
         </Tabs>
       </Section>
+
+      <Section title="List kit · PT-3 to PT-6"><ListKitSection /></Section>
 
       <Section title="Filters popover">
         <FiltersPopoverDemo />

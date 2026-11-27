@@ -80,6 +80,11 @@ function PaletteBody({ sections, onGo }: { sections: NavSection[]; onGo: (href: 
   );
 }
 
+/** The topbar search button's words: they say what the palette finds (PT-2, T-2384). */
+export function searchButtonLabel(canSearchCandidates: boolean): string {
+  return canSearchCandidates ? "Search candidates, jobs, clients or jump to…" : "Search modules or jump to…";
+}
+
 export function CommandMenu({ sections }: { sections: NavSection[] }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
@@ -104,7 +109,7 @@ export function CommandMenu({ sections }: { sections: NavSection[] }) {
         onClick={() => setOpen(true)}
       >
         <Search className="size-4" />
-        <span className="hidden sm:inline">Search or jump to…</span>
+        <span className="hidden truncate sm:inline">{searchButtonLabel(sections.some((s) => s.items.some((i) => i.slug === CANDIDATES)))}</span>
         <kbd className="ml-auto hidden rounded border bg-muted px-1.5 font-mono text-[11px] sm:inline">⌘K</kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Jump to" description="Search modules and candidates">

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { navForRole, type NavItem } from "@fa/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { CommandMenu, paletteEntries } from "./command-menu";
+import { CommandMenu, paletteEntries, searchButtonLabel } from "./command-menu";
 
 const mocks = vi.hoisted(() => ({ push: vi.fn(), searchEnabled: [] as boolean[] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
@@ -59,7 +59,27 @@ describe("paletteEntries", () => {
   });
 });
 
+describe("searchButtonLabel", () => {
+  it("names what it searches for a role that searches candidates", () => {
+    expect(searchButtonLabel(true)).toBe("Search candidates, jobs, clients or jump to…");
+  });
+
+  it("names only modules for a role that cannot search candidates", () => {
+    expect(searchButtonLabel(false)).toBe("Search modules or jump to…");
+  });
+});
+
 describe("CommandMenu", () => {
+  it("shows what the topbar search finds on its button (PT-2)", () => {
+    render(<CommandMenu sections={navForRole("RECRUITER").sections} />);
+    expect(screen.getByRole("button", { name: "Search" }).textContent).toContain("Search candidates, jobs, clients or jump to…");
+  });
+
+  it("shows the modules-only words for Accounts, who cannot open Candidates", () => {
+    render(<CommandMenu sections={navForRole("ACCOUNTS").sections} />);
+    expect(screen.getByRole("button", { name: "Search" }).textContent).toContain("Search modules or jump to…");
+  });
+
   it("lists 'Invoices: Drafts' and goes to its page", async () => {
     const user = userEvent.setup();
     render(<CommandMenu sections={navForRole("BOSS").sections} />);

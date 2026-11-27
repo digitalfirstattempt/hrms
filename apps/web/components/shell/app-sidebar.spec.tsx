@@ -163,4 +163,15 @@ describe("AppSidebar sections", () => {
       "Follow-ups", "Candidates", "Applications", "Partner applications", "Lineups", "Selected", "Mapped vendors",
     ]);
   });
+
+  it("styles every section label, the collapsible More one too, as small uppercase with letter spacing (PT-1)", () => {
+    const { container } = show("RECRUITER", "/dashboard");
+    const labels = [...container.querySelectorAll('[data-sidebar="group-label"]')];
+    expect(labels.length).toBeGreaterThan(1);
+    for (const label of labels) {
+      expect(label.className).toContain("uppercase");
+      expect(label.className).toContain("tracking-wider");
+      expect(label.className).toContain("text-overline");
+    }
+  });
 });
