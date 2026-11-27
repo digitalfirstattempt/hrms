@@ -1,7 +1,8 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
-import { Briefcase, Building2, Download, FileText, IndianRupee, MapPin } from "lucide-react";
+import { Briefcase, Building2, Download, FileText, IndianRupee, MapPin, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -18,6 +19,7 @@ import { salaryRangeText } from "@/lib/salary";
 import { saveBlob } from "@/lib/save-blob";
 import { ALL_JDS_FILE_NAME, jdFileName } from "./format";
 import { useCurrentVendor } from "@/lib/vendor-session";
+import { vendorSubmitHref } from "@/lib/vendor-portal-links";
 import { JobResponse } from "./job-response";
 import { useAssignedRequirements, useDownloadAllJds, useDownloadJd, useDownloadJdFile, useHasAssignedRequirements, type AssignedRequirement } from "./queries";
 
@@ -133,6 +135,12 @@ function RequirementCard({ requirement }: { requirement: AssignedRequirement }) 
           )}
         </div>
         <div className="flex flex-wrap gap-2">
+          {/* Opens the submit page with this job chosen (T-2372, D-22372). */}
+          <Button asChild size="sm">
+            <Link href={vendorSubmitHref(requirement.id)} aria-label={`Submit a candidate for ${requirement.title}`}>
+              <UserPlus /> Submit candidate
+            </Link>
+          </Button>
           <Button type="button" variant="outline" size="sm" disabled={download.isPending} onClick={onDownload} aria-label={`Download JD for ${requirement.title}`}>
             <Download /> {download.isPending ? "Preparing…" : "Download JD"}
           </Button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_JDS_FILE_NAME, experienceToMonths, formatExperienceMonths, jdFileName, noticeLabel, requirementLabel, withSelected } from "./format";
+import { ALL_JDS_FILE_NAME, experienceToMonths, formatExperienceMonths, jdFileName, linkedJob, noticeLabel, requirementLabel, withSelected } from "./format";
 
 describe("ALL_JDS_FILE_NAME", () => {
   it("is the zip name the API sends in its Content-Disposition, so both sides agree", () => {
@@ -95,5 +95,28 @@ describe("withSelected", () => {
   it("leaves the choices alone when nothing is chosen", () => {
     expect(withSelected([a, b], null)).toEqual([a, b]);
     expect(withSelected([], null)).toEqual([]);
+  });
+});
+
+describe("linkedJob (T-2372)", () => {
+  const a = { id: "a", title: "Cook" };
+  const b = { id: "b", title: "Driver" };
+
+  it("finds the job the link named", () => {
+    expect(linkedJob([a, b], "b")).toBe(b);
+  });
+
+  it("is null without a job id", () => {
+    expect(linkedJob([a, b], null)).toBeNull();
+    expect(linkedJob([a, b], "")).toBeNull();
+  });
+
+  it("is null while the list is not loaded", () => {
+    expect(linkedJob(undefined, "a")).toBeNull();
+  });
+
+  it("is null for a job that is not one of the vendor's open jobs", () => {
+    expect(linkedJob([a, b], "zzz")).toBeNull();
+    expect(linkedJob([], "a")).toBeNull();
   });
 });

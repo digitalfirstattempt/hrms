@@ -47,3 +47,10 @@ describe("AssignedRequirements required fields (T-2322)", () => {
     expect(screen.queryByText(/Required when submitting/)).toBeNull();
   });
 });
+
+describe("AssignedRequirements Submit candidate (T-2372)", () => {
+  it("links each job to the submit page with that job chosen", () => {
+    render(<AssignedRequirements />);
+    expect(screen.getByRole("link", { name: "Submit a candidate for Cook" }).getAttribute("href")).toBe("/vendor/submit?job=r1");
+  });
+});

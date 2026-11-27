@@ -21,7 +21,7 @@ const STEP_TONE: Record<VendorStepStatus, Tone> = { PENDING: "neutral", VERIFIED
  * What the vendor is told in each onboarding state (the tracker's state, T-1260, D-652); it carries no staff name or note
  * (D-296). 
  */
-const STATE_TEXT: Record<VendorPortalOnboardingState, string> = {
+export const STATE_TEXT: Record<VendorPortalOnboardingState, string> = {
   NOT_SUBMITTED: "Your registration is saved. Submit it for approval once your documents are uploaded, your identity and bank details are added and the agreement is accepted; First Attempt starts the review then.",
   SUBMITTED: "Your details have been received and are waiting for review. You can put candidates forward once you are approved.",
   IN_VERIFICATION: "First Attempt is checking your details. You can put candidates forward once you are approved.",

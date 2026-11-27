@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ChevronsUpDown, KeyRound, LogOut } from "lucide-react";
 import { useState } from "react";
 import { ChangeVendorPasswordDialog } from "@/components/shell/change-vendor-password-dialog";
@@ -7,59 +9,125 @@ import { Logo } from "@/components/shell/logo";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Separator } from "@/components/ui/separator";
+import {
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton,
+  SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar,
+} from "@/components/ui/sidebar";
 import { useCurrentVendor, useVendorLogout } from "@/lib/vendor-session";
+import { vendorPortalLinkFor, vendorPortalLinks, type VendorPortalLink } from "@/lib/vendor-portal-links";
 
 /**
- * The vendor portal's frame (T-701): a top bar and one column of content. No staff sidebar, no
- * ⌘K, no notification bell, no module links: a vendor sees nothing of the staff app.
+ * The vendor portal's frame (T-701, T-2372, D-22372): its own sidebar of portal pages (`VENDOR_PORTAL_LINKS`, a recruiter
+ * seat gets only its four), a top bar with the page name and the theme toggle, and the account menu. No staff module
+ * links, no ⌘K, no notification bell: a vendor sees nothing of the staff app.
  */
-export function VendorShell({ children }: { children: React.ReactNode }) {
+export function VendorShell({ defaultOpen, children }: { defaultOpen: boolean; children: React.ReactNode }) {
+  const vendor = useCurrentVendor();
+  const pathname = usePathname();
+  const links = vendorPortalLinks(vendor.isMain);
+  const current = vendorPortalLinkFor(pathname);
+  return (
+    <SidebarProvider defaultOpen={defaultOpen}>
+      <Sidebar collapsible="icon">
+        <SidebarHeader>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton size="lg" asChild>
+                <Link href="/vendor" aria-label="Vendor portal home">
+                  <Logo withName={false} />
+                  <span className="grid min-w-0 leading-tight">
+                    <span className="truncate text-sm font-semibold">First Attempt</span>
+                    <span className="truncate text-xs opacity-70">Vendor portal</span>
+                  </span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {links.map((link) => (
+                  <PortalLink key={link.href} link={link} active={current?.href === link.href} />
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
+        <SidebarFooter>
+          <AccountMenu />
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
+      <SidebarInset>
+        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b bg-card/95 px-4 backdrop-blur print:hidden">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="h-5! self-center!" />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{current?.title ?? "Vendor portal"}</span>
+          <ThemeToggle />
+        </header>
+        <div className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">{children}</div>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+function PortalLink({ link, active }: { link: VendorPortalLink; active: boolean }) {
+  const { setOpenMobile } = useSidebar();
+  const Icon = link.icon;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={active} tooltip={link.title} className="data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground">
+        <Link href={link.href} onClick={() => setOpenMobile(false)}>
+          <Icon />
+          <span>{link.title}</span>
+        </Link>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+function AccountMenu() {
   const vendor = useCurrentVendor();
   const logout = useVendorLogout();
+  const { isMobile } = useSidebar();
   const [changingPassword, setChangingPassword] = useState(false);
   return (
-    <div className="min-h-svh bg-background">
-      <header className="bg-sidebar text-sidebar-foreground">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 md:px-6">
-          <Logo withName={false} />
-          <div className="grid min-w-0 flex-1 leading-tight">
-            <span className="truncate text-sm font-semibold">
-              <span className="hidden sm:inline">First Attempt · </span>Vendor portal
-            </span>
-            <span className="hidden truncate text-xs opacity-70 sm:block">Submit candidates and follow where they are.</span>
-          </div>
-          <ThemeToggle />
-          <DropdownMenu>
-            <DropdownMenuTrigger className="flex min-w-0 items-center gap-2 rounded-lg bg-sidebar-accent px-2 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-              <Avatar className="size-7 rounded-md">
-                <AvatarFallback className="rounded-md bg-primary-soft text-xs text-primary">{vendor.name.charAt(0).toUpperCase()}</AvatarFallback>
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
+              <Avatar className="size-8 rounded-lg">
+                <AvatarFallback className="rounded-lg bg-primary-soft text-primary">{vendor.name.charAt(0).toUpperCase()}</AvatarFallback>
               </Avatar>
-              <span className="hidden min-w-0 leading-tight sm:grid">
-                <span className="truncate text-xs font-medium">{vendor.name}</span>
+              <div className="grid flex-1 text-left leading-tight">
+                <span className="truncate text-sm font-medium">{vendor.name}</span>
                 <span className="truncate text-xs opacity-70">{vendor.contactName}</span>
-              </span>
-              <ChevronsUpDown className="size-4 shrink-0 opacity-70" aria-hidden />
+              </div>
+              <ChevronsUpDown className="ml-auto size-4" aria-hidden />
               <span className="sr-only">Account menu</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel className="grid font-normal">
-                <span className="text-xs text-muted-foreground">Signed in as</span>
-                <span className="truncate font-medium">{vendor.name}</span>
-                <span className="truncate text-xs text-muted-foreground">{vendor.email}</span>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => setChangingPassword(true)}>
-                <KeyRound /> Change password
-              </DropdownMenuItem>
-              <DropdownMenuItem disabled={logout.isPending} onSelect={() => logout.mutate()}>
-                <LogOut /> Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </header>
-      <main className="mx-auto w-full max-w-6xl p-4 md:p-6">{children}</main>
-      <ChangeVendorPasswordDialog open={changingPassword} onOpenChange={setChangingPassword} />
-    </div>
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side={isMobile ? "top" : "right"} align="end" className="w-56">
+            <DropdownMenuLabel className="grid font-normal">
+              <span className="text-xs text-muted-foreground">Signed in as</span>
+              <span className="truncate font-medium">{vendor.name}</span>
+              <span className="truncate text-xs text-muted-foreground">{vendor.email}</span>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setChangingPassword(true)}>
+              <KeyRound /> Change password
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={logout.isPending} onSelect={() => logout.mutate()}>
+              <LogOut /> Sign out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <ChangeVendorPasswordDialog open={changingPassword} onOpenChange={setChangingPassword} />
+      </SidebarMenuItem>
+    </SidebarMenu>
   );
 }

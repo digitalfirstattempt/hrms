@@ -17,6 +17,11 @@ const NO_REQUIREMENT = "none";
 
 export type Answers = Record<string, string>;
 
+/** An assigned requirement as a picker choice: its label, questions and required fields. */
+export function toChoice(item: AssignedRequirement): Choice {
+  return { id: item.id, label: requirementLabel(item), questions: item.prescreenQuestions, requiredFields: item.requiredSubmissionFields };
+}
+
 /** What the API takes: only the questions that were answered. */
 export function answersBody(questions: Question[], answers: Answers) {
   return questions.map((q) => ({ questionId: q.id, answer: (answers[q.id] ?? "").trim() })).filter((a) => a.answer !== "");
@@ -55,10 +60,7 @@ export function RequirementAnswers({
   const search = useSettledSearch();
   const requirements = useRequirementChoices(search.q);
   const live = requirements.data?.items ?? [];
-  const choices = withSelected(
-    live.map((item) => ({ id: item.id, label: requirementLabel(item), questions: item.prescreenQuestions, requiredFields: item.requiredSubmissionFields })),
-    value,
-  );
+  const choices = withSelected(live.map(toChoice), value);
   const shown = value ? (choices.find((c) => c.id === value.id) ?? value) : null;
   const showPicker = requirements.data !== undefined && (requirements.data.total > 0 || search.typed !== "");
   const showSearch = search.typed !== "" || (requirements.data?.total ?? 0) > PICKER_SIZE;
