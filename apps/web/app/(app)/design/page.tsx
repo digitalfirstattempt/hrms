@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FiltersPopoverDemo } from "./_components/filters-popover-demo";
 import { PagerDemo } from "./_components/pager-demo";
 
 export const metadata: Metadata = { title: "Design system" };
@@ -144,6 +145,10 @@ export default function DesignPage() {
           </TabsContent>
           <TabsContent value="active"><EmptyState icon={Inbox} title="No active rows" hint="Empty states explain what goes here and how to add it." /></TabsContent>
         </Tabs>
+      </Section>
+
+      <Section title="Filters popover">
+        <FiltersPopoverDemo />
       </Section>
 
       <Section title="Empty state">

@@ -25,7 +25,7 @@ export function OwnerFilter({ value, onChange }: { value: string | undefined; on
       allLabel="All owners"
       label="Filter by owner"
       noun="owner"
-      className="w-full sm:w-48"
+      className="w-full"
       options={options}
       hasMore={owners.data !== undefined && owners.data.total > owners.data.items.length}
       typed={search.typed}

@@ -5,6 +5,7 @@ import { FileClock, Handshake, Lock, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
@@ -29,6 +30,7 @@ import { VendorAgreementBadge } from "./vendor-agreement-badge";
 import { VendorVerificationBadge } from "./vendor-verification-badge";
 import { VendorsViewSwitch } from "./view-switch";
 import { recruiterFilter, UNMAPPED_RECRUITER } from "./format";
+import { VENDOR_PANEL_KEYS, vendorPanelCount } from "./list-filters";
 import { useManagerOptions, useResumeVendorDraft, useVendorRecruiterOptions, useVendors, type Vendor, type VendorDraft } from "./queries";
 
 const ALL = "all";
@@ -152,75 +154,77 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
-          <Select value={verification ?? ALL} onValueChange={(v) => setParams({ verification: v === ALL ? null : v, page: null })}>
-            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by onboarding review">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All reviews</SelectItem>
-              {VENDOR_VERIFICATION_STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {VENDOR_VERIFICATION_STATUS_LABEL[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={specialty ?? ALL} onValueChange={(v) => setParams({ specialty: v === ALL ? null : v, page: null })}>
-            <SelectTrigger className="w-full sm:w-40" aria-label="Filter by specialty">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All specialties</SelectItem>
-              {VENDOR_SPECIALTIES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {VENDOR_SPECIALTY_LABEL[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={filesWaiting ? "WAITING" : reviewDue ? "DUE" : ALL} onValueChange={(v) => setParams({ reviewDue: v === "DUE" ? "true" : null, filesWaiting: v === "WAITING" ? "true" : null, page: null })}>
-            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by document review">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All documents</SelectItem>
-              <SelectItem value="DUE">Review due or expired</SelectItem>
-              <SelectItem value="WAITING">Files waiting for review</SelectItem>
-            </SelectContent>
-          </Select>
-          {canWrite && (
-            <Select value={recruiterParam ?? ALL} onValueChange={(v) => setParams({ recruiter: v === ALL ? null : v, page: null })}>
-              <SelectTrigger className="w-full sm:w-48" aria-label="Filter by recruiter">
-                <SelectValue placeholder="All recruiters" />
+          <FiltersPopover active={vendorPanelCount({ verification, specialty, reviewDue, filesWaiting, recruiter: recruiterParam, ownerId })} onClearAll={() => setParams(clearFilterParams(VENDOR_PANEL_KEYS))}>
+            <Select value={verification ?? ALL} onValueChange={(v) => setParams({ verification: v === ALL ? null : v, page: null })}>
+              <SelectTrigger className="w-full" aria-label="Filter by onboarding review">
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>All recruiters</SelectItem>
-                <SelectItem value={UNMAPPED_RECRUITER}>Unmapped</SelectItem>
-                {recruiterId && !recruiters.data?.items.some((o) => o.recruiter.id === recruiterId) && <SelectItem value={recruiterId}>Selected recruiter</SelectItem>}
-                {recruiters.data?.items.map((o) => (
-                  <SelectItem key={o.recruiter.id} value={o.recruiter.id}>
-                    {o.recruiter.name}
+                <SelectItem value={ALL}>All reviews</SelectItem>
+                {VENDOR_VERIFICATION_STATUSES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {VENDOR_VERIFICATION_STATUS_LABEL[s]}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          )}
-          {meIsOwner && (
-            <Select value={ownerId ?? ALL} onValueChange={(v) => setParams({ manager: v === ALL ? null : v, page: null })}>
-              <SelectTrigger className="w-full sm:w-48" aria-label="Filter by manager">
-                <SelectValue placeholder="All managers" />
+            <Select value={specialty ?? ALL} onValueChange={(v) => setParams({ specialty: v === ALL ? null : v, page: null })}>
+              <SelectTrigger className="w-full" aria-label="Filter by specialty">
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>All managers</SelectItem>
-                <SelectItem value={me.id}>Me ({ROLE_LABEL[me.role]})</SelectItem>
-                {managers.data?.items.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.name}
+                <SelectItem value={ALL}>All specialties</SelectItem>
+                {VENDOR_SPECIALTIES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {VENDOR_SPECIALTY_LABEL[s]}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          )}
+            <Select value={filesWaiting ? "WAITING" : reviewDue ? "DUE" : ALL} onValueChange={(v) => setParams({ reviewDue: v === "DUE" ? "true" : null, filesWaiting: v === "WAITING" ? "true" : null, page: null })}>
+              <SelectTrigger className="w-full" aria-label="Filter by document review">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All documents</SelectItem>
+                <SelectItem value="DUE">Review due or expired</SelectItem>
+                <SelectItem value="WAITING">Files waiting for review</SelectItem>
+              </SelectContent>
+            </Select>
+            {canWrite && (
+              <Select value={recruiterParam ?? ALL} onValueChange={(v) => setParams({ recruiter: v === ALL ? null : v, page: null })}>
+                <SelectTrigger className="w-full" aria-label="Filter by recruiter">
+                  <SelectValue placeholder="All recruiters" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>All recruiters</SelectItem>
+                  <SelectItem value={UNMAPPED_RECRUITER}>Unmapped</SelectItem>
+                  {recruiterId && !recruiters.data?.items.some((o) => o.recruiter.id === recruiterId) && <SelectItem value={recruiterId}>Selected recruiter</SelectItem>}
+                  {recruiters.data?.items.map((o) => (
+                    <SelectItem key={o.recruiter.id} value={o.recruiter.id}>
+                      {o.recruiter.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            {meIsOwner && (
+              <Select value={ownerId ?? ALL} onValueChange={(v) => setParams({ manager: v === ALL ? null : v, page: null })}>
+                <SelectTrigger className="w-full" aria-label="Filter by manager">
+                  <SelectValue placeholder="All managers" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>All managers</SelectItem>
+                  <SelectItem value={me.id}>Me ({ROLE_LABEL[me.role]})</SelectItem>
+                  {managers.data?.items.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </FiltersPopover>
         </div>
 
         {error ? (

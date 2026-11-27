@@ -2,8 +2,9 @@
 
 import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, STAGE_LABEL, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
 import { Lock, MessageCircle, Plus, Upload, Users } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
@@ -29,6 +30,7 @@ import { CandidateImportSheet } from "./candidate-import-sheet";
 import { useCandidateFields } from "@/lib/candidate-fields";
 import { CustomFieldFilter, customFieldQuery } from "./custom-field-filter";
 import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
+import { CANDIDATE_PANEL_KEYS, candidatePanelCount, searchFormChanges } from "./list-filters";
 import { OwnerFilter } from "./owner-filter";
 import { useCandidates, type Candidate } from "./queries";
 import { VendorFilter } from "./vendor-filter";
@@ -155,19 +157,15 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
+  // The location, age and added-date boxes live in the Filters panel but belong to this form (`form=`), so they are only
+  // in it while the panel is open; `searchFormChanges` leaves a closed box's key alone (T-2373).
+  const formRef = useRef<HTMLFormElement>(null);
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setParams({
-      q: String(form.get("q") ?? "").trim(),
-      location: String(form.get("location") ?? "").trim(),
-      ageFrom: String(form.get("ageFrom") ?? "").trim(),
-      ageTo: String(form.get("ageTo") ?? "").trim(),
-      createdFrom: String(form.get("createdFrom") ?? "").trim(),
-      createdTo: String(form.get("createdTo") ?? "").trim(),
-      page: null,
-    });
+    const changes = searchFormChanges(new FormData(event.currentTarget), searchParams);
+    if (changes) setParams(changes);
   };
+  const panelCount = candidatePanelCount({ location, notice, ownerId, status, clientId, vendorId, source, gender, minAge, maxAge, createdFrom, createdTo, customField: custom.customField });
 
   const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
   const addButton = (
@@ -189,36 +187,13 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     <>
       <PageHeader title={title} description={purpose} actions={actions} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <form id={SEARCH_FORM} role="search" onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-row sm:items-end">
-          <SearchInput value={q} placeholder="Search name, phone, email, company or code" label="Search candidates" />
-          <Input
-            key={location}
-            name="location"
-            defaultValue={location}
-            placeholder="Location"
-            aria-label="Filter by location"
-            className="sm:w-40"
-            maxLength={80}
-          />
-          <Select value={notice === undefined ? ALL : String(notice)} onValueChange={(v) => setParams({ notice: v === ALL ? null : v, page: null })}>
-            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by notice period">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Any notice period</SelectItem>
-              {NOTICE_CHOICES.map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  {n === 0 ? "Can join at once" : `Within ${n} days`}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {canFilterOwner && <OwnerFilter value={ownerId} onChange={(v) => setParams({ owner: v ?? null, page: null })} />}
-          <button type="submit" className="sr-only">
-            Search
-          </button>
-        </form>
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <form ref={formRef} id={SEARCH_FORM} role="search" onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-1 sm:flex-row sm:items-end">
+            <SearchInput value={q} placeholder="Search name, phone, email, company or code" label="Search candidates" />
+            <button type="submit" className="sr-only">
+              Search
+            </button>
+          </form>
           <Select value={stage ?? ALL} onValueChange={(v) => setParams({ stage: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-48" aria-label="Filter by stage">
               <SelectValue />
@@ -232,107 +207,140 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
-          {statusChoices.length > 0 && (
-            <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
-              <SelectTrigger className="w-full sm:w-48" aria-label="Filter by status">
+          <FiltersPopover
+            active={panelCount}
+            onClearAll={() => setParams(clearFilterParams(CANDIDATE_PANEL_KEYS))}
+            // Typed boxes save when the panel closes, before they unmount.
+            onOpenChange={(isOpen) => !isOpen && formRef.current?.requestSubmit()}
+          >
+            <Input
+              key={location}
+              form={SEARCH_FORM}
+              name="location"
+              defaultValue={location}
+              placeholder="Location"
+              aria-label="Filter by location"
+              className="w-full"
+              maxLength={80}
+            />
+            <Select value={notice === undefined ? ALL : String(notice)} onValueChange={(v) => setParams({ notice: v === ALL ? null : v, page: null })}>
+              <SelectTrigger className="w-full" aria-label="Filter by notice period">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>Any status</SelectItem>
-                {statusChoices.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {SUBMISSION_STATUS_LABEL[s]}
+                <SelectItem value={ALL}>Any notice period</SelectItem>
+                {NOTICE_CHOICES.map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    {n === 0 ? "Can join at once" : `Within ${n} days`}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          )}
-          {canFilterClient && <ClientFilter value={clientId} onChange={(v) => setParams({ client: v ?? null, page: null })} />}
-          {canFilterVendor && <VendorFilter value={vendorId} onChange={(v) => setParams({ vendor: v ?? null, page: null })} />}
-          <Select value={source ?? ALL} onValueChange={(v) => setParams({ source: v === ALL ? null : v, page: null })}>
-            <SelectTrigger className="w-full sm:w-40" aria-label="Filter by source">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Any source</SelectItem>
-              {CANDIDATE_SOURCES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {CANDIDATE_SOURCE_LABEL[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={gender ?? ALL} onValueChange={(v) => setParams({ gender: v === ALL ? null : v, page: null })}>
-            <SelectTrigger className="w-full sm:w-36" aria-label="Filter by gender">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Any gender</SelectItem>
-              {CANDIDATE_GENDERS.map((g) => (
-                <SelectItem key={g} value={g}>
-                  {CANDIDATE_GENDER_LABEL[g]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <div className="flex items-center gap-2">
-            <Input
-              key={`from-${minAge}`}
-              form={SEARCH_FORM}
-              name="ageFrom"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={CANDIDATE_AGE_MAX}
-              defaultValue={minAge ?? ""}
-              placeholder="Age from"
-              aria-label="Lowest age"
-              className="tabular w-full sm:w-28"
-              onBlur={(e) => e.currentTarget.form?.requestSubmit()}
-            />
-            <span className="text-muted-foreground">to</span>
-            <Input
-              key={`to-${maxAge}`}
-              form={SEARCH_FORM}
-              name="ageTo"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={CANDIDATE_AGE_MAX}
-              defaultValue={maxAge ?? ""}
-              placeholder="Age to"
-              aria-label="Highest age"
-              className="tabular w-full sm:w-28"
-              onBlur={(e) => e.currentTarget.form?.requestSubmit()}
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <Input
-              key={`created-from-${createdFrom}`}
-              form={SEARCH_FORM}
-              name="createdFrom"
-              type="date"
-              max={createdTo}
-              defaultValue={createdFrom ?? ""}
-              aria-label="Added from"
-              className="w-full sm:w-40"
-              onChange={(e) => e.currentTarget.form?.requestSubmit()}
-            />
-            <span className="text-muted-foreground">to</span>
-            <Input
-              key={`created-to-${createdTo}`}
-              form={SEARCH_FORM}
-              name="createdTo"
-              type="date"
-              min={createdFrom}
-              defaultValue={createdTo ?? ""}
-              aria-label="Added to"
-              className="w-full sm:w-40"
-              onChange={(e) => e.currentTarget.form?.requestSubmit()}
-            />
-          </div>
+            {canFilterOwner && <OwnerFilter value={ownerId} onChange={(v) => setParams({ owner: v ?? null, page: null })} />}
+            {statusChoices.length > 0 && (
+              <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
+                <SelectTrigger className="w-full" aria-label="Filter by status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Any status</SelectItem>
+                  {statusChoices.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {SUBMISSION_STATUS_LABEL[s]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            {canFilterClient && <ClientFilter value={clientId} onChange={(v) => setParams({ client: v ?? null, page: null })} />}
+            {canFilterVendor && <VendorFilter value={vendorId} onChange={(v) => setParams({ vendor: v ?? null, page: null })} />}
+            <Select value={source ?? ALL} onValueChange={(v) => setParams({ source: v === ALL ? null : v, page: null })}>
+              <SelectTrigger className="w-full" aria-label="Filter by source">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Any source</SelectItem>
+                {CANDIDATE_SOURCES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {CANDIDATE_SOURCE_LABEL[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={gender ?? ALL} onValueChange={(v) => setParams({ gender: v === ALL ? null : v, page: null })}>
+              <SelectTrigger className="w-full" aria-label="Filter by gender">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Any gender</SelectItem>
+                {CANDIDATE_GENDERS.map((g) => (
+                  <SelectItem key={g} value={g}>
+                    {CANDIDATE_GENDER_LABEL[g]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="flex items-center gap-2">
+              <Input
+                key={`from-${minAge}`}
+                form={SEARCH_FORM}
+                name="ageFrom"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={CANDIDATE_AGE_MAX}
+                defaultValue={minAge ?? ""}
+                placeholder="Age from"
+                aria-label="Lowest age"
+                className="tabular w-full"
+                onBlur={(e) => e.currentTarget.form?.requestSubmit()}
+              />
+              <span className="text-muted-foreground">to</span>
+              <Input
+                key={`to-${maxAge}`}
+                form={SEARCH_FORM}
+                name="ageTo"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={CANDIDATE_AGE_MAX}
+                defaultValue={maxAge ?? ""}
+                placeholder="Age to"
+                aria-label="Highest age"
+                className="tabular w-full"
+                onBlur={(e) => e.currentTarget.form?.requestSubmit()}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Input
+                key={`created-from-${createdFrom}`}
+                form={SEARCH_FORM}
+                name="createdFrom"
+                type="date"
+                max={createdTo}
+                defaultValue={createdFrom ?? ""}
+                aria-label="Added from"
+                className="w-full"
+                onChange={(e) => e.currentTarget.form?.requestSubmit()}
+              />
+              <span className="text-muted-foreground">to</span>
+              <Input
+                key={`created-to-${createdTo}`}
+                form={SEARCH_FORM}
+                name="createdTo"
+                type="date"
+                min={createdFrom}
+                defaultValue={createdTo ?? ""}
+                aria-label="Added to"
+                className="w-full"
+                onChange={(e) => e.currentTarget.form?.requestSubmit()}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <CustomFieldFilter params={searchParams} setParams={setParams} />
+            </div>
+          </FiltersPopover>
         </div>
-        <CustomFieldFilter params={searchParams} setParams={setParams} />
 
         {error ? (
           <LoadError error={error} />
