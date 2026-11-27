@@ -41,7 +41,7 @@ export function CompanySettingsSheet({ open, onOpenChange, role }: { open: boole
             <SettingsForm settings={data} onDone={() => onOpenChange(false)} />
             <p className="px-4 pb-4 text-sm text-muted-foreground">
               The legal name, address, bank details, HSN/SAC code and the invoice footer are in{" "}
-              <Link href="/settings" className="font-medium text-primary underline-offset-4 hover:underline">
+              <Link href="/settings?section=company" className="font-medium text-primary underline-offset-4 hover:underline">
                 Settings
               </Link>
               .
