@@ -1,5 +1,4 @@
-import type { InterviewOutcome, InterviewResultFilter } from "@fa/shared";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { operations } from "@/lib/api/schema";
@@ -14,24 +13,46 @@ export type LineupFilter = Pick<ListQuery, "when" | "from" | "to" | "candidateId
 /** First segment of every interviews query key (the module slug, so the Interviews writes refresh these reads too). */
 export const INTERVIEWS = "interviews";
 
+/** What narrows the list besides `when`: a dashboard-donut `outcome` (T-776), a tracker `result` or Pending (T-2332), an interview `status` or a search (T-2377). */
+export type InterviewListFilter = Pick<ListQuery, "outcome" | "result" | "status" | "q">;
+
 /**
- * One page of interviews (`GET /interviews?when=`, narrowed to one dashboard-donut `outcome` when given, T-776, or to one `result` or Pending, T-2332; a result is searched across every date, so pass no `when` with it). Read by the Interviews page and the dashboard card, so it lives here and not in a module's `_components`;
+ * One page of interviews (`GET /interviews?when=`, narrowed by `filter`). A status tab of the Lineups list is searched across every
+ * date, so pass no `when` with it. Read by the Interviews page and the dashboard card, so it lives here and not in a module's `_components`;
  * its key starts with the slug, so `useScheduleInterview` and `useUpdateInterview` (interviews/_components/queries.ts) invalidate it.
  */
-export function useInterviews(
-  when: When | undefined,
-  page: number,
-  pageSize: number,
-  enabled = true,
-  outcome?: InterviewOutcome,
-  result?: InterviewResultFilter,
-) {
+export function useInterviews(when: When | undefined, page: number, pageSize: number, enabled = true, filter: InterviewListFilter = {}) {
   return useQuery({
-    queryKey: [INTERVIEWS, "list", { when, page, pageSize, outcome, result }],
-    queryFn: () => unwrap(api.GET("/interviews", { params: { query: { when, page, pageSize, outcome, result } } })),
+    queryKey: [INTERVIEWS, "list", { when, page, pageSize, ...filter }],
+    queryFn: () => unwrap(api.GET("/interviews", { params: { query: { when, page, pageSize, ...filter } } })),
     placeholderData: keepPreviousData,
     enabled,
   });
+}
+
+/** One count to read: the list filters whose `total` is wanted. */
+export type InterviewTotalFilter = InterviewListFilter & Pick<ListQuery, "when">;
+
+/** The request of one count: the filter with a one-row page, so no list is read to count it. */
+export function totalQuery(filter: InterviewTotalFilter): ListQuery {
+  return { ...filter, page: 1, pageSize: 1 };
+}
+
+/**
+ * How many interviews match each filter, in the order given (T-2377, D-22377): the `total` of a one-row page of
+ * `GET /interviews`. `total` is `undefined` while loading or after a failed read; `error` marks the failed read. One
+ * request per filter until the API returns the counts in one call (T-2377a): keep the list short.
+ */
+export function useInterviewTotals(filters: readonly InterviewTotalFilter[], enabled = true): { total: number | undefined; error: boolean }[] {
+  const results = useQueries({
+    queries: filters.map((filter) => ({
+      queryKey: [INTERVIEWS, "total", filter],
+      queryFn: () => unwrap(api.GET("/interviews", { params: { query: totalQuery(filter) } })),
+      placeholderData: keepPreviousData,
+      enabled,
+    })),
+  });
+  return results.map((result) => ({ total: result.data?.total, error: result.isError }));
 }
 
 /** Fresh, Rescheduled and Total line-ups for the same filters as the list (`GET /interviews/lineup`, T-1648, T-1723). */
