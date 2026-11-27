@@ -4,6 +4,7 @@ import {
   Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import type { Crumb } from "./page-crumbs";
+import { RouteTabs } from "./route-tabs";
 
 type PageHeaderProps = {
   title: string;
@@ -22,6 +23,7 @@ type PageHeaderProps = {
 /**
  * Page header (PT-3, T-2384): optional breadcrumb "Home › Module › Page", title and description, then the actions in one
  * fixed order: `filters`, `period`, `exportMenu`, `actions`, `primaryAction`. Pages fill only the slots they need.
+ * Under them sits the `RouteTabs` row on a page the nav lists as a tab (`NavItem.tabs`); pages pass nothing for it.
  */
 export function PageHeader({ title, description, actions, breadcrumb, filters, period, exportMenu, primaryAction }: PageHeaderProps) {
   const slots = [filters, period, exportMenu, actions, primaryAction].filter((slot) => slot !== undefined && slot !== null && slot !== false);
@@ -65,6 +67,8 @@ export function PageHeader({ title, description, actions, breadcrumb, filters, p
           </div>
         )}
       </div>
+      {/* The tabs between the pages of this sub-area, when the nav gives the page a row (R-13, T-2393). */}
+      <RouteTabs />
     </div>
   );
 }

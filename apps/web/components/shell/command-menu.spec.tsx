@@ -28,15 +28,57 @@ afterEach(cleanup);
 describe("paletteEntries", () => {
   it("lists each child as its own entry after its module, titled '<Module>: <Child>'", () => {
     const titles = paletteEntries(sectionItems("Finance")).map((e) => e.title);
-    expect(titles.slice(0, 3)).toEqual(["Invoices", "Invoices: Drafts", "Invoices: Billing due"]);
+    expect(titles.slice(0, 4)).toEqual(["Invoices", "Invoices: All", "Invoices: Drafts", "Invoices: Billing due"]);
     expect(titles).toContain("Invoices: Accounting export");
-    expect(titles).toContain("Cost sheet: Profitability");
+    expect(titles).toContain("Invoices: Collections");
+    expect(titles).toContain("Payroll: Profitability");
+    expect(titles).toContain("Payroll: Cost sheet");
+  });
+
+  it("keeps every tab page findable, titled '<Sub-area>: <Tab>' after its sub-area (R-13)", () => {
+    const titles = paletteEntries(sectionItems("Finance")).map((e) => e.title);
+    expect(titles).toEqual(expect.arrayContaining([
+      "Invoices: Drafts", "Invoices: Billing due",
+      "Collections: Receivables aging", "Collections: Disputes", "Collections: Write-offs",
+      "Notes & deposits: Credit & debit notes", "Notes & deposits: Deposits",
+      "Staffing: One client", "Staffing: All clients",
+    ]));
+    expect(titles.indexOf("Collections: Receivables aging")).toBe(titles.indexOf("Invoices: Collections") + 1);
+    expect(new Set(titles).size).toBe(titles.length);
+    const entries = paletteEntries(sectionItems("Finance"));
+    expect(entries.find((e) => e.title === "Collections: Receivables aging")?.item.slug).toBe("invoices/receivables-aging");
+    expect(entries.find((e) => e.title === "Staffing: All clients")?.item.slug).toBe("invoices/staffing/bulk");
+    expect(entries.find((e) => e.title === "Notes & deposits: Credit & debit notes")?.item.slug).toBe("invoices/notes");
+  });
+
+  it("skips the tab that repeats its sub-area's title", () => {
+    const titles = paletteEntries(sectionItems("Finance")).map((e) => e.title);
+    expect(titles).not.toContain("Collections: Collections");
+  });
+
+  it("lists only the tabs the role may open", () => {
+    const manager = paletteEntries(navForRole("MANAGER").sections.find((s) => s.title === "Finance")?.items ?? []).map((e) => e.title);
+    expect(manager).toContain("Collections: Receivables aging");
+    expect(manager.some((t) => t.startsWith("Staffing"))).toBe(false);
+    expect(manager).toEqual(expect.arrayContaining(["Cost sheet", "Cost sheet: Profitability", "Cost sheet: Funding"]));
+    expect(manager).not.toContain("Cost sheet: Cost sheet");
+  });
+
+  it("lists the tabs of an entry that has no children", () => {
+    const tab = (slug: string, title: string): NavItem => ({ slug, title, icon: "FileText", purpose: "Test." });
+    const item: NavItem = { ...tab("area", "Area"), tabs: [tab("area", "All"), tab("area/two", "Two")] };
+    expect(paletteEntries([item]).map((e) => [e.title, e.item.slug])).toEqual([["Area", "area"], ["Area: All", "area"], ["Area: Two", "area/two"]]);
+  });
+
+  it("lists the pages that moved in T-2393 under their new module", () => {
+    const titles = paletteEntries([...sectionItems("Hiring"), ...sectionItems("People")]).map((e) => e.title);
+    expect(titles).toEqual(expect.arrayContaining(["Lineups: Selected", "Lineups: Joinings", "Attendance: Timesheets", "Performance: Incentives"]));
   });
 
   it("skips only the child that repeats its module's title", () => {
     const titles = paletteEntries(sectionItems("Finance")).map((e) => e.title);
     expect(titles).not.toContain("Invoices: Invoices");
-    expect(titles).not.toContain("Cost sheet: Cost sheet");
+    expect(titles).not.toContain("Payroll: Payroll");
   });
 
   it("keeps a first child whose title differs from its module, though it shares the slug", () => {

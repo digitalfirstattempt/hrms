@@ -18,12 +18,16 @@ const CANDIDATES = "candidates";
 /**
  * The palette's entries for a section: each module, then each of its children as an entry of its own titled
  * "<Module>: <Child>" ("Invoices: Drafts", "Lineups: Interviews", T-2370), except the child that repeats its module's
- * title ("Invoices: Invoices"), which the module's own entry already covers.
+ * title ("Invoices: Invoices"), which the module's own entry already covers. A tab page (R-13, T-2393) follows the
+ * entry it sits in, titled "<Entry>: <Tab>" ("Invoices: Drafts", "Collections: Receivables aging"), except a tab that
+ * repeats its entry's title ("Collections: Collections").
  */
 export function paletteEntries(items: NavItem[]): { item: NavItem; title: string }[] {
+  const tabsOf = (owner: NavItem) => (owner.tabs ?? []).filter((t) => t.title !== owner.title).map((t) => ({ item: t, title: `${owner.title}: ${t.title}` }));
   return items.flatMap((item) => [
     { item, title: item.title },
-    ...(item.children ?? []).filter((c) => c.title !== item.title).map((c) => ({ item: c, title: `${item.title}: ${c.title}` })),
+    ...tabsOf(item),
+    ...(item.children ?? []).flatMap((c) => [...(c.title !== item.title ? [{ item: c, title: `${item.title}: ${c.title}` }] : []), ...tabsOf(c)]),
   ]);
 }
 

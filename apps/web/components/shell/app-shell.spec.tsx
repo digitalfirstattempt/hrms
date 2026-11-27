@@ -28,9 +28,19 @@ describe("shellNav", () => {
     const can = (module: string, action: string) => !(module === "accounting" && action === "export");
     const nav = shellNav(navForRole("ACCOUNTS"), { payslipsOpen: true, platformAdmin: false, can });
     const children = childSlugs(nav, "invoices");
-    expect(children).not.toContain("invoices/accounting-export");
-    expect(children).toContain("invoices/drafts");
-    expect(children).toHaveLength(11);
+    expect(children).toEqual(["invoices", "invoices/collections", "invoices/notes", "invoices/staffing"]);
+  });
+
+  it("keeps the tab rows of the Invoices sub-areas when every tab is allowed", () => {
+    const nav = shellNav(navForRole("ACCOUNTS"), { payslipsOpen: true, platformAdmin: false, can: allowAll });
+    const invoices = entries(nav).find((i) => i.slug === "invoices");
+    expect(invoices?.children?.map((c) => c.tabs?.map((t) => t.slug))).toEqual([
+      ["invoices", "invoices/drafts", "invoices/billing-due"],
+      ["invoices/collections", "invoices/receivables-aging", "invoices/disputes", "invoices/write-offs"],
+      ["invoices/notes", "invoices/deposits"],
+      ["invoices/staffing", "invoices/staffing/bulk"],
+      undefined,
+    ]);
   });
 
   it("hides My payslips until the setting is known to be on", () => {
@@ -44,10 +54,17 @@ describe("shellNav", () => {
     expect(titles(true)).toContain("Platform");
   });
 
-  it("keeps the footer and the More flag", () => {
+  it("keeps the footer and each section's toggle flag", () => {
     const nav = shellNav(navForRole("BOSS"), { payslipsOpen: true, platformAdmin: true, can: allowAll });
     expect(nav.footer.map((i) => i.slug)).toEqual(["settings"]);
+    expect(nav.sections.filter((s) => !s.collapsible).map((s) => s.title)).toEqual(["Overview"]);
     expect(nav.sections.find((s) => s.title === "More")?.collapsible).toBe(true);
+  });
+
+  it("finds My payslips in More, where it moved (T-2393)", () => {
+    const nav = shellNav(navForRole("TL"), { payslipsOpen: true, platformAdmin: false, can: allowAll });
+    expect(nav.sections.find((s) => s.title === "More")?.items.map((i) => i.slug)).toContain("my-payslips");
+    expect(nav.sections.find((s) => s.title === "People")?.items.map((i) => i.slug)).not.toContain("my-payslips");
   });
 });
 
@@ -78,5 +95,75 @@ describe("pruneNav", () => {
     const before = JSON.stringify(nav);
     pruneNav(nav, () => false);
     expect(JSON.stringify(nav)).toBe(before);
+    const beforeTabs = JSON.stringify(tabbed);
+    pruneNav(tabbed, () => false);
+    pruneNav(tabbed, (i) => i.slug !== "t/b");
+    expect(JSON.stringify(tabbed)).toBe(beforeTabs);
+  });
+
+  // An entry with a tab row, a module whose two sub-areas have tab rows, and a tab gated by a permission.
+  const tabbed = {
+    sections: [
+      {
+        title: "A",
+        items: [
+          { ...child("t"), tabs: [child("t"), child("t/b"), child("t/c")] },
+          {
+            ...child("m"),
+            children: [
+              { ...child("m"), tabs: [child("m"), child("m/drafts")] },
+              { ...child("m/x"), tabs: [child("m/x"), { ...child("m/x/secret"), permission: ["accounting", "export"] as const }] },
+            ],
+          },
+        ],
+      },
+    ],
+    footer: [],
+  };
+  const tabSlugs = (item: NavItem | undefined) => item?.tabs?.map((t) => t.slug);
+
+  it("keeps every tab keep accepts", () => {
+    const pruned = pruneNav(tabbed, allowAll);
+    expect(tabSlugs(pruned.sections[0]?.items[0])).toEqual(["t", "t/b", "t/c"]);
+    expect(pruned.sections[0]?.items[1]?.children?.map(tabSlugs)).toEqual([["m", "m/drafts"], ["m/x", "m/x/secret"]]);
+  });
+
+  it("drops a tab keep refuses and keeps the row while two are left", () => {
+    const pruned = pruneNav(tabbed, (i) => i.slug !== "t/b");
+    expect(tabSlugs(pruned.sections[0]?.items[0])).toEqual(["t", "t/c"]);
+  });
+
+  it("drops the tab row when one tab or none is left, and keeps the entry", () => {
+    const one = pruneNav(tabbed, (i) => i.slug !== "t/b" && i.slug !== "t/c");
+    expect(one.sections[0]?.items[0]).toEqual(child("t"));
+    const none = pruneNav(tabbed, (i) => !i.slug.startsWith("t/"));
+    expect(none.sections[0]?.items[0]?.tabs).toBeUndefined();
+  });
+
+  it("drops a tab without its permission through shellNav, and with it the row of two", () => {
+    const can = (module: string, action: string) => !(module === "accounting" && action === "export");
+    const pruned = shellNav(tabbed, { payslipsOpen: true, platformAdmin: true, can });
+    const area = pruned.sections[0]?.items[1]?.children?.[1];
+    expect(area?.slug).toBe("m/x");
+    expect(area?.tabs).toBeUndefined();
+    expect(tabSlugs(pruned.sections[0]?.items[1]?.children?.[0])).toEqual(["m", "m/drafts"]);
+    const allowed = shellNav(tabbed, { payslipsOpen: true, platformAdmin: true, can: allowAll });
+    expect(tabSlugs(allowed.sections[0]?.items[1]?.children?.[1])).toEqual(["m/x", "m/x/secret"]);
+  });
+
+  it("lets a module left with its first page alone carry that page's tabs", () => {
+    const pruned = pruneNav(tabbed, (i) => i.slug !== "m/x");
+    const left = pruned.sections[0]?.items[1];
+    expect(left?.children).toBeUndefined();
+    expect(tabSlugs(left)).toEqual(["m", "m/drafts"]);
+  });
+
+  it("gives a module left with another page alone no tabs", () => {
+    const only = {
+      sections: [{ title: "A", items: [{ ...child("m"), children: [{ ...child("m/x"), tabs: [child("m/x"), child("m/x/y")] }, child("m/z")] }] }],
+      footer: [],
+    };
+    const pruned = pruneNav(only, (i) => i.slug !== "m/z");
+    expect(pruned.sections[0]?.items[0]).toEqual(child("m"));
   });
 });

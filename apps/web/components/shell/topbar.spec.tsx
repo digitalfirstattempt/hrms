@@ -52,7 +52,49 @@ describe("crumbsFor", () => {
 
   it("gives one crumb when the child repeats its module's title", () => {
     expect(crumbs("BOSS", "/invoices")).toEqual([{ title: "Invoices" }]);
-    expect(crumbs("BOSS", "/cost-sheet")).toEqual([{ title: "Cost sheet" }]);
+    expect(crumbs("BOSS", "/payroll")).toEqual([{ title: "Payroll" }]);
+    expect(crumbs("BOSS", "/attendance")).toEqual([{ title: "Attendance" }]);
+    expect(crumbs("MANAGER", "/cost-sheet")).toEqual([{ title: "Cost sheet" }]);
+    expect(crumbs("RECRUITER", "/performance")).toEqual([{ title: "Targets & rewards" }]);
+  });
+
+  it("adds the tab on a tab page, each step before it linked (R-13)", () => {
+    expect(crumbs("BOSS", "/invoices/receivables-aging")).toEqual([
+      { title: "Invoices", href: "/invoices" }, { title: "Collections", href: "/invoices/collections" }, { title: "Receivables aging" },
+    ]);
+    expect(crumbs("BOSS", "/invoices/disputes").map((c) => c.title)).toEqual(["Invoices", "Collections", "Disputes"]);
+    expect(crumbs("BOSS", "/invoices/write-offs").map((c) => c.title)).toEqual(["Invoices", "Collections", "Write-offs"]);
+    expect(crumbs("ACCOUNTS", "/invoices/deposits")).toEqual([
+      { title: "Invoices", href: "/invoices" }, { title: "Notes & deposits", href: "/invoices/notes" }, { title: "Deposits" },
+    ]);
+    expect(crumbs("ACCOUNTS", "/invoices/staffing/bulk")).toEqual([
+      { title: "Invoices", href: "/invoices" }, { title: "Staffing", href: "/invoices/staffing" }, { title: "All clients" },
+    ]);
+    // The tabs of the module's first page hang off the module itself.
+    expect(crumbs("MANAGER", "/invoices/billing-due")).toEqual([{ title: "Invoices", href: "/invoices" }, { title: "Billing due" }]);
+  });
+
+  it("leaves the first tab out: it is its sub-area's own page", () => {
+    expect(crumbs("BOSS", "/invoices/collections")).toEqual([{ title: "Invoices", href: "/invoices" }, { title: "Collections" }]);
+    expect(crumbs("BOSS", "/invoices/notes")).toEqual([{ title: "Invoices", href: "/invoices" }, { title: "Notes & deposits" }]);
+    expect(crumbs("BOSS", "/invoices/staffing")).toEqual([{ title: "Invoices", href: "/invoices" }, { title: "Staffing" }]);
+  });
+
+  it("puts each page that moved in T-2393 under its new module", () => {
+    expect(crumbs("TL", "/candidates/selected")).toEqual([{ title: "Lineups", href: "/interviews" }, { title: "Selected" }]);
+    expect(crumbs("TL", "/joinings")).toEqual([{ title: "Lineups", href: "/interviews" }, { title: "Joinings" }]);
+    expect(crumbs("BOSS", "/timesheets")).toEqual([{ title: "Attendance", href: "/attendance" }, { title: "Timesheets" }]);
+    expect(crumbs("MANAGER", "/my-performance")).toEqual([{ title: "Performance", href: "/performance" }, { title: "My performance" }]);
+    expect(crumbs("TL", "/incentives")).toEqual([{ title: "Performance", href: "/performance" }, { title: "Team incentives" }]);
+    expect(crumbs("BOSS", "/cost-sheet")).toEqual([{ title: "Payroll", href: "/payroll" }, { title: "Cost sheet" }]);
+    expect(crumbs("ACCOUNTS", "/cost-sheet/funding")).toEqual([{ title: "Payroll", href: "/payroll" }, { title: "Funding" }]);
+    expect(crumbs("MANAGER", "/cost-sheet/funding")).toEqual([{ title: "Cost sheet", href: "/cost-sheet" }, { title: "Funding" }]);
+    expect(crumbs("RECRUITER", "/my-payslips")).toEqual([{ title: "My payslips" }]);
+  });
+
+  it("gives one crumb for a moved page a role has as its own entry", () => {
+    expect(crumbs("ACCOUNTS", "/joinings")).toEqual([{ title: "Joinings" }]);
+    expect(crumbs("ACCOUNTS", "/incentives")).toEqual([{ title: "Incentives" }]);
   });
 
   it("gives one crumb on a page without children, including a promoted child", () => {
@@ -87,6 +129,13 @@ describe("Topbar", () => {
     show("BOSS", "/invoices/drafts");
     expect(screen.getByRole("link", { name: "Invoices" }).getAttribute("href")).toBe("/invoices");
     expect(screen.getByText("Drafts").getAttribute("aria-current")).toBe("page");
+  });
+
+  it("shows 'Invoices › Collections › Receivables aging' with both steps linked", () => {
+    show("BOSS", "/invoices/receivables-aging");
+    expect(screen.getByRole("link", { name: "Invoices" }).getAttribute("href")).toBe("/invoices");
+    expect(screen.getByRole("link", { name: "Collections" }).getAttribute("href")).toBe("/invoices/collections");
+    expect(screen.getByText("Receivables aging").getAttribute("aria-current")).toBe("page");
   });
 
   it("shows 'Lineups › Line-up sheet' on the line-up sheet", () => {

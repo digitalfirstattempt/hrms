@@ -3,7 +3,7 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { findNavItem, navHref, navTrail, type NavItem, type NavSection } from "@fa/shared";
+import { findNavItem, navHref, navTabs, navTrail, type NavItem, type NavSection } from "@fa/shared";
 import { CommandMenu } from "@/components/shell/command-menu";
 import { NotificationBell } from "@/components/shell/notification-bell";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
@@ -14,15 +14,21 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
 /**
- * The crumbs for the page: `[module, child]` on a child page other than the module's first ("Invoices ›
- * Drafts", "Lineups › Line-up sheet"), else the one entry the page sits under (T-2370, D-22370).
+ * The crumbs for the page: `[module, child]` on a child page other than the module's first ("Lineups › Line-up sheet",
+ * "Payroll › Cost sheet"), else the one entry the page sits under (T-2370, D-22370). A tab page other than its
+ * sub-area's first adds the tab ("Invoices › Collections › Receivables aging", "Invoices › Drafts"; T-2393). Every
+ * crumb but the last links to its page.
  */
 export function crumbsFor(items: NavItem[], pathname: string, search: { get(name: string): string | null }): { title: string; href?: string }[] {
   const [top, child] = navTrail(items, pathname, search);
-  // A module's first page reads as the module alone ("Clients", "Invoices"), so every module's root looks the same.
-  const first = top?.children?.[0];
-  if (top && child && child.title !== top.title && child.slug !== first?.slug) return [{ title: top.title, href: navHref(top) }, { title: child.title }];
-  if (top) return [{ title: top.title }];
+  if (top) {
+    const steps: NavItem[] = [top];
+    // A module's first page reads as the module alone ("Clients", "Invoices"), so every module's root looks the same.
+    if (child && child.title !== top.title && child.slug !== top.children?.[0]?.slug) steps.push(child);
+    const tab = navTabs(items, pathname, search)?.current;
+    if (tab && tab.slug !== (child ?? top).slug) steps.push(tab);
+    return steps.map((step, i) => (i < steps.length - 1 ? { title: step.title, href: navHref(step) } : { title: step.title }));
+  }
   const slug = pathname.split("/")[1] ?? "";
   const title = findNavItem(slug)?.title ?? (slug === "design" ? "Design system" : "");
   return [{ title }];
