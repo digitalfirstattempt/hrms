@@ -4,17 +4,20 @@ import { canAccess, findNavItem, navHref, type Role, type Stage } from "@fa/shar
 const CANDIDATES_SLUG = "candidates";
 
 /**
- * The page that lists each stage's work (T-2394, spec 12.2): the early stages and Dropped on Candidates filtered to
- * that stage, the interview stages on Lineups, Selected on Selected, Joined on Joinings. Values are `NavItem` slugs.
+ * The page that lists the people each step counts (T-2394, T-2395, spec 12.2). A step counts the live submissions at
+ * that stage, so it opens Candidates filtered to the stage; Selected opens the Selected page, which lists exactly the
+ * submissions at that stage. The interview stages do not open Lineups (its default list is upcoming rounds only) and
+ * Joined does not open Joinings (it lists joining records, also before the candidate has joined): neither shows the
+ * rows the step counts. Values are `NavItem` slugs.
  */
 export const STAGE_PAGE_SLUG: Record<Stage, string> = {
   INTERESTED: CANDIDATES_SLUG,
   CV_SUBMITTED: CANDIDATES_SLUG,
   SCREENING: CANDIDATES_SLUG,
-  INTERVIEW_SCHEDULED: "interviews",
-  INTERVIEW_COMPLETED: "interviews",
+  INTERVIEW_SCHEDULED: CANDIDATES_SLUG,
+  INTERVIEW_COMPLETED: CANDIDATES_SLUG,
   SELECTED: "candidates/selected",
-  JOINED: "joinings",
+  JOINED: CANDIDATES_SLUG,
   DROPPED: CANDIDATES_SLUG,
 };
 

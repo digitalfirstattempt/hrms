@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { navForRole, type NavItem } from "@fa/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { CommandMenu, paletteEntries, searchButtonLabel } from "./command-menu";
 
@@ -128,6 +129,24 @@ describe("CommandMenu", () => {
     await user.click(screen.getByRole("button", { name: "Search" }));
     await user.click(await screen.findByText("Invoices: Drafts"));
     expect(mocks.push).toHaveBeenCalledWith("/invoices/drafts");
+  });
+
+  it("hands the jump to a dirty full-page form, which asks first, instead of navigating (T-2395)", async () => {
+    function DirtyForm() {
+      const guard = useLeaveGuard(true);
+      return <p>{guard.dialog.open ? "asking to discard" : "editing"}</p>;
+    }
+    const user = userEvent.setup();
+    render(
+      <>
+        <DirtyForm />
+        <CommandMenu sections={navForRole("BOSS").sections} />
+      </>,
+    );
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.click(await screen.findByText("Invoices: Drafts"));
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(screen.getByText("asking to discard")).toBeTruthy();
   });
 
   it("finds the interviews page by typing 'Interviews'", async () => {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { leaveBlocked } from "@/lib/leave-guard";
 import { navHref, type NavItem, type NavSection } from "@fa/shared";
 import { Search, User } from "lucide-react";
 import { NAV_ICONS } from "@/components/nav-icons";
@@ -121,7 +122,8 @@ export function CommandMenu({ sections }: { sections: NavSection[] }) {
           sections={sections}
           onGo={(href) => {
             setOpen(false);
-            router.push(href);
+            // A dirty full-page form asks before it is left (T-2395).
+            if (!leaveBlocked(href)) router.push(href);
           }}
         />
       </CommandDialog>

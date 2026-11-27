@@ -9,12 +9,15 @@ import { KpiStrip } from "@/components/patterns/kpi-strip";
 import { pageCrumbs } from "@/components/patterns/page-crumbs";
 import { PageHeader } from "@/components/patterns/page-header";
 import { PeriodSelect } from "@/components/patterns/period-select";
+import { RouteTabs } from "@/components/patterns/route-tabs";
 import { RowActions } from "@/components/patterns/row-actions";
 import { StatCard } from "@/components/patterns/stat-card";
 import { StatusTabs } from "@/components/patterns/status-tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ShellNavContext } from "@/lib/shell-nav";
+import { DEMO_ROUTE_NAV } from "./route-tabs-demo";
 
 function Demo({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -81,6 +84,13 @@ export function ListKitSection() {
             search={{ value: "", onSearch: (q) => toast(q ? `Search: ${q}` : "Search cleared"), placeholder: "Search candidate", label: "Search lineups" }}
           />
         </Suspense>
+      </Demo>
+
+      <Demo title="R-13 · Route tabs: the pages of one sub-area, the open page marked (scrolls sideways on a phone)">
+        {/* A sample nav stands in for the shell's: the row is always drawn from `NavItem.tabs`, never by hand. */}
+        <ShellNavContext value={DEMO_ROUTE_NAV}>
+          <RouteTabs />
+        </ShellNavContext>
       </Demo>
 
       <Demo title="PT-6 · Entity cell and row actions">

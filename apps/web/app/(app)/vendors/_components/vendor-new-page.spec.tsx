@@ -12,11 +12,13 @@ const mocks = vi.hoisted(() => ({
   role: "MANAGER" as Role,
   search: "",
   push: vi.fn(),
+  // A page that was dirty leaves with `replace`: it swaps the leave guard's own history entry (T-2395).
+  replace: vi.fn(),
   useVendorDraft: vi.fn(),
   beforeUnload: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mocks.push, replace: vi.fn() }),
+  useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", name: "Deepa", role: mocks.role }) }));
@@ -60,6 +62,7 @@ beforeEach(() => {
   mocks.role = "MANAGER";
   mocks.search = "";
   mocks.push.mockReset();
+  mocks.replace.mockReset();
   mocks.beforeUnload.mockReset();
   mocks.useVendorDraft.mockReset();
   mocks.useVendorDraft.mockReturnValue(loaded(undefined));
@@ -110,7 +113,8 @@ describe("VendorNewPage without a draft", () => {
     await user.click(screen.getByRole("button", { name: "Keep editing" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("button", { name: "Discard" }));
-    expect(mocks.push).toHaveBeenCalledWith("/vendors");
+    expect(mocks.replace).toHaveBeenCalledExactlyOnceWith("/vendors");
+    expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.beforeUnload).toHaveBeenLastCalledWith(false);
   });
 });

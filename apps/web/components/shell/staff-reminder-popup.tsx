@@ -2,6 +2,7 @@
 
 import { NOTIFICATION_KIND_LABEL } from "@fa/shared";
 import { useRouter } from "next/navigation";
+import { leaveBlocked } from "@/lib/leave-guard";
 import { toast } from "sonner";
 import { ReminderPopup } from "@/components/shell/reminder-popup";
 import { errorMessage } from "@/lib/api/errors";
@@ -24,7 +25,9 @@ export function StaffReminderPopup() {
       onRead={(n) => read(n.id)}
       onOpen={(n) => {
         read(n.id);
-        router.push(notificationHref(n, me.role));
+        const href = notificationHref(n, me.role);
+        // A dirty full-page form asks before it is left (T-2395).
+        if (!leaveBlocked(href)) router.push(href);
       }}
     />
   );

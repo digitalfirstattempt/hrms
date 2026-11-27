@@ -29,6 +29,15 @@ export function primaryLabel(current: number, total: number, finalLabel: string,
   return current >= total - 1 ? finalLabel : continueLabel;
 }
 
+/**
+ * The step problems still to show after an edit (T-2395): each one on screen (`shown`) that the step check still finds
+ * (`now`), with the check's current sentence. A field that became valid loses its error at once; an edit never adds
+ * an error the person has not been shown (those wait for Continue). Every wizard form calls it from its `onInput`.
+ */
+export function stillWrong(shown: Readonly<Record<string, string>>, now: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.keys(shown).flatMap((key) => (now[key] === undefined ? [] : [[key, now[key]]])));
+}
+
 /** A plain left click: the one a page may take over. A modified or middle click opens the link as the browser does. */
 function plainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;

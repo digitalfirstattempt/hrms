@@ -9,10 +9,10 @@ beforeEach(installDomPolyfills);
 afterEach(cleanup);
 
 const hrefFor = (status: LineupStatus) => `/interviews?status=${status}`;
-const strip = () => screen.getByRole("group", { name: "Interview numbers, every date" });
+const strip = () => screen.getByRole("group", { name: "Interview numbers: Upcoming" });
 
 function show(counts: Partial<Record<LineupStatus, number>>, failed: LineupStatus[] = []) {
-  return render(<LineupKpis counts={counts} failed={new Set(failed)} hrefFor={hrefFor} />);
+  return render(<LineupKpis scope="Upcoming" counts={counts} failed={new Set(failed)} hrefFor={hrefFor} />);
 }
 
 describe("LineupKpis", () => {
@@ -32,6 +32,12 @@ describe("LineupKpis", () => {
     expect(within(links[2]!).getByText("No show")).toBeTruthy();
     expect(within(links[3]!).getByText("Selected")).toBeTruthy();
     expect(within(links[3]!).getByText("5")).toBeTruthy();
+  });
+
+  it("names the time choice its numbers are for (T-2395)", () => {
+    render(<LineupKpis scope="Past" counts={{}} failed={new Set()} hrefFor={hrefFor} />);
+    expect(screen.getByRole("group", { name: "Interview numbers: Past" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: /every date/ })).toBeNull();
   });
 
   it("shows a zero as 0, not as loading", () => {

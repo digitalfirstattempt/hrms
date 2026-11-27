@@ -26,6 +26,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { interviewTimeValue, todayInIndia } from "@/lib/datetime";
+import { useCan } from "@/lib/permissions";
 import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { useUpdateCandidate, useUploadResume } from "../../_components/queries";
 import { fieldInputsBody, flowStep, missingFieldsOf, stepShown, type FieldInputs } from "./interested-flow";
@@ -36,7 +37,8 @@ type FixedCandidate = { id: string; name: string };
 
 /**
  * "Add to pipeline" / "Add to requirement": put a candidate forward for an open requirement, picking the client first, then
- * its requirement (T-2356, D-22356). The client's mandatory fields the candidate lacks are asked here and saved on the
+ * its requirement (T-2356, D-22356). Someone who may not read clients (a Recruiter: `GET /clients` answers 403) has no
+ * client step and picks from their own open requirements, which name the client (T-2395). The client's mandatory fields the candidate lacks are asked here and saved on the
  * candidate first; an optional interview date books round 1 with the submission. They start at Interested.
  */
 export function AddSubmissionSheet({
@@ -50,6 +52,7 @@ export function AddSubmissionSheet({
   onSaved: (submission: Submission) => void;
   candidate?: FixedCandidate;
 }) {
+  const pickClient = useCan("clients", "view");
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
@@ -57,17 +60,28 @@ export function AddSubmissionSheet({
           <SheetTitle>{candidate ? "Add to requirement" : "Add to pipeline"}</SheetTitle>
           <SheetDescription>
             {candidate
-              ? `Put ${candidate.name} forward: pick the client, then the requirement. Add an interview date to schedule round 1.`
+              ? `Put ${candidate.name} forward: ${pickClient ? "pick the client, then the requirement" : "pick the requirement"}. Add an interview date to schedule round 1.`
               : "Put a candidate forward for an open requirement. They start at Interested."}
           </SheetDescription>
         </SheetHeader>
-        {open && <AddForm fixed={candidate} onCancel={() => onOpenChange(false)} onSaved={onSaved} />}
+        {open && <AddForm fixed={candidate} pickClient={pickClient} onCancel={() => onOpenChange(false)} onSaved={onSaved} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-function AddForm({ fixed, onCancel, onSaved }: { fixed?: FixedCandidate; onCancel: () => void; onSaved: (submission: Submission) => void }) {
+function AddForm({
+  fixed,
+  pickClient,
+  onCancel,
+  onSaved,
+}: {
+  fixed?: FixedCandidate;
+  /** False for someone who may not read clients: the client step is left out. */
+  pickClient: boolean;
+  onCancel: () => void;
+  onSaved: (submission: Submission) => void;
+}) {
   const create = useCreateSubmission();
   const update = useUpdateCandidate();
   const upload = useUploadResume();
@@ -94,7 +108,7 @@ function AddForm({ fixed, onCancel, onSaved }: { fixed?: FixedCandidate; onCance
   // The candidate-only check decides whether the next steps show; it does not reload when a requirement is chosen.
   const gate = useDuplicateCheck(candidate?.id ?? null, null).data;
   const interested = gate?.lastContactOutcome === PIPELINE_GATE_OUTCOME;
-  const step = flowStep({ candidateId: candidate?.id ?? null, interested, clientId: client?.id ?? null, requirementId: requirement?.id ?? null });
+  const step = flowStep({ candidateId: candidate?.id ?? null, interested, clientId: client?.id ?? null, requirementId: requirement?.id ?? null, clientStep: pickClient });
   const candidateFields = useCandidateFields(requirement ? (candidate?.id ?? null) : null);
   const missing = requirement ? missingFieldsOf(candidateFields.data, requirement.requiredFields ?? []) : [];
   // T-2057: only a candidate whose latest contact is Interested can be put forward; the API refuses the rest too.
@@ -107,12 +121,12 @@ function AddForm({ fixed, onCancel, onSaved }: { fixed?: FixedCandidate; onCance
     const interviewError = !interviewDay && (interviewTime || interviewMode) ? "Give the interview date, or clear the time and mode." : undefined;
     setErrors({
       candidate: candidate ? undefined : "Choose a candidate.",
-      client: client ? undefined : "Choose a client.",
+      client: client || !pickClient ? undefined : "Choose a client.",
       requirement: requirement ? undefined : "Choose a requirement.",
       interview: interviewError,
     });
     setTried(true);
-    if (!candidate || !client || !requirement || !interested || interviewError) return;
+    if (!candidate || (pickClient && !client) || !requirement || !interested || interviewError) return;
     // The API enforces the same rules; this only saves a round trip. Wait for the questions and the candidate before sending.
     if (!questions.data || firstUnanswered(questions.data.items, answers) || missing === null) return;
     const fields = fieldInputsBody(missing, inputs);
@@ -174,7 +188,7 @@ function AddForm({ fixed, onCancel, onSaved }: { fixed?: FixedCandidate; onCance
         />
       )}
       {gate && !interested && <ErrorNote>{notInterestedMessage(gate.lastContactOutcome)}</ErrorNote>}
-      {stepShown(step, "client") && (
+      {pickClient && stepShown(step, "client") && (
         <ClientPicker
           selected={client}
           onSelect={(chosen) => {
@@ -187,10 +201,10 @@ function AddForm({ fixed, onCancel, onSaved }: { fixed?: FixedCandidate; onCance
           error={errors.client}
         />
       )}
-      {stepShown(step, "requirement") && client && (
+      {stepShown(step, "requirement") && (client || !pickClient) && (
         <RequirementPicker
-          key={client.id}
-          clientId={client.id}
+          key={client?.id ?? "all"}
+          clientId={client?.id}
           selected={requirement}
           onSelect={(chosen) => {
             setRequirement(chosen);

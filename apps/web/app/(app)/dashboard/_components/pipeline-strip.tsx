@@ -10,13 +10,13 @@ import { cn } from "@/lib/utils";
 import { stageHref } from "./pipeline-flow";
 import { useDashboard } from "./queries";
 
-const STEP = "flex h-full items-center gap-2.5 rounded-lg px-2.5 py-2";
+const STEP = "flex h-full items-center gap-2 rounded-lg px-2 py-2";
 
 /**
  * The map of the work (T-2394, spec 12.2): one numbered step per stage with its count, joined by chevrons. A step is
  * a link to the page that lists that stage (`stageHref`) when the role can open it, plain text otherwise. Counts are
- * the API's (`pipeline` in `GET /dashboard`); roles with no pipeline (Accounts) get no strip. Only the step row
- * scrolls sideways on a narrow screen.
+ * the API's (`pipeline` in `GET /dashboard`); roles with no pipeline (Accounts) get no strip. The eight steps fit a
+ * desktop card; on a narrower screen only the step row scrolls sideways, inside its own padding.
  */
 export function PipelineStrip() {
   const me = useCurrentUser();
@@ -33,12 +33,14 @@ export function PipelineStrip() {
         </h2>
         <p className="text-xs text-muted-foreground">A candidate moves through these steps. Open a step to see who is in it.</p>
       </div>
-      <ol className="flex items-stretch overflow-x-auto p-2">
+      {/* `relative`: the row is the containing block of its `sr-only` (absolute) text, so that text scrolls with the
+          row and cannot widen the page (T-2395). */}
+      <ol className="relative flex items-stretch overflow-x-auto p-2">
         {pipeline.map(({ stage, count }, i) => {
           const href = stageHref(stage, me.role);
           const step = (
             <>
-              <span className="tabular flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-semibold">
+              <span className="tabular flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-semibold">
                 <span className="sr-only">Step </span>
                 {i + 1}
               </span>
@@ -55,10 +57,10 @@ export function PipelineStrip() {
             <Fragment key={stage}>
               {i > 0 && (
                 <li aria-hidden="true" className="flex shrink-0 items-center text-muted-foreground">
-                  <ChevronRight className="size-4" />
+                  <ChevronRight className="size-3" />
                 </li>
               )}
-              <li className="min-w-32 flex-1">
+              <li className="min-w-[7.25rem] flex-1">
                 {href ? (
                   <Link href={href} className={cn(STEP, "hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}>
                     {step}

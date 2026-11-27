@@ -6,7 +6,7 @@ import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { wholeOrNull } from "@/lib/number-input";
 import { customValueLabel, type CustomBody } from "./custom-fields";
 import { experienceToMonths } from "./format";
-import type { CreateCandidateBody } from "./queries";
+import type { CreateCandidateBody, DuplicateParams } from "./queries";
 
 /**
  * The steps of the add-candidate wizard (T-2378, D-22378, spec R-6, PT-7, PT-8) by API property: every property the
@@ -115,6 +115,42 @@ export type CandidateWizardValues = {
 /** A first check only, as in the vendor wizard: one `@`, no spaces, a dot in the domain. The API decides. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
+/** True when `email` passes the form's own first check; the duplicates lookup and the step check share it. */
+export function isEmailShape(email: string): boolean {
+  return EMAIL_SHAPE.test(email);
+}
+
+/**
+ * The duplicates lookup for what is typed in the phone or email field (T-2395), or `null` when there is nothing the
+ * API would take: an empty or half-typed value. A half-typed email used to be sent and answered 400; the form's own
+ * checks (`normalizePhone`, `isEmailShape`) decide, and the step check reports what is wrong with the value.
+ */
+export function duplicateLookup(field: "phone" | "email", value: string): DuplicateParams | null {
+  const typed = value.trim();
+  if (typed === "") return null;
+  if (field === "phone") return normalizePhone(typed) === null ? null : { phone: typed };
+  return isEmailShape(typed) ? { email: typed } : null;
+}
+
+/** The lookup Continue runs on the first step: the phone, and the email when one is typed. Both passed the step check. */
+export function stepDuplicateLookup(text: (name: string) => string): DuplicateParams {
+  const email = text("email");
+  return { phone: text("phone"), ...(email ? { email } : {}) };
+}
+
+/** What the duplicates lookup found taken, by field: the sentence under the field. */
+export type DuplicateWarnings = { phone?: string; email?: string };
+
+/** True when the phone or the email belongs to another candidate: the first step does not pass and nothing is sent. */
+export function hasDuplicate(warnings: DuplicateWarnings): boolean {
+  return Boolean(warnings.phone ?? warnings.email);
+}
+
+/** The review's "still missing" lines for a taken phone or email, as "<step>: <sentence>". */
+export function duplicateMissing(warnings: DuplicateWarnings): string[] {
+  return [warnings.phone, warnings.email].filter((sentence): sentence is string => Boolean(sentence)).map((sentence) => `${CANDIDATE_WIZARD_STEPS[0].label}: ${sentence}`);
+}
+
 /** The API's limit on the notice period (`MAX_NOTICE_PERIOD_DAYS`). */
 export const MAX_NOTICE_PERIOD_DAYS = 365;
 
@@ -134,7 +170,7 @@ export function stepProblems(step: number, values: CandidateWizardValues): Recor
     if (!phone) problems.phone = "Enter the mobile number.";
     else if (normalizePhone(phone) === null) problems.phone = PHONE_MESSAGE;
     const email = values.text("email");
-    if (email && !EMAIL_SHAPE.test(email)) problems.email = "Enter a valid email address.";
+    if (email && !isEmailShape(email)) problems.email = "Enter a valid email address.";
     const born = values.text("dateOfBirth");
     if (born && born > values.today) problems.dateOfBirth = "The date of birth cannot be in the future.";
   }

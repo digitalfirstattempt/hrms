@@ -8,7 +8,7 @@ import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { HelperPanel } from "@/components/patterns/helper-panel";
 import { ReviewCards, type ReviewSection } from "@/components/patterns/review-cards";
-import { WizardLayout, type WizardStep } from "@/components/patterns/wizard-layout";
+import { stillWrong, WizardLayout, type WizardStep } from "@/components/patterns/wizard-layout";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,12 +25,17 @@ import {
   CANDIDATE_STEP_SUBTITLE,
   CANDIDATE_WIZARD_STEPS,
   customReviewRows,
+  duplicateLookup,
+  duplicateMissing,
   firstFailingStep,
   firstStepWithFieldError,
+  hasDuplicate,
   LAST_CANDIDATE_WIZARD_STEP,
   MAX_NOTICE_PERIOD_DAYS,
+  stepDuplicateLookup,
   stepProblems,
   type CandidateWizardValues,
+  type DuplicateWarnings,
   type TwoWheeler,
 } from "./candidate-wizard";
 import { CustomFieldInputs } from "./custom-field-inputs";
@@ -51,8 +56,10 @@ function without(problems: Record<string, string>, key: string): Record<string, 
 /**
  * Add candidate as a full-page wizard on `WizardLayout` (T-2378, D-22378, spec R-6, PT-7, PT-8): Candidate, Profile,
  * Source and resume, then Review. Every step's inputs stay mounted (`hidden` when not current), so one form holds the
- * whole candidate and the request body is the one the sheet sent (`candidateBody`). Continue checks the step; Add
- * candidate checks every step, sends once, then uploads the resume. `onDirty` tells the page that typed text would be
+ * whole candidate and the request body is the one the sheet sent (`candidateBody`). Continue checks the step; on the
+ * first step it also asks the API whether the mobile number or email is taken and stays there when one is (T-2395).
+ * An error under a field goes as soon as its value is valid. Add candidate checks every step, sends once, then
+ * uploads the resume. `onDirty` tells the page that typed text would be
  * lost; `onBack` takes the back link and the breadcrumb link so the page can ask first.
  */
 export function CandidateWizardForm({
@@ -81,7 +88,9 @@ export function CandidateWizardForm({
   const [twoWheeler, setTwoWheeler] = useState<TwoWheeler>("unknown");
   const [resume, setResume] = useState<File | null>(null);
   const [parsedNote, setParsedNote] = useState<string | null>(null);
-  const [warnings, setWarnings] = useState<{ phone?: string; email?: string }>({});
+  const [warnings, setWarnings] = useState<DuplicateWarnings>({});
+  // Set while Continue waits for the duplicates lookup, so a second press does not ask twice.
+  const checking = useRef(false);
   const [texts, setTexts] = useState<CustomTexts>({});
 
   const [step, setStep] = useState(0);
@@ -100,6 +109,13 @@ export function CandidateWizardForm({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const touch = () => onDirty?.(true);
+  /** Any edit: the form is dirty, and an error on screen goes once its field is valid (T-2395). */
+  const onEdit = (event: React.FormEvent<HTMLFormElement>) => {
+    touch();
+    if (Object.keys(problems).length === 0) return;
+    const now = stepProblems(step, read(event.currentTarget).checks);
+    setProblems((shown) => stillWrong(shown, now));
+  };
 
   // A step change moves focus to its heading so a screen reader announces it; a refused step puts it on the first bad input.
   const moved = useRef(false);
@@ -109,12 +125,13 @@ export function CandidateWizardForm({
     if (moved.current && refusalHandled.current === refusals) headingRef.current?.focus();
     moved.current = true;
   }, [step, refusals]);
+  // Only a refusal moves the focus: an error that clears while the person types must not pull it to another field (T-2395).
   useEffect(() => {
-    if (Object.keys(problems).length === 0 && refusals === refusalHandled.current) return;
+    if (refusals === refusalHandled.current) return;
     refusalHandled.current = refusals;
     const invalid = [...(formRef.current?.querySelectorAll<HTMLElement>('[aria-invalid="true"]') ?? [])];
     invalid.find((el) => !el.closest("[hidden]"))?.focus();
-  }, [problems, refusals]);
+  }, [refusals]);
 
   /** What the form holds now: a reader for the text of an input by name, and what the checks read. */
   const read = (form: HTMLFormElement) => {
@@ -144,10 +161,10 @@ export function CandidateWizardForm({
   /** Asks the API whether the phone or email is taken when the field loses focus; a failed check just shows no warning. */
   const onCheck = (field: "phone" | "email", value: string) => {
     const typed = value.trim();
-    if (typed === "") return;
-    // Skip a half-typed number; the API would answer 400 and the step check reports the real problem.
-    if (field === "phone" && !/^[+\d\s()-]{10,18}$/.test(typed)) return;
-    checkDuplicates.mutate(field === "phone" ? { phone: typed } : { email: typed }, {
+    // Skip an empty or half-typed value; the API would answer 400 and the step check reports the real problem.
+    const query = duplicateLookup(field, typed);
+    if (query === null) return;
+    checkDuplicates.mutate(query, {
       onSuccess: (check) => setWarnings((w) => ({ ...w, [field]: duplicateWarning(check, field, typed, undefined) ?? undefined })),
       onError: () => setWarnings((w) => ({ ...w, [field]: undefined })),
     });
@@ -207,12 +224,46 @@ export function CandidateWizardForm({
     // Enter or Continue on a step before the last: check the step, then move on; nothing is sent yet.
     if (step < LAST_CANDIDATE_WIZARD_STEP) {
       const found = stepProblems(step, checks);
-      if (Object.keys(found).length > 0) setProblems(found);
-      else goTo(step + 1);
+      if (Object.keys(found).length > 0) {
+        setProblems(found);
+        setRefusals((n) => n + 1);
+        return;
+      }
+      if (step > 0) {
+        goTo(step + 1);
+        return;
+      }
+      // The first step passes only when the mobile number and email are free (T-2395): the add would answer 409.
+      if (checking.current) return;
+      checking.current = true;
+      const phone = text("phone");
+      const email = text("email");
+      checkDuplicates
+        .mutateAsync(stepDuplicateLookup(text))
+        .then(
+          (check): DuplicateWarnings => ({
+            phone: duplicateWarning(check, "phone", phone, undefined) ?? undefined,
+            email: email ? (duplicateWarning(check, "email", email, undefined) ?? undefined) : undefined,
+          }),
+          // A lookup that fails does not hold the person up; the API checks again when the candidate is added.
+          (): DuplicateWarnings => ({}),
+        )
+        .then((taken) => {
+          checking.current = false;
+          setWarnings(taken);
+          if (hasDuplicate(taken)) setRefusals((n) => n + 1);
+          else goTo(1);
+        });
       return;
     }
     // Add candidate checks every step first: the tabs open Review without Continue's checks.
     const failing = firstFailingStep(checks);
+    // A taken mobile number or email (the tabs can open Review past it) goes back to the step that shows it.
+    if (!failing && hasDuplicate(warnings)) {
+      setStep(0);
+      setRefusals((n) => n + 1);
+      return;
+    }
     const body = failing ? null : candidateBody(text, { gender, source, twoWheeler }, live.length > 0 ? (custom.body ?? {}) : null);
     if (failing || body === null) {
       if (failing) {
@@ -273,7 +324,7 @@ export function CandidateWizardForm({
   const listHref = candidateListHref();
 
   return (
-    <Form ref={formRef} error={create.error} noValidate onInput={touch} onSubmit={onSubmit}>
+    <Form ref={formRef} error={create.error} noValidate onInput={onEdit} onSubmit={onSubmit}>
       <WizardLayout
         breadcrumb={[...breadcrumb, { label: "Add candidate" }]}
         title="Add candidate"
@@ -507,7 +558,7 @@ export function CandidateWizardForm({
           {review && (
             <ReviewCards
               sections={review.sections}
-              missing={review.missing}
+              missing={[...review.missing, ...duplicateMissing(warnings)]}
               onEdit={goTo}
               next={{ text: "The candidate is added and opens in the list. From there, add them to a requirement to start their pipeline.", time: "Ready as soon as it is added." }}
             />

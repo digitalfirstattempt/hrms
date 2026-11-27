@@ -7,6 +7,7 @@ import {
   LINEUP_STATUSES,
   MAX_VISIBLE_TABS,
   legacyResultChanges,
+  lineupAllCount,
   lineupCounts,
   lineupStatusHref,
   lineupStatusLabel,
@@ -111,16 +112,20 @@ describe("lineupStatusQuery", () => {
 });
 
 describe("lineupTotalFilters", () => {
-  it("reads All for the time tab first, then each counted status on every date", () => {
+  it("reads All first, then each counted status, all inside the time choice", () => {
     expect(lineupTotalFilters("TODAY")).toEqual([
       { when: "TODAY" },
-      { status: "SCHEDULED" },
-      { result: "PENDING" },
-      { status: "COMPLETED" },
-      { status: "NO_SHOW" },
-      { result: "SELECTED" },
-      { result: "REJECTED" },
+      { when: "TODAY", status: "SCHEDULED" },
+      { when: "TODAY", result: "PENDING" },
+      { when: "TODAY", status: "COMPLETED" },
+      { when: "TODAY", status: "NO_SHOW" },
+      { when: "TODAY", result: "SELECTED" },
+      { when: "TODAY", result: "REJECTED" },
     ]);
+  });
+
+  it.each(["TODAY", "UPCOMING", "PAST"] as const)("gives every count the table's time choice %s, so no count ignores it (T-2395)", (when) => {
+    for (const filter of lineupTotalFilters(when)) expect(filter.when).toBe(when);
   });
 
   it("narrows every count by the search and the dashboard outcome", () => {
@@ -128,7 +133,25 @@ describe("lineupTotalFilters", () => {
     expect(filters).toHaveLength(COUNTED_STATUSES.length + 1);
     expect(filters[0]).toEqual({ q: "deepa", outcome: "SELECTED", when: "PAST" });
     for (const filter of filters) expect(filter).toMatchObject({ q: "deepa", outcome: "SELECTED" });
-    expect(filters.slice(1).every((f) => f.when === undefined)).toBe(true);
+    expect(filters.every((f) => f.when === "PAST")).toBe(true);
+  });
+});
+
+describe("lineupAllCount", () => {
+  it("is the list's own total while All is open, whatever the count read says (T-2395)", () => {
+    expect(lineupAllCount(undefined, 2, 1)).toBe(2);
+    expect(lineupAllCount(undefined, 0, 7)).toBe(0);
+    expect(lineupAllCount(undefined, 2, undefined)).toBe(2);
+  });
+
+  it("is the count read for All while the list loads", () => {
+    expect(lineupAllCount(undefined, undefined, 5)).toBe(5);
+    expect(lineupAllCount(undefined, undefined, undefined)).toBeUndefined();
+  });
+
+  it("is the count read for All on a status tab, never that tab's list total", () => {
+    expect(lineupAllCount("SCHEDULED", 2, 9)).toBe(9);
+    expect(lineupAllCount("PENDING", 2, undefined)).toBeUndefined();
   });
 });
 

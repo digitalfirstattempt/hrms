@@ -15,11 +15,16 @@ import {
   CANDIDATE_WIZARD_STEPS,
   CTC_PROBLEM,
   customReviewRows,
+  duplicateLookup,
+  duplicateMissing,
   EXPERIENCE_PROBLEM,
   experienceText,
   firstFailingStep,
   firstStepWithFieldError,
+  hasDuplicate,
+  isEmailShape,
   LAST_CANDIDATE_WIZARD_STEP,
+  stepDuplicateLookup,
   stepOfField,
   stepProblems,
   TWO_WHEELER_VALUE,
@@ -350,6 +355,69 @@ describe("firstFailingStep and candidateReviewMissing", () => {
   it("finds a problem on a later step when the first passes", () => {
     expect(firstFailingStep(values({ name: "Deepa", phone: "9876543210", expYears: "99" }))).toEqual({ step: 1, problems: { expYears: EXPERIENCE_PROBLEM } });
     expect(firstFailingStep(values({ name: "Deepa", phone: "9876543210" }, { resumeProblem: "Too big." }))).toEqual({ step: 2, problems: { resume: "Too big." } });
+  });
+});
+
+describe("isEmailShape and duplicateLookup (T-2395)", () => {
+  it.each(["deepa@example.com", "d.r+1@mail.example.co.in"])("takes %s", (email) => {
+    expect(isEmailShape(email)).toBe(true);
+  });
+
+  it.each(["bad", "deepa@", "deepa@example", "@example.com", "deepa @example.com", "deepa@@example.com", "deepa@example.", ""])("refuses the half-typed %j", (email) => {
+    expect(isEmailShape(email)).toBe(false);
+  });
+
+  it("asks nothing for an empty or half-typed email, so the API never answers 400", () => {
+    expect(duplicateLookup("email", "")).toBeNull();
+    expect(duplicateLookup("email", "   ")).toBeNull();
+    expect(duplicateLookup("email", "bad")).toBeNull();
+    expect(duplicateLookup("email", "deepa@example")).toBeNull();
+  });
+
+  it("asks for a valid email, trimmed", () => {
+    expect(duplicateLookup("email", "  deepa@example.com ")).toEqual({ email: "deepa@example.com" });
+  });
+
+  it("asks nothing for an empty or half-typed mobile number", () => {
+    expect(duplicateLookup("phone", "")).toBeNull();
+    expect(duplicateLookup("phone", "98765")).toBeNull();
+    expect(duplicateLookup("phone", "12345678901234")).toBeNull();
+  });
+
+  it("asks for a mobile number the form accepts, as typed", () => {
+    expect(duplicateLookup("phone", "9876543210")).toEqual({ phone: "9876543210" });
+    expect(duplicateLookup("phone", " +91 98765 43210 ")).toEqual({ phone: "+91 98765 43210" });
+  });
+
+  it("agrees with the step check: what the step refuses is never looked up", () => {
+    for (const email of ["bad", "deepa@example", "deepa@example.com"]) {
+      const refused = stepProblems(0, values({ name: "Deepa", phone: "9876543210", email })).email !== undefined;
+      expect(duplicateLookup("email", email) === null).toBe(refused);
+    }
+  });
+});
+
+describe("stepDuplicateLookup, hasDuplicate and duplicateMissing (T-2395)", () => {
+  const text = (fields: Record<string, string>) => (name: string) => fields[name] ?? "";
+
+  it("looks up the phone alone when no email is typed, and both otherwise", () => {
+    expect(stepDuplicateLookup(text({ phone: "9876543210" }))).toEqual({ phone: "9876543210" });
+    expect(stepDuplicateLookup(text({ phone: "9876543210", email: "deepa@example.com" }))).toEqual({ phone: "9876543210", email: "deepa@example.com" });
+  });
+
+  it("blocks for a taken phone or email and for nothing else", () => {
+    expect(hasDuplicate({})).toBe(false);
+    expect(hasDuplicate({ phone: undefined, email: undefined })).toBe(false);
+    expect(hasDuplicate({ phone: "Deepa (CAND-0001) already has this phone number." })).toBe(true);
+    expect(hasDuplicate({ email: "Another recruiter already has a candidate with this email." })).toBe(true);
+  });
+
+  it("names the taken values on the review as the Candidate step's", () => {
+    expect(duplicateMissing({})).toEqual([]);
+    expect(duplicateMissing({ phone: "Deepa (CAND-0001) already has this phone number.", email: "Another recruiter already has a candidate with this email." })).toEqual([
+      "Candidate: Deepa (CAND-0001) already has this phone number.",
+      "Candidate: Another recruiter already has a candidate with this email.",
+    ]);
   });
 });
 
