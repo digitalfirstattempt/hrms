@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FiltersPopoverDemo } from "./_components/filters-popover-demo";
 import { PagerDemo } from "./_components/pager-demo";
 import { ListKitSection } from "./_sections/list-kit";
+import { DetailKitSection } from "./_sections/detail-kit";
 
 export const metadata: Metadata = { title: "Design system" };
 
@@ -153,6 +154,8 @@ export default function DesignPage() {
       <Section title="Filters popover">
         <FiltersPopoverDemo />
       </Section>
+
+      <Section title="Detail page kit (PT-11, PT-12)"><DetailKitSection /></Section>
 
       <Section title="Empty state">
         <EmptyState icon={Inbox} title="No candidates yet" hint="Add your first candidate or import from a job portal." action={<Button><Plus /> Add candidate</Button>} />
