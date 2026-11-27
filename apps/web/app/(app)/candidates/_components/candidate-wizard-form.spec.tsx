@@ -1,0 +1,417 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
+import type { CandidateField } from "@/lib/candidate-fields";
+import { installDomPolyfills } from "@/lib/testing/dom";
+import { CandidateWizardForm } from "./candidate-wizard-form";
+import type { Candidate } from "./queries";
+
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  upload: vi.fn(),
+  parse: vi.fn(),
+  check: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastError: vi.fn(),
+  fields: [] as unknown[],
+}));
+vi.mock("sonner", () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
+vi.mock("@/lib/candidate-fields", () => ({ useCandidateFields: () => ({ data: { items: mocks.fields } }) }));
+vi.mock("@/lib/datetime", async (original) => ({ ...(await original<typeof import("@/lib/datetime")>()), todayInIndia: () => "2026-11-27" }));
+vi.mock("./queries", () => ({
+  useCreateCandidate: () => ({ mutate: mocks.create, isPending: false, error: null }),
+  useUploadResume: () => ({ mutateAsync: mocks.upload, isPending: false }),
+  useParseResume: () => ({ mutate: mocks.parse, isPending: false }),
+  useCheckDuplicates: () => ({ mutate: mocks.check }),
+}));
+
+const onSaved = vi.fn();
+const onBack = vi.fn();
+const onDirty = vi.fn();
+const onCancel = vi.fn();
+
+const SAVED = { id: "c1", name: "Deepa" } as Candidate;
+
+function setup() {
+  render(<CandidateWizardForm breadcrumb={[{ label: "Candidates", href: "/candidates" }]} onCancel={onCancel} onSaved={onSaved} onBack={onBack} onDirty={onDirty} />);
+  return userEvent.setup();
+}
+
+const heading = (name: string) => screen.getByRole("heading", { level: 2, name });
+const form = () => (screen.getByLabelText(/Full name/) as HTMLInputElement).closest("form") as HTMLFormElement;
+const input = (label: RegExp | string) => screen.getByLabelText(label) as HTMLInputElement;
+
+/** Types the two required fields and presses Continue until Review. */
+async function toReview(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(input(/Full name/), "Deepa");
+  await user.type(input(/Mobile number/), "9876543210");
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  await user.click(screen.getByRole("button", { name: "Continue to review" }));
+}
+
+beforeEach(() => {
+  installDomPolyfills();
+  mocks.fields = [];
+  for (const fn of [mocks.create, mocks.upload, mocks.parse, mocks.check, mocks.toastSuccess, mocks.toastError, onSaved, onBack, onDirty, onCancel]) fn.mockReset();
+});
+afterEach(cleanup);
+
+describe("CandidateWizardForm steps", () => {
+  it("opens on Candidate and refuses Continue until the name and mobile number are in", async () => {
+    const user = setup();
+    expect(heading("Candidate")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(heading("Candidate")).toBeTruthy();
+    expect(screen.getByText("Enter the full name.")).toBeTruthy();
+    expect(screen.getByText("Enter the mobile number.")).toBeTruthy();
+    expect(input(/Full name/).getAttribute("aria-invalid")).toBe("true");
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses a mobile number that is not an Indian mobile number", async () => {
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "12345");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("Enter a 10-digit mobile number, with or without +91.")).toBeTruthy();
+    expect(heading("Candidate")).toBeTruthy();
+  });
+
+  it("walks Candidate, Profile, Source and resume, Review, sending nothing before the last step", async () => {
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "9876543210");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(heading("Profile")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(heading("Source and resume")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(heading("Review and add")).toBeTruthy();
+    expect(screen.getByText("All required information has been completed.")).toBeTruthy();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Add candidate" })).toBeTruthy();
+  });
+
+  it("refuses a profile figure on its own step", async () => {
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "9876543210");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.type(input(/Current CTC/), "4 lakh");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(heading("Profile")).toBeTruthy();
+    expect(screen.getByText("Enter the amount in rupees, like 450000 or 450000.50.")).toBeTruthy();
+  });
+
+  it("refuses a custom number field that is not a number, by the field, and clears it on the next edit", async () => {
+    mocks.fields = [{ id: "f1", label: "Height (cm)", type: "NUMBER", options: [], hint: null, hiddenFromRoles: [], requiredAtSubmission: false } satisfies CandidateField];
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "9876543210");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.type(input("Height (cm)"), "tall");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(heading("Profile")).toBeTruthy();
+    expect(screen.getByText("Enter a number for Height (cm).")).toBeTruthy();
+    await user.clear(input("Height (cm)"));
+    expect(screen.queryByText("Enter a number for Height (cm).")).toBeNull();
+  });
+
+  it("goes back a step with Previous and opens a step from a review card's Edit", async () => {
+    const user = setup();
+    await toReview(user);
+    await user.click(screen.getByRole("button", { name: "Edit Profile" }));
+    expect(heading("Profile")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Previous/ }));
+    expect(heading("Candidate")).toBeTruthy();
+    expect(input(/Full name/).value).toBe("Deepa");
+  });
+
+  it("reads back what was typed on the review step", async () => {
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "9876543210");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.type(input("Years"), "2");
+    await user.type(input(/Current location/), "Pune");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    const profile = screen.getByRole("region", { name: "Profile" });
+    expect(profile.textContent).toContain("2 years");
+    expect(profile.textContent).toContain("Pune");
+    expect(profile.textContent).toContain("Not stated");
+  });
+});
+
+describe("CandidateWizardForm save", () => {
+  it("sends the same body the sheet sent, once, and hands the saved candidate to the page", async () => {
+    mocks.create.mockImplementation((_body: unknown, options: { onSuccess: (candidate: Candidate) => void }) => options.onSuccess(SAVED));
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "98765 43210");
+    await user.type(input(/Email/), "deepa@example.com");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.type(input("Years"), "2");
+    await user.type(input("Months"), "6");
+    await user.type(input(/Current CTC/), "450000");
+    await user.type(input(/Notice period/), "30");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.type(input(/Notes/), "Call after 6 pm");
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.create.mock.calls[0]?.[0]).toEqual({
+      name: "Deepa",
+      phone: "98765 43210",
+      email: "deepa@example.com",
+      currentCompany: null,
+      experienceMonths: 30,
+      currentCtcPaise: 45_000_000,
+      expectedCtcPaise: null,
+      noticePeriodDays: 30,
+      currentLocation: null,
+      education: null,
+      skills: null,
+      dateOfBirth: null,
+      gender: null,
+      sector: null,
+      source: null,
+      cvSharedWith: null,
+      ownsTwoWheeler: null,
+      notes: "Call after 6 pm",
+    });
+    await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(SAVED));
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Deepa added.");
+    expect(mocks.upload).not.toHaveBeenCalled();
+  });
+
+  it("sends the custom field values when the agency has live fields", async () => {
+    mocks.fields = [{ id: "f1", label: "Height (cm)", type: "NUMBER", options: [], hint: null, hiddenFromRoles: [], requiredAtSubmission: false } satisfies CandidateField];
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "9876543210");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.type(input("Height (cm)"), "172");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(screen.getByRole("region", { name: "Profile" }).textContent).toContain("172");
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ customFields: { f1: 172 } });
+  });
+
+  it("keeps Add candidate disabled after the add succeeds, so a second click cannot post twice (T-2386b)", async () => {
+    mocks.create.mockImplementation((_body: unknown, options: { onSuccess: (candidate: Candidate) => void }) => options.onSuccess(SAVED));
+    const user = setup();
+    await toReview(user);
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    const saving = (await screen.findByRole("button", { name: "Saving…" })) as HTMLButtonElement;
+    expect(saving.disabled).toBe(true);
+    fireEvent.submit(form());
+    expect(mocks.create).toHaveBeenCalledOnce();
+  });
+
+  it("sends one request for two rapid submits while the first is in flight (T-2386c)", async () => {
+    const user = setup();
+    await toReview(user);
+    fireEvent.submit(form());
+    fireEvent.submit(form());
+    expect(mocks.create).toHaveBeenCalledOnce();
+  });
+
+  it("lets Add candidate try again after the request fails", async () => {
+    mocks.create.mockImplementation((_body: unknown, options: { onError: (error: Error) => void }) => options.onError(new Error("Network down")));
+    const user = setup();
+    await toReview(user);
+    fireEvent.submit(form());
+    fireEvent.submit(form());
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+    expect(heading("Review and add")).toBeTruthy();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the step of a field the API refuses", async () => {
+    mocks.create.mockImplementation((_body: unknown, options: { onError: (error: Error) => void }) =>
+      options.onError(new ApiError(400, ["The notice period can be at most 365 days."], undefined, { noticePeriodDays: ["The notice period can be at most 365 days."] })),
+    );
+    const user = setup();
+    await toReview(user);
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    expect(heading("Profile")).toBeTruthy();
+  });
+
+  it("stays on Review for a refusal no step shows (a conflict)", async () => {
+    mocks.create.mockImplementation((_body: unknown, options: { onError: (error: Error) => void }) => options.onError(new ApiError(409, ["Another candidate has this phone number."])));
+    const user = setup();
+    await toReview(user);
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    expect(heading("Review and add")).toBeTruthy();
+  });
+
+  it("checks every step before it sends when a tab opened Review past a step that now fails", async () => {
+    const user = setup();
+    await toReview(user);
+    await user.click(screen.getByRole("button", { name: "Edit Candidate" }));
+    await user.clear(input(/Full name/));
+    await user.click(screen.getByRole("button", { name: /Review and add/ }));
+    expect(screen.getByText(/Still missing: Candidate: Enter the full name\./)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(heading("Candidate")).toBeTruthy();
+    expect(screen.getByText("Enter the full name.")).toBeTruthy();
+  });
+});
+
+describe("CandidateWizardForm resume", () => {
+  const pdf = () => new File(["%PDF"], "deepa.pdf", { type: "application/pdf" });
+
+  /** On the Source step with the required fields typed. */
+  async function toSource(user: ReturnType<typeof userEvent.setup>, typed = true) {
+    if (typed) {
+      await user.type(input(/Full name/), "Deepa");
+      await user.type(input(/Mobile number/), "9876543210");
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+    }
+  }
+
+  it("fills the empty fields from the parsed resume and never overwrites what was typed", async () => {
+    mocks.parse.mockImplementation((_file: File, options: { onSuccess: (parsed: unknown) => void }) =>
+      options.onSuccess({ textFound: true, name: "Someone Else", phone: "9000000000", email: "deepa@example.com", dateOfBirth: "1995-03-10", education: "B.Com", skills: "Tally", experienceMonths: 30, gender: "FEMALE" }),
+    );
+    const user = setup();
+    await toSource(user);
+    await user.upload(input("Resume"), pdf());
+    expect(mocks.parse).toHaveBeenCalledOnce();
+    expect(input(/Full name/).value).toBe("Deepa");
+    expect(input(/Mobile number/).value).toBe("9876543210");
+    expect(input(/Email/).value).toBe("deepa@example.com");
+    expect(input(/Date of birth/).value).toBe("1995-03-10");
+    expect(input("Education").value).toBe("B.Com");
+    expect(input("Skills").value).toBe("Tally");
+    expect(input("Years").value).toBe("2");
+    expect(input("Months").value).toBe("6");
+    expect(screen.getByRole("status").textContent).toBe("Filled from the resume: email, date of birth, education, skills, experience, gender. Check them on the review step before you add.");
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(screen.getByRole("region", { name: "Candidate" }).textContent).toContain("Female");
+    expect(screen.getByRole("region", { name: "Source and resume" }).textContent).toContain("deepa.pdf");
+  });
+
+  it("says so when the resume has no text, nothing new, or cannot be read", async () => {
+    const user = setup();
+    await toSource(user);
+    mocks.parse.mockImplementationOnce((_file: File, options: { onSuccess: (parsed: unknown) => void }) => options.onSuccess({ textFound: false }));
+    await user.upload(input("Resume"), pdf());
+    expect(screen.getByRole("status").textContent).toBe("No text could be read from this file. Fill the form by hand.");
+    mocks.parse.mockImplementationOnce((_file: File, options: { onSuccess: (parsed: unknown) => void }) =>
+      options.onSuccess({ textFound: true, name: "X", phone: "9000000000", email: null, dateOfBirth: null, education: null, skills: null, experienceMonths: null, gender: null }),
+    );
+    await user.upload(input("Resume"), pdf());
+    expect(screen.getByRole("status").textContent).toBe("Nothing new to fill from this resume.");
+    mocks.parse.mockImplementationOnce((_file: File, options: { onError: () => void }) => options.onError());
+    await user.upload(input("Resume"), pdf());
+    expect(screen.getByRole("status").textContent).toBe("The resume could not be read. Fill the form by hand.");
+  });
+
+  it("refuses a file that is not a resume: it is not parsed and blocks the step", async () => {
+    const user = setup();
+    await toSource(user);
+    fireEvent.change(input("Resume"), { target: { files: [new File(["x"], "photo.png", { type: "image/png" })] } });
+    expect(mocks.parse).not.toHaveBeenCalled();
+    expect(input("Resume").getAttribute("aria-invalid")).toBe("true");
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(heading("Source and resume")).toBeTruthy();
+  });
+
+  it("uploads the resume after the candidate is saved and hands both to the page", async () => {
+    mocks.create.mockImplementation((_body: unknown, options: { onSuccess: (candidate: Candidate) => void }) => options.onSuccess(SAVED));
+    mocks.upload.mockResolvedValue({ fileName: "deepa.pdf" });
+    const user = setup();
+    await toSource(user);
+    await user.upload(input("Resume"), pdf());
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(mocks.upload.mock.calls[0]?.[0]).toMatchObject({ id: "c1" });
+    expect(onSaved).toHaveBeenCalledWith({ ...SAVED, resume: { fileName: "deepa.pdf" } });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Deepa added.");
+  });
+
+  it("keeps the saved candidate when the upload fails and says the resume is missing", async () => {
+    mocks.create.mockImplementation((_body: unknown, options: { onSuccess: (candidate: Candidate) => void }) => options.onSuccess(SAVED));
+    mocks.upload.mockRejectedValue(new ApiError(413, ["The file is too large."]));
+    const user = setup();
+    await toSource(user);
+    await user.upload(input("Resume"), pdf());
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(SAVED));
+    expect(mocks.toastError).toHaveBeenCalledWith("Deepa added, but the resume was not uploaded: The file is too large. Open the candidate to add it again.");
+    expect(mocks.create).toHaveBeenCalledOnce();
+  });
+});
+
+describe("CandidateWizardForm duplicate check, dirty and back", () => {
+  it("asks whether the mobile number is taken on blur and shows the warning without blocking the step", async () => {
+    mocks.check.mockImplementation((_query: unknown, options: { onSuccess: (check: unknown) => void }) => options.onSuccess({ phoneTaken: true, emailTaken: false, matches: [] }));
+    const user = setup();
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "9876543210");
+    await user.tab();
+    expect(mocks.check).toHaveBeenCalledExactlyOnceWith({ phone: "9876543210" }, expect.anything());
+    expect(screen.getByText("Another recruiter already has a candidate with this phone number.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(heading("Profile")).toBeTruthy();
+  });
+
+  it("checks the email too, skips an empty or half-typed value, and drops the warning on the next keystroke", async () => {
+    mocks.check.mockImplementation((_query: unknown, options: { onSuccess: (check: unknown) => void }) => options.onSuccess({ phoneTaken: false, emailTaken: true, matches: [] }));
+    const user = setup();
+    await user.type(input(/Mobile number/), "98765");
+    await user.tab();
+    expect(mocks.check).not.toHaveBeenCalled();
+    await user.tab();
+    expect(mocks.check).not.toHaveBeenCalled();
+    await user.type(input(/Email/), "deepa@example.com");
+    await user.tab();
+    expect(mocks.check).toHaveBeenCalledExactlyOnceWith({ email: "deepa@example.com" }, expect.anything());
+    expect(screen.getByText("Another recruiter already has a candidate with this email.")).toBeTruthy();
+    await user.type(input(/Email/), "x");
+    expect(screen.queryByText("Another recruiter already has a candidate with this email.")).toBeNull();
+  });
+
+  it("shows no warning when the check itself fails", async () => {
+    mocks.check.mockImplementation((_query: unknown, options: { onError: () => void }) => options.onError());
+    const user = setup();
+    await user.type(input(/Mobile number/), "9876543210");
+    await user.tab();
+    expect(screen.queryByText(/already has/)).toBeNull();
+  });
+
+  it("tells the page the form is dirty once something is typed, not before", async () => {
+    const user = setup();
+    expect(onDirty).not.toHaveBeenCalled();
+    await user.type(input(/Full name/), "D");
+    expect(onDirty).toHaveBeenLastCalledWith(true);
+  });
+
+  it("sends Cancel, the back link and the Candidates breadcrumb to the page", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("link", { name: /Back to candidates/ }));
+    expect(onBack).toHaveBeenLastCalledWith("/candidates");
+    await user.click(screen.getByRole("link", { name: "Candidates" }));
+    expect(onBack).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("shows the helper panel with the step checklist and three hints", () => {
+    setup();
+    const help = screen.getByRole("complementary", { name: "Help" });
+    expect(help.textContent).toContain("A new candidate");
+    expect(help.querySelectorAll("ol li")).toHaveLength(4);
+    expect(help.querySelectorAll("ul li")).toHaveLength(3);
+  });
+});

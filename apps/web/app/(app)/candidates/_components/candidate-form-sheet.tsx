@@ -12,22 +12,14 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { todayInIndia } from "@/lib/datetime";
-import { candidateCode } from "@/lib/codes";
 import { useCandidateFields } from "@/lib/candidate-fields";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
-import { wholeOrNull } from "@/lib/number-input";
 import { CustomFieldInputs } from "./custom-field-inputs";
+import { candidateBody, CTC_PROBLEM, EXPERIENCE_PROBLEM, twoWheelerOf, type TwoWheeler } from "./candidate-wizard";
 import { customFieldsBody, customTexts, type CustomTexts } from "./custom-fields";
+import { duplicateWarning } from "./duplicate-warning";
 import { experienceFromResume, experienceToMonths, monthsToYearsAndMonths, RESUME_ACCEPT, resumeProblem } from "./format";
-import { useCheckDuplicates, useCreateCandidate, useParseResume, useUpdateCandidate, useUploadResume, type Candidate, type DuplicateCheck } from "./queries";
-
-type TwoWheeler = "unknown" | "yes" | "no";
-
-const TWO_WHEELER_VALUE: Record<TwoWheeler, boolean | null> = { unknown: null, yes: true, no: false };
-
-function twoWheelerOf(value: boolean | null | undefined): TwoWheeler {
-  return value === true ? "yes" : value === false ? "no" : "unknown";
-}
+import { useCheckDuplicates, useCreateCandidate, useParseResume, useUpdateCandidate, useUploadResume, type Candidate } from "./queries";
 
 /** Add an interested candidate (`candidate` null) or edit one, in a right-hand sheet. */
 export function CandidateFormSheet({
@@ -52,30 +44,6 @@ export function CandidateFormSheet({
       </SheetContent>
     </Sheet>
   );
-}
-
-/**
- * The sentence under the phone or email field when the check found it taken, or `null`. A match
- * is a candidate the caller can see; with none, another recruiter's candidate only set the flag.
- * Editing a candidate never warns about themselves.
- */
-function duplicateWarning(
-  check: DuplicateCheck,
-  field: "phone" | "email",
-  value: string,
-  selfId: string | undefined,
-): string | null {
-  const taken = field === "phone" ? check.phoneTaken : check.emailTaken;
-  if (!taken) return null;
-  const label = field === "phone" ? "phone number" : "email";
-  const same = (m: DuplicateCheck["matches"][number]) =>
-    field === "phone" ? m.phone === value.replace(/\D/g, "").slice(-10) : m.email === value.trim().toLowerCase();
-  const match = check.matches.find(same);
-  if (match) {
-    if (match.id === selfId) return null;
-    return `${match.name} (${candidateCode(match.code)}) already has this ${label}${match.archivedAt ? " and is archived" : ""}.`;
-  }
-  return `Another recruiter already has a candidate with this ${label}.`;
 }
 
 function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate | null; onCancel: () => void; onSaved: (candidate: Candidate) => void }) {
@@ -160,44 +128,18 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
-    const experienceMonths = experienceToMonths(text("expYears"), text("expMonths"));
-    const currentCtcPaise = rupeeInputToPaise(text("currentCtc"));
-    const expectedCtcPaise = rupeeInputToPaise(text("expectedCtc"));
+    // The same body as the add wizard sends (`candidateBody`, T-2378); `null` = a figure below is not valid.
+    const custom = customFieldsBody(live, texts);
+    const body = candidateBody(text, { gender, source, twoWheeler }, live.length > 0 ? (custom.body ?? {}) : null, { vendor: Boolean(candidate?.vendor) });
     const next = {
-      experience: experienceMonths === undefined ? "Enter whole years and months, up to 50 years." : undefined,
-      currentCtc: currentCtcPaise === undefined ? "Enter the amount in rupees, like 450000 or 450000.50." : undefined,
-      expectedCtc: expectedCtcPaise === undefined ? "Enter the amount in rupees, like 450000 or 450000.50." : undefined,
+      experience: experienceToMonths(text("expYears"), text("expMonths")) === undefined ? EXPERIENCE_PROBLEM : undefined,
+      currentCtc: rupeeInputToPaise(text("currentCtc")) === undefined ? CTC_PROBLEM : undefined,
+      expectedCtc: rupeeInputToPaise(text("expectedCtc")) === undefined ? CTC_PROBLEM : undefined,
       resume: resume ? (resumeProblem(resume) ?? undefined) : undefined,
     };
     setErrors(next);
-    const custom = customFieldsBody(live, texts);
     setCustomErrors(custom.errors ?? {});
-    if (experienceMonths === undefined || currentCtcPaise === undefined || expectedCtcPaise === undefined || next.resume || custom.errors) return;
-
-    const body = {
-      name: text("name"),
-      phone: text("phone"),
-      email: text("email") || null,
-      currentCompany: text("currentCompany") || null,
-      experienceMonths,
-      currentCtcPaise,
-      expectedCtcPaise,
-      noticePeriodDays: wholeOrNull(text("noticePeriodDays")),
-      currentLocation: text("currentLocation") || null,
-      education: text("education") || null,
-      skills: text("skills") || null,
-      dateOfBirth: text("dateOfBirth") || null,
-      gender: gender === "unknown" ? null : gender,
-      sector: text("sector") || null,
-      // A vendor's candidate stays Vendor (T-2056); the API refuses a change.
-      ...(candidate?.vendor ? {} : { source: source === "unknown" ? null : source }),
-      cvSharedWith: text("cvSharedWith") || null,
-      ownsTwoWheeler: TWO_WHEELER_VALUE[twoWheeler],
-      notes: text("notes") || null,
-      ...(live.length > 0 ? { customFields: custom.body } : {}),
-      // Only a vendor's candidate has someone to leave a remark for (T-701); the API refuses it otherwise.
-      ...(candidate?.vendor ? { vendorRemark: text("vendorRemark") || null } : {}),
-    };
+    if (body === null || next.resume || custom.errors) return;
 
     const onSuccess = async (saved: Candidate) => {
       const done = candidate ? `${saved.name} updated.` : `${saved.name} added.`;
