@@ -1,15 +1,19 @@
 "use client";
 
 import { ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
-import { Lock } from "lucide-react";
+import { FileX, Lock } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isNotFound } from "@/lib/api/errors";
 import { useBeforeUnload } from "@/lib/before-unload";
 import { useCurrentUser } from "@/lib/session";
+import { isUuid } from "@/lib/uuid";
 import { canWriteRequirements } from "./format";
 import { useRequirement, type Requirement } from "./queries";
 import { requirementListHref } from "./requirement-wizard";
@@ -31,9 +35,35 @@ export function RequirementWizardPage({ id }: { id: string | null }) {
   return id === null ? <GuardedForm requirement={null} /> : <EditRequirement id={id} />;
 }
 
+/**
+ * An edit link to a requirement that is not there (T-2386c): an id that is not a UUID, or one the API does not find for
+ * this caller (missing, archived or out of scope). Trying again cannot help, so there is only the way back to the list.
+ */
+function RequirementNotFound() {
+  return (
+    <EmptyState
+      icon={FileX}
+      title="Requirement not found"
+      hint="It may have been archived, or the link is wrong. Find it in the list."
+      action={
+        <Button asChild variant="outline">
+          <Link href={requirementListHref()}>Back to requirements</Link>
+        </Button>
+      }
+    />
+  );
+}
+
 function EditRequirement({ id }: { id: string }) {
+  // The API answers an id that is not a UUID with "Validation failed (uuid is expected)"; nothing to ask it.
+  if (!isUuid(id)) return <RequirementNotFound />;
+  return <LoadRequirement id={id} />;
+}
+
+function LoadRequirement({ id }: { id: string }) {
   const { data, isPending, error, refetch } = useRequirement(id);
   if (isPending) return <Skeleton className="h-96" />;
+  if (isNotFound(error)) return <RequirementNotFound />;
   if (error) return <LoadError error={error} onRetry={() => refetch()} />;
   return <GuardedForm key={data.id} requirement={data} />;
 }

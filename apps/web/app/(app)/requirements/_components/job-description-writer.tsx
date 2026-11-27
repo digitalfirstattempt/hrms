@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
+import type { components } from "@/lib/api/schema";
 import { useDraftJobDescription, useJobDescriptionStatus } from "./queries";
 
 /**
@@ -18,7 +19,10 @@ import { useDraftJobDescription, useJobDescriptionStatus } from "./queries";
  * edits the text and saves the requirement. With AI off for the agency (the default) or no key on the server
  * the same panel fills a template instead, and nothing goes to an AI service (T-1910, D-1910).
  */
-export function JobDescriptionWriter({ getTitle, onDraft }: { getTitle: () => string; onDraft: (text: string) => void }) {
+/** Who wrote a draft: the AI service, or the template used when AI is off (`RULES`). */
+export type JobDescriptionSource = components["schemas"]["JobDescriptionDraftResponse"]["source"];
+
+export function JobDescriptionWriter({ getTitle, onDraft }: { getTitle: () => string; onDraft: (text: string, source: JobDescriptionSource) => void }) {
   const status = useJobDescriptionStatus(true);
   const draft = useDraftJobDescription();
   const [open, setOpen] = useState(false);
@@ -40,8 +44,8 @@ export function JobDescriptionWriter({ getTitle, onDraft }: { getTitle: () => st
     draft.mutate(
       { title, skills: skills.trim() || null, experience: experience.trim() || null, notes: notes.trim() || null },
       {
-        onSuccess: ({ description }) => {
-          onDraft(description);
+        onSuccess: ({ description, source }) => {
+          onDraft(description, source);
           setOpen(false);
         },
       },

@@ -26,7 +26,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { trim, trimOrNull } from '../../common/text.js';
-import { GSTIN_PATTERN } from './create-client.dto.js';
+import { GSTIN_PATTERN } from '@fa/shared';
 
 /** What an invoice for one site carries (T-910, D-405, D-407). A field left out or null means "as the client's". */
 export class BillingSiteDto {

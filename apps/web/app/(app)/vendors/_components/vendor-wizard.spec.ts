@@ -1,4 +1,4 @@
-import { PHONE_MESSAGE, VENDOR_STATUS_LABEL, VENDOR_TYPE_LABEL } from "@fa/shared";
+import { MAX_REPLACEMENT_DAYS, MAX_VENDOR_CAP, MAX_VENDOR_SOURCING_CAPACITY, PHONE_MESSAGE, PIN_MESSAGE, VENDOR_STATUS_LABEL, VENDOR_TYPE_LABEL } from "@fa/shared";
 import { describe, expect, it } from "vitest";
 import {
   draftDataFrom,
@@ -193,11 +193,40 @@ describe("stepProblems", () => {
     expect(Object.keys(stepProblems(0, values({})))).toEqual(["name", "city", "contactName", "contactPhone"]);
   });
 
-  it("passes a filled agency step and leaves the email format to the API", () => {
+  it("passes a filled agency step", () => {
     const filled = { name: "Deepa Staffing", city: "Pune", contactName: "Deepa", contactPhone: "9876543210" };
     expect(stepProblems(0, values(filled))).toEqual({});
     expect(stepProblems(0, values({ ...filled, contactPhone: "+91 98765 43210" }))).toEqual({});
-    expect(stepProblems(0, values({ ...filled, contactEmail: "nope" }))).toEqual({});
+  });
+
+  describe("optional formats on the agency step, with the API's sentences (T-2386c)", () => {
+    const filled = { name: "Deepa Staffing", city: "Pune", contactName: "Deepa", contactPhone: "9876543210" };
+    const at = (typed: Record<string, string>) => stepProblems(0, values({ ...filled, ...typed }));
+
+    it("passes them empty and valid", () => {
+      expect(at({ contactEmail: "", gstin: "", basePin: "", alternatePhone: "" })).toEqual({});
+      expect(at({ contactEmail: "Deepa@Agency.example", gstin: "27aapfu0939f1zv", basePin: "411001", alternatePhone: "+91 98765 43211" })).toEqual({});
+    });
+
+    it("refuses an email without a domain, a space or a dot after the @", () => {
+      for (const contactEmail of ["bad@", "nope", "@agency.example", "deepa@agency", "deepa @agency.example"]) {
+        expect(at({ contactEmail })).toEqual({ contactEmail: "Enter a valid email address." });
+      }
+    });
+
+    it("refuses a GSTIN that is not the 15-character pattern", () => {
+      for (const gstin of ["XYZ", "27AAPFU0939F1Z", "27AAPFU0939F1AV"]) {
+        expect(at({ gstin })).toEqual({ gstin: "Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV." });
+      }
+    });
+
+    it("refuses a PIN that is not six digits from 1", () => {
+      for (const basePin of ["12", "011001", "4110011"]) expect(at({ basePin })).toEqual({ basePin: PIN_MESSAGE });
+    });
+
+    it("refuses an alternate mobile that is not an Indian mobile number", () => {
+      expect(at({ alternatePhone: "999" })).toEqual({ alternatePhone: PHONE_MESSAGE });
+    });
   });
 
   it("refuses a malformed phone with the shared sentence (T-1130)", () => {
@@ -209,6 +238,43 @@ describe("stepProblems", () => {
 
   it("needs nothing on the sourcing step", () => {
     expect(stepProblems(1, values({}))).toEqual({});
+  });
+
+  it("checks the sourcing capacity range when typed", () => {
+    expect(stepProblems(1, values({ sourcingCapacity: "1" }))).toEqual({});
+    expect(stepProblems(1, values({ sourcingCapacity: String(MAX_VENDOR_SOURCING_CAPACITY) }))).toEqual({});
+    expect(stepProblems(1, values({ sourcingCapacity: "0" }))).toEqual({ sourcingCapacity: "The sourcing capacity must be at least 1." });
+    expect(stepProblems(1, values({ sourcingCapacity: String(MAX_VENDOR_SOURCING_CAPACITY + 1) }))).toEqual({
+      sourcingCapacity: `The sourcing capacity can be at most ${MAX_VENDOR_SOURCING_CAPACITY}.`,
+    });
+    expect(stepProblems(1, values({ sourcingCapacity: "2.5" }))).toEqual({ sourcingCapacity: "Enter the sourcing capacity as a whole number." });
+  });
+
+  describe("limits and replacement period on the terms step, with the API's sentences (T-2386c)", () => {
+    it("passes them empty and at their bounds", () => {
+      expect(stepProblems(2, values({ maxActiveJobs: "", maxOpenPerJob: "", replacementDays: "" }))).toEqual({});
+      expect(stepProblems(2, values({ maxActiveJobs: "1", maxOpenPerJob: String(MAX_VENDOR_CAP), replacementDays: "0" }))).toEqual({});
+      expect(stepProblems(2, values({ replacementDays: String(MAX_REPLACEMENT_DAYS) }))).toEqual({});
+    });
+
+    it("refuses a limit below 1, above the cap or not whole", () => {
+      expect(stepProblems(2, values({ maxActiveJobs: "-1" }))).toEqual({ maxActiveJobs: "The active-job limit must be at least 1." });
+      expect(stepProblems(2, values({ maxActiveJobs: "0" }))).toEqual({ maxActiveJobs: "The active-job limit must be at least 1." });
+      expect(stepProblems(2, values({ maxActiveJobs: "1.5" }))).toEqual({ maxActiveJobs: "Enter the active-job limit as a whole number." });
+      expect(stepProblems(2, values({ maxOpenPerJob: String(MAX_VENDOR_CAP + 1) }))).toEqual({ maxOpenPerJob: `The open-submission limit can be at most ${MAX_VENDOR_CAP}.` });
+    });
+
+    it("refuses a negative or too long replacement period", () => {
+      expect(stepProblems(2, values({ replacementDays: "-5" }))).toEqual({ replacementDays: "The replacement period cannot be negative." });
+      expect(stepProblems(2, values({ replacementDays: String(MAX_REPLACEMENT_DAYS + 1) }))).toEqual({
+        replacementDays: `The replacement period can be at most ${MAX_REPLACEMENT_DAYS} days.`,
+      });
+      expect(stepProblems(2, values({ replacementDays: "7.5" }))).toEqual({ replacementDays: "Enter the replacement period in whole days." });
+    });
+
+    it("checks them whether or not payout terms are chosen", () => {
+      expect(Object.keys(stepProblems(2, values({ replacementDays: "-5", payoutFlat: "50000", payoutDays: "30" }, "FLAT")))).toEqual(["replacementDays"]);
+    });
   });
 
   it("needs the chosen payout kind's amount and the days, and nothing when there are no terms", () => {

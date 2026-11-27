@@ -77,6 +77,11 @@ export function isForbidden(error: unknown): error is ApiError {
   return error instanceof ApiError && error.status === 403 && error.code !== OUTSIDE_SHIFT && error.code !== ON_LEAVE && !isAgencyBlocked(error);
 }
 
+/** The record is not there for this caller: missing, archived or outside their scope (the API answers 404 for all three). */
+export function isNotFound(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 404;
+}
+
 /** The validation sentence(s) for the property `name` (the API's name for it), or `null`. */
 export function fieldMessage(error: unknown, name: string): string | null {
   if (!(error instanceof ApiError)) return null;

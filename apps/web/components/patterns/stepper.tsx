@@ -46,7 +46,7 @@ export function Stepper({
 }) {
   const tabs = variant === "tabs";
   return (
-    <div className={cn("grid gap-2", tabs && "min-w-0 overflow-x-auto")}>
+    <div className={cn("grid gap-2", tabs && "relative min-w-0 overflow-x-auto")}>
       <ol aria-label={label} className={cn("flex items-center gap-2", tabs && "items-stretch gap-0 border-b")}>
         {steps.map((step, index) => {
           const active = index === current;

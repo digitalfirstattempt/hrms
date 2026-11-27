@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { GST_STATES, gstinCheckChar, gstStateName, isGstinChecksumValid, panOfGstin, placeOfSupplyOf } from "./gst-states.js";
+import { GST_STATES, GSTIN_PATTERN, gstinCheckChar, gstStateName, isGstinChecksumValid, panOfGstin, placeOfSupplyOf } from "./gst-states.js";
+
+describe("GSTIN_PATTERN (T-2386c)", () => {
+  it("accepts a 15-character GSTIN in upper case", () => {
+    expect(GSTIN_PATTERN.test("27AAPFU0939F1ZV")).toBe(true);
+  });
+
+  it("refuses short, lower-case and malformed ones", () => {
+    for (const gstin of ["XYZ", "27AAPFU0939F1Z", "27aapfu0939f1zv", "27AAPFU0939F0ZV", "27AAPFU0939F1AV", ""]) {
+      expect(GSTIN_PATTERN.test(gstin)).toBe(false);
+    }
+  });
+});
 
 describe("GST_STATES", () => {
   it("has unique two-digit codes in ascending order", () => {

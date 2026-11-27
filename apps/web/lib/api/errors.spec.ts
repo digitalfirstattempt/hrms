@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, errorMessage, fieldMessage, isForbidden, isOutsideShift, unplacedMessages, unwrap } from "./errors";
+import { ApiError, errorMessage, fieldMessage, isForbidden, isNotFound, isOutsideShift, unplacedMessages, unwrap } from "./errors";
 
 const FALLBACK = "Something went wrong. Try again.";
 const NETWORK = "Can't reach the server. Check your connection and try again.";
@@ -125,6 +125,16 @@ describe("validation fields", () => {
     const conflict = await caught(unwrap(result(409, { error: { message: "Already exists." } })));
     expect(unplacedMessages(conflict, new Set(["name"]))).toEqual(["Already exists."]);
     expect(unplacedMessages(new TypeError("x"), new Set())).toEqual([NETWORK]);
+  });
+});
+
+describe("isNotFound (T-2386c)", () => {
+  it("is true only for an ApiError with status 404", () => {
+    expect(isNotFound(new ApiError(404, ["Draft not found."]))).toBe(true);
+    expect(isNotFound(new ApiError(400, ["Validation failed (uuid is expected)"]))).toBe(false);
+    expect(isNotFound(new ApiError(403, ["Forbidden"]))).toBe(false);
+    expect(isNotFound(new Error("404"))).toBe(false);
+    expect(isNotFound(null)).toBe(false);
   });
 });
 

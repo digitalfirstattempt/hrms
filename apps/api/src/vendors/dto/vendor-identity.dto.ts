@@ -23,7 +23,7 @@ import {
   IFSC_PATTERN,
   PAN_PATTERN,
 } from '../../employees/dto/update-employee-identity.dto.js';
-import { GSTIN_PATTERN } from '../../clients/dto/create-client.dto.js';
+import { GSTIN_PATTERN } from '@fa/shared';
 import { trimOrNull } from '../../common/text.js';
 
 /** A GSTIN's last character is a check character over the other 14: a mistyped digit fails it (D-203). */

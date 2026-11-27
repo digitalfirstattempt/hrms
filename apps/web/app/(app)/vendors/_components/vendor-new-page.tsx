@@ -10,13 +10,18 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isNotFound } from "@/lib/api/errors";
 import { useBeforeUnload } from "@/lib/before-unload";
 import { useCurrentUser } from "@/lib/session";
+import { isUuid } from "@/lib/uuid";
 import { useVendorDraft, type VendorDraft } from "./queries";
 import { VendorForm } from "./vendor-form";
 import { vendorReturnHref } from "./vendor-wizard";
 
 /** What an ended draft says in place of the form (T-2386b): the API returns drafts in every state. */
+/** A `?draft=` that is not there (T-2386c): not a UUID, or not found for this caller. Trying again cannot help. */
+const MISSING_DRAFT = { title: "Draft not found", hint: "It may have been discarded, or the link is wrong. Start a new vendor if you need one." };
+
 const ENDED_DRAFT: Record<Exclude<VendorDraftState, "OPEN">, { title: string; hint: string }> = {
   SUBMITTED: { title: "This draft was already added", hint: "The vendor was added from it. Find it in the list." },
   DISCARDED: { title: "This draft was discarded", hint: "It can no longer be resumed. Start a new vendor if you need one." },
@@ -41,32 +46,35 @@ export function VendorNewPage() {
 
 function NewVendor() {
   const searchParams = useSearchParams();
-  const draftId = searchParams.get("draft");
+  const draftParam = searchParams.get("draft");
+  // The API answers an id that is not a UUID with "Validation failed (uuid is expected)"; nothing to ask it.
+  const badDraft = draftParam !== null && !isUuid(draftParam);
+  const draftId = badDraft ? null : draftParam;
   const from = searchParams.get("from");
   const draft = useVendorDraft(draftId);
   // The draft as first loaded: the form keeps it even if a later refetch fails or says SUBMITTED (the submit ends the
   // draft before the page leaves).
   const [first, setFirst] = useState<VendorDraft | null>(null);
   if (draft.data && first === null) setFirst(draft.data);
+  const noForm = ({ title, hint }: { title: string; hint: string }) => (
+    <EmptyState
+      icon={FileX}
+      title={title}
+      hint={hint}
+      action={
+        <Button asChild variant="outline">
+          <Link href={vendorReturnHref(from)}>{from === "onboarding" ? "Back to onboarding" : "Back to vendors"}</Link>
+        </Button>
+      }
+    />
+  );
+  if (badDraft) return noForm(MISSING_DRAFT);
   if (draftId === null) return <NewVendorForm draft={null} from={from} />;
   if (first) {
-    if (first.state !== "OPEN") {
-      const ended = ENDED_DRAFT[first.state];
-      return (
-        <EmptyState
-          icon={FileX}
-          title={ended.title}
-          hint={ended.hint}
-          action={
-            <Button asChild variant="outline">
-              <Link href={vendorReturnHref(from)}>{from === "onboarding" ? "Back to onboarding" : "Back to vendors"}</Link>
-            </Button>
-          }
-        />
-      );
-    }
+    if (first.state !== "OPEN") return noForm(ENDED_DRAFT[first.state]);
     return <NewVendorForm key={first.id} draft={first} from={from} />;
   }
+  if (isNotFound(draft.error)) return noForm(MISSING_DRAFT);
   if (draft.error) return <LoadError error={draft.error} onRetry={() => draft.refetch()} />;
   return <Skeleton className="h-96" />;
 }

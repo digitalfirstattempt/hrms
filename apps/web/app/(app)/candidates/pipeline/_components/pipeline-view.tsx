@@ -28,11 +28,10 @@ import { MoveDialog, type MoveRequest } from "./move-dialog";
 import type { Submission } from "./queries";
 import { StageColumn } from "./stage-column";
 import { SubmissionSheet } from "./submission-sheet";
+import { isUuid } from "@/lib/uuid";
 
 /** The status select value for "every status". */
 const ANY = "any";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** "Showing only this candidate", with a way back to the whole board. */
 function CandidateFilter({ candidateId, onClear }: { candidateId: string; onClear: () => void }) {
@@ -70,7 +69,7 @@ function PipelineBoard() {
   const { searchParams, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const candidateParam = searchParams.get("candidate");
-  const candidateId = candidateParam && UUID.test(candidateParam) ? candidateParam : undefined;
+  const candidateId = candidateParam && isUuid(candidateParam) ? candidateParam : undefined;
   const status = SUBMISSION_STATUSES.find((s) => s === searchParams.get("status"));
   const origin = SUBMISSION_ORIGINS.find((o) => o === searchParams.get("origin"));
   const columns = status ? [SUBMISSION_STATUS_STAGE[status]] : STAGES;

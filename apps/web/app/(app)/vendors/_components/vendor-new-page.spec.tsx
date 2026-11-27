@@ -51,6 +51,7 @@ vi.mock("./vendor-form", () => ({
   ),
 }));
 
+const DRAFT_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const draft = (state: VendorDraft["state"]) => ({ id: "d1", state, step: 1, data: {} }) as VendorDraft;
 const loaded = (data: VendorDraft | undefined, error: Error | null = null, refetch = vi.fn()) => ({ data, error, refetch });
 
@@ -116,26 +117,45 @@ describe("VendorNewPage without a draft", () => {
 
 describe("VendorNewPage with ?draft", () => {
   it("loads the open draft into the form", () => {
-    mocks.search = "draft=d1";
+    mocks.search = `draft=${DRAFT_ID}`;
     mocks.useVendorDraft.mockReturnValue(loaded(draft("OPEN")));
     render(<VendorNewPage />);
-    expect(mocks.useVendorDraft).toHaveBeenCalledWith("d1");
+    expect(mocks.useVendorDraft).toHaveBeenCalledWith(DRAFT_ID);
     expect(screen.getByText("Vendor form from draft d1")).toBeTruthy();
   });
 
   it("shows nothing of the form while the draft loads", () => {
-    mocks.search = "draft=d1";
+    mocks.search = `draft=${DRAFT_ID}`;
     render(<VendorNewPage />);
     expect(screen.queryByText(/Vendor form/)).toBeNull();
   });
 
-  it("shows the API's sentence and Try again when the draft fails to load", async () => {
-    mocks.search = "draft=d1";
+  it("shows the not-found state without Try again for a draft id that is not a UUID, and asks the API nothing (T-2386c)", () => {
+    mocks.search = "draft=zzz";
+    render(<VendorNewPage />);
+    expect(screen.getByRole("heading", { name: "Draft not found" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Back to vendors" }).getAttribute("href")).toBe("/vendors");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByText(/Vendor form/)).toBeNull();
+    expect(mocks.useVendorDraft).toHaveBeenLastCalledWith(null);
+  });
+
+  it("shows the same not-found state for a draft missing or out of scope (404), linked back to onboarding when it started there", () => {
+    mocks.search = `draft=${DRAFT_ID}&from=onboarding`;
+    mocks.useVendorDraft.mockReturnValue(loaded(undefined, new ApiError(404, ["Draft not found."])));
+    render(<VendorNewPage />);
+    expect(screen.getByRole("heading", { name: "Draft not found" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Back to onboarding" }).getAttribute("href")).toBe("/vendors/onboarding");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("keeps the API's sentence and Try again for another failure", async () => {
+    mocks.search = `draft=${DRAFT_ID}`;
     const refetch = vi.fn();
-    mocks.useVendorDraft.mockReturnValue(loaded(undefined, new ApiError(404, ["Draft not found."]), refetch));
+    mocks.useVendorDraft.mockReturnValue(loaded(undefined, new ApiError(503, ["The server is busy. Try again."]), refetch));
     const user = userEvent.setup();
     render(<VendorNewPage />);
-    expect(screen.getByText("Draft not found.")).toBeTruthy();
+    expect(screen.getByText("The server is busy. Try again.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalledOnce();
   });
@@ -145,7 +165,7 @@ describe("VendorNewPage with ?draft", () => {
     ["DISCARDED", "This draft was discarded"],
     ["EXPIRED", "This draft has expired"],
   ] as const)("shows a %s draft as ended, with a link back to the list, not the form (T-2386b)", (state, title) => {
-    mocks.search = "draft=d1";
+    mocks.search = `draft=${DRAFT_ID}`;
     mocks.useVendorDraft.mockReturnValue(loaded(draft(state)));
     render(<VendorNewPage />);
     expect(screen.getByRole("heading", { name: title })).toBeTruthy();
@@ -154,14 +174,14 @@ describe("VendorNewPage with ?draft", () => {
   });
 
   it("links an ended draft back to onboarding when it started there", () => {
-    mocks.search = "draft=d1&from=onboarding";
+    mocks.search = `draft=${DRAFT_ID}&from=onboarding`;
     mocks.useVendorDraft.mockReturnValue(loaded(draft("EXPIRED")));
     render(<VendorNewPage />);
     expect(screen.getByRole("link", { name: "Back to onboarding" }).getAttribute("href")).toBe("/vendors/onboarding");
   });
 
   it("keeps the form once loaded when a refetch after the add says SUBMITTED", () => {
-    mocks.search = "draft=d1";
+    mocks.search = `draft=${DRAFT_ID}`;
     mocks.useVendorDraft.mockReturnValue(loaded(draft("OPEN")));
     const { rerender } = render(<VendorNewPage />);
     mocks.useVendorDraft.mockReturnValue(loaded(draft("SUBMITTED")));

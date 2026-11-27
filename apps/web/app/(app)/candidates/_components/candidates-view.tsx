@@ -21,6 +21,7 @@ import { useListParams } from "@/lib/list-params";
 import { useOpenCreateFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
+import { isUuid } from "@/lib/uuid";
 import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { whatsappLink } from "@/lib/whatsapp";
@@ -31,14 +32,13 @@ import { useCandidateFields } from "@/lib/candidate-fields";
 import { CustomFieldFilter, customFieldQuery } from "./custom-field-filter";
 import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
 import { CANDIDATE_PANEL_KEYS, candidatePanelCount, searchFormChanges } from "./list-filters";
+import { LocationFilter } from "./location-filter";
 import { OwnerFilter } from "./owner-filter";
 import { useCandidates, type Candidate } from "./queries";
 import { VendorFilter } from "./vendor-filter";
 import { ViewSwitch } from "./view-switch";
 
 const ALL = "all";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Notice periods the filter offers, in days; 0 means "can join at once". */
 const NOTICE_CHOICES = [0, 15, 30, 60, 90] as const;
@@ -128,11 +128,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   useOpenCreateFromUrl(true, () => setEditing("new"));
   // `?candidate=<id>` (linked from a follow-up, T-410, or picked in ⌘K, T-769) opens that candidate's detail, also when the page is already open.
   const candidateParam = searchParams.get("candidate");
-  const [openId, setOpenId] = useState<string | null>(candidateParam && UUID.test(candidateParam) ? candidateParam : null);
+  const [openId, setOpenId] = useState<string | null>(candidateParam && isUuid(candidateParam) ? candidateParam : null);
   const [seenParam, setSeenParam] = useState(candidateParam);
   if (seenParam !== candidateParam) {
     setSeenParam(candidateParam);
-    if (candidateParam && UUID.test(candidateParam)) setOpenId(candidateParam);
+    if (candidateParam && isUuid(candidateParam)) setOpenId(candidateParam);
   }
 
   const fields = useCandidateFields();
@@ -213,16 +213,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
             // Typed boxes save when the panel closes, before they unmount.
             onOpenChange={(isOpen) => !isOpen && formRef.current?.requestSubmit()}
           >
-            <Input
-              key={location}
-              form={SEARCH_FORM}
-              name="location"
-              defaultValue={location}
-              placeholder="Location"
-              aria-label="Filter by location"
-              className="w-full"
-              maxLength={80}
-            />
+            <LocationFilter form={SEARCH_FORM} value={location} />
             <Select value={notice === undefined ? ALL : String(notice)} onValueChange={(v) => setParams({ notice: v === ALL ? null : v, page: null })}>
               <SelectTrigger className="w-full" aria-label="Filter by notice period">
                 <SelectValue />

@@ -8,6 +8,7 @@ import {
   CLIENT_SOURCING_FEE_BASES,
   CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
+  GSTIN_PATTERN,
   type ClientBillingCycle,
   type ClientDropPayoutRule,
   type ClientFeeCtcBasis,
@@ -38,9 +39,6 @@ import {
 import { OptionalDay } from '../../common/optional-day.js';
 import { trim, trimOrNull } from '../../common/text.js';
 import { SetClientCommercialDto } from './set-client-commercial.dto.js';
-
-/** GSTIN: 2-digit state code, PAN (5 letters, 4 digits, 1 letter), entity number, `Z`, check character. */
-export const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 /** Largest value of a Prisma `Int` column (₹2.14 crore in paise). */
 const INT_MAX = 2_147_483_647;

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   ask: vi.fn(),
   upload: vi.fn(),
+  draft: vi.fn(),
 }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", name: "Deepa", role: "BOSS" }) }));
 vi.mock("@/components/patterns/client-picker", () => ({
@@ -28,7 +29,7 @@ vi.mock("./queries", () => {
     useAskStatus: () => write(mocks.ask),
     useUploadJdFile: () => write(mocks.upload),
     useJobDescriptionStatus: () => ({ data: { enabled: false } }),
-    useDraftJobDescription: () => write(vi.fn()),
+    useDraftJobDescription: () => write(mocks.draft),
   };
 });
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -125,6 +126,74 @@ describe("RequirementWizardForm in edit mode", () => {
     expect(mocks.update).toHaveBeenCalledOnce();
   });
 
+  it("sends one save for two rapid submits while the first is in flight (T-2386c)", () => {
+    // The mutation never settles here, as a real request is still running when the second click lands.
+    setup();
+    const form = (screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).closest("form") as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(mocks.update).toHaveBeenCalledOnce();
+  });
+
+  it("lets Save changes try again after the save fails", () => {
+    mocks.update.mockImplementation((_vars: unknown, options: { onError: (error: Error) => void }) => options.onError(new Error("Network down")));
+    setup();
+    const form = (screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).closest("form") as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(mocks.update).toHaveBeenCalledTimes(2);
+  });
+
+  it("clears the range error once the maximum is corrected, and when only the minimum changes (T-2386c)", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    await user.type(screen.getByLabelText("Experience from (years)"), "5");
+    await user.type(screen.getByLabelText("Experience up to (years)"), "2");
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    expect(screen.getByText("The maximum experience cannot be below the minimum.")).toBeTruthy();
+    await user.type(screen.getByLabelText("Experience up to (years)"), "0");
+    expect(screen.queryByText("The maximum experience cannot be below the minimum.")).toBeNull();
+    // Its pair: changing the minimum clears the maximum's error too.
+    await user.clear(screen.getByLabelText("Experience up to (years)"));
+    await user.type(screen.getByLabelText("Experience up to (years)"), "1");
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    expect(screen.getByText("The maximum experience cannot be below the minimum.")).toBeTruthy();
+    await user.clear(screen.getByLabelText("Experience from (years)"));
+    expect(screen.queryByText("The maximum experience cannot be below the minimum.")).toBeNull();
+  });
+
+  it("keeps an error on another field when one field changes", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    await user.type(screen.getByLabelText("Experience from (years)"), "5");
+    await user.type(screen.getByLabelText("Experience up to (years)"), "2");
+    await user.type(screen.getByLabelText(/Salary from/), "abc");
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    expect(screen.getByText("Enter rupees, like 25000.")).toBeTruthy();
+    await user.type(screen.getByLabelText("Experience up to (years)"), "0");
+    expect(screen.getByText("Enter rupees, like 25000.")).toBeTruthy();
+    await user.type(screen.getByLabelText(/Salary from/), "1");
+    expect(screen.queryByText("Enter rupees, like 25000.")).toBeNull();
+  });
+
+  it("says a template filled the description when AI is off, and the AI draft when it wrote it (T-2386c)", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    mocks.draft.mockImplementation((_body: unknown, options: { onSuccess: (r: { description: string; source: "AI" | "RULES" }) => void }) =>
+      options.onSuccess({ description: "About the role:", source: "RULES" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Fill from template" }));
+    await user.click(screen.getByRole("button", { name: "Fill template" }));
+    expect(screen.getByText("The template replaced an empty description.")).toBeTruthy();
+    expect(screen.queryByText(/The AI draft/)).toBeNull();
+    mocks.draft.mockImplementation((_body: unknown, options: { onSuccess: (r: { description: string; source: "AI" | "RULES" }) => void }) =>
+      options.onSuccess({ description: "Written by AI", source: "AI" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Fill from template" }));
+    await user.click(screen.getByRole("button", { name: "Fill template" }));
+    expect(screen.getByText("The AI draft replaced your text.")).toBeTruthy();
+  });
+
   it("points the back link and the breadcrumb at the list with this requirement open, through onBack", async () => {
     const user = setup();
     const back = screen.getByRole("link", { name: /Back to requirements/ });
@@ -158,6 +227,18 @@ describe("RequirementWizardForm in add mode", () => {
     setup(null);
     expect(screen.getByRole("link", { name: /Back to requirements/ }).getAttribute("href")).toBe("/requirements");
     expect(screen.getByRole("link", { name: "Requirements" }).getAttribute("href")).toBe("/requirements");
+  });
+
+  it("sends one create for two rapid submits on Review while the first is in flight (T-2386c)", async () => {
+    const user = setup(null);
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    await user.type(screen.getByLabelText(/Job title/), "Support executive");
+    await user.type(screen.getByLabelText(/Openings/), "2");
+    for (let i = 0; i < 3; i += 1) await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    const form = (screen.getByRole("button", { name: "Add requirement" }) as HTMLButtonElement).closest("form") as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(mocks.create).toHaveBeenCalledOnce();
   });
 
   it("disables Add requirement after the create succeeds until the page leaves", async () => {

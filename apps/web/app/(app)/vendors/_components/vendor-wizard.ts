@@ -1,6 +1,12 @@
 import {
+  GSTIN_PATTERN,
+  MAX_REPLACEMENT_DAYS,
+  MAX_VENDOR_CAP,
+  MAX_VENDOR_SOURCING_CAPACITY,
   normalizePhone,
   PHONE_MESSAGE,
+  PIN_MESSAGE,
+  PIN_PATTERN,
   VENDOR_DRAFT_TEXT_FIELDS,
   VENDOR_SPECIALTY_LABEL,
   VENDOR_STATUS_LABEL,
@@ -67,10 +73,30 @@ export function firstStepWithFieldError(fields: Readonly<Record<string, readonly
 }
 
 /**
- * What is missing on step `step`, by input name. It stops the vendor going on with an empty required field
- * or a phone that is not an Indian mobile number (the `@fa/shared` rule the API uses, T-1130, D-650); the other
- * formats (email), ranges and the payout rules stay with the API, which checks everything again when the vendor
- * is added (the wizard goes back to the step it refuses).
+ * An email the API's `@IsEmail` could accept: one `@`, no spaces, a dot in the domain. It is a first check only (no
+ * shared rule exists for email); the API decides, and its sentence shows by the field when it refuses.
+ */
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
+
+/**
+ * The problem with a typed whole number that must be from `min` to `max`, with the API's sentences, or `null` when it is
+ * empty (cleared) or fine.
+ */
+function wholeProblem(typed: string, range: { min: number; max: number }, sentences: { whole: string; below: string; above: string }): string | null {
+  if (typed === "") return null;
+  const n = Number(typed);
+  if (!Number.isInteger(n)) return sentences.whole;
+  if (n < range.min) return sentences.below;
+  if (n > range.max) return sentences.above;
+  return null;
+}
+
+/**
+ * What is wrong on step `step`, by input name (T-2386c: every format the API checks on these fields, with the same
+ * `@fa/shared` rules and the same sentences): an empty required field, a phone or alternate mobile that is not an
+ * Indian mobile number (T-1130, D-650), an email, GSTIN or PIN in the wrong shape, a sourcing capacity, job limit or
+ * replacement period out of range, and the chosen payout kind's missing amount. The API checks everything again when
+ * the vendor is added (the wizard goes back to the step it refuses).
  */
 export function stepProblems(step: number, values: VendorWizardValues): Record<string, string> {
   const problems: Record<string, string> = {};
@@ -81,6 +107,41 @@ export function stepProblems(step: number, values: VendorWizardValues): Record<s
     const phone = values.text("contactPhone");
     if (!phone) problems.contactPhone = "Enter the phone number.";
     else if (normalizePhone(phone) === null) problems.contactPhone = PHONE_MESSAGE;
+    const email = values.text("contactEmail");
+    if (email && !EMAIL_SHAPE.test(email)) problems.contactEmail = "Enter a valid email address.";
+    // The API upper-cases the GSTIN before it checks it.
+    const gstin = values.text("gstin");
+    if (gstin && !GSTIN_PATTERN.test(gstin.toUpperCase())) problems.gstin = "Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.";
+    const alternate = values.text("alternatePhone");
+    if (alternate && normalizePhone(alternate) === null) problems.alternatePhone = PHONE_MESSAGE;
+    const pin = values.text("basePin");
+    if (pin && !PIN_PATTERN.test(pin)) problems.basePin = PIN_MESSAGE;
+  }
+  if (step === 1) {
+    const capacity = wholeProblem(values.text("sourcingCapacity"), { min: 1, max: MAX_VENDOR_SOURCING_CAPACITY }, {
+      whole: "Enter the sourcing capacity as a whole number.",
+      below: "The sourcing capacity must be at least 1.",
+      above: `The sourcing capacity can be at most ${MAX_VENDOR_SOURCING_CAPACITY}.`,
+    });
+    if (capacity) problems.sourcingCapacity = capacity;
+  }
+  if (step === 2) {
+    const limit = (name: "maxActiveJobs" | "maxOpenPerJob", noun: string) => {
+      const problem = wholeProblem(values.text(name), { min: 1, max: MAX_VENDOR_CAP }, {
+        whole: `Enter the ${noun} as a whole number.`,
+        below: `The ${noun} must be at least 1.`,
+        above: `The ${noun} can be at most ${MAX_VENDOR_CAP}.`,
+      });
+      if (problem) problems[name] = problem;
+    };
+    limit("maxActiveJobs", "active-job limit");
+    limit("maxOpenPerJob", "open-submission limit");
+    const replacement = wholeProblem(values.text("replacementDays"), { min: 0, max: MAX_REPLACEMENT_DAYS }, {
+      whole: "Enter the replacement period in whole days.",
+      below: "The replacement period cannot be negative.",
+      above: `The replacement period can be at most ${MAX_REPLACEMENT_DAYS} days.`,
+    });
+    if (replacement) problems.replacementDays = replacement;
   }
   if (step === 2 && values.payoutKind !== null) {
     if (values.payoutKind === "PERCENT_OF_CTC" && !values.text("payoutPercent")) problems.payoutPercent = "Enter the percentage of CTC.";

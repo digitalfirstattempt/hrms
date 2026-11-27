@@ -3,6 +3,7 @@ import {
   MAX_PAYOUT_BASIS_POINTS,
   MAX_PAYOUT_DAYS,
   MAX_PAYOUT_PAISE,
+  MAX_REPLACEMENT_DAYS,
   MAX_VENDOR_CITY_LENGTH,
   MAX_VENDOR_PREFERRED_CITIES,
   MAX_VENDOR_CAP,
@@ -47,11 +48,8 @@ import { Transform, Type } from 'class-transformer';
 import { ValidateNested } from 'class-validator';
 
 import { toPhone } from '../../candidates/phone.js';
-import { GSTIN_PATTERN } from '../../clients/dto/create-client.dto.js';
+import { GSTIN_PATTERN } from '@fa/shared';
 import { trim, trimOrNull } from '../../common/text.js';
-
-/** Longest replacement period, in days (ten years); the database CHECK holds the same bound. */
-export const MAX_REPLACEMENT_DAYS = 3650;
 
 /** Optional, but `null` fails: for required columns that have a default or come from the session. */
 const unlessUndefined = ValidateIf(
@@ -60,7 +58,9 @@ const unlessUndefined = ValidateIf(
 
 /** A state typed in any case becomes the listed spelling; anything else is kept so `@IsIn` refuses it. */
 export const toState = ({ value }: { value: unknown }): unknown =>
-  typeof value === 'string' ? (canonicalStateName(value) ?? value.trim()) : value;
+  typeof value === 'string'
+    ? (canonicalStateName(value) ?? value.trim())
+    : value;
 
 const toPhoneOrNull = ({ value }: { value: unknown }): unknown =>
   value === null || value === '' ? null : toPhone({ value });
@@ -81,9 +81,7 @@ export class VendorWorkingLocationDto {
 }
 
 /** The pairs without repeats (city compared without case, per state). */
-export function distinctLocations(
-  value: unknown,
-): unknown {
+export function distinctLocations(value: unknown): unknown {
   if (!Array.isArray(value)) return value;
   const seen = new Set<string>();
   return value.filter((item: unknown) => {
