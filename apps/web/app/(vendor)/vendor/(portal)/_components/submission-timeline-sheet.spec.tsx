@@ -20,6 +20,13 @@ const submission = (extra: Partial<VendorSubmission> = {}) =>
     payout: null,
     rejection: null,
     remark: null,
+    job: { title: "Cook", code: 12, clientName: "Deepa Textiles" },
+    resume: { fileName: "deepa.pdf", mimeType: "application/pdf", sizeBytes: 1000, uploadedAt: "2026-11-01T06:00:00.000Z" },
+    experienceMonths: 30,
+    currentLocation: "Pune",
+    currentCtcPaise: 24_000_000,
+    expectedCtcPaise: 30_000_000,
+    noticePeriodDays: 30,
     ...extra,
   }) as VendorSubmission;
 
@@ -59,13 +66,81 @@ describe("SubmissionTimelineSheet (T-2375, spec V7, PT-13)", () => {
     mocks.history = history([{ status: "JOINING", at: "2026-11-20T06:00:00.000Z" }]);
     render(
       <SubmissionTimelineSheet
-        submission={submission({ stage: "JOINED", status: "JOINING", payout: { status: "PAID", onHold: false, dueOn: "2026-12-03", paidOn: "2026-12-05" } })}
+        submission={submission({ stage: "JOINED", status: "JOINING", payout: { status: "PAID", onHold: false, dueOn: "2026-12-03", paidOn: "2026-12-05", eligible: false } })}
         onOpenChange={vi.fn()}
       />,
     );
     const steps = screen.getAllByRole("listitem");
     expect(steps[8]?.getAttribute("data-state")).toBe("current");
     expect(screen.getByText("The payout was paid on 5 Dec 2026. The amount is on the Payouts page.")).toBeTruthy();
+  });
+
+  it("keeps Payout eligible upcoming for a payout the client has not paid for, past its own due day (T-2396: Expected on the Payouts page)", () => {
+    mocks.history = history([{ status: "JOINING", at: "2026-11-20T06:00:00.000Z" }]);
+    render(
+      <SubmissionTimelineSheet
+        submission={submission({ stage: "JOINED", status: "JOINING", payout: { status: "DUE", onHold: false, dueOn: "2020-01-01", paidOn: null, eligible: false } })}
+        onOpenChange={vi.fn()}
+      />,
+    );
+    const steps = screen.getAllByRole("listitem");
+    expect(steps[6]?.getAttribute("data-state")).toBe("current");
+    expect(steps[7]?.getAttribute("data-state")).toBe("upcoming");
+    expect(screen.queryByText(/due since/)).toBeNull();
+    expect(screen.getByText(/under Expected on the Payouts page/)).toBeTruthy();
+  });
+
+  describe("the job and the client (T-2396)", () => {
+    const facts = () => within(screen.getByRole("dialog")).getByLabelText("Job and client");
+
+    it("shows the job's title and code and the client's name", () => {
+      render(<SubmissionTimelineSheet submission={submission()} onOpenChange={vi.fn()} />);
+      expect(facts().textContent).toContain("Cook");
+      expect(facts().textContent).toContain("REQ-0012");
+      expect(within(facts()).getByText("Deepa Textiles")).toBeTruthy();
+    });
+
+    it("says Confidential Client when the API sends no client name", () => {
+      render(<SubmissionTimelineSheet submission={submission({ job: { title: "Driver", code: 7, clientName: null } })} onOpenChange={vi.fn()} />);
+      expect(within(facts()).getByText("Confidential Client")).toBeTruthy();
+      expect(facts().textContent).toContain("REQ-0007");
+    });
+
+    it("shows no job for a candidate that was not put forward for one", () => {
+      mocks.history = history([]);
+      render(<SubmissionTimelineSheet submission={submission({ stage: null, status: null, statusLabel: null, job: null })} onOpenChange={vi.fn()} />);
+      expect(within(screen.getByRole("dialog")).queryByLabelText("Job and client")).toBeNull();
+    });
+  });
+
+  describe("a candidate saved but not put forward (T-2396)", () => {
+    const saved = (extra: Partial<VendorSubmission> = {}) => submission({ stage: null, status: null, statusLabel: null, job: null, ...extra });
+
+    it("marks no step done or current, shows the Not put forward pill and no Submitted pill or date", () => {
+      mocks.history = history([]);
+      render(<SubmissionTimelineSheet submission={saved()} onOpenChange={vi.fn()} />);
+      const steps = screen.getAllByRole("listitem");
+      expect(steps.map((step) => step.getAttribute("data-state"))).toEqual(Array.from({ length: 9 }, () => "upcoming"));
+      expect(steps.some((step) => step.getAttribute("aria-current"))).toBe(false);
+      expect(screen.getByText("Not put forward")).toBeTruthy();
+      // "Submitted" is only the first step's label now, with no time under it.
+      expect(screen.getAllByText(/Submitted/)).toHaveLength(1);
+      expect(steps[0]?.querySelector("time")).toBeNull();
+      expect(steps[0]?.textContent).not.toMatch(/2026/);
+    });
+
+    it("tells the vendor what is missing and who can add it", () => {
+      mocks.history = history([]);
+      render(<SubmissionTimelineSheet submission={saved({ expectedCtcPaise: null })} onOpenChange={vi.fn()} />);
+      expect(screen.getByText(/It cannot be put forward until these details are filled in: expected CTC\. You cannot change a saved candidate's details here, so ask First Attempt/)).toBeTruthy();
+    });
+
+    it("stays read-only: the next step is Put forward in My submissions, not a button here", () => {
+      mocks.history = history([]);
+      render(<SubmissionTimelineSheet submission={saved()} onOpenChange={vi.fn()} />);
+      expect(screen.getByText(/Use Put forward in My submissions/)).toBeTruthy();
+      expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Close"]);
+    });
   });
 
   it("shows the remark and the reason First Attempt left", () => {

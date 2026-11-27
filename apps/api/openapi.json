@@ -86652,6 +86652,26 @@
           "password"
         ]
       },
+      "VendorSubmissionJob": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "title",
+          "code",
+          "clientName"
+        ]
+      },
       "VendorRejection": {
         "type": "object",
         "properties": {
@@ -86685,13 +86705,17 @@
             "type": "string",
             "nullable": true,
             "example": "2026-12-05"
+          },
+          "eligible": {
+            "type": "boolean"
           }
         },
         "required": [
           "status",
           "onHold",
           "dueOn",
-          "paidOn"
+          "paidOn",
+          "eligible"
         ]
       },
       "VendorSubmissionResponse": {
@@ -86772,6 +86796,15 @@
             ],
             "nullable": true
           },
+          "job": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorSubmissionJob"
+              }
+            ]
+          },
           "stageLabel": {
             "type": "string",
             "nullable": true
@@ -86817,6 +86850,7 @@
           "status",
           "statusLabel",
           "stage",
+          "job",
           "stageLabel",
           "rejection",
           "remark",

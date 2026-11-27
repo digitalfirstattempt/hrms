@@ -59,7 +59,12 @@ vi.mock("./queries", () => ({
 // The picker itself is covered elsewhere: here only what the wizard hands it.
 vi.mock("./requirement-answers", async (importActual) => ({
   ...(await importActual<typeof import("./requirement-answers")>()),
-  RequirementAnswers: ({ value }: { value: { id: string; label: string } | null }) => <p data-testid="chosen">{value ? `${value.id} ${value.label}` : "none"}</p>,
+  RequirementAnswers: ({ value, questionError }: { value: { id: string; label: string } | null; questionError?: string }) => (
+    <>
+      <p data-testid="chosen">{value ? `${value.id} ${value.label}` : "none"}</p>
+      {questionError && <p data-testid="question-error">{questionError}</p>}
+    </>
+  ),
 }));
 
 import { SubmitCandidateWizard } from "./submit-candidate-wizard";
@@ -87,6 +92,7 @@ async function fillToReview() {
   await user.type(screen.getByLabelText(/Current location/), "Pune");
   await user.type(screen.getByLabelText("Experience in years"), "2");
   await user.type(screen.getByLabelText(/Current CTC/), "240000");
+  await user.type(screen.getByLabelText(/Expected CTC/), "300000");
   await user.click(screen.getByRole("combobox", { name: /Notice period/ }));
   await user.click(await screen.findByRole("option", { name: "30 days" }));
   await user.click(primary("Continue"));
@@ -114,6 +120,8 @@ describe("SubmitCandidateWizard job from the link (T-2372, T-2375)", () => {
     mocks.job = "r1";
     render(<SubmitCandidateWizard />);
     expect(stepHeading()).toBe("Candidate details");
+    // No question to answer: the job's tab is done and shows the job.
+    expect(screen.getByText("Cook · Pune")).toBeTruthy();
     const card = screen.getByRole("complementary", { name: "Job: Cook" });
     expect(within(card).getByText("Deepa Textiles")).toBeTruthy();
     expect(within(card).getByText("Pune")).toBeTruthy();
@@ -197,6 +205,7 @@ describe("SubmitCandidateWizard steps (spec PT-7)", () => {
     await user.type(screen.getByLabelText(/Current location/), "Pune");
     await user.type(screen.getByLabelText("Experience in years"), "0");
     await user.type(screen.getByLabelText(/Current CTC/), "0");
+    await user.type(screen.getByLabelText(/Expected CTC/), "0");
     await user.click(screen.getByRole("combobox", { name: /Notice period/ }));
     await user.click(await screen.findByRole("option", { name: "Can join at once" }));
     await user.click(primary("Continue"));
@@ -205,6 +214,50 @@ describe("SubmitCandidateWizard steps (spec PT-7)", () => {
     expect(stepHeading()).toBe("Upload resume");
     expect(screen.getByText("Choose the resume.")).toBeTruthy();
     expect(screen.getByText("Confirm that the candidate agreed to be represented by your agency.")).toBeTruthy();
+  });
+
+  it("holds the candidate step back while the expected CTC is blank, and marks it required (T-2396: the put-forward gate needs it)", async () => {
+    mocks.job = "r1";
+    render(<SubmitCandidateWizard />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/Full name/), "Deepa");
+    await user.type(screen.getByLabelText(/Mobile/), "9876543210");
+    await user.type(screen.getByLabelText(/Current location/), "Pune");
+    await user.type(screen.getByLabelText("Experience in years"), "2");
+    await user.type(screen.getByLabelText(/Current CTC/), "240000");
+    await user.click(screen.getByRole("combobox", { name: /Notice period/ }));
+    await user.click(await screen.findByRole("option", { name: "30 days" }));
+    await user.click(primary("Continue"));
+    expect(stepHeading()).toBe("Candidate details");
+    expect(screen.getByText("Enter the expected CTC in rupees a year.")).toBeTruthy();
+    const field = screen.getByLabelText(/Expected CTC/);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement?.id).toBe("expectedCtc"));
+    // The star of a required field, as on Current CTC.
+    expect(document.querySelector('label[for="expectedCtc"]')?.textContent).toContain("*");
+    expect(document.querySelector('label[for="currentCtc"]')?.textContent).toContain("*");
+    expect(document.querySelector('label[for="email"]')?.textContent).not.toContain("*");
+  });
+
+  it("sends a vendor who came by a job's link back to Select job for its mandatory question, before the resume step (T-2396)", async () => {
+    mocks.job = "r3";
+    mocks.items = [{ ...job("r3", "Rider"), prescreenQuestions: [{ id: "q1", text: "Has a bike?", mandatory: true }] }];
+    render(<SubmitCandidateWizard />);
+    expect(stepHeading()).toBe("Candidate details");
+    // The job's tab is behind, but not done (a done tab shows the job under its title): its question is not answered.
+    expect(screen.queryByText("Rider · Pune")).toBeNull();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/Full name/), "Deepa");
+    await user.type(screen.getByLabelText(/Mobile/), "9876543210");
+    await user.type(screen.getByLabelText(/Current location/), "Pune");
+    await user.type(screen.getByLabelText("Experience in years"), "2");
+    await user.type(screen.getByLabelText(/Current CTC/), "240000");
+    await user.type(screen.getByLabelText(/Expected CTC/), "300000");
+    await user.click(screen.getByRole("combobox", { name: /Notice period/ }));
+    await user.click(await screen.findByRole("option", { name: "30 days" }));
+    await user.click(primary("Continue"));
+    await waitFor(() => expect(stepHeading()).toBe("Select job"));
+    expect(screen.getByTestId("question-error").textContent).toBe("Answer “Has a bike?”.");
   });
 });
 
@@ -234,7 +287,7 @@ describe("SubmitCandidateWizard review and submit (spec PT-8, PT-10)", () => {
       currentLocation: "Pune",
       experienceMonths: 24,
       currentCtcPaise: 24_000_000,
-      expectedCtcPaise: null,
+      expectedCtcPaise: 30_000_000,
       noticePeriodDays: 30,
       consent: true,
     });
@@ -255,7 +308,31 @@ describe("SubmitCandidateWizard review and submit (spec PT-8, PT-10)", () => {
     expect(mocks.push).toHaveBeenCalledWith("/vendor/submissions?open=c9");
   });
 
-  it("sends a second time after a failed first try (the guard resets when the request settles)", async () => {
+  it("keeps the guard after a save, while the page changes: Submit is busy and a second candidate is never sent (T-2396)", async () => {
+    mocks.job = "r1";
+    mocks.mutate.mockImplementation((_vars, options: { onSuccess: (saved: { id: string; name: string }) => void; onSettled: () => void }) => {
+      options.onSuccess({ id: "c9", name: "Deepa" });
+      options.onSettled();
+    });
+    render(<SubmitCandidateWizard />);
+    const user = await fillToReview();
+    await user.click(primary("Submit candidate"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Submit candidate" }));
+    // The route has not changed yet (the mocked push does nothing): the wizard is still on screen.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Submit candidate" })).toBeNull();
+    const busy = screen.getByRole("button", { name: "Submitting…" }) as HTMLButtonElement;
+    expect(busy.disabled).toBe(true);
+    // Enter in the form submits it without the button.
+    fireEvent.submit(screen.getByRole("form", { name: "Submit a candidate" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocks.mutate).toHaveBeenCalledTimes(1);
+    expect(mocks.push).toHaveBeenCalledTimes(1);
+    // Nothing typed is left to lose once it is saved.
+    expect(mocks.beforeUnload).toHaveBeenLastCalledWith(false);
+  });
+
+  it("sends a second time after a failed first try (the guard resets when the request fails)", async () => {
     mocks.job = "r1";
     mocks.mutate.mockImplementation((_vars, options: { onError: (error: Error) => void; onSettled: () => void }) => {
       options.onError(new Error("The service is busy."));

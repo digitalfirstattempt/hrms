@@ -33,12 +33,37 @@ export class VendorSubmissionPayout {
 
   @ApiProperty({ type: String, nullable: true, example: '2026-12-05' })
   paidOn: string | null;
+
+  /**
+   * Whether any of it is due or overdue by the Payouts page's own rule (T-2396; `payoutEligible`, the buckets of
+   * `GET /vendor-portal/payouts/earnings`): not on hold, and released by the client's payment where the payout waits
+   * for one. False while it is only expected, on hold, paid or cancelled.
+   */
+  @ApiProperty()
+  eligible: boolean;
+}
+
+/**
+ * The job a candidate was put forward for, as the vendor may see it (T-2396): the title, the human code and the
+ * client's name only when the requirement shows it (`clientNameOf`, the vendor job list's rule), else null
+ * ("Confidential Client" in the portal). No fee, staff, status or other vendor.
+ */
+export class VendorSubmissionJob {
+  @ApiProperty()
+  title: string;
+
+  /** Human code, shown as REQ-0001. */
+  @ApiProperty({ type: 'integer' })
+  code: number;
+
+  @ApiProperty({ type: String, nullable: true })
+  clientName: string | null;
 }
 
 /**
  * One candidate a vendor submitted, as that vendor sees it (T-701, D-040). It carries nothing
- * about staff, clients, requirements or other vendors: only the details the vendor entered, the
- * pipeline `stage` and the staff `remark` meant for the vendor.
+ * about staff or other vendors: only the details the vendor entered, the pipeline `stage`, the job
+ * it was put forward for (`job`, T-2396) and the staff `remark` meant for the vendor.
  */
 export class VendorSubmissionResponse {
   @ApiProperty({ format: 'uuid' })
@@ -89,10 +114,14 @@ export class VendorSubmissionResponse {
 
   /**
    * Where the candidate is in the pipeline: the stage of their most recently changed submission,
-   * or null while staff have not put them into one ("Submitted"). Never says which job or client.
+   * or null while they are in no pipeline (saved, not put forward for a job yet).
    */
   @ApiProperty({ enum: STAGES, nullable: true })
   stage: Stage | null;
+
+  /** The job of that same submission (T-2396); null while `stage` is null. */
+  @ApiProperty({ type: VendorSubmissionJob, nullable: true })
+  job: VendorSubmissionJob | null;
 
   /** The agency's name for `stage` (T-836a), else the default name; null while `stage` is null. */
   @ApiProperty({ type: 'string', nullable: true })

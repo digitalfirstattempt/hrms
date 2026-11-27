@@ -1,3 +1,4 @@
+import type { VendorSubmissionGateField } from "@fa/shared";
 import type { ReviewSection } from "@/components/patterns/review-cards";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { resumeProblem } from "@/lib/resume-file";
@@ -56,9 +57,31 @@ export type SubmitContext = { resume: File | null; questionProblem: string | nul
 export type SubmitErrors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent" | "questions", string>>;
 
 /**
- * What is wrong on step `index`, by field: the same rules and sentences as the one-page form it replaces (T-701).
- * The job stays optional (T-708, D-090); a chosen job's mandatory questions must be answered. The API checks all of it
- * again.
+ * The wizard check that asks for each field of the API's put-forward gate (T-2396; `VENDOR_SUBMISSION_GATE_FIELDS` in
+ * `@fa/shared`, the list `gateProblem` refuses on). A vendor cannot edit a saved candidate, so a gate field left blank
+ * here would end as "saved, but not put forward" with nothing the vendor can do. A new gate field fails the typecheck
+ * here until the wizard asks for it; the spec holds a blank form against every one.
+ */
+export const GATE_FIELD_ERROR: Record<VendorSubmissionGateField, keyof SubmitErrors> = {
+  resume: "resume",
+  experienceMonths: "experience",
+  currentLocation: "location",
+  currentCtcPaise: "currentCtc",
+  expectedCtcPaise: "expectedCtc",
+  noticePeriodDays: "notice",
+};
+
+/** The fields marked with a star: the candidate's name and mobile, the consent, and every gate field. */
+export const REQUIRED_SUBMIT_FIELDS: readonly (keyof SubmitErrors)[] = ["name", "phone", "consent", ...Object.values(GATE_FIELD_ERROR)];
+
+export function isRequiredField(field: keyof SubmitErrors): boolean {
+  return REQUIRED_SUBMIT_FIELDS.includes(field);
+}
+
+/**
+ * What is wrong on step `index`, by field: the rules and sentences of the one-page form it replaces (T-701), plus the
+ * expected CTC, which the put-forward gate needs (T-2396). The job stays optional (T-708, D-090); a chosen job's
+ * mandatory questions must be answered. The API checks all of it again.
  */
 export function validateStep(index: number, input: SubmitInput, context: SubmitContext): SubmitErrors {
   const errors: SubmitErrors = {};
@@ -73,7 +96,9 @@ export function validateStep(index: number, input: SubmitInput, context: SubmitC
     const currentCtcPaise = rupeeInputToPaise(input.currentCtc.trim());
     if (currentCtcPaise === null) errors.currentCtc = "Enter the current CTC in rupees a year.";
     else if (currentCtcPaise === undefined) errors.currentCtc = "Enter the amount in rupees, like 240000.";
-    if (rupeeInputToPaise(input.expectedCtc.trim()) === undefined) errors.expectedCtc = "Enter the amount in rupees, like 300000.";
+    const expectedCtcPaise = rupeeInputToPaise(input.expectedCtc.trim());
+    if (expectedCtcPaise === null) errors.expectedCtc = "Enter the expected CTC in rupees a year.";
+    else if (expectedCtcPaise === undefined) errors.expectedCtc = "Enter the amount in rupees, like 300000.";
     if (input.notice === "") errors.notice = "Choose the notice period.";
   }
   if (index === 2) {
@@ -93,6 +118,24 @@ export function firstFailingStep(input: SubmitInput, context: SubmitContext): { 
   return null;
 }
 
+/**
+ * Where Continue on `step` leads (T-2396): the first step up to and including it with a problem, with what is wrong,
+ * else the next step. A job chosen by a link (`?job=<id>`) opens the candidate step, so Select job is checked here
+ * too: its mandatory questions are asked for before the vendor goes on, not only at Submit.
+ */
+export function continueFrom(step: number, input: SubmitInput, context: SubmitContext): { step: number; errors: SubmitErrors } {
+  for (let at = 0; at <= step && at < LAST_SUBMIT_STEP; at += 1) {
+    const errors = validateStep(at, input, context);
+    if (Object.keys(errors).length > 0) return { step: at, errors };
+  }
+  return { step: step + 1, errors: {} };
+}
+
+/** Whether the tab of step `index` shows as done while `current` is open: it is behind and still passes its checks. */
+export function stepDone(index: number, current: number, input: SubmitInput, context: SubmitContext): boolean {
+  return index < current && Object.keys(validateStep(index, input, context)).length === 0;
+}
+
 /** What the review says is still missing, as "<step>: <sentence>". */
 export function reviewMissing(input: SubmitInput, context: SubmitContext): string[] {
   return SUBMIT_WIZARD_STEPS.slice(0, LAST_SUBMIT_STEP).flatMap((step, index) => Object.values(validateStep(index, input, context)).map((problem) => `${step.label}: ${problem}`));
@@ -107,7 +150,7 @@ export function submitBody(input: SubmitInput): SubmitCandidateBody | null {
   const experienceMonths = experienceToMonths(input.years, input.months);
   const currentCtcPaise = rupeeInputToPaise(input.currentCtc.trim());
   const expectedCtcPaise = rupeeInputToPaise(input.expectedCtc.trim());
-  if (experienceMonths == null || currentCtcPaise == null || expectedCtcPaise === undefined) return null;
+  if (experienceMonths == null || currentCtcPaise == null || expectedCtcPaise == null) return null;
   return {
     name: input.name.trim(),
     phone: input.phone.trim(),

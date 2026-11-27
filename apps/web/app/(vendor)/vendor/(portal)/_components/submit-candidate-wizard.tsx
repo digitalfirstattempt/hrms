@@ -24,16 +24,18 @@ import { type Answers, answersBody, blankQuestion, type Choice, RequirementAnswe
 import { SubmitConfirmDialog } from "./submit-confirm-dialog";
 import {
   BLANK_SUBMIT_INPUT,
+  continueFrom,
   firstFailingStep,
   firstStepWithFieldError,
   isDirty,
+  isRequiredField,
   LAST_SUBMIT_STEP,
   reviewMissing,
   reviewSections,
+  stepDone,
   stepValue,
   submitBody,
   SUBMIT_WIZARD_STEPS,
-  validateStep,
   type SubmitErrors,
   type SubmitInput,
 } from "./submit-wizard";
@@ -77,16 +79,22 @@ export function SubmitCandidateWizard() {
   const [refused, setRefused] = useState<{ submission: VendorSubmission; message: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [leavingTo, setLeavingTo] = useState<string | null>(null);
-  // Set from the first click until the request settles: a second click or Enter sends nothing (the button's `disabled`
-  // only arrives with the next render).
+  // Set from the first click until the request fails: a second click or Enter sends nothing (the button's `disabled`
+  // only arrives with the next render). It stays set after a save, while the page changes (T-2396).
   const sending = useRef(false);
+  // The candidate is saved and the page is on its way to My submissions: the button stays busy until it gets there.
+  const [leaving, setLeaving] = useState(false);
+  const openSaved = (id: string) => {
+    setLeaving(true);
+    router.push(vendorSubmissionHref(id));
+  };
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const context = { resume, questionProblem: requirement ? blankQuestion(requirement.questions, answers) : null };
   const choices = { jobLabel: requirement?.label ?? null, resumeName: resume?.name ?? null };
   // Once the candidate is saved there is nothing typed left to lose.
-  const dirty = refused === null && isDirty(input, resume, answers);
+  const dirty = refused === null && !leaving && isDirty(input, resume, answers);
   useBeforeUnload(dirty);
 
   const set = (patch: Partial<SubmitInput>) => setInput((current) => ({ ...current, ...patch }));
@@ -120,16 +128,18 @@ export function SubmitCandidateWizard() {
         body,
       },
       {
+        // The guard is not lifted on a save: the candidate exists, and a click while the page changes must send nothing.
         onSuccess: (saved) => {
           toast.success(`${saved.name} submitted.`);
-          router.push(vendorSubmissionHref(saved.id));
+          openSaved(saved.id);
         },
         onError: (error) => {
           if (error instanceof ResumeNotUploaded) {
             toast.warning(`${error.submission.name} was submitted, but the resume did not upload: ${error.message} Add it from My submissions.`);
-            router.push(vendorSubmissionHref(error.submission.id));
+            openSaved(error.submission.id);
             return;
           }
+          sending.current = false;
           if (error instanceof NotPutForward) {
             // The candidate is saved; the notice offers the second try with the answers as they are now.
             setRefused({ submission: error.submission, message: error.message });
@@ -139,10 +149,7 @@ export function SubmitCandidateWizard() {
           const failed = error instanceof ApiError ? firstStepWithFieldError(error.fields) : null;
           if (failed !== null) go(failed);
         },
-        onSettled: () => {
-          sending.current = false;
-          setConfirming(false);
-        },
+        onSettled: () => setConfirming(false),
       },
     );
   };
@@ -161,29 +168,33 @@ export function SubmitCandidateWizard() {
       {
         onSuccess: (saved) => {
           toast.success(`${saved.name} submitted.`);
-          router.push(vendorSubmissionHref(saved.id));
+          openSaved(saved.id);
         },
-        onError: (error) => setRefused({ ...refused, message: errorMessage(error) }),
-        onSettled: () => {
+        onError: (error) => {
           sending.current = false;
+          setRefused({ ...refused, message: errorMessage(error) });
         },
       },
     );
   };
 
   const onContinue = () => {
+    // Saved and leaving, or a request in flight: Enter in the form must not ask to confirm again.
+    if (sending.current) return;
     if (refused) {
       tryAgain();
       return;
     }
     if (step < LAST_SUBMIT_STEP) {
-      const problems = validateStep(step, input, context);
-      if (Object.keys(problems).length > 0) {
-        setErrors(problems);
+      // This step and the ones before it: a job chosen by a link opened the candidate step, so Select job (its
+      // mandatory questions) is checked here too (T-2396).
+      const next = continueFrom(step, input, context);
+      if (next.step === step) {
+        setErrors(next.errors);
         focusFirstInvalid();
         return;
       }
-      go(step + 1);
+      go(next.step, next.errors);
       return;
     }
     // A tab can open the review past an unfinished step: check every step before asking to confirm.
@@ -200,7 +211,7 @@ export function SubmitCandidateWizard() {
     label: s.label,
     subtitle: s.subtitle,
     icon: STEP_ICON[s.key],
-    value: index < step ? stepValue(index, input, choices) : null,
+    value: stepDone(index, step, input, context) ? stepValue(index, input, choices) : null,
   }));
 
   const questions = (
@@ -235,7 +246,7 @@ export function SubmitCandidateWizard() {
           onBack={leave}
           steps={steps}
           current={step}
-          done={(index) => index < step}
+          done={(index) => stepDone(index, step, input, context)}
           // Earlier steps open from the tabs; later ones only through Continue, which checks the step first.
           reachable={(index) => refused === null && index <= step}
           onSelect={(index) => go(index)}
@@ -250,7 +261,7 @@ export function SubmitCandidateWizard() {
                 line="A candidate you send to First Attempt, for one of your jobs or for any that fits."
                 steps={SUBMIT_WIZARD_STEPS}
                 current={step}
-                done={(index) => index < step}
+                done={(index) => stepDone(index, step, input, context)}
                 tips={[
                   "Send only candidates who agreed to be represented by your agency.",
                   "A phone or email First Attempt already has is refused.",
@@ -263,7 +274,7 @@ export function SubmitCandidateWizard() {
           onPrevious={refused ? undefined : () => go(step - 1)}
           continueLabel={step === LAST_SUBMIT_STEP - 1 ? "Continue to review" : "Continue"}
           finalLabel={refused ? "Try again" : "Submit candidate"}
-          pending={submit.isPending || retry.isPending}
+          pending={submit.isPending || retry.isPending || leaving}
           pendingLabel={refused ? "Trying…" : "Submitting…"}
         >
           {step === 0 && (
@@ -276,10 +287,10 @@ export function SubmitCandidateWizard() {
           )}
           {step === 1 && (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-              <Field id="name" label="Full name" required error={errors.name}>
+              <Field id="name" label="Full name" required={isRequiredField("name")} error={errors.name}>
                 <Input id="name" name="name" maxLength={120} autoComplete="off" placeholder="Candidate name" value={input.name} onChange={(e) => set({ name: e.target.value })} {...invalidProps("name", errors.name ?? null)} />
               </Field>
-              <Field id="phone" label="Mobile" required error={errors.phone}>
+              <Field id="phone" label="Mobile" required={isRequiredField("phone")} error={errors.phone}>
                 <Input
                   id="phone"
                   name="phone"
@@ -296,7 +307,7 @@ export function SubmitCandidateWizard() {
               <Field id="email" label="Email">
                 <Input id="email" name="email" type="email" maxLength={254} autoComplete="off" placeholder="name@email.com" value={input.email} onChange={(e) => set({ email: e.target.value })} />
               </Field>
-              <Field id="location" name="currentLocation" label="Current location" required error={errors.location}>
+              <Field id="location" name="currentLocation" label="Current location" required={isRequiredField("location")} error={errors.location}>
                 <Input
                   id="location"
                   name="location"
@@ -308,7 +319,7 @@ export function SubmitCandidateWizard() {
                   {...invalidProps("location", errors.location ?? null)}
                 />
               </Field>
-              <Field id="years" name="experienceMonths" label="Total experience" required error={errors.experience}>
+              <Field id="years" name="experienceMonths" label="Total experience" required={isRequiredField("experience")} error={errors.experience}>
                 <div className="grid grid-cols-2 gap-2">
                   <Input
                     id="years"
@@ -334,7 +345,7 @@ export function SubmitCandidateWizard() {
                   />
                 </div>
               </Field>
-              <Field id="notice" name="noticePeriodDays" label="Notice period" required error={errors.notice}>
+              <Field id="notice" name="noticePeriodDays" label="Notice period" required={isRequiredField("notice")} error={errors.notice}>
                 <Select value={input.notice} onValueChange={(notice) => set({ notice })}>
                   <SelectTrigger id="notice" className="w-full" {...invalidProps("notice", errors.notice ?? null)}>
                     <SelectValue placeholder="Choose" />
@@ -348,7 +359,7 @@ export function SubmitCandidateWizard() {
                   </SelectContent>
                 </Select>
               </Field>
-              <Field id="currentCtc" name="currentCtcPaise" label="Current CTC (₹ a year)" required error={errors.currentCtc}>
+              <Field id="currentCtc" name="currentCtcPaise" label="Current CTC (₹ a year)" required={isRequiredField("currentCtc")} error={errors.currentCtc}>
                 <Input
                   id="currentCtc"
                   name="currentCtc"
@@ -361,7 +372,7 @@ export function SubmitCandidateWizard() {
                   {...invalidProps("currentCtc", errors.currentCtc ?? null)}
                 />
               </Field>
-              <Field id="expectedCtc" name="expectedCtcPaise" label="Expected CTC (₹ a year)" error={errors.expectedCtc}>
+              <Field id="expectedCtc" name="expectedCtcPaise" label="Expected CTC (₹ a year)" required={isRequiredField("expectedCtc")} error={errors.expectedCtc}>
                 <Input
                   id="expectedCtc"
                   name="expectedCtc"
@@ -378,7 +389,7 @@ export function SubmitCandidateWizard() {
           )}
           {step === 2 && (
             <>
-              <Field id="resume" label="Resume" required error={errors.resume}>
+              <Field id="resume" label="Resume" required={isRequiredField("resume")} error={errors.resume}>
                 <Input id="resume" name="resume" type="file" accept={RESUME_ACCEPT} onChange={(event) => setResume(event.target.files?.[0] ?? null)} {...invalidProps("resume", errors.resume ?? null)} />
                 <p className="text-xs text-muted-foreground">PDF, DOC or DOCX, up to 2 MB.</p>
                 {resume && (
@@ -449,7 +460,7 @@ export function SubmitCandidateWizard() {
             : `${input.name.trim()} is sent to First Attempt to place. You cannot take a submission back.`
         }
         confirmLabel="Submit candidate"
-        pending={submit.isPending}
+        pending={submit.isPending || leaving}
         onConfirm={send}
       />
       <ConfirmDialog

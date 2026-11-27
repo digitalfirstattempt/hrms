@@ -12,6 +12,10 @@ import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.q
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
 import {
+  EARNINGS_LINE,
+  EARNINGS_SELECT,
+} from '../vendor-payouts/payout-earnings-read.js';
+import {
   ALREADY_IN_DATABASE,
   REQUIREMENT_UNAVAILABLE,
   SUBMISSIONS_UNAVAILABLE,
@@ -46,7 +50,17 @@ const row = {
   resumeSizeBytes: null,
   resumeUploadedAt: null,
   vendorRemark: 'Round 1 on Monday',
-  submissions: [{ stage: 'SCREENING' as const }],
+  submissions: [
+    {
+      stage: 'SCREENING' as const,
+      requirement: {
+        title: 'Cook',
+        code: 12,
+        showClientName: true,
+        client: { name: 'Deepa Textiles' },
+      },
+    },
+  ],
   createdAt: new Date('2026-10-10T12:30:00.000Z'),
 };
 
@@ -170,15 +184,54 @@ describe('VendorPortalService', () => {
         heldAt: Date | null;
         dueOn: Date;
         paidOn: Date | null;
+        needsClientPaid: boolean;
+        paidPaise: number;
       }> = {},
+      // What the client paid on the placement's invoice of ₹2,000, and when; null = not invoiced yet.
+      receipt: { paise: number; receivedOn: string } | null = null,
     ) => ({
+      id: `payout-${candidateId}`,
       status: 'DUE' as const,
       heldAt: null,
+      kind: 'FLAT' as const,
+      basisPoints: null,
+      amountPaise: 100_000,
+      adjustmentPaise: 0,
+      paidPaise: 0,
       dueOn: new Date('2026-12-03T00:00:00.000Z'),
+      seatEligibleOn: null,
+      needsClientPaid: true,
       paidOn: null,
+      liabilities: [],
       ...extra,
-      joining: { submission: { candidateId } },
+      joining: {
+        invoiceLines: receipt
+          ? [
+              {
+                invoice: {
+                  totalPaise: 200_000,
+                  offsetPaise: 0,
+                  payments:
+                    receipt.paise > 0
+                      ? [
+                          {
+                            receivedOn: new Date(
+                              `${receipt.receivedOn}T00:00:00.000Z`,
+                            ),
+                            amountPaise: receipt.paise,
+                            tdsPaise: 0,
+                          },
+                        ]
+                      : [],
+                },
+              },
+            ]
+          : [],
+        submission: { candidateId, invoiceLines: [] },
+      },
     });
+    // 19:00 UTC on 9 Dec is 10 Dec in India: a UTC day would read the due day wrong.
+    const NOW = new Date('2026-12-09T19:00:00.000Z');
 
     it('counts over the login’s scope only: the rows’ two scope filters, never the search', async () => {
       candidate.findMany.mockResolvedValue([row]);
@@ -252,6 +305,7 @@ describe('VendorPortalService', () => {
         onHold: false,
         dueOn: '2026-12-03',
         paidOn: '2026-12-05',
+        eligible: false,
       });
       expect(items[1].payout).toBeNull();
       const args = vendorPayout.findMany.mock.calls[0][0];
@@ -266,13 +320,90 @@ describe('VendorPortalService', () => {
         ],
       });
       expect(args.take).toBe(500);
-      // Only the state and the days: no amount, rate, client, job or staff.
+      // Read: what the Payouts page's buckets read (T-2396) plus the paid day and the candidate. No client, job or staff.
       expect(args.select).toEqual({
-        status: true,
-        heldAt: true,
-        dueOn: true,
+        ...EARNINGS_SELECT,
         paidOn: true,
-        joining: { select: { submission: { select: { candidateId: true } } } },
+        joining: {
+          select: {
+            invoiceLines: EARNINGS_LINE,
+            submission: {
+              select: { candidateId: true, invoiceLines: EARNINGS_LINE },
+            },
+          },
+        },
+      });
+      expect(JSON.stringify(args.select)).not.toMatch(
+        /"(name|client|requirement|candidate|createdBy|approvedBy)"/,
+      );
+      // Sent: only the state, the two days and the flag. No amount, rate or invoice.
+      expect(Object.keys(items[0].payout ?? {}).sort()).toEqual([
+        'dueOn',
+        'eligible',
+        'onHold',
+        'paidOn',
+        'status',
+      ]);
+    });
+
+    describe('eligible follows the Payouts page’s Due and Expected (T-2396)', () => {
+      const eligibleOf = async (
+        payout: ReturnType<typeof payoutRow>,
+        now = NOW,
+      ) => {
+        candidate.findMany.mockResolvedValue([row]);
+        candidate.count.mockResolvedValue(1);
+        vendorPayout.findMany.mockResolvedValue([payout]);
+        const { items } = await service.list(vendor, query(), now);
+        return items[0].payout?.eligible;
+      };
+
+      it('is false while the client has not paid, even past the payout’s own due day (Expected on the Payouts page)', async () => {
+        expect(await eligibleOf(payoutRow('cand-1'))).toBe(false);
+        expect(
+          await eligibleOf(
+            payoutRow('cand-1', {}, { paise: 0, receivedOn: '2026-12-01' }),
+          ),
+        ).toBe(false);
+      });
+
+      it('is true once the client paid, in part or in full', async () => {
+        for (const paise of [100_000, 200_000]) {
+          expect(
+            await eligibleOf(
+              payoutRow('cand-1', {}, { paise, receivedOn: '2026-12-01' }),
+            ),
+          ).toBe(true);
+        }
+      });
+
+      it('is true for a payout that does not wait for the client and is not invoiced', async () => {
+        expect(
+          await eligibleOf(payoutRow('cand-1', { needsClientPaid: false })),
+        ).toBe(true);
+      });
+
+      it('is false on hold, paid and cancelled, whatever the client paid', async () => {
+        const paid = { paise: 200_000, receivedOn: '2026-12-01' };
+        for (const extra of [
+          { heldAt: new Date('2026-12-02T10:00:00.000Z') },
+          { status: 'PAID' as const, paidPaise: 100_000 },
+          { status: 'CANCELLED' as const },
+        ]) {
+          expect(await eligibleOf(payoutRow('cand-1', extra, paid))).toBe(
+            false,
+          );
+        }
+      });
+
+      it('reads the invoice of the submission when the joining has none', async () => {
+        const payout = payoutRow('cand-1');
+        payout.joining.submission.invoiceLines = payoutRow(
+          'cand-1',
+          {},
+          { paise: 200_000, receivedOn: '2026-12-01' },
+        ).joining.invoiceLines as never[];
+        expect(await eligibleOf(payout)).toBe(true);
       });
     });
 
@@ -340,7 +471,96 @@ describe('VendorPortalService', () => {
     });
   });
 
-  it('selects no owner, client, requirement or vendor data', async () => {
+  describe('the job and client of a submission (T-2396)', () => {
+    const seat: VendorSession = { ...vendor, userId: 'seat-9', isMain: false };
+    const confidential = {
+      ...row,
+      submissions: [
+        {
+          stage: 'SCREENING' as const,
+          requirement: {
+            title: 'Driver',
+            code: 7,
+            showClientName: false,
+            client: { name: 'Deepa Secret Mills' },
+          },
+        },
+      ],
+    };
+
+    it('gives the job title, code and client name when the requirement shows its client', async () => {
+      candidate.findMany.mockResolvedValue([row]);
+      candidate.count.mockResolvedValue(1);
+      const { items } = await service.list(vendor, query());
+      expect(items[0].job).toEqual({
+        title: 'Cook',
+        code: 12,
+        clientName: 'Deepa Textiles',
+      });
+    });
+
+    it.each([
+      ['the main login', vendor],
+      ['a recruiter seat', seat],
+    ])(
+      'never sends the client of a confidential requirement to %s, in the list or after a write',
+      async (_who, login) => {
+        candidate.findMany.mockResolvedValue([confidential]);
+        candidate.count.mockResolvedValue(1);
+        candidate.findFirst.mockResolvedValue(confidential);
+        const { items } = await service.list(login, query());
+        expect(items[0].job).toEqual({
+          title: 'Driver',
+          code: 7,
+          clientName: null,
+        });
+        expect(JSON.stringify(items)).not.toContain('Deepa Secret Mills');
+        // `findOwn`, the re-read behind every write's response.
+        storeResume.mockResolvedValue({});
+        create.mockResolvedValue({ id: 'cand-1' });
+        const saved = await service.submit(login, dto);
+        expect(saved.job?.clientName).toBeNull();
+        expect(JSON.stringify(saved)).not.toContain('Deepa Secret Mills');
+        expect(saved).not.toHaveProperty('submissions');
+      },
+    );
+
+    it('has no job while the candidate is in no pipeline', async () => {
+      candidate.findMany.mockResolvedValue([{ ...row, submissions: [] }]);
+      candidate.count.mockResolvedValue(1);
+      const { items } = await service.list(vendor, query());
+      expect(items[0]).toMatchObject({ stage: null, job: null });
+    });
+
+    it('reads the job only through the vendor’s own candidate: another vendor’s submission is a 404', async () => {
+      candidate.findFirst.mockResolvedValue(null);
+      await expect(
+        service.statusHistory(vendor, 'cand-other', query()),
+      ).rejects.toThrow(NotFoundException);
+      await expect(
+        service.uploadResume(seat, 'cand-other', undefined),
+      ).rejects.toThrow(
+        new NotFoundException('This submission was not found.'),
+      );
+      // The seat's scope is its own candidates of the vendor; the main login's the vendor's.
+      expect(candidate.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [
+          { id: 'cand-other' },
+          { vendorId: vendor.id },
+          { archivedAt: null },
+        ],
+      });
+      expect(candidate.findFirst.mock.calls[1][0].where).toEqual({
+        AND: [
+          { id: 'cand-other' },
+          { vendorId: vendor.id, submittedByVendorUserId: 'seat-9' },
+          { archivedAt: null },
+        ],
+      });
+    });
+  });
+
+  it('selects no owner or vendor data, and of the job only its title, code and client name', async () => {
     candidate.findMany.mockResolvedValue([]);
     candidate.count.mockResolvedValue(0);
     await service.list(vendor, query());
@@ -365,13 +585,21 @@ describe('VendorPortalService', () => {
         'vendorRemark',
       ].sort(),
     );
-    // Only the stage of the latest live submission is read.
+    // Only the stage and the job of the latest live submission are read (T-2396).
     expect(select.submissions).toEqual({
       where: { archivedAt: null },
       select: {
         stage: true,
         rejectionReason: {
           select: { vendorFeedback: true, vendorStatus: true },
+        },
+        requirement: {
+          select: {
+            title: true,
+            code: true,
+            showClientName: true,
+            client: { select: { name: true } },
+          },
         },
       },
       orderBy: { updatedAt: 'desc' },

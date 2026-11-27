@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addPayout,
   emptyBuckets,
+  payoutEligible,
   type PayoutForEarnings,
 } from './payout-earnings.js';
 
@@ -170,5 +171,70 @@ describe('addPayout (T-2155, FLOW-049, D-22155c)', () => {
       bucketsOf({ ...base, status: 'CANCELLED', adjustmentPaise: -10_000 })
         .adjustedPaise,
     ).toBe(0);
+  });
+});
+
+describe('payoutEligible (T-2396): the timeline step agrees with the Payouts tiles', () => {
+  const invoice = (paise: number, receivedOn = '2026-11-15') => ({
+    totalPaise: 200_000,
+    offsetPaise: 0,
+    receipts: paise > 0 ? [{ receivedOn, paise }] : [],
+  });
+
+  it('is false while the client has not paid: no invoice yet, or an invoice with no receipt (all expected), even past the due day', () => {
+    expect(payoutEligible(base, '2026-12-31')).toBe(false);
+    expect(payoutEligible({ ...base, invoice: invoice(0) }, '2026-12-31')).toBe(
+      false,
+    );
+    expect(bucketsOf(base).expectedPaise).toBe(100_000);
+  });
+
+  it('is true once a receipt releases a part, due or overdue', () => {
+    const paid = { ...base, invoice: invoice(100_000) };
+    expect(payoutEligible(paid, '2026-11-20')).toBe(true);
+    expect(payoutEligible(paid, '2026-11-23')).toBe(true);
+    expect(
+      payoutEligible({ ...base, invoice: invoice(200_000) }, '2026-11-20'),
+    ).toBe(true);
+  });
+
+  it('is true for a payout that does not wait for the client and has no invoice, before and after its due day', () => {
+    const free = { ...base, needsClientPaid: false };
+    expect(payoutEligible(free, '2026-10-01')).toBe(true);
+    expect(payoutEligible(free, '2026-11-20')).toBe(true);
+  });
+
+  it('is false on hold, paid, cancelled, and when nothing is left to pay', () => {
+    const released = { ...base, invoice: invoice(200_000) };
+    expect(
+      payoutEligible(
+        { ...released, heldAt: new Date('2026-11-16T00:00:00.000Z') },
+        '2026-11-20',
+      ),
+    ).toBe(false);
+    expect(
+      payoutEligible(
+        { ...released, status: 'PAID', paidPaise: 100_000 },
+        '2026-11-20',
+      ),
+    ).toBe(false);
+    expect(
+      payoutEligible({ ...released, status: 'CANCELLED' }, '2026-11-20'),
+    ).toBe(false);
+    expect(
+      payoutEligible({ ...released, paidPaise: 100_000 }, '2026-11-20'),
+    ).toBe(false);
+    expect(payoutEligible({ ...released, amountPaise: 0 }, '2026-11-20')).toBe(
+      false,
+    );
+  });
+
+  it('is false while the released part is already paid and the rest is only expected', () => {
+    expect(
+      payoutEligible(
+        { ...base, invoice: invoice(100_000), paidPaise: 50_000 },
+        '2026-11-20',
+      ),
+    ).toBe(false);
   });
 });

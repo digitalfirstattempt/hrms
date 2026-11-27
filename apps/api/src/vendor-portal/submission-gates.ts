@@ -1,3 +1,8 @@
+import {
+  missingVendorGateFields,
+  VENDOR_SUBMISSION_GATE_LABEL,
+} from '@fa/shared';
+
 /** The candidate columns a vendor submission is checked on (T-881, D-180). */
 export type GateCandidate = {
   resumeKey: string | null;
@@ -8,27 +13,19 @@ export type GateCandidate = {
   noticePeriodDays: number | null;
 };
 
-/** The gates in the order a vendor is told about them. `ok` is true when the candidate passes. */
-const GATES: { label: string; ok: (c: GateCandidate) => boolean }[] = [
-  { label: 'resume', ok: (c) => c.resumeKey !== null },
-  { label: 'experience', ok: (c) => c.experienceMonths !== null },
-  {
-    label: 'current location',
-    ok: (c) => (c.currentLocation ?? '').trim() !== '',
-  },
-  { label: 'current CTC', ok: (c) => c.currentCtcPaise !== null },
-  { label: 'expected CTC', ok: (c) => c.expectedCtcPaise !== null },
-  { label: 'notice period', ok: (c) => c.noticePeriodDays !== null },
-];
-
 /**
  * The sentence a vendor reads when a gate fails. It names every gap and says who can close it: the
  * vendor uploads the resume, but cannot edit a saved candidate, so the rest is for First Attempt.
+ * The gates and their order are `VENDOR_SUBMISSION_GATE_FIELDS` in `@fa/shared` (T-2396): the portal's
+ * submit wizard asks for the same fields, so a new gate is added there, never here alone.
  */
 export function gateProblem(candidate: GateCandidate): string | null {
-  const failed = GATES.filter((g) => !g.ok(candidate)).map((g) => g.label);
+  const { resumeKey, ...fields } = candidate;
+  const failed = missingVendorGateFields({ ...fields, resume: resumeKey });
   if (failed.length === 0) return null;
-  const rest = failed.filter((label) => label !== 'resume');
+  const rest = failed
+    .filter((field) => field !== 'resume')
+    .map((field) => VENDOR_SUBMISSION_GATE_LABEL[field]);
   const steps = [
     failed.length > rest.length ? 'Upload the resume.' : null,
     rest.length > 0

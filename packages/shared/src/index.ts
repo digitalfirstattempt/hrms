@@ -33,6 +33,7 @@ export * from "./collections.js";
 export * from "./vendor-tickets.js";
 export * from "./vendor-liability.js";
 export * from "./vendor-statement.js";
+export * from "./vendor-submission-gates.js";
 
 export * from "./sla.js";
 export * from "./invoice-drafts.js";
