@@ -1,6 +1,6 @@
 "use client";
 
-import { JOB_APPLICATION_EXPERIENCE_MAX_YEARS, JOB_APPLICATION_NAME_MAX, JOB_APPLICATION_NOTE_MAX, JOB_APPLICATION_SKILLS_MAX } from "@fa/shared";
+import { clientDisplayName, JOB_APPLICATION_EXPERIENCE_MAX_YEARS, JOB_APPLICATION_NAME_MAX, JOB_APPLICATION_NOTE_MAX, JOB_APPLICATION_SKILLS_MAX } from "@fa/shared";
 import { CheckCircle2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -77,8 +77,8 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
     );
   }
 
-  // The client's name is sent only when staff chose to show it (T-2054, D-2151); the salary always carries its basis (T-2079).
-  const facts = [job.clientName, job.location, experienceText(job), salaryRangeText(job), job.qualification, job.industry].filter(Boolean);
+  // The client's name is sent only when staff chose to show it (T-2054, D-2151), else "Confidential client" (spec R4); the salary always carries its basis (T-2079).
+  const facts = [clientDisplayName(job.clientName), job.location, experienceText(job), salaryRangeText(job), job.qualification, job.industry].filter(Boolean);
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (resumeError) return;

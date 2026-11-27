@@ -334,3 +334,11 @@ export function payoutAmountPaise(t: PayoutTermValues, basis: PayoutBasis): numb
   }
   return rate * joinings;
 }
+
+/** What vendors and the public job page show when staff keep the client confidential (`showClientName` false; spec R4, T-2374). */
+export const CONFIDENTIAL_CLIENT_LABEL = "Confidential client";
+
+/** The client name an outside reader sees: the name when staff chose to show it, else "Confidential client". */
+export function clientDisplayName(clientName: string | null | undefined): string {
+  return clientName?.trim() ? clientName : CONFIDENTIAL_CLIENT_LABEL;
+}

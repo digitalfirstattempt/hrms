@@ -165,7 +165,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     const changes = searchFormChanges(new FormData(event.currentTarget), searchParams);
     if (changes) setParams(changes);
   };
-  const panelCount = candidatePanelCount({ location, notice, ownerId, status, clientId, vendorId, source, gender, minAge, maxAge, createdFrom, createdTo, customField: custom.customField });
+  const panelCount = candidatePanelCount({ location, notice, ownerId, status, clientId, vendorId, source, gender, minAge, maxAge, createdFrom, createdTo, customField: custom.customField, sortField: custom.sortField });
 
   const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
   const addButton = (

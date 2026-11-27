@@ -23,8 +23,8 @@ export const NOTIFICATION_REMINDER_BATCH = 200;
 
 const HOUR_MS = 60 * 60_000;
 
-/** The vendor portal's home, where every vendor notice is listed (T-2153, D-22153). */
-export const VENDOR_NOTICE_HREF = '/vendor';
+/** The vendor portal's Notices page, where every vendor notice is listed (T-2153, D-22153; its own page since T-2372). */
+export const VENDOR_NOTICE_HREF = '/vendor/notices';
 
 type Queued = {
   kind: NotificationKind;

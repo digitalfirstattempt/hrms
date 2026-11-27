@@ -23,6 +23,15 @@ function form(entries: Record<string, string>): FormData {
   return data;
 }
 
+describe("candidatePanelCount custom-field sort", () => {
+  it("counts a custom-field sort chosen in the panel", () => {
+    expect(candidatePanelCount({ ...NONE, sortField: "f1" })).toBe(1);
+  });
+  it("puts sort and dir among the keys Clear all removes", () => {
+    expect(CANDIDATE_PANEL_KEYS).toEqual(expect.arrayContaining(["sort", "dir"]));
+  });
+});
+
 describe("candidatePanelCount", () => {
   it("is 0 with every panel filter at its default", () => {
     expect(candidatePanelCount(NONE)).toBe(0);
@@ -82,8 +91,8 @@ describe("candidatePanelCount", () => {
 });
 
 describe("CANDIDATE_PANEL_KEYS", () => {
-  it("never clears the search, stage, sort or open candidate", () => {
-    for (const key of ["q", "stage", "sort", "dir", "candidate", "page"]) expect(CANDIDATE_PANEL_KEYS).not.toContain(key);
+  it("never clears the search, stage or open candidate (they sit outside the panel)", () => {
+    for (const key of ["q", "stage", "candidate", "page"]) expect(CANDIDATE_PANEL_KEYS).not.toContain(key);
   });
 
   it("clears both ends of each range and the custom field value", () => {

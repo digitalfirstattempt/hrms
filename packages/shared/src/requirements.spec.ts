@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAskReplacementDays, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_ROLES, requirementFeeBasisPhrase } from "./requirements.js";
+import { canAskReplacementDays, clientDisplayName, CONFIDENTIAL_CLIENT_LABEL, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_ROLES, requirementFeeBasisPhrase } from "./requirements.js";
 
 describe("requirementFeeBasisPhrase (T-2323)", () => {
   it("uses the job's basis, else the client's, else annual CTC", () => {
@@ -62,5 +62,15 @@ describe("replacement days override (T-1746, D-2360)", () => {
     expect(canSeeReplacementDays(role)).toBe(sees);
     expect(canAskReplacementDays(role)).toBe(asks);
     expect(canDecideReplacementDays(role)).toBe(decides);
+  });
+});
+
+describe("clientDisplayName (spec R4)", () => {
+  it("shows the name when staff chose to show it", () => {
+    expect(clientDisplayName("Deepa Textiles")).toBe("Deepa Textiles");
+  });
+  it.each([null, undefined, "", "   "])("shows Confidential client for %j", (name) => {
+    expect(clientDisplayName(name)).toBe(CONFIDENTIAL_CLIENT_LABEL);
+    expect(CONFIDENTIAL_CLIENT_LABEL).toBe("Confidential client");
   });
 });

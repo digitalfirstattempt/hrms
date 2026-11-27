@@ -17,6 +17,8 @@ export const CANDIDATE_PANEL_KEYS = [
   "createdTo",
   "field",
   "fieldValue",
+  "sort",
+  "dir",
 ] as const;
 
 /** The typed boxes of the search form; the ones in the panel are only in the form while the panel is open. */
@@ -37,9 +39,11 @@ export type CandidatePanelFilters = {
   createdFrom: string | undefined;
   createdTo: string | undefined;
   customField: string | undefined;
+  /** A custom-field sort chosen in the panel; it counts so a hidden sort never goes unnoticed. */
+  sortField?: string | undefined;
 };
 
-/** How many panel filters are set; an age range or an added-date range counts once, a notice of 0 days counts. */
+/** How many panel filters are set; an age range or an added-date range counts once, a notice of 0 days counts, a custom-field sort counts. */
 export function candidatePanelCount(f: CandidatePanelFilters): number {
   return activeFilterCount([
     f.location,
@@ -53,6 +57,7 @@ export function candidatePanelCount(f: CandidatePanelFilters): number {
     f.minAge !== undefined || f.maxAge !== undefined,
     Boolean(f.createdFrom || f.createdTo),
     f.customField,
+    f.sortField,
   ]);
 }
 

@@ -54,3 +54,10 @@ describe("AssignedRequirements Submit candidate (T-2372)", () => {
     expect(screen.getByRole("link", { name: "Submit a candidate for Cook" }).getAttribute("href")).toBe("/vendor/submit?job=r1");
   });
 });
+
+describe("AssignedRequirements confidential client (spec R4)", () => {
+  it("shows Confidential client when the API sends no client name", () => {
+    render(<AssignedRequirements />);
+    expect(screen.getByText("Confidential client")).toBeTruthy();
+  });
+});

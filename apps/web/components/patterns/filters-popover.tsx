@@ -43,6 +43,8 @@ export function FiltersPopover({
 }) {
   const mobile = useIsMobile();
   const [open, setOpen] = useState(false);
+  // Bumped by "Clear all": remounts the panel so typed boxes that were never saved empty too.
+  const [resetKey, setResetKey] = useState(0);
   const change = (next: boolean) => {
     onOpenChange?.(next);
     setOpen(next);
@@ -54,11 +56,24 @@ export function FiltersPopover({
     </Button>
   );
   const clear = (
-    <Button type="button" variant="ghost" size="sm" disabled={active === 0} onClick={onClearAll}>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      disabled={active === 0}
+      onClick={() => {
+        setResetKey((k) => k + 1);
+        onClearAll();
+      }}
+    >
       Clear all
     </Button>
   );
-  const body = <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{children}</div>;
+  const body = (
+    <div key={resetKey} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      {children}
+    </div>
+  );
 
   if (mobile) {
     return (

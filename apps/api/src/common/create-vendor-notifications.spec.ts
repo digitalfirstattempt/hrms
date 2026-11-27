@@ -174,7 +174,7 @@ describe('recipientOf (T-2153)', () => {
           vendor: { archivedAt: null },
         },
       }),
-    ).toEqual({ email: 'vendor@example.test', href: '/vendor' });
+    ).toEqual({ email: 'vendor@example.test', href: '/vendor/notices' });
   });
 
   it('skips an archived person, an archived vendor or a switched-off login', () => {

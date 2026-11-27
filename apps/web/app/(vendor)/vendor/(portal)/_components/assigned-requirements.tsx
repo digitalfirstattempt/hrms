@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE } from "@fa/shared";
+import { clientDisplayName, DEFAULT_PAGE_SIZE } from "@fa/shared";
 import { Briefcase, Building2, Download, FileText, IndianRupee, MapPin, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -118,11 +118,9 @@ function RequirementCard({ requirement }: { requirement: AssignedRequirement }) 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="font-medium">{requirement.title}</h3>
-          {requirement.clientName && (
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-              <Building2 className="size-3.5" aria-hidden /> {requirement.clientName}
-            </p>
-          )}
+          <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+            <Building2 className="size-3.5" aria-hidden /> {clientDisplayName(requirement.clientName)}
+          </p>
           {requirement.location && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
               <MapPin className="size-3.5" aria-hidden /> {requirement.location}

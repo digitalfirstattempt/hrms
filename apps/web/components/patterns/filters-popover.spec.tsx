@@ -92,6 +92,14 @@ describe("FiltersPopover", () => {
     expect(screen.getByText("Notice choice")).toBeTruthy();
   });
 
+  it("empties a typed box that was never saved when Clear all is clicked", async () => {
+    const { user } = setup(1);
+    await user.click(screen.getByRole("button", { name: "Filters · 1" }));
+    await user.type(screen.getByRole("textbox", { name: "Location" }), "Pune");
+    await user.click(screen.getByRole("button", { name: "Clear all" }));
+    expect((screen.getByRole("textbox", { name: "Location" }) as HTMLInputElement).value).toBe("");
+  });
+
   it("disables Clear all while no filter is set", async () => {
     const { onClearAll, user } = setup(0);
     await user.click(screen.getByRole("button", { name: "Filters" }));
