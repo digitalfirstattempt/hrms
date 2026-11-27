@@ -54,6 +54,7 @@ const row = {
     {
       stage: 'SCREENING' as const,
       requirement: {
+        id: 'req-1',
         title: 'Cook',
         code: 12,
         showClientName: true,
@@ -83,7 +84,8 @@ describe('VendorPortalService', () => {
   const user = { findFirst: vi.fn() };
   // The payout summaries of a page (T-2375): none unless a test gives some.
   const vendorPayout = { findMany: vi.fn() };
-  const requirement = { findFirst: vi.fn() };
+  // `findMany` is the read of which jobs the vendor may see (T-2396): every job, unless a test says otherwise.
+  const requirement = { findFirst: vi.fn(), findMany: vi.fn() };
   // The list runs an array of queries, `submit` an interactive transaction over `tx`.
   // The vendor is approved unless a test says so (T-846, D-295).
   const vendorRow = { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() };
@@ -102,6 +104,7 @@ describe('VendorPortalService', () => {
   const prisma = {
     candidate,
     vendorPayout,
+    requirement,
     user,
     vendor: vendorRow,
     pipelineStageRule,
@@ -149,6 +152,11 @@ describe('VendorPortalService', () => {
     vendorRow.findUnique.mockResolvedValue({ verificationStatus: 'APPROVED' });
     vendorPayout.findMany.mockReset();
     vendorPayout.findMany.mockResolvedValue([]);
+    requirement.findMany.mockReset();
+    requirement.findMany.mockImplementation(
+      (args: { where: { AND: [{ id: { in: string[] } }, unknown] } }) =>
+        Promise.resolve(args.where.AND[0].id.in.map((id) => ({ id }))),
+    );
     service = new VendorPortalService(
       prisma,
       candidates,
@@ -479,6 +487,7 @@ describe('VendorPortalService', () => {
         {
           stage: 'SCREENING' as const,
           requirement: {
+            id: 'req-2',
             title: 'Driver',
             code: 7,
             showClientName: false,
@@ -525,11 +534,89 @@ describe('VendorPortalService', () => {
       },
     );
 
-    it('has no job while the candidate is in no pipeline', async () => {
+    it('has no job while the candidate is in no pipeline, and asks for no job', async () => {
       candidate.findMany.mockResolvedValue([{ ...row, submissions: [] }]);
       candidate.count.mockResolvedValue(1);
       const { items } = await service.list(vendor, query());
       expect(items[0]).toMatchObject({ stage: null, job: null });
+      expect(requirement.findMany).not.toHaveBeenCalled();
+    });
+
+    describe('only a job the vendor may see in its own job list (the job list’s `visibleWhere`)', () => {
+      it.each([
+        ['the main login', vendor],
+        ['a recruiter seat', seat],
+      ])(
+        'gives %s no job for a candidate staff placed on a requirement not shared with the vendor, in the list and after a write',
+        async (_who, login) => {
+          candidate.findMany.mockResolvedValue([row]);
+          candidate.count.mockResolvedValue(1);
+          candidate.findFirst.mockResolvedValue(row);
+          // The job list's rule matches none of the asked ids.
+          requirement.findMany.mockResolvedValue([]);
+          const { items } = await service.list(login, query());
+          expect(items[0].job).toBeNull();
+          // The stage is the candidate's own progress and stays.
+          expect(items[0].stage).toBe('SCREENING');
+          expect(JSON.stringify(items)).not.toMatch(
+            /Cook|Deepa Textiles|req-1/,
+          );
+          create.mockResolvedValue({ id: 'cand-1' });
+          const saved = await service.submit(login, dto);
+          expect(saved.job).toBeNull();
+          expect(JSON.stringify(saved)).not.toMatch(
+            /Cook|Deepa Textiles|req-1/,
+          );
+        },
+      );
+
+      it('asks once per page, for the page’s job ids under the vendor’s visibility rule, and selects only the id', async () => {
+        candidate.findMany.mockResolvedValue([
+          row,
+          { ...confidential, id: 'cand-2' },
+          { ...row, id: 'cand-3' },
+          { ...row, id: 'cand-4', submissions: [] },
+        ]);
+        candidate.count.mockResolvedValue(4);
+        await service.list(vendor, query());
+        expect(visibility.visibleWhere).toHaveBeenCalledWith(vendor);
+        expect(requirement.findMany).toHaveBeenCalledTimes(1);
+        expect(requirement.findMany).toHaveBeenCalledWith({
+          where: {
+            AND: [{ id: { in: ['req-1', 'req-2'] } }, { AND: ['visible'] }],
+          },
+          select: { id: true },
+          take: 2,
+        });
+      });
+
+      it('decides each row on its own: the shared job shows, the other is null', async () => {
+        candidate.findMany.mockResolvedValue([
+          row,
+          { ...confidential, id: 'cand-2' },
+        ]);
+        candidate.count.mockResolvedValue(2);
+        requirement.findMany.mockResolvedValue([{ id: 'req-2' }]);
+        const { items } = await service.list(vendor, query());
+        expect(items[0].job).toBeNull();
+        // Shared and confidential: the job shows, its client does not.
+        expect(items[1].job).toEqual({
+          title: 'Driver',
+          code: 7,
+          clientName: null,
+        });
+      });
+
+      it('never sends the requirement’s id', async () => {
+        candidate.findMany.mockResolvedValue([row]);
+        candidate.count.mockResolvedValue(1);
+        const { items } = await service.list(vendor, query());
+        expect(Object.keys(items[0].job ?? {}).sort()).toEqual([
+          'clientName',
+          'code',
+          'title',
+        ]);
+      });
     });
 
     it('reads the job only through the vendor’s own candidate: another vendor’s submission is a 404', async () => {
@@ -595,6 +682,7 @@ describe('VendorPortalService', () => {
         },
         requirement: {
           select: {
+            id: true,
             title: true,
             code: true,
             showClientName: true,

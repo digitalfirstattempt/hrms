@@ -143,6 +143,8 @@ const SUBMISSION_SELECT = {
       rejectionReason: { select: { vendorFeedback: true, vendorStatus: true } },
       requirement: {
         select: {
+          // Only to ask whether the vendor may see the job (`visibleJobIds`); never sent.
+          id: true,
           title: true,
           code: true,
           showClientName: true,
@@ -191,6 +193,7 @@ function toResponse(
   row: SubmissionRow,
   rules: readonly PipelineStageRule[],
   payout: VendorSubmissionPayout | null,
+  visibleJobIds: ReadonlySet<string>,
 ): VendorSubmissionResponse {
   const {
     resumeFileName,
@@ -232,13 +235,16 @@ function toResponse(
     status,
     statusLabel: status ? VENDOR_CANDIDATE_STATUS_LABEL[status] : null,
     stage: submissions[0]?.stage ?? null,
-    job: submissions[0]
-      ? {
-          title: submissions[0].requirement.title,
-          code: submissions[0].requirement.code,
-          clientName: clientNameOf(submissions[0].requirement),
-        }
-      : null,
+    // Only a job the vendor may see in its own job list (T-2396): staff can place a vendor's candidate on a
+    // requirement that was never shared with the vendor, and its title, code and client must not leak this way.
+    job:
+      submissions[0] && visibleJobIds.has(submissions[0].requirement.id)
+        ? {
+            title: submissions[0].requirement.title,
+            code: submissions[0].requirement.code,
+            clientName: clientNameOf(submissions[0].requirement),
+          }
+        : null,
     stageLabel: submissions[0] ? stageName(rules, submissions[0].stage) : null,
     rejection: submissions[0]?.rejectionReason
       ? { vendorFeedback: submissions[0].rejectionReason.vendorFeedback }
@@ -346,15 +352,44 @@ export class VendorPortalService {
       rows.map((row) => row.id),
       indiaDay(now),
     );
+    const visibleJobs = await this.visibleJobIds(vendor, rows);
     return {
       items: rows.map((row) =>
-        toResponse(row, rules, payouts.get(row.id) ?? null),
+        toResponse(row, rules, payouts.get(row.id) ?? null, visibleJobs),
       ),
       total,
       page: query.page,
       pageSize: query.pageSize,
       counts: { total: all, selected, joined },
     };
+  }
+
+  /**
+   * Which of these candidates' jobs the vendor may see (T-2396): the ids of their latest submissions' requirements
+   * that pass `VendorVisibilityService.visibleWhere`, the one rule every portal read of a job goes through (the job
+   * list, one job, the JD, submit). A submission's `job` is sent only for these, so it never shows a requirement the
+   * vendor's own job list would not. One read per page; none when no candidate is in a pipeline.
+   */
+  private async visibleJobIds(
+    vendor: VendorSession,
+    rows: readonly SubmissionRow[],
+  ): Promise<Set<string>> {
+    const ids = [
+      ...new Set(
+        rows.flatMap((row) =>
+          row.submissions[0] ? [row.submissions[0].requirement.id] : [],
+        ),
+      ),
+    ];
+    if (ids.length === 0) return new Set();
+    const visible = await this.prisma.requirement.findMany({
+      where: {
+        AND: [{ id: { in: ids } }, await this.visibility.visibleWhere(vendor)],
+      },
+      select: { id: true },
+      take: ids.length,
+    });
+    return new Set(visible.map((job) => job.id));
   }
 
   /**
@@ -808,6 +843,7 @@ export class VendorPortalService {
       row,
       await loadPipelineRules(this.prisma, vendor.agencyId),
       payouts.get(row.id) ?? null,
+      await this.visibleJobIds(vendor, [row]),
     );
   }
 }

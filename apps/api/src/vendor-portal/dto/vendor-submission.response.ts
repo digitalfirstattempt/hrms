@@ -119,7 +119,11 @@ export class VendorSubmissionResponse {
   @ApiProperty({ enum: STAGES, nullable: true })
   stage: Stage | null;
 
-  /** The job of that same submission (T-2396); null while `stage` is null. */
+  /**
+   * The job of that same submission (T-2396), only when it is one the vendor may see in its own job list
+   * (`VendorVisibilityService.visibleWhere`). Null while `stage` is null, and for a requirement that is not shared
+   * with the vendor, or no longer open to it: staff may place a vendor's candidate on any job.
+   */
   @ApiProperty({ type: VendorSubmissionJob, nullable: true })
   job: VendorSubmissionJob | null;
 
