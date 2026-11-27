@@ -1,22 +1,34 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { findNavItem, type NavItem, type NavSection } from "@fa/shared";
+import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
+import { findNavItem, navHref, navTrail, type NavItem, type NavSection } from "@fa/shared";
 import { CommandMenu } from "@/components/shell/command-menu";
 import { NotificationBell } from "@/components/shell/notification-bell";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
-import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage } from "@/components/ui/breadcrumb";
+import {
+  Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
+/**
+ * The crumbs for the page: `[module, child]` on a child page whose title differs from its module's ("Invoices ›
+ * Drafts", "Lineups › Line-up sheet"), else the one entry the page sits under (T-2370, D-22370).
+ */
+export function crumbsFor(items: NavItem[], pathname: string, search: { get(name: string): string | null }): { title: string; href?: string }[] {
+  const [top, child] = navTrail(items, pathname, search);
+  if (top && child && child.title !== top.title) return [{ title: top.title, href: navHref(top) }, { title: child.title }];
+  if (top) return [{ title: top.title }];
+  const slug = pathname.split("/")[1] ?? "";
+  const title = findNavItem(slug)?.title ?? (slug === "design" ? "Design system" : "");
+  return [{ title }];
+}
+
 export function Topbar({ sections, footer }: { sections: NavSection[]; footer: NavItem[] }) {
   const pathname = usePathname();
-  const slug = pathname.split("/")[1] ?? "";
-  // The longest of the role's items the page sits under, so a nested item ("clients/prospects", T-2116) names itself.
-  const own = [...sections.flatMap((s) => s.items), ...footer]
-    .filter((i) => pathname === `/${i.slug}` || pathname.startsWith(`/${i.slug}/`))
-    .sort((a, b) => b.slug.length - a.slug.length)[0];
-  const title = own?.title ?? findNavItem(slug)?.title ?? (slug === "design" ? "Design system" : "");
+  const searchParams = useSearchParams();
+  const crumbs = crumbsFor([...sections.flatMap((s) => s.items), ...footer], pathname, searchParams);
 
   return (
     <header className="sticky top-0 z-10 print:hidden flex h-14 shrink-0 items-center gap-3 border-b bg-card/95 px-4 backdrop-blur">
@@ -24,9 +36,18 @@ export function Topbar({ sections, footer }: { sections: NavSection[]; footer: N
       <Separator orientation="vertical" className="h-5! self-center!" />
       <Breadcrumb className="hidden md:block">
         <BreadcrumbList>
-          <BreadcrumbItem>
-            <BreadcrumbPage>{title}</BreadcrumbPage>
-          </BreadcrumbItem>
+          {crumbs.map((crumb, i) => (
+            <BreadcrumbItem key={crumb.title || i}>
+              {i > 0 && <BreadcrumbSeparator />}
+              {crumb.href ? (
+                <BreadcrumbLink asChild>
+                  <Link href={crumb.href}>{crumb.title}</Link>
+                </BreadcrumbLink>
+              ) : (
+                <BreadcrumbPage>{crumb.title}</BreadcrumbPage>
+              )}
+            </BreadcrumbItem>
+          ))}
         </BreadcrumbList>
       </Breadcrumb>
       <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1">

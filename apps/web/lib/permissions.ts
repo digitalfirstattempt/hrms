@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { defaultPermission, type PermissionAction, type PermissionModule } from "@fa/shared";
 import { api } from "@/lib/api/client";
@@ -18,8 +19,18 @@ export function useMyPermissions() {
  * what the person could do before the Owner set any override.
  */
 export function useCan(module: PermissionModule, action: PermissionAction): boolean {
+  return useCanCheck()(module, action);
+}
+
+/** `useCan` as a function, for a list whose permissions are only known at run time (the sidebar's gated children, T-2370). */
+export function useCanCheck(): (module: PermissionModule, action: PermissionAction) => boolean {
   const { role } = useCurrentUser();
   const { data } = useMyPermissions();
-  const found = data?.items.find((p) => p.module === module && p.action === action);
-  return found ? found.allowed : defaultPermission(role, module, action);
+  return useCallback(
+    (module: PermissionModule, action: PermissionAction) => {
+      const found = data?.items.find((p) => p.module === module && p.action === action);
+      return found ? found.allowed : defaultPermission(role, module, action);
+    },
+    [role, data],
+  );
 }

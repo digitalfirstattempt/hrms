@@ -1,21 +1,24 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { ROLE_LABEL, type NavItem, type NavSection } from "@fa/shared";
-import { ChevronsUpDown, LogOut, UserRound } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { ROLE_LABEL, navHref, navTrail, type NavItem, type NavSection } from "@fa/shared";
+import { ChevronRight, ChevronsUpDown, LogOut, UserRound } from "lucide-react";
 import { NAV_ICONS } from "@/components/nav-icons";
 import { Logo } from "@/components/shell/logo";
 import { useChatUnread } from "@/lib/chat-unread";
 import { useAgencyShell } from "@/lib/agency-shell";
 import { useCurrentUser, useLogout } from "@/lib/session";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
-  SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar,
+  SidebarMenu, SidebarMenuAction, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton,
+  SidebarMenuSubItem, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
 
 /** The unread count beside the Chat item (T-812); nothing while there is none. */
@@ -29,6 +32,43 @@ function ChatBadge() {
   );
 }
 
+/** Whether the user opened the More section, kept between visits (R-1: closed by default). */
+export const MORE_OPEN_KEY = "fa:sidebar:more-open";
+
+function readMoreOpen(): boolean {
+  try {
+    return window.localStorage.getItem(MORE_OPEN_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function writeMoreOpen(open: boolean) {
+  try {
+    window.localStorage.setItem(MORE_OPEN_KEY, String(open));
+  } catch {
+    // Private mode or storage full: the choice lasts until the page reloads.
+  }
+}
+
+/** Open state that opens again whenever `inside` turns true; `closeOnLeave` also closes it when `inside` turns false. */
+function useOpenWhenInside(inside: boolean, initial: boolean, closeOnLeave: boolean) {
+  const [open, setOpen] = useState(initial);
+  const [wasInside, setWasInside] = useState(inside);
+  if (inside !== wasInside) {
+    setWasInside(inside);
+    if (inside) setOpen(true);
+    else if (closeOnLeave) setOpen(false);
+  }
+  return [open, setOpen] as const;
+}
+
+/** True while the desktop sidebar shows icons only: sub-menus and section labels are hidden then. */
+function useIconMode() {
+  const { state, isMobile } = useSidebar();
+  return state === "collapsed" && !isMobile;
+}
+
 function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   const Icon = NAV_ICONS[item.icon];
   const { setOpenMobile } = useSidebar();
@@ -40,7 +80,7 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
         tooltip={item.title}
         className="data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground"
       >
-        <Link href={`/${item.slug}`} onClick={() => setOpenMobile(false)}>
+        <Link href={navHref(item)} onClick={() => setOpenMobile(false)}>
           <Icon />
           <span>{item.title}</span>
         </Link>
@@ -50,13 +90,108 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   );
 }
 
+/**
+ * A module with sub-pages (R-2, D-22370): the module links to its first page and the chevron opens its children. It is
+ * open while the page is inside it and closed otherwise; in icon mode only the module's icon shows, marked active.
+ */
+function NavGroup({ item, items, active }: { item: NavItem; items: NavItem[]; active: NavItem | undefined }) {
+  const Icon = NAV_ICONS[item.icon];
+  const { setOpenMobile } = useSidebar();
+  const iconMode = useIconMode();
+  const inside = active !== undefined;
+  const [open, setOpen] = useOpenWhenInside(inside, inside, true);
+  return (
+    <Collapsible asChild open={open} onOpenChange={setOpen}>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          asChild
+          isActive={inside && iconMode}
+          tooltip={item.title}
+          className="data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground"
+        >
+          <Link href={navHref(item)} onClick={() => setOpenMobile(false)}>
+            <Icon />
+            <span>{item.title}</span>
+          </Link>
+        </SidebarMenuButton>
+        <CollapsibleTrigger asChild>
+          <SidebarMenuAction aria-label={`${item.title} pages`} className="data-[state=open]:rotate-90">
+            <ChevronRight />
+          </SidebarMenuAction>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <SidebarMenuSub>
+            {items.map((child) => {
+              const current = active?.slug === child.slug;
+              return (
+                <SidebarMenuSubItem key={child.slug}>
+                  <SidebarMenuSubButton asChild isActive={current}>
+                    <Link href={navHref(child)} onClick={() => setOpenMobile(false)} aria-current={current ? "page" : undefined}>
+                      <span>{child.title}</span>
+                    </Link>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              );
+            })}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </SidebarMenuItem>
+    </Collapsible>
+  );
+}
+
+function NavEntries({ items, trail }: { items: NavItem[]; trail: NavItem[] }) {
+  const [top, child] = trail;
+  return (
+    <SidebarMenu>
+      {items.map((item) =>
+        item.children ? (
+          <NavGroup key={item.slug} item={item} items={item.children} active={top?.slug === item.slug ? child : undefined} />
+        ) : (
+          <NavLink key={item.slug} item={item} active={trail.length === 1 && top?.slug === item.slug} />
+        ),
+      )}
+    </SidebarMenu>
+  );
+}
+
+/** The More section (R-1): closed by default, open while the page is inside it, and the user's own choice is remembered. */
+function MoreSection({ section, trail }: { section: NavSection; trail: NavItem[] }) {
+  const inside = section.items.some((i) => i.slug === trail[0]?.slug);
+  const iconMode = useIconMode();
+  const [open, setOpen] = useOpenWhenInside(inside, inside || readMoreOpen(), false);
+  const toggle = (next: boolean) => {
+    setOpen(next);
+    writeMoreOpen(next);
+  };
+  return (
+    <Collapsible open={open || iconMode} onOpenChange={toggle} className="group/more">
+      <SidebarGroup>
+        <SidebarGroupLabel asChild>
+          <CollapsibleTrigger className="w-full hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
+            {section.title}
+            <ChevronRight className="ml-auto transition-transform group-data-[state=open]/more:rotate-90" />
+          </CollapsibleTrigger>
+        </SidebarGroupLabel>
+        <CollapsibleContent>
+          <SidebarGroupContent>
+            <NavEntries items={section.items} trail={trail} />
+          </SidebarGroupContent>
+        </CollapsibleContent>
+      </SidebarGroup>
+    </Collapsible>
+  );
+}
+
 export function AppSidebar({ sections, footer }: { sections: NavSection[]; footer: NavItem[] }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const user = useCurrentUser();
   const logout = useLogout();
   const shell = useAgencyShell();
   const { isMobile } = useSidebar();
-  const isActive = (slug: string) => pathname === `/${slug}` || pathname.startsWith(`/${slug}/`);
+  // The most specific entry the page sits under; a query child such as the line-up sheet only with its query.
+  const trail = navTrail([...sections.flatMap((s) => s.items), ...footer], pathname, searchParams);
 
   return (
     <Sidebar collapsible="icon">
@@ -73,24 +208,24 @@ export function AppSidebar({ sections, footer }: { sections: NavSection[]; foote
       </SidebarHeader>
 
       <SidebarContent>
-        {sections.map((section) => (
-          <SidebarGroup key={section.title}>
-            <SidebarGroupLabel>{section.title}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {section.items.map((item) => (
-                  <NavLink key={item.slug} item={item} active={isActive(item.slug)} />
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
+        {sections.map((section) =>
+          section.collapsible ? (
+            <MoreSection key={section.title} section={section} trail={trail} />
+          ) : (
+            <SidebarGroup key={section.title}>
+              <SidebarGroupLabel>{section.title}</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <NavEntries items={section.items} trail={trail} />
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ),
+        )}
       </SidebarContent>
 
       <SidebarFooter>
         <SidebarMenu>
           {footer.map((item) => (
-            <NavLink key={item.slug} item={item} active={isActive(item.slug)} />
+            <NavLink key={item.slug} item={item} active={trail.length === 1 && trail[0]?.slug === item.slug} />
           ))}
           <SidebarMenuItem>
             <DropdownMenu>

@@ -11,6 +11,13 @@ import { COST_SHEET_READ_ROLES } from "./payroll-cost-sheet.js";
 import { JOINING_READ_ROLES } from "./joinings.js";
 import { MY_PERFORMANCE_ROLES } from "./performance.js";
 import { SUPPORT_REQUEST_ROLES } from "./support-requests.js";
+import { CLIENT_ONBOARDING_ROLES } from "./client-onboarding.js";
+import { RENEWAL_READ_ROLES } from "./client-renewals.js";
+import { INVOICE_WRITE_ROLES } from "./invoices.js";
+import type { PermissionAction, PermissionModule } from "./permissions.js";
+import { VENDOR_BROADCAST_ROLES } from "./vendor-broadcasts.js";
+import { VENDOR_ONBOARDING_READ_ROLES } from "./vendor-onboarding.js";
+import { VENDOR_REGISTRATION_ROLES } from "./vendor-registration.js";
 import { LEADERSHIP_TL_ACCOUNTS as LEADERSHIP_TL_ACCOUNTS_ROLES, MANAGEMENT_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
 
 /** Icon names are lucide-react component names; apps/web maps them to components. */
@@ -22,6 +29,7 @@ export type NavIcon =
   | "ScrollText" | "Activity" | "ShieldCheck" | "Timer" | "Landmark" | "CreditCard" | "LifeBuoy";
 
 export interface NavItem {
+  /** Path below the app root, without the leading slash. A child may carry a query (`interviews?when=LINEUP`). */
   slug: string;
   title: string;
   icon: NavIcon;
@@ -31,11 +39,20 @@ export interface NavItem {
   roles?: Role[];
   /** Per-role title, e.g. "My team" for a TL. Falls back to `title`. */
   labels?: Partial<Record<Role, string>>;
+  /**
+   * The module's sub-pages, shown as sidebar children (one level only, T-2370, D-22370). The first child is the module's
+   * first page and repeats the parent's slug. Each child repeats the role gating its page had in the header view switch.
+   */
+  children?: NavItem[];
+  /** A child also gated by a permission (`useCan(module, action)`), applied by the web shell. The API still decides. */
+  permission?: readonly [PermissionModule, PermissionAction];
 }
 
 export interface NavSection {
   title: string;
   items: NavItem[];
+  /** Collapsed by default in the sidebar ("More", R-1). */
+  collapsible?: boolean;
 }
 
 // Who can open which module. Matches the role sidebars in the Figma file (docs/design/figma-plugin/smoke.mjs MENUS),
@@ -47,7 +64,9 @@ const RECRUITING: Role[] = [...RECRUITING_ROLES];
 const LEADERSHIP_TL: Role[] = [...LEADERSHIP, "TL"];
 const LEADERSHIP_TL_ACCOUNTS: Role[] = [...LEADERSHIP_TL_ACCOUNTS_ROLES];
 const LEADERSHIP_ACCOUNTS: Role[] = [...LEADERSHIP, "ACCOUNTS"];
+const INVOICE_WRITERS: Role[] = [...INVOICE_WRITE_ROLES];
 
+/** The sidebar follows the steps of the work (R-1, docs/specs/ui-simplification.md section 5). */
 export const NAV: NavSection[] = [
   {
     title: "Overview",
@@ -56,20 +75,59 @@ export const NAV: NavSection[] = [
     ],
   },
   {
-    title: "Recruitment",
+    title: "Business",
     items: [
-      { slug: "clients", title: "Clients", icon: "Building2", purpose: "Companies you hire for, their contacts, agreements and commercial terms.", roles: LEADERSHIP_TL_ACCOUNTS },
+      {
+        slug: "clients", title: "Clients", icon: "Building2", purpose: "Companies you hire for, their contacts, agreements and commercial terms.", roles: LEADERSHIP_TL_ACCOUNTS,
+        children: [
+          { slug: "clients", title: "All clients", icon: "Building2", purpose: "Companies you hire for, their contacts, agreements and commercial terms.", roles: LEADERSHIP_TL_ACCOUNTS },
+          // A Recruiter has no client list and sees only the inquiries routed to it (T-2116, D-2312): navForRole promotes this child for it.
+          { slug: "clients/prospects", title: "Client leads", icon: "Building2", purpose: "Client inquiries and the prospects they started.", roles: [...LEADERSHIP_TL_ACCOUNTS, "RECRUITER"] },
+          { slug: "clients/onboarding", title: "Onboarding", icon: "Building2", purpose: "Client self-onboarding links and the submissions to review.", roles: [...CLIENT_ONBOARDING_ROLES] },
+          { slug: "clients/renewals", title: "Renewals", icon: "Building2", purpose: "Agreements up for renewal and rate escalations.", roles: [...RENEWAL_READ_ROLES] },
+        ],
+      },
       { slug: "requirements", title: "Requirements", icon: "ClipboardList", purpose: "Open job requirements from clients, assigned to team leads and recruiters.", roles: RECRUITING, labels: { RECRUITER: "My requirements" } },
-      { slug: "candidates", title: "Candidates", icon: "Users", purpose: "Candidate database, profiles and the pipeline board from interested to joined.", roles: RECRUITING },
-      { slug: "interviews", title: "Interviews", icon: "CalendarDays", purpose: "Interview calendar, scheduling and reminders.", roles: RECRUITING },
-      { slug: "sla", title: "SLA tracker", icon: "Timer", purpose: "Interview feedback, shortlist and joining turnaround against the SLA, with breaches.", roles: [...SLA_READ_ROLES] },
-      { slug: "joinings", title: "Joinings", icon: "UserCheck", purpose: "Selected candidates, offer letters and joining dates.", roles: [...JOINING_READ_ROLES] },
+    ],
+  },
+  {
+    title: "Hiring",
+    items: [
       { slug: "follow-ups", title: "Follow-ups", icon: "PhoneCall", purpose: "Calls and WhatsApp follow-ups due today, tomorrow and overdue.", roles: ["RECRUITER"] },
-      { slug: "leads", title: "Leads & sourcing", icon: "Magnet", purpose: "Raw leads from job portals and referrals, waiting to be screened.", roles: LEADERSHIP_TL, labels: { TL: "Leads & data log" } },
-      { slug: "vendors", title: "Vendors", icon: "Handshake", purpose: "Partner agencies that share candidates, with their submissions and payouts.", roles: LEADERSHIP_ACCOUNTS },
+      { slug: "candidates", title: "Candidates", icon: "Users", purpose: "Candidate database, profiles and the pipeline board from interested to joined.", roles: RECRUITING },
+      { slug: "candidates/applications", title: "Applications", icon: "ClipboardList", purpose: "Job applications from the careers page and job portals, waiting to be screened.", roles: RECRUITING },
+      { slug: "candidates/partner-applications", title: "Partner applications", icon: "Handshake", purpose: "Candidates put forward by partner vendors, waiting for your review.", roles: RECRUITING },
+      {
+        slug: "interviews", title: "Lineups", icon: "CalendarDays", purpose: "Interview calendar, scheduling and reminders.", roles: RECRUITING,
+        children: [
+          { slug: "interviews", title: "Interviews", icon: "CalendarDays", purpose: "Interview calendar, scheduling and reminders.", roles: RECRUITING },
+          { slug: "interviews?when=LINEUP", title: "Line-up sheet", icon: "CalendarDays", purpose: "The day's line-up of candidates going to interviews.", roles: RECRUITING },
+        ],
+      },
+      { slug: "candidates/selected", title: "Selected", icon: "UserCheck", purpose: "Candidates selected by the client, waiting for an offer and a joining date.", roles: RECRUITING },
+      { slug: "joinings", title: "Joinings", icon: "UserCheck", purpose: "Selected candidates, offer letters and joining dates.", roles: [...JOINING_READ_ROLES] },
+      {
+        slug: "leads", title: "Sourcing", icon: "Magnet", purpose: "Raw leads from job portals and referrals, waiting to be screened.", roles: LEADERSHIP_TL, labels: { TL: "Leads & data log" },
+        children: [
+          { slug: "leads", title: "Leads", icon: "Magnet", purpose: "Raw leads from job portals and referrals, waiting to be screened.", roles: LEADERSHIP_TL },
+          { slug: "leads/channels", title: "Channels", icon: "Magnet", purpose: "How each sourcing channel performs.", roles: LEADERSHIP_TL },
+          { slug: "leads/data-log", title: "Data log", icon: "Magnet", purpose: "The Team Lead's daily data log.", roles: LEADERSHIP_TL },
+        ],
+      },
+      {
+        slug: "vendors", title: "Vendors", icon: "Handshake", purpose: "Partner agencies that share candidates, with their submissions and payouts.", roles: LEADERSHIP_ACCOUNTS,
+        children: [
+          { slug: "vendors", title: "All vendors", icon: "Handshake", purpose: "Partner agencies that share candidates, with their submissions and payouts.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "vendors/onboarding", title: "Onboarding", icon: "Handshake", purpose: "Where each new vendor is in onboarding.", roles: [...VENDOR_ONBOARDING_READ_ROLES] },
+          { slug: "vendors/registration-links", title: "Registration links", icon: "Handshake", purpose: "Links that let a vendor register itself.", roles: [...VENDOR_REGISTRATION_ROLES] },
+          { slug: "vendors/performance", title: "Performance", icon: "Handshake", purpose: "Submissions, selections and joinings per vendor.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "vendors/statement", title: "Statement", icon: "Handshake", purpose: "A vendor's statement of payouts and payments.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "vendors/tickets", title: "Tickets", icon: "Handshake", purpose: "Support tickets raised by vendors.", roles: LEADERSHIP_ACCOUNTS },
+          // The page refuses Accounts, so the child is not offered to it.
+          { slug: "vendors/broadcasts", title: "Broadcasts", icon: "Handshake", purpose: "Job broadcasts sent to vendors.", roles: [...VENDOR_BROADCAST_ROLES] },
+        ],
+      },
       { slug: "mapped-vendors", title: "Mapped vendors", icon: "Handshake", purpose: "Partner agencies mapped to you, with their submissions, interviews, selections and joinings.", roles: ["RECRUITER"] },
-      // Everyone else with Clients reaches Prospects through its view switch (T-2116, D-2312).
-      { slug: "clients/prospects", title: "Client prospects", icon: "Building2", purpose: "Client inquiries routed to you and the prospects they started.", roles: ["RECRUITER"] },
     ],
   },
   {
@@ -88,32 +146,52 @@ export const NAV: NavSection[] = [
   {
     title: "Finance",
     items: [
-      { slug: "invoices", title: "Invoices", icon: "FileText", purpose: "Raise invoices to clients for successful joinings.", roles: LEADERSHIP_ACCOUNTS },
+      {
+        slug: "invoices", title: "Invoices", icon: "FileText", purpose: "Raise invoices to clients for successful joinings.", roles: LEADERSHIP_ACCOUNTS,
+        children: [
+          { slug: "invoices", title: "Invoices", icon: "FileText", purpose: "Raise invoices to clients for successful joinings.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "invoices/drafts", title: "Drafts", icon: "FileText", purpose: "Draft invoices waiting for approval.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "invoices/billing-due", title: "Billing due", icon: "FileText", purpose: "Placements still to bill.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "invoices/collections", title: "Collections", icon: "FileText", purpose: "Follow-up on unpaid invoices.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "invoices/receivables-aging", title: "Receivables aging", icon: "FileText", purpose: "What clients owe, by age.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "invoices/disputes", title: "Disputes", icon: "FileText", purpose: "Billing disputes and adjustments.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "invoices/write-offs", title: "Write-offs", icon: "FileText", purpose: "Write-offs waiting for approval.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "invoices/notes", title: "Credit & debit notes", icon: "FileText", purpose: "Credit and debit notes against invoices.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "invoices/deposits", title: "Deposits", icon: "FileText", purpose: "Client deposits and advances.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "invoices/staffing", title: "Staffing", icon: "FileText", purpose: "The monthly payroll staffing invoice for one client.", roles: INVOICE_WRITERS },
+          { slug: "invoices/staffing/bulk", title: "Staffing (all clients)", icon: "FileText", purpose: "The monthly payroll staffing invoices for every client at once.", roles: INVOICE_WRITERS },
+          { slug: "invoices/accounting-export", title: "Accounting export", icon: "FileText", purpose: "Export invoices and payments for the books.", roles: LEADERSHIP_ACCOUNTS, permission: ["accounting", "export"] },
+        ],
+      },
       { slug: "payments", title: "Payments", icon: "Wallet", purpose: "Record client payments, track what is outstanding and pay vendors.", roles: LEADERSHIP_ACCOUNTS },
       { slug: "expenses", title: "Expenses", icon: "Receipt", purpose: "Log and approve business expenses.", roles: LEADERSHIP_ACCOUNTS },
       { slug: "payroll", title: "Payroll", icon: "Banknote", purpose: "Run monthly payroll from each employee's salary and download payslips.", roles: [...SALARY_ROLES] },
-      { slug: "cost-sheet", title: "Payroll cost sheet", icon: "Banknote", purpose: "What payroll cost each month for the people deployed at each client site: pay, benefits, adjustments and employer contributions.", roles: [...COST_SHEET_READ_ROLES] },
-      { slug: "subscription", title: "Subscription", icon: "CreditCard", purpose: "Your agency's plan: trial, upgrade or downgrade, renewal and cancellation.", roles: [...SUBSCRIPTION_ROLES] },
-      { slug: "plan-billing", title: "Plan billing", icon: "Receipt", purpose: "What the platform has billed your agency for its plan: invoices with GST, payments and the history.", roles: [...AGENCY_BILLING_ROLES] },
+      {
+        slug: "cost-sheet", title: "Cost sheet", icon: "Banknote", purpose: "What payroll cost each month for the people deployed at each client site: pay, benefits, adjustments and employer contributions.", roles: [...COST_SHEET_READ_ROLES],
+        children: [
+          { slug: "cost-sheet", title: "Cost sheet", icon: "Banknote", purpose: "What payroll cost each month for the people deployed at each client site.", roles: [...COST_SHEET_READ_ROLES] },
+          { slug: "cost-sheet/profitability", title: "Profitability", icon: "Banknote", purpose: "Client-wise profitability of deployed staff.", roles: [...COST_SHEET_READ_ROLES] },
+          { slug: "cost-sheet/funding", title: "Funding", icon: "Banknote", purpose: "The funding tracker for payroll.", roles: [...COST_SHEET_READ_ROLES] },
+        ],
+      },
     ],
   },
   {
-    title: "Engage",
+    title: "More",
+    collapsible: true,
     items: [
       { slug: "announcements", title: "Announcements", icon: "Megaphone", purpose: "Share news and updates with the people who report to you." },
       { slug: "policies", title: "Policies", icon: "ScrollText", purpose: "Read the company policies and confirm you have read each version." },
       { slug: "feedback", title: "Daily feedback", icon: "MessageSquareText", purpose: "End-of-day updates from recruiters, reviewed by their team lead, manager or the owner.", roles: RECRUITING },
-      { slug: "support", title: "Support", icon: "LifeBuoy", purpose: "Ask the platform for help with your account, plan or something that is broken, and follow each request to its answer.", roles: [...SUPPORT_REQUEST_ROLES] },
       { slug: "chat", title: "Chat", icon: "MessagesSquare", purpose: "Company chat for quick questions and updates." },
-    ],
-  },
-  {
-    title: "Insights",
-    items: [
+      { slug: "support", title: "Support", icon: "LifeBuoy", purpose: "Ask the platform for help with your account, plan or something that is broken, and follow each request to its answer.", roles: [...SUPPORT_REQUEST_ROLES] },
       { slug: "reports", title: "Reports", icon: "BarChart3", purpose: "Recruitment performance and finance reports you can filter and export.", roles: LEADERSHIP_TL_ACCOUNTS },
+      { slug: "sla", title: "SLA tracker", icon: "Timer", purpose: "Interview feedback, shortlist and joining turnaround against the SLA, with breaches.", roles: [...SLA_READ_ROLES] },
       { slug: "audit", title: "Audit Center", icon: "ShieldCheck", purpose: "A read-only record of who changed, approved or opened what, across the app.", roles: [...AUDIT_ROLES] },
       { slug: "usage-analytics", title: "Usage analytics", icon: "Activity", purpose: "How much of your plan you use: seats, storage, AI and API calls by month, and which modules your team used in the last 30 days.", roles: [...USAGE_ANALYTICS_ROLES] },
       { slug: "ai", title: "AI assistant", icon: "Sparkles", purpose: "Ask questions about your data, match candidates and draft messages.", roles: [...ASSISTANT_ROLES] },
+      { slug: "subscription", title: "Subscription", icon: "CreditCard", purpose: "Your agency's plan: trial, upgrade or downgrade, renewal and cancellation.", roles: [...SUBSCRIPTION_ROLES] },
+      { slug: "plan-billing", title: "Plan billing", icon: "Receipt", purpose: "What the platform has billed your agency for its plan: invoices with GST, payments and the history.", roles: [...AGENCY_BILLING_ROLES] },
     ],
   },
   {
@@ -130,11 +208,22 @@ export const NAV: NavSection[] = [
   },
 ];
 
+
 export const NAV_FOOTER: NavItem[] = [
   { slug: "settings", title: "Settings", icon: "Settings", purpose: "Everyone sees their profile and changes their password here. The Owner also sets company details, leave, shifts, payroll and the agency's rules." },
 ];
 
-export const ALL_NAV_ITEMS: NavItem[] = [...NAV.flatMap((s) => s.items), ...NAV_FOOTER];
+const TOP_ITEMS: NavItem[] = NAV.flatMap((s) => s.items);
+
+/**
+ * Every item, parents first, then the children whose slug no parent has, then the footer. A child that repeats its
+ * parent's slug (the module's first page) is left out, so `findNavItem` of a module slug returns the module.
+ */
+export const ALL_NAV_ITEMS: NavItem[] = [
+  ...TOP_ITEMS,
+  ...TOP_ITEMS.flatMap((i) => i.children ?? []).filter((c) => !TOP_ITEMS.some((i) => i.slug === c.slug)),
+  ...NAV_FOOTER,
+];
 
 /** Item with the title the role sees. */
 function forRole(role: Role, item: NavItem): NavItem {
@@ -152,11 +241,63 @@ export function canAccess(role: Role, item: NavItem): boolean {
   return !item.roles || item.roles.includes(role);
 }
 
+/**
+ * The role's entries for one top-level item: the item with the children it may open, or, when the role may not open
+ * the item but may open some of its children, those children as entries of their own (a Recruiter's "Client leads").
+ * Children are dropped when one or none is left: a module with one page needs no sub-menu.
+ */
+function entriesForRole(role: Role, item: NavItem): NavItem[] {
+  const children = (item.children ?? []).filter((c) => canAccess(role, c)).map((c) => forRole(role, c));
+  if (!canAccess(role, item)) return children.filter((c) => c.slug !== item.slug);
+  const own: NavItem = { ...forRole(role, item) };
+  delete own.children;
+  return children.length > 1 ? [{ ...own, children }] : [own];
+}
+
 /** Sidebar sections and footer items the role can open. Empty sections are dropped. */
 export function navForRole(role: Role): { sections: NavSection[]; footer: NavItem[] } {
   return {
-    sections: NAV.map((s) => ({ ...s, items: s.items.filter((i) => canAccess(role, i)).map((i) => forRole(role, i)) }))
-      .filter((s) => s.items.length > 0),
+    sections: NAV.map((s) => ({ ...s, items: s.items.flatMap((i) => entriesForRole(role, i)) })).filter((s) => s.items.length > 0),
     footer: NAV_FOOTER.filter((i) => canAccess(role, i)).map((i) => forRole(role, i)),
   };
+}
+
+/** The part of a URL query an item needs; `URLSearchParams` and Next's `ReadonlyURLSearchParams` both fit. */
+export interface NavSearch {
+  get(name: string): string | null;
+}
+
+/** How well `slug` matches the page: -1 when it does not, else longer path and more query keys score higher. */
+function matchScore(slug: string, pathname: string, search: NavSearch): number {
+  const [path = "", query = ""] = slug.split("?");
+  if (pathname !== `/${path}` && !pathname.startsWith(`/${path}/`)) return -1;
+  const pairs = query ? query.split("&").map((p) => p.split("=")) : [];
+  if (pairs.some(([key = "", value = ""]) => search.get(key) !== value)) return -1;
+  return path.length * 100 + pairs.length;
+}
+
+/**
+ * The entries the page sits under, outermost first: `[module, child]` on a child page, `[item]` on a page without
+ * children, `[]` when no entry matches. The most specific entry wins, and a child with a query
+ * (`interviews?when=LINEUP`) only when the query is present; a child that repeats its parent's slug wins the tie.
+ */
+export function navTrail(items: NavItem[], pathname: string, search: NavSearch): NavItem[] {
+  let best: NavItem[] = [];
+  let bestScore = -1;
+  for (const item of items) {
+    const candidates: NavItem[][] = [[item], ...(item.children ?? []).map((c) => [item, c])];
+    for (const trail of candidates) {
+      const score = matchScore(trail[trail.length - 1]!.slug, pathname, search);
+      if (score > bestScore || (score === bestScore && score >= 0 && trail.length > best.length)) {
+        best = trail;
+        bestScore = score;
+      }
+    }
+  }
+  return best;
+}
+
+/** The link of an item: its slug below the root, with its query if it has one. */
+export function navHref(item: NavItem): string {
+  return `/${item.slug}`;
 }
