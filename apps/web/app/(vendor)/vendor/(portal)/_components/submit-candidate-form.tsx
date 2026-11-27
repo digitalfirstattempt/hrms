@@ -83,7 +83,12 @@ export function SubmitCandidateForm() {
     if (form.get("consent") !== "on") next.consent = "Confirm that the candidate agreed to be represented by your agency.";
     setErrors(next);
     setServerError(null);
-    if (Object.values(next).some(Boolean) || !resume) return;
+    if (Object.values(next).some(Boolean) || !resume) {
+      // Move focus to the first field the check marked, once React has drawn the errors (spec PT-7).
+      const formEl = event.currentTarget;
+      requestAnimationFrame(() => formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+      return;
+    }
     if (experienceMonths == null || currentCtcPaise == null || expectedCtcPaise === undefined) return;
 
     submit.mutate(

@@ -15,7 +15,8 @@ describe("pageCrumbs", () => {
       { title: "Lineups", href: "/interviews" },
       { title: "Line-up sheet" },
     ]);
-    expect(pageCrumbs("/interviews")).toEqual([{ title: "Lineups", href: "/interviews" }, { title: "Interviews" }]);
+    // The module's first page reads as the module alone.
+    expect(pageCrumbs("/interviews")).toEqual([{ title: "Lineups" }]);
   });
 
   it("links every step but the last and adds a detail page title", () => {

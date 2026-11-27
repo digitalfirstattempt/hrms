@@ -41,8 +41,13 @@ describe("crumbsFor", () => {
   it("names the module and the child on a child page, linking the module to its first page", () => {
     expect(crumbs("BOSS", "/invoices/drafts")).toEqual([{ title: "Invoices", href: "/invoices" }, { title: "Drafts" }]);
     expect(crumbs("RECRUITER", "/interviews", "when=LINEUP")).toEqual([{ title: "Lineups", href: "/interviews" }, { title: "Line-up sheet" }]);
-    expect(crumbs("RECRUITER", "/interviews")).toEqual([{ title: "Lineups", href: "/interviews" }, { title: "Interviews" }]);
-    expect(crumbs("BOSS", "/clients")).toEqual([{ title: "Clients", href: "/clients" }, { title: "All clients" }]);
+    expect(crumbs("BOSS", "/clients/renewals")).toEqual([{ title: "Clients", href: "/clients" }, { title: "Renewals" }]);
+  });
+
+  it("gives the module alone on its first page, whatever the first child is called", () => {
+    expect(crumbs("RECRUITER", "/interviews")).toEqual([{ title: "Lineups" }]);
+    expect(crumbs("BOSS", "/clients")).toEqual([{ title: "Clients" }]);
+    expect(crumbs("BOSS", "/vendors")).toEqual([{ title: "Vendors" }]);
   });
 
   it("gives one crumb when the child repeats its module's title", () => {

@@ -14,12 +14,14 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
 /**
- * The crumbs for the page: `[module, child]` on a child page whose title differs from its module's ("Invoices ›
+ * The crumbs for the page: `[module, child]` on a child page other than the module's first ("Invoices ›
  * Drafts", "Lineups › Line-up sheet"), else the one entry the page sits under (T-2370, D-22370).
  */
 export function crumbsFor(items: NavItem[], pathname: string, search: { get(name: string): string | null }): { title: string; href?: string }[] {
   const [top, child] = navTrail(items, pathname, search);
-  if (top && child && child.title !== top.title) return [{ title: top.title, href: navHref(top) }, { title: child.title }];
+  // A module's first page reads as the module alone ("Clients", "Invoices"), so every module's root looks the same.
+  const first = top?.children?.[0];
+  if (top && child && child.title !== top.title && child.slug !== first?.slug) return [{ title: top.title, href: navHref(top) }, { title: child.title }];
   if (top) return [{ title: top.title }];
   const slug = pathname.split("/")[1] ?? "";
   const title = findNavItem(slug)?.title ?? (slug === "design" ? "Design system" : "");

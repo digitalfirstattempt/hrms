@@ -17,7 +17,8 @@ export function pageCrumbs(pathname: string, { search = NO_QUERY, role, page }: 
   const [top, child] = navTrail(items, pathname, search);
   const crumbs: Crumb[] = [];
   if (top) {
-    if (child && child.title !== top.title) {
+    // A module's first page reads as the module alone, like the top bar ("Clients", not "Clients › All clients").
+    if (child && child.title !== top.title && child.slug !== top.children?.[0]?.slug) {
       crumbs.push({ title: top.title, href: navHref(top) }, { title: child.title, href: navHref(child) });
     } else {
       const parentSlug = top.slug.split("?")[0]!.split("/")[0]!;

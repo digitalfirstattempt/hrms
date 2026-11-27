@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -59,5 +59,13 @@ describe("SubmitCandidateForm job from the link (T-2372)", () => {
     mocks.items = [job("r1", "Cook")];
     rerender(<SubmitCandidateForm />);
     expect(screen.getByTestId("chosen").textContent).toBe("r1 Cook · Pune");
+  });
+});
+
+describe("SubmitCandidateForm empty submit (PT-7)", () => {
+  it("moves focus to the first field it marked", async () => {
+    render(<SubmitCandidateForm />);
+    fireEvent.click(screen.getByRole("button", { name: "Submit candidate" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("name"));
   });
 });
