@@ -1,0 +1,34 @@
+import { NAV, NAV_FOOTER, findNavItem, navForRole, navHref, navTrail, type NavItem, type NavSearch, type Role } from "@fa/shared";
+
+/** One step of a page header's breadcrumb; the last one is the page itself and has no link. */
+export type Crumb = { title: string; href?: string };
+
+const NO_QUERY: NavSearch = { get: () => null };
+
+/**
+ * The page header's breadcrumb after "Home" (PT-3, T-2384), from `navTrail`: "Lineups › Line-up sheet" on a child page,
+ * "Candidates › Selected" on a page whose slug sits under another module, else just the page. With `role` the titles
+ * are the ones that role sees in the sidebar. `page` adds a last step for a detail page ("Deepa"). Unknown paths give
+ * only `page`, or nothing.
+ */
+export function pageCrumbs(pathname: string, { search = NO_QUERY, role, page }: { search?: NavSearch; role?: Role; page?: string } = {}): Crumb[] {
+  const nav = role ? navForRole(role) : { sections: NAV, footer: NAV_FOOTER };
+  const items: NavItem[] = [...nav.sections.flatMap((s) => s.items), ...nav.footer];
+  const [top, child] = navTrail(items, pathname, search);
+  const crumbs: Crumb[] = [];
+  if (top) {
+    if (child && child.title !== top.title) {
+      crumbs.push({ title: top.title, href: navHref(top) }, { title: child.title, href: navHref(child) });
+    } else {
+      const parentSlug = top.slug.split("?")[0]!.split("/")[0]!;
+      const parent = parentSlug !== top.slug ? findNavItem(parentSlug, role) : undefined;
+      if (parent && parent.slug !== top.slug) crumbs.push({ title: parent.title, href: navHref(parent) });
+      crumbs.push({ title: top.title, href: navHref(top) });
+    }
+  }
+  if (page) crumbs.push({ title: page });
+  // The last step is the page you are on: never a link.
+  const last = crumbs.at(-1);
+  if (last) crumbs[crumbs.length - 1] = { title: last.title };
+  return crumbs;
+}

@@ -1,8 +1,9 @@
 "use client";
 
 import type { Page } from "@fa/shared";
-import Link from "next/link";
+import { EntityCell } from "@/components/patterns/entity-cell";
 import { Pager } from "@/components/patterns/pager";
+import { RowActions } from "@/components/patterns/row-actions";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { components } from "@/lib/api/schema";
 import { candidateCode, requirementCode } from "@/lib/codes";
@@ -16,7 +17,18 @@ export type SubmissionRow = components["schemas"]["SubmissionResponse"];
  * in and its stage. Shared by the Partner applications (T-2359) and Selected (T-2360) tabs of Candidates; on a phone the
  * other columns fold under the candidate.
  */
-export function SubmissionTable({ data, isFetching, onPage }: { data: Page<SubmissionRow>; isFetching: boolean; onPage: (page: number) => void }) {
+export function SubmissionTable({
+  data,
+  isFetching,
+  onPage,
+  rowActions,
+}: {
+  data: Page<SubmissionRow>;
+  isFetching: boolean;
+  onPage: (page: number) => void;
+  /** Adds the PT-6 row actions column (a View button per row); Selected uses it (T-2384). */
+  rowActions?: boolean;
+}) {
   const stageName = useStageName();
   return (
     <div className="rounded-xl border bg-card">
@@ -28,16 +40,18 @@ export function SubmissionTable({ data, isFetching, onPage }: { data: Page<Submi
             <TableHead className="hidden text-overline uppercase md:table-cell">Requirement</TableHead>
             <TableHead className="hidden text-overline uppercase sm:table-cell">Submitted</TableHead>
             <TableHead className="hidden text-overline uppercase sm:table-cell">Stage</TableHead>
+            {rowActions && <TableHead className="text-right text-overline uppercase">Actions</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
           {data.items.map((row) => (
             <TableRow key={row.id}>
               <TableCell className="whitespace-normal sm:whitespace-nowrap">
-                <Link href={`/candidates/pipeline?candidate=${row.candidate.id}`} className="block font-medium hover:underline">
-                  {row.candidate.name}
-                </Link>
-                <span className="block font-mono text-xs text-muted-foreground">{candidateCode(row.candidate.code)}</span>
+                <EntityCell
+                  name={row.candidate.name}
+                  href={candidateHref(row)}
+                  secondary={<span className="font-mono">{candidateCode(row.candidate.code)}</span>}
+                />
                 <div className="mt-2 space-y-1 text-xs text-muted-foreground sm:hidden">
                   <span className="block">{vendorLabel(row.candidate.vendor)}</span>
                   <RequirementCell row={row} />
@@ -52,6 +66,11 @@ export function SubmissionTable({ data, isFetching, onPage }: { data: Page<Submi
               </TableCell>
               <TableCell className="hidden whitespace-nowrap sm:table-cell">{submittedOn(row.createdAt)}</TableCell>
               <TableCell className="hidden whitespace-nowrap sm:table-cell">{stageAndStatus(stageName(row.stage), row.status)}</TableCell>
+              {rowActions && (
+                <TableCell className="text-right">
+                  <RowActions name={row.candidate.name} view={{ href: candidateHref(row) }} />
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>
@@ -61,6 +80,11 @@ export function SubmissionTable({ data, isFetching, onPage }: { data: Page<Submi
       </div>
     </div>
   );
+}
+
+/** The candidate's card on the pipeline board, where a submission is worked. */
+function candidateHref(row: SubmissionRow): string {
+  return `/candidates/pipeline?candidate=${row.candidate.id}`;
 }
 
 function RequirementCell({ row }: { row: SubmissionRow }) {

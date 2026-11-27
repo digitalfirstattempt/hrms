@@ -4,6 +4,7 @@ import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/share
 import { BadgeCheck, Lock } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
+import { pageCrumbs } from "@/components/patterns/page-crumbs";
 import { PageHeader } from "@/components/patterns/page-header";
 import { SearchBox } from "@/components/patterns/search-box";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,6 +31,7 @@ export function SelectedView() {
 
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
 function SelectedBody() {
+  const me = useCurrentUser();
   const { get, page, setParams } = useListParams();
   const q = get("q");
 
@@ -38,7 +40,11 @@ function SelectedBody() {
 
   return (
     <>
-      <PageHeader title="Selected" description="Candidates the client selected who have not joined yet, newest change first." />
+      <PageHeader
+        breadcrumb={pageCrumbs("/candidates/selected", { role: me.role })}
+        title="Selected"
+        description="Candidates the client selected who have not joined yet, newest change first."
+      />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search candidate, requirement or client" label="Search selected candidates" />
         {error ? (
@@ -56,7 +62,7 @@ function SelectedBody() {
             hint={q ? "Nothing matches. Clear the search." : "Candidates moved to Selected on the board show up here until they join or drop."}
           />
         ) : (
-          <SubmissionTable data={data} isFetching={isFetching} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
+          <SubmissionTable data={data} isFetching={isFetching} rowActions onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
         )}
       </div>
     </>

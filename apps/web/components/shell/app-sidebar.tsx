@@ -167,7 +167,7 @@ function MoreSection({ section, trail }: { section: NavSection; trail: NavItem[]
   return (
     <Collapsible open={open || iconMode} onOpenChange={toggle} className="group/more">
       <SidebarGroup>
-        <SidebarGroupLabel asChild>
+        <SidebarGroupLabel asChild className={SECTION_LABEL}>
           <CollapsibleTrigger className="w-full hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
             {section.title}
             <ChevronRight className="ml-auto transition-transform group-data-[state=open]/more:rotate-90" />
@@ -182,6 +182,9 @@ function MoreSection({ section, trail }: { section: NavSection; trail: NavItem[]
     </Collapsible>
   );
 }
+
+/** Section labels: small uppercase with letter spacing, as in the reference portal (PT-1, T-2384). */
+export const SECTION_LABEL = "text-overline tracking-wider uppercase";
 
 export function AppSidebar({ sections, footer }: { sections: NavSection[]; footer: NavItem[] }) {
   const pathname = usePathname();
@@ -213,7 +216,7 @@ export function AppSidebar({ sections, footer }: { sections: NavSection[]; foote
             <MoreSection key={section.title} section={section} trail={trail} />
           ) : (
             <SidebarGroup key={section.title}>
-              <SidebarGroupLabel>{section.title}</SidebarGroupLabel>
+              <SidebarGroupLabel className={SECTION_LABEL}>{section.title}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <NavEntries items={section.items} trail={trail} />
               </SidebarGroupContent>
