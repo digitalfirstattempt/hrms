@@ -99,12 +99,12 @@ function AcceptAgreement({ agreement }: { agreement: PortalAgreement }) {
 }
 
 /** The day the version was published, as India reads it. */
-function effectiveDay(iso: string): string {
+export function effectiveDay(iso: string): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 }
 
 /** Saves the exact text on screen as a file, so the vendor keeps what they read. */
-function downloadAgreement(agreement: PortalAgreement) {
+export function downloadAgreement(agreement: PortalAgreement) {
   const url = URL.createObjectURL(new Blob([agreement.body], { type: "text/plain;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;

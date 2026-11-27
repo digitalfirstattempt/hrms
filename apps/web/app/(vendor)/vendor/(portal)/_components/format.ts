@@ -59,3 +59,12 @@ export function requirementLabel(requirement: { title: string; location: string 
 export function withSelected<T extends { id: string }>(choices: T[], selected: T | null): T[] {
   return selected && !choices.some((choice) => choice.id === selected.id) ? [selected, ...choices] : choices;
 }
+
+/**
+ * The job a "Submit candidate" link named (`/vendor/submit?job=<id>`, T-2372, D-22372) among the vendor's assigned
+ * requirements, or null: no id, not loaded yet, or not one of this vendor's open jobs (the form then opens unchosen).
+ */
+export function linkedJob<T extends { id: string }>(items: readonly T[] | undefined, jobId: string | null): T | null {
+  if (!jobId || !items) return null;
+  return items.find((item) => item.id === jobId) ?? null;
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
@@ -11,9 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { errorMessage } from "@/lib/api/errors";
 import { rupeeInputToPaise } from "@/lib/money";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
-import { experienceToMonths, noticeLabel, NOTICE_CHOICES } from "./format";
-import { type Answers, answersBody, blankQuestion, type Choice, RequirementAnswers } from "./requirement-answers";
-import { NotPutForward, ResumeNotUploaded, usePutForward, useSubmitCandidate, type VendorSubmission } from "./queries";
+import { experienceToMonths, linkedJob, noticeLabel, NOTICE_CHOICES } from "./format";
+import { type Answers, answersBody, blankQuestion, type Choice, RequirementAnswers, toChoice } from "./requirement-answers";
+import { NotPutForward, ResumeNotUploaded, usePutForward, useRequirementChoices, useSubmitCandidate, type VendorSubmission } from "./queries";
 
 type Errors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent" | "questions", string>>;
 
@@ -26,6 +27,15 @@ export function SubmitCandidateForm() {
   const submit = useSubmitCandidate();
   // The requirement is optional (T-708, D-090).
   const [requirement, setRequirement] = useState<Choice | null>(null);
+  // A job's "Submit candidate" (`?job=<id>`, T-2372, D-22372) chooses that job once the picker's list (same cache) has it.
+  const jobId = useSearchParams().get("job");
+  const jobs = useRequirementChoices("");
+  const [presetJob, setPresetJob] = useState<string | null>(null);
+  const linked = linkedJob(jobs.data?.items, jobId);
+  if (linked && presetJob !== linked.id) {
+    setPresetJob(linked.id);
+    setRequirement(toChoice(linked));
+  }
   const [answers, setAnswers] = useState<Answers>({});
   // A candidate that was saved but refused by a gate or an answer (T-881): the notice stays until it is put forward or dismissed.
   const [refused, setRefused] = useState<{ submission: VendorSubmission; message: string } | null>(null);

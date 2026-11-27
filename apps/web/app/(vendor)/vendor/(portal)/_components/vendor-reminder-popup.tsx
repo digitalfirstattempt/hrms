@@ -8,9 +8,9 @@ import { errorMessage } from "@/lib/api/errors";
 import { useCurrentVendor } from "@/lib/vendor-session";
 import { useMarkNotificationRead, usePortalPopupNotifications } from "./queries";
 
-/** Where Open takes the vendor on its one portal page (D-22343, assumed default): payout notices to Payouts, a joining to its submissions. */
+/** Where Open takes the vendor (D-22343, assumed default; its own pages since T-2372, D-22372): payout notices to Payouts, a joining to My submissions. */
 export function portalReminderHref(kind: NotificationKind): string {
-  return kind === "VENDOR_CANDIDATE_JOINED" ? "/vendor#submissions" : "/vendor#payouts";
+  return kind === "VENDOR_CANDIDATE_JOINED" ? "/vendor/submissions" : "/vendor/payouts";
 }
 
 /** The vendor portal's reminder popup (T-2343, D-22343). Main login only: a recruiter seat gets 403 on notices. */
