@@ -74,6 +74,11 @@ export function statusChoices<T extends RequirementStatus>(role: Role, all: read
   return all.filter((s) => !(isNew && role !== "BOSS" && needsStatusApproval(s)));
 }
 
+/** The detail sheet's "Client name" row (spec R4, T-2374): a confidential client hides its name from vendors and the website. */
+export function clientNameText(showClientName: boolean): "Shown" | "Confidential" {
+  return showClientName ? "Shown" : "Confidential";
+}
+
 /** One person's load as `GET /reports/workload/assignees` gives it (T-2070). */
 export type AssigneeLoad = { userId: string; openJobs: number; capacity: number };
 

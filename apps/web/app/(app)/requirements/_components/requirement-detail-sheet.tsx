@@ -26,7 +26,7 @@ import { formatPaise } from "@/lib/money";
 import { salaryRangeText } from "@/lib/salary";
 import { useCurrentUser } from "@/lib/session";
 import { BroadcastFormSheet } from "../../vendors/_components/broadcast-form-sheet";
-import { canAssignRequirements, canWriteRequirements, filledRuleText } from "./format";
+import { canAssignRequirements, canWriteRequirements, clientNameText, filledRuleText } from "./format";
 import { FeePercentText } from "./fee-percent-text";
 import { yearsRange } from "./jd-fields";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
@@ -151,7 +151,7 @@ function RequirementDetail({
     ["Age", yearsRange(req.ageMin, req.ageMax)],
     ["Gender", REQUIREMENT_GENDER_LABEL[req.gender]],
     ["Industry", req.industry],
-    ["Client name", req.showClientName ? "Shown to vendors and on the website" : "Hidden from vendors and the website"],
+    ["Client name", clientNameText(req.showClientName)],
   );
   if (canSeeRequirementFee(me.role)) {
     fields.push(

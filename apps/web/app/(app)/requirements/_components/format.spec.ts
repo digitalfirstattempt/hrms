@@ -1,6 +1,6 @@
 import type { Role } from "@fa/shared";
 import { describe, expect, it } from "vitest";
-import { assignableFor, assignableMatches, canAssignRequirements, canWriteRequirements, filledRuleText, loadText, rankByLoad, statusChoices, statusNeedsRequest } from "./format";
+import { assignableFor, assignableMatches, canAssignRequirements, canWriteRequirements, clientNameText, filledRuleText, loadText, rankByLoad, statusChoices, statusNeedsRequest } from "./format";
 import type { Employee } from "./queries";
 
 function person(id: string, role: Role, reportsTo: { id: string; role: Role } | null): Employee {
@@ -128,5 +128,12 @@ describe("rankByLoad (T-2070)", () => {
 
   it("words a load", () => {
     expect(loadText({ userId: "a", openJobs: 3, capacity: 5 })).toBe("3 of 5 open jobs");
+  });
+});
+
+describe("clientNameText (spec R4, T-2374)", () => {
+  it("reads Shown when the name is shown and Confidential when it is hidden", () => {
+    expect(clientNameText(true)).toBe("Shown");
+    expect(clientNameText(false)).toBe("Confidential");
   });
 });
