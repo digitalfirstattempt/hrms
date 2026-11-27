@@ -1,0 +1,178 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installDomPolyfills } from "@/lib/testing/dom";
+import type { Requirement } from "./queries";
+import { RequirementWizardForm } from "./requirement-wizard-form";
+
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  update: vi.fn(),
+  ask: vi.fn(),
+  upload: vi.fn(),
+}));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", name: "Deepa", role: "BOSS" }) }));
+vi.mock("@/components/patterns/client-picker", () => ({
+  ClientPicker: ({ onSelect }: { onSelect: (option: { id: string; title: string }) => void }) => (
+    <button type="button" onClick={() => onSelect({ id: "c1", title: "Deepa Mills" })}>
+      Pick client
+    </button>
+  ),
+}));
+vi.mock("./queries", () => {
+  const write = (mutate: () => void) => ({ mutate, mutateAsync: mutate, isPending: false, error: null });
+  return {
+    useCreateRequirement: () => write(mocks.create),
+    useUpdateRequirement: () => write(mocks.update),
+    useAskStatus: () => write(mocks.ask),
+    useUploadJdFile: () => write(mocks.upload),
+    useJobDescriptionStatus: () => ({ data: { enabled: false } }),
+    useDraftJobDescription: () => write(vi.fn()),
+  };
+});
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+const REQUIREMENT = {
+  id: "r1",
+  title: "Customer support executive",
+  client: { id: "c1", name: "Deepa Mills" },
+  status: "OPEN",
+  priority: "MEDIUM",
+  filledRule: "OFF",
+  autoReopen: true,
+  publishedOnWebsite: false,
+  gender: "ANY",
+  salaryBasis: "MONTHLY_CTC",
+  showClientName: true,
+  feeCtcBasis: null,
+  feeSlabs: [],
+  description: "",
+  openings: 2,
+  feePaise: null,
+  feePercentBp: null,
+  experienceMinYears: null,
+  experienceMaxYears: null,
+  salaryMinPaise: null,
+  salaryMaxPaise: null,
+  qualification: null,
+  ageMin: null,
+  ageMax: null,
+  industry: null,
+  location: null,
+  replacementDays: null,
+  paymentTermsDays: null,
+} as unknown as Requirement;
+
+const onSaved = vi.fn();
+const onBack = vi.fn();
+const onDirty = vi.fn();
+
+function setup(requirement: Requirement | null = REQUIREMENT) {
+  render(<RequirementWizardForm requirement={requirement} onCancel={vi.fn()} onSaved={onSaved} onBack={onBack} onDirty={onDirty} />);
+  return userEvent.setup();
+}
+
+beforeEach(() => {
+  installDomPolyfills();
+  for (const fn of [...Object.values(mocks), onSaved, onBack, onDirty]) fn.mockReset();
+});
+afterEach(cleanup);
+
+describe("RequirementWizardForm in edit mode", () => {
+  it("offers Save changes on a field step besides Continue, and it saves from there (T-2386b)", async () => {
+    const user = setup();
+    expect(screen.getByRole("button", { name: /^Continue/ })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.update).toHaveBeenCalledOnce();
+    expect(mocks.update.mock.calls[0]?.[0]).toMatchObject({ id: "r1", body: { title: "Customer support executive", openings: 2 } });
+  });
+
+  it("saves on Enter in a field instead of moving to the next step", async () => {
+    const user = setup();
+    await user.type(screen.getByLabelText(/Job title/), " lead{Enter}");
+    expect(mocks.update).toHaveBeenCalledOnce();
+    expect(screen.getByRole("heading", { level: 2, name: "Client & role" })).toBeTruthy();
+  });
+
+  it("moves on with Continue without saving", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { level: 2, name: "Candidate profile" })).toBeTruthy();
+  });
+
+  it("opens the first failing step instead of saving when a field is wrong", async () => {
+    const user = setup();
+    await user.clear(screen.getByLabelText(/Job title/));
+    // The tabs move without checks; Save changes on another step checks every step.
+    await user.click(screen.getByRole("button", { name: /Commercials/ }));
+    expect(screen.getByRole("heading", { level: 2, name: /Commercials/ })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { level: 2, name: "Client & role" })).toBeTruthy();
+    expect(screen.getByText("Enter the job title.")).toBeTruthy();
+  });
+
+  it("keeps the save buttons disabled after a save succeeds, so a second click cannot post twice (T-2386b)", async () => {
+    mocks.update.mockImplementation((_vars: unknown, options: { onSuccess: (saved: Requirement) => void }) => options.onSuccess(REQUIREMENT));
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSaved).toHaveBeenCalledWith(REQUIREMENT);
+    const saving = screen.getByRole("button", { name: "Saving…" }) as HTMLButtonElement;
+    expect(saving.disabled).toBe(true);
+    fireEvent.submit(saving.closest("form") as HTMLFormElement);
+    expect(mocks.update).toHaveBeenCalledOnce();
+  });
+
+  it("points the back link and the breadcrumb at the list with this requirement open, through onBack", async () => {
+    const user = setup();
+    const back = screen.getByRole("link", { name: /Back to requirements/ });
+    expect(back.getAttribute("href")).toBe("/requirements?open=r1");
+    expect(screen.getByRole("link", { name: "Requirements" }).getAttribute("href")).toBe("/requirements?open=r1");
+    await user.click(back);
+    expect(onBack).toHaveBeenCalledWith("/requirements?open=r1");
+  });
+
+  it("tells the page once something is typed", async () => {
+    const user = setup();
+    expect(onDirty).not.toHaveBeenCalledWith(true);
+    await user.type(screen.getByLabelText(/Job title/), "s");
+    expect(onDirty).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("RequirementWizardForm in add mode", () => {
+  it("keeps Continue as the only forward action and Enter moves on (no Save changes)", async () => {
+    const user = setup(null);
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    expect(onDirty).toHaveBeenCalledWith(true);
+    await user.type(screen.getByLabelText(/Job title/), "Support executive");
+    await user.type(screen.getByLabelText(/Openings/), "2{Enter}");
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { level: 2, name: "Candidate profile" })).toBeTruthy();
+  });
+
+  it("points the back link and breadcrumb at the plain list", () => {
+    setup(null);
+    expect(screen.getByRole("link", { name: /Back to requirements/ }).getAttribute("href")).toBe("/requirements");
+    expect(screen.getByRole("link", { name: "Requirements" }).getAttribute("href")).toBe("/requirements");
+  });
+
+  it("disables Add requirement after the create succeeds until the page leaves", async () => {
+    mocks.create.mockImplementation((_vars: unknown, options: { onSuccess: (saved: Requirement) => void }) => options.onSuccess(REQUIREMENT));
+    const user = setup(null);
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    await user.type(screen.getByLabelText(/Job title/), "Support executive");
+    await user.type(screen.getByLabelText(/Openings/), "2");
+    for (let i = 0; i < 3; i += 1) await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    expect(screen.getByRole("heading", { level: 2, name: "Review" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add requirement" }));
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    const saving = screen.getByRole("button", { name: "Saving…" }) as HTMLButtonElement;
+    expect(saving.disabled).toBe(true);
+    fireEvent.submit(saving.closest("form") as HTMLFormElement);
+    expect(mocks.create).toHaveBeenCalledOnce();
+  });
+});

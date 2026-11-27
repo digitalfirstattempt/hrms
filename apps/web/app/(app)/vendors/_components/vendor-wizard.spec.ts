@@ -2,6 +2,7 @@ import { PHONE_MESSAGE, VENDOR_STATUS_LABEL, VENDOR_TYPE_LABEL } from "@fa/share
 import { describe, expect, it } from "vitest";
 import {
   draftDataFrom,
+  firstFailingStep,
   firstStepWithFieldError,
   stepOfField,
   stepProblems,
@@ -243,5 +244,29 @@ describe("draftDataFrom", () => {
     const typed: Record<string, string> = { name: "Deepa Staffing", contactPhone: "not a phone yet", city: "" };
     const data = draftDataFrom((name) => typed[name] ?? "", { ...choices, specialties: [...choices.specialties] });
     expect(data).toEqual({ name: "Deepa Staffing", contactPhone: "not a phone yet", vendorType: "AGENCY", status: "ACTIVE", payoutKind: null, specialties: ["IT"] });
+  });
+});
+
+describe("firstFailingStep", () => {
+  const filled = { name: "Deepa Staffing", city: "Pune", contactName: "Deepa", contactPhone: "9876543210" };
+
+  it("is null when every field step passes, with or without payout terms", () => {
+    expect(firstFailingStep(values(filled))).toBeNull();
+    expect(firstFailingStep(values({ ...filled, payoutPercent: "8.33", payoutDays: "45" }, "PERCENT_OF_CTC"))).toBeNull();
+  });
+
+  it("names the agency step and its problems when a required agency field is empty", () => {
+    expect(firstFailingStep(values({ ...filled, city: "" }))).toEqual({ step: 0, problems: { city: "Enter the city." } });
+  });
+
+  it("names the payout step when only the payout terms are incomplete", () => {
+    expect(firstFailingStep(values(filled, "FLAT"))).toEqual({
+      step: 2,
+      problems: { payoutFlat: "Enter the flat amount.", payoutDays: "Enter the days after joining." },
+    });
+  });
+
+  it("picks the earliest failing step when several fail", () => {
+    expect(firstFailingStep(values({}, "FLAT"))?.step).toBe(0);
   });
 });

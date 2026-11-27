@@ -90,6 +90,18 @@ export function stepProblems(step: number, values: VendorWizardValues): Record<s
   return problems;
 }
 
+/**
+ * The first field step (before Review) with something missing, and what it is: the add checks every step before it sends,
+ * so a jump to Review from the tabs cannot skip a step's checks. `null` when every step passes.
+ */
+export function firstFailingStep(values: VendorWizardValues): { step: number; problems: Record<string, string> } | null {
+  for (let step = 0; step < LAST_VENDOR_WIZARD_STEP; step += 1) {
+    const problems = stepProblems(step, values);
+    if (Object.keys(problems).length > 0) return { step, problems };
+  }
+  return null;
+}
+
 /** Each step's one-line subtitle, the second line of its tab in the full-page wizard (T-2386, D-22386, spec PT-7). */
 export const VENDOR_STEP_SUBTITLE: Record<(typeof VENDOR_WIZARD_STEPS)[number]["key"], string> = {
   agency: "Who the vendor is",
