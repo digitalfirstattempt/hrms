@@ -24,7 +24,59 @@ import {
   formatInterviewWhen,
   interviewTimeValue,
   dayOnlyInterview,
+  formatRelativeTime,
 } from "./datetime";
+
+describe("formatRelativeTime (T-2387, PT-14)", () => {
+  const now = new Date("2026-11-27T10:00:00Z");
+  const before = (ms: number) => new Date(now.getTime() - ms).toISOString();
+
+  it("is just now under a minute, at the same instant and for a time ahead of the clock", () => {
+    expect(formatRelativeTime(now.toISOString(), now)).toBe("just now");
+    expect(formatRelativeTime(before(59_999), now)).toBe("just now");
+    expect(formatRelativeTime(before(-5 * 60_000), now)).toBe("just now");
+  });
+
+  it("counts whole minutes from one minute, singular for one", () => {
+    expect(formatRelativeTime(before(60_000), now)).toBe("1 minute ago");
+    expect(formatRelativeTime(before(4 * 60_000 + 59_000), now)).toBe("4 minutes ago");
+    expect(formatRelativeTime(before(60 * 60_000 - 1), now)).toBe("59 minutes ago");
+  });
+
+  it("counts whole hours from one hour", () => {
+    expect(formatRelativeTime(before(3_600_000), now)).toBe("1 hour ago");
+    expect(formatRelativeTime(before(2 * 3_600_000), now)).toBe("2 hours ago");
+    expect(formatRelativeTime(before(24 * 3_600_000 - 1), now)).toBe("23 hours ago");
+  });
+
+  it("counts whole days from one day up to six", () => {
+    expect(formatRelativeTime(before(86_400_000), now)).toBe("1 day ago");
+    expect(formatRelativeTime(before(3 * 86_400_000), now)).toBe("3 days ago");
+    expect(formatRelativeTime(before(7 * 86_400_000 - 1), now)).toBe("6 days ago");
+  });
+
+  it("shows the India date and time from a week on, not the UTC one", () => {
+    // 2026-11-19 20:00 UTC is 20 Nov, 1:30 am in India.
+    expect(formatRelativeTime("2026-11-19T20:00:00Z", now)).toBe(formatDateTime("2026-11-19T20:00:00Z"));
+    expect(formatRelativeTime("2026-11-19T20:00:00Z", now)).toMatch(/^20 Nov, 1:30\sam$/);
+    expect(formatRelativeTime(before(7 * 86_400_000), now)).toBe(formatDateTime(before(7 * 86_400_000)));
+  });
+
+  it("measures elapsed time, so an India midnight in between does not make it a day", () => {
+    // 18:00 UTC is 11:30 pm India; 19:00 UTC is 12:30 am the next India day: still one hour.
+    expect(formatRelativeTime("2026-11-26T18:00:00Z", new Date("2026-11-26T19:00:00Z"))).toBe("1 hour ago");
+  });
+
+  it("uses the clock when no now is given", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    try {
+      expect(formatRelativeTime(before(4 * 60_000))).toBe("4 minutes ago");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("dayOnlyInterview (T-2241)", () => {
   it("names the day of a day-only interview's clock and nothing for a timed one or a stage clock", () => {

@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { formatDateTime } from "@/lib/datetime";
+import { NOTIFICATION_KIND_LABEL } from "@fa/shared";
+import { formatDateTime, formatRelativeTime } from "@/lib/datetime";
 import { notificationHref } from "@/lib/notification-href";
 import { useCurrentUser } from "@/lib/session";
 import {
@@ -28,7 +29,11 @@ import {
 } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 
-/** Topbar bell: unread count badge and the latest in-app notifications (D-019). */
+/**
+ * Topbar bell: unread count badge and the latest in-app notifications (D-019), laid out as the notifications menu
+ * (PT-14, T-2387): "Notifications" + "Mark all read", each item its kind as a bold title, one line of the message,
+ * the relative time and an unread dot. "View all" waits for a full notifications page (T-2387a).
+ */
 export function NotificationBell() {
   const router = useRouter();
   const me = useCurrentUser();
@@ -58,8 +63,14 @@ export function NotificationBell() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
         <div className="flex items-center justify-between gap-2 px-2 py-1">
-          <DropdownMenuLabel className="px-0">Notifications</DropdownMenuLabel>
-          <Button variant="ghost" size="sm" disabled={count === 0 || markAll.isPending} onClick={() => markAll.mutate(undefined, { onError: (e) => toast.error(errorMessage(e)) })}>
+          <DropdownMenuLabel className="px-0 text-sm font-semibold text-foreground">Notifications</DropdownMenuLabel>
+          <Button
+            variant="link"
+            size="sm"
+            className="px-0"
+            disabled={count === 0 || markAll.isPending}
+            onClick={() => markAll.mutate(undefined, { onError: (e) => toast.error(errorMessage(e)) })}
+          >
             <CheckCheck /> Mark all read
           </Button>
         </div>
@@ -77,18 +88,25 @@ export function NotificationBell() {
           <p className="px-2 py-6 text-center text-sm text-muted-foreground">You have no notifications yet.</p>
         ) : (
           latest.data.items.map((notification) => (
-            <DropdownMenuItem key={notification.id} className="items-start gap-2 py-2" onSelect={() => onOpen(notification)}>
-              <span
-                aria-hidden
-                className={cn("mt-1.5 size-2 shrink-0 rounded-full", notification.readAt ? "bg-transparent" : "bg-primary")}
-              />
-              <span className="grid min-w-0 gap-0.5">
-                <span className={cn("text-sm whitespace-normal", !notification.readAt && "font-medium")}>
-                  {notification.message}
+            <DropdownMenuItem
+              key={notification.id}
+              data-unread={notification.readAt ? undefined : ""}
+              className="items-start gap-2 py-2 data-unread:bg-primary-soft/40"
+              onSelect={() => onOpen(notification)}
+            >
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="text-sm font-semibold">
+                  {NOTIFICATION_KIND_LABEL[notification.kind]}
                   {!notification.readAt && <span className="sr-only"> (unread)</span>}
                 </span>
-                <span className="text-xs text-muted-foreground">{formatDateTime(notification.createdAt)}</span>
+                <span className="line-clamp-1 text-sm text-muted-foreground" title={notification.message}>
+                  {notification.message}
+                </span>
+                <time dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)} className="text-xs text-muted-foreground">
+                  {formatRelativeTime(notification.createdAt)}
+                </time>
               </span>
+              <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", notification.readAt ? "bg-transparent" : "bg-primary")} />
             </DropdownMenuItem>
           ))
         )}
