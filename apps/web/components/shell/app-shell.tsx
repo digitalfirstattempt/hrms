@@ -11,6 +11,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMyPayslipsOpen } from "@/lib/my-payslips";
 import { useCanCheck } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { ShellNavContext } from "@/lib/shell-nav";
 
 const MY_PAYSLIPS = "my-payslips";
 
@@ -19,16 +20,27 @@ const PLATFORM_ITEMS = ["platform-dashboard", "agency-registrations", "platform-
 type Nav = { sections: NavSection[]; footer: NavItem[] };
 
 /**
- * The nav with only the entries and children `keep` accepts. A module left with one child or none loses its sub-menu,
- * and an empty section is dropped, as `navForRole` does. It only hides links: the API refuses the calls.
+ * The nav with only the entries, children and tabs `keep` accepts. A module left with one child or none loses its
+ * sub-menu (and then carries that page's tabs), a tab row left with one tab or none is dropped (T-2393), and an empty
+ * section is dropped, as `navForRole` does. It only hides links: the API refuses the calls.
  */
 export function pruneNav<T extends Nav>(nav: T, keep: (item: NavItem) => boolean): T {
-  const prune = (item: NavItem): NavItem => {
-    if (!item.children) return item;
-    const children = item.children.filter(keep);
+  const pruneTabs = (item: NavItem): NavItem => {
+    if (!item.tabs) return item;
+    const tabs = item.tabs.filter(keep);
     const own: NavItem = { ...item };
+    delete own.tabs;
+    return tabs.length > 1 ? { ...own, tabs } : own;
+  };
+  const prune = (item: NavItem): NavItem => {
+    const withTabs = pruneTabs(item);
+    if (!withTabs.children) return withTabs;
+    const children = withTabs.children.filter(keep).map(pruneTabs);
+    const own: NavItem = { ...withTabs };
     delete own.children;
-    return children.length > 1 ? { ...own, children } : own;
+    if (children.length > 1) return { ...own, children };
+    const only = children[0];
+    return only && only.slug === own.slug && only.tabs ? { ...own, tabs: only.tabs } : own;
   };
   const sections = nav.sections
     .map((s) => ({ ...s, items: s.items.filter(keep).map(prune) }))
@@ -38,8 +50,8 @@ export function pruneNav<T extends Nav>(nav: T, keep: (item: NavItem) => boolean
 
 /**
  * What the shell hides on top of the role: "My payslips" while the setting is off or not yet known (T-508), the
- * platform items outside the platform agency (T-821, D-670), and a child whose `permission` the person lacks
- * (the Accounting export, T-2370; the same `useCan` check its view switch makes).
+ * platform items outside the platform agency (T-821, D-670), and a child or tab whose `permission` the person
+ * lacks (the Accounting export, T-2370; the same `useCan` check its page makes).
  */
 export function shellNav<T extends Nav>(
   nav: T,
@@ -63,6 +75,8 @@ export function AppShell({ defaultOpen, children }: { defaultOpen: boolean; chil
   const open = useMyPayslipsOpen(Boolean(item && canAccess(role, item))).data?.enabled === true;
   const can = useCanCheck();
   const nav = useMemo(() => shellNav(navForRole(role), { payslipsOpen: open, platformAdmin, can }), [role, open, platformAdmin, can]);
+  // The entries as this person sees them, for a page's tab row (`RouteTabs`, T-2393).
+  const items = useMemo(() => [...nav.sections.flatMap((s) => s.items), ...nav.footer], [nav]);
   return (
     <SidebarProvider defaultOpen={defaultOpen} data-role={role}>
       <AttendanceAutopilot />
@@ -71,7 +85,9 @@ export function AppShell({ defaultOpen, children }: { defaultOpen: boolean; chil
       <SidebarInset>
         <Topbar sections={nav.sections} footer={nav.footer} />
         <div className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">
-          <AgencyAccessGate>{children}</AgencyAccessGate>
+          <ShellNavContext value={items}>
+            <AgencyAccessGate>{children}</AgencyAccessGate>
+          </ShellNavContext>
         </div>
       </SidebarInset>
     </SidebarProvider>

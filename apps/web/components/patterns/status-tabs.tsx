@@ -20,8 +20,13 @@ export function splitTabs<T>(tabs: T[], maxVisible: number): { visible: T[]; ove
   return { visible: tabs.slice(0, keep), overflow: tabs.slice(keep) };
 }
 
+/** The look of one tab link and of the open one (PT-5); `RouteTabs` draws its row with the same classes. */
+export const TAB_LINK =
+  "inline-flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 pt-1 pb-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+export const TAB_LINK_CURRENT = "border-primary text-foreground";
+
 /** Arrow keys, Home and End move focus between the tab links, as in a tablist. */
-function moveFocus(event: KeyboardEvent<HTMLElement>) {
+export function moveFocus(event: KeyboardEvent<HTMLElement>) {
   const links = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-status-tab]")];
   const at = links.indexOf(document.activeElement as HTMLElement);
   if (at < 0 || links.length === 0) return;
@@ -75,8 +80,8 @@ export function StatusTabs({ label, tabs, param = "status", all = {}, maxVisible
             data-status-tab=""
             aria-current={tab.value === current ? "page" : undefined}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 pt-1 pb-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-              tab.value === current && "border-primary text-foreground",
+              TAB_LINK,
+              tab.value === current && TAB_LINK_CURRENT,
               tab.danger && "text-danger hover:text-danger",
               tab.danger && tab.value === current && "border-danger",
             )}

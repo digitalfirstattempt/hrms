@@ -1,4 +1,4 @@
-import { NAV, NAV_FOOTER, findNavItem, navForRole, navHref, navTrail, type NavItem, type NavSearch, type Role } from "@fa/shared";
+import { NAV, NAV_FOOTER, findNavItem, navForRole, navHref, navTabs, navTrail, type NavItem, type NavSearch, type Role } from "@fa/shared";
 
 /** One step of a page header's breadcrumb; the last one is the page itself and has no link. */
 export type Crumb = { title: string; href?: string };
@@ -6,8 +6,8 @@ export type Crumb = { title: string; href?: string };
 const NO_QUERY: NavSearch = { get: () => null };
 
 /**
- * The page header's breadcrumb after "Home" (PT-3, T-2384), from `navTrail`: "Lineups › Line-up sheet" on a child page,
- * "Candidates › Selected" on a page whose slug sits under another module, else just the page. With `role` the titles
+ * The page header's breadcrumb after "Home" (PT-3, T-2384), from `navTrail`: "Lineups › Selected" on a child page,
+ * "Candidates › Applications" on a page whose slug sits under another module, else just the page. With `role` the titles
  * are the ones that role sees in the sidebar. `page` adds a last step for a detail page ("Deepa"). Unknown paths give
  * only `page`, or nothing.
  */
@@ -26,6 +26,9 @@ export function pageCrumbs(pathname: string, { search = NO_QUERY, role, page }: 
       if (parent && parent.slug !== top.slug) crumbs.push({ title: parent.title, href: navHref(parent) });
       crumbs.push({ title: top.title, href: navHref(top) });
     }
+    // A tab page other than its sub-area's first adds the tab ("Invoices › Collections › Receivables aging", T-2393).
+    const tab = navTabs(items, pathname, search)?.current;
+    if (tab && tab.slug !== (child ?? top).slug) crumbs.push({ title: tab.title, href: navHref(tab) });
   }
   if (page) crumbs.push({ title: page });
   // The last step is the page you are on: never a link.

@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { ROLE_LABEL, navHref, navTrail, type NavItem, type NavSection } from "@fa/shared";
+import { ROLE_LABEL, navHref, navTrail, sectionOpenByDefault, type NavItem, type NavSection, type Role } from "@fa/shared";
 import { ChevronRight, ChevronsUpDown, LogOut, UserRound } from "lucide-react";
 import { NAV_ICONS } from "@/components/nav-icons";
 import { Logo } from "@/components/shell/logo";
-import { useChatUnread } from "@/lib/chat-unread";
 import { useAgencyShell } from "@/lib/agency-shell";
+import { badgeLabel, badgeText, badgeTotal, useNavBadges, type NavBadges } from "@/lib/nav-badges";
 import { useCurrentUser, useLogout } from "@/lib/session";
+import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -21,44 +22,51 @@ import {
   SidebarMenuSubItem, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar";
 
-/** The unread count beside the Chat item (T-812); nothing while there is none. */
-function ChatBadge() {
-  const unread = useChatUnread().data?.total ?? 0;
-  if (unread === 0) return null;
+/** Red with the page colour as text; the hover and active variants repeat it so the base badge's accent text never lands on the red. */
+const COUNT_BADGE =
+  "rounded-full bg-danger text-background ring-2 ring-sidebar peer-hover/menu-button:text-background peer-data-active/menu-button:text-background";
+
+/** The count beside an entry (Chat unread, T-812; Applications and Partner applications waiting, T-2393), in the danger red (PT-1); nothing at zero. */
+function CountBadge({ slug, count }: { slug: string; count: number }) {
+  if (count === 0) return null;
   return (
-    <SidebarMenuBadge aria-label={`${unread} unread chat messages`} className="rounded-full bg-primary text-primary-foreground ring-2 ring-sidebar">
-      {unread > 99 ? "99+" : unread}
+    <SidebarMenuBadge aria-label={badgeLabel(slug, count)} className={COUNT_BADGE}>
+      {badgeText(count)}
     </SidebarMenuBadge>
   );
 }
 
-/** Whether the user opened the More section, kept between visits (R-1: closed by default). */
+/** Where the More choice was kept before every section got a toggle (R-1); still read when the new key is not set. */
 export const MORE_OPEN_KEY = "fa:sidebar:more-open";
 
-function readMoreOpen(): boolean {
+/** Whether the user opened or closed a section, kept between visits (R-11, T-2393). */
+export const sectionOpenKey = (title: string) => `fa:sidebar:section:${title}`;
+
+/** The user's own choice for the section, or undefined when they have not made one. */
+function readSectionOpen(title: string): boolean | undefined {
   try {
-    return window.localStorage.getItem(MORE_OPEN_KEY) === "true";
+    const stored = window.localStorage.getItem(sectionOpenKey(title)) ?? (title === "More" ? window.localStorage.getItem(MORE_OPEN_KEY) : null);
+    return stored === null ? undefined : stored === "true";
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-function writeMoreOpen(open: boolean) {
+function writeSectionOpen(title: string, open: boolean) {
   try {
-    window.localStorage.setItem(MORE_OPEN_KEY, String(open));
+    window.localStorage.setItem(sectionOpenKey(title), String(open));
   } catch {
     // Private mode or storage full: the choice lasts until the page reloads.
   }
 }
 
-/** Open state that opens again whenever `inside` turns true; `closeOnLeave` also closes it when `inside` turns false. */
-function useOpenWhenInside(inside: boolean, initial: boolean, closeOnLeave: boolean) {
-  const [open, setOpen] = useState(initial);
+/** Open state that follows `inside`: it opens when the page enters and closes when it leaves; the user may toggle it in between. */
+function useOpenWhenInside(inside: boolean) {
+  const [open, setOpen] = useState(inside);
   const [wasInside, setWasInside] = useState(inside);
   if (inside !== wasInside) {
     setWasInside(inside);
-    if (inside) setOpen(true);
-    else if (closeOnLeave) setOpen(false);
+    setOpen(inside);
   }
   return [open, setOpen] as const;
 }
@@ -69,7 +77,7 @@ function useIconMode() {
   return state === "collapsed" && !isMobile;
 }
 
-function NavLink({ item, active }: { item: NavItem; active: boolean }) {
+function NavLink({ item, active, badge = 0 }: { item: NavItem; active: boolean; badge?: number }) {
   const Icon = NAV_ICONS[item.icon];
   const { setOpenMobile } = useSidebar();
   return (
@@ -85,7 +93,7 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
           <span>{item.title}</span>
         </Link>
       </SidebarMenuButton>
-      {item.slug === "chat" && <ChatBadge />}
+      <CountBadge slug={item.slug} count={badge} />
     </SidebarMenuItem>
   );
 }
@@ -99,7 +107,7 @@ function NavGroup({ item, items, active }: { item: NavItem; items: NavItem[]; ac
   const { setOpenMobile } = useSidebar();
   const iconMode = useIconMode();
   const inside = active !== undefined;
-  const [open, setOpen] = useOpenWhenInside(inside, inside, true);
+  const [open, setOpen] = useOpenWhenInside(inside);
   return (
     <Collapsible asChild open={open} onOpenChange={setOpen}>
       <SidebarMenuItem>
@@ -140,7 +148,7 @@ function NavGroup({ item, items, active }: { item: NavItem; items: NavItem[]; ac
   );
 }
 
-function NavEntries({ items, trail }: { items: NavItem[]; trail: NavItem[] }) {
+function NavEntries({ items, trail, badges }: { items: NavItem[]; trail: NavItem[]; badges: NavBadges }) {
   const [top, child] = trail;
   return (
     <SidebarMenu>
@@ -148,34 +156,51 @@ function NavEntries({ items, trail }: { items: NavItem[]; trail: NavItem[] }) {
         item.children ? (
           <NavGroup key={item.slug} item={item} items={item.children} active={top?.slug === item.slug ? child : undefined} />
         ) : (
-          <NavLink key={item.slug} item={item} active={trail.length === 1 && top?.slug === item.slug} />
+          <NavLink key={item.slug} item={item} active={trail.length === 1 && top?.slug === item.slug} badge={badges[item.slug]} />
         ),
       )}
     </SidebarMenu>
   );
 }
 
-/** The More section (R-1): closed by default, open while the page is inside it, and the user's own choice is remembered. */
-function MoreSection({ section, trail }: { section: NavSection; trail: NavItem[] }) {
+/**
+ * A section whose label opens and closes it (R-11, T-2393): every section except Overview. It starts as the user left
+ * it, or as the role's default (`sectionOpenByDefault`), and is always open while the page is inside it. Closed, its
+ * label shows the sum of its entries' counts, so an unread chat message is seen while More is closed.
+ */
+function CollapsibleSection({ section, trail, role, badges }: { section: NavSection; trail: NavItem[]; role: Role; badges: NavBadges }) {
   const inside = section.items.some((i) => i.slug === trail[0]?.slug);
   const iconMode = useIconMode();
-  const [open, setOpen] = useOpenWhenInside(inside, inside || readMoreOpen(), false);
+  const [choice, setChoice] = useState(() => readSectionOpen(section.title) ?? sectionOpenByDefault(role, section.title));
+  const open = choice || inside || iconMode;
   const toggle = (next: boolean) => {
-    setOpen(next);
-    writeMoreOpen(next);
+    // The section holding the page stays open, and so do the icons in icon mode: there is no choice to keep then.
+    if (inside || iconMode) return;
+    setChoice(next);
+    writeSectionOpen(section.title, next);
   };
+  const waiting = open ? 0 : badgeTotal(section.items, badges);
   return (
-    <Collapsible open={open || iconMode} onOpenChange={toggle} className="group/more">
+    <Collapsible open={open} onOpenChange={toggle} className="group/section">
       <SidebarGroup>
         <SidebarGroupLabel asChild className={SECTION_LABEL}>
           <CollapsibleTrigger className="w-full hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
             {section.title}
-            <ChevronRight className="ml-auto transition-transform group-data-[state=open]/more:rotate-90" />
+            {waiting > 0 && (
+              <span
+                data-slot="section-badge"
+                aria-label={`${waiting} new in ${section.title}`}
+                className="tabular ml-auto rounded-full bg-danger px-1.5 py-px text-xs font-medium tracking-normal text-background"
+              >
+                {badgeText(waiting)}
+              </span>
+            )}
+            <ChevronRight className={cn("transition-transform group-data-[state=open]/section:rotate-90", waiting > 0 ? "ml-1" : "ml-auto")} />
           </CollapsibleTrigger>
         </SidebarGroupLabel>
         <CollapsibleContent>
           <SidebarGroupContent>
-            <NavEntries items={section.items} trail={trail} />
+            <NavEntries items={section.items} trail={trail} badges={badges} />
           </SidebarGroupContent>
         </CollapsibleContent>
       </SidebarGroup>
@@ -194,7 +219,9 @@ export function AppSidebar({ sections, footer }: { sections: NavSection[]; foote
   const shell = useAgencyShell();
   const { isMobile } = useSidebar();
   // The most specific entry the page sits under; a query child such as the line-up sheet only with its query.
-  const trail = navTrail([...sections.flatMap((s) => s.items), ...footer], pathname, searchParams);
+  const items = [...sections.flatMap((s) => s.items), ...footer];
+  const trail = navTrail(items, pathname, searchParams);
+  const badges = useNavBadges(items);
 
   return (
     <Sidebar collapsible="icon">
@@ -213,12 +240,12 @@ export function AppSidebar({ sections, footer }: { sections: NavSection[]; foote
       <SidebarContent>
         {sections.map((section) =>
           section.collapsible ? (
-            <MoreSection key={section.title} section={section} trail={trail} />
+            <CollapsibleSection key={section.title} section={section} trail={trail} role={user.role} badges={badges} />
           ) : (
             <SidebarGroup key={section.title}>
               <SidebarGroupLabel className={SECTION_LABEL}>{section.title}</SidebarGroupLabel>
               <SidebarGroupContent>
-                <NavEntries items={section.items} trail={trail} />
+                <NavEntries items={section.items} trail={trail} badges={badges} />
               </SidebarGroupContent>
             </SidebarGroup>
           ),

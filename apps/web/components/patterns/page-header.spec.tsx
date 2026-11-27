@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { navForRole, type NavItem, type Role } from "@fa/shared";
+import { ShellNavContext } from "@/lib/shell-nav";
 import { PageHeader } from "./page-header";
+
+const route = vi.hoisted(() => ({ pathname: "/clients" }));
+vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
+
+const itemsFor = (role: Role): NavItem[] => navForRole(role).sections.flatMap((s) => s.items);
 
 afterEach(cleanup);
 
@@ -50,6 +57,37 @@ describe("PageHeader", () => {
     );
     const row = container.querySelector('[data-slot="page-actions"]')!;
     expect([...row.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Filters", "Period", "Export", "Other", "Primary"]);
+  });
+
+  it("shows no tab row outside the staff shell", () => {
+    route.pathname = "/invoices/drafts";
+    render(<PageHeader title="Drafts" />);
+    expect(screen.queryByRole("navigation", { name: "Pages of this section" })).toBeNull();
+  });
+
+  it("shows the sub-area's tab row under the title on a tab page (R-13)", () => {
+    route.pathname = "/invoices/drafts";
+    const { container } = render(
+      <ShellNavContext value={itemsFor("BOSS")}>
+        <PageHeader title="Drafts" primaryAction={<button type="button">Add</button>} />
+      </ShellNavContext>,
+    );
+    const row = screen.getByRole("navigation", { name: "Pages of this section" });
+    expect([...row.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["All", "Drafts", "Billing due"]);
+    // The row comes after the title and the actions.
+    const order = container.querySelector("h1")!.compareDocumentPosition(row);
+    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('[data-slot="page-actions"]')!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows no tab row on a page the nav gives none", () => {
+    route.pathname = "/clients";
+    render(
+      <ShellNavContext value={itemsFor("BOSS")}>
+        <PageHeader title="Clients" />
+      </ShellNavContext>,
+    );
+    expect(screen.queryByRole("navigation", { name: "Pages of this section" })).toBeNull();
   });
 
   it("skips empty slots", () => {
