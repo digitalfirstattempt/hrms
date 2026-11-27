@@ -60,6 +60,7 @@ import {
   requirementStepValue,
   reviewMissing,
   stepProblems,
+  requirementListHref,
   withProblem,
   type RequirementFormInput,
 } from "./requirement-wizard";
@@ -78,10 +79,16 @@ export function RequirementWizardForm({
   requirement,
   onCancel,
   onSaved,
+  onBack,
+  onDirty,
 }: {
   requirement: Requirement | null;
   onCancel: () => void;
   onSaved: (requirement: Requirement) => void;
+  /** The back link and the breadcrumb's list link, with their href: the page asks before it throws typed text away. */
+  onBack?: (href: string) => void;
+  /** Called with `true` once anything is typed or chosen, so the page can guard leaving (T-2386b). */
+  onDirty?: (dirty: boolean) => void;
 }) {
   const create = useCreateRequirement();
   const update = useUpdateRequirement();
@@ -115,6 +122,14 @@ export function RequirementWizardForm({
   // The description is controlled so "Write with AI" can fill it; `before` is what it held, for Undo.
   const [description, setDescription] = useState(requirement?.description ?? "");
   const [before, setBefore] = useState<string | null>(null);
+  // Set once the save succeeded: the buttons stay disabled until the page has left, so a second click cannot post twice.
+  const [leaving, setLeaving] = useState(false);
+  const finish = (saved: Requirement) => {
+    setLeaving(true);
+    onSaved(saved);
+  };
+  const touch = () => onDirty?.(true);
+  const pending = save.isPending || upload.isPending || ask.isPending || leaving;
   const titleRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -208,8 +223,10 @@ export function RequirementWizardForm({
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    // Enter or Continue on a field step moves on; only the Review step saves.
-    if (step < REQUIREMENT_REVIEW_STEP) return onContinue();
+    if (pending) return;
+    // Adding: Enter or Continue on a field step moves on; only the Review step saves. Editing: every step has Save
+    // changes (the submit button) and Enter saves; Continue only moves on.
+    if (!editing && step < REQUIREMENT_REVIEW_STEP) return onContinue();
     const result = check();
     if ("problems" in result) {
       // Save checks every step and opens the first one with something wrong.
@@ -231,7 +248,7 @@ export function RequirementWizardForm({
     };
     const onSuccess = (saved: Requirement) => {
       toast.success(requirement ? `${saved.title} updated.` : `${saved.title} added.`);
-      onSaved(saved);
+      finish(saved);
     };
     const onUpdated = (saved: Requirement) => {
       if (!requesting || (status !== "ON_HOLD" && status !== "CLOSED")) return onSuccess(saved);
@@ -241,7 +258,7 @@ export function RequirementWizardForm({
         {
           onSuccess: () => {
             toast.success(`${saved.title} updated. The ${REQUIREMENT_STATUS_LABEL[status].toLowerCase()} request is waiting for the Owner.`);
-            onSaved(saved);
+            finish(saved);
           },
         },
       );
@@ -254,7 +271,7 @@ export function RequirementWizardForm({
         onSuccess({ ...saved, jdFile: uploaded });
       } catch (e) {
         toast.error(`${saved.title} added, but the JD file was not uploaded: ${errorMessage(e)} Open the requirement to add it again.`);
-        onSaved(saved);
+        finish(saved);
       }
     };
     if (requirement) update.mutate({ id: requirement.id, body: fields }, { onSuccess: onUpdated, onError });
@@ -263,20 +280,24 @@ export function RequirementWizardForm({
 
   const problem = (name: string) => problems[name] ?? null;
   const section = "grid grid-cols-[minmax(0,1fr)] gap-4";
-  const pending = save.isPending || upload.isPending || ask.isPending;
   const steps: WizardStep[] = [
     ...REQUIREMENT_WIZARD_STEPS.map((s, index) => ({ key: s.key, label: s.label, subtitle: REQUIREMENT_STEP_SUBTITLE[s.key], icon: STEP_ICON[s.key], value: values[index] ?? null })),
     { key: "review", label: "Review", subtitle: REQUIREMENT_STEP_SUBTITLE.review, icon: STEP_ICON.review },
   ];
   const isDone = (index: number) => done[index] ?? false;
+  // Editing, every field step saves too (as the old sheet did); the Review step's own button saves there.
+  const saveFromAnyStep = editing && step < REQUIREMENT_REVIEW_STEP;
+  // Editing goes back to the list with this requirement open, like Cancel.
+  const listHref = requirementListHref(requirement?.id);
 
   return (
-    <Form ref={formRef} error={save.error ?? ask.error} noValidate onSubmit={onSubmit}>
+    <Form ref={formRef} error={save.error ?? ask.error} noValidate onChange={touch} onSubmit={onSubmit}>
       <WizardLayout
-        breadcrumb={[{ label: "Requirements", href: "/requirements" }, { label: editing ? "Edit requirement" : "Add requirement" }]}
+        breadcrumb={[{ label: "Requirements", href: listHref }, { label: editing ? "Edit requirement" : "Add requirement" }]}
         title={editing ? "Edit requirement" : "Add requirement"}
         subtitle={requirement ? `${requirement.title} · ${requirement.client.name}` : "A job opening for a client. Assign people after you save."}
-        back={{ label: "Back to requirements", href: "/requirements" }}
+        back={{ label: "Back to requirements", href: listHref }}
+        onBack={onBack}
         steps={steps}
         current={step}
         done={isDone}
@@ -286,9 +307,17 @@ export function RequirementWizardForm({
         progressId="requirement-wizard-progress"
         onCancel={onCancel}
         onPrevious={() => goTo(step - 1)}
+        onContinue={saveFromAnyStep ? onContinue : undefined}
         continueLabel={step === LAST_REQUIREMENT_STEP ? "Continue to review" : "Continue"}
         finalLabel={editing ? "Save changes" : "Add requirement"}
         pending={pending}
+        extra={
+          saveFromAnyStep ? (
+            <Button type="submit" variant="outline" disabled={pending}>
+              {pending ? "Saving…" : "Save changes"}
+            </Button>
+          ) : undefined
+        }
         panel={
           <HelperPanel
             icon={ClipboardPlus}
@@ -311,6 +340,7 @@ export function RequirementWizardForm({
                 selected={client}
                 onSelect={(chosen) => {
                   setClient(chosen);
+                  touch();
                   setProblems((prev) => withProblem(prev, "clientId", null));
                 }}
                 error={problem("clientId") ?? undefined}
@@ -489,6 +519,7 @@ export function RequirementWizardForm({
                 onDraft={(text) => {
                   setBefore(description);
                   setDescription(text);
+                  touch();
                   toast.success("Draft added. Check it and edit it before you save.");
                 }}
               />

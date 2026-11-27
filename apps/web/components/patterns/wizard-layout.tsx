@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode, Ref } from "react";
+import type { MouseEvent, ReactNode, Ref } from "react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -29,6 +29,11 @@ export function primaryLabel(current: number, total: number, finalLabel: string,
   return current >= total - 1 ? finalLabel : continueLabel;
 }
 
+/** A plain left click: the one a page may take over. A modified or middle click opens the link as the browser does. */
+function plainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
 /** Tailwind width steps for the progress bar (no inline style, design-system rule). */
 const WIDTHS = ["w-0", "w-1/12", "w-1/6", "w-1/4", "w-1/3", "w-5/12", "w-1/2", "w-7/12", "w-2/3", "w-3/4", "w-5/6", "w-11/12", "w-full"] as const;
 /** The width class nearest to `percent` in twelfths. */
@@ -52,6 +57,7 @@ export function WizardLayout({
   title,
   subtitle,
   back,
+  onBack,
   steps,
   current,
   done,
@@ -74,6 +80,11 @@ export function WizardLayout({
   title: string;
   subtitle?: string;
   back: { label: string; href: string };
+  /**
+   * Runs instead of following the back link or a breadcrumb link (a plain click), with its href, so the page can ask
+   * before it throws typed text away. Without it they are plain links.
+   */
+  onBack?: (href: string) => void;
   steps: readonly WizardStep[];
   current: number;
   done?: (index: number) => boolean;
@@ -101,6 +112,14 @@ export function WizardLayout({
   const Icon = step?.icon;
   const last = current >= steps.length - 1;
   const percent = stepProgressPercent(current, steps.length);
+  const guard = (href: string) =>
+    onBack
+      ? (event: MouseEvent<HTMLAnchorElement>) => {
+          if (!plainClick(event)) return;
+          event.preventDefault();
+          onBack(href);
+        }
+      : undefined;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -112,7 +131,9 @@ export function WizardLayout({
                   {index > 0 && <BreadcrumbSeparator />}
                   {crumb.href ? (
                     <BreadcrumbLink asChild>
-                      <Link href={crumb.href}>{crumb.label}</Link>
+                      <Link href={crumb.href} onClick={guard(crumb.href)}>
+                        {crumb.label}
+                      </Link>
                     </BreadcrumbLink>
                   ) : (
                     <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
@@ -124,7 +145,7 @@ export function WizardLayout({
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           {subtitle && <p className="max-w-2xl text-sm text-muted-foreground">{subtitle}</p>}
         </div>
-        <Link href={back.href} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+        <Link href={back.href} onClick={guard(back.href)} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
           <ArrowLeft className="size-4" aria-hidden /> {back.label}
         </Link>
       </div>

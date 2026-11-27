@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Briefcase, ClipboardCheck, IndianRupee, UserSearch } from "lucide-react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -109,6 +109,32 @@ describe("WizardLayout", () => {
     expect(screen.getByText("A job opening for a client.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Requirements" }).getAttribute("href")).toBe("/requirements");
     expect(screen.getByRole("link", { name: /Back to requirements/ }).getAttribute("href")).toBe("/requirements");
+  });
+
+  it("sends the back link and the breadcrumb's parent link through onBack instead of navigating", () => {
+    const onBack = vi.fn();
+    setup({ onBack });
+    const back = screen.getByRole("link", { name: /Back to requirements/ });
+    // fireEvent returns false when the click's default (the navigation) was prevented.
+    expect(fireEvent.click(back)).toBe(false);
+    expect(onBack).toHaveBeenLastCalledWith("/requirements");
+    const crumb = screen.getByRole("link", { name: "Requirements" });
+    expect(fireEvent.click(crumb)).toBe(false);
+    expect(onBack).toHaveBeenCalledTimes(2);
+    // The links keep their href (open in a new tab still works).
+    expect(crumb.getAttribute("href")).toBe("/requirements");
+  });
+
+  it("leaves the back link and breadcrumb as plain links without onBack", () => {
+    setup();
+    expect(fireEvent.click(screen.getByRole("link", { name: /Back to requirements/ }))).toBe(true);
+  });
+
+  it("lets a modified click (new tab) through even with onBack", () => {
+    const onBack = vi.fn();
+    setup({ onBack });
+    expect(fireEvent.click(screen.getByRole("link", { name: /Back to requirements/ }), { metaKey: true })).toBe(true);
+    expect(onBack).not.toHaveBeenCalled();
   });
 
   it("marks the current tab, ticks a done tab with its chosen value and keeps a value off a step not done", () => {

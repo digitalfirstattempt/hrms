@@ -25,7 +25,7 @@ import { useCurrentUser } from "@/lib/session";
 import { parseCities } from "./format";
 import { useCreateVendor, useDiscardVendorDraft, useIssueVendorDraftLink, useManagerOptions, useRevokeVendorDraftLink, useSaveVendorDraft, useSubmitVendorDraft, useUpdateVendor, type Vendor, type VendorDraft } from "./queries";
 import { VendorBaseFields, VendorWorkingLocations, initialLocationRows, type LocationRow } from "./vendor-location-fields";
-import { draftDataFrom, firstStepWithFieldError, LAST_VENDOR_WIZARD_STEP, stepProblems, VENDOR_STEP_SUBTITLE, VENDOR_WIZARD_STEPS, vendorReviewMissing, vendorReviewSections, vendorStepValue } from "./vendor-wizard";
+import { draftDataFrom, firstFailingStep, firstStepWithFieldError, LAST_VENDOR_WIZARD_STEP, stepProblems, VENDOR_STEP_SUBTITLE, VENDOR_WIZARD_STEPS, vendorReviewMissing, vendorReviewSections, vendorStepValue } from "./vendor-wizard";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 
 /** The select's value for "no terms" (`null` cannot be a Select value). */
@@ -89,6 +89,7 @@ export function VendorForm({
   onDirty,
   onSaved,
   backLink,
+  onBack,
 }: {
   vendor: Vendor | null;
   draft: VendorDraft | null;
@@ -98,6 +99,8 @@ export function VendorForm({
   onSaved: (vendor: Vendor) => void;
   /** The wizard's "Back to <list>" link; default the vendor list. */
   backLink?: { label: string; href: string };
+  /** The wizard's back link and breadcrumb link, with their href: the page asks before it throws typed text away. */
+  onBack?: (href: string) => void;
 }) {
   const me = useCurrentUser();
   const meIsOwner = isOwner(me.role);
@@ -109,6 +112,9 @@ export function VendorForm({
   const [saved, setSaved] = useState<VendorDraft | null>(draft);
   const save = vendor ? update : saved ? submitDraft : create;
   const managers = useManagerOptions(meIsOwner);
+  // Set once the vendor is saved: the buttons stay disabled until the page has left, so a second click cannot post twice.
+  const [leaving, setLeaving] = useState(false);
+  const pending = save.isPending || saveDraft.isPending || leaving;
   // Adding is a wizard (T-874, D-366): every step's inputs stay mounted (`hidden` when not current), so one form and one
   // FormData hold the whole vendor. Editing shows every section at once, as before.
   const wizard = vendor === null;
@@ -192,6 +198,7 @@ export function VendorForm({
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (pending) return;
     const { fields, text } = read(event.currentTarget);
     // Enter or "Next" on a step before the last: check the step, then move on; nothing is sent yet.
     if (wizard && step < LAST_VENDOR_WIZARD_STEP) {
@@ -200,9 +207,18 @@ export function VendorForm({
       else goTo(step + 1);
       return;
     }
+    // Add vendor checks every step first: the tabs open Review without Continue's checks (T-2386b).
+    const failing = wizard ? firstFailingStep({ text, payoutKind }) : null;
+    if (failing) {
+      setProblems(failing.problems);
+      setStep(failing.step);
+      setRefusals((n) => n + 1);
+      return;
+    }
     const body = suspended ? fields : { ...fields, status };
     const onSuccess = (saved: Vendor) => {
       toast.success(vendor ? `${saved.name} updated.` : `${saved.name} added.`);
+      setLeaving(true);
       onSaved(saved);
     };
     // The API checks everything again; a refused field sends the wizard back to the step that shows it.
@@ -490,6 +506,7 @@ export function VendorForm({
           title="Add vendor"
           subtitle="A partner agency or freelancer that shares candidates with you."
           back={backLink ?? { label: "Back to vendors", href: "/vendors" }}
+          onBack={onBack}
           steps={steps}
           current={step}
           done={isDone}
@@ -501,9 +518,9 @@ export function VendorForm({
           onPrevious={() => goTo(step - 1)}
           continueLabel={step === LAST_VENDOR_WIZARD_STEP - 1 ? "Continue to review" : "Continue"}
           finalLabel="Add vendor"
-          pending={save.isPending || saveDraft.isPending}
+          pending={pending}
           extra={
-            <Button type="button" variant="outline" disabled={saveDraft.isPending} onClick={onSaveDraft}>
+            <Button type="button" variant="outline" disabled={pending} onClick={onSaveDraft}>
               <Save aria-hidden /> {saveDraft.isPending ? "Saving…" : "Save draft"}
             </Button>
           }
@@ -537,8 +554,8 @@ export function VendorForm({
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? "Saving…" : "Save changes"}
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : "Save changes"}
         </Button>
       </SheetFooter>
     </Form>
