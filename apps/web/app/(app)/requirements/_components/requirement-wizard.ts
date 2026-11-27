@@ -1,6 +1,11 @@
 import {
   canSeeRequirementFee,
   isOwner,
+  REQUIREMENT_FILLED_RULE_LABEL,
+  REQUIREMENT_GENDER_LABEL,
+  REQUIREMENT_PRIORITY_LABEL,
+  REQUIREMENT_SALARY_BASIS_LABEL,
+  REQUIREMENT_STATUS_LABEL,
   type RequirementFilledRule,
   type RequirementGender,
   type RequirementPriority,
@@ -8,7 +13,8 @@ import {
   type RequirementStatus,
   type Role,
 } from "@fa/shared";
-import { rupeeInputToPaise } from "@/lib/money";
+import type { ReviewSection } from "@/components/patterns/review-cards";
+import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { jdBodyOfText, slabsOfRows, type JdText, type SlabRow } from "./jd-fields";
 import type { CreateRequirementBody } from "./queries";
 
@@ -177,4 +183,137 @@ export function requirementHints(role: Role): string[] {
   }
   hints.push('A confidential client shows as "Confidential client" to vendors and on the website.');
   return hints;
+}
+
+/**
+ * The full-page wizard (T-2386, D-22386, spec PT-7 and PT-8): the three field steps above plus a Review step, which shows
+ * every step as a card (`requirementReviewSections`) before Save. Each step's one-line subtitle is its tab's second line.
+ */
+export const REQUIREMENT_REVIEW_STEP = REQUIREMENT_WIZARD_STEPS.length;
+
+/** The wizard's own pages: add, and edit of requirement `id`. */
+export const requirementNewHref = "/requirements/new";
+export const requirementEditHref = (id: string) => `/requirements/${encodeURIComponent(id)}/edit`;
+/** The list, with requirement `id` open in its detail sheet (`?open=<id>`), where a save or a cancelled edit lands. */
+export const requirementListHref = (id?: string) => (id ? `/requirements?open=${encodeURIComponent(id)}` : "/requirements");
+
+export const REQUIREMENT_STEP_SUBTITLE: Record<(typeof REQUIREMENT_WIZARD_STEPS)[number]["key"] | "review", string> = {
+  role: "Client, title and openings",
+  profile: "Who you are looking for",
+  commercials: "Fee and who sees the job",
+  review: "Check everything, then save",
+};
+
+/** What the review reads besides the form: the client's name and the JD file chosen (adding only). */
+export type RequirementReviewInput = RequirementFormInput & { clientName: string | null; jdFileName: string | null };
+
+/** Typed rupees in words ("₹25,000"); empty is `null`; text that is not an amount stays as typed (the step check says why). */
+export function rupeesText(typed: string): string | null {
+  const paise = rupeeInputToPaise(typed.trim());
+  if (paise === null) return null;
+  return paise === undefined ? typed.trim() : formatPaise(paise);
+}
+
+/** A typed from–to pair in words ("2 to 5 years", "From 2 years", "Up to 5 years"), or `null` when both are empty. */
+export function typedRange(min: string, max: string, format: (text: string) => string): string | null {
+  const from = min.trim();
+  const to = max.trim();
+  if (from !== "" && to !== "") return from === to ? format(from) : `${format(from)} to ${format(to)}`;
+  if (from !== "") return `From ${format(from)}`;
+  if (to !== "") return `Up to ${format(to)}`;
+  return null;
+}
+
+const years = (n: string) => `${n} ${n === "1" ? "year" : "years"}`;
+/** Typed years as `yearsRange` words them: "2 to 5 years", "1 year", "From 2 years". */
+const yearsTyped = (min: string, max: string) =>
+  min.trim() !== "" && max.trim() !== "" && min.trim() !== max.trim() ? `${min.trim()} to ${max.trim()} years` : typedRange(min, max, years);
+const yesNo = (value: boolean) => (value ? "Yes" : "No");
+
+/** The long description read back short: its first 160 characters, spaces folded; `null` when empty. */
+export function descriptionPreview(description: string): string | null {
+  const text = description.trim().replace(/\s+/g, " ");
+  if (text === "") return null;
+  return text.length > 160 ? `${text.slice(0, 159)}…` : text;
+}
+
+/**
+ * The review step's cards (spec PT-8): one per field step with what the form holds now, in words. Rows follow the same
+ * role limits as the form: the commercials only with `withCommercials`, Publish on website only with `canPublish`, the
+ * JD file only when adding, the reason only when the status change is a request.
+ */
+export function requirementReviewSections(input: RequirementReviewInput): ReviewSection[] {
+  const { text } = input;
+  const statusLabel = REQUIREMENT_STATUS_LABEL[input.status];
+  const status =
+    input.requesting && input.editing ? `${REQUIREMENT_STATUS_LABEL[input.editing.status]} (asking the Owner for ${statusLabel.toLowerCase()})` : statusLabel;
+  const typed = (name: string) => text(name).trim() || null;
+  const role: ReviewSection = {
+    key: "role",
+    title: REQUIREMENT_WIZARD_STEPS[0].label,
+    step: 0,
+    rows: [
+      { label: "Client", value: input.clientName },
+      { label: "Job title", value: typed("title") },
+      { label: "Openings", value: typed("openings") },
+      { label: "Location", value: typed("location") },
+      { label: "Status", value: status },
+      ...(input.requesting ? [{ label: "Reason", value: input.reason.trim() || null }] : []),
+      { label: "Priority", value: REQUIREMENT_PRIORITY_LABEL[input.priority] },
+      { label: "When all openings are filled", value: REQUIREMENT_FILLED_RULE_LABEL[input.filledRule] },
+      { label: "Open it again if a joiner leaves", value: input.filledRule === "OFF" ? null : yesNo(input.autoReopen) },
+    ],
+  };
+  const profile: ReviewSection = {
+    key: "profile",
+    title: REQUIREMENT_WIZARD_STEPS[1].label,
+    step: 1,
+    rows: [
+      { label: "Experience", value: yearsTyped(text("experienceMinYears"), text("experienceMaxYears")) },
+      { label: "Salary", value: typedRange(text("salaryMin"), text("salaryMax"), (n) => rupeesText(n) ?? n) },
+      { label: "Salary basis", value: REQUIREMENT_SALARY_BASIS_LABEL[input.salaryBasis] },
+      { label: "Qualification", value: typed("qualification") },
+      { label: "Industry", value: typed("industry") },
+      { label: "Age", value: typedRange(text("ageMin"), text("ageMax"), (n) => n) },
+      { label: "Gender", value: REQUIREMENT_GENDER_LABEL[input.gender] },
+      { label: "Job description", value: descriptionPreview(input.description) },
+      ...(input.editing === null ? [{ label: "JD file", value: input.jdFileName }] : []),
+    ],
+  };
+  const filledSlabs = input.slabRows.filter((row) => row.value.trim() !== "").length;
+  const percent = typed("feePercent");
+  const terms = typed("paymentTermsDays");
+  const commercials: ReviewSection = {
+    key: "commercials",
+    title: REQUIREMENT_WIZARD_STEPS[2].label,
+    step: 2,
+    rows: [
+      { label: "Fee", value: rupeesText(text("fee")) ?? "The client's fee" },
+      ...(input.withCommercials
+        ? [
+            { label: "Fee (% of CTC)", value: percent === null ? null : `${percent}%` },
+            { label: "Replacement days", value: typed("replacementDays") },
+            { label: "Fee basis", value: input.feeCtcBasis === null ? "The client's basis" : REQUIREMENT_SALARY_BASIS_LABEL[input.feeCtcBasis] },
+            { label: "Payment terms", value: terms === null ? null : `${terms} days` },
+            { label: "Salary slabs", value: filledSlabs === 0 ? null : `${filledSlabs} ${filledSlabs === 1 ? "slab" : "slabs"}` },
+          ]
+        : []),
+      { label: "Confidential client", value: input.confidential ? "Yes, the name is hidden" : "No, the name is shown" },
+      ...(input.canPublish ? [{ label: "Publish on website", value: yesNo(input.publish) }] : []),
+    ],
+  };
+  return [role, profile, commercials];
+}
+
+/** What the review says is still missing: each problem as "<step>: <sentence>", in step order. */
+export function reviewMissing(problems: Readonly<Record<string, string>>): string[] {
+  return REQUIREMENT_WIZARD_STEPS.flatMap((step, index) => Object.values(stepProblems(index, problems)).map((problem) => `${step.label}: ${problem}`));
+}
+
+/** The value a done tab shows under its title: the job title, the experience asked for, the client-name choice. */
+export function requirementStepValue(index: number, input: Pick<RequirementFormInput, "text" | "confidential">): string | null {
+  if (index === 0) return input.text("title").trim() || null;
+  if (index === 1) return yearsTyped(input.text("experienceMinYears"), input.text("experienceMaxYears"));
+  if (index === 2) return input.confidential ? "Confidential client" : "Client name shown";
+  return null;
 }

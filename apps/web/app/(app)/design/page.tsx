@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FiltersPopoverDemo } from "./_components/filters-popover-demo";
 import { PagerDemo } from "./_components/pager-demo";
+import { WizardKitSection } from "./_sections/wizard-kit";
 
 export const metadata: Metadata = { title: "Design system" };
 
@@ -150,6 +151,8 @@ export default function DesignPage() {
       <Section title="Filters popover">
         <FiltersPopoverDemo />
       </Section>
+
+      <Section title="Wizard kit · PT-7, PT-8, PT-9"><WizardKitSection /></Section>
 
       <Section title="Empty state">
         <EmptyState icon={Inbox} title="No candidates yet" hint="Add your first candidate or import from a job portal." action={<Button><Plus /> Add candidate</Button>} />

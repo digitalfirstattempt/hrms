@@ -158,6 +158,15 @@ export function useResumeVendorDraft() {
   });
 }
 
+/** One open draft by id for `/vendors/new?draft=<id>` (`GET /vendors/drafts/:id`, scoped by the API like the resume above). */
+export function useVendorDraft(id: string | null) {
+  return useQuery({
+    queryKey: [VENDORS, "drafts", "detail", id],
+    queryFn: () => unwrap(api.GET("/vendors/drafts/{id}", { params: { path: { id: id ?? "" } } })),
+    enabled: id !== null,
+  });
+}
+
 /** Adds the vendor from the wizard's last step and ends its draft in one request. */
 export function useSubmitVendorDraft() {
   const queryClient = useQueryClient();

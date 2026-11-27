@@ -14,21 +14,22 @@ import {
   findNavItem,
 } from "@fa/shared";
 import { ClipboardList, Lock, Plus } from "lucide-react";
-import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
 import { SearchBox } from "@/components/patterns/search-box";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
-import { useOpenCreateFromUrl } from "@/lib/quick-action";
+import { useCreatePageFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -36,9 +37,9 @@ import { AssigneeFilter } from "./assignee-filter";
 import { ClientFilter } from "./client-filter";
 import { canAssignRequirements, canWriteRequirements } from "./format";
 import { REQUIREMENT_PANEL_KEYS, requirementPanelCount } from "./list-filters";
-import { useRequirements, type Requirement } from "./queries";
+import { useRequirements } from "./queries";
 import { RequirementDetailSheet } from "./requirement-detail-sheet";
-import { RequirementFormSheet } from "./requirement-form-sheet";
+import { requirementEditHref, requirementNewHref } from "./requirement-wizard";
 import { RequirementApprovalBadge } from "./requirement-approval-badge";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
@@ -81,11 +82,13 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
   const approval = REQUIREMENT_APPROVAL_STATUSES.find((a) => a === searchParams.get("approval"));
   const assigneeId = canAssign ? (searchParams.get("assignee") ?? undefined) : undefined;
 
-  // `"new"` = the add form; a requirement = its edit form.
-  const [editing, setEditing] = useState<Requirement | "new" | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // Add and edit are full pages (T-2386, D-22386); the detail sheet's requirement is `?open=<id>`, so a save there
+  // comes back to the list with it open.
+  const router = useRouter();
+  const openId = searchParams.get("open");
+  const setOpenId = (id: string | null) => setParams({ open: id });
 
-  useOpenCreateFromUrl(canWrite, () => setEditing("new"));
+  useCreatePageFromUrl(canWrite, requirementNewHref);
 
   const { data, isPending, error, isFetching } = useRequirements({
     q: q || undefined,
@@ -102,9 +105,9 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
 
   const filtered = Boolean(q || clientId || status || priority || approval || assigneeId);
   const addButton = canWrite && (
-    <Button onClick={() => setEditing("new")}>
+    <Link href={requirementNewHref} className={buttonVariants()}>
       <Plus /> Add requirement
-    </Button>
+    </Link>
   );
 
   return (
@@ -258,25 +261,10 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
           </div>
         )}
       </div>
-      {canWrite && (
-        <RequirementFormSheet
-          requirement={editing === "new" ? null : editing}
-          open={editing !== null}
-          onOpenChange={(isOpen) => !isOpen && setEditing(null)}
-          onSaved={(saved) => {
-            // After an edit, go back to the requirement it came from; after an add, open it to assign people.
-            setOpenId(saved.id);
-            setEditing(null);
-          }}
-        />
-      )}
       <RequirementDetailSheet
         requirementId={openId}
         onOpenChange={(isOpen) => !isOpen && setOpenId(null)}
-        onEdit={(req) => {
-          setOpenId(null);
-          setEditing(req);
-        }}
+        onEdit={(req) => router.push(requirementEditHref(req.id))}
       />
     </>
   );

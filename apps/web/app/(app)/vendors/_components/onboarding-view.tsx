@@ -10,15 +10,14 @@ import {
   canViewVendorOnboarding,
   findNavItem,
 } from "@fa/shared";
-import { useState } from "react";
 import { ListChecks, Lock } from "lucide-react";
-import { toast } from "sonner";
+import Link from "next/link";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -29,8 +28,8 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { OnboardingProgress } from "./onboarding-progress";
-import { useResumeVendorDraft, useVendorOnboarding, type VendorDraft } from "./queries";
-import { VendorFormSheet } from "./vendor-form-sheet";
+import { useVendorOnboarding } from "./queries";
+import { vendorNewHref } from "./vendor-wizard";
 import { VendorOnboardingBadge } from "@/components/patterns/vendor-onboarding-badge";
 import { VendorStatusBadge } from "./vendor-status-badge";
 import { VendorsViewSwitch } from "./view-switch";
@@ -60,10 +59,8 @@ function OnboardingList() {
   const { data, isPending, error, isFetching } = useVendorOnboarding({ q: q || undefined, state, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const filtered = Boolean(q || state);
-  // A Draft row opens its draft in the add-vendor wizard (T-1261, D-651); the API refuses another Manager's draft.
-  const resume = useResumeVendorDraft();
-  const [draft, setDraft] = useState<VendorDraft | null>(null);
-  const openDraft = (id: string) => resume.mutate({ id }, { onSuccess: setDraft, onError: (failure) => toast.error(failure.message) });
+  // A Draft row opens its draft in the add-vendor page (T-1261, D-651; a full page since T-2386, D-22386), which comes back
+  // here with the vendor open; the API refuses another Manager's draft.
   const everything = data?.counts.reduce((sum, c) => sum + c.count, 0) ?? 0;
 
   return (
@@ -140,9 +137,9 @@ function OnboardingList() {
                         // The vendor finishes it from the link it was emailed (T-2150a, D-22150a); staff cannot open it.
                         <span className="text-xs text-muted-foreground">With the vendor</span>
                       ) : (
-                        <Button type="button" size="sm" disabled={resume.isPending} onClick={() => openDraft(item.id)} aria-label={`Resume the draft of ${item.name}`}>
+                        <Link href={vendorNewHref(item.id, "onboarding")} className={buttonVariants({ size: "sm" })} aria-label={`Resume the draft of ${item.name}`}>
                           Resume
-                        </Button>
+                        </Link>
                       )}
                     </TableCell>
                   </TableRow>
@@ -155,17 +152,6 @@ function OnboardingList() {
           </div>
         )}
       </div>
-      <VendorFormSheet
-        key={draft?.id}
-        vendor={null}
-        draft={draft}
-        open={draft !== null}
-        onOpenChange={(isOpen) => !isOpen && setDraft(null)}
-        onSaved={(saved) => {
-          setDraft(null);
-          setParams({ open: saved.id });
-        }}
-      />
       <Sheet open={openId !== null} onOpenChange={(next) => !next && setParams({ open: null })}>
         <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">{openId && <OnboardingProgress key={openId} vendorId={openId} />}</SheetContent>
       </Sheet>

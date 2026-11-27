@@ -1,4 +1,16 @@
-import { normalizePhone, PHONE_MESSAGE, VENDOR_DRAFT_TEXT_FIELDS, type VendorEditStatus, type VendorPayoutKind, type VendorSpecialty, type VendorType } from "@fa/shared";
+import {
+  normalizePhone,
+  PHONE_MESSAGE,
+  VENDOR_DRAFT_TEXT_FIELDS,
+  VENDOR_SPECIALTY_LABEL,
+  VENDOR_STATUS_LABEL,
+  VENDOR_TYPE_LABEL,
+  type VendorEditStatus,
+  type VendorPayoutKind,
+  type VendorSpecialty,
+  type VendorType,
+} from "@fa/shared";
+import type { ReviewSection } from "@/components/patterns/review-cards";
 import type { VendorDraftData } from "./queries";
 
 /** The steps of the add-vendor wizard (T-874, F-141, D-366) and the checks that run when "Next" is pressed. */
@@ -76,4 +88,118 @@ export function stepProblems(step: number, values: VendorWizardValues): Record<s
     if (!values.text("payoutDays")) problems.payoutDays = "Enter the days after joining.";
   }
   return problems;
+}
+
+/** Each step's one-line subtitle, the second line of its tab in the full-page wizard (T-2386, D-22386, spec PT-7). */
+export const VENDOR_STEP_SUBTITLE: Record<(typeof VENDOR_WIZARD_STEPS)[number]["key"], string> = {
+  agency: "Who the vendor is",
+  sourcing: "What and where it hires",
+  terms: "Caps and how it is paid",
+  review: "Check everything, then add",
+};
+
+/** The vendor as the review reads it: the body the form sends, plus the type and status chosen. */
+export type VendorReviewFields = {
+  vendorType: VendorType;
+  status: VendorEditStatus;
+  name: string;
+  city: string;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string | null;
+  gstin: string | null;
+  alternatePhone: string | null;
+  registeredAddress: string | null;
+  baseState?: string | null;
+  basePin: string | null;
+  specialties: readonly VendorSpecialty[];
+  preferredCities: readonly string[];
+  sourcingCapacity: number | null;
+  workingLocations: readonly { city: string; state: string }[];
+  maxActiveJobs: number | null;
+  maxOpenPerJob: number | null;
+  payout: string | null;
+  payoutTerms: string | null;
+  replacementDays: number | null;
+};
+
+const countText = (n: number | null, unit = "") => (n === null ? null : `${n}${unit}`);
+
+/**
+ * The review step's cards (spec PT-8): one per field step with what the wizard will send, in words, and an Edit link back
+ * to that step. An empty value reads "Not stated" in `ReviewCards`.
+ */
+export function vendorReviewSections(f: VendorReviewFields): ReviewSection[] {
+  const contact = [f.contactName, f.contactPhone].filter((part) => part !== "").join(", ");
+  return [
+    {
+      key: "agency",
+      title: VENDOR_WIZARD_STEPS[0].title,
+      step: 0,
+      rows: [
+        { label: "Vendor type", value: VENDOR_TYPE_LABEL[f.vendorType] },
+        { label: f.vendorType === "FREELANCER" ? "Name" : "Agency name", value: f.name || null },
+        { label: "City", value: f.city || null },
+        { label: "Status", value: VENDOR_STATUS_LABEL[f.status] },
+        { label: "Contact", value: contact || null },
+        { label: "Email", value: f.contactEmail },
+        { label: "GSTIN", value: f.gstin },
+        { label: "Alternate phone", value: f.alternatePhone },
+        { label: "Registered address", value: f.registeredAddress },
+        { label: "Base state", value: f.baseState ?? null },
+        { label: "PIN code", value: f.basePin },
+      ],
+    },
+    {
+      key: "sourcing",
+      title: VENDOR_WIZARD_STEPS[1].title,
+      step: 1,
+      rows: [
+        { label: "Specialties", value: f.specialties.map((s) => VENDOR_SPECIALTY_LABEL[s]).join(", ") || null },
+        { label: "Hiring cities", value: f.preferredCities.join(", ") || null },
+        { label: "Sourcing capacity", value: countText(f.sourcingCapacity, " a month") },
+        { label: "Working locations", value: f.workingLocations.map((l) => [l.city, l.state].filter(Boolean).join(", ")).join("; ") || null },
+      ],
+    },
+    {
+      key: "terms",
+      title: VENDOR_WIZARD_STEPS[2].title,
+      step: 2,
+      rows: [
+        { label: "Most active jobs", value: f.maxActiveJobs === null ? "No limit" : String(f.maxActiveJobs) },
+        { label: "Most open per job", value: f.maxOpenPerJob === null ? "No limit" : String(f.maxOpenPerJob) },
+        { label: "Payout", value: f.payout ?? "No payout terms" },
+        { label: "Payout note", value: f.payoutTerms },
+        { label: "Replacement period", value: f.replacementDays === null ? null : `${f.replacementDays} days after joining` },
+      ],
+    },
+  ];
+}
+
+/** What the review says is still missing: the step checks of every field step, as "<step>: <sentence>". */
+export function vendorReviewMissing(values: VendorWizardValues): string[] {
+  return VENDOR_WIZARD_STEPS.slice(0, LAST_VENDOR_WIZARD_STEP).flatMap((step, index) => Object.values(stepProblems(index, values)).map((problem) => `${step.label}: ${problem}`));
+}
+
+/** The value a done tab shows under its title: the agency name, the specialties, the payout. */
+export function vendorStepValue(index: number, f: Pick<VendorReviewFields, "name" | "specialties" | "payout">): string | null {
+  if (index === 0) return f.name.trim() || null;
+  if (index === 1) return f.specialties.length === 0 ? null : f.specialties.map((s) => VENDOR_SPECIALTY_LABEL[s]).join(", ");
+  if (index === 2) return f.payout ?? "No payout terms";
+  return null;
+}
+
+/** Where `/vendors/new` sends the user back to: the onboarding tracker when it started there, else the vendor list. */
+export function vendorReturnHref(from: string | null, vendorId?: string): string {
+  const base = from === "onboarding" ? "/vendors/onboarding" : "/vendors";
+  return vendorId ? `${base}?open=${encodeURIComponent(vendorId)}` : base;
+}
+
+/** The add-vendor page, resuming draft `draftId` when given, with where it came from. */
+export function vendorNewHref(draftId?: string | null, from?: "onboarding"): string {
+  const query = new URLSearchParams();
+  if (draftId) query.set("draft", draftId);
+  if (from) query.set("from", from);
+  const text = query.toString();
+  return text ? `/vendors/new?${text}` : "/vendors/new";
 }
