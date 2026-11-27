@@ -19,7 +19,7 @@ export function VendorFilter({ value, onChange }: { value: string | undefined; o
       allLabel="All vendors"
       label="Filter by vendor"
       noun="vendor"
-      className="w-full sm:w-48"
+      className="w-full"
       options={options}
       hasMore={vendors.data !== undefined && vendors.data.total > vendors.data.items.length}
       typed={search.typed}

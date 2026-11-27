@@ -16,6 +16,7 @@ import {
 import { ClipboardList, Lock, Plus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
@@ -34,6 +35,7 @@ import { useCurrentUser } from "@/lib/session";
 import { AssigneeFilter } from "./assignee-filter";
 import { ClientFilter } from "./client-filter";
 import { canAssignRequirements, canWriteRequirements } from "./format";
+import { REQUIREMENT_PANEL_KEYS, requirementPanelCount } from "./list-filters";
 import { useRequirements, type Requirement } from "./queries";
 import { RequirementDetailSheet } from "./requirement-detail-sheet";
 import { RequirementFormSheet } from "./requirement-form-sheet";
@@ -112,7 +114,6 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
         <VacancyInventory />
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
           <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search title, client or location" label="Search requirements" />
-          {canFilterClient && <ClientFilter value={clientId} onChange={(v) => setParams({ client: v ?? null, page: null })} />}
           <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-36" aria-label="Filter by status">
               <SelectValue />
@@ -126,33 +127,36 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
               ))}
             </SelectContent>
           </Select>
-          <Select value={approval ?? ALL} onValueChange={(v) => setParams({ approval: v === ALL ? null : v, page: null })}>
-            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by approval">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All approvals</SelectItem>
-              {REQUIREMENT_APPROVAL_STATUSES.map((a) => (
-                <SelectItem key={a} value={a}>
-                  {REQUIREMENT_APPROVAL_LABEL[a]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={priority ?? ALL} onValueChange={(v) => setParams({ priority: v === ALL ? null : v, page: null })}>
-            <SelectTrigger className="w-full sm:w-36" aria-label="Filter by priority">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All priorities</SelectItem>
-              {REQUIREMENT_PRIORITIES.map((p) => (
-                <SelectItem key={p} value={p}>
-                  {REQUIREMENT_PRIORITY_LABEL[p]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {canAssign && <AssigneeFilter value={assigneeId} onChange={(v) => setParams({ assignee: v ?? null, page: null })} />}
+          <FiltersPopover active={requirementPanelCount({ clientId, approval, priority, assigneeId })} onClearAll={() => setParams(clearFilterParams(REQUIREMENT_PANEL_KEYS))}>
+            {canFilterClient && <ClientFilter value={clientId} onChange={(v) => setParams({ client: v ?? null, page: null })} />}
+            <Select value={approval ?? ALL} onValueChange={(v) => setParams({ approval: v === ALL ? null : v, page: null })}>
+              <SelectTrigger className="w-full" aria-label="Filter by approval">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All approvals</SelectItem>
+                {REQUIREMENT_APPROVAL_STATUSES.map((a) => (
+                  <SelectItem key={a} value={a}>
+                    {REQUIREMENT_APPROVAL_LABEL[a]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={priority ?? ALL} onValueChange={(v) => setParams({ priority: v === ALL ? null : v, page: null })}>
+              <SelectTrigger className="w-full" aria-label="Filter by priority">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All priorities</SelectItem>
+                {REQUIREMENT_PRIORITIES.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {REQUIREMENT_PRIORITY_LABEL[p]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {canAssign && <AssigneeFilter value={assigneeId} onChange={(v) => setParams({ assignee: v ?? null, page: null })} />}
+          </FiltersPopover>
         </div>
 
         {error ? (

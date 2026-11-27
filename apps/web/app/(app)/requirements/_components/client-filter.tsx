@@ -19,7 +19,7 @@ export function ClientFilter({ value, onChange }: { value: string | undefined; o
       allLabel="All clients"
       label="Filter by client"
       noun="client"
-      className="w-full sm:w-48"
+      className="w-full"
       options={options}
       hasMore={clients.data !== undefined && clients.data.total > clients.data.items.length}
       typed={search.typed}

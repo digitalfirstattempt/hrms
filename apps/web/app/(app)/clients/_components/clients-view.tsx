@@ -4,6 +4,7 @@ import { CLIENT_APPROVAL_STATUS_LABEL, CLIENT_APPROVAL_STATUSES, CLIENT_FEE_MODE
 import { Building2, Lock, Plus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
@@ -27,6 +28,7 @@ import { ContractChip } from "./contract-chip";
 import { OpenEscalations } from "./open-escalations";
 import { useCan } from "@/lib/permissions";
 import { canSeeEscalations, clientCities } from "./format";
+import { CLIENT_PANEL_KEYS, clientPanelCount } from "./list-filters";
 import { useClients, useManagerOptions, type Client } from "./queries";
 
 const ALL = "all";
@@ -102,48 +104,50 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
-          <Select value={approvalStatus ?? ALL} onValueChange={(v) => setParams({ approval: v === ALL ? null : v, page: null })}>
-            <SelectTrigger className="w-full sm:w-48" aria-label="Filter by approval">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All approvals</SelectItem>
-              {CLIENT_APPROVAL_STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {CLIENT_APPROVAL_STATUS_LABEL[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={serviceType ?? ALL} onValueChange={(v) => setParams({ service: v === ALL ? null : v, page: null })}>
-            <SelectTrigger className="w-full sm:w-52" aria-label="Filter by service">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All services</SelectItem>
-              {CLIENT_SERVICE_TYPES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {CLIENT_SERVICE_TYPE_LABEL[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {meIsOwner && (
-            <Select value={managerId ?? ALL} onValueChange={(v) => setParams({ manager: v === ALL ? null : v, page: null })}>
-              <SelectTrigger className="w-full sm:w-48" aria-label="Filter by manager">
-                <SelectValue placeholder="All managers" />
+          <FiltersPopover active={clientPanelCount({ approvalStatus, serviceType, managerId })} onClearAll={() => setParams(clearFilterParams(CLIENT_PANEL_KEYS))}>
+            <Select value={approvalStatus ?? ALL} onValueChange={(v) => setParams({ approval: v === ALL ? null : v, page: null })}>
+              <SelectTrigger className="w-full" aria-label="Filter by approval">
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>All managers</SelectItem>
-                <SelectItem value={me.id}>Me ({ROLE_LABEL[me.role]})</SelectItem>
-                {managers.data?.items.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.name}
+                <SelectItem value={ALL}>All approvals</SelectItem>
+                {CLIENT_APPROVAL_STATUSES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {CLIENT_APPROVAL_STATUS_LABEL[s]}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-          )}
+            <Select value={serviceType ?? ALL} onValueChange={(v) => setParams({ service: v === ALL ? null : v, page: null })}>
+              <SelectTrigger className="w-full" aria-label="Filter by service">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All services</SelectItem>
+                {CLIENT_SERVICE_TYPES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {CLIENT_SERVICE_TYPE_LABEL[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {meIsOwner && (
+              <Select value={managerId ?? ALL} onValueChange={(v) => setParams({ manager: v === ALL ? null : v, page: null })}>
+                <SelectTrigger className="w-full" aria-label="Filter by manager">
+                  <SelectValue placeholder="All managers" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>All managers</SelectItem>
+                  <SelectItem value={me.id}>Me ({ROLE_LABEL[me.role]})</SelectItem>
+                  {managers.data?.items.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </FiltersPopover>
           {(canDecideFeeRevision(me.role) || feeRevision) && (
             <button
               type="button"

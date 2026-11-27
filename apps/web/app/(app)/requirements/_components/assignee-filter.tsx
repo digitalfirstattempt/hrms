@@ -23,7 +23,7 @@ export function AssigneeFilter({ value, onChange }: { value: string | undefined;
       allLabel="Anyone assigned"
       label="Filter by assignee"
       noun="person"
-      className="w-full sm:w-44"
+      className="w-full"
       options={options}
       hasMore={truncated}
       typed={search.typed}
