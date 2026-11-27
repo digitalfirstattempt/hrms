@@ -9,7 +9,8 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
 import { SearchInput } from "@/components/patterns/search-box";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,7 +19,7 @@ import { candidateCode } from "@/lib/codes";
 import { formatDateTime } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
 import { useListParams } from "@/lib/list-params";
-import { useOpenCreateFromUrl } from "@/lib/quick-action";
+import { useCreatePageFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { isUuid } from "@/lib/uuid";
@@ -27,6 +28,7 @@ import { useCurrentUser } from "@/lib/session";
 import { whatsappLink } from "@/lib/whatsapp";
 import { CandidateDetailSheet } from "./candidate-detail-sheet";
 import { CandidateFormSheet } from "./candidate-form-sheet";
+import { candidateNewHref } from "./candidate-wizard";
 import { CandidateImportSheet } from "./candidate-import-sheet";
 import { useCandidateFields } from "@/lib/candidate-fields";
 import { CustomFieldFilter, customFieldQuery } from "./custom-field-filter";
@@ -100,6 +102,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const ownerId = canFilterOwner ? (searchParams.get("owner") ?? undefined) : undefined;
   const canFilterClient = useCan("clients", "view");
   const canFilterVendor = useCan("vendors", "view");
+  const canCreate = useCan("candidates", "create");
   const stage = STAGES.find((s) => s === searchParams.get("stage"));
   // A status of another stage than the one picked would match nobody, so it is dropped (T-1904).
   const status = SUBMISSION_STATUSES.find((s) => s === searchParams.get("status") && (!stage || SUBMISSION_STATUS_STAGE[s] === stage));
@@ -121,11 +124,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const createdRange = createdFrom && createdTo && createdFrom > createdTo ? { createdFrom } : { createdFrom, createdTo };
   const ageRange = minAge !== undefined && maxAge !== undefined && minAge > maxAge ? { minAge } : { minAge, maxAge };
 
-  // `"new"` = the add form; a candidate = its edit form.
-  const [editing, setEditing] = useState<Candidate | "new" | null>(null);
+  // The candidate in the edit sheet; adding is the wizard page `/candidates/new` (T-2378, D-22378).
+  const [editing, setEditing] = useState<Candidate | null>(null);
   const [importing, setImporting] = useState(false);
 
-  useOpenCreateFromUrl(true, () => setEditing("new"));
+  useCreatePageFromUrl(canCreate, candidateNewHref);
   // `?candidate=<id>` (linked from a follow-up, T-410, or picked in ⌘K, T-769) opens that candidate's detail, also when the page is already open.
   const candidateParam = searchParams.get("candidate");
   const [openId, setOpenId] = useState<string | null>(candidateParam && isUuid(candidateParam) ? candidateParam : null);
@@ -169,9 +172,9 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
 
   const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
   const addButton = (
-    <Button onClick={() => setEditing("new")}>
+    <Link href={candidateNewHref} className={buttonVariants()}>
       <Plus /> Add candidate
-    </Button>
+    </Link>
   );
   const actions = (
     <>
@@ -410,12 +413,12 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
       </div>
       <CandidateImportSheet open={importing} onOpenChange={setImporting} />
       <CandidateFormSheet
-        candidate={editing === "new" ? null : editing}
+        candidate={editing}
         open={editing !== null}
         onOpenChange={(isOpen) => !isOpen && setEditing(null)}
         onSaved={(saved) => {
           // After an edit, go back to the candidate it came from.
-          if (editing !== "new") setOpenId(saved.id);
+          setOpenId(saved.id);
           setEditing(null);
         }}
       />
