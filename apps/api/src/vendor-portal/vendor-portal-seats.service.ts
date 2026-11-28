@@ -74,7 +74,7 @@ export function toSeatResponse(row: SeatRow, open: number): VendorSeatResponse {
  * The vendor's recruiter seats (T-886, D-369), managed by its main login only (the controller has no
  * `@VendorSeatAllowed()`, so a seat is refused). Every query is limited to the signed-in vendor's own non-main logins; the
  * vendor id comes from the session, never the request. A seat's sessions end when its password is
- * reset, it is switched off or on, or its limit changes (the write moves `updatedAt`, the session's `ver`).
+ * reset or it is switched off or on (the write moves `updatedAt`, the session's `ver`). A limit change keeps them (T-2398).
  */
 @Injectable()
 export class VendorPortalSeatsService {
@@ -148,7 +148,7 @@ export class VendorPortalSeatsService {
     return this.change(vendor, id, 'ENABLED', { disabledAt: null });
   }
 
-  /** Sets or clears the seat's open-submission cap (T-1141, D-903). Like every seat change it moves `updatedAt`, so it signs the recruiter out of every open session. */
+  /** Sets or clears the seat's open-submission cap (T-1141, D-903). It keeps `updatedAt`, so the recruiter stays signed in (T-2398). */
   setCap(
     vendor: VendorSession,
     id: string,
@@ -221,8 +221,9 @@ export type SeatActor = { actorId: string } | { staffActorId: string };
 
 /**
  * The one writer of a seat change and its `vendor_seat_events` row, inside the caller's transaction (T-886, T-1140). A
- * seat that is not the vendor's own non-main login matches nothing: 404. The write moves `updatedAt`, which ends the
- * seat's sessions.
+ * seat that is not the vendor's own non-main login matches nothing: 404. A password reset or a switch off or on moves
+ * `updatedAt`, which ends the seat's sessions. A cap change locks the row and writes its `updatedAt` back unchanged, so
+ * its sessions go on (T-2398).
  */
 export async function changeSeat(
   tx: Prisma.TransactionClient,
@@ -232,7 +233,11 @@ export async function changeSeat(
   data: Prisma.VendorUserUpdateManyMutationInput,
 ): Promise<VendorSeatResponse> {
   const where = { id: seat.id, vendorId: seat.vendorId, isMain: false };
-  const result = await tx.vendorUser.updateMany({ where, data });
+  const keep = kind === 'CAP_CHANGED' ? await lockedVersion(tx, seat) : {};
+  const result = await tx.vendorUser.updateMany({
+    where,
+    data: { ...data, ...keep },
+  });
   if (result.count === 0) throw new NotFoundException(SEAT_NOT_FOUND);
   await tx.vendorSeatEvent.create({
     data: { seatId: seat.id, kind, ...actor },
@@ -243,4 +248,20 @@ export async function changeSeat(
   });
   const open = await openCounts(tx, seat.vendorId, [row.id]);
   return toSeatResponse(row, open.get(row.id) ?? 0);
+}
+
+/**
+ * Locks the seat row and reads its `updatedAt` (the session version) so a cap change can write it back unchanged. The
+ * lock stops a concurrent password reset or switch-off from being undone by the write. No row: 404.
+ */
+async function lockedVersion(
+  tx: Prisma.TransactionClient,
+  seat: { id: string; vendorId: string },
+): Promise<{ updatedAt: Date }> {
+  const rows = await tx.$queryRaw<{ updatedAt: Date }[]>`
+    SELECT "updatedAt" FROM "vendor_users"
+    WHERE "id" = ${seat.id} AND "vendorId" = ${seat.vendorId} AND "isMain" = false
+    FOR UPDATE`;
+  if (rows.length === 0) throw new NotFoundException(SEAT_NOT_FOUND);
+  return { updatedAt: rows[0].updatedAt };
 }

@@ -26,6 +26,7 @@ import {
   originalIncentiveStands,
   releaseIncentiveHold,
 } from '../incentives/incentive-sync.js';
+import { staffMailError } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CancelReplacementCaseDto } from './dto/cancel-replacement-case.dto.js';
 import type { ListReplacementCasesQuery } from './dto/list-replacement-cases.query.js';
@@ -530,7 +531,8 @@ export class ReplacementCasesService {
         to: row.toEmails,
         cc: row.ccEmails,
         status: row.status,
-        error: row.error,
+        // Rows saved before T-2414 may hold the relay's raw reason.
+        error: staffMailError(row.error),
       })),
       total,
       page: query.page,

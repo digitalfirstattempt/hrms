@@ -6,7 +6,11 @@ import {
 } from '@nestjs/common';
 import type { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
-import { MailSendError, type MailService } from '../mail/mail.service.js';
+import {
+  MAIL_SEND_FAILED,
+  MailSendError,
+  type MailService,
+} from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { indiaDay } from '../common/date-only.js';
 import { standingOf } from './gst.js';
@@ -215,11 +219,26 @@ describe('InvoiceEmailsService.send', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           status: 'FAILED',
-          error: 'Invalid login',
+          error: MAIL_SEND_FAILED,
           toEmail: 'deepa@example.test',
         }),
       }),
     );
+  });
+
+  it('stores the plain sentence, never the relay host, port or driver text (T-2414)', async () => {
+    const { service, prisma } = setup({
+      send: () =>
+        Promise.reject(
+          new MailSendError('connect ECONNREFUSED 127.0.0.1:2599'),
+        ),
+    });
+    await expect(service.send(ACCOUNTS, INVOICE)).rejects.toThrow(
+      BadGatewayException,
+    );
+    const data = prisma.invoiceEmail.create.mock.calls[0]![0].data;
+    expect(data.error).toBe('The email could not be sent.');
+    expect(JSON.stringify(data)).not.toMatch(/ECONNREFUSED|127\.0\.0\.1|2599/);
   });
 
   it('writes no row when mail is not set up (409 passes through)', async () => {
@@ -248,6 +267,25 @@ describe('InvoiceEmailsService.list', () => {
         take: 10,
       }),
     );
+  });
+
+  it('lists an old row raw relay reason as the plain sentence, and a sent row with no error (T-2414)', async () => {
+    const { service, prisma } = setup();
+    prisma.invoiceEmail.findMany.mockResolvedValue([
+      {
+        ...sentRow,
+        id: 'old',
+        status: 'FAILED',
+        error: 'connect ECONNREFUSED 127.0.0.1:2599',
+      },
+      sentRow,
+    ]);
+    const page = await service.list(ACCOUNTS, INVOICE, query);
+    expect(page.items.map((i) => i.error)).toEqual([
+      'The email could not be sent.',
+      null,
+    ]);
+    expect(JSON.stringify(page)).not.toMatch(/ECONNREFUSED|127\.0\.0\.1/);
   });
 
   it('is an empty page for a visible invoice with no mail yet', async () => {
@@ -413,7 +451,7 @@ describe('InvoiceEmailsService.remind', () => {
         data: expect.objectContaining({
           kind: 'REMINDER',
           status: 'FAILED',
-          error: 'Invalid login',
+          error: MAIL_SEND_FAILED,
         }),
       }),
     );

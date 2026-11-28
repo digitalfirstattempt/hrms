@@ -479,3 +479,55 @@ describe('ReplacementCasesService: a cancelled case keeps the incentive as it is
     expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
   });
 });
+
+describe('ReplacementCasesService.emails (T-2414)', () => {
+  const attempt = (over: Record<string, unknown>) => ({
+    id: 'e1',
+    createdAt: NOW,
+    toEmails: 'rec@example.test',
+    ccEmails: '',
+    status: 'FAILED',
+    error: 'connect ECONNREFUSED 127.0.0.1:2599',
+    sentBy: { id: 'me', name: 'Deepa' },
+    ...over,
+  });
+
+  function emailsMock(found: object | null, rows: object[]) {
+    const prisma = {
+      replacementCase: { findFirst: vi.fn().mockResolvedValue(found) },
+      replacementReminderEmail: {
+        findMany: vi.fn().mockResolvedValue(rows),
+        count: vi.fn().mockResolvedValue(rows.length),
+      },
+      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+    };
+    return {
+      prisma,
+      service: new ReplacementCasesService(prisma as unknown as PrismaService),
+    };
+  }
+
+  it('shows a stored relay reason as the plain sentence and a sent row with no error', async () => {
+    const { service } = emailsMock({ id: 'case1' }, [
+      attempt({}),
+      attempt({ id: 'e2', status: 'SENT', error: null }),
+    ]);
+    const page = await service.emails(caller(), 'case1', {
+      page: 1,
+      pageSize: 10,
+    });
+    expect(page.items.map((i) => i.error)).toEqual([
+      'The email could not be sent.',
+      null,
+    ]);
+    expect(JSON.stringify(page)).not.toMatch(/ECONNREFUSED|127\.0\.0\.1/);
+  });
+
+  it('is 404 for a case outside the caller scope, with no read of attempts', async () => {
+    const { service, prisma } = emailsMock(null, []);
+    await expect(
+      service.emails(caller(), 'case1', { page: 1, pageSize: 10 }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.replacementReminderEmail.findMany).not.toHaveBeenCalled();
+  });
+});

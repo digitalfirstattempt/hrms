@@ -12,6 +12,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   MAIL_NOT_SET_UP,
+  MAIL_SEND_FAILED,
   MailSendError,
   MailService,
 } from '../mail/mail.service.js';
@@ -159,7 +160,8 @@ export class OnboardingInvitesService {
     } catch (err) {
       if (!(err instanceof MailSendError)) throw err;
       this.logger.warn(`Onboarding link email failed: ${err.message}`);
-      return { error: err.message };
+      // The relay's reason (host, port, driver text) stays in the log; staff see the plain sentence (T-2414).
+      return { error: MAIL_SEND_FAILED };
     }
     await this.prisma.clientOnboardingEvent.create({
       data: {
