@@ -49,7 +49,7 @@ function setup(rows: unknown[]) {
   return { service: new ScheduledReportsService(prisma), findMany };
 }
 
-describe('ScheduledReportsService.list last run error (T-2398a, D-22398a)', () => {
+describe('ScheduledReportsService.list last run error (T-2398a, D-22398aa)', () => {
   it('masks an old raw relay reason, keeps known sentences, null and no run', async () => {
     const { service, findMany } = setup([
       row('s1', {
