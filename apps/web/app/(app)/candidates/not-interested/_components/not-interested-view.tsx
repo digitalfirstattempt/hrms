@@ -20,7 +20,7 @@ import { useCurrentUser } from "@/lib/session";
 import { AddSubmissionSheet } from "../../pipeline/_components/add-submission-sheet";
 import type { Candidate } from "../../_components/queries";
 import { ViewSwitch } from "../../_components/view-switch";
-import { dropReason, otherJobsOpen, reprocessBlocked, reprocessHint, reprocessLabel, type CandidateDrop } from "./not-interested";
+import { dropReason, otherJobsOpen, reprocessBlocked, reprocessHint, reprocessInline, reprocessLabel, type CandidateDrop } from "./not-interested";
 import { useNotInterestedCandidates } from "./queries";
 
 /**
@@ -100,7 +100,7 @@ function NotInterestedBody() {
                         <span className="block">{dropReason(row.drop)}</span>
                         <JobCell drop={row.drop} />
                         <span className="block">
-                          Dropped {droppedOn(row.drop)} · Re-process {reprocessLabel(row.drop, today).toLowerCase()}
+                          Dropped {droppedOn(row.drop)} · Re-process {reprocessInline(row.drop, today)}
                         </span>
                       </div>
                     </TableCell>
