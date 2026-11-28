@@ -272,6 +272,36 @@ export async function createDeepa(
   return user;
 }
 
+/** How long `retireFileUsers` waits for other connections' older transactions before the file's cleanup goes on. */
+const RETIRE_WAIT_MS = 15_000;
+
+/**
+ * Takes this file's people (`userIds`) out of every notice audience before its `afterAll` deletes them (T-2363b).
+ * Agency-wide notices (a posted receipt to every active Owner and Accounts, T-2334; a drop after joining, T-2365; a
+ * billing dispute decision) are written for the active people of the writer's agency, so a file sharing the bootstrap
+ * agency could read a person here and insert their notice just after this file deleted them: a foreign-key 409 in a
+ * test that passes alone. Archived people are in no audience, so this archives them, then waits until every
+ * transaction that began before the archive (any that may have read them) has ended. After that no notice for them can
+ * be written, and the delete is safe. `test/retire-file-users.ts` calls it after the file's last test.
+ */
+export async function retireFileUsers(): Promise<void> {
+  if (!prisma || userIds.length === 0) return;
+  await prisma.user.updateMany({
+    where: { id: { in: userIds }, archivedAt: null },
+    data: { archivedAt: new Date() },
+  });
+  const [{ since }] = await prisma.$queryRaw<{ since: Date }[]>`
+    SELECT clock_timestamp() AS since`;
+  const deadline = Date.now() + RETIRE_WAIT_MS;
+  while (Date.now() < deadline) {
+    const [{ open }] = await prisma.$queryRaw<{ open: number }[]>`
+      SELECT count(*)::int AS open FROM pg_stat_activity
+      WHERE datname = current_database() AND pid <> pg_backend_pid() AND xact_start < ${since}`;
+    if (open === 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 /** Signs in as this user (once) and returns the `fa_session=...` cookie. */
 export async function sessionFor(user: { id: string; email: string }) {
   const cached = cookies.get(user.id);

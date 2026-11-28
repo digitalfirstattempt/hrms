@@ -25,6 +25,10 @@ const SERIAL_SPECS = [
   'test/saved-builder-reports.e2e-spec.ts',
   // `ReplacementNoticeRunner.tick` sweeps every agency's due payouts and tells their vendors and staff (T-2342).
   'test/vendor-payout-notices-vendor.e2e-spec.ts',
+  // Races three writers on one claw-back row lock and expects exactly one 200 and two 409s (T-2349). In the parallel
+  // run one writer now and then answered neither (most likely a waiter passing Prisma's 5 s transaction limit on a
+  // loaded machine, a 503 by design); it passes every time alone. About 9 s.
+  'test/vendor-clawback-netting.e2e-spec.ts',
 ];
 
 export default defineConfig({
@@ -35,7 +39,8 @@ export default defineConfig({
     // Refuses a non-loopback DATABASE_URL or production before any test touches the database.
     globalSetup: ['./test/global-setup.ts'],
     // Opt-in `E2E_NOW` clock for date-dependent runs (T-799); does nothing when unset.
-    setupFiles: ['./test/fake-now.ts'],
+    // `retire-file-users.ts` archives a file's people after its last test, before its cleanup deletes them (T-2363b).
+    setupFiles: ['./test/fake-now.ts', './test/retire-file-users.ts'],
     // The 39 files run in parallel on one database, and every sign-in is an argon2id check, so a
     // test's first request can take several seconds while the other files are still starting
     // (T-031). The 5 s default failed 1 full run in about 10 with a timeout in some file's first
