@@ -87,6 +87,8 @@ model Agency {
   retentionPolicies              RetentionPolicy[]
   retentionRuns                  RetentionRun[]
   customFields                   CustomField[]
+  customFieldChanges             CustomFieldChange[]
+  candidateCustomValueChanges    CandidateCustomValueChange[]
   scheduledReports               ScheduledReport[]
   savedReportFilters             SavedReportFilter[]
   savedBuilderReports            SavedBuilderReport[]
@@ -1184,6 +1186,8 @@ model User {
   offerLetterEmailsSent                 OfferLetterEmail[]                    @relation("OfferLetterEmailSentBy")
   companySettingsEdits                  CompanySettings[]                     @relation("CompanySettingsUpdatedBy")
   companySettingsChanges                CompanySettingsChange[]               @relation("CompanySettingsChangeBy")
+  customFieldChanges                    CustomFieldChange[]                   @relation("CustomFieldChangeBy")
+  candidateCustomValueChanges           CandidateCustomValueChange[]          @relation("CandidateCustomValueChangeBy")
   platformSellerEdits                   PlatformSellerProfile[]               @relation("PlatformSellerUpdatedBy")
   platformAccessSettingEdits            PlatformAccessSetting[]               @relation("PlatformAccessSettingUpdatedBy")
   agencyBrandingEdits                   AgencyBranding[]                      @relation("AgencyBrandingUpdatedBy")
@@ -2843,20 +2847,21 @@ model RequirementReplacementDaysRequest {
 
 /// One record per person. Phone and email are unique so duplicates are rejected.
 model Candidate {
-  id       String  @id @default(uuid())
+  id                 String                       @id @default(uuid())
+  customValueChanges CandidateCustomValueChange[]
   /// The agency (tenant) this candidate belongs to (T-822, D-600). Set by the API from the caller's session, never from a request.
-  agencyId String
-  agency   Agency  @relation(fields: [agencyId], references: [id])
+  agencyId           String
+  agency             Agency                       @relation(fields: [agencyId], references: [id])
   /// Human code, shown as CAND-0001.
-  code     Int     @unique @default(autoincrement())
-  name     String
+  code               Int                          @unique @default(autoincrement())
+  name               String
   /// Unique inside the agency (`@@unique([agencyId, phone])`), not across agencies (T-822, D-600): one phone can be a candidate of two agencies.
-  phone    String
+  phone              String
   /// Stored lower-case via normalizeEmail, so a case-only duplicate hits the unique index.
   /// CHECK candidates_email_lowercase enforces it (D-009, T-110).
-  email    String?
+  email              String?
   /// Recruiter in charge. Recruiter data scope filters on it.
-  ownerId  String
+  ownerId            String
 
   // Profile (T-301). All nullable for existing rows; the create DTO (T-302) decides
   // which are required.
@@ -8720,24 +8725,25 @@ enum CustomFieldEntity {
 /// differs only in case. `sortOrder` is the position in the entity's form (0 first), set by the Owner's up and down buttons.
 /// `required` is enforced when a record is next saved, never on read.
 model CustomField {
-  id                   String            @id @default(uuid())
+  id                   String              @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
   agencyId             String
-  agency               Agency            @relation(fields: [agencyId], references: [id])
-  entity               CustomFieldEntity @default(CANDIDATE)
+  agency               Agency              @relation(fields: [agencyId], references: [id])
+  entity               CustomFieldEntity   @default(CANDIDATE)
   label                String
   type                 CustomFieldType
   options              String[]
   hint                 String?
-  sortOrder            Int               @default(0)
-  required             Boolean           @default(false)
+  sortOrder            Int                 @default(0)
+  required             Boolean             @default(false)
   /// Roles that neither see nor fill in this field (T-990, D-945). Never holds BOSS (the API refuses it).
-  hiddenFromRoles      Role[]            @default([])
+  hiddenFromRoles      Role[]              @default([])
   /// A submission is refused until the candidate has a value for this field (T-990, D-945). Candidate fields only.
-  requiredAtSubmission Boolean           @default(false)
+  requiredAtSubmission Boolean             @default(false)
   archivedAt           DateTime?
-  createdAt            DateTime          @default(now())
-  updatedAt            DateTime          @updatedAt
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  changes              CustomFieldChange[]
 
   @@unique([agencyId, entity, label], where: raw("\"archivedAt\" IS NULL"))
   @@index([agencyId])
@@ -10809,4 +10815,56 @@ model VendorRegistrationLink {
   @@index([ownerId])
   @@index([createdById])
   @@map("vendor_registration_links")
+}
+
+enum CustomFieldChangeAction {
+  CREATED
+  UPDATED
+  ARCHIVED
+  RESTORED
+  REORDERED
+}
+
+/// Who changed a custom field's definition, when and how (T-2420, D-22407). Append-only (a database trigger refuses an
+/// update or delete, T-2154). `fromDefinition` / `toDefinition` are the definition snapshots (label, type, options, hint,
+/// flags, order, archive time): never a record's value. `fromDefinition` is null on CREATED.
+model CustomFieldChange {
+  id             String                  @id @default(uuid())
+  agencyId       String
+  entity         CustomFieldEntity
+  fieldId        String
+  changedById    String
+  action         CustomFieldChangeAction
+  fromDefinition Json?
+  toDefinition   Json?
+  createdAt      DateTime                @default(now())
+
+  agency    Agency      @relation(fields: [agencyId], references: [id])
+  field     CustomField @relation(fields: [fieldId], references: [id])
+  changedBy User        @relation("CustomFieldChangeBy", fields: [changedById], references: [id])
+
+  @@index([agencyId, createdAt])
+  @@index([fieldId])
+  @@index([changedById])
+  @@map("custom_field_changes")
+}
+
+/// A candidate's custom values were written (T-2420, D-22407, D-22420): which fields only (`fieldIds`), never the old or
+/// new value, so the trail holds no personal data. Append-only (T-2154).
+model CandidateCustomValueChange {
+  id          String   @id @default(uuid())
+  agencyId    String
+  candidateId String
+  fieldIds    String[]
+  changedById String
+  createdAt   DateTime @default(now())
+
+  agency    Agency    @relation(fields: [agencyId], references: [id])
+  candidate Candidate @relation(fields: [candidateId], references: [id])
+  changedBy User      @relation("CandidateCustomValueChangeBy", fields: [changedById], references: [id])
+
+  @@index([agencyId, createdAt])
+  @@index([candidateId])
+  @@index([changedById])
+  @@map("candidate_custom_value_changes")
 }

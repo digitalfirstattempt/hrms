@@ -18,6 +18,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { definitionSnapshot } from './custom-field-trail.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CustomFieldPage,
@@ -38,6 +39,9 @@ const SELECT = {
   hiddenFromRoles: true,
   requiredAtSubmission: true,
 } satisfies Prisma.CustomFieldSelect;
+
+type ChangeAction =
+  'CREATED' | 'UPDATED' | 'ARCHIVED' | 'RESTORED' | 'REORDERED';
 
 type FieldRow = Prisma.CustomFieldGetPayload<{ select: typeof SELECT }>;
 
@@ -157,7 +161,7 @@ export class CustomFieldsService {
         await tx.$executeRaw`LOCK TABLE "custom_fields" IN SHARE ROW EXCLUSIVE MODE`;
         await this.assertRoom(tx, caller.agencyId, dto.entity);
         await this.assertLabelFree(tx, caller.agencyId, dto.entity, dto.label);
-        return tx.customField.create({
+        const created = await tx.customField.create({
           data: {
             agencyId: caller.agencyId,
             entity: dto.entity,
@@ -176,6 +180,8 @@ export class CustomFieldsService {
           },
           select: SELECT,
         });
+        await this.logChange(tx, caller, created, 'CREATED', null, created);
+        return created;
       });
       return toField(row, true);
     } catch (error) {
@@ -194,13 +200,7 @@ export class CustomFieldsService {
       const row = await this.prisma.$transaction(async (tx) => {
         const current = await tx.customField.findFirst({
           where: { id, agencyId: caller.agencyId, archivedAt: null },
-          select: {
-            entity: true,
-            type: true,
-            hiddenFromRoles: true,
-            required: true,
-            requiredAtSubmission: true,
-          },
+          select: SELECT,
         });
         if (!current) throw new NotFoundException(FIELD_NOT_FOUND);
         if (dto.label === null || dto.options === null)
@@ -221,7 +221,7 @@ export class CustomFieldsService {
             dto.label,
             id,
           );
-        return tx.customField.update({
+        const updated = await tx.customField.update({
           where: { id },
           data: {
             label: dto.label,
@@ -233,6 +233,8 @@ export class CustomFieldsService {
           },
           select: SELECT,
         });
+        await this.logChange(tx, caller, updated, 'UPDATED', current, updated);
+        return updated;
       });
       return toField(row, true);
     } catch (error) {
@@ -244,14 +246,26 @@ export class CustomFieldsService {
 
   /** Archives a field: it leaves the forms, records keep the value. 404 when gone or already archived. */
   async archive(caller: Caller, id: string): Promise<CustomFieldResponse> {
-    const { count } = await this.prisma.customField.updateMany({
-      where: { id, agencyId: caller.agencyId, archivedAt: null },
-      data: { archivedAt: new Date() },
-    });
-    if (count === 0) throw new NotFoundException(FIELD_NOT_FOUND);
-    const row = await this.prisma.customField.findFirstOrThrow({
-      where: { id, agencyId: caller.agencyId },
-      select: SELECT,
+    const row = await this.prisma.$transaction(async (tx) => {
+      const archivedAt = new Date();
+      const { count } = await tx.customField.updateMany({
+        where: { id, agencyId: caller.agencyId, archivedAt: null },
+        data: { archivedAt },
+      });
+      if (count === 0) throw new NotFoundException(FIELD_NOT_FOUND);
+      const after = await tx.customField.findFirstOrThrow({
+        where: { id, agencyId: caller.agencyId },
+        select: SELECT,
+      });
+      await this.logChange(
+        tx,
+        caller,
+        after,
+        'ARCHIVED',
+        { ...after, archivedAt: null },
+        { ...after, archivedAt },
+      );
+      return after;
     });
     return toField(row, true);
   }
@@ -270,7 +284,7 @@ export class CustomFieldsService {
             agencyId: caller.agencyId,
             archivedAt: { not: null },
           },
-          select: { entity: true, label: true },
+          select: { ...SELECT, archivedAt: true },
         });
         if (!current) throw new NotFoundException(FIELD_NOT_FOUND);
         await this.assertRoom(tx, caller.agencyId, current.entity);
@@ -281,7 +295,7 @@ export class CustomFieldsService {
           current.label,
           id,
         );
-        return tx.customField.update({
+        const restored = await tx.customField.update({
           where: { id },
           data: {
             archivedAt: null,
@@ -293,6 +307,15 @@ export class CustomFieldsService {
           },
           select: SELECT,
         });
+        await this.logChange(
+          tx,
+          caller,
+          restored,
+          'RESTORED',
+          current,
+          restored,
+        );
+        return restored;
       });
       return toField(row, true);
     } catch (error) {
@@ -314,8 +337,9 @@ export class CustomFieldsService {
     const rows = await this.prisma.$transaction(async (tx) => {
       const live = await tx.customField.findMany({
         where: { agencyId: caller.agencyId, entity, archivedAt: null },
-        select: { id: true },
+        select: { id: true, entity: true, sortOrder: true },
       });
+      const before = new Map(live.map((r) => [r.id, r]));
       const liveIds = new Set(live.map((r) => r.id));
       if (
         new Set(ids).size !== ids.length ||
@@ -328,6 +352,19 @@ export class CustomFieldsService {
           where: { id, agencyId: caller.agencyId, entity, archivedAt: null },
           data: { sortOrder: index },
         });
+        const was = before.get(id);
+        if (was && was.sortOrder !== index)
+          await tx.customFieldChange.create({
+            data: {
+              agencyId: caller.agencyId,
+              entity,
+              fieldId: id,
+              changedById: caller.id,
+              action: 'REORDERED',
+              fromDefinition: { sortOrder: was.sortOrder },
+              toDefinition: { sortOrder: index },
+            },
+          });
       }
       return tx.customField.findMany({
         where: { agencyId: caller.agencyId, entity, archivedAt: null },
@@ -341,6 +378,31 @@ export class CustomFieldsService {
       page: 1,
       pageSize: Math.max(rows.length, 1),
     };
+  }
+
+  /**
+   * One trail row for a definition change, in the caller's transaction (T-2420, D-22407). `who` is the session user and
+   * the agency the caller's, never the request's. The snapshots hold the definition, never a record's value.
+   */
+  private async logChange(
+    tx: Pick<Prisma.TransactionClient, 'customFieldChange'>,
+    caller: Caller,
+    field: Pick<FieldRow, 'id' | 'entity'>,
+    action: ChangeAction,
+    from: (FieldRow & { archivedAt?: Date | null }) | null,
+    to: FieldRow & { archivedAt?: Date | null },
+  ): Promise<void> {
+    await tx.customFieldChange.create({
+      data: {
+        agencyId: caller.agencyId,
+        entity: field.entity,
+        fieldId: field.id,
+        changedById: caller.id,
+        action,
+        fromDefinition: from ? definitionSnapshot(from) : undefined,
+        toDefinition: definitionSnapshot(to),
+      },
+    });
   }
 
   /** A required field must reach everyone who fills the form, so it cannot also be hidden. */
