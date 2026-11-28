@@ -514,7 +514,7 @@ describe('InvoiceEmailsService.remind: an invoice made overdue by the clock (T-2
         data: expect.objectContaining({
           kind: 'REMINDER',
           status: 'FAILED',
-          error: 'Invalid login',
+          error: MAIL_SEND_FAILED,
         }),
       }),
     );
