@@ -207,6 +207,7 @@ export class VendorStatementService {
             adjustmentPaise: true,
             status: true,
             cancelledReason: true,
+            createdAt: true,
             payments: {
               where: { reversedAt: null },
               orderBy: [{ paidOn: 'asc' }, { id: 'asc' }],
@@ -216,6 +217,7 @@ export class VendorStatementService {
                 tdsPaise: true,
                 paidOn: true,
                 reference: true,
+                createdAt: true,
               },
             },
             adjustments: {
@@ -296,6 +298,7 @@ export class VendorStatementService {
           select: {
             id: true,
             joiningDate: true,
+            createdAt: true,
             submission: {
               select: {
                 candidate: { select: { id: true, code: true, name: true } },
@@ -339,6 +342,7 @@ export class VendorStatementService {
         date: fromDbDate(p.joining.joiningDate),
         kind: 'EARNING',
         amountPaise: p.amountPaise,
+        at: p.createdAt.getTime(),
       });
       for (const adjustment of p.adjustments) {
         lines.push({
@@ -348,14 +352,17 @@ export class VendorStatementService {
           kind: 'ADJUSTMENT',
           detail: adjustment.reason,
           amountPaise: adjustment.amountPaise,
+          at: adjustment.createdAt.getTime(),
         });
       }
       for (const liability of p.liabilities) {
         const clawbackPaise = liability.clawbackPaise ?? 0;
+        const decidedAt = liability.decidedAt as Date;
         lines.push({
           ...base,
           key: `LIABILITY:${liability.id}`,
-          date: indiaDay(liability.decidedAt as Date),
+          date: indiaDay(decidedAt),
+          at: decidedAt.getTime(),
           kind: 'LIABILITY',
           // The vendor-safe reason only: the statement is handed to the vendor, the staff note is internal (D-510).
           detail: VENDOR_LIABILITY_REASON_LABEL[liability.reason],
@@ -369,6 +376,7 @@ export class VendorStatementService {
             date: indiaDay(offset.createdAt),
             kind: 'RECOVERY',
             amountPaise: offset.offsetPaise,
+            at: offset.createdAt.getTime(),
           });
         }
         const byHandPaise =
@@ -381,14 +389,17 @@ export class VendorStatementService {
             date: indiaDay(liability.recoveredAt),
             kind: 'RECOVERY',
             amountPaise: byHandPaise,
+            at: liability.recoveredAt.getTime(),
           });
         }
       }
       if (p.status === 'CANCELLED') {
+        const cancelledAt = p.events[0]?.createdAt ?? p.updatedAt;
         lines.push({
           ...base,
           key: `CANCELLATION:${p.id}`,
-          date: indiaDay(p.events[0]?.createdAt ?? p.updatedAt),
+          date: indiaDay(cancelledAt),
+          at: cancelledAt.getTime(),
           kind: 'CANCELLATION',
           detail: p.cancelledReason,
           amountPaise: -(p.amountPaise + p.adjustmentPaise),
@@ -403,6 +414,7 @@ export class VendorStatementService {
             date: paidOn,
             kind: 'TDS',
             amountPaise: -payment.tdsPaise,
+            at: payment.createdAt.getTime(),
           });
         }
         lines.push({
@@ -412,6 +424,7 @@ export class VendorStatementService {
           kind: 'PAYMENT',
           detail: payment.reference,
           amountPaise: -(payment.amountPaise - payment.tdsPaise),
+          at: payment.createdAt.getTime(),
         });
       }
     }
@@ -424,6 +437,7 @@ export class VendorStatementService {
         code: null,
         detail: `${s.requirement.title}, ${s.requirement.client.name}`,
         amountPaise: null,
+        at: s.createdAt.getTime(),
       });
     }
     for (const j of joinings) {
@@ -435,6 +449,7 @@ export class VendorStatementService {
         code: null,
         detail: null,
         amountPaise: null,
+        at: j.createdAt.getTime(),
       });
     }
     for (const t of tickets) {
@@ -446,6 +461,7 @@ export class VendorStatementService {
         code: t.code,
         detail: `${t.subject} (${VENDOR_TICKET_STATUS_LABEL[t.status]})`,
         amountPaise: null,
+        at: t.createdAt.getTime(),
       });
     }
     return lines;

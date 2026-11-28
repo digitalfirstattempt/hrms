@@ -1,7 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   MAIL_NOT_SET_UP,
+  MAIL_SEND_FAILED,
   MailSendError,
   type MailService,
 } from '../mail/mail.service.js';
@@ -138,8 +139,13 @@ describe('OnboardingInvitesService', () => {
     expect(inviteCreate).not.toHaveBeenCalled();
   });
 
-  it('keeps the link and reports the reason when the relay refuses', async () => {
-    mailSend.mockRejectedValue(new MailSendError('Relay said no.'));
+  it('keeps the link and reports a plain failure, with the relay detail in the log only (T-2414)', async () => {
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    mailSend.mockRejectedValue(
+      new MailSendError('connect ECONNREFUSED 127.0.0.1:2599'),
+    );
     const res = await service.create(
       MANAGER,
       { email: 'deepa@example.test' },
@@ -147,8 +153,14 @@ describe('OnboardingInvitesService', () => {
     );
     expect(res).toMatchObject({
       emailedTo: null,
-      emailError: 'Relay said no.',
+      emailError: MAIL_SEND_FAILED,
     });
+    expect(res.emailError).toBe('The email could not be sent.');
+    expect(JSON.stringify(res)).not.toMatch(/ECONNREFUSED|127\.0\.0\.1|2599/);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('connect ECONNREFUSED 127.0.0.1:2599'),
+    );
+    warn.mockRestore();
     expect(
       eventCreate.mock.calls.every((c) => c[0].data.kind !== 'EMAILED'),
     ).toBe(true);

@@ -14,7 +14,12 @@ import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { offerLetterMail } from '../mail/offer-letter-mail.js';
-import { MailSendError, MailService } from '../mail/mail.service.js';
+import {
+  MAIL_SEND_FAILED,
+  MailSendError,
+  MailService,
+  staffMailError,
+} from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ListOfferLetterEmailsQuery } from './dto/list-offer-letter-emails.query.js';
 import type {
@@ -48,6 +53,7 @@ function toResponse({ offerLetter, ...row }: Row): OfferLetterEmailResponse {
   return {
     ...row,
     version: offerLetter.version,
+    error: staffMailError(row.error),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -150,8 +156,9 @@ export class OfferLetterEmailsService {
     } catch (err) {
       // "Email is not set up" (409) is not an attempt: it logs nothing and passes through.
       if (!(err instanceof MailSendError)) throw err;
+      // The relay's reason is in the server log (MailService); staff see only the plain sentence (T-2414).
       await this.prisma.offerLetterEmail.create({
-        data: { ...base, status: 'FAILED', error: err.message },
+        data: { ...base, status: 'FAILED', error: MAIL_SEND_FAILED },
         select: { id: true },
       });
       throw new BadGatewayException(FAILED);

@@ -19,9 +19,11 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { LIVE_DISPUTE_WHERE } from '../billing-disputes/dispute-totals.js';
 import { invoiceMail, reminderMail } from '../mail/invoice-mail.js';
 import {
+  MAIL_SEND_FAILED,
   MAIL_TIMEOUT_MS,
   MailSendError,
   MailService,
+  staffMailError,
   type MailMessage,
 } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -72,7 +74,11 @@ const REMINDER_TRANSACTION = {
 } as const;
 
 function toResponse(row: Row): InvoiceEmailResponse {
-  return { ...row, createdAt: row.createdAt.toISOString() };
+  return {
+    ...row,
+    error: staffMailError(row.error),
+    createdAt: row.createdAt.toISOString(),
+  };
 }
 
 /**
@@ -264,8 +270,9 @@ export class InvoiceEmailsService {
       ({ messageId } = await this.mail.send(message));
     } catch (err) {
       if (!(err instanceof MailSendError)) throw err;
+      // The relay's reason is in the server log (MailService); staff see only the plain sentence (T-2414).
       await db.invoiceEmail.create({
-        data: { ...base, status: 'FAILED', error: err.message },
+        data: { ...base, status: 'FAILED', error: MAIL_SEND_FAILED },
         select: { id: true },
       });
       return null;

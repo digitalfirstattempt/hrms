@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { statementCsv } from './statement-csv.js';
+import { buildLedger } from './statement-ledger.js';
 
 describe('statementCsv', () => {
   it('writes an opening row, the lines in rupees and a closing row', () => {
@@ -68,6 +69,39 @@ describe('statementCsv', () => {
       '2026-03-01,Opening balance,,,,,500.00',
       "2026-03-12,TDS withheld,,,'-Deepa note,-540.00,-40.00",
       ',Closing balance,,,,,-40.00',
+    ]);
+  });
+
+  it('keeps the ledger order of same-day lines, made first first (T-2401)', () => {
+    const base = { candidate: null, code: null, amountPaise: 0 };
+    const { lines, totals } = buildLedger(
+      [
+        {
+          ...base,
+          key: 'ADJUSTMENT:a',
+          date: '2026-06-02',
+          kind: 'ADJUSTMENT',
+          detail: 'undo bonus',
+          amountPaise: -20_00,
+          at: 2,
+        },
+        {
+          ...base,
+          key: 'ADJUSTMENT:z',
+          date: '2026-06-02',
+          kind: 'ADJUSTMENT',
+          detail: 'bonus',
+          amountPaise: 20_00,
+          at: 1,
+        },
+      ],
+      null,
+      null,
+    );
+    const rows = statementCsv(lines, totals, null).split('\r\n');
+    expect(rows.slice(2, 4)).toEqual([
+      '2026-06-02,Adjustment,,,bonus,20.00,20.00',
+      '2026-06-02,Adjustment,,,undo bonus,-20.00,0.00',
     ]);
   });
 });

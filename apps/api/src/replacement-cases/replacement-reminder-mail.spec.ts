@@ -4,7 +4,12 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { MailSendError, type MailService } from '../mail/mail.service.js';
+import {
+  MAIL_NOT_SET_UP,
+  MAIL_SEND_FAILED,
+  MailSendError,
+  type MailService,
+} from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { replacementReminderMail } from './replacement-reminder-mail.js';
 import { ReplacementReminderMailService } from './replacement-reminder-mail.service.js';
@@ -111,12 +116,44 @@ describe('ReplacementReminderMailService (T-1719)', () => {
     await expect(off.service.send(caller, 'c1')).rejects.toBeInstanceOf(
       ConflictException,
     );
-    expect(off.findFirst).not.toHaveBeenCalled();
+    expect(off.send).not.toHaveBeenCalled();
     const refused = make(row());
     refused.send.mockRejectedValue(new MailSendError('refused'));
     await expect(refused.service.send(caller, 'c1')).rejects.toBeInstanceOf(
       BadGatewayException,
     );
+  });
+
+  describe('scope before mail set-up (T-2402)', () => {
+    it.each([true, false])(
+      'gives an out-of-scope caller 404 when mail set up is %s',
+      async (setUp) => {
+        const outside = make(null, setUp);
+        const error = await outside.service
+          .send(caller, 'c1')
+          .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(NotFoundException);
+        expect((error as NotFoundException).getStatus()).toBe(404);
+        expect(outside.findFirst).toHaveBeenCalledTimes(1);
+        expect(outside.send).not.toHaveBeenCalled();
+      },
+    );
+
+    it('gives an in-scope caller 409 "not set up" when mail is off, after the scoped read', async () => {
+      const off = make(row(), false);
+      const error = await off.service.send(caller, 'c1').catch((e) => e);
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).message).toBe(MAIL_NOT_SET_UP);
+      expect(off.findFirst).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers "closed" before "not set up" for a closed case with mail off', async () => {
+      const error = await make(row('FULFILLED'), false)
+        .service.send(caller, 'c1')
+        .catch((e) => e);
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).message).not.toBe(MAIL_NOT_SET_UP);
+    });
   });
 
   it('logs who sent it, to whom and the relay id when it is accepted', async () => {
@@ -134,16 +171,17 @@ describe('ReplacementReminderMailService (T-1719)', () => {
     });
   });
 
-  it('logs a refused attempt as FAILED with the reason, and still answers 502', async () => {
+  it('logs a refused attempt as FAILED with the plain sentence, never the relay detail, and still answers 502 (T-2414)', async () => {
     const refused = make(row());
-    refused.send.mockRejectedValue(new MailSendError('refused'));
+    refused.send.mockRejectedValue(
+      new MailSendError('connect ECONNREFUSED 127.0.0.1:2599'),
+    );
     await expect(refused.service.send(caller, 'c1')).rejects.toBeInstanceOf(
       BadGatewayException,
     );
-    expect(refused.create.mock.calls[0]![0].data).toMatchObject({
-      status: 'FAILED',
-      error: 'refused',
-    });
+    const data = refused.create.mock.calls[0]![0].data;
+    expect(data).toMatchObject({ status: 'FAILED', error: MAIL_SEND_FAILED });
+    expect(JSON.stringify(data)).not.toMatch(/ECONNREFUSED|127\.0\.0\.1/);
   });
 
   it('writes no log row for a 404, a closed case or mail not set up', async () => {
