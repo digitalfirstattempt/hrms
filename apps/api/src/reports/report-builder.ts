@@ -9,11 +9,13 @@ import {
   stageName,
   INVOICE_STANDING_LABEL,
   type BuilderDataset,
+  type CustomFieldEntity,
   type InvoiceStanding,
   type Stage,
 } from '@fa/shared';
 import {
   candidateScope,
+  clientScope,
   invoiceScope,
   joiningScope,
   submissionScope,
@@ -73,6 +75,12 @@ export type BuilderDatasetDef = {
   ): Promise<BuilderRow[]>;
 };
 
+/** The datasets that carry custom fields, and the entity of those fields (T-986; clients T-2421, D-22407). */
+const CUSTOM_ENTITY: Partial<Record<BuilderDataset, CustomFieldEntity>> = {
+  CANDIDATES: 'CANDIDATE',
+  CLIENTS: 'CLIENT',
+};
+
 /**
  * The columns a role is offered for a dataset: the fixed list, and for candidates one column per live custom field of
  * the caller's agency (T-986, D-933), oldest field first. The one place the offered list is built for the API.
@@ -83,11 +91,12 @@ export async function offeredColumns(
   dataset: BuilderDataset,
 ): Promise<BuilderColumn[]> {
   const fixed = builderColumnsFor(user.role, dataset);
-  if (dataset !== 'CANDIDATES') return fixed;
+  const entity = CUSTOM_ENTITY[dataset];
+  if (!entity) return fixed;
   const fields = await db.customField.findMany({
     where: {
       agencyId: user.agencyId,
-      entity: 'CANDIDATE',
+      entity,
       archivedAt: null,
       // A field hidden from the caller's role is not offered as a column (T-990, D-945).
       ...(user.role === 'BOSS'
@@ -404,9 +413,76 @@ const invoices: BuilderDatasetDef = {
   },
 };
 
+// ---------------------------------------------------------------------------------------------
+// Clients (T-2421, D-22421): code, name, status and manager, plus the live custom client fields.
+
+/** `CLI-0042`, `cli42` or `42` match that client's code. */
+function clientCodeOf(q: string): number | null {
+  const match = /^(?:cli-?)?(\d{1,9})$/i.exec(q.trim());
+  return match ? Number(match[1]) : null;
+}
+
+function clientsWhere(
+  user: Caller,
+  f: BuilderFilters,
+): Prisma.ClientWhereInput {
+  const code = f.q ? clientCodeOf(f.q) : null;
+  return {
+    AND: [
+      clientScope(user),
+      { archivedAt: null },
+      { createdAt: instants(f) },
+      f.q
+        ? {
+            OR: [{ name: contains(f.q) }, ...(code === null ? [] : [{ code }])],
+          }
+        : {},
+    ],
+  };
+}
+
+const clients: BuilderDatasetDef = {
+  count: (db, user, f) => db.client.count({ where: clientsWhere(user, f) }),
+  async find(db, user, f, page) {
+    const rows = await db.client.findMany({
+      where: clientsWhere(user, f),
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        status: true,
+        createdAt: true,
+        customFields: true,
+        manager: { select: { name: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      skip: page.skip,
+      take: page.take,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      values: {
+        // One value per stored custom value; the service keeps the live ones the role is offered.
+        ...Object.fromEntries(
+          Object.entries(readCustomValues(r.customFields)).map(([id, v]) => [
+            `${CUSTOM_COLUMN_PREFIX}${id}`,
+            customValueText(v),
+          ]),
+        ),
+        code: padded('CLI', r.code),
+        name: r.name,
+        status: r.status,
+        manager: r.manager.name,
+        added: day(r.createdAt),
+      },
+    }));
+  },
+};
+
 export const BUILDER_DATASET_DEFS: Record<BuilderDataset, BuilderDatasetDef> = {
   CANDIDATES: candidates,
   SUBMISSIONS: submissions,
   JOININGS: joinings,
   INVOICES: invoices,
+  CLIENTS: clients,
 };

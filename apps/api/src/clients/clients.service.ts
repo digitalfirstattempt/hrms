@@ -30,6 +30,13 @@ import { clientScope, clientWriteScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  applyCustomChanges,
+  normalizeCustomChanges,
+  readCustomValues,
+  type CustomChanges,
+} from '../custom-fields/custom-fields.js';
+import { hiddenFieldIds } from '../custom-fields/custom-fields.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   normaliseTerms,
@@ -110,6 +117,7 @@ const CLIENT_SELECT = {
   },
   archivedAt: true,
   archivedBy: { select: { id: true, name: true } },
+  customFields: true,
   createdAt: true,
 } satisfies Prisma.ClientSelect;
 
@@ -288,10 +296,12 @@ function toResponse(
     approvalDecidedAt,
     archivedAt,
     createdAt,
+    customFields,
     ...fields
   } = row;
   return {
     ...fields,
+    customFields: readCustomValues(customFields),
     // The fee model is a recruitment field: a Payroll Staffing client has none to show (T-2344c, D-22344c).
     feeModel: clientFieldsForServiceType(fields.serviceType).refused.includes(
       'feeModel',
@@ -336,12 +346,60 @@ export class ClientsService {
       'clients.contractAlertDays',
       caller.agencyId,
     );
-    return toResponse(
-      row,
-      indiaDay(new Date()),
-      alertDays,
-      canSeeClientFee(caller.role),
+    const [shown] = await this.hide(caller, [
+      toResponse(
+        row,
+        indiaDay(new Date()),
+        alertDays,
+        canSeeClientFee(caller.role),
+      ),
+    ]);
+    return shown;
+  }
+
+  /** Drops the values of custom fields hidden from the caller's role (T-2421, D-22407); the Owner keeps every value. */
+  private async hide(
+    caller: Pick<Caller, 'agencyId' | 'role'>,
+    items: ClientResponse[],
+  ): Promise<ClientResponse[]> {
+    if (caller.role === 'BOSS') return items;
+    const hidden = await hiddenFieldIds(
+      this.prisma,
+      caller.agencyId,
+      caller.role,
+      'CLIENT',
     );
+    if (hidden.size === 0) return items;
+    return items.map((item) => ({
+      ...item,
+      customFields: Object.fromEntries(
+        Object.entries(item.customFields).filter(([id]) => !hidden.has(id)),
+      ),
+    }));
+  }
+
+  /**
+   * Checks the custom values of a request against the agency's live client fields the caller's role may see (T-2421,
+   * D-22407): a hidden or archived field is unknown, a 400.
+   */
+  private async customChanges(
+    db: Pick<Prisma.TransactionClient, 'customField'>,
+    caller: Pick<Caller, 'agencyId' | 'role'>,
+    input: Record<string, unknown> | undefined,
+  ): Promise<CustomChanges> {
+    if (!input || Object.keys(input).length === 0) return {};
+    const defs = await db.customField.findMany({
+      where: {
+        agencyId: caller.agencyId,
+        entity: 'CLIENT',
+        archivedAt: null,
+        ...(caller.role !== 'BOSS'
+          ? { NOT: { hiddenFromRoles: { has: caller.role } } }
+          : {}),
+      },
+      select: { id: true, label: true, type: true, options: true },
+    });
+    return normalizeCustomChanges(defs, input);
   }
 
   /** Active clients in the caller's scope. */
@@ -390,10 +448,14 @@ export class ClientsService {
       }),
       this.prisma.client.count({ where }),
     ]);
-    return {
-      items: rows.map((row) =>
+    const items = await this.hide(
+      caller,
+      rows.map((row) =>
         toResponse(row, today, alertDays, canSeeClientFee(caller.role)),
       ),
+    );
+    return {
+      items,
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -441,8 +503,14 @@ export class ClientsService {
       contractEndsOn,
       locations,
       commercial: _commercial,
+      customFields,
       ...fields
     } = dto;
+    const customChanges = await this.customChanges(
+      db ?? this.prisma,
+      caller,
+      customFields,
+    );
     assertContractOrder(contractStartsOn, contractEndsOn);
     const serviceType = dto.serviceType ?? 'RECRUITMENT';
     assertFieldsFitServiceType(serviceType, dto, 'PER_JOINING');
@@ -463,6 +531,7 @@ export class ClientsService {
       const created = await tx.client.create({
         data: {
           ...fields,
+          customFields: applyCustomChanges({}, customChanges),
           ...(importedApproved
             ? {
                 approvalStatus: 'APPROVED' as const,
@@ -571,8 +640,14 @@ export class ClientsService {
       feePaise: newFee,
       feeChangeReason,
       locations,
+      customFields,
       ...fields
     } = dto;
+    const customChanges = await this.customChanges(
+      this.prisma,
+      caller,
+      customFields,
+    );
     const row = await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise both log
       // the same `from` (the same reason as `EmployeesService.setSalary`).
@@ -588,10 +663,11 @@ export class ClientsService {
           contractStartsOn: string | null;
           contractEndsOn: string | null;
           onboardingOwnerId: string | null;
+          customFields: Prisma.JsonValue;
         }[]
       >`
         SELECT "managerId", "status", "onboardingOwnerId", "feePaise", "sourcingFeePaise", "sourcingFeeBasisPoints", "sourcingFeeCtcBasis"::text AS "sourcingFeeCtcBasis", "feeCtcBasis"::text AS "feeCtcBasis", "contractStartsOn"::text AS "contractStartsOn",
-          "contractEndsOn"::text AS "contractEndsOn"
+          "contractEndsOn"::text AS "contractEndsOn", "customFields"
         FROM "clients"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
@@ -691,6 +767,13 @@ export class ClientsService {
         where: { id },
         data: {
           ...fields,
+          // Merged under the row lock, so two edits of different custom fields both land (T-2421).
+          ...(Object.keys(customChanges).length > 0 && {
+            customFields: applyCustomChanges(
+              before.customFields,
+              customChanges,
+            ),
+          }),
           feePaise: askForFee ? undefined : newFee,
           // Left out when the body names no manager, so an edit that runs behind another
           // edit's lock can't write back the manager it read before waiting.

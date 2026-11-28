@@ -17324,6 +17324,9 @@ export interface components {
             archivedAt: string | null;
             /** @description Who archived it (T-461). Null while active, and for clients archived before it was recorded. */
             archivedBy: components["schemas"]["ClientManager"] | null;
+            customFields: {
+                [key: string]: string | number | boolean | string[];
+            };
             /** Format: date-time */
             createdAt: string;
         };
@@ -17523,6 +17526,9 @@ export interface components {
              */
             contractEndsOn?: string | null;
             commercial?: components["schemas"]["SetClientCommercialDto"];
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
         };
         UpdateClientDto: {
             /** @example Deepa Textiles Pvt Ltd */
@@ -17584,6 +17590,9 @@ export interface components {
              * @example 2027-03-31
              */
             contractEndsOn?: string | null;
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
             feeChangeReason?: string | null;
         };
         ClientCoverResponse: {
@@ -24844,7 +24853,7 @@ export interface components {
         };
         BuilderResponse: {
             /** @enum {string} */
-            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
             title: string;
             /** Format: date */
             from: string;
@@ -24863,7 +24872,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
         };
         ScheduledReportRunSummary: {
             /** Format: date-time */
@@ -24985,7 +24994,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
             name: string;
             columns: string[];
             q: string | null;
@@ -25003,7 +25012,7 @@ export interface components {
         };
         CreateSavedBuilderReportDto: {
             /** @enum {string} */
-            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
             name: string;
             columns: string[];
             q?: string | null;
@@ -25045,7 +25054,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
             /** Format: date */
             from: string;
             /** Format: date */
@@ -56096,7 +56105,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which dataset. */
-                dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+                dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
             };
             cookie?: never;
         };
@@ -56149,7 +56158,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which dataset. */
-                dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+                dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
             };
             cookie?: never;
         };
@@ -56476,7 +56485,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                dataset?: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+                dataset?: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
             };
             header?: never;
             path?: never;
@@ -56734,7 +56743,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES";
+                dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
             };
             cookie?: never;
         };

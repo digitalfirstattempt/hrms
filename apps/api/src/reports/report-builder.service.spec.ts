@@ -247,4 +247,109 @@ describe('ReportBuilderService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
+
+  describe('clients dataset (T-2421, D-22421)', () => {
+    const rows = [
+      {
+        id: 'c1',
+        code: 7,
+        name: 'Deepa Industries',
+        status: 'ACTIVE',
+        createdAt: new Date('2026-10-01T00:00:00Z'),
+        customFields: { 'f-a': 'Gold', 'f-b': ['N', 'S'], junk: { x: 1 } },
+        manager: { name: 'Deepa' },
+      },
+    ];
+    const clientDb = () => {
+      const { db, prisma, service } = setup();
+      const clientApi = {
+        count: vi.fn().mockResolvedValue(1),
+        findMany: vi.fn().mockResolvedValue(rows),
+      };
+      (db as Record<string, unknown>).client = clientApi;
+      return { clientApi, prisma, service };
+    };
+
+    it('offers one cf: column per live CLIENT field and omits hidden ones for the role', async () => {
+      const { prisma, service } = clientDb();
+      prisma.customField.findMany.mockResolvedValue([
+        { id: 'f-a', label: 'Tier' },
+      ]);
+      await service.preview(
+        caller('MANAGER'),
+        'CLIENTS',
+        query(['name', 'cf:f-a']),
+        NOW,
+      );
+      expect(prisma.customField.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            agencyId: '00000000-0000-4000-8000-000000000001',
+            entity: 'CLIENT',
+            archivedAt: null,
+            NOT: { hiddenFromRoles: { has: 'MANAGER' } },
+          },
+        }),
+      );
+      // The Owner's list has no hidden filter.
+      prisma.customField.findMany.mockClear();
+      await service.preview(caller('BOSS'), 'CLIENTS', query(['name']), NOW);
+      expect(prisma.customField.findMany.mock.calls[0][0].where).toEqual({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        entity: 'CLIENT',
+        archivedAt: null,
+      });
+    });
+
+    it('refuses a cf: column that is not offered (hidden, archived or another agency)', async () => {
+      const { prisma, service, clientApi } = clientDb();
+      prisma.customField.findMany.mockResolvedValue([]);
+      await expect(
+        service.preview(
+          caller('MANAGER'),
+          'CLIENTS',
+          query(['name', 'cf:f-a']),
+          NOW,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(clientApi.findMany).not.toHaveBeenCalled();
+    });
+
+    it('scopes rows to the Manager, hides archived clients and writes custom values as text', async () => {
+      const { prisma, service, clientApi } = clientDb();
+      prisma.customField.findMany.mockResolvedValue([
+        { id: 'f-a', label: 'Tier' },
+        { id: 'f-b', label: 'Zones' },
+      ]);
+      const body = await service.preview(
+        caller('MANAGER'),
+        'CLIENTS',
+        query(['code', 'name', 'status', 'manager', 'cf:f-a', 'cf:f-b']),
+        NOW,
+      );
+      const where = JSON.stringify(clientApi.count.mock.calls[0][0]);
+      expect(where).toContain('"managerId":"u1"');
+      expect(where).toContain('"archivedAt":null');
+      expect(JSON.stringify(clientApi.findMany.mock.calls[0][0])).not.toContain(
+        'feePaise',
+      );
+      expect(body.items[0].cells).toEqual([
+        'CLI-0007',
+        'Deepa Industries',
+        'ACTIVE',
+        'Deepa',
+        'Gold',
+        'N, S',
+      ]);
+    });
+
+    it('does not offer fee or contact columns', async () => {
+      const { service } = clientDb();
+      for (const bad of ['feePaise', 'gstin', 'primaryContact']) {
+        await expect(
+          service.preview(caller('BOSS'), 'CLIENTS', query([bad]), NOW),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      }
+    });
+  });
 });
