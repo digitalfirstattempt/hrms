@@ -8,6 +8,8 @@ import type { AgencyBrandingService } from '../agency-branding/agency-branding.s
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { MailSendError, type MailService } from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { indiaDay } from '../common/date-only.js';
+import { standingOf } from './gst.js';
 import { InvoiceEmailsService } from './invoice-emails.service.js';
 import type { InvoicesService } from './invoices.service.js';
 
@@ -415,5 +417,79 @@ describe('InvoiceEmailsService.remind', () => {
         }),
       }),
     );
+  });
+});
+
+describe('InvoiceEmailsService.remind: an invoice made overdue by the clock (T-2413)', () => {
+  // 30 Oct 2026, 19:00 UTC is already 31 Oct in India: an invoice due on 30 Oct is overdue only by the India day.
+  const NOW = new Date('2026-10-30T19:00:00Z');
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** The standing `InvoicesService.findOne` gives an unpaid invoice due on 30 Oct, at the pinned clock. */
+  const dueOn30Oct = () =>
+    invoice(
+      'ISSUED',
+      standingOf(
+        {
+          status: 'ISSUED',
+          dueDate: '2026-10-30',
+          totalPaise: 11_800_000,
+          settledPaise: 0,
+        },
+        indiaDay(new Date()),
+      ),
+    );
+
+  it('is overdue by the India day, sends the reminder and logs a SENT REMINDER', async () => {
+    expect(dueOn30Oct().standing).toBe('OVERDUE');
+    const { service, prisma, mail } = setup({ invoice: dueOn30Oct() });
+    prisma.invoiceEmail.create.mockResolvedValue({
+      ...sentRow,
+      kind: 'REMINDER',
+    });
+    await expect(service.remind(ACCOUNTS, INVOICE)).resolves.toMatchObject({
+      kind: 'REMINDER',
+      status: 'SENT',
+    });
+    expect(mail.send).toHaveBeenCalledTimes(1);
+    expect(prisma.invoiceEmail.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ kind: 'REMINDER', status: 'SENT' }),
+      }),
+    );
+  });
+
+  it('logs a FAILED REMINDER and answers 502 when the relay refuses', async () => {
+    const { service, prisma } = setup({
+      invoice: dueOn30Oct(),
+      send: () => Promise.reject(new MailSendError('Invalid login')),
+    });
+    await expect(service.remind(ACCOUNTS, INVOICE)).rejects.toThrow(
+      BadGatewayException,
+    );
+    expect(prisma.invoiceEmail.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          kind: 'REMINDER',
+          status: 'FAILED',
+          error: 'Invalid login',
+        }),
+      }),
+    );
+  });
+
+  it('refuses the same invoice a day earlier, when it is due today and still open', async () => {
+    vi.setSystemTime(new Date('2026-10-29T19:00:00Z')); // 30 Oct in India
+    const { service, mail } = setup({ invoice: dueOn30Oct() });
+    await expect(service.remind(ACCOUNTS, INVOICE)).rejects.toThrow(
+      new ConflictException(
+        'Only an overdue invoice gets a reminder; FA/26-27/0007 is open.',
+      ),
+    );
+    expect(mail.send).not.toHaveBeenCalled();
   });
 });

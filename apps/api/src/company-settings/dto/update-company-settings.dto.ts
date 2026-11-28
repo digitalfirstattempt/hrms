@@ -46,7 +46,7 @@ export class UpdateCompanySettingsDto {
     const text = trim({ value });
     return typeof text === 'string' ? text.toUpperCase() : text;
   })
-  @IsString({ message: "Enter First Attempt's GSTIN." })
+  @IsString({ message: "Enter your agency's GSTIN." })
   @Matches(GSTIN_PATTERN, {
     message: 'Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.',
   })
@@ -56,7 +56,7 @@ export class UpdateCompanySettingsDto {
   @ApiProperty({ example: 'Maharashtra' })
   @Transform(trim)
   @IsString()
-  @IsNotEmpty({ message: "Enter First Attempt's state." })
+  @IsNotEmpty({ message: "Enter your agency's state." })
   @MaxLength(80)
   state: string;
 

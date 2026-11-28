@@ -167,6 +167,7 @@ export class StaffingBulkService {
             AND: [
               { id: { in: dto.items.map((i) => i.clientId) } },
               invoiceClientScope(caller),
+              { archivedAt: null },
             ],
           },
           select: { id: true, name: true },
