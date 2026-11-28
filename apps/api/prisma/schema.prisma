@@ -2520,6 +2520,10 @@ model Requirement {
   /// Forms sent through the public apply link (T-1645, D-1190).
   jobApplications          JobApplication[]
 
+  /// Values of the agency's REQUIREMENT custom fields (T-2422, D-22407): `{ [custom_fields.id]: value }`. Written only
+  /// through `RequirementsService` after it checked each value against its field; CHECK it is an object.
+  customFields Json @default("{}")
+
   @@index([clientId])
   @@index([createdById])
   @@index([archivedById])

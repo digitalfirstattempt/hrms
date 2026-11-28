@@ -40763,6 +40763,7 @@
             "schema": {
               "enum": [
                 "CANDIDATES",
+                "REQUIREMENTS",
                 "SUBMISSIONS",
                 "JOININGS",
                 "INVOICES"
@@ -40871,6 +40872,7 @@
             "schema": {
               "enum": [
                 "CANDIDATES",
+                "REQUIREMENTS",
                 "SUBMISSIONS",
                 "JOININGS",
                 "INVOICES"
@@ -41382,6 +41384,7 @@
               "type": "string",
               "enum": [
                 "CANDIDATES",
+                "REQUIREMENTS",
                 "SUBMISSIONS",
                 "JOININGS",
                 "INVOICES"
@@ -41799,6 +41802,7 @@
             "schema": {
               "enum": [
                 "CANDIDATES",
+                "REQUIREMENTS",
                 "SUBMISSIONS",
                 "JOININGS",
                 "INVOICES"
@@ -56638,6 +56642,28 @@
                 "$ref": "#/components/schemas/AssigneeSummary"
               }
             ]
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
           }
         },
         "required": [
@@ -56674,7 +56700,8 @@
           "assignments",
           "createdAt",
           "archivedAt",
-          "archivedBy"
+          "archivedBy",
+          "customFields"
         ]
       },
       "RejectRequirementDto": {
@@ -57451,6 +57478,29 @@
           },
           "publishOnWebsite": {
             "type": "boolean"
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
+            }
           }
         },
         "required": [
@@ -57615,6 +57665,29 @@
           },
           "publishOnWebsite": {
             "type": "boolean"
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
+            }
           }
         }
       },
@@ -92880,6 +92953,7 @@
             "type": "string",
             "enum": [
               "CANDIDATES",
+              "REQUIREMENTS",
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES"
@@ -92949,6 +93023,7 @@
             "type": "string",
             "enum": [
               "CANDIDATES",
+              "REQUIREMENTS",
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES"
@@ -93410,6 +93485,7 @@
             "type": "string",
             "enum": [
               "CANDIDATES",
+              "REQUIREMENTS",
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES"
@@ -93491,6 +93567,7 @@
             "type": "string",
             "enum": [
               "CANDIDATES",
+              "REQUIREMENTS",
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES"
@@ -93643,6 +93720,7 @@
             "type": "string",
             "enum": [
               "CANDIDATES",
+              "REQUIREMENTS",
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES"

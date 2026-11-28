@@ -22,6 +22,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import {
+  applyCustomChanges,
+  normalizeCustomChanges,
+  readCustomValues,
+  type CustomChanges,
+} from '../custom-fields/custom-fields.js';
+import { hiddenFieldIds } from '../custom-fields/custom-fields.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   clientScope,
@@ -139,6 +146,7 @@ const REQUIREMENT_SELECT = {
   ageMax: true,
   gender: true,
   industry: true,
+  customFields: true,
   // The JD file's details (T-2151, FLOW-012); never the storage key.
   jdFileName: true,
   jdFileMimeType: true,
@@ -218,10 +226,12 @@ function toResponse(
     jdFileMimeType,
     jdFileSizeBytes,
     jdFileUploadedAt,
+    customFields,
     ...fields
   } = row;
   return {
     ...fields,
+    customFields: readCustomValues(customFields),
     // Absent for roles that do not read the fee (the key is not selected), like `feePaise`.
     ...(feeSlabs === undefined ? {} : { feeSlabs: slabsOf(feeSlabs) }),
     jdFile:
@@ -398,7 +408,11 @@ export class RequirementsService {
       this.prisma.requirement.count({ where }),
     ]);
     return {
-      items: rows.map((r) => toResponse(r, caller)),
+      items: await this.hide(
+        this.prisma,
+        caller,
+        rows.map((r) => toResponse(r, caller)),
+      ),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -412,7 +426,52 @@ export class RequirementsService {
       select: requirementSelect(caller),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(row, caller);
+    return (await this.hide(this.prisma, caller, [toResponse(row, caller)]))[0];
+  }
+
+  /** Drops the values of custom fields hidden from the caller's role (T-2422, D-22407); the Owner keeps every value. */
+  private async hide(
+    db: Pick<Prisma.TransactionClient, 'customField'>,
+    caller: Caller,
+    items: RequirementResponse[],
+  ): Promise<RequirementResponse[]> {
+    const hidden = await hiddenFieldIds(
+      db,
+      caller.agencyId,
+      caller.role,
+      'REQUIREMENT',
+    );
+    if (hidden.size === 0) return items;
+    return items.map((item) => ({
+      ...item,
+      customFields: Object.fromEntries(
+        Object.entries(item.customFields).filter(([id]) => !hidden.has(id)),
+      ),
+    }));
+  }
+
+  /**
+   * Checks the custom values of a request against the live fields of the caller's agency that their role may see
+   * (T-2422, D-22407): an id that is not one, or a wrong value, is a 400.
+   */
+  private async customChanges(
+    db: Pick<Prisma.TransactionClient, 'customField'>,
+    caller: Caller,
+    input: Record<string, unknown>,
+  ): Promise<CustomChanges> {
+    if (Object.keys(input).length === 0) return {};
+    const defs = await db.customField.findMany({
+      where: {
+        agencyId: caller.agencyId,
+        entity: 'REQUIREMENT',
+        archivedAt: null,
+        ...(caller.role !== 'BOSS'
+          ? { NOT: { hiddenFromRoles: { has: caller.role } } }
+          : {}),
+      },
+      select: { id: true, label: true, type: true, options: true },
+    });
+    return normalizeCustomChanges(defs, input);
   }
 
   /**
@@ -477,10 +536,14 @@ export class RequirementsService {
       dto.replacementDays !== undefined
         ? dto.replacementDays
         : client.replacementDeadlineDays;
+    const changes = dto.customFields
+      ? await this.customChanges(db, caller, dto.customFields)
+      : null;
     const row = await this.insert(db, caller, client.id, dto, {
       replacementDays,
       override,
       commercialStatus,
+      customFields: changes ? applyCustomChanges({}, changes) : undefined,
     });
     if (hasOverride(override)) {
       await recordOverrideStep(db, {
@@ -495,7 +558,7 @@ export class RequirementsService {
         await askOverrideApproval(db, proposer(caller), row.id);
       }
     }
-    return toResponse(row, caller);
+    return (await this.hide(db, caller, [toResponse(row, caller)]))[0];
   }
 
   /** The requirement row of `create`. */
@@ -508,6 +571,7 @@ export class RequirementsService {
       replacementDays: number | null;
       override: FeeOverride;
       commercialStatus: RequirementCommercialStatus;
+      customFields: Prisma.InputJsonObject | undefined;
     },
   ) {
     return db.requirement.create({
@@ -533,6 +597,7 @@ export class RequirementsService {
         ageMax: dto.ageMax,
         gender: dto.gender,
         industry: dto.industry,
+        customFields: commercial.customFields,
         feePercentBp: dto.feePercentBp,
         replacementDays: commercial.replacementDays,
         feeCtcBasis: commercial.override.feeCtcBasis,
@@ -555,8 +620,16 @@ export class RequirementsService {
     await this.editable(caller, id);
     assertCommercialsAllowed(caller, dto);
     assertMayPublish(caller, dto);
-    const { publishOnWebsite, feeSlabs: sentSlabs, ...fields } = dto;
+    const {
+      publishOnWebsite,
+      feeSlabs: sentSlabs,
+      customFields: sentCustom,
+      ...fields
+    } = dto;
     const slabs = cleanSlabs(sentSlabs);
+    const changes = sentCustom
+      ? await this.customChanges(this.prisma, caller, sentCustom)
+      : null;
     await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise both log
       // the same `from` (the pattern of `ClientsService.update`).
@@ -567,11 +640,14 @@ export class RequirementsService {
           priority: RequirementPriority;
           feePaise: number | null;
           replacementDays: number | null;
+          customFields: Prisma.JsonValue;
         }[]
       >`
-        SELECT "status", "openings", "priority", "feePaise", "replacementDays" FROM "requirements"
-        WHERE "id" = ${id} AND "archivedAt" IS NULL
-        FOR UPDATE`;
+        SELECT r."status", r."openings", r."priority", r."feePaise", r."replacementDays", r."customFields"
+        FROM "requirements" r
+        JOIN "clients" c ON c."id" = r."clientId"
+        WHERE r."id" = ${id} AND r."archivedAt" IS NULL AND c."agencyId" = ${caller.agencyId}
+        FOR UPDATE OF r`;
       if (!before) throw new NotFoundException(NOT_FOUND);
       // Hold and close wait for the Owner's approval (T-1734, D-1734): anyone else asks instead.
       if (
@@ -627,6 +703,9 @@ export class RequirementsService {
         // A person's own status edit is theirs: the rule no longer owns it, so it never reopens it (D-162).
         data: {
           ...fields,
+          ...(changes
+            ? { customFields: applyCustomChanges(before.customFields, changes) }
+            : {}),
           ...(slabs === undefined ? {} : { feeSlabs: slabsJson(slabs) }),
           ...(overrideMoved ? { commercialStatus, commercialNote: null } : {}),
           // Yes keeps the link there is, or makes one; No takes it down (T-1739). Left out changes nothing.
@@ -1280,6 +1359,6 @@ export class RequirementsService {
       where: { id },
       select: requirementSelect(caller),
     });
-    return toResponse(row, caller);
+    return (await this.hide(this.prisma, caller, [toResponse(row, caller)]))[0];
   }
 }

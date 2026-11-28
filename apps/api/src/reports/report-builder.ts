@@ -16,6 +16,7 @@ import {
   candidateScope,
   invoiceScope,
   joiningScope,
+  requirementScope,
   submissionScope,
 } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
@@ -83,11 +84,17 @@ export async function offeredColumns(
   dataset: BuilderDataset,
 ): Promise<BuilderColumn[]> {
   const fixed = builderColumnsFor(user.role, dataset);
-  if (dataset !== 'CANDIDATES') return fixed;
+  const entity =
+    dataset === 'CANDIDATES'
+      ? 'CANDIDATE'
+      : dataset === 'REQUIREMENTS'
+        ? 'REQUIREMENT'
+        : null;
+  if (!entity) return fixed;
   const fields = await db.customField.findMany({
     where: {
       agencyId: user.agencyId,
-      entity: 'CANDIDATE',
+      entity,
       archivedAt: null,
       // A field hidden from the caller's role is not offered as a column (T-990, D-945).
       ...(user.role === 'BOSS'
@@ -202,6 +209,78 @@ const candidates: BuilderDatasetDef = {
         experienceMonths: r.experienceMonths,
         noticePeriodDays: r.noticePeriodDays,
         education: r.education,
+        added: day(r.createdAt),
+      },
+    }));
+  },
+};
+
+// ---------------------------------------------------------------------------------------------
+// Requirements (jobs, T-2422, D-22407)
+
+function requirementsWhere(
+  user: Caller,
+  f: BuilderFilters,
+): Prisma.RequirementWhereInput {
+  return {
+    AND: [
+      requirementScope(user),
+      { archivedAt: null },
+      { createdAt: instants(f) },
+      f.q
+        ? {
+            OR: [
+              { title: contains(f.q) },
+              { location: contains(f.q) },
+              { client: { name: contains(f.q) } },
+            ],
+          }
+        : {},
+    ],
+  };
+}
+
+const requirements: BuilderDatasetDef = {
+  count: (db, user, f) =>
+    db.requirement.count({ where: requirementsWhere(user, f) }),
+  async find(db, user, f, page, _today, fee) {
+    const rows = await db.requirement.findMany({
+      where: requirementsWhere(user, f),
+      select: {
+        id: true,
+        code: true,
+        title: true,
+        status: true,
+        priority: true,
+        openings: true,
+        location: true,
+        createdAt: true,
+        customFields: true,
+        client: { select: { name: true } },
+        ...(fee ? { feePaise: true } : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      skip: page.skip,
+      take: page.take,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      values: {
+        // One value per stored custom value, keyed `cf:<field id>`; the service keeps the live ones asked for.
+        ...Object.fromEntries(
+          Object.entries(readCustomValues(r.customFields)).map(([id, v]) => [
+            `${CUSTOM_COLUMN_PREFIX}${id}`,
+            customValueText(v),
+          ]),
+        ),
+        code: padded('REQ', r.code),
+        title: r.title,
+        client: r.client.name,
+        status: r.status,
+        priority: r.priority,
+        openings: r.openings,
+        location: r.location,
+        jobFee: r.feePaise ?? null,
         added: day(r.createdAt),
       },
     }));
@@ -406,6 +485,7 @@ const invoices: BuilderDatasetDef = {
 
 export const BUILDER_DATASET_DEFS: Record<BuilderDataset, BuilderDatasetDef> = {
   CANDIDATES: candidates,
+  REQUIREMENTS: requirements,
   SUBMISSIONS: submissions,
   JOININGS: joinings,
   INVOICES: invoices,

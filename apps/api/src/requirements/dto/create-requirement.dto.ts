@@ -6,6 +6,7 @@ import {
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_SALARY_BASES,
   REQUIREMENT_STATUSES,
+  type CustomFieldValue,
   type RequirementFilledRule,
   type RequirementGender,
   type RequirementPriority,
@@ -21,6 +22,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -285,4 +287,25 @@ export class CreateRequirementDto {
   @unlessUndefined
   @IsBoolean({ message: 'Choose Yes or No for publish on website.' })
   publishOnWebsite?: boolean;
+
+  /**
+   * Values of the agency's custom fields for jobs (T-2422, D-22407), field id to value, by the field's type. On an edit
+   * only the fields sent change; `null` (or empty text) clears one. An id that is not a live field this role may see,
+   * or a value of the wrong type, is a 400 naming `customFields.<id>`.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
+      nullable: true,
+    },
+  })
+  @IsOptional()
+  @IsObject({ message: 'Custom fields must be an object.' })
+  customFields?: Record<string, CustomFieldValue | null>;
 }

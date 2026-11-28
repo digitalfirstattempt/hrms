@@ -10,11 +10,12 @@ import { STAGES, STAGE_LABEL } from "./stages.js";
  * API reads only these columns, applies the caller's data scope to every row and refuses a column
  * the role may not see. Candidate phone, email and pay are deliberately not offered.
  */
-export const BUILDER_DATASETS = ["CANDIDATES", "SUBMISSIONS", "JOININGS", "INVOICES"] as const;
+export const BUILDER_DATASETS = ["CANDIDATES", "REQUIREMENTS", "SUBMISSIONS", "JOININGS", "INVOICES"] as const;
 export type BuilderDataset = (typeof BUILDER_DATASETS)[number];
 
 export const BUILDER_DATASET_LABEL: Record<BuilderDataset, string> = {
   CANDIDATES: "Candidates",
+  REQUIREMENTS: "Jobs",
   SUBMISSIONS: "Submissions",
   JOININGS: "Joinings",
   INVOICES: "Invoices",
@@ -22,6 +23,7 @@ export const BUILDER_DATASET_LABEL: Record<BuilderDataset, string> = {
 
 export const BUILDER_DATASET_PURPOSE: Record<BuilderDataset, string> = {
   CANDIDATES: "People in your candidate database, with who owns each and where they work.",
+  REQUIREMENTS: "Job openings for your clients, with status, openings and your own custom fields.",
   SUBMISSIONS: "Candidates put forward for a job, with their pipeline stage.",
   JOININGS: "Joinings that count (candidate at Joined), by joining date.",
   INVOICES: "Tax invoices raised to clients, with what is paid and what is still owed.",
@@ -30,6 +32,7 @@ export const BUILDER_DATASET_PURPOSE: Record<BuilderDataset, string> = {
 /** What the date range filters on, per dataset: shown next to the From and To dates. */
 export const BUILDER_DATE_LABEL: Record<BuilderDataset, string> = {
   CANDIDATES: "Date added",
+  REQUIREMENTS: "Date added",
   SUBMISSIONS: "Date submitted",
   JOININGS: "Joining date",
   INVOICES: "Invoice date",
@@ -37,6 +40,7 @@ export const BUILDER_DATE_LABEL: Record<BuilderDataset, string> = {
 
 export const BUILDER_SEARCH_HINT: Record<BuilderDataset, string> = {
   CANDIDATES: "Search name or code",
+  REQUIREMENTS: "Search job, client or location",
   SUBMISSIONS: "Search candidate, job or client",
   JOININGS: "Search candidate, job or client",
   INVOICES: "Search client or invoice number",
@@ -51,6 +55,7 @@ export interface BuilderFilter {
 
 export const BUILDER_FILTER: Record<BuilderDataset, BuilderFilter | null> = {
   CANDIDATES: null,
+  REQUIREMENTS: null,
   SUBMISSIONS: { noun: "stage", values: STAGES, label: STAGE_LABEL },
   // A joining that counts is always at Joined (D-095), so there is nothing to filter by.
   JOININGS: null,
@@ -104,6 +109,17 @@ export const BUILDER_COLUMNS: Record<BuilderDataset, readonly BuilderColumn[]> =
     col("education", "Education", "TEXT", false),
     col("added", "Date added", "TEXT", true),
   ],
+  REQUIREMENTS: [
+    col("code", "Job code", "CODE", true),
+    col("title", "Job", "TEXT", true),
+    col("client", "Client", "TEXT", true),
+    col("status", "Status", "TEXT", true),
+    col("priority", "Priority", "TEXT", false),
+    col("openings", "Openings", "COUNT", true),
+    col("location", "Location", "TEXT", false),
+    jobFee,
+    col("added", "Date added", "TEXT", true),
+  ],
   SUBMISSIONS: [
     col("candidateCode", "Candidate code", "CODE", false),
     col("candidate", "Candidate", "TEXT", true),
@@ -145,10 +161,10 @@ export function builderColumnsFor(role: Role, dataset: BuilderDataset): BuilderC
   return BUILDER_COLUMNS[dataset].filter((c) => c.isAllowed?.(role) ?? true);
 }
 
-/** Key prefix of a custom candidate field's column (T-986, D-933): `cf:<field id>`. */
+/** Key prefix of a custom field column (candidates and jobs, T-986, T-2422)'s column (T-986, D-933): `cf:<field id>`. */
 export const CUSTOM_COLUMN_PREFIX = "cf:";
 
-/** The candidates dataset's column for one live custom candidate field: text, never ticked by default. */
+/** The column for one live custom field of the dataset's record kind: text, never ticked by default. */
 export function customBuilderColumn(field: { id: string; label: string }): BuilderColumn {
   return { key: `${CUSTOM_COLUMN_PREFIX}${field.id}`, label: field.label, format: "TEXT", preset: false };
 }
