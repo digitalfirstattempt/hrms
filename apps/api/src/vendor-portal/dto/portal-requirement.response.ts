@@ -1,5 +1,7 @@
 import {
+  CANDIDATE_FIELD_TYPES,
   CLIENT_SUBMISSION_FIELDS,
+  type CandidateFieldType,
   PAYOUT_TERM_KINDS,
   PRESCREEN_QUESTION_TYPES,
   REQUIREMENT_SALARY_BASES,
@@ -27,6 +29,28 @@ export class PortalQuestion {
 
   @ApiProperty()
   mandatory: boolean;
+}
+
+/**
+ * One of the agency's custom candidate fields required at submission, as a vendor fills it (T-2406, D-22406): the
+ * label, type, choices and hint only. Never a hidden or optional field, and nothing else of the field's settings.
+ */
+export class PortalRequiredCustomField {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  label: string;
+
+  @ApiProperty({ enum: CANDIDATE_FIELD_TYPES, enumName: 'CandidateFieldType' })
+  type: CandidateFieldType;
+
+  /** The choices of a `SELECT` field; empty for any other type. */
+  @ApiProperty({ type: [String] })
+  options: string[];
+
+  @ApiProperty({ type: String, nullable: true })
+  hint: string | null;
 }
 
 /** The signed-in vendor's own answer to a job (T-879, D-258). */
@@ -97,6 +121,13 @@ export class PortalRequirementResponse {
   /** The live pre-screening questions to answer when the candidate is put forward (T-881, D-181). */
   @ApiProperty({ type: [PortalQuestion] })
   prescreenQuestions: PortalQuestion[];
+
+  /**
+   * The agency's custom fields that must be filled on the candidate before it is put forward on this job (T-2406,
+   * D-22406). Empty on a job published to every vendor, where the check is skipped (D-945).
+   */
+  @ApiProperty({ type: [PortalRequiredCustomField] })
+  requiredCustomFields: PortalRequiredCustomField[];
 
   /** The JD file staff attached, or null when there is none (T-2151b, D-22151b). */
   @ApiProperty({ type: PortalJdFile, nullable: true })

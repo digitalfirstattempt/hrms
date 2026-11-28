@@ -20,6 +20,13 @@ describe('SubmitToRequirementDto', () => {
     [{ requirementId: id }],
     [{ requirementId: id, answers: [] }],
     [{ requirementId: id, answers: [{ questionId: id, answer: 'YES' }] }],
+    [{ requirementId: id, customFields: {} }],
+    [
+      {
+        requirementId: id,
+        customFields: { [id]: 'B.Com', x: 3, y: false, z: null },
+      },
+    ],
   ])('accepts %j', async (body) => {
     expect(await problems(body)).toEqual([]);
   });
@@ -50,4 +57,22 @@ describe('SubmitToRequirementDto', () => {
         .length,
     ).toBeGreaterThan(0);
   });
+});
+
+describe('SubmitToRequirementDto.customFields (T-2406)', () => {
+  it.each([[[]], ['B.Com'], [3], [null]])(
+    'refuses customFields %j that is not an object',
+    async (customFields) => {
+      const found = await problems({ requirementId: id, customFields });
+      // null is "not sent" for @IsOptional, so it passes; every other non-object is refused.
+      if (customFields === null) expect(found).toEqual([]);
+      else
+        expect(found).toEqual([
+          {
+            property: 'customFields',
+            messages: ['Custom fields must be an object.'],
+          },
+        ]);
+    },
+  );
 });

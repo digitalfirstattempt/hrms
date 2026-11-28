@@ -4,7 +4,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { MAX_PRESCREEN_QUESTIONS } from '@fa/shared';
+import { CANDIDATE_FIELDS_MAX, MAX_PRESCREEN_QUESTIONS } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { isResumeMimeType } from '../candidates/resume-file.js';
 import { FileStorageService } from '../common/file-storage.service.js';
@@ -19,6 +19,7 @@ import type {
   ListPortalRequirementsQuery,
   PortalJobResponse,
   PortalPayoutTermResponse,
+  PortalRequiredCustomField,
   PortalRequirementPage,
   PortalRequirementResponse,
 } from './dto/portal-requirement.response.js';
@@ -83,6 +84,8 @@ const requirementSelect = (vendorId: string) =>
     jdFileName: true,
     jdFileMimeType: true,
     jdFileSizeBytes: true,
+    // Read only to decide whether the agency's required custom fields apply (T-2406); never sent.
+    publishedToVendors: true,
     // Only this vendor's row: the where is the scope, never another vendor's answer (T-879, D-259).
     vendorResponses: {
       where: { vendorId },
@@ -102,16 +105,34 @@ type PortalRow = Prisma.RequirementGetPayload<{
   select: ReturnType<typeof requirementSelect>;
 }>;
 
-function toResponse({
-  vendorResponses,
-  prescreenQuestions,
-  jdFileName,
-  jdFileMimeType,
-  jdFileSizeBytes,
-  ...job
-}: PortalRow): PortalRequirementResponse {
+/**
+ * The agency's live required-at-submission fields as a vendor fills them (T-2406, D-22406): the shape of
+ * `PortalRequiredCustomField`, nothing else of the field's settings.
+ */
+const REQUIRED_FIELD_SELECT = {
+  id: true,
+  label: true,
+  type: true,
+  options: true,
+  hint: true,
+} satisfies Prisma.CandidateFieldSelect;
+
+function toResponse(
+  {
+    vendorResponses,
+    prescreenQuestions,
+    jdFileName,
+    jdFileMimeType,
+    jdFileSizeBytes,
+    publishedToVendors,
+    ...job
+  }: PortalRow,
+  requiredFields: PortalRequiredCustomField[],
+): PortalRequirementResponse {
   return {
     ...portalJob(job),
+    // A published job skips the agency's required fields (D-945), so the vendor is asked for none there.
+    requiredCustomFields: publishedToVendors ? [] : requiredFields,
     jdFile:
       jdFileName && jdFileMimeType && jdFileSizeBytes
         ? {
@@ -163,8 +184,9 @@ export class VendorPortalRequirementsService {
       }),
       this.prisma.requirement.count({ where }),
     ]);
+    const required = await this.requiredFields(vendor);
     return {
-      items: items.map(toResponse),
+      items: items.map((row) => toResponse(row, required)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -180,7 +202,23 @@ export class VendorPortalRequirementsService {
       select: requirementSelect(vendor.id),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(row);
+    return toResponse(row, await this.requiredFields(vendor));
+  }
+
+  /** The vendor's agency's live required-at-submission fields, oldest first (T-2406, D-22406). */
+  private requiredFields(
+    vendor: VendorSession,
+  ): Promise<PortalRequiredCustomField[]> {
+    return this.prisma.candidateField.findMany({
+      where: {
+        agencyId: vendor.agencyId,
+        archivedAt: null,
+        requiredAtSubmission: true,
+      },
+      select: REQUIRED_FIELD_SELECT,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: CANDIDATE_FIELDS_MAX,
+    });
   }
 
   /**

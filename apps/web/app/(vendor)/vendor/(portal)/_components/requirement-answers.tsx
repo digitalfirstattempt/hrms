@@ -2,16 +2,22 @@
 
 import { useEffect } from "react";
 import { RequiredFieldsNote } from "@/components/patterns/required-fields-note";
+import { CustomFieldInputs } from "@/components/patterns/custom-field-inputs";
 import { Field } from "@/components/patterns/field";
 import { useSettledSearch } from "@/components/patterns/option-picker";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { customFieldsBody, type CustomTexts } from "@/lib/custom-fields";
 import { requirementLabel, withSelected } from "./format";
-import { type AssignedRequirement, PICKER_SIZE, useRequirementChoices } from "./queries";
+import { type AssignedRequirement, PICKER_SIZE, type RequirementPayload, useRequirementChoices } from "./queries";
 
 export type Question = AssignedRequirement["prescreenQuestions"][number];
-/** `job` is the assigned requirement itself: the submit wizard pins its client, location and salary (T-2375). */
-export type Choice = { id: string; label: string; questions: Question[]; requiredFields: string[]; job: AssignedRequirement };
+export type RequiredCustomField = AssignedRequirement["requiredCustomFields"][number];
+/**
+ * `job` is the assigned requirement itself: the submit wizard pins its client, location and salary (T-2375).
+ * `requiredCustomFields` are the agency's fields to fill before the candidate is put forward on it (T-2406).
+ */
+export type Choice = { id: string; label: string; questions: Question[]; requiredFields: string[]; requiredCustomFields: RequiredCustomField[]; job: AssignedRequirement };
 
 /** The picker's value for "none": a Select item cannot have an empty value. */
 const NO_REQUIREMENT = "none";
@@ -20,7 +26,29 @@ export type Answers = Record<string, string>;
 
 /** An assigned requirement as a picker choice: its label, questions and required fields. */
 export function toChoice(item: AssignedRequirement): Choice {
-  return { id: item.id, label: requirementLabel(item), questions: item.prescreenQuestions, requiredFields: item.requiredSubmissionFields, job: item };
+  return {
+    id: item.id,
+    label: requirementLabel(item),
+    questions: item.prescreenQuestions,
+    requiredFields: item.requiredSubmissionFields,
+    requiredCustomFields: item.requiredCustomFields,
+    job: item,
+  };
+}
+
+/**
+ * The request for putting a candidate forward on `choice` (T-2406): the answered questions and, when the job has
+ * required custom fields, their values. `errors` (a text that is not a number) blocks the send, by the field.
+ */
+export function requirementPayload(
+  choice: Choice,
+  answers: Answers,
+  texts: CustomTexts,
+): { payload: RequirementPayload; errors?: undefined } | { payload?: undefined; errors: Record<string, string> } {
+  const base = { id: choice.id, answers: answersBody(choice.questions, answers) };
+  if (choice.requiredCustomFields.length === 0) return { payload: base };
+  const custom = customFieldsBody(choice.requiredCustomFields, texts);
+  return custom.body ? { payload: { ...base, customFields: custom.body } } : { errors: custom.errors };
 }
 
 /** What the API takes: only the questions that were answered. */
@@ -47,6 +75,9 @@ export function RequirementAnswers({
   questionError,
   optional,
   hint,
+  customTexts = {},
+  onCustomTexts,
+  customErrors = {},
 }: {
   value: Choice | null;
   onChange: (choice: Choice | null) => void;
@@ -55,6 +86,10 @@ export function RequirementAnswers({
   questionError?: string | null;
   optional?: boolean;
   hint?: string;
+  /** The typed values of the job's required custom fields (T-2406); the parent turns them into the request with `requirementPayload`. */
+  customTexts?: CustomTexts;
+  onCustomTexts?: (texts: CustomTexts) => void;
+  customErrors?: Record<string, string>;
 }) {
   // The picker shows only when the vendor has assigned requirements, and gets a search box once there are more than a
   // page of them, so none is out of reach (T-719).
@@ -140,6 +175,14 @@ export function RequirementAnswers({
             </p>
           )}
         </fieldset>
+      )}
+      {shown && onCustomTexts && (
+        <CustomFieldInputs
+          fields={shown.requiredCustomFields.map((f) => ({ ...f, requiredAtSubmission: true }))}
+          texts={customTexts}
+          errors={customErrors}
+          onChange={(id, text) => onCustomTexts({ ...customTexts, [id]: text })}
+        />
       )}
     </>
   );

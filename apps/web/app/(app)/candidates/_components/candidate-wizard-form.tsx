@@ -38,8 +38,8 @@ import {
   type DuplicateWarnings,
   type TwoWheeler,
 } from "./candidate-wizard";
-import { CustomFieldInputs } from "./custom-field-inputs";
-import { customFieldsBody, type CustomTexts } from "./custom-fields";
+import { CustomFieldInputs } from "@/components/patterns/custom-field-inputs";
+import { customFieldsBody, type CustomTexts } from "@/lib/custom-fields";
 import { duplicateWarning } from "./duplicate-warning";
 import { experienceFromResume, RESUME_ACCEPT, resumeProblem } from "./format";
 import { useCheckDuplicates, useCreateCandidate, useParseResume, useUploadResume, type Candidate } from "./queries";

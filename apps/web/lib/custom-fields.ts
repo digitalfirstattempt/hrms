@@ -1,6 +1,13 @@
 import { formatBusinessDate } from "@/lib/datetime";
-import type { CandidateField } from "@/lib/candidate-fields";
 import type { components } from "@/lib/api/schema";
+
+/**
+ * The part of a custom field definition the inputs and the request body need (T-2406): the staff list
+ * (`CandidateFieldResponse`) and the vendor portal's required fields (`PortalRequiredCustomField`) both fit it.
+ */
+export type CustomFieldDef = Pick<components["schemas"]["CandidateFieldResponse"], "id" | "label" | "type" | "options" | "hint"> & {
+  requiredAtSubmission?: boolean;
+};
 
 /** The values of a candidate, as the API sends them: field id to value. */
 export type CustomValues = components["schemas"]["CandidateResponse"]["customFields"];
@@ -12,7 +19,7 @@ export type CustomTexts = Record<string, string>;
 export type CustomBody = NonNullable<components["schemas"]["CreateCandidateDto"]["customFields"]>;
 
 /** The text each input starts with: the stored value of every live field, empty when there is none. */
-export function customTexts(fields: readonly CandidateField[], values: CustomValues | undefined): CustomTexts {
+export function customTexts(fields: readonly CustomFieldDef[], values: CustomValues | undefined): CustomTexts {
   const texts: CustomTexts = {};
   for (const field of fields) {
     const value = values?.[field.id];
@@ -27,7 +34,7 @@ export function customTexts(fields: readonly CandidateField[], values: CustomVal
  * (length, date, listed option) and its sentences show by the field.
  */
 export function customFieldsBody(
-  fields: readonly CandidateField[],
+  fields: readonly CustomFieldDef[],
   texts: CustomTexts,
 ): { body: CustomBody; errors?: undefined } | { body?: undefined; errors: Record<string, string> } {
   const body: CustomBody = {};
@@ -50,7 +57,7 @@ export function customFieldsBody(
 }
 
 /** One stored value as the candidate sheet prints it, or `null` for none. */
-export function customValueLabel(field: CandidateField, value: CustomValues[string] | undefined): string | null {
+export function customValueLabel(field: CustomFieldDef, value: CustomValues[string] | undefined): string | null {
   if (value === undefined) return null;
   if (field.type === "BOOLEAN") return value ? "Yes" : "No";
   if (field.type === "DATE" && typeof value === "string") return formatBusinessDate(value);

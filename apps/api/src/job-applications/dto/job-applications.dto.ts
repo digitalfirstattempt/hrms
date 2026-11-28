@@ -22,6 +22,7 @@ import {
   IsEmail,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   IsISO8601,
@@ -258,7 +259,8 @@ export class ConvertAndSubmitDto {
   /** Must be `true`: the caller spoke to the applicant and they are interested in this job. */
   @ApiProperty({ type: Boolean, example: true })
   @Equals(true, {
-    message: 'Confirm that the applicant told you they are interested in this job.',
+    message:
+      'Confirm that the applicant told you they are interested in this job.',
   })
   interestedConfirmed: true;
 
@@ -274,4 +276,19 @@ export class ConvertAndSubmitDto {
   @ValidateNested({ each: true })
   @Type(() => PrescreenAnswerDto)
   answers?: PrescreenAnswerDto[];
+
+  /**
+   * Values for the agency's custom fields required at submission (T-2406, D-22406), field id to value, checked and
+   * written on the new candidate by `CandidatesService.create` like the candidate form's `customFields`.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }],
+      nullable: true,
+    },
+  })
+  @IsOptional()
+  @IsObject({ message: 'Custom fields must be an object.' })
+  customFields?: Record<string, string | number | boolean | null>;
 }
