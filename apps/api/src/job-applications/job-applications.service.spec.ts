@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PlanLimitException } from '../limits/limits.service.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -53,9 +57,9 @@ function setup(existing: number, openJob = true, deps: Deps = {}) {
     platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
     notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
     user: {
-      findMany: vi.fn().mockResolvedValue([
-        { id: 'u-r', mutedNotificationKinds: [] },
-      ]),
+      findMany: vi
+        .fn()
+        .mockResolvedValue([{ id: 'u-r', mutedNotificationKinds: [] }]),
     },
     notification: { createMany: notify },
   };
@@ -828,6 +832,93 @@ describe('T-1712: views, notices, resume and conversion', () => {
         channel: 'WHATSAPP',
       }),
     ).rejects.toBe(refusal);
+  });
+
+  it('T-2406: the custom fields sent with a one-step conversion go on the new candidate through CandidatesService.create', async () => {
+    const { service, candidates, createScreened, tx, caller } =
+      convertSetup(app);
+    await service.convert(caller, 'x', {
+      interestedConfirmed: true,
+      channel: 'CALL',
+      customFields: { 'f-1': 'B.Com', 'f-2': 12 },
+    });
+    expect(candidates.create).toHaveBeenCalledWith(
+      caller,
+      {
+        ...candidateFromApplication(app),
+        customFields: { 'f-1': 'B.Com', 'f-2': 12 },
+      },
+      tx,
+    );
+    // The required check still runs after the candidate is written, in the same transaction.
+    expect(candidates.create.mock.invocationCallOrder[0]).toBeLessThan(
+      createScreened.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('T-2406: without custom fields the candidate is created as before (no customFields key)', async () => {
+    const { service, candidates, caller } = convertSetup(app);
+    await service.convert(caller, 'x', {
+      interestedConfirmed: true,
+      channel: 'CALL',
+    });
+    expect(candidates.create.mock.calls[0]?.[1]).toEqual(
+      candidateFromApplication(app),
+    );
+    expect(candidates.create.mock.calls[0]?.[1]).not.toHaveProperty(
+      'customFields',
+    );
+  });
+
+  it('T-2406: a required field still empty is a 400 with the sentence and the conversion is undone', async () => {
+    const missing = new BadRequestException(
+      'Fill in Qualification on the candidate before submitting.',
+    );
+    const { service, contactCreate, caller } = convertSetup(
+      app,
+      'MANAGER',
+      vi.fn().mockRejectedValue(missing),
+    );
+    const done = service.convert(caller, 'x', {
+      interestedConfirmed: true,
+      channel: 'CALL',
+      customFields: { 'f-other': 'x' },
+    });
+    await expect(done).rejects.toBe(missing);
+    await expect(done).rejects.toMatchObject({
+      status: 400,
+      message: 'Fill in Qualification on the candidate before submitting.',
+    });
+    // The refusal is thrown inside the transaction callback, so nothing it wrote commits.
+    expect(contactCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('T-2406: a wrong custom field value refused by CandidatesService.create stops before any submission', async () => {
+    const refusal = new BadRequestException('This field no longer exists.');
+    const { service, candidates, createScreened, appUpdate, caller } =
+      convertSetup(app);
+    candidates.create.mockRejectedValue(refusal);
+    await expect(
+      service.convert(caller, 'x', {
+        interestedConfirmed: true,
+        channel: 'CALL',
+        customFields: { gone: 'x' },
+      }),
+    ).rejects.toBe(refusal);
+    expect(createScreened).not.toHaveBeenCalled();
+    expect(appUpdate).not.toHaveBeenCalled();
+  });
+
+  it('T-2406: an application outside scope is a 404 before any custom field is written', async () => {
+    const { service, candidates, caller } = convertSetup(app, 'ACCOUNTS');
+    await expect(
+      service.convert(caller, 'x', {
+        interestedConfirmed: true,
+        channel: 'CALL',
+        customFields: { 'f-1': 'B.Com' },
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(candidates.create).not.toHaveBeenCalled();
   });
 
   it('a second conversion is 409 and writes nothing', async () => {

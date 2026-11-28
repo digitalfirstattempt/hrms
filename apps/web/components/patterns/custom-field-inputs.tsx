@@ -2,14 +2,14 @@
 
 import { Field } from "@/components/patterns/field";
 import { Input } from "@/components/ui/input";
-import type { CandidateField } from "@/lib/candidate-fields";
-import type { CustomTexts } from "./custom-fields";
+import type { CustomFieldDef, CustomTexts } from "@/lib/custom-fields";
 
 const NATIVE_SELECT =
   "h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-danger";
 
 /**
- * One input per live custom field of the agency (T-845, F-112), inside the candidate form. The text of each input is
+ * One input per live custom field of the agency (T-845, F-112), inside the candidate form, and per required-at-submission
+ * field in the put-forward dialogs of Applications and the vendor portal (T-2406, D-22406). The text of each input is
  * the parent's state (`texts`); the form turns it into the request with `customFieldsBody`. The API's sentence for a
  * field shows by it through `Field name="customFields.<id>"`; `errors` holds the browser's own (a non-number).
  */
@@ -19,7 +19,7 @@ export function CustomFieldInputs({
   errors,
   onChange,
 }: {
-  fields: readonly CandidateField[];
+  fields: readonly CustomFieldDef[];
   texts: CustomTexts;
   errors: Record<string, string>;
   onChange: (id: string, text: string) => void;

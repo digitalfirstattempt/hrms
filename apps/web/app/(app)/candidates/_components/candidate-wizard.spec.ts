@@ -33,7 +33,7 @@ import {
   type CandidateWizardValues,
   type TwoWheeler,
 } from "./candidate-wizard";
-import type { CustomBody } from "./custom-fields";
+import type { CustomBody } from "@/lib/custom-fields";
 import { experienceToMonths } from "./format";
 
 const reader = (typed: Record<string, string>) => (name: string) => (typed[name] ?? "").trim();

@@ -16,11 +16,12 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { useBeforeUnload } from "@/lib/before-unload";
+import type { CustomTexts } from "@/lib/custom-fields";
 import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { vendorSubmissionHref } from "@/lib/vendor-portal-links";
 import { linkedJob, noticeLabel, NOTICE_CHOICES, pinnedJobRows } from "./format";
 import { NotPutForward, ResumeNotUploaded, usePutForward, useRequirementChoices, useSubmitCandidate, type VendorSubmission } from "./queries";
-import { type Answers, answersBody, blankQuestion, type Choice, RequirementAnswers, toChoice } from "./requirement-answers";
+import { type Answers, blankQuestion, type Choice, RequirementAnswers, requirementPayload, toChoice } from "./requirement-answers";
 import { SubmitConfirmDialog } from "./submit-confirm-dialog";
 import {
   BLANK_SUBMIT_INPUT,
@@ -71,6 +72,9 @@ export function SubmitCandidateWizard() {
     if (step === 0) setStep(1);
   }
   const [answers, setAnswers] = useState<Answers>({});
+  // The job's required custom fields (T-2406): typed texts and the browser's own sentence (a non-number) by field id.
+  const [customTexts, setCustomTexts] = useState<CustomTexts>({});
+  const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
   const [input, setInput] = useState<SubmitInput>(BLANK_SUBMIT_INPUT);
   const [resume, setResume] = useState<File | null>(null);
   const [errors, setErrors] = useState<SubmitErrors>({});
@@ -119,12 +123,19 @@ export function SubmitCandidateWizard() {
   const send = () => {
     const body = submitBody(input);
     if (sending.current || !body || !resume) return;
+    const chosen = requirement ? requirementPayload(requirement, answers, customTexts) : null;
+    setCustomErrors(chosen?.errors ?? {});
+    if (chosen?.errors) {
+      setConfirming(false);
+      go(0);
+      return;
+    }
     sending.current = true;
     setServerError(null);
     submit.mutate(
       {
         resume,
-        requirement: requirement ? { id: requirement.id, answers: answersBody(requirement.questions, answers) } : undefined,
+        requirement: chosen?.payload,
         body,
       },
       {
@@ -162,9 +173,12 @@ export function SubmitCandidateWizard() {
       return;
     }
     setErrors({});
+    const chosen = requirementPayload(requirement, answers, customTexts);
+    setCustomErrors(chosen.errors ?? {});
+    if (!chosen.payload) return;
     sending.current = true;
     retry.mutate(
-      { id: refused.submission.id, requirement: { id: requirement.id, answers: answersBody(requirement.questions, answers) } },
+      { id: refused.submission.id, requirement: chosen.payload },
       {
         onSuccess: (saved) => {
           toast.success(`${saved.name} submitted.`);
@@ -222,6 +236,9 @@ export function SubmitCandidateWizard() {
       answers={answers}
       onAnswers={setAnswers}
       questionError={errors.questions}
+      customTexts={customTexts}
+      onCustomTexts={setCustomTexts}
+      customErrors={customErrors}
       hint="Pick the job this candidate is for, or leave it open for First Attempt to place them."
     />
   );

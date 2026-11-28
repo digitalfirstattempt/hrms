@@ -14,6 +14,7 @@ type Job = {
   salaryBasis: "MONTHLY_CTC";
   prescreenQuestions: unknown[];
   requiredSubmissionFields: string[];
+  requiredCustomFields: { id: string; label: string; type: "TEXT" | "NUMBER"; options: string[]; hint: string | null }[];
 };
 
 const mocks = vi.hoisted(() => ({
@@ -59,10 +60,29 @@ vi.mock("./queries", () => ({
 // The picker itself is covered elsewhere: here only what the wizard hands it.
 vi.mock("./requirement-answers", async (importActual) => ({
   ...(await importActual<typeof import("./requirement-answers")>()),
-  RequirementAnswers: ({ value, questionError }: { value: { id: string; label: string } | null; questionError?: string }) => (
+  RequirementAnswers: ({
+    value,
+    questionError,
+    customTexts = {},
+    onCustomTexts,
+    customErrors = {},
+  }: {
+    value: { id: string; label: string; requiredCustomFields: { id: string; label: string }[] } | null;
+    questionError?: string;
+    customTexts?: Record<string, string>;
+    onCustomTexts?: (texts: Record<string, string>) => void;
+    customErrors?: Record<string, string>;
+  }) => (
     <>
       <p data-testid="chosen">{value ? `${value.id} ${value.label}` : "none"}</p>
       {questionError && <p data-testid="question-error">{questionError}</p>}
+      {value?.requiredCustomFields.map((f) => (
+        <label key={f.id}>
+          {f.label}
+          <input value={customTexts[f.id] ?? ""} onChange={(e) => onCustomTexts?.({ ...customTexts, [f.id]: e.target.value })} />
+          {customErrors[f.id] && <span data-testid={`custom-error-${f.id}`}>{customErrors[f.id]}</span>}
+        </label>
+      ))}
     </>
   ),
 }));
@@ -79,6 +99,7 @@ const job = (id: string, title: string, clientName: string | null = "Deepa Texti
   salaryBasis: "MONTHLY_CTC",
   prescreenQuestions: [],
   requiredSubmissionFields: [],
+  requiredCustomFields: [],
 });
 
 const stepHeading = () => screen.getByRole("heading", { level: 2 }).textContent;
@@ -293,6 +314,71 @@ describe("SubmitCandidateWizard review and submit (spec PT-8, PT-10)", () => {
     });
     expect(sent.resume.name).toBe("deepa.pdf");
     expect(sent.requirement).toEqual({ id: "r1", answers: [] });
+  });
+
+  it("T-2406: sends the job's required custom fields with the requirement, filled on Select job", async () => {
+    mocks.items = [{ ...job("r1", "Cook"), requiredCustomFields: [{ id: "f-qual", label: "Qualification", type: "TEXT", options: [], hint: null }] }];
+    // The picker is mocked: the job comes from the link, and Change opens Select job with its inputs.
+    mocks.job = "r1";
+    render(<SubmitCandidateWizard />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Change/ }));
+    await waitFor(() => expect(stepHeading()).toBe("Select job"));
+    await user.type(screen.getByLabelText("Qualification"), " B.Com ");
+    await user.click(primary("Continue"));
+    await waitFor(() => expect(stepHeading()).toBe("Candidate details"));
+    await fillToReview();
+    await user.click(primary("Submit candidate"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Submit candidate" }));
+    const sent = mocks.mutate.mock.calls[0]?.[0] as { requirement: unknown };
+    expect(sent.requirement).toEqual({ id: "r1", answers: [], customFields: { "f-qual": "B.Com" } });
+  });
+
+  it("T-2406: a required number field that is not a number sends nothing and goes back to Select job, naming it", async () => {
+    mocks.job = "r1";
+    mocks.items = [{ ...job("r1", "Cook"), requiredCustomFields: [{ id: "f-bikes", label: "Bikes", type: "NUMBER", options: [], hint: null }] }];
+    render(<SubmitCandidateWizard />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Change/ }));
+    await user.type(screen.getByLabelText("Bikes"), "two");
+    await user.click(primary("Continue"));
+    await fillToReview();
+    await user.click(primary("Submit candidate"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Submit candidate" }));
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    await waitFor(() => expect(stepHeading()).toBe("Select job"));
+    expect(screen.getByTestId("custom-error-f-bikes").textContent).toBe("Enter a number for Bikes.");
+  });
+
+  it("T-2406: an empty required field is sent as a clear, so the API answers with its sentence", async () => {
+    mocks.job = "r1";
+    mocks.items = [{ ...job("r1", "Cook"), requiredCustomFields: [{ id: "f-qual", label: "Qualification", type: "TEXT", options: [], hint: null }] }];
+    render(<SubmitCandidateWizard />);
+    const user = await fillToReview();
+    await user.click(primary("Submit candidate"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Submit candidate" }));
+    const sent = mocks.mutate.mock.calls[0]?.[0] as { requirement: unknown };
+    expect(sent.requirement).toEqual({ id: "r1", answers: [], customFields: { "f-qual": null } });
+  });
+
+  it("T-2406: Try again sends the required custom fields too", async () => {
+    mocks.job = "r1";
+    mocks.items = [{ ...job("r1", "Cook"), requiredCustomFields: [{ id: "f-qual", label: "Qualification", type: "TEXT", options: [], hint: null }] }];
+    mocks.mutate.mockImplementation((_vars, options: { onError: (error: Error) => void; onSettled: () => void }) => {
+      options.onError(new mocks.NotPutForward({ id: "c9", name: "Deepa" }, "Fill in Qualification on the candidate before submitting."));
+      options.onSettled();
+    });
+    render(<SubmitCandidateWizard />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Change/ }));
+    await user.type(screen.getByLabelText("Qualification"), "BA");
+    await user.click(primary("Continue"));
+    await fillToReview();
+    await user.click(primary("Submit candidate"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Submit candidate" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Fill in Qualification"));
+    await user.click(primary("Try again"));
+    expect(mocks.retry.mock.calls[0]?.[0]).toEqual({ id: "c9", requirement: { id: "r1", answers: [], customFields: { "f-qual": "BA" } } });
   });
 
   it("opens the new candidate's timeline in My submissions once saved", async () => {

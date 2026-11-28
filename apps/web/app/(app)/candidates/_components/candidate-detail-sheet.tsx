@@ -32,7 +32,7 @@ import { CandidateLineup } from "./candidate-lineup";
 import { CandidatePayouts, canSeeCandidatePayouts } from "./candidate-payouts";
 import { CandidateContacts } from "./candidate-contacts";
 import { CandidateMerge } from "./candidate-merge";
-import { customValueLabel } from "./custom-fields";
+import { customValueLabel } from "@/lib/custom-fields";
 import { CandidateNotes } from "./candidate-notes";
 import { CandidatePrivacy } from "./candidate-privacy";
 import { useArchiveCandidate, useCandidate, useCandidateSubmissions, useDownloadResume, type Candidate } from "./queries";

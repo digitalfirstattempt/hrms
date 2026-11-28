@@ -19403,6 +19403,9 @@ export interface components {
             /** @enum {string} */
             channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
             answers?: components["schemas"]["PrescreenAnswerDto"][];
+            customFields?: {
+                [key: string]: (string | number | boolean) | null;
+            };
         };
         ApplyLinkResponse: {
             token: string | null;
@@ -23388,6 +23391,9 @@ export interface components {
             /** Format: uuid */
             requirementId: string;
             answers?: components["schemas"]["PrescreenAnswerDto"][];
+            customFields?: {
+                [key: string]: (string | number | boolean) | null;
+            };
         };
         PortalQuestion: {
             /** Format: uuid */
@@ -23396,6 +23402,14 @@ export interface components {
             /** @enum {string} */
             type: "YES_NO" | "NUMBER" | "TEXT";
             mandatory: boolean;
+        };
+        PortalRequiredCustomField: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            type: components["schemas"]["CandidateFieldType"];
+            options: string[];
+            hint: string | null;
         };
         PortalJdFile: {
             fileName: string;
@@ -23423,6 +23437,7 @@ export interface components {
             salaryBasis: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME";
             description: string | null;
             prescreenQuestions: components["schemas"]["PortalQuestion"][];
+            requiredCustomFields: components["schemas"]["PortalRequiredCustomField"][];
             jdFile: components["schemas"]["PortalJdFile"] | null;
             myResponse: components["schemas"]["PortalJobResponse"] | null;
         };
