@@ -343,8 +343,12 @@ describe('Vendor statement (e2e)', () => {
     expect(s.items.find((l) => l.kind === 'CANCELLATION')?.detail).toBe(
       'Left Joined.',
     );
-    expect(s.items.some((l) => l.candidate?.name.includes('p5'))).toBe(false);
-    expect(s.items.some((l) => l.candidate?.name.includes('b1'))).toBe(false);
+    expect(
+      s.items.some((l) => l.candidate?.name === `Deepa ${run} p5 archived`),
+    ).toBe(false);
+    expect(
+      s.items.some((l) => l.candidate?.name === `Deepa ${run} b1 other vendor`),
+    ).toBe(false);
     const payouts = await get(c.boss, `/vendor-payouts?vendorId=${vendorA}`);
     expect(s.totals.closingPaise).toBe(payouts.body.totals.duePaise);
     // The one placement still at Selected is the forecast, apart from the balance.

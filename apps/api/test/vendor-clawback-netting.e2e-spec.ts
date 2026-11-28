@@ -495,8 +495,15 @@ describe('Vendor claw-back netting (e2e)', () => {
     ]);
     // Exactly one of the three took the balance; the others were refused, never a 5xx.
     const statuses = [r1.status, r2.status, r3.status];
-    expect(statuses.filter((x) => x === 200)).toHaveLength(1);
-    expect(statuses.filter((x) => x === 409)).toHaveLength(2);
+    const seen = JSON.stringify([r1, r2, r3].map((r) => [r.status, r.body]));
+    expect(
+      statuses.filter((x) => x === 200),
+      seen,
+    ).toHaveLength(1);
+    expect(
+      statuses.filter((x) => x === 409),
+      seen,
+    ).toHaveLength(2);
     const row = await prisma.vendorPayoutLiability.findUniqueOrThrow({
       where: { id },
       include: { offsets: true },
