@@ -923,7 +923,9 @@ describe('CandidatesService.list', () => {
         status: 'NOT_INTERESTED',
         detail: null,
         droppedAt: '2026-11-26T20:00:00.000Z',
-        reprocessFrom: '2026-12-27',
+        // A Not interested call waits the 90-day contact cool-down, from the India day 27 Nov (T-2409).
+        reprocessFrom: '2027-02-25',
+        contactBlockedUntil: '2027-02-25',
         job: null,
       });
     });

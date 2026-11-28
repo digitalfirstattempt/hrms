@@ -36,13 +36,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate } from "@/lib/datetime";
+import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { basisPointsToPercentInput } from "@/lib/money";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { useManagerOptions } from "./queries";
 import { InquiryFormSheet, ProspectFormSheet } from "./prospect-forms";
+import { prospectsEmptyHint, prospectsSubtitle } from "./prospects";
 import {
   useArchiveProspect,
   useClearInquiryClientRoute,
@@ -93,7 +94,7 @@ export function ProspectsView() {
     <>
       <PageHeader
         title="Client prospects"
-        description={manages ? "Companies you hope to win, the inquiries that start them, and who each source or client goes to." : `Client inquiries routed to you and the prospects they started. ${ROLE_LABEL[me.role]}s see only their own.`}
+        description={prospectsSubtitle(me.role, manages)}
         actions={
           manages && (
             <>
@@ -217,7 +218,7 @@ function ProspectList({ manages, onEdit }: { manages: boolean; onEdit: (prospect
       ) : isPending ? (
         <TableSkeleton />
       ) : data.items.length === 0 ? (
-        <EmptyState icon={UserCheck} title={filtered ? "No prospects match these filters" : "No prospects yet"} hint={filtered ? "Try another stage, source or search." : "Add a prospect, or log an inquiry to start one."} />
+        <EmptyState icon={UserCheck} title={filtered ? "No prospects match these filters" : "No prospects yet"} hint={prospectsEmptyHint(manages, filtered)} />
       ) : (
         <div className="rounded-xl border bg-card">
           <Table aria-busy={isFetching}>
@@ -266,7 +267,7 @@ function ProspectList({ manages, onEdit }: { manages: boolean; onEdit: (prospect
                     )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{p.owner.name}</TableCell>
-                  <TableCell className="tabular whitespace-nowrap">{formatBusinessDate(p.createdAt.slice(0, 10))}</TableCell>
+                  <TableCell className="tabular whitespace-nowrap">{formatBusinessDate(kolkataDay(p.createdAt))}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     {manages && p.stage === "WON" && !p.clientId && (
                       <Button type="button" size="sm" disabled={convert.isPending} aria-label={`Make ${p.company} a client`} onClick={() => onConvert(p)}>
@@ -380,7 +381,7 @@ function InquiryList() {
                   <TableCell className="whitespace-nowrap">{INQUIRY_SOURCE_LABEL[i.source]}</TableCell>
                   <TableCell className="max-w-72 min-w-40 whitespace-pre-line break-words">{i.message}</TableCell>
                   <TableCell className="whitespace-nowrap">{i.assignee.name}</TableCell>
-                  <TableCell className="tabular whitespace-nowrap">{formatBusinessDate(i.createdAt.slice(0, 10))}</TableCell>
+                  <TableCell className="tabular whitespace-nowrap">{formatBusinessDate(kolkataDay(i.createdAt))}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

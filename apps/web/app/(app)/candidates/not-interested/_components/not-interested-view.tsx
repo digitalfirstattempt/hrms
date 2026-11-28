@@ -20,14 +20,15 @@ import { useCurrentUser } from "@/lib/session";
 import { AddSubmissionSheet } from "../../pipeline/_components/add-submission-sheet";
 import type { Candidate } from "../../_components/queries";
 import { ViewSwitch } from "../../_components/view-switch";
-import { dropReason, reprocessHint, reprocessLabel, type CandidateDrop } from "./not-interested";
+import { dropReason, otherJobsOpen, reprocessBlocked, reprocessHint, reprocessLabel, type CandidateDrop } from "./not-interested";
 import { useNotInterestedCandidates } from "./queries";
 
 /**
  * Not interested inside Candidates (T-2358, D-22358): candidates whose newest call was Not interested or whose submission
- * was dropped as Not interested, Rejected or No show, with the day they can go forward on the same job again (30 days,
- * D-1727). Re-process opens Add to requirement; the API refuses the same job before that day. Rows follow the caller's
- * scope (API).
+ * was dropped as Not interested, Rejected or No show, with the day the API sends as `reprocessFrom`: the same job
+ * again for a dropped submission (D-1727), any contact again after a Not interested call (the contact cool-down, D-185,
+ * T-2409). Re-process opens Add to requirement; the API refuses the same job before that day, and for a call Re-process
+ * stays disabled until then. Rows follow the caller's scope (API).
  */
 export function NotInterestedView() {
   const me = useCurrentUser();
@@ -110,19 +111,23 @@ function NotInterestedBody() {
                     <TableCell className="hidden whitespace-nowrap sm:table-cell">{droppedOn(row.drop)}</TableCell>
                     <TableCell className="hidden whitespace-normal sm:table-cell">
                       <span className="block whitespace-nowrap">{reprocessLabel(row.drop, today)}</span>
-                      {reprocessHint(row.drop, today) && <span className="block text-xs text-muted-foreground">Other jobs: now</span>}
+                      {otherJobsOpen(row.drop, today) && <span className="block text-xs text-muted-foreground">Other jobs: now</span>}
+                      {reprocessBlocked(row.drop, today) && <span className="block text-xs text-muted-foreground">No contact until then</span>}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        title={reprocessHint(row.drop, today) ?? undefined}
-                        aria-label={`Re-process ${row.name}`}
-                        onClick={() => setReprocess(row)}
-                      >
-                        <RotateCcw aria-hidden />
-                        <span className="hidden sm:inline">Re-process</span>
-                      </Button>
+                      {/* The title sits on a wrapper: a disabled button shows no tooltip (T-2409). */}
+                      <span className="inline-block" title={reprocessHint(row.drop, today) ?? undefined}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={reprocessBlocked(row.drop, today)}
+                          aria-label={reprocessBlocked(row.drop, today) ? `Re-process ${row.name}: ${reprocessHint(row.drop, today)}` : `Re-process ${row.name}`}
+                          onClick={() => setReprocess(row)}
+                        >
+                          <RotateCcw aria-hidden />
+                          <span className="hidden sm:inline">Re-process</span>
+                        </Button>
+                      </span>
                     </TableCell>
                   </TableRow>
                 ))}

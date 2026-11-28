@@ -79,9 +79,26 @@ export class CandidateDropResponse {
   @ApiProperty({ type: String, format: 'date-time' })
   droppedAt: string;
 
-  /** The India day the same job can take the candidate again: `droppedAt` + 30 days (D-1727). Other jobs are open at once. */
+  /**
+   * The India day the candidate can be processed again. A dropped submission: `droppedAt` + `SAME_JOB_BLOCK_DAYS` (30,
+   * D-1727), for the same job only; other jobs are open at once. A Not interested call: `droppedAt` +
+   * `REENGAGE_COOLDOWN_DAYS` (90, D-185), the contact cool-down (T-2409). Never earlier than `contactBlockedUntil`.
+   */
   @ApiProperty({ type: String, format: 'date', example: '2026-12-26' })
   reprocessFrom: string;
+
+  /**
+   * Set when the newest call was Not interested: the India day a new contact is allowed again (the call +
+   * `REENGAGE_COOLDOWN_DAYS`, D-185). Until then every job is closed, because adding to a job needs a new Interested
+   * contact, which the API refuses with a 409 (T-2405). `reprocessFrom` is never earlier. Null otherwise.
+   */
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2027-02-24',
+  })
+  contactBlockedUntil: string | null;
 
   /** The job they were dropped from; null for a call. */
   @ApiProperty({ type: CandidateDropJob, nullable: true })
