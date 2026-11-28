@@ -66,7 +66,7 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
         <TableHeader>
           <TableRow>
             <TableHead className="text-overline uppercase">Candidate</TableHead>
-            <TableHead className="text-overline uppercase">Replace by</TableHead>
+            <TableHead className="hidden text-overline uppercase sm:table-cell">Replace by</TableHead>
             <TableHead className="hidden text-overline uppercase md:table-cell">Last reminder</TableHead>
             <TableHead className="w-12 sm:w-80">
               <span className="sr-only">Actions</span>
@@ -76,26 +76,27 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
         <TableBody>
           {data.items.map((row) => (
             <TableRow key={row.id}>
-              <TableCell className="min-w-48 max-w-80">
+              <TableCell className="min-w-36 max-w-80 sm:min-w-48">
                 <p className="font-medium whitespace-normal">{row.originalJoining.candidate.name}</p>
                 <p className="text-xs whitespace-normal text-muted-foreground">
                   <span className="font-mono">{candidateCode(row.originalJoining.candidate.code)}</span> · {row.client.name}
                 </p>
+                {/* On a phone the Replace by column folds in here, so the actions stay in view (T-2410). */}
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs sm:hidden">
+                  <span className="tabular">{formatBusinessDate(row.deadlineOn)}</span>
+                  <CaseStatus row={row} />
+                </div>
               </TableCell>
-              <TableCell className="whitespace-nowrap">
+              <TableCell className="hidden whitespace-nowrap sm:table-cell">
                 <span className="tabular">{formatBusinessDate(row.deadlineOn)}</span>
                 <span className="mt-1 block">
-                  {row.status === "OPEN" ? (
-                    <StatusBadge tone={row.overdue ? "danger" : "warning"}>{replacementDaysLabel(row.daysLeft ?? 0)}</StatusBadge>
-                  ) : (
-                    <StatusBadge tone={row.status === "FULFILLED" ? "success" : "neutral"}>{row.status === "FULFILLED" ? "Replaced" : "Cancelled"}</StatusBadge>
-                  )}
+                  <CaseStatus row={row} />
                 </span>
               </TableCell>
               <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
                 {row.lastReminder ? `${formatDateTime(row.lastReminder.at)} by ${row.lastReminder.by.name}` : "Not emailed"}
               </TableCell>
-              <TableCell className="min-w-28 text-right">
+              <TableCell className="min-w-24 text-right sm:min-w-28">
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button variant="ghost" size="sm" aria-label={`Email history for ${row.originalJoining.candidate.name}`} onClick={() => setHistory(row)}>
                     <History /> <span className="max-sm:sr-only">History</span>
@@ -141,4 +142,12 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
       <ReplacementLiability row={liability} onOpenChange={(open) => !open && setLiability(null)} />
     </div>
   );
+}
+
+/** Days left on an open case, or how a closed one ended. */
+function CaseStatus({ row }: { row: ReplacementCase }) {
+  if (row.status === "OPEN") {
+    return <StatusBadge tone={row.overdue ? "danger" : "warning"}>{replacementDaysLabel(row.daysLeft ?? 0)}</StatusBadge>;
+  }
+  return <StatusBadge tone={row.status === "FULFILLED" ? "success" : "neutral"}>{row.status === "FULFILLED" ? "Replaced" : "Cancelled"}</StatusBadge>;
 }

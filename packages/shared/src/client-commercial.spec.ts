@@ -67,6 +67,44 @@ describe("commercialTermsError", () => {
     expect(commercialTermsError({ ...t, slabs: [s(5), s(4), s(null)] })).toMatch(/go up/);
   });
 
+  describe("a slab's fee (T-2410)", () => {
+    const t = { ...base, model: "SLAB" as const };
+    type Slab = CommercialTerms["slabs"][number];
+
+    it("accepts a slab with only an amount or only a percentage", () => {
+      expect(commercialTermsError({ ...t, slabs: [{ upToCtcPaise: null, flatPaise: 1, basisPoints: null }] })).toBeNull();
+      expect(commercialTermsError({ ...t, slabs: [{ upToCtcPaise: null, flatPaise: null, basisPoints: 1 }] })).toBeNull();
+    });
+
+    it("a percentage slab that leaves out flatPaise is not read as having both", () => {
+      const slab = { upToCtcPaise: null, basisPoints: 1000 } as unknown as Slab;
+      expect(commercialTermsError({ ...t, slabs: [slab] })).toBeNull();
+    });
+
+    it("an amount slab that leaves out basisPoints is accepted", () => {
+      const slab = { upToCtcPaise: null, flatPaise: 500 } as unknown as Slab;
+      expect(commercialTermsError({ ...t, slabs: [slab] })).toBeNull();
+    });
+
+    it("a slab with neither says it needs one", () => {
+      expect(commercialTermsError({ ...t, slabs: [{ upToCtcPaise: null, flatPaise: null, basisPoints: null }] })).toBe(
+        "Each slab needs a fee amount or a percentage.",
+      );
+      const empty = { upToCtcPaise: null } as unknown as Slab;
+      expect(commercialTermsError({ ...t, slabs: [empty] })).toBe("Each slab needs a fee amount or a percentage.");
+    });
+
+    it("a slab with both says not both", () => {
+      expect(commercialTermsError({ ...t, slabs: [{ upToCtcPaise: null, flatPaise: 1, basisPoints: 1 }] })).toBe(
+        "A slab takes a fee amount or a percentage, not both.",
+      );
+    });
+
+    it("no slabs at all asks for one", () => {
+      expect(commercialTermsError({ ...t, slabs: [] })).toBe("Add at least one slab.");
+    });
+  });
+
   it("needs milestones to total 100%", () => {
     const t = { ...base, model: "MILESTONE" as const, feePaise: 1 };
     const m = (bp: number) => ({ label: "x", afterDays: 0, shareBasisPoints: bp });

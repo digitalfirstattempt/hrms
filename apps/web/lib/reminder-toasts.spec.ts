@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SNOOZE_MS, pickVisible, readSnoozed, snooze } from "./reminder-toasts";
+import { SNOOZE_MS, pickVisible, readSnoozed, snooze, snoozeAll } from "./reminder-toasts";
 
 function memory(initial?: string) {
   let value = initial ?? null;
@@ -33,6 +33,29 @@ describe("reminder popup snooze", () => {
     snooze(storage, "a", 0);
     snooze(storage, "b", SNOOZE_MS + 1);
     expect(Object.keys(readSnoozed(storage))).toEqual(["b"]);
+  });
+
+  it("puts many off at once and keeps a full page of them (T-2411)", () => {
+    const storage = memory();
+    const ids = Array.from({ length: 100 }, (_, i) => `n${i}`);
+    snoozeAll(storage, ids, 0);
+    const snoozed = readSnoozed(storage);
+    expect(Object.keys(snoozed)).toHaveLength(100);
+    expect(snoozed.n0).toBe(SNOOZE_MS);
+    expect(snoozed.n99).toBe(SNOOZE_MS);
+  });
+
+  it("putting one off again moves its time on, without a second entry", () => {
+    const storage = memory();
+    snoozeAll(storage, ["a", "b"], 0);
+    snoozeAll(storage, ["a"], 10);
+    expect(readSnoozed(storage)).toEqual({ b: SNOOZE_MS, a: 10 + SNOOZE_MS });
+  });
+
+  it("an empty list writes nothing", () => {
+    const storage = memory('{"a":5}');
+    snoozeAll(storage, [], 0);
+    expect(readSnoozed(storage)).toEqual({ a: 5 });
   });
 
   it("starts empty when nothing, or something unreadable, is stored", () => {

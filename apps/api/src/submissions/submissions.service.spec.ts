@@ -121,6 +121,10 @@ describe('SubmissionsService', () => {
       ReturnType<typeof vi.fn>
     >;
     submissionStageChange: Record<
+      'findMany' | 'count' | 'findFirst',
+      ReturnType<typeof vi.fn>
+    >;
+    submissionStageChangeNoteEdit: Record<
       'findMany' | 'count',
       ReturnType<typeof vi.fn>
     >;
@@ -209,6 +213,11 @@ describe('SubmissionsService', () => {
       },
       user: { findFirst: vi.fn().mockResolvedValue(null) },
       submissionStageChange: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+      submissionStageChangeNoteEdit: {
         findMany: vi.fn().mockResolvedValue([]),
         count: vi.fn().mockResolvedValue(0),
       },
@@ -1474,6 +1483,93 @@ describe('SubmissionsService', () => {
         }),
       ).rejects.toThrow(NotFoundException);
       expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('stageRemarkEdits (T-1640, T-2410)', () => {
+    const CHANGE = '7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f';
+    const query = { page: 1, pageSize: 20 };
+
+    beforeEach(() => {
+      prisma.submissionStageChange.findFirst.mockResolvedValue({ id: CHANGE });
+      prisma.submissionStageChangeNoteEdit.findMany.mockResolvedValue([
+        {
+          id: OTHER,
+          previousNote: 'old',
+          newNote: 'new',
+          reason: 'Typo',
+          editedBy: { id: ME, name: 'Deepa' },
+          createdAt: CREATED,
+        },
+      ]);
+      prisma.submissionStageChangeNoteEdit.count.mockResolvedValue(1);
+    });
+
+    it('pages the edits of a change of this submission, newest first', async () => {
+      const page = await service.stageRemarkEdits(
+        as('TL'),
+        SUBMISSION,
+        CHANGE,
+        query,
+      );
+      expect(prisma.submissionStageChange.findFirst).toHaveBeenCalledWith({
+        where: { id: CHANGE, submissionId: SUBMISSION },
+        select: { id: true },
+      });
+      expect(
+        prisma.submissionStageChangeNoteEdit.findMany,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            stageChangeId: CHANGE,
+            stageChange: { submissionId: SUBMISSION },
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip: 0,
+          take: 20,
+        }),
+      );
+      expect(page).toEqual({
+        items: [
+          {
+            id: OTHER,
+            previousNote: 'old',
+            newNote: 'new',
+            reason: 'Typo',
+            editedBy: { id: ME, name: 'Deepa' },
+            createdAt: CREATED.toISOString(),
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+      });
+    });
+
+    it('a change with no edits is an empty page, not a 404', async () => {
+      prisma.submissionStageChangeNoteEdit.findMany.mockResolvedValueOnce([]);
+      prisma.submissionStageChangeNoteEdit.count.mockResolvedValueOnce(0);
+      await expect(
+        service.stageRemarkEdits(as('TL'), SUBMISSION, CHANGE, query),
+      ).resolves.toMatchObject({ items: [], total: 0 });
+    });
+
+    it('an unknown change, or one of another submission, is a 404 (T-2410)', async () => {
+      prisma.submissionStageChange.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.stageRemarkEdits(as('TL'), SUBMISSION, CHANGE, query),
+      ).rejects.toThrow(NotFoundException);
+      expect(
+        prisma.submissionStageChangeNoteEdit.findMany,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('is a 404 when the submission is outside the caller’s scope', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.stageRemarkEdits(as('RECRUITER'), SUBMISSION, CHANGE, query),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.submissionStageChange.findFirst).not.toHaveBeenCalled();
     });
   });
 
