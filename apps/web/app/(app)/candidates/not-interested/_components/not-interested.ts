@@ -26,6 +26,15 @@ export function reprocessLabel(drop: CandidateDrop | null | undefined, today: st
 }
 
 /**
+ * The re-process day inside a sentence ("Re-process now", "Re-process 27 Dec 2026") on the 375px card: only "Now"
+ * is lowercased, the day keeps the shared `formatBusinessDate` form the desktop column shows (T-2416).
+ */
+export function reprocessInline(drop: CandidateDrop | null | undefined, today: string): string {
+  const label = reprocessLabel(drop, today);
+  return label === "Now" ? "now" : label;
+}
+
+/**
  * True while Re-process cannot work at all: the newest call was Not interested and India's `today` is before
  * `contactBlockedUntil`. Re-processing needs a new Interested contact and the API refuses any contact inside the
  * cool-down with a 409 (T-2409). This holds even when a submission dropped after that call is the source (T-2405). A

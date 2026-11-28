@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropReason, notInterestedQuery, otherJobsOpen, reprocessBlocked, reprocessHint, reprocessLabel, type CandidateDrop } from "./not-interested";
+import { dropReason, notInterestedQuery, otherJobsOpen, reprocessBlocked, reprocessHint, reprocessInline, reprocessLabel, type CandidateDrop } from "./not-interested";
 
 const submissionDrop: CandidateDrop = {
   source: "SUBMISSION",
@@ -71,6 +71,28 @@ describe("reprocessLabel", () => {
 
   it("shows a dash with no drop", () => {
     expect(reprocessLabel(null, "2026-12-26")).toBe("—");
+  });
+});
+
+describe("reprocessInline", () => {
+  // T-2416: the 375px card used to lowercase the whole label, so the day read "27 dec 2026".
+  it("keeps the month capitalised like the desktop column", () => {
+    expect(reprocessInline(submissionDrop, "2026-12-26")).toBe("27 Dec 2026");
+    expect(reprocessInline(submissionDrop, "2026-12-26")).toBe(reprocessLabel(submissionDrop, "2026-12-26"));
+  });
+
+  it("says now in lowercase on the day and after it, to sit mid-sentence", () => {
+    expect(reprocessInline(submissionDrop, "2026-12-27")).toBe("now");
+    expect(reprocessInline(submissionDrop, "2027-01-02")).toBe("now");
+  });
+
+  it("shows a dash with no drop", () => {
+    expect(reprocessInline(null, "2026-12-26")).toBe("—");
+    expect(reprocessInline(undefined, "2026-12-26")).toBe("—");
+  });
+
+  it("keeps the year on a day in the next year", () => {
+    expect(reprocessInline({ ...submissionDrop, reprocessFrom: "2027-02-26" }, "2026-11-28")).toBe("26 Feb 2027");
   });
 });
 
