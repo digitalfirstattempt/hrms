@@ -12,6 +12,7 @@ import {
   type CustomFieldEntity,
   type InvoiceStanding,
   type Stage,
+  VENDOR_STATUS_LABEL,
 } from '@fa/shared';
 import {
   candidateScope,
@@ -20,6 +21,7 @@ import {
   joiningScope,
   requirementScope,
   submissionScope,
+  vendorScope,
 } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
@@ -80,12 +82,14 @@ export type BuilderDatasetDef = {
 const CUSTOM_ENTITY: Partial<Record<BuilderDataset, CustomFieldEntity>> = {
   CANDIDATES: 'CANDIDATE',
   CLIENTS: 'CLIENT',
+  VENDORS: 'VENDOR',
   REQUIREMENTS: 'REQUIREMENT',
 };
 
 /**
  * The columns a role is offered for a dataset: the fixed list, and for candidates one column per live custom field of
- * the caller's agency (T-986, D-933), oldest field first. The one place the offered list is built for the API.
+ * the caller's agency (T-986, D-933), oldest field first; vendors get the same for the live vendor fields (T-2423,
+ * D-22407). The one place the offered list is built for the API.
  */
 export async function offeredColumns(
   db: Pick<Prisma.TransactionClient, 'customField'>,
@@ -111,6 +115,8 @@ export async function offeredColumns(
   });
   return [...fixed, ...fields.map(customBuilderColumn)];
 }
+
+/** The custom-field entity whose fields a dataset offers as `cf:<id>` columns. */
 
 const contains = (q: string) => ({ contains: q, mode: 'insensitive' as const });
 
@@ -553,6 +559,73 @@ const clients: BuilderDatasetDef = {
   },
 };
 
+// Vendors (T-2423, D-22407)
+
+/** `VEN-0042`, `ven42` or `42` match that vendor's code. */
+function vendorCodeOf(q: string): number | null {
+  const match = /^(?:ven-?)?(\d{1,9})$/i.exec(q.trim());
+  return match ? Number(match[1]) : null;
+}
+
+function vendorsWhere(
+  user: Caller,
+  f: BuilderFilters,
+): Prisma.VendorWhereInput {
+  const code = f.q ? vendorCodeOf(f.q) : null;
+  return {
+    AND: [
+      vendorScope(user),
+      { archivedAt: null },
+      { createdAt: instants(f) },
+      f.q
+        ? {
+            OR: [{ name: contains(f.q) }, ...(code === null ? [] : [{ code }])],
+          }
+        : {},
+    ],
+  };
+}
+
+const vendors: BuilderDatasetDef = {
+  count: (db, user, f) => db.vendor.count({ where: vendorsWhere(user, f) }),
+  async find(db, user, f, page) {
+    const rows = await db.vendor.findMany({
+      where: vendorsWhere(user, f),
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        city: true,
+        status: true,
+        createdAt: true,
+        customFields: true,
+        owner: { select: { name: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      skip: page.skip,
+      take: page.take,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      values: {
+        // Same `cf:<field id>` keys as candidates; the columns offered to the role decide which are kept.
+        ...Object.fromEntries(
+          Object.entries(readCustomValues(r.customFields)).map(([id, v]) => [
+            `${CUSTOM_COLUMN_PREFIX}${id}`,
+            customValueText(v),
+          ]),
+        ),
+        code: padded('VEN', r.code),
+        name: r.name,
+        city: r.city,
+        status: VENDOR_STATUS_LABEL[r.status],
+        manager: r.owner.name,
+        added: day(r.createdAt),
+      },
+    }));
+  },
+};
+
 export const BUILDER_DATASET_DEFS: Record<BuilderDataset, BuilderDatasetDef> = {
   CANDIDATES: candidates,
   REQUIREMENTS: requirements,
@@ -560,4 +633,5 @@ export const BUILDER_DATASET_DEFS: Record<BuilderDataset, BuilderDatasetDef> = {
   JOININGS: joinings,
   INVOICES: invoices,
   CLIENTS: clients,
+  VENDORS: vendors,
 };

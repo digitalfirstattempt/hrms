@@ -1,0 +1,394 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { RegisterVendorDto } from '../vendor-registration/dto/vendor-registration.dto.js';
+import { CreateVendorDto } from './dto/create-vendor.dto.js';
+import { UpdateVendorDto } from './dto/update-vendor.dto.js';
+import type { VendorDocumentsService } from './vendor-documents.service.js';
+import { VendorsService } from './vendors.service.js';
+
+const AGENCY = '00000000-0000-4000-8000-000000000001';
+const boss = { agencyId: AGENCY, id: 'boss-1', role: 'BOSS' as const };
+const manager = { agencyId: AGENCY, id: 'mgr-1', role: 'MANAGER' as const };
+const accounts = { agencyId: AGENCY, id: 'acc-1', role: 'ACCOUNTS' as const };
+const tl = { agencyId: AGENCY, id: 'tl-1', role: 'TL' as const };
+const recruiter = { agencyId: AGENCY, id: 'rec-1', role: 'RECRUITER' as const };
+
+/** One live field of each type, as `custom_fields` rows. */
+const defs = [
+  { id: 'f-text', label: 'Text', type: 'TEXT', options: [] },
+  { id: 'f-area', label: 'Notes', type: 'TEXTAREA', options: [] },
+  { id: 'f-num', label: 'Number', type: 'NUMBER', options: [] },
+  { id: 'f-date', label: 'Date', type: 'DATE', options: [] },
+  { id: 'f-bool', label: 'Flag', type: 'BOOLEAN', options: [] },
+  { id: 'f-pick', label: 'Pick', type: 'SELECT', options: ['A', 'B'] },
+  { id: 'f-multi', label: 'Multi', type: 'MULTISELECT', options: ['A', 'B'] },
+  { id: 'f-url', label: 'Site', type: 'URL', options: [] },
+  { id: 'f-mail', label: 'Mail', type: 'EMAIL', options: [] },
+  { id: 'f-tel', label: 'Tel', type: 'PHONE', options: [] },
+];
+
+const row = {
+  id: 'v-1',
+  code: 7,
+  name: 'Deepa Staffing',
+  city: 'Pune',
+  customFields: { 'f-text': 'Hello', 'f-secret': 'Hidden value' },
+  _count: { candidates: 0 },
+  statusChanges: [],
+  logins: [],
+  owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+  agreementFileName: null,
+  agreementMimeType: null,
+  agreementSizeBytes: null,
+  agreementUploadedAt: null,
+  status: 'ACTIVE' as const,
+  createdAt: new Date('2026-10-10T12:30:00.000Z'),
+  archivedAt: null,
+};
+
+// T-2423 (D-22407): custom values on vendors.
+describe('VendorsService custom fields', () => {
+  const vendor = {
+    findMany: vi.fn(),
+    count: vi.fn(),
+    findFirst: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+  };
+  const customField = { findMany: vi.fn() };
+  const queryRaw = vi.fn();
+  const tx = {
+    vendor,
+    vendorVerificationEvent: { create: vi.fn() },
+    $queryRaw: queryRaw,
+  };
+  const prisma = {
+    vendor,
+    customField,
+    user: { findFirst: vi.fn() },
+    vendorPayout: { groupBy: vi.fn().mockResolvedValue([]) },
+    vendorDocument: { groupBy: vi.fn().mockResolvedValue([]) },
+    vendorDocumentRequest: { groupBy: vi.fn().mockResolvedValue([]) },
+    vendorAgreementTerm: { findFirst: vi.fn().mockResolvedValue(null) },
+    vendorAgreementAcceptance: { groupBy: vi.fn().mockResolvedValue([]) },
+    $transaction: vi.fn((arg: unknown[] | ((t: typeof tx) => unknown)) =>
+      typeof arg === 'function' ? arg(tx) : Promise.all(arg),
+    ),
+  };
+  const documents = {
+    ensure: vi.fn().mockResolvedValue(undefined),
+    flagChanged: vi.fn(),
+  };
+  const service = new VendorsService(
+    prisma as unknown as PrismaService,
+    documents as unknown as VendorDocumentsService,
+  );
+  const createDto = {
+    name: 'Deepa Staffing',
+    city: 'Pune',
+    contactName: 'Deepa',
+    contactPhone: '9876543210',
+  } as CreateVendorDto;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    customField.findMany.mockResolvedValue(defs);
+    prisma.user.findFirst.mockResolvedValue({ id: boss.id });
+    vendor.findMany.mockResolvedValue([row]);
+    vendor.count.mockResolvedValue(1);
+    vendor.findFirst.mockResolvedValue({ ...row, ownerId: manager.id });
+    vendor.create.mockResolvedValue(row);
+    vendor.update.mockResolvedValue(row);
+    queryRaw.mockResolvedValue([
+      {
+        ownerId: manager.id,
+        status: 'ACTIVE',
+        gstin: null,
+        customFields: { 'f-pick': 'A' },
+      },
+    ]);
+  });
+
+  describe('create', () => {
+    it('stores every type of value, normalised, and reads only live VENDOR fields of the agency', async () => {
+      await service.create(boss, {
+        ...createDto,
+        customFields: {
+          'f-text': ' Hi ',
+          'f-area': 'Long\ntext',
+          'f-num': 12.5,
+          'f-date': '2026-11-05',
+          'f-bool': true,
+          'f-pick': 'B',
+          'f-multi': ['A', 'B'],
+          'f-url': 'https://example.com/x',
+          'f-mail': 'Deepa@Example.com',
+          'f-tel': '98765 43210',
+        },
+      });
+      expect(customField.findMany).toHaveBeenCalledWith({
+        where: { agencyId: AGENCY, entity: 'VENDOR', archivedAt: null },
+        select: { id: true, label: true, type: true, options: true },
+      });
+      const data = vendor.create.mock.calls[0][0].data;
+      expect(data.agencyId).toBe(AGENCY);
+      expect(data.customFields).toEqual({
+        'f-text': 'Hi',
+        'f-area': 'Long\ntext',
+        'f-num': 12.5,
+        'f-date': '2026-11-05',
+        'f-bool': true,
+        'f-pick': 'B',
+        'f-multi': ['A', 'B'],
+        'f-url': 'https://example.com/x',
+        'f-mail': 'deepa@example.com',
+        'f-tel': '9876543210',
+      });
+    });
+
+    it.each([
+      ['TEXTAREA', { 'f-area': 5 }],
+      ['NUMBER', { 'f-num': 'x' }],
+      ['DATE', { 'f-date': '05-11-2026' }],
+      ['BOOLEAN', { 'f-bool': 'yes' }],
+      ['SELECT', { 'f-pick': 'C' }],
+      ['MULTISELECT', { 'f-multi': ['A', 'Z'] }],
+      ['URL', { 'f-url': 'ftp://x' }],
+      ['EMAIL', { 'f-mail': 'nope' }],
+      ['PHONE', { 'f-tel': '123' }],
+    ])('refuses a bad %s value and writes nothing', async (_type, values) => {
+      await expect(
+        service.create(boss, { ...createDto, customFields: values }),
+      ).rejects.toThrow(BadRequestException);
+      expect(vendor.create).not.toHaveBeenCalled();
+    });
+
+    it('an unknown or other-agency field id is a 400 naming customFields.<id>', async () => {
+      // Another agency's field never comes back from the agency-scoped lookup.
+      const error = await service
+        .create(boss, { ...createDto, customFields: { 'other-agency': 'x' } })
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect(
+        JSON.stringify((error as BadRequestException).getResponse()),
+      ).toContain('customFields.other-agency');
+      expect(vendor.create).not.toHaveBeenCalled();
+    });
+
+    it('reads no field definitions and writes no column when no values are sent', async () => {
+      await service.create(boss, createDto);
+      await service.create(boss, { ...createDto, customFields: {} });
+      expect(customField.findMany).not.toHaveBeenCalled();
+      expect(vendor.create.mock.calls[0][0].data).not.toHaveProperty(
+        'customFields',
+      );
+    });
+
+    it('a Manager cannot write a field hidden from the Manager role', async () => {
+      customField.findMany.mockResolvedValue(
+        defs.filter((d) => d.id !== 'f-text'),
+      );
+      await expect(
+        service.create(manager, {
+          ...createDto,
+          customFields: { 'f-text': 'x' },
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(customField.findMany.mock.calls[0][0].where).toEqual({
+        agencyId: AGENCY,
+        entity: 'VENDOR',
+        archivedAt: null,
+        NOT: { hiddenFromRoles: { has: 'MANAGER' } },
+      });
+    });
+  });
+
+  describe('update', () => {
+    it('merges the sent values into the stored ones read under the row lock', async () => {
+      await service.update(manager, 'v-1', {
+        city: 'Delhi',
+        customFields: { 'f-text': 'Marathi', 'f-pick': null },
+      });
+      expect(queryRaw).toHaveBeenCalledTimes(1);
+      const data = vendor.update.mock.calls[0][0].data;
+      expect(data.city).toBe('Delhi');
+      // `f-pick` was cleared; `f-text` was added to what the locked row held.
+      expect(data.customFields).toEqual({ 'f-text': 'Marathi' });
+    });
+
+    it('keeps the other stored values when one field is sent', async () => {
+      await service.update(boss, 'v-1', { customFields: { 'f-text': 'x' } });
+      expect(vendor.update.mock.calls[0][0].data.customFields).toEqual({
+        'f-pick': 'A',
+        'f-text': 'x',
+      });
+    });
+
+    it('leaves the column out when the edit carries no custom values', async () => {
+      await service.update(manager, 'v-1', { city: 'Delhi' });
+      expect(vendor.update.mock.calls[0][0].data).not.toHaveProperty(
+        'customFields',
+      );
+      expect(customField.findMany).toHaveBeenCalledTimes(1); // only the response's hide lookup
+    });
+
+    it('an unknown id is a 400 and nothing is locked or written', async () => {
+      await expect(
+        service.update(manager, 'v-1', { customFields: { nope: 'x' } }),
+      ).rejects.toThrow(BadRequestException);
+      expect(vendor.update).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('a vendor outside the Manager scope is a 404 before any custom value is read', async () => {
+      vendor.findFirst.mockResolvedValue(null);
+      await expect(
+        service.update(manager, 'v-9', { customFields: { 'f-text': 'x' } }),
+      ).rejects.toThrow(NotFoundException);
+      expect(vendor.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [{ id: 'v-9' }, { archivedAt: null }, { ownerId: manager.id }],
+      });
+      expect(customField.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('hidden fields on every response', () => {
+    const hide = (roleFields: string[]) =>
+      customField.findMany.mockImplementation(
+        (args: { where: { hiddenFromRoles?: unknown } }) =>
+          Promise.resolve(
+            args.where.hiddenFromRoles
+              ? roleFields.map((id) => ({ id }))
+              : defs,
+          ),
+      );
+
+    it('the Owner keeps every value and no lookup is made', async () => {
+      const page = await service.list(boss, {
+        page: 1,
+        pageSize: 20,
+        sort: 'name',
+      } as never);
+      expect(page.items[0].customFields).toEqual(row.customFields);
+      expect(customField.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['MANAGER', manager],
+      ['ACCOUNTS', accounts],
+      ['TL', tl],
+      ['RECRUITER', recruiter],
+    ])('a %s loses the hidden field on the list', async (role, caller) => {
+      hide(['f-secret']);
+      vendor.findMany.mockResolvedValue([row]);
+      const page = await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        sort: 'name',
+      } as never);
+      expect(page.items[0].customFields).toEqual({ 'f-text': 'Hello' });
+      expect(customField.findMany).toHaveBeenCalledWith({
+        where: {
+          agencyId: AGENCY,
+          entity: 'VENDOR',
+          hiddenFromRoles: { has: role },
+        },
+        select: { id: true },
+      });
+    });
+
+    it('findOne, create, update and archive strip it too', async () => {
+      hide(['f-secret']);
+      vendor.findFirst.mockResolvedValue(row);
+      expect((await service.findOne(accounts, 'v-1')).customFields).toEqual({
+        'f-text': 'Hello',
+      });
+      vendor.findFirst.mockResolvedValue({ ...row, ownerId: manager.id });
+      expect(
+        (await service.update(manager, 'v-1', { city: 'Delhi' })).customFields,
+      ).toEqual({ 'f-text': 'Hello' });
+      expect((await service.create(manager, createDto)).customFields).toEqual({
+        'f-text': 'Hello',
+      });
+    });
+
+    it('keeps every value when no field is hidden from the role', async () => {
+      hide([]);
+      vendor.findFirst.mockResolvedValue(row);
+      expect((await service.findOne(accounts, 'v-1')).customFields).toEqual(
+        row.customFields,
+      );
+    });
+
+    it('findOne of a vendor outside the scope is a 404 with the caller scope in the where', async () => {
+      vendor.findFirst.mockResolvedValue(null);
+      await expect(service.findOne(manager, 'v-9')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(vendor.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [{ id: 'v-9' }, { ownerId: manager.id }],
+      });
+    });
+  });
+
+  describe('self-registration never writes custom values', () => {
+    it('registerPublicly and registerThroughLink write no customFields and read no definitions', async () => {
+      prisma.user.findFirst.mockResolvedValue({ id: 'mgr-1' });
+      vendor.create.mockResolvedValue({ id: 'v-1', code: 7 });
+      await service.registerPublicly(
+        { agencyId: AGENCY, ownerId: boss.id },
+        createDto,
+      );
+      await service.registerThroughLink(
+        {
+          id: 'l-1',
+          agencyId: AGENCY,
+          ownerId: manager.id,
+          createdById: boss.id,
+        },
+        createDto,
+      );
+      for (const call of vendor.create.mock.calls) {
+        expect(call[0].data).not.toHaveProperty('customFields');
+        expect(call[0].select).toHaveProperty('customFields'); // staff select; the response is never sent to the vendor
+      }
+      expect(customField.findMany).not.toHaveBeenCalled();
+    });
+
+    it('the public and shared-link form refuses a customFields property', async () => {
+      const body = plainToInstance(RegisterVendorDto, {
+        vendorType: 'AGENCY',
+        name: 'Deepa Staffing',
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: '9876543210',
+        customFields: { 'f-text': 'x' },
+      });
+      const errors = await validate(body, {
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      });
+      expect(errors.map((e) => e.property)).toContain('customFields');
+    });
+  });
+
+  describe('DTOs', () => {
+    it('customFields must be an object on create and update', async () => {
+      for (const Dto of [CreateVendorDto, UpdateVendorDto]) {
+        const bad = plainToInstance(Dto, { customFields: 'x' });
+        const errors = await validate(bad, { skipMissingProperties: true });
+        const own = errors.find((e) => e.property === 'customFields');
+        expect(own?.constraints?.isObject).toBe(
+          'Custom fields must be an object.',
+        );
+        const ok = plainToInstance(Dto, { customFields: { a: 'b' } });
+        const okErrors = await validate(ok, { skipMissingProperties: true });
+        expect(
+          okErrors.find((e) => e.property === 'customFields'),
+        ).toBeUndefined();
+      }
+    });
+  });
+});

@@ -14,7 +14,11 @@ import {
   type VendorStatus,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
-import { VENDOR_AGREEMENT_STATES, type VendorAgreementState } from '@fa/shared';
+import {
+  VENDOR_AGREEMENT_STATES,
+  type CustomFieldValue,
+  type VendorAgreementState,
+} from '@fa/shared';
 import { PersonSummary } from '../../common/person-summary.response.js';
 import {
   AGREEMENT_MIME_TYPES,
@@ -193,6 +197,23 @@ export class VendorResponse {
   /** Cities and states the vendor works in, sorted by city. */
   @ApiProperty({ type: [VendorWorkingLocationResponse] })
   workingLocations: VendorWorkingLocationResponse[];
+
+  /**
+   * Values of the agency's custom vendor fields, field id to value (T-2423, D-22407); the ones hidden from the caller's
+   * role are left out. Staff responses only: the vendor portal never carries it.
+   */
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
+    },
+  })
+  customFields: Record<string, CustomFieldValue>;
 
   /** Onboarding review stage (T-846, D-295); only `APPROVED` vendors may be given jobs. */
   @ApiProperty({ enum: VENDOR_VERIFICATION_STATUSES })

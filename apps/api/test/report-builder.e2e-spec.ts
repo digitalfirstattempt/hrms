@@ -629,6 +629,7 @@ describe('Report builder (e2e, T-797)', () => {
             JOININGS: 'candidate',
             INVOICES: 'number',
             CLIENTS: 'name',
+            VENDORS: 'name',
           }[dataset],
         ],
       });
