@@ -36,7 +36,7 @@ describe('CandidatesService custom fields', () => {
       updateMany: vi.fn(),
       findUniqueOrThrow: vi.fn(),
     },
-    candidateField: { findMany: vi.fn() },
+    customField: { findMany: vi.fn() },
     $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
   const service = new CandidatesService(
@@ -52,7 +52,7 @@ describe('CandidatesService custom fields', () => {
     prisma.candidate.create.mockResolvedValue(row);
     prisma.candidate.updateMany.mockResolvedValue({ count: 1 });
     prisma.candidate.findUniqueOrThrow.mockResolvedValue(row);
-    prisma.candidateField.findMany.mockResolvedValue(defs);
+    prisma.customField.findMany.mockResolvedValue(defs);
     tx.$queryRaw.mockResolvedValue([{ customFields: { 'f-pick': 'Day' } }]);
     tx.candidate.update.mockResolvedValue({});
   });
@@ -84,7 +84,7 @@ describe('CandidatesService custom fields', () => {
   it('reads no field definitions when no values are sent', async () => {
     await service.create(caller, { name: 'Deepa', phone });
     await service.create(caller, { name: 'Deepa', phone, customFields: {} });
-    expect(prisma.candidateField.findMany).not.toHaveBeenCalled();
+    expect(prisma.customField.findMany).not.toHaveBeenCalled();
   });
 
   it('refuses a bad value before writing', async () => {

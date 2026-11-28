@@ -116,7 +116,7 @@ describe('Custom candidate fields (e2e)', () => {
       where: { candidate: { ownerId: { in: userIds } } },
     });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
-    await prisma.candidateField.deleteMany({ where: { id: { in: fieldIds } } });
+    await prisma.customField.deleteMany({ where: { id: { in: fieldIds } } });
     // Lowest rung first: reportsToId restricts deletes.
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -224,13 +224,13 @@ describe('Custom candidate fields (e2e)', () => {
 
     it('stops at the limit of live fields', async () => {
       const t = await team();
-      const live = await prisma.candidateField.count({
+      const live = await prisma.customField.count({
         where: { agencyId, archivedAt: null },
       });
       const made: string[] = [];
       try {
         for (let i = live; i < 30; i += 1) {
-          const row = await prisma.candidateField.create({
+          const row = await prisma.customField.create({
             data: {
               agencyId,
               label: `Filler ${tag} ${i}`,
@@ -245,7 +245,7 @@ describe('Custom candidate fields (e2e)', () => {
         }).expect(422);
         expect(res.body.message).toContain('at most 30');
       } finally {
-        await prisma.candidateField.deleteMany({ where: { id: { in: made } } });
+        await prisma.customField.deleteMany({ where: { id: { in: made } } });
       }
     });
   });
@@ -679,7 +679,7 @@ describe('Custom candidate fields (e2e)', () => {
         await post(t.cookie.rec, '/submissions', body).expect(201);
       } finally {
         // Never leave a required field behind: it would block other specs' submissions.
-        await prisma.candidateField.update({
+        await prisma.customField.update({
           where: { id },
           data: { archivedAt: new Date() },
         });

@@ -4,7 +4,7 @@ import {
   convertRow,
   type ImportCells,
 } from './candidate-import-row.js';
-import type { FieldDef } from '../candidates/candidate-fields.js';
+import type { FieldDef } from '../custom-fields/custom-fields.js';
 
 function cells(given: Partial<ImportCells>): ImportCells {
   const all = {} as ImportCells;
@@ -117,6 +117,27 @@ describe('convertCustomCells', () => {
     { id: 's', label: 'Grade', type: 'SELECT', options: ['A', 'B'] },
     { id: 't', label: 'Remark', type: 'TEXT', options: [] },
   ];
+
+  it('reads a multi-choice cell as options separated by semicolons, and the new text types', () => {
+    const more: FieldDef[] = [
+      { id: 'm', label: 'Skills', type: 'MULTISELECT', options: ['A', 'B'] },
+      { id: 'e', label: 'Alt email', type: 'EMAIL', options: [] },
+      { id: 'p', label: 'Alt phone', type: 'PHONE', options: [] },
+    ];
+    expect(
+      convertCustomCells(more, {
+        m: ' A ; B;',
+        e: 'X@Y.CO',
+        p: '+91 98765 43210',
+      }),
+    ).toEqual({
+      values: { m: ['A', 'B'], e: 'x@y.co', p: '9876543210' },
+    });
+    // A cell of only separators clears the field instead of failing.
+    expect(convertCustomCells(more, { m: ' ; ' })).toEqual({ values: {} });
+    expect(convertCustomCells(more, { m: 'A;Z' })).toHaveProperty('reason');
+    expect(convertCustomCells(more, { e: 'nope' })).toHaveProperty('reason');
+  });
 
   it('reads each cell by its field type and skips empty cells', () => {
     expect(

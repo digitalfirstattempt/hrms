@@ -15,7 +15,7 @@ import {
   SUBMISSION_STATUS_LABEL,
   type SubmissionOrigin,
 } from '@fa/shared';
-import { missingRequiredSentence } from '../candidates/candidate-fields.js';
+import { missingRequiredSentence } from '../custom-fields/custom-fields.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   candidateWriteScope,
@@ -544,9 +544,10 @@ export class SubmissionsService {
     // Fields the Owner marked required at submission must be filled first (T-990, D-945). The vendor portal's
     // published jobs skip it: a vendor cannot see or fill the agency's custom fields.
     if (requirementChecked !== true) {
-      const required = await db.candidateField.findMany({
+      const required = await db.customField.findMany({
         where: {
           agencyId: caller.agencyId,
+          entity: 'CANDIDATE',
           archivedAt: null,
           requiredAtSubmission: true,
         },

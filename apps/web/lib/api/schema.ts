@@ -3556,6 +3556,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/custom-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomFieldsController_list"];
+        put?: never;
+        post: operations["CustomFieldsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/custom-fields/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomFieldsController_reorder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/custom-fields/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CustomFieldsController_update"];
+        trace?: never;
+    };
+    "/custom-fields/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomFieldsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/custom-fields/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomFieldsController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/candidates/import/preview": {
         parameters: {
             query?: never;
@@ -15854,7 +15934,7 @@ export interface components {
             source: "PORTAL" | "REFERRAL" | "VENDOR" | "WALK_IN" | "WEBSITE" | "OTHER" | null;
             cvSharedWith: string | null;
             customFields: {
-                [key: string]: string | number | boolean;
+                [key: string]: string | number | boolean | string[];
             };
             vendor: components["schemas"]["CandidateVendorSummary"] | null;
             vendorRecruiter: components["schemas"]["CandidateVendorSeat"] | null;
@@ -15928,7 +16008,7 @@ export interface components {
             sector?: string | null;
             cvSharedWith?: string | null;
             customFields?: {
-                [key: string]: (string | number | boolean) | null;
+                [key: string]: (string | number | boolean | string[]) | null;
             };
         };
         UpdateCandidateDto: {
@@ -15970,7 +16050,7 @@ export interface components {
             sector?: string | null;
             cvSharedWith?: string | null;
             customFields?: {
-                [key: string]: (string | number | boolean) | null;
+                [key: string]: (string | number | boolean | string[]) | null;
             };
             vendorRemark?: string | null;
         };
@@ -15988,17 +16068,22 @@ export interface components {
             experienceMonths: number | null;
         };
         /** @enum {string} */
-        CandidateFieldType: "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT";
+        CustomFieldEntity: "CANDIDATE" | "CLIENT" | "REQUIREMENT" | "VENDOR";
         /** @enum {string} */
-        CandidateFieldHideableRole: "MANAGER" | "TL" | "RECRUITER";
+        CustomFieldType: "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT" | "TEXTAREA" | "MULTISELECT" | "URL" | "EMAIL" | "PHONE";
+        /** @enum {string} */
+        CustomFieldHideableRole: "MANAGER" | "TL" | "RECRUITER";
         CandidateFieldResponse: {
             /** Format: uuid */
             id: string;
+            entity: components["schemas"]["CustomFieldEntity"];
             label: string;
-            type: components["schemas"]["CandidateFieldType"];
+            type: components["schemas"]["CustomFieldType"];
             options: string[];
             hint: string | null;
-            hiddenFromRoles: components["schemas"]["CandidateFieldHideableRole"][];
+            sortOrder: number;
+            required: boolean;
+            hiddenFromRoles: components["schemas"]["CustomFieldHideableRole"][];
             requiredAtSubmission: boolean;
         };
         CandidateFieldPage: {
@@ -16009,17 +16094,19 @@ export interface components {
         };
         CreateCandidateFieldDto: {
             label: string;
-            type: components["schemas"]["CandidateFieldType"];
+            type: components["schemas"]["CustomFieldType"];
             options?: string[];
             hint?: string | null;
-            hiddenFromRoles?: components["schemas"]["CandidateFieldHideableRole"][];
+            hiddenFromRoles?: components["schemas"]["CustomFieldHideableRole"][];
+            required?: boolean;
             requiredAtSubmission?: boolean;
         };
         UpdateCandidateFieldDto: {
             label?: string;
             options?: string[];
             hint?: string | null;
-            hiddenFromRoles?: components["schemas"]["CandidateFieldHideableRole"][];
+            hiddenFromRoles?: components["schemas"]["CustomFieldHideableRole"][];
+            required?: boolean;
             requiredAtSubmission?: boolean;
         };
         CandidateNoteAuthor: {
@@ -16341,6 +16428,47 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        CustomFieldResponse: {
+            /** Format: uuid */
+            id: string;
+            entity: components["schemas"]["CustomFieldEntity"];
+            label: string;
+            type: components["schemas"]["CustomFieldType"];
+            options: string[];
+            hint: string | null;
+            sortOrder: number;
+            required: boolean;
+            hiddenFromRoles: components["schemas"]["CustomFieldHideableRole"][];
+            requiredAtSubmission: boolean;
+        };
+        CustomFieldPage: {
+            items: components["schemas"]["CustomFieldResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateCustomFieldDto: {
+            entity: components["schemas"]["CustomFieldEntity"];
+            label: string;
+            type: components["schemas"]["CustomFieldType"];
+            options?: string[];
+            hint?: string | null;
+            hiddenFromRoles?: components["schemas"]["CustomFieldHideableRole"][];
+            required?: boolean;
+            requiredAtSubmission?: boolean;
+        };
+        ReorderCustomFieldsDto: {
+            entity: components["schemas"]["CustomFieldEntity"];
+            ids: string[];
+        };
+        UpdateCustomFieldDto: {
+            label?: string;
+            options?: string[];
+            hint?: string | null;
+            hiddenFromRoles?: components["schemas"]["CustomFieldHideableRole"][];
+            required?: boolean;
+            requiredAtSubmission?: boolean;
         };
         CandidateImportPreviewResponse: {
             /** @enum {string} */
@@ -19409,7 +19537,7 @@ export interface components {
             channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
             answers?: components["schemas"]["PrescreenAnswerDto"][];
             customFields?: {
-                [key: string]: (string | number | boolean) | null;
+                [key: string]: (string | number | boolean | string[]) | null;
             };
         };
         ApplyLinkResponse: {
@@ -23397,7 +23525,7 @@ export interface components {
             requirementId: string;
             answers?: components["schemas"]["PrescreenAnswerDto"][];
             customFields?: {
-                [key: string]: (string | number | boolean) | null;
+                [key: string]: (string | number | boolean | string[]) | null;
             };
         };
         PortalQuestion: {
@@ -23408,6 +23536,8 @@ export interface components {
             type: "YES_NO" | "NUMBER" | "TEXT";
             mandatory: boolean;
         };
+        /** @enum {string} */
+        CandidateFieldType: "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT" | "TEXTAREA" | "MULTISELECT" | "URL" | "EMAIL" | "PHONE";
         PortalRequiredCustomField: {
             /** Format: uuid */
             id: string;
@@ -36074,6 +36204,256 @@ export interface operations {
             };
             /** @description There is no such integration. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomFieldsController_list: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                entity: components["schemas"]["CustomFieldEntity"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldPage"];
+                };
+            };
+        };
+    };
+    CustomFieldsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomFieldDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner adds them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many fields. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomFieldsController_reorder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderCustomFieldsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldPage"];
+                };
+            };
+            /** @description The list is not every live field of the kind, once each. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner orders them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomFieldsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCustomFieldDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This field was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomFieldsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldResponse"];
+                };
+            };
+            /** @description Only the Owner archives them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This field was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CustomFieldsController_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFieldResponse"];
+                };
+            };
+            /** @description Only the Owner restores them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This archived field was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many fields. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -54,3 +54,20 @@ describe("requirementPayload (T-2406, D-22406)", () => {
     expect(requirementPayload(choice, {}, { "f-bikes": "two" })).toEqual({ errors: { "f-bikes": "Enter a number for Bikes." } });
   });
 });
+
+describe("requirementPayload with the new field types (T-2419)", () => {
+  const skills = { id: "f-skills", label: "Skills", type: "MULTISELECT" as const, options: ["Tandoor", "Wok"], hint: null };
+  const site = { id: "f-site", label: "Site", type: "URL" as const, options: [], hint: null };
+  const choice = toChoice(job({ requiredCustomFields: [skills, site] }));
+
+  it("sends a ticked list and a link so a required several-choices field can be met", () => {
+    expect(requirementPayload(choice, {}, { "f-skills": ["Wok"], "f-site": "https://x.in" }).payload?.customFields).toEqual({
+      "f-skills": ["Wok"],
+      "f-site": "https://x.in",
+    });
+  });
+
+  it("sends null for an unticked list and an empty link", () => {
+    expect(requirementPayload(choice, {}, { "f-skills": [], "f-site": "" }).payload?.customFields).toEqual({ "f-skills": null, "f-site": null });
+  });
+});

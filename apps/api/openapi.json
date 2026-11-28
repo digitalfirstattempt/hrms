@@ -12635,6 +12635,275 @@
         ]
       }
     },
+    "/custom-fields": {
+      "get": {
+        "operationId": "CustomFieldsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entity",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/CustomFieldEntity"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFieldPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CustomFields"
+        ]
+      },
+      "post": {
+        "operationId": "CustomFieldsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustomFieldDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFieldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner adds them."
+          },
+          "409": {
+            "description": "The name is already used."
+          },
+          "422": {
+            "description": "Too many fields."
+          }
+        },
+        "tags": [
+          "CustomFields"
+        ]
+      }
+    },
+    "/custom-fields/reorder": {
+      "post": {
+        "operationId": "CustomFieldsController_reorder",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderCustomFieldsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFieldPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The list is not every live field of the kind, once each."
+          },
+          "403": {
+            "description": "Only the Owner orders them."
+          }
+        },
+        "tags": [
+          "CustomFields"
+        ]
+      }
+    },
+    "/custom-fields/{id}": {
+      "patch": {
+        "operationId": "CustomFieldsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCustomFieldDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFieldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner changes them."
+          },
+          "404": {
+            "description": "This field was not found."
+          },
+          "409": {
+            "description": "The name is already used."
+          }
+        },
+        "tags": [
+          "CustomFields"
+        ]
+      }
+    },
+    "/custom-fields/{id}/archive": {
+      "post": {
+        "operationId": "CustomFieldsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFieldResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner archives them."
+          },
+          "404": {
+            "description": "This field was not found."
+          }
+        },
+        "tags": [
+          "CustomFields"
+        ]
+      }
+    },
+    "/custom-fields/{id}/restore": {
+      "post": {
+        "operationId": "CustomFieldsController_restore",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFieldResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner restores them."
+          },
+          "404": {
+            "description": "This archived field was not found."
+          },
+          "409": {
+            "description": "The name is already used."
+          },
+          "422": {
+            "description": "Too many fields."
+          }
+        },
+        "tags": [
+          "CustomFields"
+        ]
+      }
+    },
     "/candidates/import/preview": {
       "post": {
         "operationId": "CandidateImportController_preview",
@@ -58471,6 +58740,12 @@
                 },
                 {
                   "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               ]
             }
@@ -58769,6 +59044,12 @@
                 },
                 {
                   "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               ],
               "nullable": true
@@ -58897,6 +59178,12 @@
                 },
                 {
                   "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               ],
               "nullable": true
@@ -58966,17 +59253,31 @@
           "experienceMonths"
         ]
       },
-      "CandidateFieldType": {
+      "CustomFieldEntity": {
+        "type": "string",
+        "enum": [
+          "CANDIDATE",
+          "CLIENT",
+          "REQUIREMENT",
+          "VENDOR"
+        ]
+      },
+      "CustomFieldType": {
         "type": "string",
         "enum": [
           "TEXT",
           "NUMBER",
           "DATE",
           "BOOLEAN",
-          "SELECT"
+          "SELECT",
+          "TEXTAREA",
+          "MULTISELECT",
+          "URL",
+          "EMAIL",
+          "PHONE"
         ]
       },
-      "CandidateFieldHideableRole": {
+      "CustomFieldHideableRole": {
         "type": "string",
         "enum": [
           "MANAGER",
@@ -58991,13 +59292,20 @@
             "type": "string",
             "format": "uuid"
           },
+          "entity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomFieldEntity"
+              }
+            ]
+          },
           "label": {
             "type": "string"
           },
           "type": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CandidateFieldType"
+                "$ref": "#/components/schemas/CustomFieldType"
               }
             ]
           },
@@ -59011,10 +59319,16 @@
             "type": "string",
             "nullable": true
           },
+          "sortOrder": {
+            "type": "number"
+          },
+          "required": {
+            "type": "boolean"
+          },
           "hiddenFromRoles": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CandidateFieldHideableRole"
+              "$ref": "#/components/schemas/CustomFieldHideableRole"
             }
           },
           "requiredAtSubmission": {
@@ -59023,10 +59337,13 @@
         },
         "required": [
           "id",
+          "entity",
           "label",
           "type",
           "options",
           "hint",
+          "sortOrder",
+          "required",
           "hiddenFromRoles",
           "requiredAtSubmission"
         ]
@@ -59067,7 +59384,7 @@
           "type": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CandidateFieldType"
+                "$ref": "#/components/schemas/CustomFieldType"
               }
             ]
           },
@@ -59086,8 +59403,11 @@
           "hiddenFromRoles": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CandidateFieldHideableRole"
+              "$ref": "#/components/schemas/CustomFieldHideableRole"
             }
+          },
+          "required": {
+            "type": "boolean"
           },
           "requiredAtSubmission": {
             "type": "boolean"
@@ -59120,8 +59440,11 @@
           "hiddenFromRoles": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CandidateFieldHideableRole"
+              "$ref": "#/components/schemas/CustomFieldHideableRole"
             }
+          },
+          "required": {
+            "type": "boolean"
           },
           "requiredAtSubmission": {
             "type": "boolean"
@@ -60334,6 +60657,204 @@
           "page",
           "pageSize"
         ]
+      },
+      "CustomFieldResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomFieldEntity"
+              }
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomFieldType"
+              }
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hint": {
+            "type": "string",
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "hiddenFromRoles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldHideableRole"
+            }
+          },
+          "requiredAtSubmission": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "entity",
+          "label",
+          "type",
+          "options",
+          "hint",
+          "sortOrder",
+          "required",
+          "hiddenFromRoles",
+          "requiredAtSubmission"
+        ]
+      },
+      "CustomFieldPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateCustomFieldDto": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomFieldEntity"
+              }
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomFieldType"
+              }
+            ]
+          },
+          "options": {
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hint": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "hiddenFromRoles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldHideableRole"
+            }
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "requiredAtSubmission": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entity",
+          "label",
+          "type"
+        ]
+      },
+      "ReorderCustomFieldsDto": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomFieldEntity"
+              }
+            ]
+          },
+          "ids": {
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "entity",
+          "ids"
+        ]
+      },
+      "UpdateCustomFieldDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "options": {
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hint": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "hiddenFromRoles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldHideableRole"
+            }
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "requiredAtSubmission": {
+            "type": "boolean"
+          }
+        }
       },
       "CandidateImportPreviewResponse": {
         "type": "object",
@@ -71732,6 +72253,12 @@
                 },
                 {
                   "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               ],
               "nullable": true
@@ -87067,6 +87594,12 @@
                 },
                 {
                   "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               ],
               "nullable": true
@@ -87104,6 +87637,21 @@
           "text",
           "type",
           "mandatory"
+        ]
+      },
+      "CandidateFieldType": {
+        "type": "string",
+        "enum": [
+          "TEXT",
+          "NUMBER",
+          "DATE",
+          "BOOLEAN",
+          "SELECT",
+          "TEXTAREA",
+          "MULTISELECT",
+          "URL",
+          "EMAIL",
+          "PHONE"
         ]
       },
       "PortalRequiredCustomField": {

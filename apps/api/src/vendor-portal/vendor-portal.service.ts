@@ -27,7 +27,7 @@ import type { VendorSession } from '../auth/vendor-session.js';
 import {
   applyCustomChanges,
   normalizeCustomChanges,
-} from '../candidates/candidate-fields.js';
+} from '../custom-fields/custom-fields.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import type { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
@@ -590,8 +590,13 @@ export class VendorPortalService {
     candidateId: string,
     input: Record<string, unknown>,
   ): Promise<void> {
-    const defs = await tx.candidateField.findMany({
-      where: { agencyId, archivedAt: null, requiredAtSubmission: true },
+    const defs = await tx.customField.findMany({
+      where: {
+        agencyId,
+        entity: 'CANDIDATE',
+        archivedAt: null,
+        requiredAtSubmission: true,
+      },
       select: { id: true, label: true, type: true, options: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: CANDIDATE_FIELDS_MAX,

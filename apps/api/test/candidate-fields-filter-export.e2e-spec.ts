@@ -51,7 +51,7 @@ describe('Custom candidate fields: filter, sort, export (e2e)', () => {
       where: { createdById: { in: userIds } },
     });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
-    await prisma.candidateField.deleteMany({ where: { id: { in: fieldIds } } });
+    await prisma.customField.deleteMany({ where: { id: { in: fieldIds } } });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },

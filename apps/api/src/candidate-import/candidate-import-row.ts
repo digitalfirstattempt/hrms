@@ -7,6 +7,7 @@ import {
   type CandidateGender,
   type CandidateImportFieldKey,
   type CandidateSource,
+  type CustomFieldValue,
 } from '@fa/shared';
 import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
@@ -17,7 +18,7 @@ import { PHONE_MESSAGE } from '@fa/shared';
 import {
   normalizeCustomChanges,
   type FieldDef,
-} from '../candidates/candidate-fields.js';
+} from '../custom-fields/custom-fields.js';
 
 export type ImportRejectCode =
   | 'INVALID'
@@ -213,7 +214,7 @@ const NUMERIC = /^-?\d+(\.\d+)?$/;
 export function convertCustomCells(
   defs: FieldDef[],
   cells: Record<string, string>,
-): { values: Record<string, string | number | boolean> } | { reason: string } {
+): { values: Record<string, CustomFieldValue> } | { reason: string } {
   const byId = new Map(defs.map((d) => [d.id, d]));
   const input: Record<string, unknown> = {};
   for (const [id, text] of Object.entries(cells)) {
@@ -231,11 +232,17 @@ export function convertCustomCells(
       (IMPORT_NO as readonly string[]).includes(word)
     )
       input[id] = false;
+    else if (type === 'MULTISELECT')
+      // One cell holds the chosen options, separated by `;`.
+      input[id] = text
+        .split(';')
+        .map((o) => o.trim())
+        .filter((o) => o !== '');
     else input[id] = text;
   }
   try {
     const changes = normalizeCustomChanges(defs, input);
-    const values: Record<string, string | number | boolean> = {};
+    const values: Record<string, CustomFieldValue> = {};
     for (const [id, value] of Object.entries(changes)) {
       if (value !== null) values[id] = value;
     }

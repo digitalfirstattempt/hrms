@@ -7,7 +7,7 @@ import type { VendorSession } from '../auth/vendor-session.js';
 import {
   FIELD_GONE,
   missingRequiredSentence,
-} from '../candidates/candidate-fields.js';
+} from '../custom-fields/custom-fields.js';
 import type { CandidatesService } from '../candidates/candidates.service.js';
 import type { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -87,7 +87,7 @@ describe('VendorPortalService', () => {
     update: vi.fn(),
   };
   // The agency's required-at-submission fields and the candidate row lock (T-2406).
-  const candidateField = { findMany: vi.fn() };
+  const customField = { findMany: vi.fn() };
   const queryRaw = vi.fn();
   const user = { findFirst: vi.fn() };
   // The payout summaries of a page (T-2375): none unless a test gives some.
@@ -102,7 +102,7 @@ describe('VendorPortalService', () => {
   const tx = {
     requirement,
     candidate,
-    candidateField,
+    customField,
     $queryRaw: queryRaw,
     user,
     vendor: vendorRow,
@@ -1376,10 +1376,10 @@ describe('VendorPortalService', () => {
 
       beforeEach(() => {
         candidate.update.mockReset();
-        candidateField.findMany.mockReset();
+        customField.findMany.mockReset();
         queryRaw.mockReset();
         stored = { 'f-old': 'kept' };
-        candidateField.findMany.mockResolvedValue([qualification, shift]);
+        customField.findMany.mockResolvedValue([qualification, shift]);
         queryRaw.mockImplementation(() =>
           Promise.resolve([{ customFields: stored }]),
         );
@@ -1424,7 +1424,7 @@ describe('VendorPortalService', () => {
           'Fill in Qualification and Night shift on the candidate before submitting.',
         );
         // No values sent: the fields are not read and the candidate is not touched.
-        expect(candidateField.findMany).not.toHaveBeenCalled();
+        expect(customField.findMany).not.toHaveBeenCalled();
         expect(candidate.update).not.toHaveBeenCalled();
       });
 
@@ -1449,9 +1449,10 @@ describe('VendorPortalService', () => {
           customFields: { 'f-qual': '  B.Com ', 'f-shift': false },
         });
         // Only the vendor's agency's live required fields are the allowed set.
-        expect(candidateField.findMany).toHaveBeenCalledWith({
+        expect(customField.findMany).toHaveBeenCalledWith({
           where: {
             agencyId: AGENCY,
+            entity: 'CANDIDATE',
             archivedAt: null,
             requiredAtSubmission: true,
           },
@@ -1526,7 +1527,7 @@ describe('VendorPortalService', () => {
           ...body,
           customFields: {},
         });
-        expect(candidateField.findMany).not.toHaveBeenCalled();
+        expect(customField.findMany).not.toHaveBeenCalled();
         expect(candidate.update).not.toHaveBeenCalled();
         expect(createScreened).toHaveBeenCalled();
       });
@@ -1539,7 +1540,7 @@ describe('VendorPortalService', () => {
             customFields: { 'f-qual': 'B.Com' },
           }),
         ).rejects.toBeInstanceOf(NotFoundException);
-        expect(candidateField.findMany).not.toHaveBeenCalled();
+        expect(customField.findMany).not.toHaveBeenCalled();
         expect(candidate.update).not.toHaveBeenCalled();
       });
 

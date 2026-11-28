@@ -25,7 +25,10 @@ import {
   submissionSearch,
 } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { readCustomValues } from '../candidates/candidate-fields.js';
+import {
+  customValueText,
+  readCustomValues,
+} from '../custom-fields/custom-fields.js';
 import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import { outstandingOf, standingOf } from '../invoices/gst.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
@@ -75,15 +78,16 @@ export type BuilderDatasetDef = {
  * the caller's agency (T-986, D-933), oldest field first. The one place the offered list is built for the API.
  */
 export async function offeredColumns(
-  db: Pick<Prisma.TransactionClient, 'candidateField'>,
+  db: Pick<Prisma.TransactionClient, 'customField'>,
   user: Pick<Caller, 'role' | 'agencyId'>,
   dataset: BuilderDataset,
 ): Promise<BuilderColumn[]> {
   const fixed = builderColumnsFor(user.role, dataset);
   if (dataset !== 'CANDIDATES') return fixed;
-  const fields = await db.candidateField.findMany({
+  const fields = await db.customField.findMany({
     where: {
       agencyId: user.agencyId,
+      entity: 'CANDIDATE',
       archivedAt: null,
       // A field hidden from the caller's role is not offered as a column (T-990, D-945).
       ...(user.role === 'BOSS'
@@ -186,7 +190,7 @@ const candidates: BuilderDatasetDef = {
         ...Object.fromEntries(
           Object.entries(readCustomValues(r.customFields)).map(([id, v]) => [
             `${CUSTOM_COLUMN_PREFIX}${id}`,
-            typeof v === 'boolean' ? (v ? 'Yes' : 'No') : v,
+            customValueText(v),
           ]),
         ),
         code: padded('CAND', r.code),

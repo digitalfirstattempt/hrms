@@ -26,6 +26,7 @@ import {
   PHONE_PATTERN,
   type CandidateGender,
   type CandidateSource,
+  type CustomFieldValue,
 } from '@fa/shared';
 import { OptionalDay } from '../../common/optional-day.js';
 
@@ -232,11 +233,16 @@ export class CreateCandidateDto {
   @ApiPropertyOptional({
     type: 'object',
     additionalProperties: {
-      oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }],
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
       nullable: true,
     },
   })
   @IsOptional()
   @IsObject({ message: 'Custom fields must be an object.' })
-  customFields?: Record<string, string | number | boolean | null>;
+  customFields?: Record<string, CustomFieldValue | null>;
 }

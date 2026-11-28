@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CandidateField } from "@/lib/candidate-fields";
-import { customFieldsBody, customTexts, customValueLabel } from "./custom-fields";
+import { customFieldsBody, customTexts, customValueLabel, listOf, textOf } from "./custom-fields";
 
-const field = (id: string, type: CandidateField["type"], label = id): CandidateField => ({ id, label, type, options: [], hint: null, hiddenFromRoles: [], requiredAtSubmission: false });
+const field = (id: string, type: CandidateField["type"], label = id): CandidateField => ({ id, label, type, options: [], hint: null, entity: "CANDIDATE", sortOrder: 0, required: false, hiddenFromRoles: [], requiredAtSubmission: false });
 const fields = [field("t", "TEXT"), field("n", "NUMBER", "Vehicles"), field("d", "DATE"), field("b", "BOOLEAN"), field("s", "SELECT")];
 
 describe("customTexts", () => {
@@ -47,5 +47,53 @@ describe("customValueLabel", () => {
     expect(customValueLabel(field("n", "NUMBER"), 2.5)).toBe("2.5");
     expect(customValueLabel(field("t", "TEXT"), "Hindi")).toBe("Hindi");
     expect(customValueLabel(field("t", "TEXT"), undefined)).toBeNull();
+  });
+});
+
+const choice = (id: string, options: string[]): CandidateField => ({ ...field(id, "MULTISELECT"), options });
+
+describe("T-2419: the new field types", () => {
+  const all = [field("ta", "TEXTAREA"), field("u", "URL"), field("e", "EMAIL"), field("p", "PHONE"), choice("m", ["A", "B"])];
+
+  it("starts a several-choices field with its list (a copy) and none with an empty list", () => {
+    const stored = ["A", "B"];
+    const texts = customTexts(all, { m: stored, u: "https://x.in" });
+    expect(texts.m).toEqual(["A", "B"]);
+    expect(texts.m).not.toBe(stored);
+    expect(texts.u).toBe("https://x.in");
+    expect(customTexts(all, undefined).m).toEqual([]);
+    expect(customTexts(all, { m: [] }).m).toEqual([]);
+  });
+
+  it("sends the list of a several-choices field, and null for an empty or missing list", () => {
+    expect(customFieldsBody(all, { m: ["A"], ta: " long ", u: " https://x.in ", e: "a@b.co", p: "98765 43210" })).toEqual({
+      body: { m: ["A"], ta: "long", u: "https://x.in", e: "a@b.co", p: "98765 43210" },
+    });
+    expect(customFieldsBody(all, { m: [] }).body?.m).toBeNull();
+    expect(customFieldsBody(all, {}).body?.m).toBeNull();
+    expect(customFieldsBody(all, { m: "A" }).body?.m).toBeNull();
+  });
+
+  it("keeps a stale removed option in the list it sends (the API decides)", () => {
+    expect(customFieldsBody([choice("m", ["A"])], { m: ["A", "Gone"] }).body?.m).toEqual(["A", "Gone"]);
+  });
+
+  it("reads a list in a text field as empty text", () => {
+    expect(customFieldsBody([field("t", "TEXT")], { t: ["x"] }).body?.t).toBeNull();
+  });
+
+  it("prints a list joined by commas and nothing for an empty one", () => {
+    expect(customValueLabel(choice("m", ["A", "B"]), ["A", "B"])).toBe("A, B");
+    expect(customValueLabel(choice("m", ["A"]), [])).toBeNull();
+    expect(customValueLabel(field("u", "URL"), "https://x.in")).toBe("https://x.in");
+  });
+
+  it("textOf and listOf read each kind and the other as empty", () => {
+    expect(textOf("a")).toBe("a");
+    expect(textOf(["a"])).toBe("");
+    expect(textOf(undefined)).toBe("");
+    expect(listOf(["a"])).toEqual(["a"]);
+    expect(listOf("a")).toEqual([]);
+    expect(listOf(undefined)).toEqual([]);
   });
 });

@@ -24,6 +24,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CandidateImportModule } from './candidate-import/candidate-import.module.js';
 import { CandidatePrivacyModule } from './candidate-privacy/candidate-privacy.module.js';
 import { CandidatesModule } from './candidates/candidates.module.js';
+import { CustomFieldsModule } from './custom-fields/custom-fields.module.js';
 import { ChatModule } from './chat/chat.module.js';
 import { PlatformAdminsModule } from './platform-admins/platform-admins.module.js';
 import { PlatformNotificationEventsModule } from './platform-notification-events/platform-notification-events.module.js';
@@ -119,6 +120,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     RequirementsModule,
     PrescreeningModule,
     CandidatesModule,
+    CustomFieldsModule,
     CandidateImportModule,
     CandidatePrivacyModule,
     LeadsModule,

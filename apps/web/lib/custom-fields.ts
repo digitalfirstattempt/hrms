@@ -12,8 +12,21 @@ export type CustomFieldDef = Pick<components["schemas"]["CandidateFieldResponse"
 /** The values of a candidate, as the API sends them: field id to value. */
 export type CustomValues = components["schemas"]["CandidateResponse"]["customFields"];
 
-/** What each custom input holds while the form is open: field id to the typed text ("yes" or "no" for a yes or no field). */
-export type CustomTexts = Record<string, string>;
+/**
+ * What each custom input holds while the form is open: field id to the typed text ("yes" or "no" for a yes or no field),
+ * or the list of ticked options for a several-choices field.
+ */
+export type CustomTexts = Record<string, string | string[]>;
+
+/** The typed text of a field; a list (only a several-choices field holds one) reads as empty text. */
+export function textOf(value: string | string[] | undefined): string {
+  return typeof value === "string" ? value : "";
+}
+
+/** The ticked options of a field; text (only the other kinds hold it) reads as none. */
+export function listOf(value: string | string[] | undefined): string[] {
+  return Array.isArray(value) ? value : [];
+}
 
 /** What the API takes: field id to value, `null` clears. */
 export type CustomBody = NonNullable<components["schemas"]["CreateCandidateDto"]["customFields"]>;
@@ -23,14 +36,15 @@ export function customTexts(fields: readonly CustomFieldDef[], values: CustomVal
   const texts: CustomTexts = {};
   for (const field of fields) {
     const value = values?.[field.id];
-    texts[field.id] = value === undefined ? "" : typeof value === "boolean" ? (value ? "yes" : "no") : String(value);
+    texts[field.id] =
+      value === undefined ? (field.type === "MULTISELECT" ? [] : "") : Array.isArray(value) ? [...value] : typeof value === "boolean" ? (value ? "yes" : "no") : String(value);
   }
   return texts;
 }
 
 /**
  * The request value of every live field from the typed texts: empty clears (`null`), a number must be a number, a yes or
- * no field reads `yes` / `no`. A text that is not a number is the only thing the browser checks; the API checks the rest
+ * no field reads `yes` / `no`, a several-choices field sends its list (an empty list clears). A text that is not a number is the only thing the browser checks; the API checks the rest
  * (length, date, listed option) and its sentences show by the field.
  */
 export function customFieldsBody(
@@ -40,7 +54,12 @@ export function customFieldsBody(
   const body: CustomBody = {};
   const errors: Record<string, string> = {};
   for (const field of fields) {
-    const text = (texts[field.id] ?? "").trim();
+    if (field.type === "MULTISELECT") {
+      const chosen = listOf(texts[field.id]);
+      body[field.id] = chosen.length > 0 ? chosen : null;
+      continue;
+    }
+    const text = textOf(texts[field.id]).trim();
     if (text === "") {
       body[field.id] = null;
     } else if (field.type === "NUMBER") {
@@ -59,6 +78,7 @@ export function customFieldsBody(
 /** One stored value as the candidate sheet prints it, or `null` for none. */
 export function customValueLabel(field: CustomFieldDef, value: CustomValues[string] | undefined): string | null {
   if (value === undefined) return null;
+  if (Array.isArray(value)) return value.length > 0 ? value.join(", ") : null;
   if (field.type === "BOOLEAN") return value ? "Yes" : "No";
   if (field.type === "DATE" && typeof value === "string") return formatBusinessDate(value);
   return String(value);

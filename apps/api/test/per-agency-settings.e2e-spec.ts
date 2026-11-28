@@ -147,7 +147,7 @@ describe('Per-agency settings (e2e)', () => {
     await prisma.earningComponent.deleteMany({ where: own });
     await prisma.employerContributionComponent.deleteMany({ where: own });
     await prisma.rejectionReason.deleteMany({ where: own });
-    await prisma.candidateField.deleteMany({ where: own });
+    await prisma.customField.deleteMany({ where: own });
     await prisma.permissionOverride.deleteMany({ where: own });
     await prisma.pipelineStageRule.deleteMany({ where: own });
     await prisma.retentionRun.deleteMany({ where: own });

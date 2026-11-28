@@ -97,7 +97,7 @@ export * from "./data-recovery.js";
 export * from "./timesheets.js";
 export * from "./payroll-cost-sheet.js";
 export * from "./payroll-disbursement.js";
-export * from "./candidate-fields.js";
+export * from "./custom-fields.js";
 export * from "./mfa.js";
 export * from "./vendor-document-requests.js";
 

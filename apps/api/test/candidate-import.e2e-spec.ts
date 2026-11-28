@@ -125,7 +125,7 @@ describe('Candidate import (e2e)', () => {
     });
     await prisma.client.deleteMany({ where: { managerId: { in: userIds } } });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });
-    await prisma.candidateField.deleteMany({ where: { id: { in: fieldIds } } });
+    await prisma.customField.deleteMany({ where: { id: { in: fieldIds } } });
     // Lowest rung first: reportsToId restricts deletes.
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -615,7 +615,7 @@ describe('Candidate import (e2e)', () => {
       type: 'NUMBER' | 'SELECT',
       options: string[],
     ) => {
-      const row = await prisma.candidateField.create({
+      const row = await prisma.customField.create({
         data: {
           agencyId: BOOTSTRAP_AGENCY_ID,
           label: `${label} ${tag}`,
