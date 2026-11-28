@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { JoiningConfirmationService } from './joining-confirmation.service.js';
 import {
+  MAIL_SEND_FAILED,
   MailSendError,
   type MailMessage,
   type MailService,
@@ -210,9 +211,11 @@ describe('JoiningConfirmationService early exits', () => {
         submissionId: 's1',
         status: 'FAILED',
         toEmails: '',
-        error: 'Error: db blip',
+        error: MAIL_SEND_FAILED,
       }),
     ]);
+    // The reason is in the server log only (T-2398a).
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('db blip'));
     warn.mockRestore();
   });
 
@@ -247,26 +250,41 @@ describe('JoiningConfirmationService send history', () => {
     ]);
   });
 
-  it('records a FAILED row, logs it and does not throw on a refused send', async () => {
+  it('records a FAILED row with the plain sentence, logs the reason and does not throw on a refused send', async () => {
     const warn = quiet();
     const { svc, rows } = setup({ reportsTo: boss }, clientManager, {
       sendError: new MailSendError('relay said no'),
     });
     await expect(svc.send('s1')).resolves.toBeUndefined();
     expect(rows).toEqual([
-      expect.objectContaining({ status: 'FAILED', error: 'relay said no' }),
+      expect.objectContaining({ status: 'FAILED', error: MAIL_SEND_FAILED }),
     ]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('relay said no'));
     warn.mockRestore();
   });
 
-  it('cuts a long failure reason short', async () => {
+  it('never stores the relay host, port or driver text (T-2398a)', async () => {
+    const warn = quiet();
+    const { svc, rows } = setup({ reportsTo: boss }, clientManager, {
+      sendError: new MailSendError('connect ECONNREFUSED smtp.example.com:587'),
+    });
+    await svc.send('s1');
+    const error = rows[0]?.error;
+    expect(error).toBe(MAIL_SEND_FAILED);
+    expect(error).not.toMatch(/smtp\.example\.com|587|ECONNREFUSED/);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('smtp.example.com:587'),
+    );
+    warn.mockRestore();
+  });
+
+  it('stores the same short sentence for a very long reason', async () => {
     const warn = quiet();
     const { svc, rows } = setup({ reportsTo: boss }, clientManager, {
       sendError: new MailSendError('x'.repeat(900)),
     });
     await svc.send('s1');
-    expect(rows[0]?.error).toHaveLength(500);
+    expect(rows[0]?.error).toBe(MAIL_SEND_FAILED);
     warn.mockRestore();
   });
 

@@ -10,6 +10,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { requirementScope } from '../common/data-scope.js';
 import {
   MAIL_NOT_SET_UP,
+  MAIL_SEND_FAILED,
   MailSendError,
   MailService,
   type MailMessage,
@@ -88,8 +89,9 @@ export class RequirementReminderMailService {
       const reason =
         err instanceof MailSendError ? err.message : 'unknown error';
       this.logger.warn(`Requirement reminder email failed: ${reason}`);
+      // The relay's reason (host, port, driver text) stays in the log, like every mail attempt row (T-2398a).
       await this.record(caller.id, row.id, message, 'FAILED', {
-        error: reason.slice(0, 200),
+        error: MAIL_SEND_FAILED,
       });
       throw new BadGatewayException(FAILED);
     }

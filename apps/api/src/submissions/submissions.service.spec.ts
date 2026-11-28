@@ -15,6 +15,7 @@ import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { submissionSearch } from '../common/live-submission.js';
 import { candidateWriteScope, submissionScope } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { MAIL_SEND_FAILED } from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import {
@@ -1483,6 +1484,62 @@ describe('SubmissionsService', () => {
         }),
       ).rejects.toThrow(NotFoundException);
       expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('joiningEmails (T-1728, T-2398a)', () => {
+    const SENT_AT = new Date('2026-10-11T05:00:00Z');
+    const email = (status: 'SENT' | 'FAILED', error: string | null) => ({
+      id: OTHER,
+      toEmails: 'rec@x.test',
+      ccEmails: '',
+      subject: 'Joining confirmation',
+      status,
+      error,
+      createdAt: SENT_AT,
+    });
+    let joiningEmail: Record<'findMany' | 'count', ReturnType<typeof vi.fn>>;
+
+    beforeEach(() => {
+      joiningEmail = { findMany: vi.fn(), count: vi.fn() };
+      Object.assign(prisma, { joiningEmail });
+    });
+
+    it('shows an old row’s raw relay reason as the plain sentence, and null stays null', async () => {
+      joiningEmail.findMany.mockResolvedValueOnce([
+        email('FAILED', 'connect ECONNREFUSED smtp.example.com:587'),
+        email('SENT', null),
+      ]);
+      joiningEmail.count.mockResolvedValueOnce(2);
+      const page = await service.joiningEmails(as('TL'), SUBMISSION, {
+        page: 1,
+        pageSize: 20,
+      });
+      expect(joiningEmail.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { submissionId: SUBMISSION },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip: 0,
+          take: 20,
+        }),
+      );
+      expect(page.items.map((i) => i.error)).toEqual([MAIL_SEND_FAILED, null]);
+      expect(JSON.stringify(page)).not.toMatch(
+        /smtp\.example\.com|587|ECONNREFUSED/,
+      );
+      expect(page.items[0]?.createdAt).toBe(SENT_AT.toISOString());
+      expect(page.total).toBe(2);
+    });
+
+    it('is a 404 outside the caller’s scope', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.joiningEmails(as('RECRUITER'), SUBMISSION, {
+          page: 1,
+          pageSize: 20,
+        }),
+      ).rejects.toThrow(NotFoundException);
+      expect(joiningEmail.findMany).not.toHaveBeenCalled();
     });
   });
 
