@@ -33,6 +33,7 @@ import { indiaDay } from '../common/date-only.js';
 import { joinedLockStands, joinedWhere } from './joined-lock.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
+import { staffMailError } from '../mail/mail.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrescreeningService } from '../prescreening/prescreening.service.js';
 import type { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.response.js';
@@ -852,7 +853,12 @@ export class SubmissionsService {
       this.prisma.joiningEmail.count({ where }),
     ]);
     return {
-      items: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
+      // Rows saved before T-2398a may hold the relay's raw reason: staff see only the plain sentence.
+      items: rows.map((r) => ({
+        ...r,
+        error: staffMailError(r.error),
+        createdAt: r.createdAt.toISOString(),
+      })),
       total,
       page: query.page,
       pageSize: query.pageSize,

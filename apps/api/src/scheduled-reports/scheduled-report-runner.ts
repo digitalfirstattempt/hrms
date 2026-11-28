@@ -12,13 +12,23 @@ import {
   type BuilderDataset,
 } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
-import { MailSendError, MailService } from '../mail/mail.service.js';
+import {
+  MAIL_SEND_FAILED,
+  MailSendError,
+  MailService,
+} from '../mail/mail.service.js';
 import { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import { scheduledReportMail } from '../mail/scheduled-report-mail.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { builderRecipientRoles } from '../reports/builder-recipients.js';
 import { ReportBuilderService } from '../reports/report-builder.service.js';
 import { ReportsService } from '../reports/reports.service.js';
+import {
+  INTERRUPTED,
+  NO_RECIPIENT,
+  SAVED_REPORT_GONE,
+  UNKNOWN,
+} from './run-error.js';
 import { latestDue, reportDates } from './schedule-due.js';
 
 /** How often the runner looks for due schedules. */
@@ -29,13 +39,6 @@ const STALE_PENDING_MS = 10 * 60_000;
 
 const PAGE = 100;
 const MAX_ERROR_LENGTH = 300;
-const NO_RECIPIENT =
-  'None of the people this report goes to can get it any more.';
-const INTERRUPTED =
-  'The server stopped before this report was sent. It may not have gone out.';
-const SAVED_REPORT_GONE =
-  'The saved report was deleted, so this schedule sent nothing.';
-const UNKNOWN = 'The report could not be sent.';
 
 const SCHEDULE_SELECT = {
   id: true,
@@ -269,11 +272,16 @@ export class ScheduledReportRunner implements OnModuleDestroy {
 
   /**
    * The sentence a failed run stores: a Nest exception (not set up, over the row cap, no permission)
-   * and a relay failure already carry one; anything else is logged and stored as a plain line.
+   * already carries one. A relay failure stores `MAIL_SEND_FAILED` (staff read the last run) and its
+   * reason (host, port, driver text) goes to the log only (T-2398a). Anything else is logged and stored as a plain line.
    */
   private reasonOf(err: unknown): string {
-    if (err instanceof HttpException || err instanceof MailSendError) {
+    if (err instanceof HttpException) {
       return err.message.slice(0, MAX_ERROR_LENGTH);
+    }
+    if (err instanceof MailSendError) {
+      this.logger.warn(`A scheduled report email failed: ${err.message}`);
+      return MAIL_SEND_FAILED;
     }
     this.logger.error(
       `A scheduled report failed: ${err instanceof Error ? err.message : String(err)}`,

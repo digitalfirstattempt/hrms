@@ -13,7 +13,7 @@ import { inAgency } from '../common/agency.js';
 import { addDays, indiaDayStart, isRealDay } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { MailService } from '../mail/mail.service.js';
+import { MailService, staffMailError } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   ListNotificationEmailsQuery,
@@ -296,7 +296,8 @@ function toLogItem(row: EmailRow): NotificationEmailLogItem {
     toVendor: vendor !== null,
     ccCount: row.cc.length,
     status: row.status,
-    error: row.error,
+    // A FAILED row saved before T-2398a may hold the relay's raw reason; SKIPPED reasons are our own sentences.
+    error: row.status === 'FAILED' ? staffMailError(row.error) : row.error,
     createdAt: row.createdAt.toISOString(),
     sentAt: row.sentAt?.toISOString() ?? null,
   };

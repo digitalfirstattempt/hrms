@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   BadGatewayException,
+  Logger,
   ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { MailSendError, type MailService } from '../mail/mail.service.js';
+import {
+  MAIL_SEND_FAILED,
+  MailSendError,
+  type MailService,
+} from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { requirementReminderMail } from './requirement-reminder-mail.js';
 import { RequirementReminderMailService } from './requirement-reminder-mail.service.js';
@@ -78,7 +83,9 @@ describe('RequirementReminderMailService (T-1768)', () => {
       Promise.resolve({ messageId: 'm1' }),
     setUp = true,
   ) => {
-    const create = vi.fn((_args: { data: Record<string, unknown> }) => Promise.resolve({}));
+    const create = vi.fn((_args: { data: Record<string, unknown> }) =>
+      Promise.resolve({}),
+    );
     const mailSend = vi.fn((_m: unknown) => send());
     const svc = new RequirementReminderMailService(
       {
@@ -123,14 +130,23 @@ describe('RequirementReminderMailService (T-1768)', () => {
     );
   });
 
-  it('a refused relay is 502 and a FAILED row is written', async () => {
+  it('a refused relay is 502 and a FAILED row is written with the plain sentence, the reason only in the log (T-2398a)', async () => {
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const raw = 'Invalid login: 535 smtp.example.com:587 auth refused';
     const { svc, create } = make(row(['u1', 'u2']), () =>
-      Promise.reject(new MailSendError('535 refused')),
+      Promise.reject(new MailSendError(raw)),
     );
-    await expect(svc.send(caller, 'r1')).rejects.toThrow(BadGatewayException);
-    expect(create.mock.calls[0]![0].data).toMatchObject({
-      status: 'FAILED',
-      error: '535 refused',
-    });
+    const sent = svc.send(caller, 'r1');
+    await expect(sent).rejects.toThrow(BadGatewayException);
+    await expect(sent).rejects.toThrow(
+      'The email could not be sent. Try again later.',
+    );
+    const data = create.mock.calls[0]![0].data as { error: string };
+    expect(data).toMatchObject({ status: 'FAILED', error: MAIL_SEND_FAILED });
+    expect(data.error).not.toMatch(/smtp\.example\.com|587|535/);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(raw));
+    warn.mockRestore();
   });
 });
