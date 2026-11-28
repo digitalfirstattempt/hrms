@@ -75,6 +75,36 @@ describe("ReceivablePayable", () => {
     ]);
   });
 
+  it("reflows the tiles by the card's own width, never four across by viewport (T-2417)", async () => {
+    mocks.get.mockResolvedValue({ response: { ok: true }, data: OVERVIEW });
+    show();
+    await screen.findByText(formatPaise(1_180_000));
+    const grid = (label: string) => screen.getByText(label).closest("a")?.parentElement;
+    const totals = grid("Receivable from clients");
+    const clients = grid("Pending from clients");
+    const payouts = grid("Payouts due");
+    expect(totals?.className).toContain("@sm:grid-cols-2");
+    for (const row of [clients, payouts]) {
+      expect(row?.className).toContain("@sm:grid-cols-2");
+      expect(row?.className).toContain("@4xl:grid-cols-4");
+      expect(row?.className).not.toMatch(/(^|\s)(sm|md|lg|xl):grid-cols/);
+      expect(row?.parentElement?.className).toContain("@container");
+    }
+    expect(totals?.parentElement).toBe(clients?.parentElement);
+  });
+
+  it("shows a crore amount and a zero in full, as text the tile can wrap (T-2417)", async () => {
+    mocks.get.mockResolvedValue({
+      response: { ok: true },
+      data: { ...OVERVIEW, clientPendingCount: 1, clientPendingPaise: 1_000_000_000, clientPartialCount: 0, clientPartialPaise: 0 },
+    });
+    show();
+    const card = (label: string) => screen.getByText(label).closest("a")?.textContent ?? "";
+    await screen.findByText(formatPaise(1_180_000));
+    expect(card("Pending from clients")).toContain(`1 invoice · ${formatPaise(1_000_000_000)}`);
+    expect(card("Part paid by clients")).toContain(`0 invoices · ${formatPaise(0)}`);
+  });
+
   it.each(["TL", "RECRUITER"])("renders and asks for nothing for %s", (role) => {
     mocks.role = role;
     show();
