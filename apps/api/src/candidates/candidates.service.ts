@@ -25,6 +25,7 @@ import { FileStorageService } from '../common/file-storage.service.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { changedFieldIds } from '../custom-fields/custom-field-trail.js';
 import {
   applyCustomChanges,
   compareCustom,
@@ -603,11 +604,12 @@ export class CandidatesService {
     const changes = customFields
       ? await this.customChanges(db, owner.agencyId, owner.role, customFields)
       : null;
+    const values = changes ? applyCustomChanges({}, changes) : null;
     try {
       const row = await db.candidate.create({
         data: {
           ...columns,
-          ...(changes && { customFields: applyCustomChanges({}, changes) }),
+          ...(values && { customFields: values }),
           ownerId: owner.id,
           agencyId: owner.agencyId,
           // A vendor's candidate is always a vendor candidate, whatever the form said (T-2056, D-2121).
@@ -615,6 +617,13 @@ export class CandidatesService {
         },
         select: candidateSelect(),
       });
+      // Which fields were filled in, never the values (T-2420, D-22407).
+      await this.logCustomValueChange(
+        db,
+        owner,
+        row.id,
+        changedFieldIds({}, values ?? {}),
+      );
       return toResponse(row);
     } catch (error) {
       await this.explainUniqueViolation(
@@ -669,7 +678,7 @@ export class CandidatesService {
       // Written only while still active: archived in between (an archive landing after the scope
       // check) is a 404, never a write to an archived record. Same guard as `archive`.
       if (changes) {
-        await this.updateWithCustomFields(id, columns, changes);
+        await this.updateWithCustomFields(caller, id, columns, changes);
       } else {
         const { count } = await this.prisma.candidate.updateMany({
           where: { id, archivedAt: null },
@@ -713,10 +722,32 @@ export class CandidatesService {
   }
 
   /**
+   * One `candidate_custom_value_changes` row: who, when and the ids of the fields whose value changed (T-2420, D-22407,
+   * D-22420). Never a value, so the trail holds no personal data. Nothing is written when no value changed.
+   */
+  private async logCustomValueChange(
+    db: Pick<Prisma.TransactionClient, 'candidateCustomValueChange'>,
+    actor: Pick<Caller, 'id' | 'agencyId'>,
+    candidateId: string,
+    fieldIds: string[],
+  ): Promise<void> {
+    if (fieldIds.length === 0) return;
+    await db.candidateCustomValueChange.create({
+      data: {
+        agencyId: actor.agencyId,
+        candidateId,
+        fieldIds,
+        changedById: actor.id,
+      },
+    });
+  }
+
+  /**
    * The columns and the merged custom values in one transaction: the row is locked first, so two edits of different
    * custom fields at once both land instead of the later one overwriting the whole object.
    */
   private async updateWithCustomFields(
+    caller: Caller,
     id: string,
     columns: Prisma.CandidateUpdateManyMutationInput,
     changes: CustomChanges,
@@ -727,13 +758,17 @@ export class CandidatesService {
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!locked) throw new NotFoundException(NOT_FOUND);
+      const values = applyCustomChanges(locked.customFields, changes);
       await tx.candidate.update({
         where: { id },
-        data: {
-          ...columns,
-          customFields: applyCustomChanges(locked.customFields, changes),
-        },
+        data: { ...columns, customFields: values },
       });
+      await this.logCustomValueChange(
+        tx,
+        caller,
+        id,
+        changedFieldIds(locked.customFields, values),
+      );
     });
   }
 

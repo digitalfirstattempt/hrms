@@ -27,6 +27,7 @@ describe('CandidatesService custom fields', () => {
   const tx = {
     $queryRaw: vi.fn(),
     candidate: { update: vi.fn() },
+    candidateCustomValueChange: { create: vi.fn() },
   };
   const prisma = {
     candidate: {
@@ -37,6 +38,7 @@ describe('CandidatesService custom fields', () => {
       findUniqueOrThrow: vi.fn(),
     },
     customField: { findMany: vi.fn() },
+    candidateCustomValueChange: { create: vi.fn() },
     $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
   const service = new CandidatesService(
@@ -55,6 +57,8 @@ describe('CandidatesService custom fields', () => {
     prisma.customField.findMany.mockResolvedValue(defs);
     tx.$queryRaw.mockResolvedValue([{ customFields: { 'f-pick': 'Day' } }]);
     tx.candidate.update.mockResolvedValue({});
+    tx.candidateCustomValueChange.create.mockResolvedValue({});
+    prisma.candidateCustomValueChange.create.mockResolvedValue({});
   });
 
   it('writes the checked values on create and answers with them', async () => {
@@ -111,6 +115,77 @@ describe('CandidatesService custom fields', () => {
       },
     });
     expect(prisma.candidate.updateMany).not.toHaveBeenCalled();
+  });
+
+  // T-2420 (D-22407): the value trail holds field ids only, never a value.
+  describe('value audit trail', () => {
+    it('logs the filled-in field ids on create, with who and the agency, and no value', async () => {
+      await service.create(caller, {
+        name: 'Deepa',
+        phone,
+        customFields: { 'f-text': 'Secret Hindi', 'f-pick': 'Day' },
+      });
+      expect(prisma.candidateCustomValueChange.create).toHaveBeenCalledTimes(1);
+      const call = prisma.candidateCustomValueChange.create.mock.calls[0][0];
+      expect(call).toEqual({
+        data: {
+          agencyId: caller.agencyId,
+          candidateId: id,
+          fieldIds: ['f-pick', 'f-text'],
+          changedById: caller.id,
+        },
+      });
+      expect(JSON.stringify(call)).not.toContain('Secret Hindi');
+    });
+
+    it('writes no row when create sends no custom values or only clears', async () => {
+      await service.create(caller, { name: 'Deepa', phone });
+      await service.create(caller, { name: 'Deepa', phone, customFields: {} });
+      await service.create(caller, {
+        name: 'Deepa',
+        phone,
+        customFields: { 'f-text': null },
+      });
+      expect(prisma.candidateCustomValueChange.create).not.toHaveBeenCalled();
+    });
+
+    it('logs only the ids whose value changed on update, in the same transaction', async () => {
+      await service.update(caller, id, {
+        customFields: { 'f-text': 'Marathi', 'f-pick': 'Day' },
+      });
+      expect(tx.candidateCustomValueChange.create).toHaveBeenCalledWith({
+        data: {
+          agencyId: caller.agencyId,
+          candidateId: id,
+          fieldIds: ['f-text'],
+          changedById: caller.id,
+        },
+      });
+      expect(prisma.candidateCustomValueChange.create).not.toHaveBeenCalled();
+      expect(
+        JSON.stringify(tx.candidateCustomValueChange.create.mock.calls),
+      ).not.toContain('Marathi');
+    });
+
+    it('logs a cleared field and writes nothing when the edit changes no value', async () => {
+      await service.update(caller, id, { customFields: { 'f-pick': null } });
+      expect(
+        tx.candidateCustomValueChange.create.mock.calls[0][0].data.fieldIds,
+      ).toEqual(['f-pick']);
+      tx.candidateCustomValueChange.create.mockClear();
+      await service.update(caller, id, { customFields: { 'f-pick': 'Day' } });
+      expect(tx.candidateCustomValueChange.create).not.toHaveBeenCalled();
+    });
+
+    it('writes no row for an edit without custom values, or one that finds the candidate archived', async () => {
+      await service.update(caller, id, { currentCompany: 'Acme' });
+      expect(tx.candidateCustomValueChange.create).not.toHaveBeenCalled();
+      tx.$queryRaw.mockResolvedValue([]);
+      await expect(
+        service.update(caller, id, { customFields: { 'f-text': 'x' } }),
+      ).rejects.toThrow(NotFoundException);
+      expect(tx.candidateCustomValueChange.create).not.toHaveBeenCalled();
+    });
   });
 
   it('is a 404 when the candidate was archived while the edit waited for the lock', async () => {

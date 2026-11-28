@@ -23,20 +23,36 @@ const CALLER = {
 const RECRUITER = { ...CALLER, id: 'rec-1', role: 'RECRUITER' as const };
 const PAGE = { page: 1, pageSize: 20 } as never;
 
+const FULL = {
+  id: 'f1',
+  entity: 'CANDIDATE',
+  label: 'Languages',
+  type: 'TEXT',
+  options: [] as string[],
+  hint: null,
+  sortOrder: 0,
+  required: false,
+  hiddenFromRoles: [] as string[],
+  requiredAtSubmission: false,
+};
+
 function setup() {
   const field = {
     findMany: vi.fn().mockResolvedValue([]),
     findFirst: vi.fn().mockResolvedValue(null),
-    findFirstOrThrow: vi
-      .fn()
-      .mockResolvedValue({ id: 'f1', hiddenFromRoles: [] }),
+    findFirstOrThrow: vi.fn().mockResolvedValue(FULL),
     count: vi.fn().mockResolvedValue(0),
     aggregate: vi.fn().mockResolvedValue({ _max: { sortOrder: null } }),
-    create: vi.fn().mockResolvedValue({ id: 'f1', hiddenFromRoles: [] }),
-    update: vi.fn().mockResolvedValue({ id: 'f1', hiddenFromRoles: [] }),
+    create: vi.fn().mockResolvedValue(FULL),
+    update: vi.fn().mockResolvedValue(FULL),
     updateMany: vi.fn().mockResolvedValue({ count: 1 }),
   };
-  const tx = { customField: field, $executeRaw: vi.fn() };
+  const change = { create: vi.fn().mockResolvedValue({}) };
+  const tx = {
+    customField: field,
+    customFieldChange: change,
+    $executeRaw: vi.fn(),
+  };
   const prisma = {
     customField: field,
     $transaction: vi.fn((arg: unknown) =>
@@ -45,7 +61,12 @@ function setup() {
         : Promise.all(arg as unknown[]),
     ),
   };
-  return { field, tx, service: new CustomFieldsService(prisma as never) };
+  return {
+    field,
+    change,
+    tx,
+    service: new CustomFieldsService(prisma as never),
+  };
 }
 
 const unique = () =>
@@ -54,13 +75,7 @@ const unique = () =>
     clientVersion: '7',
   });
 
-const CURRENT = {
-  entity: 'CANDIDATE',
-  type: 'TEXT',
-  hiddenFromRoles: [],
-  required: false,
-  requiredAtSubmission: false,
-};
+const CURRENT = FULL;
 
 describe('CustomFieldsService', () => {
   describe('list', () => {
@@ -453,10 +468,7 @@ describe('CustomFieldsService', () => {
   describe('archive', () => {
     it('archives inside the agency and is a 404 when nothing was archived', async () => {
       const { field, service } = setup();
-      await expect(service.archive(CALLER, 'f1')).resolves.toEqual({
-        id: 'f1',
-        hiddenFromRoles: [],
-      });
+      await expect(service.archive(CALLER, 'f1')).resolves.toEqual(FULL);
       expect(field.updateMany).toHaveBeenCalledWith({
         where: { id: 'f1', agencyId: CALLER.agencyId, archivedAt: null },
         data: { archivedAt: expect.any(Date) },
@@ -477,7 +489,12 @@ describe('CustomFieldsService', () => {
     it('brings an archived field back at the end of its entity', async () => {
       const { field, tx, service } = setup();
       field.findFirst
-        .mockResolvedValueOnce({ entity: 'CLIENT', label: 'Region' })
+        .mockResolvedValueOnce({
+          ...FULL,
+          entity: 'CLIENT',
+          label: 'Region',
+          archivedAt: new Date('2026-11-01T00:00:00.000Z'),
+        })
         .mockResolvedValueOnce(null);
       field.aggregate.mockResolvedValue({ _max: { sortOrder: 4 } });
       await service.restore(CALLER, 'f1');
@@ -488,7 +505,7 @@ describe('CustomFieldsService', () => {
           agencyId: CALLER.agencyId,
           archivedAt: { not: null },
         },
-        select: { entity: true, label: true },
+        select: expect.objectContaining({ archivedAt: true, label: true }),
       });
       expect(field.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -541,7 +558,11 @@ describe('CustomFieldsService', () => {
     it('writes the positions in the given order and returns the list', async () => {
       const { field, service } = setup();
       field.findMany
-        .mockResolvedValueOnce([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
+        .mockResolvedValueOnce([
+          { id: 'a', entity: 'CLIENT', sortOrder: 0 },
+          { id: 'b', entity: 'CLIENT', sortOrder: 1 },
+          { id: 'c', entity: 'CLIENT', sortOrder: 2 },
+        ])
         .mockResolvedValueOnce([{ id: 'c', hiddenFromRoles: [] }]);
       const page = await service.reorder(CALLER, 'CLIENT', ['c', 'a', 'b']);
       expect(field.findMany).toHaveBeenNthCalledWith(1, {
@@ -550,7 +571,7 @@ describe('CustomFieldsService', () => {
           entity: 'CLIENT',
           archivedAt: null,
         },
-        select: { id: true },
+        select: { id: true, entity: true, sortOrder: true },
       });
       expect(field.updateMany.mock.calls.map((c) => c[0])).toEqual([
         {
@@ -588,6 +609,171 @@ describe('CustomFieldsService', () => {
       expect(field.updateMany).not.toHaveBeenCalled();
       expect(page).toMatchObject({ items: [], total: 0, pageSize: 1 });
     });
+  });
+});
+
+describe('definition change trail (T-2420, D-22407)', () => {
+  const base = {
+    agencyId: CALLER.agencyId,
+    changedById: CALLER.id,
+  };
+  const SNAP = {
+    label: 'Languages',
+    type: 'TEXT',
+    options: [],
+    hint: null,
+    sortOrder: 0,
+    required: false,
+    hiddenFromRoles: [],
+    requiredAtSubmission: false,
+    archivedAt: null,
+  };
+
+  it('create writes a CREATED row in the same transaction: who, agency, field id, no from', async () => {
+    const { change, service } = setup();
+    await service.create(CALLER, {
+      entity: 'CANDIDATE',
+      label: 'Languages',
+      type: 'TEXT',
+    });
+    expect(change.create).toHaveBeenCalledTimes(1);
+    expect(change.create).toHaveBeenCalledWith({
+      data: {
+        ...base,
+        entity: 'CANDIDATE',
+        fieldId: 'f1',
+        action: 'CREATED',
+        fromDefinition: undefined,
+        toDefinition: SNAP,
+      },
+    });
+  });
+
+  it('update writes UPDATED with the definition before and after', async () => {
+    const { field, change, service } = setup();
+    field.findFirst.mockResolvedValueOnce(FULL);
+    field.update.mockResolvedValue({ ...FULL, hint: 'Spoken' });
+    await service.update(CALLER, 'f1', { hint: 'Spoken' });
+    expect(change.create).toHaveBeenCalledWith({
+      data: {
+        ...base,
+        entity: 'CANDIDATE',
+        fieldId: 'f1',
+        action: 'UPDATED',
+        fromDefinition: SNAP,
+        toDefinition: { ...SNAP, hint: 'Spoken' },
+      },
+    });
+  });
+
+  it('archive writes ARCHIVED inside a transaction, with the archive time in the to side', async () => {
+    const { change, tx, service } = setup();
+    await service.archive(CALLER, 'f1');
+    const data = change.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({
+      ...base,
+      fieldId: 'f1',
+      action: 'ARCHIVED',
+      fromDefinition: SNAP,
+    });
+    expect(data.toDefinition.archivedAt).toEqual(expect.any(String));
+    expect(tx.customFieldChange).toBe(change);
+  });
+
+  it('archive of a missing field writes no row and is a 404', async () => {
+    const { field, change, service } = setup();
+    field.updateMany.mockResolvedValue({ count: 0 });
+    await expect(service.archive(CALLER, 'f1')).rejects.toThrow(
+      FIELD_NOT_FOUND,
+    );
+    expect(change.create).not.toHaveBeenCalled();
+  });
+
+  it('restore writes RESTORED from the archived definition to the live one', async () => {
+    const { field, change, service } = setup();
+    field.findFirst
+      .mockResolvedValueOnce({
+        ...FULL,
+        archivedAt: new Date('2026-11-01T00:00:00.000Z'),
+      })
+      .mockResolvedValueOnce(null);
+    await service.restore(CALLER, 'f1');
+    expect(change.create).toHaveBeenCalledWith({
+      data: {
+        ...base,
+        entity: 'CANDIDATE',
+        fieldId: 'f1',
+        action: 'RESTORED',
+        fromDefinition: { ...SNAP, archivedAt: '2026-11-01T00:00:00.000Z' },
+        toDefinition: SNAP,
+      },
+    });
+  });
+
+  it('reorder writes one REORDERED row per field that moved, with from and to position', async () => {
+    const { field, change, service } = setup();
+    field.findMany
+      .mockResolvedValueOnce([
+        { id: 'a', entity: 'CLIENT', sortOrder: 0 },
+        { id: 'b', entity: 'CLIENT', sortOrder: 1 },
+        { id: 'c', entity: 'CLIENT', sortOrder: 2 },
+      ])
+      .mockResolvedValueOnce([]);
+    await service.reorder(CALLER, 'CLIENT', ['a', 'c', 'b']);
+    expect(change.create.mock.calls.map((c) => c[0].data)).toEqual([
+      {
+        ...base,
+        entity: 'CLIENT',
+        fieldId: 'c',
+        action: 'REORDERED',
+        fromDefinition: { sortOrder: 2 },
+        toDefinition: { sortOrder: 1 },
+      },
+      {
+        ...base,
+        entity: 'CLIENT',
+        fieldId: 'b',
+        action: 'REORDERED',
+        fromDefinition: { sortOrder: 1 },
+        toDefinition: { sortOrder: 2 },
+      },
+    ]);
+  });
+
+  it('reorder in the same order, and a refused reorder, write no row', async () => {
+    const { field, change, service } = setup();
+    field.findMany
+      .mockResolvedValueOnce([{ id: 'a', entity: 'CLIENT', sortOrder: 0 }])
+      .mockResolvedValueOnce([]);
+    await service.reorder(CALLER, 'CLIENT', ['a']);
+    field.findMany.mockResolvedValueOnce([
+      { id: 'a', entity: 'CLIENT', sortOrder: 0 },
+    ]);
+    await expect(service.reorder(CALLER, 'CLIENT', ['x'])).rejects.toThrow(
+      REORDER_MISMATCH,
+    );
+    expect(change.create).not.toHaveBeenCalled();
+  });
+
+  it('a failed write (duplicate name) writes no row', async () => {
+    const { field, change, service } = setup();
+    field.create.mockRejectedValue(unique());
+    await expect(
+      service.create(CALLER, { entity: 'CANDIDATE', label: 'X', type: 'TEXT' }),
+    ).rejects.toThrow(ConflictException);
+    expect(change.create).not.toHaveBeenCalled();
+  });
+
+  it('never stores a record value: the snapshot has only definition keys', async () => {
+    const { change, service } = setup();
+    await service.create(CALLER, {
+      entity: 'CANDIDATE',
+      label: 'Languages',
+      type: 'TEXT',
+    });
+    expect(
+      Object.keys(change.create.mock.calls[0][0].data.toDefinition),
+    ).toEqual(Object.keys(SNAP));
   });
 });
 
