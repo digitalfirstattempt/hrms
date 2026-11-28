@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { REQUIREMENT_FILLED_RULES } from "@fa/shared";
 import {
+  autoReopenOf,
   confidentialOf,
   firstStepOf,
   LAST_REQUIREMENT_STEP,
@@ -454,6 +456,15 @@ describe("descriptionPreview", () => {
   });
 });
 
+describe("autoReopenOf", () => {
+  it("keeps a saved choice and starts at Yes when none is saved", () => {
+    expect(autoReopenOf(true)).toBe(true);
+    expect(autoReopenOf(false)).toBe(false);
+    expect(autoReopenOf(null)).toBe(true);
+    expect(autoReopenOf(undefined)).toBe(true);
+  });
+});
+
 describe("requirementReviewSections", () => {
   it("gives one card per field step, each editing its own step", () => {
     expect(requirementReviewSections(reviewInput()).map((s) => [s.key, s.title, s.step])).toEqual([
@@ -463,7 +474,7 @@ describe("requirementReviewSections", () => {
     ]);
   });
 
-  it("reads the role step, with no reason and no reopen row while the filled rule is off", () => {
+  it("reads the role step, with no reason row when nothing is requested", () => {
     const role = rowsOf(reviewInput({ location: "Pune" }), 0);
     expect(role.Client).toBe("Deepa Mills");
     expect(role["Job title"]).toBe("Customer support executive");
@@ -471,13 +482,32 @@ describe("requirementReviewSections", () => {
     expect(role.Location).toBe("Pune");
     expect(role.Status).toBe("Open");
     expect(role.Priority).toBe("Medium");
-    expect(role["Open it again if a joiner leaves"]).toBeNull();
+    expect(role["Open it again if a joiner leaves"]).toBe("Yes");
     expect("Reason" in role).toBe(false);
   });
 
   it("reads the reopen choice once a filled rule is set", () => {
     expect(rowsOf(reviewInput({}, { filledRule: "CLOSE", autoReopen: false }), 0)["Open it again if a joiner leaves"]).toBe("No");
     expect(rowsOf(reviewInput({}, { filledRule: "CLOSE", autoReopen: true }), 0)["Open it again if a joiner leaves"]).toBe("Yes");
+  });
+
+  it("reads the reopen choice step 1 shows (disabled) while the filled rule is off, never Not stated (T-2415)", () => {
+    expect(rowsOf(reviewInput({}, { filledRule: "OFF", autoReopen: true }), 0)["Open it again if a joiner leaves"]).toBe("Yes");
+    expect(rowsOf(reviewInput({}, { filledRule: "OFF", autoReopen: false }), 0)["Open it again if a joiner leaves"]).toBe("No");
+  });
+
+  it("reads the same reopen choice under every filled rule", () => {
+    for (const filledRule of REQUIREMENT_FILLED_RULES) {
+      for (const autoReopen of [true, false]) {
+        expect(rowsOf(reviewInput({}, { filledRule, autoReopen }), 0)["Open it again if a joiner leaves"]).toBe(autoReopen ? "Yes" : "No");
+      }
+    }
+  });
+
+  it("reads Yes for a requirement with no saved reopen choice, as step 1 starts it", () => {
+    for (const saved of [undefined, null]) {
+      expect(rowsOf(reviewInput({}, { filledRule: "OFF", autoReopen: autoReopenOf(saved) }), 0)["Open it again if a joiner leaves"]).toBe("Yes");
+    }
   });
 
   it("shows a Manager's hold request as the current status asking for the new one, with the reason", () => {
