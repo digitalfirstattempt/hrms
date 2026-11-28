@@ -123,7 +123,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {settingsMissing && (
           <div role="status" className="flex flex-col gap-2 rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning sm:flex-row sm:items-center sm:justify-between">
-            <p>First Attempt&apos;s GSTIN and state are not set, so no invoice can be raised yet.{canEditCompanySettings(me.role) ? "" : " Ask the Owner to set them."}</p>
+            <p>Your agency&apos;s GSTIN and state are not set, so no invoice can be raised yet.{canEditCompanySettings(me.role) ? "" : " Ask the Owner to set them."}</p>
             {canEditCompanySettings(me.role) && (
               <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
                 Set GST details

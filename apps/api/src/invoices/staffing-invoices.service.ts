@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { formatRupees } from '../payments/rupees.js';
 import {
+  CLIENT_NOT_APPROVED_MESSAGE,
   ignoredMinimumNote,
   NO_BILLING_MINIMUM,
   isQuarterEndMonth,
@@ -585,6 +586,10 @@ export class StaffingInvoicesService {
     }
     const company = await this.invoices.companyForRaise(caller);
     const client = await this.invoices.clientForBilling(caller, dto.clientId);
+    // Refused at preview, not only at raise, so the screen says so before Raise is pressed (T-2399, D-22397a).
+    if (client.approvalStatus !== 'APPROVED') {
+      throw new ConflictException(CLIENT_NOT_APPROVED_MESSAGE);
+    }
     if (!client.gstin) {
       throw new BadRequestException(
         `Add ${client.name}'s GSTIN on the client before raising an invoice.`,

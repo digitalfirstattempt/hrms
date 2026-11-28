@@ -156,7 +156,7 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         {settingsMissing && (
           <ErrorNote tone="warning">
-            First Attempt&apos;s GSTIN and state are not set yet. The Owner sets them under Company GST before an invoice can be raised.
+            Your agency&apos;s GSTIN and state are not set yet. The Owner sets them under Company GST before an invoice can be raised.
           </ErrorNote>
         )}
         <section aria-labelledby="billable-heading" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
@@ -282,7 +282,7 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
             <span className="tabular font-semibold">{formatPaise(subtotal)}</span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {data ? `${data.gstRatePercent}% GST` : "GST"} is added when you raise it: CGST + SGST in the same state as First Attempt, IGST otherwise.
+            {data ? `${data.gstRatePercent}% GST` : "GST"} is added when you raise it: CGST + SGST in the same state as your agency, IGST otherwise.
           </p>
         </div>
         <FormErrorNote />

@@ -27,7 +27,7 @@ export function CompanySettingsSheet({ open, onOpenChange, role }: { open: boole
           <SheetDescription>
             {canEdit
               ? "Shown on every invoice. Invoices already raised keep the GSTIN they were raised with."
-              : "First Attempt's GSTIN and state. Only the Owner can change them."}
+              : "Your agency's GSTIN and state. Only the Owner can change them."}
           </SheetDescription>
         </SheetHeader>
         {error ? (
