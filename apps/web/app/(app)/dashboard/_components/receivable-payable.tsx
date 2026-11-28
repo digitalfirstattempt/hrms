@@ -20,6 +20,8 @@ function countAndAmount(count: number, paise: number) {
  * from the same `standingWhere` the invoice list filters with, and link to that list with `standing=`.
  * All are `GET /payments/overview` over the caller's scope (a Manager sees their own clients and vendors); each links to
  * its list, the counts to the vendor payouts of that `bucket`.
+ * The tiles reflow by the card's own width (container queries, T-2417): the card sits in a half-width dashboard cell, so a
+ * viewport breakpoint gave four ~115px tiles at 1440px that clipped labels and amounts. Four across only from `@4xl`.
  */
 export function ReceivablePayable() {
   const me = useCurrentUser();
@@ -28,21 +30,23 @@ export function ReceivablePayable() {
   if (!allowed) return null;
   return (
     <DashboardCard id="receivable-payable-heading" title="Receivable and payable" icon={Scale}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <StatCard label="Receivable from clients" icon={ArrowDownLeft} tone="info" value={data && formatPaise(data.clientOutstandingPaise)} error={isError} href="/payments?tab=outstanding" />
-        <StatCard label="Payable to vendors" icon={ArrowUpRight} tone="warning" value={data && formatPaise(data.vendorPayoutsDuePaise)} error={isError} href="/payments?tab=vendors" />
-      </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Pending from clients" icon={Clock} tone="info" value={data && countAndAmount(data.clientPendingCount, data.clientPendingPaise)} error={isError} href="/payments?tab=outstanding&standing=OPEN" />
-        <StatCard label="Part paid by clients" icon={Hourglass} tone="warning" value={data && countAndAmount(data.clientPartialCount, data.clientPartialPaise)} error={isError} href="/payments?tab=outstanding&standing=PART_PAID" />
-        <StatCard label="Received from clients" icon={CircleCheck} tone="success" value={data && countAndAmount(data.clientPaidCount, data.clientPaidPaise)} error={isError} href="/invoices?standing=PAID" />
-        <StatCard label="Overdue from clients" icon={TriangleAlert} tone="danger" value={data && countAndAmount(data.clientOverdueCount, data.clientOverduePaise)} error={isError} href="/payments?tab=outstanding&standing=OVERDUE" />
-      </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Payouts pending approval" icon={Hourglass} tone="warning" value={data && String(data.payoutPendingApprovalCount)} error={isError} href="/payments?tab=vendors&bucket=PENDING_APPROVAL" />
-        <StatCard label="Payouts due" icon={Clock} tone="info" value={data && String(data.payoutDueCount)} error={isError} href="/payments?tab=vendors&bucket=DUE" />
-        <StatCard label="Payouts overdue" icon={TriangleAlert} tone="danger" value={data && String(data.payoutOverdueCount)} error={isError} href="/payments?tab=vendors&bucket=OVERDUE" />
-        <StatCard label="Payouts released" icon={CircleCheck} tone="success" value={data && String(data.payoutReleasedCount)} error={isError} href="/payments?tab=vendors&bucket=RELEASED" />
+      <div className="@container">
+        <div className="grid gap-3 @sm:grid-cols-2">
+          <StatCard label="Receivable from clients" icon={ArrowDownLeft} tone="info" value={data && formatPaise(data.clientOutstandingPaise)} error={isError} href="/payments?tab=outstanding" />
+          <StatCard label="Payable to vendors" icon={ArrowUpRight} tone="warning" value={data && formatPaise(data.vendorPayoutsDuePaise)} error={isError} href="/payments?tab=vendors" />
+        </div>
+        <div className="mt-3 grid gap-3 @sm:grid-cols-2 @4xl:grid-cols-4">
+          <StatCard label="Pending from clients" icon={Clock} tone="info" value={data && countAndAmount(data.clientPendingCount, data.clientPendingPaise)} error={isError} href="/payments?tab=outstanding&standing=OPEN" />
+          <StatCard label="Part paid by clients" icon={Hourglass} tone="warning" value={data && countAndAmount(data.clientPartialCount, data.clientPartialPaise)} error={isError} href="/payments?tab=outstanding&standing=PART_PAID" />
+          <StatCard label="Received from clients" icon={CircleCheck} tone="success" value={data && countAndAmount(data.clientPaidCount, data.clientPaidPaise)} error={isError} href="/invoices?standing=PAID" />
+          <StatCard label="Overdue from clients" icon={TriangleAlert} tone="danger" value={data && countAndAmount(data.clientOverdueCount, data.clientOverduePaise)} error={isError} href="/payments?tab=outstanding&standing=OVERDUE" />
+        </div>
+        <div className="mt-3 grid gap-3 @sm:grid-cols-2 @4xl:grid-cols-4">
+          <StatCard label="Payouts pending approval" icon={Hourglass} tone="warning" value={data && String(data.payoutPendingApprovalCount)} error={isError} href="/payments?tab=vendors&bucket=PENDING_APPROVAL" />
+          <StatCard label="Payouts due" icon={Clock} tone="info" value={data && String(data.payoutDueCount)} error={isError} href="/payments?tab=vendors&bucket=DUE" />
+          <StatCard label="Payouts overdue" icon={TriangleAlert} tone="danger" value={data && String(data.payoutOverdueCount)} error={isError} href="/payments?tab=vendors&bucket=OVERDUE" />
+          <StatCard label="Payouts released" icon={CircleCheck} tone="success" value={data && String(data.payoutReleasedCount)} error={isError} href="/payments?tab=vendors&bucket=RELEASED" />
+        </div>
       </div>
     </DashboardCard>
   );

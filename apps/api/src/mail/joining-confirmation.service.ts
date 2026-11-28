@@ -3,12 +3,11 @@ import { fromDbDate } from '../common/date-only.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { joiningConfirmationMail } from './joining-confirmation-mail.js';
 import {
+  MAIL_SEND_FAILED,
   MailSendError,
   MailService,
   type MailMessage,
 } from './mail.service.js';
-
-const ERROR_MAX = 500;
 
 /**
  * The confirmation a move to Joined emails (T-1639): recruiter, the vendor's mapped recruiter (T-2045) and vendor, the recruiter's reporting manager in CC. Every attempt, sent or refused, is a `joining_emails` row (T-1728). Best effort and
@@ -84,7 +83,8 @@ export class JoiningConfirmationService {
         joiningDate: s.joining ? fromDbDate(s.joining.joiningDate) : null,
         recruiterEmail: s.owner.email,
         vendorEmail: s.candidate.vendor?.contactEmail ?? null,
-        mappedRecruiterEmail: mapped && !mapped.archivedAt ? mapped.email : null,
+        mappedRecruiterEmail:
+          mapped && !mapped.archivedAt ? mapped.email : null,
         managerEmail: manager.archivedAt ? null : manager.email,
       });
       try {
@@ -95,8 +95,9 @@ export class JoiningConfirmationService {
       } catch (err) {
         const reason = err instanceof MailSendError ? err.message : String(err);
         this.logger.warn(`Joining confirmation email failed: ${reason}`);
+        // Staff read this row (GET /submissions/:id/joining-emails): the relay's reason stays in the log (T-2398a).
         await this.record(submissionId, message, 'FAILED', {
-          error: reason.slice(0, ERROR_MAX),
+          error: MAIL_SEND_FAILED,
         });
       }
     } catch (err) {
@@ -107,7 +108,7 @@ export class JoiningConfirmationService {
         submissionId,
         { to: '', subject: 'Joining confirmation (not built)', text: '' },
         'FAILED',
-        { error: reason.slice(0, ERROR_MAX) },
+        { error: MAIL_SEND_FAILED },
       );
     }
   }

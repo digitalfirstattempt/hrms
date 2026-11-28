@@ -48,6 +48,7 @@ import { slabRowsOf, type SlabRow } from "./jd-fields";
 import { useAskStatus, useCreateRequirement, useUpdateRequirement, useUploadJdFile, type Requirement } from "./queries";
 import { JD_FILE_ACCEPT, jdFileProblem } from "./requirement-jd-file";
 import {
+  autoReopenOf,
   confidentialOf,
   firstStepOf,
   LAST_REQUIREMENT_STEP,
@@ -108,7 +109,7 @@ export function RequirementWizardForm({
   const requesting = requirement !== null && statusNeedsRequest(role, requirement.status, status);
   const [priority, setPriority] = useState<RequirementPriority>(requirement?.priority ?? "MEDIUM");
   const [filledRule, setFilledRule] = useState<RequirementFilledRule>(requirement?.filledRule ?? "OFF");
-  const [autoReopen, setAutoReopen] = useState(requirement?.autoReopen ?? true);
+  const [autoReopen, setAutoReopen] = useState(autoReopenOf(requirement?.autoReopen));
   // Publish on website (T-1739): only Owner and Manager see it; the API refuses everyone else.
   const canPublish = canManageJobApplications(role);
   const [publish, setPublish] = useState(requirement?.publishedOnWebsite ?? false);

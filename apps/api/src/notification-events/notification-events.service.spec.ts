@@ -1,6 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import type { MailService } from '../mail/mail.service.js';
+import {
+  MAIL_NOT_SET_UP,
+  MAIL_SEND_FAILED,
+  type MailService,
+} from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { ListNotificationEmailsQuery } from './dto/notification-email-log.dto.js';
 import { NotificationEventsService } from './notification-events.service.js';
@@ -121,6 +125,37 @@ describe('NotificationEventsService.emails (T-2168)', () => {
       ccCount: 0,
     });
     expect(page.items[0]).not.toHaveProperty('text');
+  });
+
+  it('shows an old FAILED row’s raw relay reason as the plain sentence, keeps SKIPPED reasons and null (T-2398a)', async () => {
+    const at = new Date('2026-11-20T05:00:00.000Z');
+    const base = {
+      kind: 'TASK_ASSIGNED',
+      reminder: false,
+      subject: 'A task for you',
+      cc: [],
+      createdAt: at,
+      sentAt: null,
+      user: { name: 'Deepa', email: 'deepa@example.test' },
+      vendorUser: null,
+    };
+    const { service } = setup([
+      {
+        ...base,
+        id: 'e1',
+        status: 'FAILED',
+        error: 'Invalid login: 535 smtp.example.com:587 auth failed',
+      },
+      { ...base, id: 'e2', status: 'SKIPPED', error: MAIL_NOT_SET_UP },
+      { ...base, id: 'e3', status: 'SENT', error: null, sentAt: at },
+    ]);
+    const page = await service.emails(caller, query());
+    expect(page.items.map((i) => i.error)).toEqual([
+      MAIL_SEND_FAILED,
+      MAIL_NOT_SET_UP,
+      null,
+    ]);
+    expect(JSON.stringify(page)).not.toMatch(/smtp\.example\.com|587|535/);
   });
 });
 

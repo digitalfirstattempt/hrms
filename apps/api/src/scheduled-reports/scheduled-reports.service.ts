@@ -36,6 +36,7 @@ import type {
   ScheduledReportPage,
   ScheduledReportResponse,
 } from './dto/scheduled-report.response.js';
+import { staffRunError } from './run-error.js';
 import { followingDue, latestDue } from './schedule-due.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
@@ -107,7 +108,8 @@ function toResponse(row: Row, now: Date): ScheduledReportResponse {
       ? {
           dueAt: run.dueAt.toISOString(),
           status: run.status,
-          error: run.error,
+          // Old runs may hold a relay's raw reason: only known sentences show as stored (T-2398a, D-22398aa).
+          error: staffRunError(run.error),
           rowCount: run.rowCount,
           recipientCount: run.recipientCount,
         }

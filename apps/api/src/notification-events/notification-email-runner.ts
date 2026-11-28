@@ -7,6 +7,7 @@ import {
 } from '../common/create-notifications.js';
 import {
   MAIL_NOT_SET_UP,
+  MAIL_SEND_FAILED,
   MailSendError,
   MailService,
 } from '../mail/mail.service.js';
@@ -274,7 +275,9 @@ export class NotificationEmailRunner implements OnModuleDestroy {
         await this.settle(q.id, 'SENT', null);
       } catch (error) {
         if (!(error instanceof MailSendError)) throw error;
-        await this.settle(q.id, 'FAILED', error.message);
+        // The Owner reads the log (GET /notification-events/emails): the relay's reason stays in the server log (T-2398a).
+        this.logger.warn(`Notification email ${q.id} failed: ${error.message}`);
+        await this.settle(q.id, 'FAILED', MAIL_SEND_FAILED);
       }
     }
     return queued.length;
