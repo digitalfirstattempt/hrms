@@ -10,7 +10,7 @@ import { STAGES, STAGE_LABEL } from "./stages.js";
  * API reads only these columns, applies the caller's data scope to every row and refuses a column
  * the role may not see. Candidate phone, email and pay are deliberately not offered.
  */
-export const BUILDER_DATASETS = ["CANDIDATES", "SUBMISSIONS", "JOININGS", "INVOICES"] as const;
+export const BUILDER_DATASETS = ["CANDIDATES", "SUBMISSIONS", "JOININGS", "INVOICES", "VENDORS"] as const;
 export type BuilderDataset = (typeof BUILDER_DATASETS)[number];
 
 export const BUILDER_DATASET_LABEL: Record<BuilderDataset, string> = {
@@ -18,6 +18,7 @@ export const BUILDER_DATASET_LABEL: Record<BuilderDataset, string> = {
   SUBMISSIONS: "Submissions",
   JOININGS: "Joinings",
   INVOICES: "Invoices",
+  VENDORS: "Vendors",
 };
 
 export const BUILDER_DATASET_PURPOSE: Record<BuilderDataset, string> = {
@@ -25,6 +26,7 @@ export const BUILDER_DATASET_PURPOSE: Record<BuilderDataset, string> = {
   SUBMISSIONS: "Candidates put forward for a job, with their pipeline stage.",
   JOININGS: "Joinings that count (candidate at Joined), by joining date.",
   INVOICES: "Tax invoices raised to clients, with what is paid and what is still owed.",
+  VENDORS: "Partner agencies you work with, with who manages each and your custom vendor fields.",
 };
 
 /** What the date range filters on, per dataset: shown next to the From and To dates. */
@@ -33,6 +35,7 @@ export const BUILDER_DATE_LABEL: Record<BuilderDataset, string> = {
   SUBMISSIONS: "Date submitted",
   JOININGS: "Joining date",
   INVOICES: "Invoice date",
+  VENDORS: "Date added",
 };
 
 export const BUILDER_SEARCH_HINT: Record<BuilderDataset, string> = {
@@ -40,6 +43,7 @@ export const BUILDER_SEARCH_HINT: Record<BuilderDataset, string> = {
   SUBMISSIONS: "Search candidate, job or client",
   JOININGS: "Search candidate, job or client",
   INVOICES: "Search client or invoice number",
+  VENDORS: "Search name or code",
 };
 
 /** A dataset's optional extra filter: the allowed values and their labels. `noun` is what the filter is called on screen and in errors. */
@@ -55,6 +59,7 @@ export const BUILDER_FILTER: Record<BuilderDataset, BuilderFilter | null> = {
   // A joining that counts is always at Joined (D-095), so there is nothing to filter by.
   JOININGS: null,
   INVOICES: { noun: "standing", values: INVOICE_STANDINGS, label: INVOICE_STANDING_LABEL },
+  VENDORS: null,
 };
 
 /** The name of the Custom report tab on the Reports page, which sits after the report tabs for the roles that may use the builder. */
@@ -138,6 +143,15 @@ export const BUILDER_COLUMNS: Record<BuilderDataset, readonly BuilderColumn[]> =
     col("settled", "Paid and TDS", "MONEY", false),
     col("outstanding", "Outstanding", "MONEY", true),
   ],
+  // No contact phone, email, GSTIN or payout terms: the vendor's own details stay on the vendor screen (T-2423).
+  VENDORS: [
+    col("code", "Code", "CODE", true),
+    col("name", "Name", "TEXT", true),
+    col("city", "City", "TEXT", true),
+    col("status", "Status", "TEXT", true),
+    col("manager", "Manager", "TEXT", true),
+    col("added", "Date added", "TEXT", false),
+  ],
 };
 
 /** The columns this role is offered for a dataset, in display order. A column outside this list is rejected by the API. */
@@ -145,7 +159,7 @@ export function builderColumnsFor(role: Role, dataset: BuilderDataset): BuilderC
   return BUILDER_COLUMNS[dataset].filter((c) => c.isAllowed?.(role) ?? true);
 }
 
-/** Key prefix of a custom candidate field's column (T-986, D-933): `cf:<field id>`. */
+/** Key prefix of a custom field's column (candidates and vendors) (T-986, D-933): `cf:<field id>`. */
 export const CUSTOM_COLUMN_PREFIX = "cf:";
 
 /** The candidates dataset's column for one live custom candidate field: text, never ticked by default. */

@@ -9,6 +9,7 @@ import {
   MAX_VENDOR_CAP,
   MAX_VENDOR_SOURCING_CAPACITY,
   VENDOR_PAYOUT_KINDS,
+  type CustomFieldValue,
   VENDOR_EDIT_STATUSES,
   VENDOR_SPECIALTIES,
   VENDOR_TYPES,
@@ -25,6 +26,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -404,4 +406,25 @@ export class CreateVendorDto {
   @ValidateNested({ each: true })
   @Type(() => VendorWorkingLocationDto)
   workingLocations?: VendorWorkingLocationDto[];
+
+  /**
+   * Values of the agency's custom vendor fields (T-2423, D-22407), field id to value, checked against the live fields
+   * with entity VENDOR. On an edit only the fields sent change; `null` (or empty text) clears one. An id that is not a
+   * live field, or a value of the wrong type, is a 400 naming `customFields.<id>`.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
+      nullable: true,
+    },
+  })
+  @IsOptional()
+  @IsObject({ message: 'Custom fields must be an object.' })
+  customFields?: Record<string, CustomFieldValue | null>;
 }

@@ -29,6 +29,13 @@ import {
   namesPayoutTerms,
 } from '../vendor-payouts/payout-terms.js';
 import { payoutTotalsByVendor } from '../vendor-payouts/payout-totals.js';
+import {
+  applyCustomChanges,
+  normalizeCustomChanges,
+  readCustomValues,
+  type CustomChanges,
+} from '../custom-fields/custom-fields.js';
+import { hiddenFieldIds } from '../custom-fields/custom-fields.service.js';
 import type { CreateVendorDto } from './dto/create-vendor.dto.js';
 import type { ListVendorsQuery, VendorSort } from './dto/list-vendors.query.js';
 import type { UpdateVendorDto } from './dto/update-vendor.dto.js';
@@ -105,6 +112,7 @@ const VENDOR_SELECT = {
     orderBy: [{ city: 'asc' }, { state: 'asc' }],
   },
   verificationStatus: true,
+  customFields: true,
   /** The latest suspension; shown only while the vendor is suspended (T-854). */
   statusChanges: {
     where: { toStatus: 'SUSPENDED' },
@@ -318,6 +326,7 @@ function toResponse(
     agreementMimeType,
     agreementSizeBytes,
     agreementUploadedAt,
+    customFields,
     ...fields
   } = row;
   // The agreement columns are all set or all null (CHECK vendors_agreement_complete).
@@ -343,6 +352,7 @@ function toResponse(
     fields.status === 'SUSPENDED' ? (statusChanges[0] ?? null) : null;
   return {
     ...fields,
+    customFields: readCustomValues(customFields),
     suspension: suspended && {
       reason: suspended.reason,
       previousStatus: suspended.fromStatus,
@@ -413,7 +423,10 @@ export class VendorsService {
     const waiting = await filesWaitingByVendor(this.prisma, ids);
     const states = await vendorAgreementStates(this.prisma, ids);
     return {
-      items: rows.map((row) => toResponse(row, payouts, due, waiting, states)),
+      items: await this.hide(
+        caller,
+        rows.map((row) => toResponse(row, payouts, due, waiting, states)),
+      ),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -427,7 +440,7 @@ export class VendorsService {
       select: VENDOR_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   /** The vendor's submission caps and usage (T-880), for a vendor in the caller's scope. */
@@ -455,8 +468,13 @@ export class VendorsService {
     const ownerId = ownerIdFor(caller, dto.ownerId);
     await this.assertActiveManager(caller, ownerId);
     assertPayoutTerms(mergePayoutTerms(NO_PAYOUT_TERMS, dto));
+    const { customFields, ...columns } = dto;
+    const changes = customFields
+      ? await this.customChanges(this.prisma, caller, customFields)
+      : null;
     const row = await this.prisma.$transaction((tx) =>
-      this.insert(tx, dto, {
+      this.insert(tx, columns, {
+        customFields: changes && applyCustomChanges({}, changes),
         agencyId: caller.agencyId,
         ownerId,
         actorId: caller.id,
@@ -465,7 +483,7 @@ export class VendorsService {
         inTransaction,
       }),
     );
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   /**
@@ -528,8 +546,10 @@ export class VendorsService {
 
   private async insert(
     tx: Prisma.TransactionClient,
-    dto: CreateVendorDto,
+    dto: Omit<CreateVendorDto, 'customFields'>,
     ctx: {
+      /** Checked custom values; only a staff add carries any (the self-registration forms have no such field). */
+      customFields?: Prisma.InputJsonObject | null;
       agencyId: string;
       ownerId: string;
       actorId: string;
@@ -546,6 +566,7 @@ export class VendorsService {
     const created = await tx.vendor.create({
       data: {
         ...fields,
+        ...(ctx.customFields && { customFields: ctx.customFields }),
         agencyId: ctx.agencyId,
         ownerId: ctx.ownerId,
         createdById: ctx.actorId,
@@ -589,14 +610,23 @@ export class VendorsService {
     if (ownerId !== current.ownerId) {
       await this.assertActiveManager(caller, ownerId);
     }
+    const { customFields, ...dtoColumns } = dto;
+    const changes = customFields
+      ? await this.customChanges(this.prisma, caller, customFields)
+      : null;
     const row = await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. The scope check in `editable` ran before it,
       // so an Owner reassignment that landed in between is caught here (the pattern of
       // `ClientsService.update`; a vendor has no change log).
       const [before] = await tx.$queryRaw<
-        { ownerId: string; status: VendorStatus; gstin: string | null }[]
+        {
+          ownerId: string;
+          status: VendorStatus;
+          gstin: string | null;
+          customFields: Prisma.JsonValue;
+        }[]
       >`
-        SELECT "ownerId", "status", "gstin" FROM "vendors"
+        SELECT "ownerId", "status", "gstin", "customFields" FROM "vendors"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
@@ -621,7 +651,7 @@ export class VendorsService {
         });
         assertPayoutTerms(mergePayoutTerms(stored, dto));
       }
-      const { workingLocations, ...columns } = dto;
+      const { workingLocations, ...columns } = dtoColumns;
       if (workingLocations !== undefined) {
         await tx.vendorWorkingLocation.deleteMany({ where: { vendorId: id } });
         await tx.vendorWorkingLocation.createMany({
@@ -636,6 +666,10 @@ export class VendorsService {
         where: { id },
         data: {
           ...columns,
+          // Merged into the values read under the lock, so two edits of different fields at once both land.
+          ...(changes && {
+            customFields: applyCustomChanges(before.customFields, changes),
+          }),
           // Left out when the body names no manager, so a Manager's edit never writes back
           // the owner it read.
           ownerId: dto.ownerId === undefined ? undefined : ownerId,
@@ -656,7 +690,7 @@ export class VendorsService {
       }
       return updated;
     });
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   /**
@@ -676,7 +710,7 @@ export class VendorsService {
       where: { id },
       select: VENDOR_SELECT,
     });
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   /**
@@ -870,16 +904,62 @@ export class VendorsService {
     });
   }
 
-  /** The response of one vendor row, with what is owed and paid to it. */
-  private async respond(row: VendorRow): Promise<VendorResponse> {
+  /** The response of one vendor row, with what is owed and paid to it, and without the custom values hidden from the caller. */
+  private async respond(
+    caller: Caller,
+    row: VendorRow,
+  ): Promise<VendorResponse> {
     const today = indiaDay(new Date());
-    return toResponse(
+    const response = toResponse(
       row,
       await payoutTotalsByVendor(this.prisma, [row.id]),
       await dueCountsByVendor(this.prisma, [row.id], today),
       await filesWaitingByVendor(this.prisma, [row.id]),
       await vendorAgreementStates(this.prisma, [row.id]),
     );
+    return (await this.hide(caller, [response]))[0];
+  }
+
+  /** Drops the values of custom fields hidden from the caller's role (T-2423, D-22407); the Owner keeps every value. */
+  private async hide(
+    caller: Caller,
+    items: VendorResponse[],
+  ): Promise<VendorResponse[]> {
+    if (!caller.role || caller.role === 'BOSS') return items;
+    const hidden = await hiddenFieldIds(
+      this.prisma,
+      caller.agencyId,
+      caller.role,
+      'VENDOR',
+    );
+    if (hidden.size === 0) return items;
+    return items.map((item) => ({
+      ...item,
+      customFields: Object.fromEntries(
+        Object.entries(item.customFields).filter(([id]) => !hidden.has(id)),
+      ),
+    }));
+  }
+
+  /** Checks the custom values of a request against the agency's live vendor fields the caller's role can see. */
+  private async customChanges(
+    db: Pick<Prisma.TransactionClient, 'customField'>,
+    caller: Caller,
+    input: Record<string, unknown>,
+  ): Promise<CustomChanges> {
+    if (Object.keys(input).length === 0) return {};
+    const defs = await db.customField.findMany({
+      where: {
+        agencyId: caller.agencyId,
+        entity: 'VENDOR',
+        archivedAt: null,
+        ...(caller.role && caller.role !== 'BOSS'
+          ? { NOT: { hiddenFromRoles: { has: caller.role } } }
+          : {}),
+      },
+      select: { id: true, label: true, type: true, options: true },
+    });
+    return normalizeCustomChanges(defs, input);
   }
 
   /** An active vendor in the caller's scope, or 404. Writes start here. */

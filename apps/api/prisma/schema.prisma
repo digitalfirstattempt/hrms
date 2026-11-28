@@ -5945,6 +5945,10 @@ model Vendor {
   @@index([createdAt])
   @@index([agencyId])
   @@map("vendors")
+
+  /// Values of the agency's custom fields with entity VENDOR (T-2423, D-22407): `{ [custom_fields.id]: value }`.
+  /// Staff-only: never selected by the vendor portal or the public vendor forms. Written only through `VendorsService`; CHECK it is an object.
+  customFields Json @default("{}")
 }
 
 /// Temporary cover of a vendor's mapped recruiter (T-2315, D-22315, Excel FLOW-052): `toUser` is the vendor's recruiter from `startsOn` to `endsOn` (India days) and `fromUser` gets it back the day after. One PENDING or ACTIVE cover per vendor (partial unique index in the migration).

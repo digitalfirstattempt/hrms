@@ -137,6 +137,8 @@ describe('VendorsService', () => {
     findUniqueOrThrow: vi.fn(),
   };
   const user = { findFirst: vi.fn() };
+  // Custom vendor fields (T-2423): none hidden unless a test says so; see vendors.custom-fields.spec.ts.
+  const customField = { findMany: vi.fn() };
   // What is owed and paid to each vendor (T-702): none unless a test says so.
   const vendorPayout = { groupBy: vi.fn() };
   const vendorUser = {
@@ -172,6 +174,7 @@ describe('VendorsService', () => {
   };
   const prisma = {
     vendor,
+    customField,
     vendorPayout,
     vendorDocument,
     vendorDocumentRequest,
@@ -189,6 +192,7 @@ describe('VendorsService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    customField.findMany.mockResolvedValue([]);
     vendorPayout.groupBy.mockResolvedValue([]);
     vendorDocument.groupBy.mockResolvedValue([]);
     vendorDocumentRequest.groupBy.mockResolvedValue([]);
