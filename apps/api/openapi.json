@@ -40765,7 +40765,8 @@
                 "CANDIDATES",
                 "SUBMISSIONS",
                 "JOININGS",
-                "INVOICES"
+                "INVOICES",
+                "CLIENTS"
               ],
               "type": "string"
             }
@@ -40873,7 +40874,8 @@
                 "CANDIDATES",
                 "SUBMISSIONS",
                 "JOININGS",
-                "INVOICES"
+                "INVOICES",
+                "CLIENTS"
               ],
               "type": "string"
             }
@@ -41384,7 +41386,8 @@
                 "CANDIDATES",
                 "SUBMISSIONS",
                 "JOININGS",
-                "INVOICES"
+                "INVOICES",
+                "CLIENTS"
               ]
             }
           }
@@ -41801,7 +41804,8 @@
                 "CANDIDATES",
                 "SUBMISSIONS",
                 "JOININGS",
-                "INVOICES"
+                "INVOICES",
+                "CLIENTS"
               ],
               "type": "string"
             }
@@ -64116,6 +64120,28 @@
               }
             ]
           },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -64160,6 +64186,7 @@
           "primaryContact",
           "archivedAt",
           "archivedBy",
+          "customFields",
           "createdAt"
         ]
       },
@@ -64866,6 +64893,29 @@
           },
           "commercial": {
             "$ref": "#/components/schemas/SetClientCommercialDto"
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
+            }
           }
         },
         "required": [
@@ -65043,6 +65093,29 @@
             "format": "date",
             "nullable": true,
             "example": "2027-03-31"
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
+            }
           },
           "feeChangeReason": {
             "type": "string",
@@ -92882,7 +92955,8 @@
               "CANDIDATES",
               "SUBMISSIONS",
               "JOININGS",
-              "INVOICES"
+              "INVOICES",
+              "CLIENTS"
             ]
           },
           "title": {
@@ -92951,7 +93025,8 @@
               "CANDIDATES",
               "SUBMISSIONS",
               "JOININGS",
-              "INVOICES"
+              "INVOICES",
+              "CLIENTS"
             ]
           }
         },
@@ -93412,7 +93487,8 @@
               "CANDIDATES",
               "SUBMISSIONS",
               "JOININGS",
-              "INVOICES"
+              "INVOICES",
+              "CLIENTS"
             ]
           },
           "name": {
@@ -93493,7 +93569,8 @@
               "CANDIDATES",
               "SUBMISSIONS",
               "JOININGS",
-              "INVOICES"
+              "INVOICES",
+              "CLIENTS"
             ]
           },
           "name": {
@@ -93645,7 +93722,8 @@
               "CANDIDATES",
               "SUBMISSIONS",
               "JOININGS",
-              "INVOICES"
+              "INVOICES",
+              "CLIENTS"
             ]
           },
           "from": {

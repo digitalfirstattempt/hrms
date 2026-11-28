@@ -37,6 +37,12 @@ describe("report builder datasets", () => {
     }
   });
 
+  it("offers the clients dataset without fee, contact or tax columns (T-2421)", () => {
+    const keys = BUILDER_COLUMNS.CLIENTS.map((c) => c.key);
+    expect(keys).toEqual(["code", "name", "status", "manager", "added"]);
+    expect(builderColumnsFor("MANAGER", "CLIENTS")).toHaveLength(keys.length);
+  });
+
   it("gives every filter value a label", () => {
     for (const filter of Object.values(BUILDER_FILTER)) {
       for (const value of filter?.values ?? []) expect(filter?.label[value]).toBeTruthy();

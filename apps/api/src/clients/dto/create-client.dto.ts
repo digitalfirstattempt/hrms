@@ -9,6 +9,7 @@ import {
   CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
   GSTIN_PATTERN,
+  type CustomFieldValue,
   type ClientBillingCycle,
   type ClientDropPayoutRule,
   type ClientFeeCtcBasis,
@@ -24,6 +25,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsObject,
   IsISO8601,
   IsNotEmpty,
   IsOptional,
@@ -388,4 +390,25 @@ export class CreateClientDto {
   @ValidateNested()
   @Type(() => SetClientCommercialDto)
   commercial?: SetClientCommercialDto;
+
+  /**
+   * Values of the agency's custom client fields (T-2421, D-22407), field id to value. On an edit only the fields sent
+   * change; `null` (or empty text) clears one. An id that is not a live field, or a value of the wrong type, is a 400
+   * naming `customFields.<id>`.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
+      nullable: true,
+    },
+  })
+  @IsOptional()
+  @IsObject({ message: 'Custom fields must be an object.' })
+  customFields?: Record<string, CustomFieldValue | null>;
 }

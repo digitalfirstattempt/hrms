@@ -158,6 +158,7 @@ describe('ClientsService rules', () => {
       $queryRaw: queryRaw,
     };
     const prisma = {
+      customField: { findMany: vi.fn().mockResolvedValue([]) },
       client: { findFirst: clientFindFirst },
       user: { findFirst: userFindFirst },
       $transaction: vi.fn((fn: unknown) => {
@@ -567,6 +568,7 @@ describe('ClientsService queries and archive', () => {
     changeCount = vi.fn().mockResolvedValue(0);
 
     const prisma = {
+      customField: { findMany: vi.fn().mockResolvedValue([]) },
       client: {
         findFirst: clientFindFirst,
         findMany: clientFindMany,
@@ -1158,6 +1160,7 @@ describe('ClientsService: the drop payout rule (T-2367)', () => {
       $queryRaw: vi.fn().mockResolvedValue([{ ...LOCKED, ...FEES }]),
     };
     const prisma = {
+      customField: { findMany: vi.fn().mockResolvedValue([]) },
       client: { findFirst: clientFindFirst },
       user: { findFirst: vi.fn().mockResolvedValue({ id: MANAGER.id }) },
       $transaction: vi.fn((fn: unknown) =>

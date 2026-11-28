@@ -16,6 +16,7 @@ import {
   type ClientServiceType,
   type ClientSourcingFeeBasis,
   type ClientStatus,
+  type CustomFieldValue,
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
@@ -204,6 +205,20 @@ export class ClientResponse {
       'Who archived it (T-461). Null while active, and for clients archived before it was recorded.',
   })
   archivedBy: ClientManager | null;
+
+  /** Values of the agency's custom client fields by field id, without the ones hidden from the caller's role (T-2421, D-22407). */
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
+    },
+  })
+  customFields: Record<string, CustomFieldValue>;
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
