@@ -80,8 +80,8 @@ export const CUSTOM_FIELD_HIDEABLE_ROLES = ["MANAGER", "TL", "RECRUITER"] as con
 export type CustomFieldHideableRole = (typeof CUSTOM_FIELD_HIDEABLE_ROLES)[number];
 
 // Aliases of the candidate-only names (T-845), kept so existing code compiles.
-/** The types the candidate screens can fill in so far; the web grows it with the new input kinds (T-2420 on). */
-export const CANDIDATE_FIELD_TYPES = ["TEXT", "NUMBER", "DATE", "BOOLEAN", "SELECT"] as const satisfies readonly CustomFieldType[];
+/** Every type a candidate field can have (the web fills in all of them, T-2419). */
+export const CANDIDATE_FIELD_TYPES = CUSTOM_FIELD_TYPES;
 export type CandidateFieldType = CustomFieldType;
 export const CANDIDATE_FIELD_TYPE_LABEL = CUSTOM_FIELD_TYPE_LABEL;
 export const CANDIDATE_FIELD_ROLES = CUSTOM_FIELD_ROLES;

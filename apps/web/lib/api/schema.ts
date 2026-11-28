@@ -16008,7 +16008,7 @@ export interface components {
             sector?: string | null;
             cvSharedWith?: string | null;
             customFields?: {
-                [key: string]: (string | number | boolean) | null;
+                [key: string]: (string | number | boolean | string[]) | null;
             };
         };
         UpdateCandidateDto: {
@@ -16050,7 +16050,7 @@ export interface components {
             sector?: string | null;
             cvSharedWith?: string | null;
             customFields?: {
-                [key: string]: (string | number | boolean) | null;
+                [key: string]: (string | number | boolean | string[]) | null;
             };
             vendorRemark?: string | null;
         };
@@ -19537,7 +19537,7 @@ export interface components {
             channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
             answers?: components["schemas"]["PrescreenAnswerDto"][];
             customFields?: {
-                [key: string]: (string | number | boolean) | null;
+                [key: string]: (string | number | boolean | string[]) | null;
             };
         };
         ApplyLinkResponse: {
@@ -23525,7 +23525,7 @@ export interface components {
             requirementId: string;
             answers?: components["schemas"]["PrescreenAnswerDto"][];
             customFields?: {
-                [key: string]: (string | number | boolean) | null;
+                [key: string]: (string | number | boolean | string[]) | null;
             };
         };
         PortalQuestion: {
@@ -23537,7 +23537,7 @@ export interface components {
             mandatory: boolean;
         };
         /** @enum {string} */
-        CandidateFieldType: "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT";
+        CandidateFieldType: "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT" | "TEXTAREA" | "MULTISELECT" | "URL" | "EMAIL" | "PHONE";
         PortalRequiredCustomField: {
             /** Format: uuid */
             id: string;

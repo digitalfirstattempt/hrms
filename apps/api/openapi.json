@@ -59044,6 +59044,12 @@
                 },
                 {
                   "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               ],
               "nullable": true
@@ -59172,6 +59178,12 @@
                 },
                 {
                   "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               ],
               "nullable": true
@@ -72241,6 +72253,12 @@
                 },
                 {
                   "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               ],
               "nullable": true
@@ -87576,6 +87594,12 @@
                 },
                 {
                   "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               ],
               "nullable": true
@@ -87622,7 +87646,12 @@
           "NUMBER",
           "DATE",
           "BOOLEAN",
-          "SELECT"
+          "SELECT",
+          "TEXTAREA",
+          "MULTISELECT",
+          "URL",
+          "EMAIL",
+          "PHONE"
         ]
       },
       "PortalRequiredCustomField": {

@@ -1,6 +1,6 @@
 "use client";
 
-import { CANDIDATE_FIELD_HIDEABLE_ROLES, CANDIDATE_FIELD_HINT_MAX, CANDIDATE_FIELD_LABEL_MAX, CANDIDATE_FIELD_OPTIONS_MAX, CANDIDATE_FIELD_TYPES, CANDIDATE_FIELD_TYPE_LABEL, type CandidateFieldHideableRole, type CandidateFieldType, ROLE_LABEL } from "@fa/shared";
+import { CANDIDATE_FIELD_HIDEABLE_ROLES, CANDIDATE_FIELD_HINT_MAX, CANDIDATE_FIELD_LABEL_MAX, CANDIDATE_FIELD_OPTIONS_MAX, CUSTOM_FIELD_TYPES, CUSTOM_FIELD_TYPE_LABEL, type CandidateFieldHideableRole, type CustomFieldType, isChoiceFieldType, ROLE_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -27,7 +27,7 @@ function FieldForm({ field, onDone }: { field: CandidateField | null; onDone: ()
   const update = useUpdateCandidateField();
   const mutation = field ? update : create;
   const [label, setLabel] = useState(field?.label ?? "");
-  const [type, setType] = useState<CandidateFieldType>(field?.type ?? "TEXT");
+  const [type, setType] = useState<CustomFieldType>(field?.type ?? "TEXT");
   const [options, setOptions] = useState(field?.options.join("\n") ?? "");
   const [hint, setHint] = useState(field?.hint ?? "");
   const [hidden, setHidden] = useState<CandidateFieldHideableRole[]>(field?.hiddenFromRoles ?? []);
@@ -39,11 +39,11 @@ function FieldForm({ field, onDone }: { field: CandidateField | null; onDone: ()
     const found: Record<string, string> = {};
     if (!label.trim()) found.label = "Enter a name for the field.";
     const list = optionsFromText(options);
-    if (type === "SELECT" && list.length === 0) found.options = "Give at least one option.";
+    if (isChoiceFieldType(type) && list.length === 0) found.options = "Give at least one option.";
     if (required && hidden.length > 0) found.hidden = "A field that is required at submission cannot be hidden from anyone.";
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    const shared = { label: label.trim(), hint: hint.trim() || null, hiddenFromRoles: hidden, requiredAtSubmission: required, ...(type === "SELECT" ? { options: list } : {}) };
+    const shared = { label: label.trim(), hint: hint.trim() || null, hiddenFromRoles: hidden, requiredAtSubmission: required, ...(isChoiceFieldType(type) ? { options: list } : {}) };
     const done = () => {
       toast.success(field ? "Field saved." : "Field added.");
       onDone();
@@ -59,24 +59,27 @@ function FieldForm({ field, onDone }: { field: CandidateField | null; onDone: ()
         <DialogDescription>It appears on every candidate form and sheet. Staff fill it in per candidate. You can require it before a candidate is submitted, or hide it from some roles.</DialogDescription>
       </DialogHeader>
       <Field id="field-label" name="label" label="Name" required error={errors.label}>
-        <Input id="field-label" value={label} maxLength={CANDIDATE_FIELD_LABEL_MAX} onChange={(e) => setLabel(e.target.value)} placeholder="Preferred shift" />
+        <Input id="field-label" value={label} maxLength={CANDIDATE_FIELD_LABEL_MAX} onChange={(e) => {
+            setLabel(e.target.value);
+            if (mutation.error) mutation.reset();
+          }} placeholder="Preferred shift" />
       </Field>
       <Field id="field-type" name="type" label="Type" hint={field ? "The type cannot change once the field is added." : undefined}>
         <select
           id="field-type"
           value={type}
           disabled={field !== null}
-          onChange={(e) => setType(e.target.value as CandidateFieldType)}
+          onChange={(e) => setType(e.target.value as CustomFieldType)}
           className="h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
         >
-          {CANDIDATE_FIELD_TYPES.map((t) => (
+          {CUSTOM_FIELD_TYPES.map((t) => (
             <option key={t} value={t}>
-              {CANDIDATE_FIELD_TYPE_LABEL[t]}
+              {CUSTOM_FIELD_TYPE_LABEL[t]}
             </option>
           ))}
         </select>
       </Field>
-      {type === "SELECT" && (
+      {isChoiceFieldType(type) && (
         <Field id="field-options" name="options" label="Options" required error={errors.options} hint={`One per line, up to ${CANDIDATE_FIELD_OPTIONS_MAX}. Removing an option keeps it on candidates that already have it.`}>
           <Textarea id="field-options" rows={4} value={options} onChange={(e) => setOptions(e.target.value)} placeholder={"Day\nNight"} />
         </Field>

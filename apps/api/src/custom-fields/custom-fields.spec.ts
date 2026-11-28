@@ -395,7 +395,19 @@ describe('the types added by T-2419 (D-22407)', () => {
       expect(customFilterWhere(p, '+91 98765 43210')).toEqual({
         customFields: { path: ['p'], equals: '9876543210' },
       });
-      expect(() => customFilterWhere(p, '123')).toThrow(BadRequestException);
+    });
+
+    it('matches a partial phone by its digits and refuses non-digits', () => {
+      expect(customFilterWhere(p, '123')).toEqual({
+        customFields: { path: ['p'], string_contains: '123' },
+      });
+      expect(customFilterWhere(p, ' +98 76-5 ')).toEqual({
+        customFields: { path: ['p'], string_contains: '9876' + '5' },
+      });
+      expect(() => customFilterWhere(p, 'abc')).toThrow(BadRequestException);
+      expect(() => customFilterWhere(p, '98a')).toThrow(BadRequestException);
+      expect(() => customFilterWhere(p, ' ')).toThrow(BadRequestException);
+      expect(() => customFilterWhere(p, '+')).toThrow(BadRequestException);
     });
   });
 

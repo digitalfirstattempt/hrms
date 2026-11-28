@@ -245,6 +245,12 @@ function filterValue(
   }
 }
 
+/** The digits of a partial phone filter (spaces, dashes, brackets and a plus dropped), or null when it is not only digits. */
+function phoneDigits(text: string): string | null {
+  const digits = text.replace(/[\s().+-]/g, '');
+  return /^\d+$/.test(digits) ? digits : null;
+}
+
 function badField(key: string, message: string): BadRequestException {
   return new BadRequestException({
     statusCode: 400,
@@ -267,16 +273,29 @@ export function liveFieldOf(
 
 /**
  * The candidate `where` for "this custom field has this value" (T-986, D-933): an exact match, except text, which
- * matches when the stored text contains the typed text (case-sensitive: JSON paths have no case-insensitive mode).
+ * matches when the stored text contains the typed text (case-sensitive: JSON paths have no case-insensitive mode);
+ * a phone matches exactly for a full number and by digits inside it for a partial one.
  * A value of the wrong type is a 400 naming `customValue`.
  */
 export function customFilterWhere(
   def: FieldDef,
   text: string,
 ): Prisma.CandidateWhereInput {
+  const path = [def.id];
+  if (def.type === 'PHONE') {
+    // A full number matches exactly; a partial one matches the digits inside the stored 10 digits.
+    const full = normalizePhone(text.trim());
+    if (full !== null) return { customFields: { path, equals: full } };
+    const digits = phoneDigits(text.trim());
+    if (digits === null)
+      throw badField(
+        'customValue',
+        `Enter the digits of a phone number to filter ${def.label}.`,
+      );
+    return { customFields: { path, string_contains: digits } };
+  }
   const parsed = filterValue(def, text.trim());
   if (typeof parsed === 'string') throw badField('customValue', parsed);
-  const path = [def.id];
   switch (def.type) {
     case 'TEXT':
     case 'TEXTAREA':

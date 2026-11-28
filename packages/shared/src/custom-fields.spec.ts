@@ -58,7 +58,7 @@ describe("custom fields", () => {
   });
 
   it("keeps the old candidate names as aliases", () => {
-    expect([...CANDIDATE_FIELD_TYPES]).toEqual(["TEXT", "NUMBER", "DATE", "BOOLEAN", "SELECT"]);
+    expect([...CANDIDATE_FIELD_TYPES]).toEqual([...CUSTOM_FIELD_TYPES]);
     expect(CANDIDATE_FIELD_ROLES).toBe(CUSTOM_FIELD_ROLES);
     expect(CANDIDATE_FIELDS_MAX).toBe(CUSTOM_FIELDS_MAX_PER_ENTITY);
     expect(canManageCandidateFields("BOSS")).toBe(true);
