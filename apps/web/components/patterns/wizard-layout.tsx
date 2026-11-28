@@ -200,7 +200,9 @@ export function WizardLayout({
                   <ArrowLeft aria-hidden /> Previous
                 </Button>
               )}
-              <Button type={onContinue ? "button" : "submit"} onClick={onContinue} disabled={last && pending}>
+              {/* Keyed by type (T-2405): Continue re-renders this button as Submit before the browser runs the click's
+                  default action, so the same element would submit the form. A new key mounts a fresh element. */}
+              <Button key={onContinue ? "continue" : "submit"} type={onContinue ? "button" : "submit"} onClick={onContinue} disabled={last && pending}>
                 {last && pending ? pendingLabel : primaryLabel(current, steps.length, finalLabel, continueLabel)}
                 {!last && <ArrowRight aria-hidden />}
               </Button>

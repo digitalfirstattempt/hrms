@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropReason, notInterestedQuery, reprocessHint, reprocessLabel, type CandidateDrop } from "./not-interested";
+import { dropReason, notInterestedQuery, reprocessBlocked, reprocessHint, reprocessLabel, type CandidateDrop } from "./not-interested";
 
 const submissionDrop: CandidateDrop = {
   source: "SUBMISSION",
@@ -74,11 +74,43 @@ describe("reprocessHint", () => {
     expect(reprocessHint(submissionDrop, "2026-12-27")).toBeNull();
   });
 
-  it("has no hint for a call, which blocks no job", () => {
-    expect(reprocessHint(callDrop, "2026-12-01")).toBeNull();
+  it("explains the contact cool-down for a call before its day (T-2409)", () => {
+    expect(reprocessHint(callDrop, "2026-12-01")).toBe("Said not interested on a call; can be contacted again on 30 Dec 2026.");
+    expect(reprocessHint(callDrop, "2026-12-29")).toBe("Said not interested on a call; can be contacted again on 30 Dec 2026.");
+  });
+
+  it("has no hint for a call on its day and after it (T-2409)", () => {
+    expect(reprocessHint(callDrop, "2026-12-30")).toBeNull();
+    expect(reprocessHint(callDrop, "2027-01-15")).toBeNull();
+  });
+
+  it("has no hint for a submission drop with no job", () => {
+    expect(reprocessHint({ ...submissionDrop, job: null }, "2026-11-30")).toBeNull();
   });
 
   it("has no hint with no drop", () => {
     expect(reprocessHint(undefined, "2026-12-01")).toBeNull();
+  });
+});
+
+describe("reprocessBlocked (T-2409)", () => {
+  it("blocks a call before its day, the day before included", () => {
+    expect(reprocessBlocked(callDrop, "2026-12-01")).toBe(true);
+    expect(reprocessBlocked(callDrop, "2026-12-29")).toBe(true);
+  });
+
+  it("opens a call on its day and after it", () => {
+    expect(reprocessBlocked(callDrop, "2026-12-30")).toBe(false);
+    expect(reprocessBlocked(callDrop, "2027-03-01")).toBe(false);
+  });
+
+  it("never blocks a submission drop, which blocks only its own job", () => {
+    expect(reprocessBlocked(submissionDrop, "2026-11-30")).toBe(false);
+    expect(reprocessBlocked(submissionDrop, "2026-12-27")).toBe(false);
+  });
+
+  it("is false with no drop", () => {
+    expect(reprocessBlocked(null, "2026-12-01")).toBe(false);
+    expect(reprocessBlocked(undefined, "2026-12-01")).toBe(false);
   });
 });

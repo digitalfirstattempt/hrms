@@ -79,7 +79,11 @@ export class CandidateDropResponse {
   @ApiProperty({ type: String, format: 'date-time' })
   droppedAt: string;
 
-  /** The India day the same job can take the candidate again: `droppedAt` + 30 days (D-1727). Other jobs are open at once. */
+  /**
+   * The India day the candidate can be processed again. A dropped submission: `droppedAt` + `SAME_JOB_BLOCK_DAYS` (30,
+   * D-1727), for the same job only; other jobs are open at once. A Not interested call: `droppedAt` +
+   * `REENGAGE_COOLDOWN_DAYS` (90, D-185), the contact cool-down (T-2409).
+   */
   @ApiProperty({ type: String, format: 'date', example: '2026-12-26' })
   reprocessFrom: string;
 

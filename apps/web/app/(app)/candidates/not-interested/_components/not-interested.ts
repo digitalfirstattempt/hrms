@@ -25,8 +25,22 @@ export function reprocessLabel(drop: CandidateDrop | null | undefined, today: st
   return today >= drop.reprocessFrom ? "Now" : formatBusinessDate(drop.reprocessFrom);
 }
 
-/** The hint under the Re-process action: names the blocked job until `reprocessFrom`, else nothing. */
+/**
+ * The hint on the Re-process action until `reprocessFrom`, else nothing. A dropped submission names the blocked job
+ * (other jobs are open); a Not interested call explains the contact cool-down the API enforces (D-185, T-2409).
+ */
 export function reprocessHint(drop: CandidateDrop | null | undefined, today: string): string | null {
-  if (!drop?.job || today >= drop.reprocessFrom) return null;
+  if (!drop || today >= drop.reprocessFrom) return null;
+  if (drop.source === "CALL") return `Said not interested on a call; can be contacted again on ${formatBusinessDate(drop.reprocessFrom)}.`;
+  if (!drop.job) return null;
   return `${drop.job.title} opens again on ${formatBusinessDate(drop.reprocessFrom)}; other jobs are open now.`;
+}
+
+/**
+ * True while Re-process cannot work at all: a Not interested call before `reprocessFrom`, because re-processing needs a
+ * new Interested contact and the API refuses any contact inside the cool-down with a 409 (T-2409). A dropped
+ * submission blocks only its own job, so it is never blocked here.
+ */
+export function reprocessBlocked(drop: CandidateDrop | null | undefined, today: string): boolean {
+  return drop?.source === "CALL" && today < drop.reprocessFrom;
 }

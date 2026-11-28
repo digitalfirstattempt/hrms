@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Briefcase, ClipboardCheck, IndianRupee, UserSearch } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HelperPanel } from "./helper-panel";
 import { PinnedRecordCard } from "./pinned-record-card";
@@ -204,6 +206,43 @@ describe("WizardLayout", () => {
   it("makes the primary button the form's submit button without onContinue", () => {
     setup({ onContinue: undefined });
     expect(screen.getByRole("button", { name: /^Continue/ }).getAttribute("type")).toBe("submit");
+  });
+
+  it("does not submit the surrounding form when Continue opens the step whose button is Submit (T-2405)", async () => {
+    const onSubmit = vi.fn((event: FormEvent) => event.preventDefault());
+    // An edit wizard: Continue on every field step, the primary button submits only on Review.
+    function EditWizard() {
+      const [current, setCurrent] = useState(2);
+      const last = current === STEPS.length - 1;
+      // A real browser renders the step change (React's microtask) before the click's default action runs; flushSync
+      // does the same here, so a button that kept its element would now be type=submit and send the form.
+      const onContinue = () => flushSync(() => setCurrent((c) => c + 1));
+      return (
+        <form onSubmit={onSubmit}>
+          <WizardLayout
+            breadcrumb={[{ label: "Requirements", href: "/requirements" }, { label: "Edit requirement" }]}
+            title="Edit requirement"
+            back={{ label: "Back to requirements", href: "/requirements" }}
+            steps={STEPS}
+            current={current}
+            finalLabel="Save changes"
+            continueLabel="Continue to review"
+            onCancel={vi.fn()}
+            onContinue={last ? undefined : onContinue}
+          >
+            <p>Step {current}</p>
+          </WizardLayout>
+        </form>
+      );
+    }
+    render(<EditWizard />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /^Continue to review/ }));
+    expect(screen.getByRole("heading", { level: 2, name: "Review" })).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+    // The Review step's own button still saves.
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit).toHaveBeenCalledOnce();
   });
 
   it("puts extra footer actions next to Previous", () => {

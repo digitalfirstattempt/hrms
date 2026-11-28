@@ -130,6 +130,16 @@ export class RequirementReplacementDaysService {
     requirementId: string,
     dto: CreateReplacementDaysRequestDto,
   ): Promise<ReplacementDaysRequestResponse> {
+    // An unknown, archived or out-of-scope job is a 404 before any role answer (T-2407), so the 400 and 403 never
+    // confirm it exists. The same `where` as `lock`, which checks it again under the row lock.
+    const visible = await this.prisma.requirement.findFirst({
+      where: {
+        AND: [{ id: requirementId }, requirementScope(caller)],
+        archivedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!visible) throw new NotFoundException(NOT_FOUND);
     if (canDecideReplacementDays(caller.role)) {
       throw new BadRequestException(DIRECT);
     }

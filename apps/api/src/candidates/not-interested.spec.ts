@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
+import { REENGAGE_COOLDOWN_DAYS } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { SAME_JOB_BLOCK_DAYS } from '../submissions/submissions.service.js';
 import {
   ACTIVE_SUBMISSION,
   backInPipeline,
@@ -451,6 +453,24 @@ describe('reprocessFrom (T-2358, D-1727)', () => {
     expect(reprocessFrom(new Date('2027-01-31T06:00:00Z'))).toBe('2027-03-02');
     expect(reprocessFrom(new Date('2026-12-31T06:00:00Z'))).toBe('2027-01-30');
   });
+
+  it('defaults to SAME_JOB_BLOCK_DAYS and takes another window (T-2409)', () => {
+    const at = new Date('2026-11-10T10:00:00Z');
+    expect(reprocessFrom(at)).toBe(reprocessFrom(at, SAME_JOB_BLOCK_DAYS));
+    expect(reprocessFrom(at, REENGAGE_COOLDOWN_DAYS)).toBe('2027-02-08');
+    expect(reprocessFrom(at, 0)).toBe('2026-11-10');
+    expect(reprocessFrom(at, 1)).toBe('2026-11-11');
+  });
+
+  it('a window uses the India day too (T-2409)', () => {
+    // 18:50 UTC on 27 Nov is 00:20 on 28 Nov in India; + 90 days is 26 Feb 2027.
+    expect(
+      reprocessFrom(new Date('2026-11-27T18:50:00Z'), REENGAGE_COOLDOWN_DAYS),
+    ).toBe('2027-02-26');
+    expect(
+      reprocessFrom(new Date('2026-11-27T18:29:00Z'), REENGAGE_COOLDOWN_DAYS),
+    ).toBe('2027-02-25');
+  });
 });
 
 describe('newestDrop (T-2358)', () => {
@@ -516,9 +536,30 @@ describe('newestDrop (T-2358)', () => {
       status: 'NOT_INTERESTED',
       detail: 'Happy where she is',
       droppedAt: '2026-11-15T10:00:00.000Z',
-      reprocessFrom: '2026-12-15',
+      // The contact cool-down (90 days), not the same-job block (T-2409).
+      reprocessFrom: '2027-02-13',
       job: null,
     });
+  });
+
+  it('a Not interested call reopens after the contact cool-down, on the India day (T-2409)', () => {
+    // 19:00 UTC on 27 Nov is 28 Nov in India.
+    const at = new Date('2026-11-27T19:00:00Z');
+    const out = newestDrop(call({ createdAt: at }), []);
+    expect(out?.source).toBe('CALL');
+    expect(out?.reprocessFrom).toBe(reprocessFrom(at, REENGAGE_COOLDOWN_DAYS));
+    expect(out?.reprocessFrom).toBe('2027-02-26');
+    expect(out?.reprocessFrom).not.toBe(reprocessFrom(at));
+  });
+
+  it('a dropped submission still reopens after the same-job block (T-2409)', () => {
+    const at = new Date('2026-11-27T19:00:00Z');
+    const out = newestDrop(undefined, [
+      drop({ stageChanges: [{ createdAt: at }] }),
+    ]);
+    expect(out?.source).toBe('SUBMISSION');
+    expect(out?.reprocessFrom).toBe(reprocessFrom(at, SAME_JOB_BLOCK_DAYS));
+    expect(out?.reprocessFrom).toBe('2026-12-28');
   });
 
   it('prefers a drop newer than the call', () => {
