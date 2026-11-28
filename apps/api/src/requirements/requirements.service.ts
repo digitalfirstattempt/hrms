@@ -561,9 +561,7 @@ export class RequirementsService {
       commercialStatus,
       customFields: changes ? applyCustomChanges({}, changes) : undefined,
     });
-    const addedIds = changes
-      ? this.changedCustomIds({}, changes)
-      : [];
+    const addedIds = changes ? this.changedCustomIds({}, changes) : [];
     if (addedIds.length > 0) {
       await db.requirementChange.create({
         data: {
