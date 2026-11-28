@@ -43,6 +43,14 @@ describe("report builder datasets", () => {
     expect(builderColumnsFor("MANAGER", "CLIENTS")).toHaveLength(keys.length);
   });
 
+  it("offers a Jobs dataset with the fee behind canSeeRequirementFee (T-2422)", () => {
+    expect(BUILDER_DATASETS).toContain("REQUIREMENTS");
+    expect(BUILDER_DATASET_LABEL.REQUIREMENTS).toBe("Jobs");
+    const has = (role: (typeof ROLES)[number]) => builderColumnsFor(role, "REQUIREMENTS").some((c) => c.key === "jobFee");
+    expect(has("BOSS")).toBe(true);
+    expect(has("RECRUITER")).toBe(false);
+  });
+
   it("gives every filter value a label", () => {
     for (const filter of Object.values(BUILDER_FILTER)) {
       for (const value of filter?.values ?? []) expect(filter?.label[value]).toBeTruthy();

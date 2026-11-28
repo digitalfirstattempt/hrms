@@ -2528,6 +2528,10 @@ model Requirement {
   /// Forms sent through the public apply link (T-1645, D-1190).
   jobApplications          JobApplication[]
 
+  /// Values of the agency's REQUIREMENT custom fields (T-2422, D-22407): `{ [custom_fields.id]: value }`. Written only
+  /// through `RequirementsService` after it checked each value against its field; CHECK it is an object.
+  customFields Json @default("{}")
+
   @@index([clientId])
   @@index([createdById])
   @@index([archivedById])
@@ -2558,6 +2562,8 @@ model RequirementChange {
   /// The JD file's name before and after (T-2151b, D-22151b). Null = no file; a row that is not a JD file change has null on both sides.
   fromJdFileName      String?
   toJdFileName        String?
+  /// Ids of the custom fields whose value changed in this edit (T-2422, D-22422). Ids only, never a value.
+  customFieldIds      String[]            @default([])
   changedById         String
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt

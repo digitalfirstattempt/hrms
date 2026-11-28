@@ -173,6 +173,19 @@ describe('VendorPortalRequirementsService.findOne', () => {
     });
   });
 
+  it('never selects or returns a custom field value (D-22407, T-2422)', async () => {
+    const { prisma, service } = setup();
+    const one = await service.findOne(vendor, JOB_ID);
+    expect(one).not.toHaveProperty('customFields');
+    const select = prisma.requirement.findFirst.mock.calls[0]?.[0].select;
+    expect(select).not.toHaveProperty('customFields');
+    await service.list(vendor, query());
+    const listed = prisma.requirement.findMany.mock.calls[0]?.[0] as {
+      select: object;
+    };
+    expect(listed.select).not.toHaveProperty('customFields');
+  });
+
   it('is one 404 for a job that is not shared, closed, archived or unknown', async () => {
     const { prisma, service } = setup();
     prisma.requirement.findFirst.mockResolvedValue(null);

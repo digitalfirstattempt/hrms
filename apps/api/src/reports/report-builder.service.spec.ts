@@ -23,6 +23,10 @@ function setup(candidates = 0) {
       count: vi.fn().mockResolvedValue(candidates),
       findMany: vi.fn().mockResolvedValue([]),
     },
+    requirement: {
+      count: vi.fn().mockResolvedValue(0),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     submission: {
       count: vi.fn().mockResolvedValue(0),
       findMany: vi.fn().mockResolvedValue([]),
@@ -89,6 +93,88 @@ describe('ReportBuilderService', () => {
     );
     const where = JSON.stringify(db.submission.count.mock.calls[0][0]);
     expect(where).toContain('"managerId":"u1"');
+  });
+
+  describe('requirements dataset (T-2422, D-22407)', () => {
+    const job = {
+      id: 'r1',
+      code: 7,
+      title: 'Deepa job',
+      status: 'OPEN',
+      priority: 'HIGH',
+      openings: 2,
+      location: 'Pune',
+      createdAt: new Date('2026-10-10T00:00:00Z'),
+      customFields: { f1: 'Night', f2: ['A', 'B'], f3: true },
+      client: { name: 'Deepa Traders' },
+      feePaise: 5000,
+    };
+
+    it('offers cf: columns for live REQUIREMENT fields of the agency, minus those hidden from the role', async () => {
+      const { service, prisma } = setup();
+      prisma.customField.findMany.mockResolvedValue([
+        { id: 'f1', label: 'Shift' },
+      ]);
+      const cols = await service.columns(caller('MANAGER'), 'REQUIREMENTS', [
+        'title',
+        'cf:f1',
+      ]);
+      expect(cols.map((c) => c.key)).toEqual(['title', 'cf:f1']);
+      expect(prisma.customField.findMany.mock.calls[0][0].where).toEqual({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        entity: 'REQUIREMENT',
+        archivedAt: null,
+        NOT: { hiddenFromRoles: { has: 'MANAGER' } },
+      });
+    });
+
+    it('reads rows through the requirement scope with custom values as text, and the fee only for fee roles', async () => {
+      const { service, db, prisma } = setup(0);
+      prisma.customField.findMany.mockResolvedValue([
+        { id: 'f1', label: 'Shift' },
+        { id: 'f2', label: 'Perks' },
+      ]);
+      db.requirement.count.mockResolvedValue(1);
+      db.requirement.findMany.mockResolvedValue([job]);
+      const res = await service.preview(
+        caller('MANAGER'),
+        'REQUIREMENTS',
+        query(['title', 'cf:f1', 'cf:f2']),
+        NOW,
+      );
+      expect(JSON.stringify(db.requirement.count.mock.calls[0][0])).toContain(
+        '"managerId":"u1"',
+      );
+      expect(
+        JSON.stringify(db.requirement.findMany.mock.calls[0][0]),
+      ).toContain('"customFields":true');
+      expect(res.items[0].cells).toEqual(['Deepa job', 'Night', 'A, B']);
+    });
+
+    it('drops a custom column the role may not read', async () => {
+      const { service, prisma } = setup();
+      prisma.customField.findMany.mockResolvedValue([]);
+      await expect(
+        service.preview(
+          caller('MANAGER'),
+          'REQUIREMENTS',
+          query(['title', 'cf:hidden']),
+          NOW,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('keeps the job fee behind the fee roles', async () => {
+      const { service } = setup();
+      await expect(
+        service.preview(
+          caller('RECRUITER'),
+          'REQUIREMENTS',
+          query(['title', 'jobFee']),
+          NOW,
+        ),
+      ).rejects.toThrow('You cannot use one of the columns you chose.');
+    });
   });
 
   it('rejects a column outside the dataset, an unknown one and a repeat', async () => {

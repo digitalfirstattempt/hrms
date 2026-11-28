@@ -117,9 +117,11 @@ describe('RequirementsService rules', () => {
     archivedBy: null,
     client: { id: id(30), code: 1, name: 'Deepa Traders' },
     assignments: [],
+    customFields: {},
   };
   let prisma: {
     client: { findFirst: ReturnType<typeof vi.fn> };
+    customField: { findMany: ReturnType<typeof vi.fn> };
     user: Record<'findFirst' | 'findMany', ReturnType<typeof vi.fn>>;
     notification: { createMany: ReturnType<typeof vi.fn> };
     notificationEventSetting: { findMany: ReturnType<typeof vi.fn> };
@@ -182,6 +184,7 @@ describe('RequirementsService rules', () => {
   beforeEach(() => {
     prisma = {
       client: { findFirst: vi.fn() },
+      customField: { findMany: vi.fn().mockResolvedValue([]) },
       user: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
@@ -449,6 +452,7 @@ describe('RequirementsService rules', () => {
     expect(prisma.requirement.create.mock.calls[0][0].data).toStrictEqual({
       clientId: id(30),
       title: 'Deepa',
+      customFields: undefined,
       openings: 1,
       status: undefined,
       priority: 'HIGH',
@@ -819,6 +823,7 @@ describe('RequirementsService rules', () => {
           toPriority: 'MEDIUM',
           fromFeePaise: null,
           toFeePaise: 1_500_000,
+          customFieldIds: [],
           changedById: id(1),
         },
       });
@@ -1265,6 +1270,7 @@ describe('RequirementsService rules', () => {
           toPriority: 'MEDIUM',
           fromFeePaise: 10000,
           toFeePaise: 10000,
+          customFieldIds: [],
           changedById: id(1),
         },
       });

@@ -624,6 +624,7 @@ describe('Report builder (e2e, T-797)', () => {
         columns: [
           {
             CANDIDATES: 'name',
+            REQUIREMENTS: 'title',
             SUBMISSIONS: 'candidate',
             JOININGS: 'candidate',
             INVOICES: 'number',

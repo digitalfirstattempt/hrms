@@ -11,6 +11,7 @@ import {
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_SALARY_BASES,
   REQUIREMENT_STATUSES,
+  type CustomFieldValue,
   ROLES,
   type Page,
   type RequirementApprovalStatus,
@@ -264,6 +265,20 @@ export class RequirementResponse {
       'Who archived it (T-461). Null while active, and for requirements archived before it was recorded.',
   })
   archivedBy: AssigneeSummary | null;
+
+  /** Values of the job's custom fields the caller's role may see (T-2422, D-22407), field id to value. */
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
+    },
+  })
+  customFields: Record<string, CustomFieldValue>;
 }
 
 export class RequirementPage implements Page<RequirementResponse> {

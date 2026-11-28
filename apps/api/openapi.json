@@ -40763,6 +40763,7 @@
             "schema": {
               "enum": [
                 "CANDIDATES",
+                "REQUIREMENTS",
                 "SUBMISSIONS",
                 "JOININGS",
                 "INVOICES",
@@ -40872,6 +40873,7 @@
             "schema": {
               "enum": [
                 "CANDIDATES",
+                "REQUIREMENTS",
                 "SUBMISSIONS",
                 "JOININGS",
                 "INVOICES",
@@ -41384,6 +41386,7 @@
               "type": "string",
               "enum": [
                 "CANDIDATES",
+                "REQUIREMENTS",
                 "SUBMISSIONS",
                 "JOININGS",
                 "INVOICES",
@@ -41802,6 +41805,7 @@
             "schema": {
               "enum": [
                 "CANDIDATES",
+                "REQUIREMENTS",
                 "SUBMISSIONS",
                 "JOININGS",
                 "INVOICES",
@@ -56642,6 +56646,28 @@
                 "$ref": "#/components/schemas/AssigneeSummary"
               }
             ]
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
           }
         },
         "required": [
@@ -56678,7 +56704,8 @@
           "assignments",
           "createdAt",
           "archivedAt",
-          "archivedBy"
+          "archivedBy",
+          "customFields"
         ]
       },
       "RejectRequirementDto": {
@@ -57215,6 +57242,13 @@
             "nullable": true,
             "description": "The JD file name after the change (T-2151b). Null = removed, or not a JD file change."
           },
+          "customFieldIds": {
+            "description": "Ids of the custom fields whose value changed (T-2422). Ids only, never the values.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "changedBy": {
             "$ref": "#/components/schemas/AssigneeSummary"
           },
@@ -57237,6 +57271,7 @@
           "toReplacementDays",
           "fromJdFileName",
           "toJdFileName",
+          "customFieldIds",
           "changedBy",
           "createdAt"
         ]
@@ -57455,6 +57490,29 @@
           },
           "publishOnWebsite": {
             "type": "boolean"
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
+            }
           }
         },
         "required": [
@@ -57619,6 +57677,29 @@
           },
           "publishOnWebsite": {
             "type": "boolean"
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
+            }
           }
         }
       },
@@ -92953,6 +93034,7 @@
             "type": "string",
             "enum": [
               "CANDIDATES",
+              "REQUIREMENTS",
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES",
@@ -93023,6 +93105,7 @@
             "type": "string",
             "enum": [
               "CANDIDATES",
+              "REQUIREMENTS",
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES",
@@ -93485,6 +93568,7 @@
             "type": "string",
             "enum": [
               "CANDIDATES",
+              "REQUIREMENTS",
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES",
@@ -93567,6 +93651,7 @@
             "type": "string",
             "enum": [
               "CANDIDATES",
+              "REQUIREMENTS",
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES",
@@ -93720,6 +93805,7 @@
             "type": "string",
             "enum": [
               "CANDIDATES",
+              "REQUIREMENTS",
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES",

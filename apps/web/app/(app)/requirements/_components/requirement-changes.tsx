@@ -61,6 +61,12 @@ function ChangeLines({ change }: { change: RequirementChange }) {
           <span className="font-medium">JD file</span> {change.fromJdFileName ?? "None"} → {change.toJdFileName ?? "Removed"}
         </span>
       )}
+      {change.customFieldIds.length > 0 && (
+        <span>
+          <span className="font-medium">Custom fields</span> changed (
+          {change.customFieldIds.length})
+        </span>
+      )}
       {change.fromFeePaise !== change.toFeePaise && (
         <span>
           <span className="font-medium">Fee</span>{" "}
