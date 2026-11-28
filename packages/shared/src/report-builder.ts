@@ -69,8 +69,6 @@ export const BUILDER_FILTER: Record<BuilderDataset, BuilderFilter | null> = {
   JOININGS: null,
   INVOICES: { noun: "standing", values: INVOICE_STANDINGS, label: INVOICE_STANDING_LABEL },
   CLIENTS: null,
-  ],
-
   VENDORS: null,
 };
 
@@ -166,7 +164,22 @@ export const BUILDER_COLUMNS: Record<BuilderDataset, readonly BuilderColumn[]> =
     col("settled", "Paid and TDS", "MONEY", false),
     col("outstanding", "Outstanding", "MONEY", true),
   ],
-/** Key prefix of a custom field column (candidates T-986, D-933; clients T-2421; jobs T-2422; vendors T-2423): `cf:<field id>`. */
+  // No fee, contact or GSTIN column: the client's money and people are not for a bulk export (T-2421, D-22421).
+  CLIENTS: [
+    col("code", "Code", "CODE", true),
+    col("name", "Name", "TEXT", true),
+    col("status", "Status", "TEXT", true),
+    col("manager", "Manager", "TEXT", true),
+    col("added", "Date added", "TEXT", true),
+  ],
+  // No contact phone, email, GSTIN or payout terms: the vendor's own details stay on the vendor screen (T-2423).
+  VENDORS: [
+    col("code", "Code", "CODE", true),
+    col("name", "Name", "TEXT", true),
+    col("city", "City", "TEXT", true),
+    col("status", "Status", "TEXT", true),
+    col("manager", "Manager", "TEXT", true),
+    col("added", "Date added", "TEXT", false),
   ],
 };
 
@@ -175,8 +188,7 @@ export function builderColumnsFor(role: Role, dataset: BuilderDataset): BuilderC
   return BUILDER_COLUMNS[dataset].filter((c) => c.isAllowed?.(role) ?? true);
 }
 
-/** Key prefix of a custom field column (candidates T-986, D-933; clients T-2421; jobs T-2422): `cf:<field id>`. */
-/** Key prefix of a custom field's column (candidates and vendors) (T-986, D-933): `cf:<field id>`. */
+/** Key prefix of a custom field column (candidates T-986, D-933; clients T-2421; jobs T-2422; vendors T-2423): `cf:<field id>`. */
 export const CUSTOM_COLUMN_PREFIX = "cf:";
 
 /** The column for one live custom field of the dataset's record kind: text, never ticked by default. */

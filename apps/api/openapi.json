@@ -40767,7 +40767,8 @@
                 "SUBMISSIONS",
                 "JOININGS",
                 "INVOICES",
-                "CLIENTS"
+                "CLIENTS",
+                "VENDORS"
               ],
               "type": "string"
             }
@@ -40877,7 +40878,8 @@
                 "SUBMISSIONS",
                 "JOININGS",
                 "INVOICES",
-                "CLIENTS"
+                "CLIENTS",
+                "VENDORS"
               ],
               "type": "string"
             }
@@ -41390,7 +41392,8 @@
                 "SUBMISSIONS",
                 "JOININGS",
                 "INVOICES",
-                "CLIENTS"
+                "CLIENTS",
+                "VENDORS"
               ]
             }
           }
@@ -41809,7 +41812,8 @@
                 "SUBMISSIONS",
                 "JOININGS",
                 "INVOICES",
-                "CLIENTS"
+                "CLIENTS",
+                "VENDORS"
               ],
               "type": "string"
             }
@@ -84857,6 +84861,29 @@
             "items": {
               "$ref": "#/components/schemas/VendorWorkingLocationDto"
             }
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
+            }
           }
         },
         "required": [
@@ -85113,6 +85140,28 @@
               "$ref": "#/components/schemas/VendorWorkingLocationResponse"
             }
           },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          },
           "verificationStatus": {
             "type": "string",
             "enum": [
@@ -85208,6 +85257,7 @@
           "baseState",
           "basePin",
           "workingLocations",
+          "customFields",
           "verificationStatus",
           "agreementState",
           "suspension",
@@ -85915,6 +85965,29 @@
             "items": {
               "$ref": "#/components/schemas/VendorWorkingLocationDto"
             }
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
+            }
           }
         },
         "required": [
@@ -86117,6 +86190,29 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/VendorWorkingLocationDto"
+            }
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
             }
           }
         }
@@ -93038,7 +93134,8 @@
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES",
-              "CLIENTS"
+              "CLIENTS",
+              "VENDORS"
             ]
           },
           "title": {
@@ -93109,7 +93206,8 @@
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES",
-              "CLIENTS"
+              "CLIENTS",
+              "VENDORS"
             ]
           }
         },
@@ -93572,7 +93670,8 @@
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES",
-              "CLIENTS"
+              "CLIENTS",
+              "VENDORS"
             ]
           },
           "name": {
@@ -93655,7 +93754,8 @@
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES",
-              "CLIENTS"
+              "CLIENTS",
+              "VENDORS"
             ]
           },
           "name": {
@@ -93809,7 +93909,8 @@
               "SUBMISSIONS",
               "JOININGS",
               "INVOICES",
-              "CLIENTS"
+              "CLIENTS",
+              "VENDORS"
             ]
           },
           "from": {

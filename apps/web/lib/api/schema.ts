@@ -15365,6 +15365,9 @@ export interface components {
             archivedAt: string | null;
             /** @description Who archived it (T-461). Null while active, and for requirements archived before it was recorded. */
             archivedBy: components["schemas"]["AssigneeSummary"] | null;
+            customFields: {
+                [key: string]: string | number | boolean | string[];
+            };
         };
         RejectRequirementDto: {
             reason: string;
@@ -15508,6 +15511,8 @@ export interface components {
             fromJdFileName: string | null;
             /** @description The JD file name after the change (T-2151b). Null = removed, or not a JD file change. */
             toJdFileName: string | null;
+            /** @description Ids of the custom fields whose value changed (T-2422). Ids only, never the values. */
+            customFieldIds: string[];
             changedBy: components["schemas"]["AssigneeSummary"];
             /** Format: date-time */
             createdAt: string;
@@ -15571,6 +15576,9 @@ export interface components {
             paymentTermsDays?: number | null;
             replacementDays?: number | null;
             publishOnWebsite?: boolean;
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
         };
         UpdateRequirementDto: {
             /** @example Customer support executive */
@@ -15618,6 +15626,9 @@ export interface components {
             paymentTermsDays?: number | null;
             replacementDays?: number | null;
             publishOnWebsite?: boolean;
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
         };
         RequirementVendorResponse: {
             /** Format: uuid */
@@ -22798,6 +22809,9 @@ export interface components {
             /** @example 411001 */
             basePin?: string | null;
             workingLocations?: components["schemas"]["VendorWorkingLocationDto"][];
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
         };
         VendorAgreementResponse: {
             fileName: string;
@@ -22864,6 +22878,9 @@ export interface components {
             baseState: string | null;
             basePin: string | null;
             workingLocations: components["schemas"]["VendorWorkingLocationResponse"][];
+            customFields: {
+                [key: string]: string | number | boolean | string[];
+            };
             /** @enum {string} */
             verificationStatus: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | "NOT_SUBMITTED";
             /** @enum {string} */
@@ -23073,6 +23090,9 @@ export interface components {
             /** @example 411001 */
             basePin?: string | null;
             workingLocations?: components["schemas"]["VendorWorkingLocationDto"][];
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
         };
         UpdateVendorDto: {
             /** @example Deepa Staffing Services */
@@ -23133,6 +23153,9 @@ export interface components {
             /** @example 411001 */
             basePin?: string | null;
             workingLocations?: components["schemas"]["VendorWorkingLocationDto"][];
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
         };
         VendorStatusChangeDto: {
             /** @example Submitted the same candidate twice. */
@@ -24853,7 +24876,7 @@ export interface components {
         };
         BuilderResponse: {
             /** @enum {string} */
-            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
+            dataset: "CANDIDATES" | "REQUIREMENTS" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS" | "VENDORS";
             title: string;
             /** Format: date */
             from: string;
@@ -24872,7 +24895,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
+            dataset: "CANDIDATES" | "REQUIREMENTS" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS" | "VENDORS";
         };
         ScheduledReportRunSummary: {
             /** Format: date-time */
@@ -24994,7 +25017,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
+            dataset: "CANDIDATES" | "REQUIREMENTS" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS" | "VENDORS";
             name: string;
             columns: string[];
             q: string | null;
@@ -25012,7 +25035,7 @@ export interface components {
         };
         CreateSavedBuilderReportDto: {
             /** @enum {string} */
-            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
+            dataset: "CANDIDATES" | "REQUIREMENTS" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS" | "VENDORS";
             name: string;
             columns: string[];
             q?: string | null;
@@ -25054,7 +25077,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
+            dataset: "CANDIDATES" | "REQUIREMENTS" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS" | "VENDORS";
             /** Format: date */
             from: string;
             /** Format: date */
@@ -56105,7 +56128,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which dataset. */
-                dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
+                dataset: "CANDIDATES" | "REQUIREMENTS" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS" | "VENDORS";
             };
             cookie?: never;
         };
@@ -56158,7 +56181,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which dataset. */
-                dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
+                dataset: "CANDIDATES" | "REQUIREMENTS" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS" | "VENDORS";
             };
             cookie?: never;
         };
@@ -56485,7 +56508,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                dataset?: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
+                dataset?: "CANDIDATES" | "REQUIREMENTS" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS" | "VENDORS";
             };
             header?: never;
             path?: never;
@@ -56743,7 +56766,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                dataset: "CANDIDATES" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS";
+                dataset: "CANDIDATES" | "REQUIREMENTS" | "SUBMISSIONS" | "JOININGS" | "INVOICES" | "CLIENTS" | "VENDORS";
             };
             cookie?: never;
         };
