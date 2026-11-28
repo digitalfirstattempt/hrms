@@ -38,10 +38,30 @@ function db(liveIds: string[]) {
 }
 
 describe('reuseLogNote', () => {
-  it('names the earlier pipelines, and nothing for a first application', () => {
-    expect(reuseLogNote([], 2)).toBeNull();
-    expect(reuseLogNote(earlier, 2)).toBe(
-      'Reused from another job: REQ-0002 is also in the pipeline for REQ-0001 (Deepa).',
+  const candidate = { name: 'Deepa Rao', code: 7 };
+
+  it('nothing for a first application', () => {
+    expect(reuseLogNote([], 2, candidate)).toBeNull();
+  });
+
+  it('names the reused candidate, the earlier pipeline and the new job (T-2410)', () => {
+    expect(reuseLogNote(earlier, 2, candidate)).toBe(
+      'Reused from another job: Deepa Rao (CAND-0007) is also in the pipeline for REQ-0001 (Deepa), now put forward on REQ-0002.',
+    );
+  });
+
+  it('lists every earlier pipeline in order', () => {
+    expect(
+      reuseLogNote(
+        [
+          { requirementCode: 48, owner: { id: 'a', name: 'Deepa A' } },
+          { requirementCode: 9, owner: { id: 'b', name: 'Deepa B' } },
+        ],
+        8,
+        { name: 'Deepa', code: 12345 },
+      ),
+    ).toBe(
+      'Reused from another job: Deepa (CAND-12345) is also in the pipeline for REQ-0048 (Deepa A), REQ-0009 (Deepa B), now put forward on REQ-0008.',
     );
   });
 });

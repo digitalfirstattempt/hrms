@@ -45,16 +45,20 @@ export async function earlierPipelines(
   }));
 }
 
-/** The remark on the new submission's first log row: both pipeline references, the earlier ones and the new job's code. */
+/**
+ * The remark on the new submission's first log row: the reused candidate, the earlier pipelines and the new job's code
+ * (T-2410: the old text read as if a job were in another job's pipeline).
+ */
 export function reuseLogNote(
   earlier: EarlierPipeline[],
   requirementCode: number,
+  candidate: { name: string; code: number },
 ): string | null {
   if (earlier.length === 0) return null;
   const list = earlier
     .map((e) => `${reqCode(e.requirementCode)} (${e.owner.name})`)
     .join(', ');
-  return `Reused from another job: ${reqCode(requirementCode)} is also in the pipeline for ${list}.`;
+  return `Reused from another job: ${candidate.name} (${candCode(candidate.code)}) is also in the pipeline for ${list}, now put forward on ${reqCode(requirementCode)}.`;
 }
 
 type Reuse = {

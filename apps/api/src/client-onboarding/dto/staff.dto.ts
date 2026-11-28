@@ -37,8 +37,10 @@ export class CreateOnboardingInviteDto {
   })
   @Transform(trimOrNull)
   @IsOptional()
-  @IsString()
-  @MaxLength(160)
+  @IsString({ message: 'Write who the link is for as text.' })
+  @MaxLength(160, {
+    message: 'Who the link is for can be at most 160 characters.',
+  })
   companyHint?: string | null;
 
   @ApiPropertyOptional({
@@ -65,7 +67,7 @@ export class CreateOnboardingInviteDto {
   @Transform(trimOrNull)
   @IsOptional()
   @IsEmail({}, { message: 'Enter a valid email address.' })
-  @MaxLength(254)
+  @MaxLength(254, { message: 'The email can be at most 254 characters.' })
   email?: string | null;
 }
 
@@ -105,9 +107,11 @@ export class ApproveOnboardingDto {
 export class RejectOnboardingDto {
   @ApiProperty({ maxLength: ONBOARDING_REASON_MAX })
   @Transform(trim)
-  @IsString()
+  @IsString({ message: 'Say why this submission is rejected.' })
   @IsNotEmpty({ message: 'Say why this submission is rejected.' })
-  @MaxLength(ONBOARDING_REASON_MAX)
+  @MaxLength(ONBOARDING_REASON_MAX, {
+    message: `The reason can be at most ${ONBOARDING_REASON_MAX} characters.`,
+  })
   reason: string;
 }
 
