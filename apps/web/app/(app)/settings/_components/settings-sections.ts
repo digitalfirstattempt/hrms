@@ -34,7 +34,7 @@ export const SETTINGS_SECTIONS = [
   { id: "pipeline-stages", title: "Pipeline stages", group: "hiring", audience: "owner" },
   { id: "rejection-reasons", title: "Rejection reasons", group: "hiring", audience: "owner" },
   { id: "onboarding-owner", title: "Onboarding owner", group: "hiring", audience: "owner" },
-  { id: "candidate-fields", title: "Candidate fields", group: "hiring", audience: "owner" },
+  { id: "custom-fields", title: "Custom fields", group: "hiring", audience: "owner" },
   { id: "earnings", title: "Payroll earnings", group: "payroll", audience: "owner" },
   { id: "deductions", title: "Payroll deductions", group: "payroll", audience: "owner" },
   { id: "exceptions", title: "Deduction exceptions", group: "payroll", audience: "owner" },
@@ -92,4 +92,17 @@ export function settingsSectionFromHash(hash: string): SettingsSectionId | null 
 
 export function settingsSectionHref(id: SettingsSectionId): string {
   return `/settings?section=${id}`;
+}
+
+/** Sections that were renamed: the old `?section` value or `#settings-` anchor and where it goes now (T-2424). */
+const RENAMED_SECTIONS: Record<string, string> = { "candidate-fields": "/settings?section=custom-fields&entity=CANDIDATE" };
+
+/** Where an old section id now lives, or null when it was not renamed. */
+export function renamedSectionHref(id: string | null | undefined): string | null {
+  return (id && RENAMED_SECTIONS[id]) || null;
+}
+
+/** The `#settings-<id>` anchor of a renamed section as its new href, or null. */
+export function renamedSectionFromHash(hash: string): string | null {
+  return hash.startsWith(HASH_PREFIX) ? renamedSectionHref(hash.slice(HASH_PREFIX.length)) : null;
 }

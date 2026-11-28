@@ -5,6 +5,8 @@ import {
   SETTINGS_GROUPS,
   SETTINGS_SECTIONS,
   canSeeSettingsSection,
+  renamedSectionFromHash,
+  renamedSectionHref,
   resolveSettingsSection,
   settingsSectionFromHash,
   settingsSectionHref,
@@ -29,7 +31,7 @@ describe("settings section list (T-2371, spec section 6)", () => {
       ["My account", ["Your profile", "Change password", "Two-step verification", "Devices and sign-ins", "Approvals for you"]],
       ["Company", ["Company details", "Agency branding", "Configuration"]],
       ["Attendance & leave", ["Leave policy", "Shifts", "Attendance rules"]],
-      ["Hiring", ["Pipeline stages", "Rejection reasons", "Onboarding owner", "Candidate fields"]],
+      ["Hiring", ["Pipeline stages", "Rejection reasons", "Onboarding owner", "Custom fields"]],
       ["Payroll", ["Payroll earnings", "Payroll deductions", "Deduction exceptions", "TDS on salary", "Employer contributions", "Payroll cycle"]],
       ["Access & notifications", ["Permissions", "Notification events", "Email send log"]],
       ["Data", ["Data retention", "Candidate privacy", "Integrations and webhooks", "Workflow automation", "Data export and recovery", "Data migration", "Managed elsewhere"]],
@@ -113,6 +115,27 @@ describe("old anchors", () => {
 
   it("keeps the role check after the mapping: a forbidden anchor still opens the default", () => {
     expect(resolveSettingsSection("RECRUITER", settingsSectionFromHash("#settings-shifts")).id).toBe("profile");
+  });
+});
+
+describe("custom fields section (T-2424)", () => {
+  it("is Owner only and replaces candidate-fields", () => {
+    expect(resolveSettingsSection("BOSS", "custom-fields").id).toBe("custom-fields");
+    expect(resolveSettingsSection("MANAGER", "custom-fields").id).toBe("profile");
+    expect(resolveSettingsSection("BOSS", "candidate-fields").id).toBe("profile");
+    expect(settingsSectionFromHash("#settings-candidate-fields")).toBeNull();
+  });
+
+  it("redirects the old section and anchor to custom fields for candidates", () => {
+    const href = "/settings?section=custom-fields&entity=CANDIDATE";
+    expect(renamedSectionHref("candidate-fields")).toBe(href);
+    expect(renamedSectionFromHash("#settings-candidate-fields")).toBe(href);
+  });
+
+  it("does not redirect other sections", () => {
+    for (const v of ["shifts", "", null, undefined]) expect(renamedSectionHref(v)).toBeNull();
+    expect(renamedSectionFromHash("#settings-shifts")).toBeNull();
+    expect(renamedSectionFromHash("#other")).toBeNull();
   });
 });
 
