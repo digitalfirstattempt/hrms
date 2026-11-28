@@ -194,7 +194,7 @@ describe('InvoicesService.raise', () => {
   }
   const dto = { clientId: CLIENT, joiningIds: [JOINING] };
 
-  it("says to set First Attempt's GSTIN first when it is not set, before reading anything else", async () => {
+  it("says to set the agency's GSTIN first when it is not set, before reading anything else, without naming First Attempt (T-2403)", async () => {
     const findClient = vi.fn();
     const prisma = {
       companySettings: { findFirst: vi.fn().mockResolvedValue(null) },
@@ -212,10 +212,25 @@ describe('InvoicesService.raise', () => {
       ),
     ).rejects.toThrow(
       new BadRequestException(
-        "Set First Attempt's GSTIN and state before raising an invoice. The Owner can do this on the Invoices page.",
+        "Set your agency's GSTIN and state before raising an invoice. The Owner can do this on the Invoices page.",
       ),
     );
     expect(findClient).not.toHaveBeenCalled();
+  });
+
+  it('never names First Attempt in the missing-company message, whatever the agency (T-2403)', async () => {
+    const prisma = {
+      companySettings: { findFirst: vi.fn().mockResolvedValue(null) },
+      client: { findFirst: vi.fn() },
+    };
+    const error: unknown = await service(prisma)
+      .companyForRaise({ agencyId: '00000000-0000-4000-8000-000000000002' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as Error).message).not.toContain('First Attempt');
+    expect(prisma.companySettings.findFirst.mock.calls[0]?.[0].where).toEqual({
+      agencyId: '00000000-0000-4000-8000-000000000002',
+    });
   });
 
   it('is 404 for a client outside the caller scope', async () => {
@@ -241,6 +256,64 @@ describe('InvoicesService.raise', () => {
     expect(findClient.mock.calls[0]?.[0].where.AND[1]).toEqual({
       managerId: ME,
     });
+  });
+});
+
+describe('InvoicesService.clientForBilling (T-2397, D-22397)', () => {
+  function service(prisma: object) {
+    return new InvoicesService(
+      prisma as unknown as PrismaService,
+      settings,
+      noRevisions,
+    );
+  }
+  const owner = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    role: 'BOSS' as const,
+  };
+
+  it('looks the client up by id, in scope and not archived, and returns its approval status', async () => {
+    const row = {
+      id: CLIENT,
+      name: 'Deepa Textiles',
+      approvalStatus: 'APPROVED',
+      gstin: '27BBBBB1111B1Z5',
+      address: null,
+      feeModel: 'PER_JOINING',
+      creditDays: null,
+    };
+    const findFirst = vi.fn().mockResolvedValue(row);
+    await expect(
+      service({ client: { findFirst } }).clientForBilling(owner, CLIENT),
+    ).resolves.toEqual(row);
+    const args = findFirst.mock.calls[0]?.[0];
+    expect(args.where.AND[0]).toEqual({ id: CLIENT });
+    expect(args.where.AND).toContainEqual({ archivedAt: null });
+    expect(args.select.approvalStatus).toBe(true);
+  });
+
+  it('is 404 for an archived client (the archive filter finds nothing)', async () => {
+    const findFirst = vi.fn().mockResolvedValue(null);
+    await expect(
+      service({ client: { findFirst } }).clientForBilling(owner, CLIENT),
+    ).rejects.toThrow(new NotFoundException('This client was not found.'));
+    expect(findFirst.mock.calls[0]?.[0].where.AND).toContainEqual({
+      archivedAt: null,
+    });
+  });
+
+  it('keeps the scope for a Manager next to the archive filter', async () => {
+    const findFirst = vi.fn().mockResolvedValue(null);
+    await expect(
+      service({ client: { findFirst } }).clientForBilling(
+        { ...owner, role: 'MANAGER' },
+        CLIENT,
+      ),
+    ).rejects.toThrow(NotFoundException);
+    const and = findFirst.mock.calls[0]?.[0].where.AND;
+    expect(and[1]).toEqual({ managerId: ME });
+    expect(and[2]).toEqual({ archivedAt: null });
   });
 });
 

@@ -633,7 +633,8 @@ export class JobApplicationsService {
    * With `putForward` (T-2095, D-2310) the same transaction also logs the Interested contact the caller confirmed
    * and puts the candidate forward on the application's job through `SubmissionsService.createScreened` with the
    * Interested gate on (D-2241), so the job's pre-screening, required fields and open-job checks all apply. Any
-   * refusal there undoes the conversion too.
+   * refusal there undoes the conversion too. Its `customFields` (T-2406, D-22406) go on the new candidate through
+   * `CandidatesService.create`, so the required-at-submission fields can be filled in the same step.
    */
   async convert(
     caller: Caller,
@@ -667,7 +668,12 @@ export class JobApplicationsService {
       if (app.candidateId) throw new ConflictException(ALREADY_CONVERTED);
       const candidate = await this.candidates.create(
         caller,
-        candidateFromApplication(app),
+        putForward?.customFields
+          ? {
+              ...candidateFromApplication(app),
+              customFields: putForward.customFields,
+            }
+          : candidateFromApplication(app),
         tx,
       );
       if (app.resumeKey) {

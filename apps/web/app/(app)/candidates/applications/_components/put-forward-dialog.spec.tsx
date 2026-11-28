@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
+import { installDomPolyfills } from "@/lib/testing/dom";
+
+type Field = { id: string; label: string; type: "TEXT" | "NUMBER"; options: string[]; hint: string | null; hiddenFromRoles: string[]; requiredAtSubmission: boolean };
+
+const mocks = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  error: null as unknown,
+  fields: [] as Field[],
+}));
+
+vi.mock("@/lib/api/client", () => ({ api: {} }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
+vi.mock("../../_components/queries", () => ({
+  useConvertAndSubmitApplication: () => ({ mutate: mocks.mutate, isPending: false, error: mocks.error }),
+}));
+vi.mock("@/lib/candidate-fields", () => ({
+  useCandidateFields: () => ({ data: { items: mocks.fields }, isPending: false }),
+}));
+// No pre-screening questions on this job: the questions themselves are covered in prescreen-answers.
+vi.mock("@/components/patterns/prescreen-answers", () => ({
+  usePrescreenQuestions: () => ({ data: { items: [] } }),
+  firstUnanswered: () => null,
+  PrescreenAnswers: () => null,
+}));
+
+import { PutForwardDialog } from "./put-forward-dialog";
+
+const row = {
+  id: "app-1",
+  name: "Deepa",
+  requirement: { id: "r-1", code: 3, title: "Telecaller" },
+} as Parameters<typeof PutForwardDialog>[0]["row"];
+
+const field = (id: string, label: string, type: Field["type"], requiredAtSubmission: boolean): Field => ({
+  id,
+  label,
+  type,
+  options: [],
+  hint: null,
+  hiddenFromRoles: [],
+  requiredAtSubmission,
+});
+
+async function fillAndSend(extra?: (user: ReturnType<typeof userEvent.setup>) => Promise<void>) {
+  const user = userEvent.setup();
+  render(<PutForwardDialog row={row} open onOpenChange={() => {}} />);
+  await user.click(screen.getByRole("combobox", { name: /How you reached them/ }));
+  await user.click(await screen.findByRole("option", { name: "Call" }));
+  await user.click(screen.getByRole("checkbox"));
+  await extra?.(user);
+  await user.click(screen.getByRole("button", { name: "Make candidate and add" }));
+  return user;
+}
+
+beforeEach(() => {
+  installDomPolyfills();
+  mocks.mutate.mockReset();
+  mocks.error = null;
+  mocks.fields = [];
+});
+afterEach(cleanup);
+
+describe("Make candidate and add to job (T-2406)", () => {
+  it("shows the API's sentence for a 409 in the dialog", () => {
+    mocks.error = new ApiError(409, ["This phone number is already a candidate."]);
+    render(<PutForwardDialog row={row} open onOpenChange={() => {}} />);
+    expect(screen.getByRole("alert").textContent).toBe("This phone number is already a candidate.");
+  });
+
+  it("shows the API's sentence for a 400 that no input shows (a required field still empty)", () => {
+    mocks.error = new ApiError(400, ["Fill in Qualification on the candidate before submitting."]);
+    render(<PutForwardDialog row={row} open onOpenChange={() => {}} />);
+    expect(screen.getByRole("alert").textContent).toBe("Fill in Qualification on the candidate before submitting.");
+  });
+
+  it("asks for only the fields required at submission and sends them as customFields", async () => {
+    mocks.fields = [field("f-qual", "Qualification", "TEXT", true), field("f-lang", "Languages", "TEXT", false)];
+    await fillAndSend(async (user) => {
+      expect(screen.queryByLabelText(/Languages/)).toBeNull();
+      await user.type(screen.getByLabelText(/Qualification/), " B.Com ");
+    });
+    expect(mocks.mutate).toHaveBeenCalledTimes(1);
+    expect(mocks.mutate.mock.calls[0]?.[0]).toEqual({
+      id: "app-1",
+      body: { interestedConfirmed: true, channel: "CALL", answers: [], customFields: { "f-qual": "B.Com" } },
+    });
+  });
+
+  it("sends no customFields when the agency requires none", async () => {
+    mocks.fields = [field("f-lang", "Languages", "TEXT", false)];
+    await fillAndSend();
+    expect(mocks.mutate.mock.calls[0]?.[0]).toEqual({ id: "app-1", body: { interestedConfirmed: true, channel: "CALL", answers: [] } });
+  });
+
+  it("holds the send while a required number field is not a number, naming it", async () => {
+    mocks.fields = [field("f-bikes", "Bikes", "NUMBER", true)];
+    await fillAndSend(async (user) => {
+      await user.type(screen.getByLabelText(/Bikes/), "two");
+    });
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(screen.getByText("Enter a number for Bikes.")).toBeTruthy();
+  });
+
+  it("a 400 naming a custom field shows by its input, not twice", () => {
+    mocks.fields = [field("f-qual", "Qualification", "TEXT", true)];
+    mocks.error = new ApiError(400, ["Enter text for Qualification."], undefined, { "customFields.f-qual": ["Enter text for Qualification."] });
+    render(<PutForwardDialog row={row} open onOpenChange={() => {}} />);
+    expect(screen.getAllByText("Enter text for Qualification.")).toHaveLength(1);
+  });
+});

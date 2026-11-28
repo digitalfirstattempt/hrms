@@ -11,6 +11,7 @@ import { fromDbDate } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import {
   MAIL_NOT_SET_UP,
+  MAIL_SEND_FAILED,
   MailSendError,
   MailService,
   type MailMessage,
@@ -30,8 +31,9 @@ const FAILED = 'The email could not be sent. Try again later.';
 /**
  * Emails the people on an open replacement case when someone chooses to (T-1719, FLOW-043); never on a schedule.
  * The case is read through the caller's joining write scope (404 outside it), so a Recruiter can mail about their own
- * placement, a TL about their team's and a Manager about their clients'. 409 when the case is closed or mail is not
- * set up, 502 when the relay refuses.
+ * placement, a TL about their team's and a Manager about their clients'. The scope check comes first, so a caller outside
+ * it gets 404 whether or not mail is set up (T-2402); then 409 when the case is closed or mail is not set up, 502 when
+ * the relay refuses.
  */
 @Injectable()
 export class ReplacementReminderMailService {
@@ -43,7 +45,6 @@ export class ReplacementReminderMailService {
   ) {}
 
   async send(caller: Caller, id: string): Promise<{ recipients: number }> {
-    if (!this.mail.isSetUp()) throw new ConflictException(MAIL_NOT_SET_UP);
     const row = await this.prisma.replacementCase.findFirst({
       where: {
         AND: [
@@ -88,6 +89,7 @@ export class ReplacementReminderMailService {
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     if (row.status !== 'OPEN') throw new ConflictException(CLOSED);
+    if (!this.mail.isSetUp()) throw new ConflictException(MAIL_NOT_SET_UP);
     const s = row.originalJoining.submission;
     const { client } = s.requirement;
     const message = replacementReminderMail({
@@ -106,8 +108,9 @@ export class ReplacementReminderMailService {
       const reason =
         err instanceof MailSendError ? err.message : 'unknown error';
       this.logger.warn(`Replacement reminder email failed: ${reason}`);
+      // The reason stays in the log; the history staff read holds only the plain sentence (T-2414).
       await this.record(caller.id, row.id, message, 'FAILED', {
-        error: reason.slice(0, 200),
+        error: MAIL_SEND_FAILED,
       });
       throw new BadGatewayException(FAILED);
     }

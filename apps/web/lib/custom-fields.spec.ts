@@ -25,6 +25,18 @@ describe("customFieldsBody", () => {
   it("refuses a number that is not one and names the field", () => {
     expect(customFieldsBody(fields, { n: "abc" })).toEqual({ errors: { n: "Enter a number for Vehicles." } });
   });
+
+  it("T-2406: over only the required subset, sends just those fields and ignores texts of the others", () => {
+    const required = fields.filter((f) => f.id === "t" || f.id === "b").map((f) => ({ ...f, requiredAtSubmission: true }));
+    expect(customFieldsBody(required, { t: "Hindi", b: "yes", n: "abc", s: "x" })).toEqual({ body: { t: "Hindi", b: true } });
+    expect(customFieldsBody([], { t: "Hindi" })).toEqual({ body: {} });
+  });
+
+  it("T-2406: takes the vendor portal's shape (no hiddenFromRoles, no requiredAtSubmission)", () => {
+    const portal = [{ id: "q", label: "Qualification", type: "SELECT" as const, options: ["BA"], hint: null }];
+    expect(customFieldsBody(portal, { q: "BA" })).toEqual({ body: { q: "BA" } });
+    expect(customFieldsBody(portal, { q: "  " })).toEqual({ body: { q: null } });
+  });
 });
 
 describe("customValueLabel", () => {

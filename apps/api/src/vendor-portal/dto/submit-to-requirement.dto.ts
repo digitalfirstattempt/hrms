@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsObject,
   IsOptional,
   IsUUID,
   ValidateNested,
@@ -15,7 +16,8 @@ import {
 /**
  * Puts one of the vendor's own candidates forward for one of its assigned requirements (T-881,
  * D-180). `answers` are the requirement's pre-screening answers (D-161); the vendor, owner and
- * stage are never sent.
+ * stage are never sent. `customFields` fills the agency's required-at-submission fields on the
+ * candidate (T-2406, D-22406).
  */
 export class SubmitToRequirementDto {
   @ApiProperty({ format: 'uuid' })
@@ -29,4 +31,20 @@ export class SubmitToRequirementDto {
   @ValidateNested({ each: true })
   @Type(() => PrescreenAnswerDto)
   answers?: PrescreenAnswerDto[];
+
+  /**
+   * Values for the agency's required-at-submission custom fields (T-2406, D-22406), field id to value, written on the
+   * candidate before the submission is checked. An id that is not one of those fields is a 400 naming
+   * `customFields.<id>`.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }],
+      nullable: true,
+    },
+  })
+  @IsOptional()
+  @IsObject({ message: 'Custom fields must be an object.' })
+  customFields?: Record<string, string | number | boolean | null>;
 }

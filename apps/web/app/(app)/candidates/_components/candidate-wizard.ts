@@ -4,7 +4,7 @@ import type { CandidateField } from "@/lib/candidate-fields";
 import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { wholeOrNull } from "@/lib/number-input";
-import { customValueLabel, type CustomBody } from "./custom-fields";
+import { customValueLabel, type CustomBody } from "@/lib/custom-fields";
 import { experienceToMonths } from "./format";
 import type { CreateCandidateBody, DuplicateParams } from "./queries";
 

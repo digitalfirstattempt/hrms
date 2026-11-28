@@ -1,21 +1,17 @@
 "use client";
 
-import { APPLICATION_SOURCES, CONTACT_CHANNELS, CONTACT_CHANNEL_LABEL, DEFAULT_PAGE_SIZE, type ContactChannel, JOB_APPLICATION_EXPERIENCE_MAX_YEARS, JOB_APPLICATION_REMARK_MAX, ROLE_LABEL, applicationSourceLabel, canAccess, findNavItem } from "@fa/shared";
+import { APPLICATION_SOURCES, DEFAULT_PAGE_SIZE, JOB_APPLICATION_EXPERIENCE_MAX_YEARS, JOB_APPLICATION_REMARK_MAX, ROLE_LABEL, applicationSourceLabel, canAccess, findNavItem } from "@fa/shared";
 import { Inbox, Lock } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
-import { Field } from "@/components/patterns/field";
-import { Form } from "@/components/patterns/form";
-import { PrescreenAnswers, firstUnanswered, usePrescreenQuestions } from "@/components/patterns/prescreen-answers";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { SearchInput } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -32,7 +28,6 @@ import { errorMessage } from "@/lib/api/errors";
 import {
   useApplicationJobOptions,
   useApplicationSourceCounts,
-  useConvertAndSubmitApplication,
   useConvertApplication,
   useDownloadApplicationResume,
   useJobApplications,
@@ -40,6 +35,7 @@ import {
   useViewJobApplication,
   type JobApplication,
 } from "../../_components/queries";
+import { PutForwardDialog } from "./put-forward-dialog";
 
 const ALL = "all";
 
@@ -358,100 +354,6 @@ function ConvertSection({ row }: { row: JobApplication }) {
   );
 }
 
-/**
- * T-2095: make the candidate and put them forward on the application's job in one step. The caller confirms the
- * applicant said they are interested and how they spoke; that is logged as the Interested contact the pipeline needs.
- */
-function PutForwardDialog({ row, open, onOpenChange }: { row: JobApplication; open: boolean; onOpenChange: (open: boolean) => void }) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Make candidate and add to job</DialogTitle>
-          <DialogDescription>
-            {row.name} becomes your candidate and starts at Interested on {requirementCode(row.requirement.code)} · {row.requirement.title}.
-          </DialogDescription>
-        </DialogHeader>
-        {open && <PutForwardForm row={row} onDone={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => void }) {
-  const send = useConvertAndSubmitApplication();
-  const [channel, setChannel] = useState<ContactChannel | "">("");
-  const [confirmed, setConfirmed] = useState(false);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [tried, setTried] = useState(false);
-  const questions = usePrescreenQuestions(row.requirement.id);
-
-  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setTried(true);
-    if (!channel || !confirmed) return;
-    if (!questions.data || firstUnanswered(questions.data.items, answers)) return;
-    const ids = new Set(questions.data.items.map((q) => q.id));
-    send.mutate(
-      {
-        id: row.id,
-        body: {
-          interestedConfirmed: true,
-          channel,
-          answers: Object.entries(answers)
-            .filter(([questionId, answer]) => ids.has(questionId) && answer.trim())
-            .map(([questionId, answer]) => ({ questionId, answer })),
-        },
-      },
-      {
-        onSuccess: (done) => {
-          toast.success(`Candidate ${done.candidate ? candidateCode(done.candidate.code) : ""} added to ${row.requirement.title}. You own it.`);
-          onDone();
-        },
-      },
-    );
-  };
-
-  return (
-    <Form onSubmit={onSubmit} error={send.error} className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <Field id="put-forward-channel" name="channel" label="How you reached them" required error={tried && !channel ? "Choose how you reached the applicant." : null}>
-        <Select value={channel} onValueChange={(v) => setChannel(v as ContactChannel)}>
-          <SelectTrigger id="put-forward-channel" className="w-full">
-            <SelectValue placeholder="Choose" />
-          </SelectTrigger>
-          <SelectContent>
-            {CONTACT_CHANNELS.map((c) => (
-              <SelectItem key={c} value={c}>
-                {CONTACT_CHANNEL_LABEL[c]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-      <div className="grid gap-1">
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
-          <span>{row.name} told me they are interested in this job.</span>
-        </label>
-        <p className="text-xs text-muted-foreground">This is logged as an Interested contact by you, which a job needs before anyone is added.</p>
-        {tried && !confirmed && (
-          <ErrorNote variant="plain" size="xs">
-            Confirm that the applicant told you they are interested in this job.
-          </ErrorNote>
-        )}
-      </div>
-      <PrescreenAnswers requirementId={row.requirement.id} answers={answers} onChange={setAnswers} showErrors={tried} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={send.isPending || !questions.data}>
-          {send.isPending ? "Adding…" : "Make candidate and add"}
-        </Button>
-      </DialogFooter>
-    </Form>
-  );
-}
 
 /** The staff remark on one application (T-1737, FLOW-021): keeps who wrote it and when; empty clears it. */
 function RemarkForm({ row }: { row: JobApplication }) {

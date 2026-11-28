@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  CLIENT_APPROVAL_STATUS_LABEL,
   INVOICE_LINE_KIND_LABEL,
   MAX_STAFFING_ADJUSTMENTS,
   MINIMUM_EXCEPTION_KIND_LABEL,
@@ -198,7 +199,7 @@ function StaffingInvoiceForm() {
             onType={search.setTyped}
             loadError={clients.error}
             isPending={clients.isPending}
-            options={clients.data?.items.map((c) => ({ id: c.id, title: c.name, detail: c.status === "ACTIVE" ? "Active" : "Not active" }))}
+            options={clients.data?.items.map((c) => ({ id: c.id, title: c.name, detail: c.approvalStatus !== "APPROVED" ? CLIENT_APPROVAL_STATUS_LABEL[c.approvalStatus] : c.status === "ACTIVE" ? "Active" : "Not active" }))}
             emptyHint="No client matches."
           />
           <div className="grid gap-1">

@@ -25,8 +25,31 @@ export function reprocessLabel(drop: CandidateDrop | null | undefined, today: st
   return today >= drop.reprocessFrom ? "Now" : formatBusinessDate(drop.reprocessFrom);
 }
 
-/** The hint under the Re-process action: names the blocked job until `reprocessFrom`, else nothing. */
+/**
+ * True while Re-process cannot work at all: the newest call was Not interested and India's `today` is before
+ * `contactBlockedUntil`. Re-processing needs a new Interested contact and the API refuses any contact inside the
+ * cool-down with a 409 (T-2409). This holds even when a submission dropped after that call is the source (T-2405). A
+ * dropped submission alone blocks only its own job, so it is never blocked here.
+ */
+export function reprocessBlocked(drop: CandidateDrop | null | undefined, today: string): boolean {
+  return !!drop?.contactBlockedUntil && today < drop.contactBlockedUntil;
+}
+
+/**
+ * The hint on the Re-process action until `reprocessFrom`, else nothing. While a Not interested call blocks contact it
+ * explains the cool-down the API enforces (D-185, T-2409, T-2405); otherwise a dropped submission names the blocked
+ * job (other jobs are open).
+ */
 export function reprocessHint(drop: CandidateDrop | null | undefined, today: string): string | null {
-  if (!drop?.job || today >= drop.reprocessFrom) return null;
+  if (!drop || today >= drop.reprocessFrom) return null;
+  if (drop.contactBlockedUntil && reprocessBlocked(drop, today)) {
+    return `Said not interested on a call; can be contacted again on ${formatBusinessDate(drop.contactBlockedUntil)}.`;
+  }
+  if (!drop.job) return null;
   return `${drop.job.title} opens again on ${formatBusinessDate(drop.reprocessFrom)}; other jobs are open now.`;
+}
+
+/** True while a dropped submission blocks only its own job: "Other jobs: now" (never while contact is blocked, T-2405). */
+export function otherJobsOpen(drop: CandidateDrop | null | undefined, today: string): boolean {
+  return !!drop?.job && today < drop.reprocessFrom && !reprocessBlocked(drop, today);
 }

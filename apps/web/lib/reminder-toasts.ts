@@ -7,8 +7,11 @@ const SNOOZE_KEY = "fa:reminder-snooze";
 /** How long "Later" puts one notice off. */
 export const SNOOZE_MS = 60 * 60 * 1000;
 
-/** Ids kept; a person has a handful of reminders a day, so this never drops one still put off in practice. */
-const KEEP = 50;
+/**
+ * Ids kept: the popup loads at most `MAX_PAGE_SIZE` (100) notices and Later puts every one shown off at once (T-2411),
+ * so this keeps a full page put off with room to spare.
+ */
+const KEEP = 200;
 
 type Snoozed = Record<string, number>;
 
@@ -24,8 +27,15 @@ export function readSnoozed(storage: Pick<Storage, "getItem">): Snoozed {
 
 /** Puts one notice off until `now` plus `SNOOZE_MS`, dropping entries that already ran out. */
 export function snooze(storage: Pick<Storage, "getItem" | "setItem">, id: string, now: number): void {
-  const kept = Object.entries(readSnoozed(storage)).filter(([, until]) => until > now);
-  kept.push([id, now + SNOOZE_MS]);
+  snoozeAll(storage, [id], now);
+}
+
+/** Puts several notices off at once (the popup's Later, T-2411), dropping entries that already ran out. */
+export function snoozeAll(storage: Pick<Storage, "getItem" | "setItem">, ids: readonly string[], now: number): void {
+  if (ids.length === 0) return;
+  const fresh = new Set(ids);
+  const kept = Object.entries(readSnoozed(storage)).filter(([id, until]) => until > now && !fresh.has(id));
+  for (const id of fresh) kept.push([id, now + SNOOZE_MS]);
   try {
     storage.setItem(SNOOZE_KEY, JSON.stringify(Object.fromEntries(kept.slice(-KEEP))));
   } catch {

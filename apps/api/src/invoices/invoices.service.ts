@@ -1338,7 +1338,7 @@ export class InvoicesService {
     return { invoiceDate, dueDate };
   }
 
-  /** First Attempt's own statutory details, or the 400 that says to set them (every raise needs them). */
+  /** The agency's own statutory details, or the 400 that says to set them (every raise needs them). */
   async companyForRaise(caller: Pick<Caller, 'agencyId'>) {
     const company = await this.prisma.companySettings.findFirst({
       where: { agencyId: caller.agencyId },
@@ -1346,19 +1346,29 @@ export class InvoicesService {
     });
     if (!company) {
       throw new BadRequestException(
-        "Set First Attempt's GSTIN and state before raising an invoice. The Owner can do this on the Invoices page.",
+        "Set your agency's GSTIN and state before raising an invoice. The Owner can do this on the Invoices page.",
       );
     }
     return company;
   }
 
-  /** The client an invoice is for, in the caller's scope; 404 when it is not. */
+  /**
+   * The client an invoice is for, in the caller's scope and not archived; 404 when it is not (an archived client is
+   * never billed, T-2397, D-22397). `approvalStatus` lets a preview refuse an unapproved client early (T-2399).
+   */
   async clientForBilling(caller: Caller, clientId: string) {
     const client = await this.prisma.client.findFirst({
-      where: { AND: [{ id: clientId }, invoiceClientScope(caller)] },
+      where: {
+        AND: [
+          { id: clientId },
+          invoiceClientScope(caller),
+          { archivedAt: null },
+        ],
+      },
       select: {
         id: true,
         name: true,
+        approvalStatus: true,
         gstin: true,
         address: true,
         feeModel: true,

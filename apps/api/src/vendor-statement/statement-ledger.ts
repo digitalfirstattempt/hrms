@@ -7,18 +7,27 @@ import type {
   VendorStatementTotals,
 } from './dto/vendor-statement.response.js';
 
-/** A line before its running balance is known. */
-export type LedgerLine = Omit<VendorStatementLine, 'balancePaise'>;
+/**
+ * A line before its running balance is known. `at` is when the line's record was made (ms since epoch): it orders the
+ * lines of one day and kind (T-2401) and never leaves the ledger.
+ */
+export type LedgerLine = Omit<VendorStatementLine, 'balancePaise'> & {
+  at: number;
+};
 
 const KIND_ORDER = new Map<VendorStatementLineKind, number>(
   VENDOR_STATEMENT_LINE_KINDS.map((kind, index) => [kind, index]),
 );
 
-/** Oldest day first; within a day the order of `VENDOR_STATEMENT_LINE_KINDS` (TDS before the payment), then by key. */
+/**
+ * Oldest day first; within a day the order of `VENDOR_STATEMENT_LINE_KINDS` (TDS before the payment), then creation
+ * order (T-2401: a later 'undo bonus' never lists before its 'bonus'), then by key.
+ */
 function byDay(a: LedgerLine, b: LedgerLine): number {
   if (a.date !== b.date) return a.date < b.date ? -1 : 1;
   const kinds = (KIND_ORDER.get(a.kind) ?? 0) - (KIND_ORDER.get(b.kind) ?? 0);
   if (kinds !== 0) return kinds;
+  if (a.at !== b.at) return a.at - b.at;
   return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 }
 
@@ -55,7 +64,16 @@ export function buildLedger(
       continue;
     }
     balance += amount;
-    inRange.push({ ...line, balancePaise: balance });
+    inRange.push({
+      key: line.key,
+      date: line.date,
+      kind: line.kind,
+      candidate: line.candidate,
+      code: line.code,
+      detail: line.detail,
+      amountPaise: line.amountPaise,
+      balancePaise: balance,
+    });
     switch (line.kind) {
       case 'SUBMISSION':
         totals.submissionsCount += 1;

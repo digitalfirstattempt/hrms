@@ -273,9 +273,11 @@ export function commercialTermsFieldError(terms: CommercialTerms): CommercialTer
       if (s.upToCtcPaise !== null && prev != null && s.upToCtcPaise <= prev) {
         return { field: "slabs", message: "Slab limits must go up." };
       }
-      if ((s.flatPaise === null) === (s.basisPoints === null)) {
-        return { field: "slabs", message: "Each slab needs a fee amount or a percentage, not both." };
-      }
+      // `== null` also catches a left-out field, so a slab with only a percentage is not read as having both (T-2410).
+      const hasFlat = s.flatPaise != null;
+      const hasPercent = s.basisPoints != null;
+      if (!hasFlat && !hasPercent) return { field: "slabs", message: "Each slab needs a fee amount or a percentage." };
+      if (hasFlat && hasPercent) return { field: "slabs", message: "A slab takes a fee amount or a percentage, not both." };
     }
   }
   if (model === "MILESTONE") {

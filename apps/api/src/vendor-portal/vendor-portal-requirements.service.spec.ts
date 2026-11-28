@@ -1,3 +1,4 @@
+import { CANDIDATE_FIELDS_MAX } from '@fa/shared';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { VendorSession } from '../auth/vendor-session.js';
 import type { FileStorageService } from '../common/file-storage.service.js';
@@ -12,8 +13,10 @@ import {
 
 const VENDOR_ID = '00000000-0000-4000-8000-0000000000a1';
 const JOB_ID = '00000000-0000-4000-8000-0000000000b1';
+const AGENCY_ID = '00000000-0000-4000-8000-000000000001';
 const vendor = {
   id: VENDOR_ID,
+  agencyId: AGENCY_ID,
   verificationStatus: 'APPROVED',
 } as unknown as VendorSession;
 
@@ -30,6 +33,7 @@ const job = {
   jdFileName: null,
   jdFileMimeType: null,
   jdFileSizeBytes: null,
+  publishedToVendors: false,
   vendorResponses: [],
 };
 
@@ -41,12 +45,14 @@ const {
   jdFileName: _jdName,
   jdFileMimeType: _jdType,
   jdFileSizeBytes: _jdSize,
+  publishedToVendors: _published,
   ...jobFields
 } = job;
 const portalJob = {
   ...jobFields,
   clientName: null,
   requiredSubmissionFields: ['resume'],
+  requiredCustomFields: [],
   jdFile: null,
   myResponse: null,
 };
@@ -66,6 +72,7 @@ function setup() {
       count: vi.fn().mockReturnValue('count-query'),
       findFirst: vi.fn().mockResolvedValue(job),
     },
+    candidateField: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn().mockResolvedValue([[job], 11]),
   };
   return {
@@ -113,6 +120,7 @@ describe('VendorPortalRequirementsService.list', () => {
       'jdFileSizeBytes',
       'location',
       'prescreenQuestions',
+      'publishedToVendors',
       'salaryBasis',
       'salaryMaxPaise',
       'salaryMinPaise',
@@ -463,5 +471,75 @@ describe('VendorPortalRequirementsService.jdFile (T-2151b)', () => {
       sizeBytes: 1234,
     });
     expect(JSON.stringify(res)).not.toContain('jdFileKey');
+  });
+});
+
+describe('VendorPortalRequirementsService requiredCustomFields (T-2406, D-22406)', () => {
+  const qualification = {
+    id: 'f-qual',
+    label: 'Qualification',
+    type: 'SELECT',
+    options: ['B.Com', 'BA'],
+    hint: 'Highest degree',
+  };
+  const REQUIRED_READ = {
+    where: {
+      agencyId: AGENCY_ID,
+      archivedAt: null,
+      requiredAtSubmission: true,
+    },
+    select: { id: true, label: true, type: true, options: true, hint: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: CANDIDATE_FIELDS_MAX,
+  };
+
+  it('lists only the live required fields of the vendor’s agency, with nothing else of their settings', async () => {
+    const { prisma, service } = setup();
+    prisma.candidateField.findMany.mockResolvedValue([qualification]);
+    const res = await service.findOne(vendor, JOB_ID);
+    expect(res.requiredCustomFields).toEqual([qualification]);
+    expect(prisma.candidateField.findMany).toHaveBeenCalledWith(REQUIRED_READ);
+    // Never the visibility settings of a field.
+    expect(JSON.stringify(res)).not.toContain('hiddenFromRoles');
+    expect(res).not.toHaveProperty('publishedToVendors');
+  });
+
+  it('reads the fields once for a whole page and gives them to every assigned job', async () => {
+    const { prisma, service } = setup();
+    prisma.candidateField.findMany.mockResolvedValue([qualification]);
+    prisma.$transaction.mockResolvedValue([[job, { ...job, id: 'job-2' }], 2]);
+    const res = await service.list(vendor, query());
+    expect(prisma.candidateField.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.candidateField.findMany).toHaveBeenCalledWith(REQUIRED_READ);
+    expect(res.items.map((i) => i.requiredCustomFields)).toEqual([
+      [qualification],
+      [qualification],
+    ]);
+  });
+
+  it('a job published to every vendor asks for none, since the check is skipped there (D-945)', async () => {
+    const { prisma, service } = setup();
+    prisma.candidateField.findMany.mockResolvedValue([qualification]);
+    prisma.requirement.findFirst.mockResolvedValue({
+      ...job,
+      publishedToVendors: true,
+    });
+    const res = await service.findOne(vendor, JOB_ID);
+    expect(res.requiredCustomFields).toEqual([]);
+  });
+
+  it('an agency with no required fields gives an empty list', async () => {
+    const { service } = setup();
+    const res = await service.findOne(vendor, JOB_ID);
+    expect(res.requiredCustomFields).toEqual([]);
+  });
+
+  it('a job the vendor may not see is a 404 before any field is read', async () => {
+    const { prisma, service } = setup();
+    prisma.requirement.findFirst.mockResolvedValue(null);
+    await expect(service.findOne(vendor, JOB_ID)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(prisma.candidateField.findMany).not.toHaveBeenCalled();
   });
 });

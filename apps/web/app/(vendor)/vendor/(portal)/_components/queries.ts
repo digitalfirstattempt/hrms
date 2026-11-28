@@ -165,16 +165,26 @@ export class NotPutForward extends Error {
 }
 
 /** Puts a saved candidate into an assigned requirement's pipeline (`POST /vendor-portal/submissions/:id/submit`). */
-function putForward(id: string, requirement: { id: string; answers: PrescreenAnswerBody[] }) {
+function putForward(id: string, requirement: RequirementPayload) {
   return unwrap(
     api.POST("/vendor-portal/submissions/{id}/submit", {
       params: { path: { id } },
-      body: { requirementId: requirement.id, answers: requirement.answers },
+      body: { requirementId: requirement.id, answers: requirement.answers, ...(requirement.customFields && { customFields: requirement.customFields }) },
     }),
   );
 }
 
 export type PrescreenAnswerBody = { questionId: string; answer: string };
+
+/**
+ * The requirement a candidate is put forward on: its id, the pre-screening answers and, when the job has any, the
+ * agency's required-at-submission custom fields filled in the same form (T-2406, D-22406).
+ */
+export type RequirementPayload = {
+  id: string;
+  answers: PrescreenAnswerBody[];
+  customFields?: components["schemas"]["SubmitToRequirementDto"]["customFields"];
+};
 
 /**
  * Submits a candidate (`POST /vendor-portal/submissions`), uploads the resume
@@ -193,7 +203,7 @@ export function useSubmitCandidate() {
     }: {
       body: SubmitCandidateBody;
       resume: File;
-      requirement?: { id: string; answers: PrescreenAnswerBody[] };
+      requirement?: RequirementPayload;
     }) => {
       const submission = await unwrap(api.POST("/vendor-portal/submissions", { body }));
       try {
@@ -228,7 +238,7 @@ export function useUploadResume() {
 export function usePutForward() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, requirement }: { id: string; requirement: { id: string; answers: PrescreenAnswerBody[] } }) => putForward(id, requirement),
+    mutationFn: ({ id, requirement }: { id: string; requirement: RequirementPayload }) => putForward(id, requirement),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [...SUBMISSIONS] }),
     onError: () => queryClient.invalidateQueries({ queryKey: [VENDOR_PORTAL, "requirements"] }),
   });

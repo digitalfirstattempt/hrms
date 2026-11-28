@@ -4,6 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { VendorSession } from '../auth/vendor-session.js';
+import {
+  FIELD_GONE,
+  missingRequiredSentence,
+} from '../candidates/candidate-fields.js';
 import type { CandidatesService } from '../candidates/candidates.service.js';
 import type { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -80,7 +84,11 @@ describe('VendorPortalService', () => {
     findMany: vi.fn(),
     count: vi.fn(),
     findFirst: vi.fn(),
+    update: vi.fn(),
   };
+  // The agency's required-at-submission fields and the candidate row lock (T-2406).
+  const candidateField = { findMany: vi.fn() };
+  const queryRaw = vi.fn();
   const user = { findFirst: vi.fn() };
   // The payout summaries of a page (T-2375): none unless a test gives some.
   const vendorPayout = { findMany: vi.fn() };
@@ -94,6 +102,8 @@ describe('VendorPortalService', () => {
   const tx = {
     requirement,
     candidate,
+    candidateField,
+    $queryRaw: queryRaw,
     user,
     vendor: vendorRow,
     vendorAgreementTerm: agreementTerm,
@@ -1346,6 +1356,229 @@ describe('VendorPortalService', () => {
       await expect(
         service.submitToRequirement(vendor, 'cand-1', body),
       ).rejects.toBe(clash);
+    });
+
+    describe('required-at-submission custom fields (T-2406, D-22406)', () => {
+      const AGENCY = vendor.agencyId;
+      const qualification = {
+        id: 'f-qual',
+        label: 'Qualification',
+        type: 'TEXT',
+        options: [],
+      };
+      const shift = {
+        id: 'f-shift',
+        label: 'Night shift',
+        type: 'BOOLEAN',
+        options: [],
+      };
+      let stored: Record<string, unknown>;
+
+      beforeEach(() => {
+        candidate.update.mockReset();
+        candidateField.findMany.mockReset();
+        queryRaw.mockReset();
+        stored = { 'f-old': 'kept' };
+        candidateField.findMany.mockResolvedValue([qualification, shift]);
+        queryRaw.mockImplementation(() =>
+          Promise.resolve([{ customFields: stored }]),
+        );
+        candidate.update.mockImplementation(
+          (args: { data: { customFields: Record<string, unknown> } }) => {
+            stored = args.data.customFields;
+            return Promise.resolve({});
+          },
+        );
+      });
+
+      // `createScreened` as the real check behaves on an assigned job: required fields read from the stored values.
+      function checkRequired() {
+        createScreened.mockImplementation(
+          (
+            _owner: unknown,
+            _input: unknown,
+            opts: { requirementChecked: unknown },
+          ) => {
+            if (opts.requirementChecked !== true) {
+              const missing = missingRequiredSentence(
+                [qualification, shift],
+                stored as never,
+              );
+              if (missing)
+                return Promise.reject(new BadRequestException(missing));
+            }
+            return Promise.resolve({ id: 'sub-1' });
+          },
+        );
+      }
+
+      it('an assigned job with a required field still empty is a 400 naming it, and nothing is written', async () => {
+        ready();
+        checkRequired();
+        const error = await service
+          .submitToRequirement(vendor, 'cand-1', body)
+          .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect((error as BadRequestException).getStatus()).toBe(400);
+        expect((error as BadRequestException).message).toBe(
+          'Fill in Qualification and Night shift on the candidate before submitting.',
+        );
+        // No values sent: the fields are not read and the candidate is not touched.
+        expect(candidateField.findMany).not.toHaveBeenCalled();
+        expect(candidate.update).not.toHaveBeenCalled();
+      });
+
+      it('one of two required fields sent is still a 400 naming the other', async () => {
+        ready();
+        checkRequired();
+        await expect(
+          service.submitToRequirement(vendor, 'cand-1', {
+            ...body,
+            customFields: { 'f-qual': 'B.Com' },
+          }),
+        ).rejects.toThrow(
+          'Fill in Night shift on the candidate before submitting.',
+        );
+      });
+
+      it('the required fields sent are merged into the candidate under a row lock, then the submission passes', async () => {
+        ready();
+        checkRequired();
+        await service.submitToRequirement(vendor, 'cand-1', {
+          ...body,
+          customFields: { 'f-qual': '  B.Com ', 'f-shift': false },
+        });
+        // Only the vendor's agency's live required fields are the allowed set.
+        expect(candidateField.findMany).toHaveBeenCalledWith({
+          where: {
+            agencyId: AGENCY,
+            archivedAt: null,
+            requiredAtSubmission: true,
+          },
+          select: { id: true, label: true, type: true, options: true },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          take: expect.any(Number) as number,
+        });
+        const lock = (queryRaw.mock.calls[0]?.[0] as string[]).join('?');
+        expect(lock).toContain('FOR UPDATE');
+        expect(lock).toContain('"archivedAt" IS NULL');
+        expect(queryRaw.mock.calls[0]?.[1]).toBe('cand-1');
+        // Merged, trimmed, a "no" kept; the value of another field stays.
+        expect(candidate.update).toHaveBeenCalledWith({
+          where: { id: 'cand-1' },
+          data: {
+            customFields: {
+              'f-old': 'kept',
+              'f-qual': 'B.Com',
+              'f-shift': false,
+            },
+          },
+        });
+        // Written before the submission's own check runs.
+        expect(candidate.update.mock.invocationCallOrder[0]).toBeLessThan(
+          createScreened.mock.invocationCallOrder[0] ?? 0,
+        );
+        expect(createScreened).toHaveBeenCalledWith(
+          OWNER,
+          { candidateId: 'cand-1', requirementId: 'req-1', answers: undefined },
+          expect.objectContaining({ db: tx, requirementChecked: false }),
+        );
+      });
+
+      it.each([
+        ['an optional field of the agency', 'f-optional'],
+        ['an unknown id', 'nope'],
+      ])(
+        '%s is refused as gone (400 naming customFields.<id>), with nothing written',
+        async (_what, fieldId) => {
+          ready();
+          const error = await service
+            .submitToRequirement(vendor, 'cand-1', {
+              ...body,
+              customFields: { 'f-qual': 'B.Com', [fieldId]: 'x' },
+            })
+            .catch((e: unknown) => e);
+          expect(error).toBeInstanceOf(BadRequestException);
+          expect((error as BadRequestException).getResponse()).toMatchObject({
+            statusCode: 400,
+            message: [FIELD_GONE],
+            fields: { [`customFields.${fieldId}`]: [FIELD_GONE] },
+          });
+          expect(candidate.update).not.toHaveBeenCalled();
+          expect(createScreened).not.toHaveBeenCalled();
+        },
+      );
+
+      it('a value of the wrong type is a 400 naming the field', async () => {
+        ready();
+        await expect(
+          service.submitToRequirement(vendor, 'cand-1', {
+            ...body,
+            customFields: { 'f-shift': 'maybe' },
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(candidate.update).not.toHaveBeenCalled();
+      });
+
+      it('an empty map writes nothing', async () => {
+        ready();
+        await service.submitToRequirement(vendor, 'cand-1', {
+          ...body,
+          customFields: {},
+        });
+        expect(candidateField.findMany).not.toHaveBeenCalled();
+        expect(candidate.update).not.toHaveBeenCalled();
+        expect(createScreened).toHaveBeenCalled();
+      });
+
+      it('another vendor’s candidate is a 404 and no field is read or written', async () => {
+        candidate.findFirst.mockResolvedValueOnce(null);
+        await expect(
+          service.submitToRequirement(vendor, 'cand-9', {
+            ...body,
+            customFields: { 'f-qual': 'B.Com' },
+          }),
+        ).rejects.toBeInstanceOf(NotFoundException);
+        expect(candidateField.findMany).not.toHaveBeenCalled();
+        expect(candidate.update).not.toHaveBeenCalled();
+      });
+
+      it('a candidate archived before the lock is a 404 and nothing is written', async () => {
+        ready();
+        queryRaw.mockResolvedValue([]);
+        await expect(
+          service.submitToRequirement(vendor, 'cand-1', {
+            ...body,
+            customFields: { 'f-qual': 'B.Com' },
+          }),
+        ).rejects.toBeInstanceOf(NotFoundException);
+        expect(candidate.update).not.toHaveBeenCalled();
+        expect(createScreened).not.toHaveBeenCalled();
+      });
+
+      it('a failed quality gate stops before any custom field is written', async () => {
+        ready({ ...complete, resumeKey: null });
+        await expect(
+          service.submitToRequirement(vendor, 'cand-1', {
+            ...body,
+            customFields: { 'f-qual': 'B.Com' },
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(candidate.update).not.toHaveBeenCalled();
+      });
+
+      it('a published job still skips the required check (D-945)', async () => {
+        ready(complete, true);
+        checkRequired();
+        await expect(
+          service.submitToRequirement(vendor, 'cand-1', body),
+        ).resolves.toBeDefined();
+        expect(createScreened).toHaveBeenCalledWith(
+          OWNER,
+          expect.anything(),
+          expect.objectContaining({ requirementChecked: true }),
+        );
+      });
     });
 
     it('is a 409 when the vendor’s manager is gone', async () => {

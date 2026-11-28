@@ -147,7 +147,7 @@ function Agreements({ canWrite }: { canWrite: boolean }) {
         <EmptyState
           icon={CalendarClock}
           title={view === "OPEN" ? "Nothing to renew" : "Nothing here"}
-          hint={view === "OPEN" ? `No agreement ends within ${data.withinDays} days or is waiting after its end date.${q ? " Try another search." : ""}` : "No agreement has this status."}
+          hint={view === "OPEN" ? `No agreement ends within ${data.withinDays} days or is waiting after its end date.${q ? " Try another search." : ""}` : q ? "No agreement with this status matches your search. Try another search." : "No agreement has this status."}
         />
       ) : (
         <div className="rounded-xl border bg-card">

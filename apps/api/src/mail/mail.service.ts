@@ -20,6 +20,17 @@ export const MAIL_TIMEOUT_MS = 10_000;
 /** The sentence a send answers 409 with while mail is not set up. */
 export const MAIL_NOT_SET_UP = 'Email is not set up.';
 
+/**
+ * The only failure text a staff-facing response or attempt row carries (T-2414). The relay's own reason (host, port,
+ * driver text) goes to the server log only (`reasonOf`), never to a response.
+ */
+export const MAIL_SEND_FAILED = 'The email could not be sent.';
+
+/** An attempt row's stored error as staff see it: rows saved before T-2414 may still hold the relay's raw reason. */
+export function staffMailError(error: string | null): string | null {
+  return error === null ? null : MAIL_SEND_FAILED;
+}
+
 const MAX_ERROR_LENGTH = 300;
 
 export type MailAttachment = {

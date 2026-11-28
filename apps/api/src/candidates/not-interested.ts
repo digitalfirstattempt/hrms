@@ -1,5 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { REPROCESS_DROP_STATUSES, type ReprocessDropStatus } from '@fa/shared';
+import {
+  REENGAGE_COOLDOWN_DAYS,
+  REPROCESS_DROP_STATUSES,
+  type ReprocessDropStatus,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { indiaDay } from '../common/date-only.js';
 import { submissionScope } from '../common/data-scope.js';
@@ -164,11 +168,16 @@ export async function backInPipelineIds(
 }
 
 /**
- * The first India day a dropped candidate can be put forward on the same job again: the drop's instant plus
- * `SAME_JOB_BLOCK_DAYS` (D-1727), as `YYYY-MM-DD` in India. The API's block ends at that instant, within that day.
+ * The first India day a dropped candidate can be processed again: the drop's instant plus `days`, as `YYYY-MM-DD` in
+ * India. The API's block ends at that instant, within that day. A dropped submission waits `SAME_JOB_BLOCK_DAYS` for
+ * the same job (D-1727, the default); a Not interested call waits `REENGAGE_COOLDOWN_DAYS`, the contact cool-down
+ * that refuses the next contact with a 409 (D-185, T-2409), so the date shown and the rule agree.
  */
-export function reprocessFrom(droppedAt: Date): string {
-  return indiaDay(new Date(droppedAt.getTime() + SAME_JOB_BLOCK_DAYS * DAY_MS));
+export function reprocessFrom(
+  droppedAt: Date,
+  days: number = SAME_JOB_BLOCK_DAYS,
+): string {
+  return indiaDay(new Date(droppedAt.getTime() + days * DAY_MS));
 }
 
 /** `status` when it is one of `REPROCESS_DROP_STATUSES`, else null. */
@@ -202,11 +211,20 @@ export type DropRow = {
 /**
  * The newest drop of one candidate: the newest dropped submission (by the stage-log row that dropped it, else its
  * `updatedAt`, like `sameJobBlock`) or the newest call if that was Not interested, whichever is later. Null when neither.
+ *
+ * When the newest call was Not interested, re-processing needs a new Interested contact (the add gate,
+ * `assertInterestedContact`) and `contactBlock` refuses one until the call plus `REENGAGE_COOLDOWN_DAYS` (T-2405). So
+ * `contactBlockedUntil` is that day, and `reprocessFrom` is never earlier, even when a newer dropped submission is the
+ * source. Otherwise `contactBlockedUntil` is null.
  */
 export function newestDrop(
   call: CallRow | undefined,
   drops: DropRow[],
 ): CandidateDropResponse | null {
+  const contactBlockedUntil =
+    call?.outcome === 'NOT_INTERESTED'
+      ? reprocessFrom(call.createdAt, REENGAGE_COOLDOWN_DAYS)
+      : null;
   let best: CandidateDropResponse | null = null;
   let bestAt = -Infinity;
   for (const d of drops) {
@@ -215,12 +233,17 @@ export function newestDrop(
     const at = (d.stageChanges[0]?.createdAt ?? d.updatedAt).getTime();
     if (at <= bestAt) continue;
     bestAt = at;
+    const sameJob = reprocessFrom(new Date(at));
     best = {
       source: 'SUBMISSION',
       status,
       detail: d.rejectionReason?.label ?? null,
       droppedAt: new Date(at).toISOString(),
-      reprocessFrom: reprocessFrom(new Date(at)),
+      reprocessFrom:
+        contactBlockedUntil && contactBlockedUntil > sameJob
+          ? contactBlockedUntil
+          : sameJob,
+      contactBlockedUntil,
       job: {
         id: d.requirement.id,
         code: d.requirement.code,
@@ -229,17 +252,14 @@ export function newestDrop(
       },
     };
   }
-  if (
-    call &&
-    call.outcome === 'NOT_INTERESTED' &&
-    call.createdAt.getTime() > bestAt
-  ) {
+  if (call && contactBlockedUntil && call.createdAt.getTime() > bestAt) {
     best = {
       source: 'CALL',
       status: 'NOT_INTERESTED',
       detail: call.note,
       droppedAt: call.createdAt.toISOString(),
-      reprocessFrom: reprocessFrom(call.createdAt),
+      reprocessFrom: contactBlockedUntil,
+      contactBlockedUntil,
       job: null,
     };
   }

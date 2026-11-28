@@ -30,22 +30,72 @@ function collect(
 ) {
   for (const error of errors) {
     const path = prefix === '' ? error.property : `${prefix}.${error.property}`;
-    if (error.constraints) {
-      fields[path] = [
-        ...(fields[path] ?? []),
-        ...sentences(error.property, Object.values(error.constraints)),
-      ];
+    const message = error.constraints
+      ? firstSentence(error.property, error.constraints)
+      : undefined;
+    if (message !== undefined && !(fields[path] ?? []).includes(message)) {
+      fields[path] = [...(fields[path] ?? []), message];
     }
     if (error.children?.length) collect(error.children, path, fields);
   }
 }
 
+/** Rules that say the value is missing: when one fails, it is the only thing worth saying. */
+const PRESENCE_RULES = new Set([
+  'isDefined',
+  'isNotEmpty',
+  'arrayNotEmpty',
+  'isNotEmptyObject',
+]);
+
+/** Rules that say the value is the wrong kind: a length or range rule on a wrong-kind value is noise. */
+const TYPE_RULES = new Set([
+  'isString',
+  'isInt',
+  'isNumber',
+  'isNumberString',
+  'isBoolean',
+  'isBooleanString',
+  'isEnum',
+  'isIn',
+  'isUUID',
+  'isDate',
+  'isDateString',
+  'isISO8601',
+  'isArray',
+  'isObject',
+  'isEmail',
+  'isInstance',
+  'nestedValidation',
+]);
+
+function tier(rule: string): number {
+  if (PRESENCE_RULES.has(rule)) return 0;
+  if (TYPE_RULES.has(rule)) return 1;
+  return 2;
+}
+
 /**
- * One clear sentence per failed rule. A rule with no custom message gets class-validator's default, which always starts
- * with the property name (`name must be a string`); when the field also carries a written sentence the defaults are
- * noise, so they are dropped. Repeats are dropped too.
+ * One sentence per field (T-2400, D-22400). A missing value fails its "required", type and length
+ * rules at once, and showing all of them ("Give a reason." plus "The reason can be at most 500
+ * characters.") misleads. The sentence of the most basic failed rule wins: missing, then wrong
+ * kind, then the rest in declaration order. A rule with no custom message gets class-validator's
+ * default, which starts with the property name (`name must be a string`); within a tier a written
+ * sentence beats a default.
  */
-function sentences(property: string, messages: string[]): string[] {
-  const written = messages.filter((m) => !m.startsWith(`${property} `));
-  return [...new Set(written.length > 0 ? written : messages)];
+function firstSentence(
+  property: string,
+  constraints: Record<string, string>,
+): string | undefined {
+  const ranked = Object.entries(constraints)
+    .map(([rule, message], order) => ({
+      message,
+      order,
+      tier: tier(rule),
+      fallback: message.startsWith(`${property} `) ? 1 : 0,
+    }))
+    .sort(
+      (a, b) => a.tier - b.tier || a.fallback - b.fallback || a.order - b.order,
+    );
+  return ranked[0]?.message;
 }

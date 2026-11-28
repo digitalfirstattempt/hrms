@@ -58338,6 +58338,12 @@
             "format": "date",
             "example": "2026-12-26"
           },
+          "contactBlockedUntil": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-02-24"
+          },
           "job": {
             "nullable": true,
             "type": "object",
@@ -58354,6 +58360,7 @@
           "detail",
           "droppedAt",
           "reprocessFrom",
+          "contactBlockedUntil",
           "job"
         ]
       },
@@ -71711,6 +71718,23 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PrescreenAnswerDto"
+            }
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "nullable": true
             }
           }
         },
@@ -87030,6 +87054,23 @@
             "items": {
               "$ref": "#/components/schemas/PrescreenAnswerDto"
             }
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "nullable": true
+            }
           }
         },
         "required": [
@@ -87063,6 +87104,42 @@
           "text",
           "type",
           "mandatory"
+        ]
+      },
+      "PortalRequiredCustomField": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateFieldType"
+              }
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hint": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "options",
+          "hint"
         ]
       },
       "PortalJdFile": {
@@ -87174,6 +87251,12 @@
               "$ref": "#/components/schemas/PortalQuestion"
             }
           },
+          "requiredCustomFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalRequiredCustomField"
+            }
+          },
           "jdFile": {
             "nullable": true,
             "type": "object",
@@ -87204,6 +87287,7 @@
           "salaryBasis",
           "description",
           "prescreenQuestions",
+          "requiredCustomFields",
           "jdFile",
           "myResponse"
         ]

@@ -32,21 +32,21 @@ export class FeeSlabDto {
   @IsInt({ message: 'Enter the slab limit in whole paise.' })
   @Min(1, { message: 'The slab limit must be above zero.' })
   @Max(INT_MAX, { message: 'The slab limit is too large.' })
-  upToCtcPaise: number | null;
+  upToCtcPaise: number | null = null;
 
   @ApiProperty({ type: Number, nullable: true, minimum: 1, maximum: INT_MAX })
   @IsOptional()
   @IsInt({ message: 'Enter the slab fee in whole paise.' })
   @Min(1, { message: 'The slab fee must be above zero.' })
   @Max(INT_MAX, { message: 'The slab fee is too large.' })
-  flatPaise: number | null;
+  flatPaise: number | null = null;
 
   @ApiProperty({ type: Number, nullable: true, minimum: 1, maximum: 10000 })
   @IsOptional()
   @IsInt({ message: 'Enter the slab percentage in basis points.' })
   @Min(1, { message: 'The slab percentage must be above zero.' })
   @Max(10000, { message: 'The slab percentage cannot pass 100%.' })
-  basisPoints: number | null;
+  basisPoints: number | null = null;
 }
 
 export class FeeMilestoneDto {

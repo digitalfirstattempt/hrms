@@ -103,6 +103,22 @@ describe("RequirementWizardForm in edit mode", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Candidate profile" })).toBeTruthy();
   });
 
+  // jsdom runs the click's default action before React's re-render, so the browser-only submit itself is pinned by
+  // the T-2405 case in wizard-layout.spec.tsx; this one pins the form's flow.
+  it("opens Review from 'Continue to review' with the current values and saves only from Review (T-2405)", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    await user.click(screen.getByRole("button", { name: /^Continue to review/ }));
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { level: 2, name: "Review" })).toBeTruthy();
+    expect(screen.getAllByText("Customer support executive").length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.update).toHaveBeenCalledOnce();
+    expect(mocks.update.mock.calls[0]?.[0]).toMatchObject({ id: "r1", body: { title: "Customer support executive" } });
+  });
+
   it("opens the first failing step instead of saving when a field is wrong", async () => {
     const user = setup();
     await user.clear(screen.getByLabelText(/Job title/));

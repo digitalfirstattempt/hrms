@@ -592,7 +592,7 @@ export class SubmissionsService {
 
     // Reusing a candidate on another job (T-1912, D-1912): both pipeline references go on the first log row.
     const earlier = await earlierPipelines(db, candidate.id, requirement.id);
-    const reuseNote = reuseLogNote(earlier, requirement.code);
+    const reuseNote = reuseLogNote(earlier, requirement.code, candidate);
     try {
       const row = await db.submission.create({
         data: {
@@ -921,6 +921,12 @@ export class SubmissionsService {
     query: PaginationQuery,
   ): Promise<StageRemarkEditPage> {
     await this.visible(caller, id);
+    // An unknown change, or one of another submission, is a 404 like the PATCH, not an empty page (T-2410).
+    const change = await this.prisma.submissionStageChange.findFirst({
+      where: { id: changeId, submissionId: id },
+      select: { id: true },
+    });
+    if (!change) throw new NotFoundException(NO_STAGE_CHANGE);
     const where: Prisma.SubmissionStageChangeNoteEditWhereInput = {
       stageChangeId: changeId,
       stageChange: { submissionId: id },

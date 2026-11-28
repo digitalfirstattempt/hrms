@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
+import { requirementScope } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -128,12 +129,40 @@ describe('RequirementReplacementDaysService (T-1746, Excel FLOW-043)', () => {
     );
 
     it.each<Role>(['RECRUITER', 'ACCOUNTS'])(
-      '%s may not ask: 403 before any query',
+      '%s may not ask an in-scope job: 403 after the scope check, nothing written',
       async (role) => {
         await expect(service.create(caller(role), id(20), dto)).rejects.toThrow(
           ForbiddenException,
         );
-        expect(prisma.requirement.findFirst).not.toHaveBeenCalled();
+        expect(prisma.requirement.findFirst).toHaveBeenCalledOnce();
+        expect(prisma.$queryRaw).not.toHaveBeenCalled();
+        expect(
+          prisma.requirementReplacementDaysRequest.create,
+        ).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+      '%s on an unknown or out-of-scope job gets 404, not 400 or 403 (T-2407)',
+      async (role) => {
+        prisma.requirement.findFirst.mockResolvedValueOnce(null);
+        const asked = caller(role);
+        const error: unknown = await service
+          .create(asked, id(20), dto)
+          .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(NotFoundException);
+        expect((error as NotFoundException).getStatus()).toBe(404);
+        expect(prisma.requirement.findFirst).toHaveBeenCalledExactlyOnceWith({
+          where: {
+            AND: [{ id: id(20) }, requirementScope(asked)],
+            archivedAt: null,
+          },
+          select: { id: true },
+        });
+        expect(prisma.$queryRaw).not.toHaveBeenCalled();
+        expect(
+          prisma.requirementReplacementDaysRequest.create,
+        ).not.toHaveBeenCalled();
       },
     );
 
@@ -156,8 +185,10 @@ describe('RequirementReplacementDaysService (T-1746, Excel FLOW-043)', () => {
       );
     });
 
-    it('a requirement outside the scope is a 404', async () => {
-      prisma.requirement.findFirst.mockResolvedValueOnce(null);
+    it('a requirement gone between the scope check and the lock is a 404', async () => {
+      prisma.requirement.findFirst
+        .mockResolvedValueOnce({ id: id(20) })
+        .mockResolvedValueOnce(null);
       await expect(service.create(caller('TL'), id(20), dto)).rejects.toThrow(
         NotFoundException,
       );

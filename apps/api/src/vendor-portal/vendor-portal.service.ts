@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  CANDIDATE_FIELDS_MAX,
   VENDOR_CANDIDATE_STATUS_LABEL,
   VENDOR_VERIFICATION_STEPS,
   stageName,
@@ -23,6 +24,10 @@ import {
   type Role,
 } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
+import {
+  applyCustomChanges,
+  normalizeCustomChanges,
+} from '../candidates/candidate-fields.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import type { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
@@ -533,6 +538,16 @@ export class VendorPortalService {
       if (!row) throw new NotFoundException();
       const problem = gateProblem(row);
       if (problem) throw new BadRequestException(problem);
+      // The agency's required-at-submission fields filled in the same form (T-2406, D-22406), written before
+      // `createScreened` checks them, so a refusal there undoes them too.
+      if (dto.customFields && Object.keys(dto.customFields).length > 0) {
+        await this.writeRequiredFields(
+          tx,
+          vendor.agencyId,
+          id,
+          dto.customFields,
+        );
+      }
       // The job's managing Manager's tree decides who may own the entry (T-2338, D-22338).
       const { owner } = await this.submissionOwner(
         tx,
@@ -561,6 +576,36 @@ export class VendorPortalService {
       );
     });
     return this.findOwn(vendor, id);
+  }
+
+  /**
+   * Merges the values a vendor sent for the agency's required-at-submission fields into its candidate (T-2406,
+   * D-22406). Checked against those fields only: any other id, optional or hidden, is refused like an archived field
+   * (400 "This field no longer exists."), so a vendor never writes the rest of the agency's custom fields. The row is
+   * locked first, like `CandidatesService.update`, so a staff edit at the same time is never overwritten.
+   */
+  private async writeRequiredFields(
+    tx: Prisma.TransactionClient,
+    agencyId: string,
+    candidateId: string,
+    input: Record<string, unknown>,
+  ): Promise<void> {
+    const defs = await tx.candidateField.findMany({
+      where: { agencyId, archivedAt: null, requiredAtSubmission: true },
+      select: { id: true, label: true, type: true, options: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: CANDIDATE_FIELDS_MAX,
+    });
+    const changes = normalizeCustomChanges(defs, input);
+    const [locked] = await tx.$queryRaw<{ customFields: Prisma.JsonValue }[]>`
+      SELECT "customFields" FROM "candidates"
+      WHERE "id" = ${candidateId} AND "archivedAt" IS NULL
+      FOR UPDATE`;
+    if (!locked) throw new NotFoundException();
+    await tx.candidate.update({
+      where: { id: candidateId },
+      data: { customFields: applyCustomChanges(locked.customFields, changes) },
+    });
   }
 
   /** The vendor's own caps and usage, for the submit screen (T-880, D-248). */
