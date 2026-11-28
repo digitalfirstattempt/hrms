@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { IntegrationsModule } from '../integrations/integrations.module.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { CandidateFieldsController } from './candidate-fields.controller.js';
-import { CandidateFieldsService } from './candidate-fields.service.js';
+import { CustomFieldsModule } from '../custom-fields/custom-fields.module.js';
 import { CandidateHistoryController } from './candidate-history.controller.js';
 import { CandidateHistoryService } from './candidate-history.service.js';
 import { CandidateMergeController } from './candidate-merge.controller.js';
@@ -16,7 +16,7 @@ import { ReengagementService } from './reengagement.service.js';
 import { LimitsModule } from '../limits/limits.module.js';
 
 @Module({
-  imports: [LimitsModule, IntegrationsModule],
+  imports: [LimitsModule, IntegrationsModule, CustomFieldsModule],
   controllers: [
     CandidatesController,
     CandidateFieldsController,
@@ -27,7 +27,6 @@ import { LimitsModule } from '../limits/limits.module.js';
   ],
   providers: [
     CandidatesService,
-    CandidateFieldsService,
     CandidateNotesService,
     CandidateHistoryService,
     CandidateMergeService,

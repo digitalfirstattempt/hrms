@@ -112,7 +112,7 @@ export class CandidateImportService {
       IMPORT_NEEDS_REQUIRED,
     );
     const defs = dto.customMapping
-      ? await this.prisma.candidateField.findMany({
+      ? await this.prisma.customField.findMany({
           where: fieldsFor(caller.agencyId, caller.role),
           select: { id: true, label: true, type: true, options: true },
         })

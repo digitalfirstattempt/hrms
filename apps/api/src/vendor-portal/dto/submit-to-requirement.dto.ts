@@ -1,3 +1,4 @@
+import type { CustomFieldValue } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -46,5 +47,5 @@ export class SubmitToRequirementDto {
   })
   @IsOptional()
   @IsObject({ message: 'Custom fields must be an object.' })
-  customFields?: Record<string, string | number | boolean | null>;
+  customFields?: Record<string, CustomFieldValue | null>;
 }

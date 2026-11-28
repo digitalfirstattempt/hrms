@@ -115,7 +115,7 @@ const REQUIRED_FIELD_SELECT = {
   type: true,
   options: true,
   hint: true,
-} satisfies Prisma.CandidateFieldSelect;
+} satisfies Prisma.CustomFieldSelect;
 
 function toResponse(
   {
@@ -209,9 +209,10 @@ export class VendorPortalRequirementsService {
   private requiredFields(
     vendor: VendorSession,
   ): Promise<PortalRequiredCustomField[]> {
-    return this.prisma.candidateField.findMany({
+    return this.prisma.customField.findMany({
       where: {
         agencyId: vendor.agencyId,
+        entity: 'CANDIDATE',
         archivedAt: null,
         requiredAtSubmission: true,
       },

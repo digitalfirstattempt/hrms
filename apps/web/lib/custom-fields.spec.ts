@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CandidateField } from "@/lib/candidate-fields";
 import { customFieldsBody, customTexts, customValueLabel } from "./custom-fields";
 
-const field = (id: string, type: CandidateField["type"], label = id): CandidateField => ({ id, label, type, options: [], hint: null, hiddenFromRoles: [], requiredAtSubmission: false });
+const field = (id: string, type: CandidateField["type"], label = id): CandidateField => ({ id, label, type, options: [], hint: null, entity: "CANDIDATE", sortOrder: 0, required: false, hiddenFromRoles: [], requiredAtSubmission: false });
 const fields = [field("t", "TEXT"), field("n", "NUMBER", "Vehicles"), field("d", "DATE"), field("b", "BOOLEAN"), field("s", "SELECT")];
 
 describe("customTexts", () => {

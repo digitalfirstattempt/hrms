@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
-import { missingRequiredSentence } from './candidate-fields.js';
-import { CandidateFieldsService } from './candidate-fields.service.js';
+import { missingRequiredSentence } from '../custom-fields/custom-fields.js';
+import { CustomFieldsService } from '../custom-fields/custom-fields.service.js';
 
 const required = [
   { id: 'a', label: 'Notice reason' },
@@ -26,13 +26,14 @@ describe('missingRequiredSentence (T-990)', () => {
   });
 });
 
-describe('CandidateFieldsService required and hidden (T-990)', () => {
+describe('CustomFieldsService required and hidden (T-990)', () => {
   it('refuses a field that is both required and hidden', async () => {
-    const service = new CandidateFieldsService({} as never);
+    const service = new CustomFieldsService({} as never);
     await expect(
       service.create(
         { id: 'o', agencyId: 'x', role: 'BOSS' },
         {
+          entity: 'CANDIDATE',
           label: 'A',
           type: 'TEXT',
           hiddenFromRoles: ['RECRUITER'],

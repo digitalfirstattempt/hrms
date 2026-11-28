@@ -1,30 +1,36 @@
 import { BadRequestException } from '@nestjs/common';
+import { isEmail } from 'class-validator';
 import {
-  CANDIDATE_FIELD_NUMBER_MAX,
-  CANDIDATE_FIELD_TEXT_MAX,
-  type CandidateFieldType,
-  type CandidateFieldValue,
+  CUSTOM_FIELD_NUMBER_MAX,
+  CUSTOM_FIELD_TEXT_MAX,
+  CUSTOM_FIELD_TEXTAREA_MAX,
+  normalizePhone,
+  type CustomFieldEntity,
+  type CustomFieldType,
+  type CustomFieldValue,
 } from '@fa/shared';
+import { normalizeEmail } from '../auth/email.js';
 import { isRealDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
-/** The part of a `candidate_fields` row a value is checked against. */
+/** The part of a `custom_fields` row a value is checked against. */
 export type FieldDef = {
   id: string;
+  entity?: CustomFieldEntity;
   label: string;
-  type: CandidateFieldType;
+  type: CustomFieldType;
   options: string[];
 };
 
 /** The stored values: field id to value. */
-export type CustomValues = Record<string, CandidateFieldValue>;
+export type CustomValues = Record<string, CustomFieldValue>;
 
 /** What a request sends: a value, or `null` (or empty text) to clear the field. */
-export type CustomChanges = Record<string, CandidateFieldValue | null>;
+export type CustomChanges = Record<string, CustomFieldValue | null>;
 
 export const FIELD_GONE = 'This field no longer exists.';
 
-/** The values stored in `candidates.customFields`; anything that is not a scalar (never written) is dropped. */
+/** The values stored in a record's `customFields`; anything that is not a scalar or a list of text (never written) is dropped. */
 export function readCustomValues(stored: Prisma.JsonValue): CustomValues {
   const values: CustomValues = {};
   if (!stored || typeof stored !== 'object' || Array.isArray(stored))
@@ -33,9 +39,10 @@ export function readCustomValues(stored: Prisma.JsonValue): CustomValues {
     if (
       typeof value === 'string' ||
       typeof value === 'number' ||
-      typeof value === 'boolean'
+      typeof value === 'boolean' ||
+      (Array.isArray(value) && value.every((v) => typeof v === 'string'))
     )
-      values[id] = value;
+      values[id] = value as CustomFieldValue;
   }
   return values;
 }
@@ -44,19 +51,19 @@ export function readCustomValues(stored: Prisma.JsonValue): CustomValues {
 function check(
   def: FieldDef,
   value: unknown,
-): { clean: CandidateFieldValue } | string {
+): { clean: CustomFieldValue } | string {
   switch (def.type) {
     case 'TEXT': {
       if (typeof value !== 'string') return `Enter text for ${def.label}.`;
       const text = value.trim();
-      if (text.length > CANDIDATE_FIELD_TEXT_MAX)
-        return `Keep ${def.label} to ${CANDIDATE_FIELD_TEXT_MAX} characters.`;
+      if (text.length > CUSTOM_FIELD_TEXT_MAX)
+        return `Keep ${def.label} to ${CUSTOM_FIELD_TEXT_MAX} characters.`;
       return { clean: text };
     }
     case 'NUMBER':
       if (typeof value !== 'number' || !Number.isFinite(value))
         return `Enter a number for ${def.label}.`;
-      if (Math.abs(value) > CANDIDATE_FIELD_NUMBER_MAX)
+      if (Math.abs(value) > CUSTOM_FIELD_NUMBER_MAX)
         return `${def.label} is too large.`;
       return { clean: value };
     case 'DATE':
@@ -70,6 +77,62 @@ function check(
       if (typeof value !== 'string' || !def.options.includes(value))
         return `Choose one of the listed options for ${def.label}.`;
       return { clean: value };
+    case 'TEXTAREA': {
+      if (typeof value !== 'string') return `Enter text for ${def.label}.`;
+      const text = value.trim();
+      if (text.length > CUSTOM_FIELD_TEXTAREA_MAX)
+        return `Keep ${def.label} to ${CUSTOM_FIELD_TEXTAREA_MAX} characters.`;
+      return { clean: text };
+    }
+    case 'MULTISELECT': {
+      if (
+        !Array.isArray(value) ||
+        value.some((v) => typeof v !== 'string' || !def.options.includes(v))
+      )
+        return `Choose only listed options for ${def.label}.`;
+      if (new Set(value).size !== value.length)
+        return `Choose each option for ${def.label} once.`;
+      return { clean: value as string[] };
+    }
+    case 'URL': {
+      if (typeof value !== 'string')
+        return `Enter a web link for ${def.label}.`;
+      const text = value.trim();
+      if (text.length > CUSTOM_FIELD_TEXT_MAX)
+        return `Keep ${def.label} to ${CUSTOM_FIELD_TEXT_MAX} characters.`;
+      if (!isWebUrl(text))
+        return `Enter a web link for ${def.label} that starts with http:// or https://.`;
+      return { clean: text };
+    }
+    case 'EMAIL': {
+      if (typeof value !== 'string')
+        return `Enter an email address for ${def.label}.`;
+      const email = normalizeEmail(value);
+      if (email.length > CUSTOM_FIELD_TEXT_MAX || !isEmail(email))
+        return `Enter a valid email address for ${def.label}.`;
+      return { clean: email };
+    }
+    case 'PHONE': {
+      if (typeof value !== 'string')
+        return `Enter a phone number for ${def.label}.`;
+      const phone = normalizePhone(value);
+      if (phone === null) return `Enter a valid phone number for ${def.label}.`;
+      return { clean: phone };
+    }
+  }
+}
+
+/** True for an absolute http or https link with a host and no spaces. */
+function isWebUrl(text: string): boolean {
+  if (/\s/.test(text)) return false;
+  try {
+    const url = new URL(text);
+    return (
+      (url.protocol === 'http:' || url.protocol === 'https:') &&
+      url.hostname !== ''
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -91,7 +154,11 @@ export function normalizeCustomChanges(
       fields[`customFields.${id}`] = [FIELD_GONE];
       continue;
     }
-    if (raw === null || (typeof raw === 'string' && raw.trim() === '')) {
+    if (
+      raw === null ||
+      (typeof raw === 'string' && raw.trim() === '') ||
+      (Array.isArray(raw) && raw.length === 0)
+    ) {
       changes[id] = null;
       continue;
     }
@@ -141,7 +208,7 @@ export function adoptedCustomValues(
 function filterValue(
   def: FieldDef,
   text: string,
-): { value: CandidateFieldValue } | string {
+): { value: CustomFieldValue } | string {
   switch (def.type) {
     case 'TEXT':
       return { value: text };
@@ -160,9 +227,21 @@ function filterValue(
         ? { value: text === 'true' }
         : `Choose yes or no for ${def.label}.`;
     case 'SELECT':
+    case 'MULTISELECT':
       return def.options.includes(text)
         ? { value: text }
         : `Choose one of the listed options for ${def.label}.`;
+    case 'TEXTAREA':
+    case 'URL':
+      return { value: text };
+    case 'EMAIL':
+      return { value: normalizeEmail(text) };
+    case 'PHONE': {
+      const phone = normalizePhone(text);
+      return phone === null
+        ? `Enter a valid phone number for ${def.label}.`
+        : { value: phone };
+    }
   }
 }
 
@@ -197,18 +276,33 @@ export function customFilterWhere(
 ): Prisma.CandidateWhereInput {
   const parsed = filterValue(def, text.trim());
   if (typeof parsed === 'string') throw badField('customValue', parsed);
-  return {
-    customFields:
-      def.type === 'TEXT'
-        ? { path: [def.id], string_contains: String(parsed.value) }
-        : { path: [def.id], equals: parsed.value },
-  };
+  const path = [def.id];
+  switch (def.type) {
+    case 'TEXT':
+    case 'TEXTAREA':
+    case 'URL':
+      return {
+        customFields: { path, string_contains: String(parsed.value) },
+      };
+    case 'MULTISELECT':
+      // The stored list holds the chosen option.
+      return { customFields: { path, array_contains: [String(parsed.value)] } };
+    default:
+      return { customFields: { path, equals: parsed.value } };
+  }
+}
+
+/** A stored value as one line of text for an export or a column: yes or no, a list joined by commas. */
+export function customValueText(value: CustomFieldValue): string | number {
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (Array.isArray(value)) return value.join(', ');
+  return value;
 }
 
 /** Orders two stored values of one field; candidates without a value always come last. */
 export function compareCustom(
-  a: CandidateFieldValue | undefined,
-  b: CandidateFieldValue | undefined,
+  a: CustomFieldValue | undefined,
+  b: CustomFieldValue | undefined,
   dir: 'asc' | 'desc',
 ): number {
   if (a === undefined || b === undefined) {
@@ -218,7 +312,7 @@ export function compareCustom(
   if (typeof a === 'number' && typeof b === 'number') c = a - b;
   else if (typeof a === 'boolean' && typeof b === 'boolean')
     c = Number(a) - Number(b);
-  else c = String(a).localeCompare(String(b));
+  else c = String(customValueText(a)).localeCompare(String(customValueText(b)));
   return dir === 'asc' ? c : -c;
 }
 

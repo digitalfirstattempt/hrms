@@ -463,7 +463,7 @@ describe('Candidate merge (e2e)', () => {
 
   it('a Manager neither adopts nor counts a custom field hidden from the Manager role (T-990)', async () => {
     const t = await team();
-    const field = await prisma.candidateField.create({
+    const field = await prisma.customField.create({
       data: {
         agencyId: BOOTSTRAP_AGENCY_ID,
         label: `Deepa hidden ${randomUUID().slice(0, 8)}`,
@@ -496,7 +496,7 @@ describe('Candidate merge (e2e)', () => {
       });
       expect(merged.customFields).not.toHaveProperty(field.id);
     } finally {
-      await prisma.candidateField.delete({ where: { id: field.id } });
+      await prisma.customField.delete({ where: { id: field.id } });
     }
   });
 

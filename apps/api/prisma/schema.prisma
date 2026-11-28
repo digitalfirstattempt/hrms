@@ -86,7 +86,7 @@ model Agency {
   rejectionReasons               RejectionReason[]
   retentionPolicies              RetentionPolicy[]
   retentionRuns                  RetentionRun[]
-  candidateFields                CandidateField[]
+  customFields                   CustomField[]
   scheduledReports               ScheduledReport[]
   savedReportFilters             SavedReportFilter[]
   savedBuilderReports            SavedBuilderReport[]
@@ -8690,39 +8690,59 @@ model AutomationApproval {
   @@map("automation_approvals")
 }
 
-/// How a custom candidate field is filled in. Matches CANDIDATE_FIELD_TYPES in @fa/shared.
-enum CandidateFieldType {
+/// How a custom field is filled in. Matches CUSTOM_FIELD_TYPES in @fa/shared (D-22407).
+enum CustomFieldType {
   TEXT
   NUMBER
   DATE
   BOOLEAN
   SELECT
+  TEXTAREA
+  MULTISELECT
+  URL
+  EMAIL
+  PHONE
 }
 
-/// An attribute the agency adds to every candidate (T-845, F-112, D-322). The Owner defines it; the value lives in
-/// `candidates.customFields` under this row's id, so a label can change and a value never moves. `type` never changes
-/// after creation. Archived, not deleted: it leaves the forms, candidates keep the value. `options` is the choice list of
-/// a SELECT field (CHECK: non-empty for SELECT, empty otherwise). A live label is unique (partial index); the service also refuses a label that differs only in case.
-model CandidateField {
-  id                   String             @id @default(uuid())
+/// The record kind a custom field belongs to (D-22407). Matches CUSTOM_FIELD_ENTITIES in @fa/shared.
+enum CustomFieldEntity {
+  CANDIDATE
+  CLIENT
+  REQUIREMENT
+  VENDOR
+}
+
+/// An attribute the agency adds to every record of one entity (T-845, F-112, D-322; generalised by T-2419, D-22407; was
+/// `candidate_fields`). The Owner defines it; the value lives in the record's `customFields` column under this row's id,
+/// so a label can change and a value never moves. `type` never changes after creation. Archived, not deleted: it leaves
+/// the forms, records keep the value. `options` is the choice list of a SELECT or MULTISELECT field (CHECK: non-empty for
+/// those, empty otherwise). A live label is unique per entity (partial index); the service also refuses a label that
+/// differs only in case. `sortOrder` is the position in the entity's form (0 first), set by the Owner's up and down buttons.
+/// `required` is enforced when a record is next saved, never on read.
+model CustomField {
+  id                   String            @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
   agencyId             String
-  agency               Agency             @relation(fields: [agencyId], references: [id])
+  agency               Agency            @relation(fields: [agencyId], references: [id])
+  entity               CustomFieldEntity @default(CANDIDATE)
   label                String
-  type                 CandidateFieldType
+  type                 CustomFieldType
   options              String[]
   hint                 String?
+  sortOrder            Int               @default(0)
+  required             Boolean           @default(false)
   /// Roles that neither see nor fill in this field (T-990, D-945). Never holds BOSS (the API refuses it).
-  hiddenFromRoles      Role[]             @default([])
-  /// A submission is refused until the candidate has a value for this field (T-990, D-945).
-  requiredAtSubmission Boolean            @default(false)
+  hiddenFromRoles      Role[]            @default([])
+  /// A submission is refused until the candidate has a value for this field (T-990, D-945). Candidate fields only.
+  requiredAtSubmission Boolean           @default(false)
   archivedAt           DateTime?
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
 
-  @@unique([agencyId, label], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([agencyId, entity, label], where: raw("\"archivedAt\" IS NULL"))
   @@index([agencyId])
-  @@map("candidate_fields")
+  @@index([agencyId, entity])
+  @@map("custom_fields")
 }
 
 /// A link staff issue so one client company can send its details (T-830, F-097, D-324). Only the SHA-256 of the token is stored

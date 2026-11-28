@@ -33,8 +33,8 @@ import {
   normalizeCustomChanges,
   readCustomValues,
   type CustomChanges,
-} from './candidate-fields.js';
-import { hiddenFieldIds } from './candidate-fields.service.js';
+} from '../custom-fields/custom-fields.js';
+import { hiddenFieldIds } from '../custom-fields/custom-fields.service.js';
 import {
   recordCandidateProfileRead,
   recordSensitiveRead,
@@ -81,9 +81,10 @@ type Owner = Pick<SessionUser, 'id' | 'agencyId'> &
 export function fieldsFor(
   agencyId: string,
   role: Role | undefined,
-): Prisma.CandidateFieldWhereInput {
+): Prisma.CustomFieldWhereInput {
   return {
     agencyId,
+    entity: 'CANDIDATE',
     archivedAt: null,
     ...(role && role !== 'BOSS'
       ? { NOT: { hiddenFromRoles: { has: role } } }
@@ -397,7 +398,7 @@ export class CandidatesService {
     }
     const defs =
       query.customField || query.sortField
-        ? await this.prisma.candidateField.findMany({
+        ? await this.prisma.customField.findMany({
             where: fieldsFor(caller.agencyId, caller.role),
             select: { id: true, label: true, type: true, options: true },
           })
@@ -531,6 +532,7 @@ export class CandidatesService {
       this.prisma,
       caller.agencyId,
       caller.role,
+      'CANDIDATE',
     );
     if (hidden.size === 0) return items;
     return items.map((item) => ({
@@ -697,13 +699,13 @@ export class CandidatesService {
    * caller's transaction holds one pooled connection.
    */
   private async customChanges(
-    db: Pick<Prisma.TransactionClient, 'candidateField'>,
+    db: Pick<Prisma.TransactionClient, 'customField'>,
     agencyId: string,
     role: Role | undefined,
     input: Record<string, unknown>,
   ): Promise<CustomChanges> {
     if (Object.keys(input).length === 0) return {};
-    const defs = await db.candidateField.findMany({
+    const defs = await db.customField.findMany({
       where: fieldsFor(agencyId, role),
       select: { id: true, label: true, type: true, options: true },
     });

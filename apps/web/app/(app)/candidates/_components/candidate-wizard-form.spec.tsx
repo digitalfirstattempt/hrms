@@ -149,7 +149,7 @@ describe("CandidateWizardForm steps", () => {
   });
 
   it("refuses a custom number field that is not a number, by the field, and clears it on the next edit", async () => {
-    mocks.fields = [{ id: "f1", label: "Height (cm)", type: "NUMBER", options: [], hint: null, hiddenFromRoles: [], requiredAtSubmission: false } satisfies CandidateField];
+    mocks.fields = [{ id: "f1", label: "Height (cm)", type: "NUMBER", options: [], hint: null, entity: "CANDIDATE", sortOrder: 0, required: false, hiddenFromRoles: [], requiredAtSubmission: false } satisfies CandidateField];
     const user = setup();
     await user.type(input(/Full name/), "Deepa");
     await user.type(input(/Mobile number/), "9876543210");
@@ -231,7 +231,7 @@ describe("CandidateWizardForm save", () => {
   });
 
   it("sends the custom field values when the agency has live fields", async () => {
-    mocks.fields = [{ id: "f1", label: "Height (cm)", type: "NUMBER", options: [], hint: null, hiddenFromRoles: [], requiredAtSubmission: false } satisfies CandidateField];
+    mocks.fields = [{ id: "f1", label: "Height (cm)", type: "NUMBER", options: [], hint: null, entity: "CANDIDATE", sortOrder: 0, required: false, hiddenFromRoles: [], requiredAtSubmission: false } satisfies CandidateField];
     const user = setup();
     await user.type(input(/Full name/), "Deepa");
     await user.type(input(/Mobile number/), "9876543210");

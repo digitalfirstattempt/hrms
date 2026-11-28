@@ -72,7 +72,7 @@ function setup() {
       count: vi.fn().mockReturnValue('count-query'),
       findFirst: vi.fn().mockResolvedValue(job),
     },
-    candidateField: { findMany: vi.fn().mockResolvedValue([]) },
+    customField: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn().mockResolvedValue([[job], 11]),
   };
   return {
@@ -485,6 +485,7 @@ describe('VendorPortalRequirementsService requiredCustomFields (T-2406, D-22406)
   const REQUIRED_READ = {
     where: {
       agencyId: AGENCY_ID,
+      entity: 'CANDIDATE',
       archivedAt: null,
       requiredAtSubmission: true,
     },
@@ -495,10 +496,10 @@ describe('VendorPortalRequirementsService requiredCustomFields (T-2406, D-22406)
 
   it('lists only the live required fields of the vendor’s agency, with nothing else of their settings', async () => {
     const { prisma, service } = setup();
-    prisma.candidateField.findMany.mockResolvedValue([qualification]);
+    prisma.customField.findMany.mockResolvedValue([qualification]);
     const res = await service.findOne(vendor, JOB_ID);
     expect(res.requiredCustomFields).toEqual([qualification]);
-    expect(prisma.candidateField.findMany).toHaveBeenCalledWith(REQUIRED_READ);
+    expect(prisma.customField.findMany).toHaveBeenCalledWith(REQUIRED_READ);
     // Never the visibility settings of a field.
     expect(JSON.stringify(res)).not.toContain('hiddenFromRoles');
     expect(res).not.toHaveProperty('publishedToVendors');
@@ -506,11 +507,11 @@ describe('VendorPortalRequirementsService requiredCustomFields (T-2406, D-22406)
 
   it('reads the fields once for a whole page and gives them to every assigned job', async () => {
     const { prisma, service } = setup();
-    prisma.candidateField.findMany.mockResolvedValue([qualification]);
+    prisma.customField.findMany.mockResolvedValue([qualification]);
     prisma.$transaction.mockResolvedValue([[job, { ...job, id: 'job-2' }], 2]);
     const res = await service.list(vendor, query());
-    expect(prisma.candidateField.findMany).toHaveBeenCalledTimes(1);
-    expect(prisma.candidateField.findMany).toHaveBeenCalledWith(REQUIRED_READ);
+    expect(prisma.customField.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.customField.findMany).toHaveBeenCalledWith(REQUIRED_READ);
     expect(res.items.map((i) => i.requiredCustomFields)).toEqual([
       [qualification],
       [qualification],
@@ -519,7 +520,7 @@ describe('VendorPortalRequirementsService requiredCustomFields (T-2406, D-22406)
 
   it('a job published to every vendor asks for none, since the check is skipped there (D-945)', async () => {
     const { prisma, service } = setup();
-    prisma.candidateField.findMany.mockResolvedValue([qualification]);
+    prisma.customField.findMany.mockResolvedValue([qualification]);
     prisma.requirement.findFirst.mockResolvedValue({
       ...job,
       publishedToVendors: true,
@@ -540,6 +541,6 @@ describe('VendorPortalRequirementsService requiredCustomFields (T-2406, D-22406)
     await expect(service.findOne(vendor, JOB_ID)).rejects.toBeInstanceOf(
       NotFoundException,
     );
-    expect(prisma.candidateField.findMany).not.toHaveBeenCalled();
+    expect(prisma.customField.findMany).not.toHaveBeenCalled();
   });
 });

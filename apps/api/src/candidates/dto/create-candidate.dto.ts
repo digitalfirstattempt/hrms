@@ -26,6 +26,7 @@ import {
   PHONE_PATTERN,
   type CandidateGender,
   type CandidateSource,
+  type CustomFieldValue,
 } from '@fa/shared';
 import { OptionalDay } from '../../common/optional-day.js';
 
@@ -238,5 +239,5 @@ export class CreateCandidateDto {
   })
   @IsOptional()
   @IsObject({ message: 'Custom fields must be an object.' })
-  customFields?: Record<string, string | number | boolean | null>;
+  customFields?: Record<string, CustomFieldValue | null>;
 }

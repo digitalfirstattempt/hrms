@@ -1,5 +1,8 @@
 import type { CandidateMergeKind } from '@fa/shared';
-import { adoptedCustomValues, type CustomValues } from './candidate-fields.js';
+import {
+  adoptedCustomValues,
+  type CustomValues,
+} from '../custom-fields/custom-fields.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { MergeCounts } from './dto/candidate-merge.response.js';
 

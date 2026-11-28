@@ -8,7 +8,7 @@ import { offeredColumns } from './report-builder.js';
  * save check and the runner's send filter; the shared `canReceiveBuilderReport` is the role-only twin for the web.
  */
 export async function builderRecipientRoles(
-  db: Pick<PrismaService, 'candidateField'>,
+  db: Pick<PrismaService, 'customField'>,
   agencyId: string,
   dataset: BuilderDataset,
   columns: readonly string[],

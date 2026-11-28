@@ -4,6 +4,7 @@ import {
   REPROCESS_DROP_STATUSES,
   type CandidateGender,
   type CandidateSource,
+  type CustomFieldValue,
   type Page,
   type ReprocessDropStatus,
 } from '@fa/shared';
@@ -184,10 +185,15 @@ export class CandidateResponse {
   @ApiProperty({
     type: 'object',
     additionalProperties: {
-      oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }],
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
     },
   })
-  customFields: Record<string, string | number | boolean>;
+  customFields: Record<string, CustomFieldValue>;
 
   /** The vendor that submitted this candidate, or null for one staff added (T-307, D-040). */
   @ApiProperty({ type: CandidateVendorSummary, nullable: true })
