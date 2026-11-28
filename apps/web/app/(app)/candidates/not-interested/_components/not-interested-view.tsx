@@ -20,7 +20,7 @@ import { useCurrentUser } from "@/lib/session";
 import { AddSubmissionSheet } from "../../pipeline/_components/add-submission-sheet";
 import type { Candidate } from "../../_components/queries";
 import { ViewSwitch } from "../../_components/view-switch";
-import { dropReason, reprocessBlocked, reprocessHint, reprocessLabel, type CandidateDrop } from "./not-interested";
+import { dropReason, otherJobsOpen, reprocessBlocked, reprocessHint, reprocessLabel, type CandidateDrop } from "./not-interested";
 import { useNotInterestedCandidates } from "./queries";
 
 /**
@@ -111,7 +111,7 @@ function NotInterestedBody() {
                     <TableCell className="hidden whitespace-nowrap sm:table-cell">{droppedOn(row.drop)}</TableCell>
                     <TableCell className="hidden whitespace-normal sm:table-cell">
                       <span className="block whitespace-nowrap">{reprocessLabel(row.drop, today)}</span>
-                      {row.drop?.job && reprocessHint(row.drop, today) && <span className="block text-xs text-muted-foreground">Other jobs: now</span>}
+                      {otherJobsOpen(row.drop, today) && <span className="block text-xs text-muted-foreground">Other jobs: now</span>}
                       {reprocessBlocked(row.drop, today) && <span className="block text-xs text-muted-foreground">No contact until then</span>}
                     </TableCell>
                     <TableCell className="text-right">

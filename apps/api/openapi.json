@@ -58338,6 +58338,12 @@
             "format": "date",
             "example": "2026-12-26"
           },
+          "contactBlockedUntil": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-02-24"
+          },
           "job": {
             "nullable": true,
             "type": "object",
@@ -58354,6 +58360,7 @@
           "detail",
           "droppedAt",
           "reprocessFrom",
+          "contactBlockedUntil",
           "job"
         ]
       },

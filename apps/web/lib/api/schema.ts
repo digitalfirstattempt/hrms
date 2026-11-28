@@ -15820,6 +15820,11 @@ export interface components {
              * @example 2026-12-26
              */
             reprocessFrom: string;
+            /**
+             * Format: date
+             * @example 2027-02-24
+             */
+            contactBlockedUntil: string | null;
             job: components["schemas"]["CandidateDropJob"] | null;
         };
         CandidateResponse: {
