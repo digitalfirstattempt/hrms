@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { optionsFromText } from "./candidate-field-options";
+import { optionsFromText } from "./custom-field-options";
 
 describe("optionsFromText", () => {
   it("takes one option per line and drops blanks", () => {

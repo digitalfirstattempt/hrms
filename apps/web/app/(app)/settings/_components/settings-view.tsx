@@ -10,7 +10,7 @@ import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { BrandingSection } from "./branding-section";
-import { CandidateFieldsSection } from "./candidate-fields-section";
+import { CustomFieldsSection } from "./custom-fields-section";
 import { CompanySection } from "./company-section";
 import { ConfigurationSection } from "./configuration-section";
 import { DeductionOverridesSection } from "./deduction-overrides-section";
@@ -37,7 +37,7 @@ import { RejectionReasonsSection } from "./rejection-reasons-section";
 import { PasswordSection } from "./password-section";
 import { ProfileSection } from "./profile-section";
 import { SessionSecuritySection } from "./session-security-section";
-import { resolveSettingsSection, settingsSectionFromHash, settingsSectionHref, visibleSettingsGroups, type SettingsSectionId } from "./settings-sections";
+import { renamedSectionFromHash, renamedSectionHref, resolveSettingsSection, settingsSectionFromHash, settingsSectionHref, visibleSettingsGroups, type SettingsSectionId } from "./settings-sections";
 import { ShiftsSection } from "./shifts-section";
 import { TaxSection } from "./tax-section";
 import { TwoStepSection } from "./two-step-section";
@@ -58,7 +58,7 @@ const SECTION_NODES: Record<SettingsSectionId, ReactNode> = {
   "pipeline-stages": <PipelineSection />,
   "rejection-reasons": <RejectionReasonsSection />,
   "onboarding-owner": <OnboardingOwnerSection />,
-  "candidate-fields": <CandidateFieldsSection />,
+  "custom-fields": <CustomFieldsSection />,
   earnings: <EarningsSection />,
   deductions: <DeductionsSection />,
   exceptions: <DeductionOverridesSection />,
@@ -90,8 +90,15 @@ export function SettingsView() {
   const groups = visibleSettingsGroups(role);
   const current = resolveSettingsSection(role, get("section"));
 
+  const renamedSection = renamedSectionHref(get("section"));
+  useEffect(() => {
+    if (renamedSection) router.replace(renamedSection);
+  }, [renamedSection, router]);
+
   useEffect(() => {
     const openHash = () => {
+      const renamed = renamedSectionFromHash(window.location.hash);
+      if (renamed) return router.replace(renamed);
       const fromHash = settingsSectionFromHash(window.location.hash);
       if (fromHash) router.replace(settingsSectionHref(fromHash));
     };
