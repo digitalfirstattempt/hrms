@@ -823,6 +823,7 @@ describe('RequirementsService rules', () => {
           toPriority: 'MEDIUM',
           fromFeePaise: null,
           toFeePaise: 1_500_000,
+          customFieldIds: [],
           changedById: id(1),
         },
       });
@@ -1269,6 +1270,7 @@ describe('RequirementsService rules', () => {
           toPriority: 'MEDIUM',
           fromFeePaise: 10000,
           toFeePaise: 10000,
+          customFieldIds: [],
           changedById: id(1),
         },
       });

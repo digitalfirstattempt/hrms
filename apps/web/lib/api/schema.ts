@@ -15511,6 +15511,8 @@ export interface components {
             fromJdFileName: string | null;
             /** @description The JD file name after the change (T-2151b). Null = removed, or not a JD file change. */
             toJdFileName: string | null;
+            /** @description Ids of the custom fields whose value changed (T-2422). Ids only, never the values. */
+            customFieldIds: string[];
             changedBy: components["schemas"]["AssigneeSummary"];
             /** Format: date-time */
             createdAt: string;

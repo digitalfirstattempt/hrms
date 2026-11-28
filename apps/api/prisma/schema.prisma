@@ -2554,6 +2554,8 @@ model RequirementChange {
   /// The JD file's name before and after (T-2151b, D-22151b). Null = no file; a row that is not a JD file change has null on both sides.
   fromJdFileName      String?
   toJdFileName        String?
+  /// Ids of the custom fields whose value changed in this edit (T-2422, D-22422). Ids only, never a value.
+  customFieldIds      String[]            @default([])
   changedById         String
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt

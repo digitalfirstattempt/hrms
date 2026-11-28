@@ -57238,6 +57238,13 @@
             "nullable": true,
             "description": "The JD file name after the change (T-2151b). Null = removed, or not a JD file change."
           },
+          "customFieldIds": {
+            "description": "Ids of the custom fields whose value changed (T-2422). Ids only, never the values.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "changedBy": {
             "$ref": "#/components/schemas/AssigneeSummary"
           },
@@ -57260,6 +57267,7 @@
           "toReplacementDays",
           "fromJdFileName",
           "toJdFileName",
+          "customFieldIds",
           "changedBy",
           "createdAt"
         ]

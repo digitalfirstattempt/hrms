@@ -451,6 +451,22 @@ export class RequirementsService {
   }
 
   /**
+   * Field ids whose stored value `changes` alters; ids only, never a value (D-22407, D-22422).
+   */
+  private changedCustomIds(
+    stored: Prisma.JsonValue,
+    changes: CustomChanges,
+  ): string[] {
+    const before = readCustomValues(stored);
+    return Object.entries(changes)
+      .filter(
+        ([id, value]) =>
+          JSON.stringify(before[id] ?? null) !== JSON.stringify(value),
+      )
+      .map(([id]) => id);
+  }
+
+  /**
    * Checks the custom values of a request against the live fields of the caller's agency that their role may see
    * (T-2422, D-22407): an id that is not one, or a wrong value, is a 400.
    */
@@ -545,6 +561,26 @@ export class RequirementsService {
       commercialStatus,
       customFields: changes ? applyCustomChanges({}, changes) : undefined,
     });
+    const addedIds = changes
+      ? this.changedCustomIds({}, changes)
+      : [];
+    if (addedIds.length > 0) {
+      await db.requirementChange.create({
+        data: {
+          requirementId: row.id,
+          fromStatus: row.status,
+          toStatus: row.status,
+          fromOpenings: row.openings,
+          toOpenings: row.openings,
+          fromPriority: row.priority,
+          toPriority: row.priority,
+          fromFeePaise: dto.feePaise ?? null,
+          toFeePaise: dto.feePaise ?? null,
+          customFieldIds: addedIds,
+          changedById: caller.id,
+        },
+      });
+    }
     if (hasOverride(override)) {
       await recordOverrideStep(db, {
         requirementId: row.id,
@@ -729,8 +765,13 @@ export class RequirementsService {
           replacementDays: true,
         },
       });
-      // Only a different status, openings, priority, fee or replacement days is a change worth a row (D-067, D-2360).
+      const changedIds = changes
+        ? this.changedCustomIds(before.customFields, changes)
+        : [];
+      // Only a different status, openings, priority, fee, replacement days or custom value is a change worth a row
+      // (D-067, D-2360, D-22422); a custom value is logged by field id only.
       if (
+        changedIds.length > 0 ||
         updated.status !== before.status ||
         updated.openings !== before.openings ||
         updated.priority !== before.priority ||
@@ -750,6 +791,7 @@ export class RequirementsService {
             toFeePaise: updated.feePaise,
             fromReplacementDays: before.replacementDays,
             toReplacementDays: updated.replacementDays,
+            customFieldIds: changedIds,
             changedById: caller.id,
           },
         });
@@ -1319,6 +1361,7 @@ export class RequirementsService {
           toReplacementDays: true,
           fromJdFileName: true,
           toJdFileName: true,
+          customFieldIds: true,
           changedBy: STAFF_SELECT,
           createdAt: true,
         },

@@ -82,6 +82,13 @@ export class RequirementChangeResponse {
   })
   toJdFileName: string | null;
 
+  @ApiProperty({
+    type: [String],
+    description:
+      'Ids of the custom fields whose value changed (T-2422). Ids only, never the values.',
+  })
+  customFieldIds: string[];
+
   @ApiProperty({ type: AssigneeSummary })
   changedBy: AssigneeSummary;
 

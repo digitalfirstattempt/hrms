@@ -188,6 +188,44 @@ describe('RequirementsService custom fields', () => {
     ).toEqual({ 'f-url': 'https://a.example', 'f-text': '9' });
   });
 
+  it('update logs the ids of changed fields, never a value', async () => {
+    await service.update(caller('BOSS'), REQ, {
+      customFields: { 'f-text': '9', 'f-url': 'https://a.example' },
+    });
+    const data = prisma.requirementChange.create.mock.calls[0][0].data;
+    expect(data.customFieldIds).toEqual(['f-text']);
+    expect(JSON.stringify(data)).not.toContain('"9"');
+    expect(data.requirementId).toBe(REQ);
+  });
+
+  it('clearing a value logs its id; clearing an empty one logs nothing', async () => {
+    await service.update(caller('BOSS'), REQ, {
+      customFields: { 'f-url': null },
+    });
+    expect(
+      prisma.requirementChange.create.mock.calls[0][0].data.customFieldIds,
+    ).toEqual(['f-url']);
+    prisma.requirementChange.create.mockClear();
+    await service.update(caller('BOSS'), REQ, {
+      customFields: { 'f-mail': null },
+    });
+    expect(prisma.requirementChange.create).not.toHaveBeenCalled();
+  });
+
+  it('create logs the ids of the values it set', async () => {
+    await service.create(caller('BOSS'), {
+      ...dto,
+      customFields: { 'f-text': '5', 'f-mail': null },
+    });
+    const data = prisma.requirementChange.create.mock.calls[0][0].data;
+    expect(data.customFieldIds).toEqual(['f-text']);
+  });
+
+  it('create without custom values writes no change row', async () => {
+    await service.create(caller('BOSS'), dto);
+    expect(prisma.requirementChange.create).not.toHaveBeenCalled();
+  });
+
   it('null clears one value and leaves the rest', async () => {
     await service.update(caller('BOSS'), REQ, {
       customFields: { 'f-url': null },
