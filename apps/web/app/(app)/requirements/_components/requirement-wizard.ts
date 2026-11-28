@@ -107,6 +107,8 @@ export function withoutEditedProblem(problems: Readonly<Record<string, string>>,
 /** "Confidential client" is the switch (on = name hidden); the API keeps `showClientName`, its inverse (spec R4). */
 export const confidentialOf = (showClientName: boolean) => !showClientName;
 export const showClientNameOf = (confidential: boolean) => !confidential;
+/** The reopen choice the form starts with: the saved one, or Yes when nothing is saved (a new requirement). */
+export const autoReopenOf = (saved: boolean | null | undefined) => saved ?? true;
 
 /** The body the form sends, without `clientId` (the add form puts it in front). */
 export type RequirementFields = Omit<CreateRequirementBody, "clientId">;
@@ -283,7 +285,8 @@ export function requirementReviewSections(input: RequirementReviewInput): Review
       ...(input.requesting ? [{ label: "Reason", value: input.reason.trim() || null }] : []),
       { label: "Priority", value: REQUIREMENT_PRIORITY_LABEL[input.priority] },
       { label: "When all openings are filled", value: REQUIREMENT_FILLED_RULE_LABEL[input.filledRule] },
-      { label: "Open it again if a joiner leaves", value: input.filledRule === "OFF" ? null : yesNo(input.autoReopen) },
+      // Step 1 shows the choice even while the filled rule is off (the select is only disabled), so the review reads it too (T-2415).
+      { label: "Open it again if a joiner leaves", value: yesNo(input.autoReopen) },
     ],
   };
   const profile: ReviewSection = {
