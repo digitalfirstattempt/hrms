@@ -1,5 +1,6 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MAX_PAGE_SIZE } from "@fa/shared";
+import { PICKER_PAGE_SIZE, nextPickerPage } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -55,6 +56,20 @@ export function useReceipts(params: ReceiptListParams, enabled = true) {
     queryFn: () => unwrap(api.GET("/receipts", { params: { query: params } })),
     placeholderData: keepPreviousData,
     enabled,
+  });
+}
+
+/**
+ * Clients matching `q` in the caller's scope (`GET /clients`, any status) for "Record receipt", a small page at a time with
+ * the next page on scroll (T-2444a).
+ */
+export function useReceiptClients(q: string) {
+  return useInfiniteQuery({
+    queryKey: [PAYMENTS, "receipt-clients", q],
+    queryFn: ({ pageParam }) => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
+    placeholderData: keepPreviousData,
   });
 }
 

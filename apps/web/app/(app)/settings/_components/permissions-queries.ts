@@ -1,5 +1,6 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PERMISSION_TARGET_ROLES, PermissionAction, PermissionModule } from "@fa/shared";
+import { PICKER_PAGE_SIZE, nextPickerPage } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
@@ -40,11 +41,13 @@ export function useSetPermission() {
   });
 }
 
-/** People to pick from, by name or email. */
+/** People to pick from, by name or email (`GET /employees`), a small page at a time with the next page on scroll (T-2444a). */
 export function usePermissionPeople(q: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [PERMISSIONS, "people", q],
-    queryFn: () => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, pageSize: 6 } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
   });
 }

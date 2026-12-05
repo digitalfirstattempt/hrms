@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { OptionPicker, nextPickerPage, useSettledSearch, type PickerOption } from "./option-picker";
+import { OptionPicker, nextPickerPage, pagedPicker, useSettledSearch, type PickerOption } from "./option-picker";
 
 const deepa: PickerOption = { id: "c1", title: "Deepa Traders", detail: "Retail · Pune" };
 const other: PickerOption = { id: "c2", title: "Deepa Foods", detail: "Food · Delhi" };
@@ -75,6 +75,45 @@ describe("nextPickerPage", () => {
 
   it("returns undefined for a page past the end", () => {
     expect(nextPickerPage({ page: 5, pageSize: 8, total: 10 })).toBeUndefined();
+  });
+});
+
+describe("pagedPicker", () => {
+  const query = (over: Partial<Parameters<typeof pagedPicker<number>>[0]> = {}) => ({
+    data: undefined,
+    error: null,
+    isPending: false,
+    hasNextPage: false,
+    fetchNextPage: vi.fn(),
+    isFetchingNextPage: false,
+    ...over,
+  });
+
+  it("has no items until the first page is in, and passes the pending state", () => {
+    const paged = pagedPicker(query({ isPending: true }));
+    expect(paged.items).toBeUndefined();
+    expect(paged.props).toMatchObject({ loadError: null, isPending: true, hasMore: false, isLoadingMore: false });
+  });
+
+  it("joins every loaded page in order", () => {
+    const paged = pagedPicker(query({ data: { pages: [{ items: [1, 2] }, { items: [3] }] } }));
+    expect(paged.items).toEqual([1, 2, 3]);
+  });
+
+  it("gives an empty list for an empty first page", () => {
+    expect(pagedPicker(query({ data: { pages: [{ items: [] }] } })).items).toEqual([]);
+  });
+
+  it("passes the error, more pages and the next page on its way", () => {
+    const error = new Error("No access");
+    const paged = pagedPicker(query({ error, hasNextPage: true, isFetchingNextPage: true }));
+    expect(paged.props).toMatchObject({ loadError: error, hasMore: true, isLoadingMore: true });
+  });
+
+  it("asks for the next page on load more", () => {
+    const fetchNextPage = vi.fn();
+    pagedPicker(query({ fetchNextPage, hasNextPage: true })).props.onLoadMore();
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -23,7 +23,7 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { LoadError } from "@/components/patterns/load-error";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Pager } from "@/components/patterns/pager";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -47,7 +47,7 @@ export function PermissionsSection() {
   const [role, setRole] = useState<TargetRole>(PERMISSION_TARGET_ROLES[0]);
   const [person, setPerson] = useState<PickedPerson | null>(null);
   const search = useSettledSearch();
-  const people = usePermissionPeople(search.q);
+  const people = pagedPicker(usePermissionPeople(search.q));
 
   const subject: PermissionSubject | null = mode === "role" ? { role } : person ? { userId: person.id } : null;
   const defaultsFor: Role | null = mode === "role" ? role : (person?.role ?? null);
@@ -102,14 +102,13 @@ export function PermissionsSection() {
             placeholder="Search name or email"
             selected={person}
             onSelect={(option) => {
-              const found = people.data?.items.find((p) => p.id === option.id);
+              const found = people.items?.find((p) => p.id === option.id);
               if (found) setPerson({ ...option, role: found.role });
             }}
             typed={search.typed}
             onType={search.setTyped}
-            loadError={people.error}
-            isPending={people.isPending}
-            options={people.data?.items.filter((p) => p.role !== "BOSS").map((p) => ({ id: p.id, title: p.name, detail: `${p.email} · ${ROLE_LABEL[p.role]}` }))}
+            {...people.props}
+            options={people.items?.filter((p) => p.role !== "BOSS").map((p) => ({ id: p.id, title: p.name, detail: `${p.email} · ${ROLE_LABEL[p.role]}` }))}
             emptyHint="No one matches."
           />
         )}
