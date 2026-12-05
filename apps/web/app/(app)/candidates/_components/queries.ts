@@ -318,6 +318,8 @@ export function useLogCandidateContact() {
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: [CANDIDATES, "contacts", id] }),
         queryClient.invalidateQueries({ queryKey: [CANDIDATES, "reengagement"] }),
+        // The list row's Mark interested logs here too (T-2443): its row is refreshed.
+        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "list"] }),
       ]);
     },
   });
