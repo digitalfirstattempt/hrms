@@ -881,6 +881,8 @@ model User {
   noticePeriodDays       Int?
   /// Retired (T-2335, D-22335): a person can no longer mute alerts and nothing reads this. Always empty; kept so no column is dropped.
   mutedNotificationKinds NotificationKind[]          @default([])
+  /// True when this person muted the bell's new-notification sound (T-2433, D-22433). Default false = sound on. Not an alert mute: every notification still arrives.
+  notificationSoundMuted Boolean                     @default(false)
   /// Open jobs this person is meant to work at once (T-2070, D-2300). Null = the agency's
   /// `reports.recruiterJobCapacity` setting. Set by the Owner or the person's Manager on Reports > Workload.
   jobCapacity            Int?

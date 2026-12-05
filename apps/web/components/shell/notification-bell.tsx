@@ -25,6 +25,8 @@ import {
   useLatestNotifications,
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
+  useNotificationPreferences,
+  useNotificationSound,
   useUnreadCount,
   type AppNotification,
 } from "@/lib/notifications";
@@ -44,6 +46,9 @@ export function NotificationBell() {
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
   const count = unread.data?.count ?? 0;
+  const preferences = useNotificationPreferences();
+  // One sound per rise (T-2433): the bell is mounted once in the shell. Silent until the mute preference is known.
+  useNotificationSound(unread.data?.count, preferences.data?.soundMuted);
 
   const onOpen = (notification: AppNotification) => {
     if (!notification.readAt) markRead.mutate(notification.id, { onError: (e) => toast.error(errorMessage(e)) });

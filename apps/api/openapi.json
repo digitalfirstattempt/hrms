@@ -22831,6 +22831,56 @@
         ]
       }
     },
+    "/notifications/preferences": {
+      "get": {
+        "operationId": "NotificationsController_preferences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Notifications"
+        ]
+      },
+      "put": {
+        "operationId": "NotificationsController_setPreferences",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationPreferencesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferencesResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
     "/notifications/read-all": {
       "post": {
         "operationId": "NotificationsController_markAllRead",
@@ -71647,6 +71697,30 @@
         },
         "required": [
           "count"
+        ]
+      },
+      "NotificationPreferencesResponse": {
+        "type": "object",
+        "properties": {
+          "soundMuted": {
+            "type": "boolean",
+            "description": "True when this person muted the new-notification sound. The default is false (sound on)."
+          }
+        },
+        "required": [
+          "soundMuted"
+        ]
+      },
+      "UpdateNotificationPreferencesDto": {
+        "type": "object",
+        "properties": {
+          "soundMuted": {
+            "type": "boolean",
+            "description": "True to mute the new-notification sound."
+          }
+        },
+        "required": [
+          "soundMuted"
         ]
       },
       "ReplacementReminderEmailResponse": {

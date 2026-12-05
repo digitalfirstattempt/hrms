@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { slaClockOfKey } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { inAgency } from '../common/agency.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -12,6 +13,10 @@ import { PlanLimitNoticesService } from './plan-limit-notices.service.js';
 import { VendorDocumentNoticesService } from './vendor-document-notices.service.js';
 import { VendorPayoutNoticesService } from './vendor-payout-notices.service.js';
 import { IncentiveNoticesService } from './incentive-notices.service.js';
+import type {
+  NotificationPreferencesResponse,
+  UpdateNotificationPreferencesDto,
+} from './dto/notification-preferences.dto.js';
 import type { ListNotificationsQuery } from './dto/list-notifications.query.js';
 import type {
   NotificationCount,
@@ -50,7 +55,7 @@ function toResponse(row: NotificationRow): NotificationResponse {
 
 /**
  * In-app notifications (T-403, D-019). Each person reads and marks only their own (`userId` =
- * caller, for every role), and chooses which kinds they get (T-788, D-124). Other modules write
+ * caller, for every role); the only personal choice is the bell sound mute (T-2433, D-22433). Other modules write
  * them with `createNotifications` inside their own transactions; the one exception is the
  * interview reminder (T-770, D-104) and the SLA breach notice (T-889, D-199), raised here when
  * their recipient checks.
@@ -134,6 +139,27 @@ export class NotificationsService {
       select: NOTIFICATION_SELECT,
     });
     return toResponse(row);
+  }
+
+  /** The caller's own row only (T-2433, D-22433): no id comes from the client. */
+  async preferences(caller: Caller): Promise<NotificationPreferencesResponse> {
+    const me = await this.prisma.user.findFirstOrThrow({
+      where: { id: caller.id, ...inAgency(caller) },
+      select: { notificationSoundMuted: true },
+    });
+    return { soundMuted: me.notificationSoundMuted };
+  }
+
+  async setPreferences(
+    caller: Caller,
+    dto: UpdateNotificationPreferencesDto,
+  ): Promise<NotificationPreferencesResponse> {
+    const me = await this.prisma.user.update({
+      where: { id: caller.id },
+      data: { notificationSoundMuted: dto.soundMuted },
+      select: { notificationSoundMuted: true },
+    });
+    return { soundMuted: me.notificationSoundMuted };
   }
 
   async markAllRead(caller: Caller): Promise<NotificationCount> {

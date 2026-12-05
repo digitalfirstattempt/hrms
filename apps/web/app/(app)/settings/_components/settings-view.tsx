@@ -34,6 +34,7 @@ import { RetentionSection } from "./retention-section";
 import { OnboardingOwnerSection } from "./onboarding-owner-section";
 import { PipelineSection } from "./pipeline-section";
 import { RejectionReasonsSection } from "./rejection-reasons-section";
+import { NotificationSoundSection } from "./notification-sound-section";
 import { PasswordSection } from "./password-section";
 import { ProfileSection } from "./profile-section";
 import { SessionSecuritySection } from "./session-security-section";
@@ -49,6 +50,7 @@ const SECTION_NODES: Record<SettingsSectionId, ReactNode> = {
   "two-step": <TwoStepSection />,
   security: <SessionSecuritySection />,
   "automation-approvals": <AutomationApprovalsSection />,
+  "notification-sound": <NotificationSoundSection />,
   company: <CompanySection />,
   branding: <BrandingSection />,
   configuration: <ConfigurationSection />,

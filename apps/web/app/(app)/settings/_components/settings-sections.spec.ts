@@ -14,21 +14,21 @@ import {
   visibleSettingsSections,
 } from "./settings-sections";
 
-const PERSONAL = ["profile", "password", "two-step", "security", "automation-approvals"];
+const PERSONAL = ["profile", "password", "two-step", "security", "automation-approvals", "notification-sound"];
 const ACCOUNTS_READ = ["branding", "contributions", "payroll-cycle"];
 const ids = (role: Role) => visibleSettingsSections(role).map((s) => s.id);
 const groupTitles = (role: Role) => visibleSettingsGroups(role).map((g) => g.title);
 
 describe("settings section list (T-2371, spec section 6)", () => {
-  it("keeps the 31 sections, each id once, every group used", () => {
-    expect(SETTINGS_SECTIONS).toHaveLength(31);
-    expect(new Set(SETTINGS_SECTIONS.map((s) => s.id)).size).toBe(31);
+  it("keeps the 32 sections, each id once, every group used", () => {
+    expect(SETTINGS_SECTIONS).toHaveLength(32);
+    expect(new Set(SETTINGS_SECTIONS.map((s) => s.id)).size).toBe(32);
     for (const g of SETTINGS_GROUPS) expect(SETTINGS_SECTIONS.some((s) => s.group === g.id)).toBe(true);
   });
 
   it("lists the groups and their sections in the spec's order", () => {
     expect(visibleSettingsGroups("BOSS").map((g) => [g.title, g.sections.map((s) => s.title)])).toEqual([
-      ["My account", ["Your profile", "Change password", "Two-step verification", "Devices and sign-ins", "Approvals for you"]],
+      ["My account", ["Your profile", "Change password", "Two-step verification", "Devices and sign-ins", "Approvals for you", "Notification sound"]],
       ["Company", ["Company details", "Agency branding", "Configuration"]],
       ["Attendance & leave", ["Leave policy", "Shifts", "Attendance rules"]],
       ["Hiring", ["Pipeline stages", "Rejection reasons", "Onboarding owner", "Custom fields"]],
@@ -44,20 +44,20 @@ describe("visible sections per role", () => {
     expect(ids("BOSS")).toEqual(SETTINGS_SECTIONS.map((s) => s.id));
   });
 
-  it("shows Accounts the personal five plus the three read-only sections, nothing else", () => {
+  it("shows Accounts the personal six plus the three read-only sections, nothing else", () => {
     expect(ids("ACCOUNTS")).toEqual([...PERSONAL, ...ACCOUNTS_READ]);
     expect(groupTitles("ACCOUNTS")).toEqual(["My account", "Company", "Payroll"]);
     expect(visibleSettingsGroups("ACCOUNTS").find((g) => g.id === "company")?.sections.map((s) => s.id)).toEqual(["branding"]);
   });
 
-  it.each(["MANAGER", "TL", "RECRUITER"] as const)("shows %s only the personal five in one group", (role) => {
+  it.each(["MANAGER", "TL", "RECRUITER"] as const)("shows %s only the personal six in one group", (role) => {
     expect(ids(role)).toEqual(PERSONAL);
     expect(groupTitles(role)).toEqual(["My account"]);
   });
 
   it("gives every role the personal sections and only the Owner an owner-only one", () => {
     for (const role of ROLES) {
-      expect(ids(role).slice(0, 5)).toEqual(PERSONAL);
+      expect(ids(role).slice(0, PERSONAL.length)).toEqual(PERSONAL);
       expect(canSeeSettingsSection(role, { audience: "owner" })).toBe(role === "BOSS");
       expect(canSeeSettingsSection(role, { audience: "costs" })).toBe(role === "BOSS" || role === "ACCOUNTS");
       expect(canSeeSettingsSection(role, { audience: "everyone" })).toBe(true);

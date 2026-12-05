@@ -25,6 +25,7 @@ export const SETTINGS_SECTIONS = [
   { id: "two-step", title: "Two-step verification", group: "account", audience: "everyone" },
   { id: "security", title: "Devices and sign-ins", group: "account", audience: "everyone" },
   { id: "automation-approvals", title: "Approvals for you", group: "account", audience: "everyone" },
+  { id: "notification-sound", title: "Notification sound", group: "account", audience: "everyone" },
   { id: "company", title: "Company details", group: "company", audience: "owner" },
   { id: "branding", title: "Agency branding", group: "company", audience: "costs" },
   { id: "configuration", title: "Configuration", group: "company", audience: "owner" },

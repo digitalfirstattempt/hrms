@@ -1,13 +1,19 @@
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MAX_PAGE_SIZE, POPUP_NOTIFICATION_KINDS } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
+import { playNotificationSound, shouldPlayNotificationSound } from "@/lib/notification-sound";
 
 export type AppNotification = components["schemas"]["NotificationResponse"];
+export type NotificationPreferences = components["schemas"]["NotificationPreferencesResponse"];
 
 /** Query keys of the topbar bell (D-019). */
 const NOTIFICATIONS = "notifications";
+
+/** Query key of the person's own notification preferences (T-2433). */
+const PREFERENCES = "notification-preferences";
 
 /** How often the bell re-checks for new notifications while the tab is visible (D-019). */
 const POLL_MS = 60_000;
@@ -21,6 +27,37 @@ export function useUnreadCount() {
     queryKey: [NOTIFICATIONS, "unread-count"],
     queryFn: () => unwrap(api.GET("/notifications/unread-count")),
     refetchInterval: POLL_MS,
+  });
+}
+
+/**
+ * Plays one short sound when the unread count rises (T-2433, D-22433). The first count only records itself, a fall lowers the
+ * mark, the same count never plays twice, and a rise while muted (or while the preference is still loading) is silent and
+ * does not play later. `muted` is `undefined` until the preference is known. A browser that refuses the sound stays silent.
+ */
+export function useNotificationSound(count: number | undefined, muted: boolean | undefined) {
+  const last = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (count === undefined) return;
+    const previous = last.current;
+    last.current = count;
+    if (muted === false && shouldPlayNotificationSound(previous, count)) void playNotificationSound();
+  }, [count, muted]);
+}
+
+/** The signed-in person's own notification preferences (`GET /notifications/preferences`, T-2433): the sound mute. */
+export function useNotificationPreferences() {
+  return useQuery({
+    queryKey: [PREFERENCES],
+    queryFn: () => unwrap(api.GET("/notifications/preferences")),
+  });
+}
+
+export function useSetNotificationPreferences() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { soundMuted: boolean }) => unwrap(api.PUT("/notifications/preferences", { body })),
+    onSuccess: (data) => queryClient.setQueryData([PREFERENCES], data),
   });
 }
 

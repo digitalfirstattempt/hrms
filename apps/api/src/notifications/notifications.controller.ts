@@ -1,10 +1,12 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiNotFoundResponse, ApiOkResponse } from '@nestjs/swagger';
@@ -17,6 +19,10 @@ import {
   NotificationPage,
   NotificationResponse,
 } from './dto/notification.response.js';
+import {
+  NotificationPreferencesResponse,
+  UpdateNotificationPreferencesDto,
+} from './dto/notification-preferences.dto.js';
 import { NotificationsService } from './notifications.service.js';
 
 /**
@@ -42,6 +48,25 @@ export class NotificationsController {
   @ApiOkResponse({ type: NotificationCount })
   unreadCount(@CurrentUser() user: SessionUser): Promise<NotificationCount> {
     return this.notifications.unreadCount(user);
+  }
+
+  /** The caller's own preferences (T-2433, D-22433): only the bell sound mute. */
+  @Get('preferences')
+  @PassiveRequest()
+  @ApiOkResponse({ type: NotificationPreferencesResponse })
+  preferences(
+    @CurrentUser() user: SessionUser,
+  ): Promise<NotificationPreferencesResponse> {
+    return this.notifications.preferences(user);
+  }
+
+  @Put('preferences')
+  @ApiOkResponse({ type: NotificationPreferencesResponse })
+  setPreferences(
+    @CurrentUser() user: SessionUser,
+    @Body() dto: UpdateNotificationPreferencesDto,
+  ): Promise<NotificationPreferencesResponse> {
+    return this.notifications.setPreferences(user, dto);
   }
 
   /** Marks every unread notification read; the body says how many changed. */
