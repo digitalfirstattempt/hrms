@@ -2916,6 +2916,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{id}/assignments/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RequirementsController_assignMany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}/assignments/{userId}": {
         parameters: {
             query?: never;
@@ -15748,6 +15764,19 @@ export interface components {
         AssignRequirementDto: {
             /** Format: uuid */
             userId: string;
+        };
+        BulkAssignRequirementDto: {
+            /** @description Team leads and recruiters to put on the requirement. */
+            userIds?: string[];
+            /** @description Vendors to share the requirement with. Needs the vendors assign permission. */
+            vendorIds?: string[];
+        };
+        BulkAssignRequirementResponse: {
+            requirement: components["schemas"]["RequirementResponse"];
+            addedUserIds: string[];
+            skippedUserIds: string[];
+            addedVendorIds: string[];
+            skippedVendorIds: string[];
         };
         RequirementCoverResponse: {
             /** Format: uuid */
@@ -34319,6 +34348,59 @@ export interface operations {
                 content?: never;
             };
             /** @description Already assigned. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_assignMany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkAssignRequirementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkAssignRequirementResponse"];
+                };
+            };
+            /** @description Nothing chosen, or a target you cannot assign (code, ids). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Vendors without the vendors assign permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Changed at the same time; try again. */
             409: {
                 headers: {
                     [name: string]: unknown;

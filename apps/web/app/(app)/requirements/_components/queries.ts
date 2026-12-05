@@ -292,6 +292,23 @@ export function useAssign(requirementId: string) {
   });
 }
 
+export type BulkAssignBody = components["schemas"]["BulkAssignRequirementDto"];
+
+/**
+ * Sends a requirement to many team leads, recruiters and vendors in one request (`POST /requirements/:id/assignments/bulk`,
+ * T-2445). All or nothing; targets already on it come back as skipped. Refreshes the requirement and every vendor's shared list.
+ */
+export function useAssignMany(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BulkAssignBody) => unwrap(api.POST("/requirements/{id}/assignments/bulk", { params: { path: { id: requirementId } }, body })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] });
+      void queryClient.invalidateQueries({ queryKey: ["vendors", "requirements"] });
+    },
+  });
+}
+
 /** Takes someone off a requirement (`DELETE /requirements/:id/assignments/:userId`). */
 export function useUnassign(requirementId: string) {
   const queryClient = useQueryClient();

@@ -24,6 +24,7 @@ import { requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { salaryRangeText } from "@/lib/salary";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { BroadcastFormSheet } from "../../vendors/_components/broadcast-form-sheet";
 import { canAssignRequirements, canWriteRequirements, clientNameText, filledRuleText } from "./format";
@@ -84,6 +85,7 @@ function RequirementDetail({
   const archive = useArchiveRequirement();
   const [confirming, setConfirming] = useState(false);
   const [notifying, setNotifying] = useState(false);
+  const canShareVendors = useCan("vendors", "assign");
 
   if (error) {
     return (
@@ -236,7 +238,7 @@ function RequirementDetail({
         {canManageJobApplications(me.role) && <RequirementApplyLink requirementId={req.id} canEdit={!archived} />}
         <RequirementVendorResponses requirementId={req.id} />
         <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />
-        <RequirementAssignments requirement={req} canAssign={canAssign} canCover={canAssignRequirements(me.role) && canManage(me.role) && !archived} />
+        <RequirementAssignments requirement={req} canAssign={canAssign} canCover={canAssignRequirements(me.role) && canManage(me.role) && !archived} canShareVendors={canShareVendors} />
         {req.assignments.some((a) => a.user.id === me.id) && !archived && <RequirementReminderButton requirementId={req.id} />}
         {canAssignRequirements(me.role) && <RequirementCovers requirement={req} canSet={canManage(me.role) && !archived} />}
         <RequirementPayoutTerms requirement={req} canEdit={canManage(me.role) && !archived} />
