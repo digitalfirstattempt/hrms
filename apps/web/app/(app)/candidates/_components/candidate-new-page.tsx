@@ -9,6 +9,7 @@ import { pageCrumbs } from "@/components/patterns/page-crumbs";
 import { useLeaveGuard } from "@/lib/leave-guard";
 import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { mayAddToRequirement } from "../pipeline/_components/interested-flow";
 import { candidateListHref } from "./candidate-wizard";
 import { CandidateWizardForm } from "./candidate-wizard-form";
 
@@ -41,6 +42,7 @@ function NewCandidate() {
       <CandidateWizardForm
         breadcrumb={breadcrumb}
         onDirty={setDirty}
+        canPutForward={mayAddToRequirement(me.role, false)}
         onBack={guard.leave}
         onCancel={() => guard.leave(candidateListHref())}
         onSaved={(saved) => {

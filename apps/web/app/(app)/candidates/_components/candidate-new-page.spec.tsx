@@ -34,9 +34,11 @@ vi.mock("./candidate-wizard-form", () => ({
     onSaved: (candidate: Candidate) => void;
     onBack?: (href: string) => void;
     onDirty?: (dirty: boolean) => void;
+    canPutForward?: boolean;
   }) => (
     <div>
       <p>Candidate form</p>
+      <p>Put forward {String(props.canPutForward)}</p>
       <p>Crumbs {props.breadcrumb.map((c) => `${c.label}=${c.href}`).join(" > ")}</p>
       <button type="button" onClick={() => props.onDirty?.(true)}>
         Type
@@ -68,6 +70,8 @@ describe("CandidateNewPage access", () => {
     render(<CandidateNewPage />);
     expect(screen.getByText("Candidate form")).toBeTruthy();
     expect(mocks.can).toHaveBeenCalledWith("candidates", "create");
+    // A recruiting role may put the new candidate forward, so the wizard shows the candidate status (T-2442).
+    expect(screen.getByText("Put forward true")).toBeTruthy();
   });
 
   it("shows No access to a role that cannot open Candidates", () => {

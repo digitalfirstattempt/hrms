@@ -4,11 +4,13 @@ import { CANDIDATE_CV_SHARED_WITH_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL
 import { Briefcase, ClipboardCheck, FileText, UserPlus, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { HelperPanel } from "@/components/patterns/helper-panel";
 import { ReviewCards, type ReviewSection } from "@/components/patterns/review-cards";
 import { stillWrong, WizardLayout, type WizardStep } from "@/components/patterns/wizard-layout";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -42,7 +44,21 @@ import { CustomFieldInputs } from "@/components/patterns/custom-field-inputs";
 import { customFieldsBody, type CustomTexts } from "@/lib/custom-fields";
 import { duplicateWarning } from "./duplicate-warning";
 import { experienceFromResume, RESUME_ACCEPT, resumeProblem } from "./format";
-import { useCheckDuplicates, useCreateCandidate, useParseResume, useUploadResume, type Candidate } from "./queries";
+import { useCreateSubmission } from "../pipeline/_components/queries";
+import { CandidateStatusFields } from "./candidate-status-fields";
+import {
+  EMPTY_STATUS_CHOICE,
+  saveStatus,
+  statusDoneMessage,
+  statusFailedMessage,
+  statusNextText,
+  statusProblems,
+  statusReviewRows,
+  wizardMissingFields,
+  type StatusChoice,
+  type StatusProgress,
+} from "./candidate-status";
+import { useCheckDuplicates, useCreateCandidate, useLogCandidateContact, useParseResume, useUploadResume, type Candidate } from "./queries";
 
 const STEP_ICON = { candidate: UserRound, profile: Briefcase, source: FileText, review: ClipboardCheck } as const;
 
@@ -61,6 +77,11 @@ function without(problems: Record<string, string>, key: string): Record<string, 
  * An error under a field goes as soon as its value is valid. Add candidate checks every step, sends once, then
  * uploads the resume. `onDirty` tells the page that typed text would be
  * lost; `onBack` takes the back link and the breadcrumb link so the page can ask first.
+ *
+ * `canPutForward` (a recruiting role, T-2442, D-22442) adds the candidate status to "Source and resume": Interested picks
+ * the requirement there and, after the candidate is saved, logs the Interested contact and creates the submission;
+ * Not interested logs that contact. A refused status step never loses the candidate: the wizard stays with the API's
+ * sentence inline, and Try again redoes only what is left.
  */
 export function CandidateWizardForm({
   breadcrumb,
@@ -68,6 +89,7 @@ export function CandidateWizardForm({
   onBack,
   onDirty,
   onSaved,
+  canPutForward = false,
 }: {
   /** The steps before "Add candidate", from `pageCrumbs`. */
   breadcrumb: readonly { label: string; href: string }[];
@@ -75,8 +97,12 @@ export function CandidateWizardForm({
   onBack?: (href: string) => void;
   onDirty?: (dirty: boolean) => void;
   onSaved: (candidate: Candidate) => void;
+  /** Whether the person may put a candidate forward (`mayAddToRequirement`): shows the candidate status. */
+  canPutForward?: boolean;
 }) {
   const create = useCreateCandidate();
+  const logContact = useLogCandidateContact();
+  const createSubmission = useCreateSubmission();
   const upload = useUploadResume();
   const parse = useParseResume();
   const checkDuplicates = useCheckDuplicates();
@@ -92,6 +118,13 @@ export function CandidateWizardForm({
   // Set while Continue waits for the duplicates lookup, so a second press does not ask twice.
   const checking = useRef(false);
   const [texts, setTexts] = useState<CustomTexts>({});
+  // The candidate status (T-2442) and, once the candidate is saved, what is left of the status step.
+  const [statusChoice, setStatusChoice] = useState<StatusChoice>(EMPTY_STATUS_CHOICE);
+  const [savedCandidate, setSavedCandidate] = useState<Candidate | null>(null);
+  const [statusProgress, setStatusProgress] = useState<StatusProgress>({ logged: null });
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [resumeSent, setResumeSent] = useState(false);
+  const [tried, setTried] = useState(false);
 
   const [step, setStep] = useState(0);
   // The furthest step opened: the tabs open any step up to it, and the steps before it show as done.
@@ -105,7 +138,7 @@ export function CandidateWizardForm({
   // Set before the request and cleared only when it fails (T-2386c): a second click that lands before the re-render
   // that disables the button finds it set and does nothing.
   const submitting = useRef(false);
-  const pending = create.isPending || upload.isPending || leaving;
+  const pending = create.isPending || upload.isPending || logContact.isPending || createSubmission.isPending || leaving;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const touch = () => onDirty?.(true);
@@ -134,14 +167,16 @@ export function CandidateWizardForm({
   }, [refusals]);
 
   /** What the form holds now: a reader for the text of an input by name, and what the checks read. */
-  const read = (form: HTMLFormElement) => {
+  const read = (form: HTMLFormElement, choice: StatusChoice = statusChoice) => {
     const data = new FormData(form);
     const text = (name: string) => {
       const value = data.get(name);
       return typeof value === "string" ? value.trim() : "";
     };
     const custom = customFieldsBody(live, texts);
-    const checks: CandidateWizardValues = { text, customErrors: custom.errors ?? {}, resumeProblem: resume ? resumeProblem(resume) : null, today: todayInIndia() };
+    const missing = choice.requirement ? wizardMissingFields(text, resume?.name ?? null, choice.requirement.requiredFields ?? []) : [];
+    const status = canPutForward ? statusProblems(choice, missing) : {};
+    const checks: CandidateWizardValues = { text, customErrors: custom.errors ?? {}, resumeProblem: resume ? resumeProblem(resume) : null, today: todayInIndia(), status };
     return { text, custom, checks };
   };
 
@@ -149,7 +184,11 @@ export function CandidateWizardForm({
     setProblems({});
     if (formRef.current) {
       const { text, custom, checks } = read(formRef.current);
-      const reviewFields = candidateReviewFields(text, { gender, source, twoWheeler }, { custom: customReviewRows(live, custom.body), resumeName: resume?.name ?? null });
+      const reviewFields = candidateReviewFields(
+        text,
+        { gender, source, twoWheeler },
+        { custom: customReviewRows(live, custom.body), resumeName: resume?.name ?? null, ...(canPutForward ? { status: statusReviewRows(statusChoice) } : {}) },
+      );
       setValues(CANDIDATE_WIZARD_STEPS.map((_, index) => candidateStepValue(index, reviewFields)));
       // The review reads the form as it is now; Edit on a card goes back to that step.
       if (next === LAST_CANDIDATE_WIZARD_STEP) setReview({ sections: candidateReviewSections(reviewFields), missing: candidateReviewMissing(checks) });
@@ -168,6 +207,49 @@ export function CandidateWizardForm({
       onSuccess: (check) => setWarnings((w) => ({ ...w, [field]: duplicateWarning(check, field, typed, undefined) ?? undefined })),
       onError: () => setWarnings((w) => ({ ...w, [field]: undefined })),
     });
+  };
+
+  /** A change to the candidate status: the form is dirty, and an error on screen goes once it no longer applies. */
+  const onStatusChange = (next: Partial<StatusChoice>) => {
+    const choice = { ...statusChoice, ...next };
+    setStatusChoice(choice);
+    touch();
+    if (formRef.current) {
+      const now = stepProblems(step, read(formRef.current, choice).checks);
+      setProblems((shown) => stillWrong(shown, now));
+    }
+  };
+
+  /**
+   * After the candidate is saved (or on Try again): the resume once, then the status contact and submission. The page
+   * leaves only when all of it is in; a refused status step keeps the wizard open with the API's sentence.
+   */
+  const finish = async (saved: Candidate) => {
+    let current = saved;
+    let resumeFailed = false;
+    if (resume && !resumeSent) {
+      // The record is saved before the file goes up, so a failed upload never loses the candidate.
+      try {
+        const uploaded = await upload.mutateAsync({ id: saved.id, file: resume });
+        current = { ...saved, resume: uploaded };
+      } catch (e) {
+        resumeFailed = true;
+        toast.error(`${saved.name} added, but the resume was not uploaded: ${errorMessage(e)} Open the candidate to add it again.`);
+      }
+      setResumeSent(true);
+    }
+    const result = canPutForward
+      ? await saveStatus({ logContact: logContact.mutateAsync, createSubmission: createSubmission.mutateAsync }, saved.id, statusChoice, statusProgress)
+      : ({ ok: true, submission: null } as const);
+    if (!result.ok) {
+      submitting.current = false;
+      setStatusProgress(result.progress);
+      setStatusError(statusFailedMessage(saved.name, statusChoice, result.message));
+      return;
+    }
+    setLeaving(true);
+    if (!resumeFailed) toast.success(statusDoneMessage(saved.name, statusChoice, result.submission));
+    onSaved(current);
   };
 
   /** Fills the empty name, phone, email, date of birth, education, skills, experience and gender from the resume; what is typed is never overwritten. */
@@ -257,7 +339,21 @@ export function CandidateWizardForm({
       return;
     }
     // Add candidate checks every step first: the tabs open Review without Continue's checks.
+    setTried(true);
     const failing = firstFailingStep(checks);
+    // Saved already (the status step was refused): Try again redoes only the resume and status steps that are left.
+    if (savedCandidate) {
+      if (failing) {
+        setProblems(failing.problems);
+        setStep(failing.step);
+        setRefusals((n) => n + 1);
+        return;
+      }
+      setStatusError(null);
+      submitting.current = true;
+      void finish(savedCandidate);
+      return;
+    }
     // A taken mobile number or email (the tabs can open Review past it) goes back to the step that shows it.
     if (!failing && hasDuplicate(warnings)) {
       setStep(0);
@@ -273,23 +369,11 @@ export function CandidateWizardForm({
       }
       return;
     }
-    const onSuccess = async (saved: Candidate) => {
-      setLeaving(true);
-      const done = `${saved.name} added.`;
-      if (!resume) {
-        toast.success(done);
-        onSaved(saved);
-        return;
-      }
-      // The record is saved before the file goes up, so a failed upload never loses the candidate.
-      try {
-        const uploaded = await upload.mutateAsync({ id: saved.id, file: resume });
-        toast.success(done);
-        onSaved({ ...saved, resume: uploaded });
-      } catch (e) {
-        toast.error(`${done.slice(0, -1)}, but the resume was not uploaded: ${errorMessage(e)} Open the candidate to add it again.`);
-        onSaved(saved);
-      }
+    const onSuccess = (saved: Candidate) => {
+      // The candidate is in: nothing typed is lost by leaving now, and Try again never adds them twice.
+      setSavedCandidate(saved);
+      onDirty?.(false);
+      void finish(saved);
     };
     // The API checks everything again; a refused field sends the wizard back to the step that shows it.
     const onError = (error: Error) => {
@@ -341,7 +425,7 @@ export function CandidateWizardForm({
         onCancel={onCancel}
         onPrevious={() => goTo(step - 1)}
         continueLabel={step === LAST_CANDIDATE_WIZARD_STEP - 1 ? "Continue to review" : "Continue"}
-        finalLabel="Add candidate"
+        finalLabel={savedCandidate ? "Try again" : "Add candidate"}
         pending={pending}
         panel={
           <HelperPanel
@@ -528,6 +612,7 @@ export function CandidateWizardForm({
           <Field id="notes" label="Notes">
             <Textarea id="notes" name="notes" maxLength={5000} rows={4} placeholder="What they are looking for, when to call" />
           </Field>
+          {canPutForward && <CandidateStatusFields value={statusChoice} onChange={onStatusChange} problems={problems} showErrors={tried} />}
           <Field id="resume" label="Resume" error={problem("resume")}>
             <Input
               id="resume"
@@ -560,10 +645,20 @@ export function CandidateWizardForm({
               sections={review.sections}
               missing={[...review.missing, ...duplicateMissing(warnings)]}
               onEdit={goTo}
-              next={{ text: "The candidate is added and opens in the list. From there, add them to a requirement to start their pipeline.", time: "Ready as soon as it is added." }}
+              next={{ text: statusNextText(canPutForward ? statusChoice : EMPTY_STATUS_CHOICE), time: "Ready as soon as it is added." }}
             />
           )}
           <FormErrorNote />
+          {statusError && savedCandidate && (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+              <ErrorNote>{statusError}</ErrorNote>
+              <div>
+                <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => onSaved(savedCandidate)}>
+                  Open the candidate
+                </Button>
+              </div>
+            </div>
+          )}
         </section>
       </WizardLayout>
     </Form>

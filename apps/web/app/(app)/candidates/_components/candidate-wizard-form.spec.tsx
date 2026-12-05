@@ -18,6 +18,27 @@ const mocks = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   fields: [] as unknown[],
+  // The candidate status (T-2442): the contact and the submission, as promises.
+  logContact: vi.fn(),
+  createSubmission: vi.fn(),
+}));
+// The picker and the pre-screening questions load from the API; here the picker offers one requirement.
+vi.mock("@/components/patterns/requirement-picker", () => ({
+  RequirementPicker: (props: { onSelect: (option: unknown) => void; error?: string }) => (
+    <div>
+      <button type="button" onClick={() => props.onSelect({ id: "r1", title: "Accountant", detail: "REQ-0001 · Deepa Textiles", requiredFields: [] })}>
+        Pick Accountant
+      </button>
+      <button type="button" onClick={() => props.onSelect({ id: "r2", title: "Cashier", detail: "REQ-0002 · Deepa Stores", requiredFields: ["currentCtc"] })}>
+        Pick Cashier
+      </button>
+      {props.error && <p>{props.error}</p>}
+    </div>
+  ),
+}));
+vi.mock("@/components/patterns/prescreen-answers", () => ({ PrescreenAnswers: () => null }));
+vi.mock("../pipeline/_components/queries", () => ({
+  useCreateSubmission: () => ({ mutateAsync: mocks.createSubmission, isPending: false }),
 }));
 vi.mock("sonner", () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
 vi.mock("@/lib/candidate-fields", () => ({ useCandidateFields: () => ({ data: { items: mocks.fields } }) }));
@@ -27,6 +48,7 @@ vi.mock("./queries", () => ({
   useUploadResume: () => ({ mutateAsync: mocks.upload, isPending: false }),
   useParseResume: () => ({ mutate: mocks.parse, isPending: false }),
   useCheckDuplicates: () => ({ mutate: mocks.check, mutateAsync: mocks.checkAsync }),
+  useLogCandidateContact: () => ({ mutateAsync: mocks.logContact, isPending: false }),
 }));
 
 const onSaved = vi.fn();
@@ -61,8 +83,10 @@ async function toReview(user: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => {
   installDomPolyfills();
   mocks.fields = [];
-  for (const fn of [mocks.create, mocks.upload, mocks.parse, mocks.check, mocks.checkAsync, mocks.toastSuccess, mocks.toastError, onSaved, onBack, onDirty, onCancel]) fn.mockReset();
+  for (const fn of [mocks.create, mocks.upload, mocks.parse, mocks.check, mocks.checkAsync, mocks.toastSuccess, mocks.toastError, mocks.logContact, mocks.createSubmission, onSaved, onBack, onDirty, onCancel]) fn.mockReset();
   mocks.checkAsync.mockResolvedValue(FREE);
+  mocks.logContact.mockResolvedValue({});
+  mocks.createSubmission.mockResolvedValue({ id: "s1", candidate: { name: "Deepa" }, requirement: { title: "Accountant" } });
 });
 afterEach(cleanup);
 
@@ -538,5 +562,179 @@ describe("CandidateWizardForm duplicate check, dirty and back", () => {
     expect(help.textContent).toContain("A new candidate");
     expect(help.querySelectorAll("ol li")).toHaveLength(4);
     expect(help.querySelectorAll("ul li")).toHaveLength(3);
+  });
+});
+
+describe("CandidateWizardForm candidate status (T-2442)", () => {
+  function setupStatus() {
+    render(<CandidateWizardForm breadcrumb={[{ label: "Candidates", href: "/candidates" }]} onCancel={onCancel} onSaved={onSaved} onBack={onBack} onDirty={onDirty} canPutForward />);
+    return userEvent.setup();
+  }
+
+  /** Name and mobile number, then on to "Source and resume". */
+  async function toSourceStep(user: ReturnType<typeof userEvent.setup>, ctc = "") {
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "9876543210");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { level: 2, name: "Profile" });
+    if (ctc) await user.type(input(/Current CTC/), ctc);
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+  }
+
+  const saves = () => mocks.create.mockImplementation((_body: unknown, options: { onSuccess: (candidate: Candidate) => void }) => options.onSuccess(SAVED));
+
+  it("is not shown to someone who may not put a candidate forward", async () => {
+    const user = setup();
+    await toReview(user);
+    expect(screen.queryByRole("radiogroup", { name: "Candidate status" })).toBeNull();
+  });
+
+  it("starts at Not asked yet with nothing more to fill, and adds only the candidate", async () => {
+    saves();
+    const user = setupStatus();
+    await toSourceStep(user);
+    expect((screen.getByRole("radio", { name: "Not asked yet" }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText("Pick Accountant")).toBeNull();
+    expect(screen.queryByLabelText(/Reason/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(SAVED));
+    expect(mocks.logContact).not.toHaveBeenCalled();
+    expect(mocks.createSubmission).not.toHaveBeenCalled();
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Deepa added.");
+  });
+
+  it("on Interested shows the requirement picker and asks for one before it moves on", async () => {
+    const user = setupStatus();
+    await toSourceStep(user);
+    await user.click(screen.getByRole("radio", { name: "Interested" }));
+    expect(screen.getByText("Pick Accountant")).toBeTruthy();
+    expect(screen.queryByLabelText("Interview date")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(heading("Source and resume")).toBeTruthy();
+    expect(screen.getByText("Choose a requirement.")).toBeTruthy();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("Interested with a client that requires nothing: the candidate, the Interested contact, then the submission with the interview", async () => {
+    saves();
+    const user = setupStatus();
+    await toSourceStep(user);
+    await user.click(screen.getByRole("radio", { name: "Interested" }));
+    await user.click(screen.getByText("Pick Accountant"));
+    expect(screen.queryByText(/This client requires/)).toBeNull();
+    await user.type(screen.getByLabelText("Interview date"), "2099-12-01");
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    const source = screen.getByRole("region", { name: "Source and resume" }).textContent ?? "";
+    expect(source).toContain("Interested (Call)");
+    expect(source).toContain("Accountant · REQ-0001 · Deepa Textiles");
+    expect(source).toContain("1 Dec 2099, time not set");
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(SAVED));
+    expect(mocks.logContact).toHaveBeenCalledExactlyOnceWith({ id: "c1", channel: "CALL", outcome: "INTERESTED", note: null });
+    expect(mocks.createSubmission).toHaveBeenCalledExactlyOnceWith({ candidateId: "c1", requirementId: "r1", answers: [], interviewAt: "2099-12-01", interviewMode: null });
+    expect(mocks.logContact.mock.invocationCallOrder[0]).toBeLessThan(mocks.createSubmission.mock.invocationCallOrder[0] ?? 0);
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Deepa added for Accountant, interview scheduled.");
+  });
+
+  it("Interested with a client's required field missing: names it and holds the step until it is filled", async () => {
+    saves();
+    const user = setupStatus();
+    await toSourceStep(user);
+    await user.click(screen.getByRole("radio", { name: "Interested" }));
+    await user.click(screen.getByText("Pick Cashier"));
+    expect(screen.getByText(/This client requires/).parentElement?.textContent).toBe("This client requires: current CTC.");
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(heading("Source and resume")).toBeTruthy();
+    expect(screen.getByText(/The client needs the candidate's current CTC/)).toBeTruthy();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("Interested with the client's required field filled on Profile goes through", async () => {
+    saves();
+    const user = setupStatus();
+    await toSourceStep(user, "450000");
+    await user.click(screen.getByRole("radio", { name: "Interested" }));
+    await user.click(screen.getByText("Pick Cashier"));
+    expect(screen.queryByText(/The client needs the candidate's/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ currentCtcPaise: 45000000 });
+    expect(mocks.createSubmission).toHaveBeenCalledWith({ candidateId: "c1", requirementId: "r2", answers: [] });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Deepa added to the pipeline for Accountant.");
+  });
+
+  it("Not interested hides the requirement, asks for the reason, and logs it without a pipeline row", async () => {
+    saves();
+    const user = setupStatus();
+    await toSourceStep(user);
+    await user.click(screen.getByRole("radio", { name: "Interested" }));
+    await user.click(screen.getByRole("radio", { name: "Not interested" }));
+    expect(screen.queryByText("Pick Accountant")).toBeNull();
+    expect(screen.queryByLabelText("Interview date")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(screen.getByText("Give a reason for Not interested.")).toBeTruthy();
+    await user.type(screen.getByLabelText(/Reason/), "Happy where they are");
+    expect(screen.queryByText("Give a reason for Not interested.")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(SAVED));
+    expect(mocks.logContact).toHaveBeenCalledExactlyOnceWith({ id: "c1", channel: "CALL", outcome: "NOT_INTERESTED", note: "Happy where they are" });
+    expect(mocks.createSubmission).not.toHaveBeenCalled();
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Deepa added as Not interested.");
+  });
+
+  it("keeps the candidate when the pipeline step fails: the sentence inline, and Try again adds only the submission", async () => {
+    saves();
+    mocks.createSubmission.mockRejectedValueOnce(new ApiError(400, ["Answer the pre-screening question."]));
+    const user = setupStatus();
+    await toSourceStep(user);
+    await user.click(screen.getByRole("radio", { name: "Interested" }));
+    await user.click(screen.getByText("Pick Accountant"));
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    expect(await screen.findByText("Deepa is added, but not put forward: Answer the pre-screening question. Fix it and press Try again, or open the candidate.")).toBeTruthy();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    // Nothing typed is lost by leaving now: the candidate is saved.
+    expect(onDirty).toHaveBeenLastCalledWith(false);
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(SAVED));
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.logContact).toHaveBeenCalledOnce();
+    expect(mocks.createSubmission).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens the saved candidate from the inline error without trying again", async () => {
+    saves();
+    mocks.logContact.mockRejectedValueOnce(new ApiError(409, ["This candidate is in the contact cool-down."]));
+    const user = setupStatus();
+    await toSourceStep(user);
+    await user.click(screen.getByRole("radio", { name: "Not interested" }));
+    await user.type(screen.getByLabelText(/Reason/), "Happy where they are");
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    expect(await screen.findByText(/Deepa is added, but saved without the status: This candidate is in the contact cool-down\./)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Open the candidate" }));
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(SAVED);
+    expect(mocks.createSubmission).not.toHaveBeenCalled();
+  });
+
+  it("uploads the resume once even when Try again runs", async () => {
+    saves();
+    mocks.upload.mockResolvedValue({ fileName: "deepa.pdf" });
+    mocks.createSubmission.mockRejectedValueOnce(new ApiError(500, ["Something went wrong."]));
+    const user = setupStatus();
+    await toSourceStep(user);
+    await user.upload(input("Resume"), new File(["%PDF"], "deepa.pdf", { type: "application/pdf" }));
+    await user.click(screen.getByRole("radio", { name: "Interested" }));
+    await user.click(screen.getByText("Pick Accountant"));
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    await screen.findByRole("button", { name: "Try again" });
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(mocks.upload).toHaveBeenCalledOnce();
   });
 });

@@ -110,6 +110,8 @@ export type CandidateWizardValues = {
   customErrors: Readonly<Record<string, string>>;
   resumeProblem: string | null;
   today: string;
+  /** What is wrong with the candidate status on "Source and resume" (`statusProblems`, T-2442); none when left out. */
+  status?: Readonly<Record<string, string>>;
 };
 
 /** A first check only, as in the vendor wizard: one `@`, no spaces, a dot in the domain. The API decides. */
@@ -189,6 +191,7 @@ export function stepProblems(step: number, values: CandidateWizardValues): Recor
     }
   }
   if (step === 2 && values.resumeProblem) problems.resume = values.resumeProblem;
+  if (step === 2) Object.assign(problems, values.status ?? {});
   return problems;
 }
 
@@ -242,6 +245,8 @@ export type CandidateReviewFields = {
   cvSharedWith: string | null;
   notes: string | null;
   resumeName: string | null;
+  /** The candidate status rows (`statusReviewRows`, T-2442), at the end of "Source and resume"; none when left out. */
+  status?: readonly { label: string; value: string | null }[];
 };
 
 /** The review rows of the agency's custom fields from the typed values (`customFieldsBody`'s body; none when it has errors). */
@@ -256,7 +261,7 @@ export function customReviewRows(fields: readonly CandidateField[], body: Custom
 export function candidateReviewFields(
   text: (name: string) => string,
   choices: CandidateChoices,
-  extra: { custom: CandidateReviewFields["custom"]; resumeName: string | null },
+  extra: { custom: CandidateReviewFields["custom"]; resumeName: string | null; status?: CandidateReviewFields["status"] },
 ): CandidateReviewFields {
   const notice = text("noticePeriodDays");
   const days = notice === "" ? null : Number(notice);
@@ -281,6 +286,7 @@ export function candidateReviewFields(
     cvSharedWith: text("cvSharedWith") || null,
     notes: text("notes") || null,
     resumeName: extra.resumeName,
+    ...(extra.status ? { status: extra.status } : {}),
   };
 }
 
@@ -331,6 +337,7 @@ export function candidateReviewSections(f: CandidateReviewFields): ReviewSection
         { label: "CV shared with", value: f.cvSharedWith },
         { label: "Notes", value: f.notes },
         { label: "Resume", value: f.resumeName },
+        ...(f.status ?? []),
       ],
     },
   ];

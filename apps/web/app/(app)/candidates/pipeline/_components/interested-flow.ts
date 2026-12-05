@@ -76,6 +76,14 @@ export function missingFieldsOf(candidate: CandidateFields | undefined, required
   return missingSubmissionFields(toSubmissionFieldCandidate(candidate), required);
 }
 
+/**
+ * The optional round 1 (T-2157): a time or mode without a date is the only wrong shape; `undefined` when it is fine.
+ * Add to pipeline and the add-candidate wizard (T-2442) share it.
+ */
+export function interviewProblem(day: string, time: string, mode: string): string | undefined {
+  return !day && (time || mode) ? "Give the interview date, or clear the time and mode." : undefined;
+}
+
 /** What was typed for each missing field (text inputs), and the chosen resume file. */
 export type FieldInputs = Partial<Record<Exclude<ClientSubmissionField, "resume">, string>> & { resume?: File | null };
 
