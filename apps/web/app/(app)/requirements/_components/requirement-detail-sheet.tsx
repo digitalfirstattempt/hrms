@@ -5,10 +5,7 @@ import {
   canManage,
   canManageJobApplications,
   canAskReplacementDays,
-  canSeeReplacementDays,
-  canSeeRequirementFee,
   canSeeRequirementHistory,
-  REQUIREMENT_GENDER_LABEL,
 } from "@fa/shared";
 import { Archive, GitBranch, Megaphone, Pencil } from "lucide-react";
 import Link from "next/link";
@@ -21,15 +18,12 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { requirementCode } from "@/lib/codes";
-import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
-import { formatPaise } from "@/lib/money";
-import { salaryRangeText } from "@/lib/salary";
+import { formatDateTime } from "@/lib/datetime";
 import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { BroadcastFormSheet } from "../../vendors/_components/broadcast-form-sheet";
-import { canAssignRequirements, canWriteRequirements, clientNameText, filledRuleText } from "./format";
-import { FeePercentText } from "./fee-percent-text";
-import { yearsRange } from "./jd-fields";
+import { canAssignRequirements, canWriteRequirements } from "./format";
+import { RequirementFacts } from "./requirement-facts";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
 import { RequirementAssignments } from "./requirement-assignments";
 import { RequirementCovers, RequirementReminderButton } from "./requirement-covers";
@@ -41,10 +35,9 @@ import { RequirementApproval } from "./requirement-approval";
 import { RequirementFeeTerms } from "./requirement-fee-terms";
 import { RequirementJdFile } from "./requirement-jd-file";
 import { RequirementStatusRequests } from "./requirement-status-requests";
-import { RequirementReplacementDays, replacementDaysText } from "./requirement-replacement-days";
+import { RequirementReplacementDays } from "./requirement-replacement-days";
 import { RequirementApprovalBadge } from "./requirement-approval-badge";
 import { RequirementPayoutTerms } from "./requirement-payout-terms";
-import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
 import { RequirementVendorResponses } from "./requirement-vendor-responses";
 import { RequirementVendorVisibility } from "./requirement-vendor-visibility";
@@ -134,38 +127,6 @@ function RequirementDetail({
     });
   };
 
-  const fields: [string, React.ReactNode][] = [
-    ["Client", req.client.name],
-    ["Openings", <span key="openings" className="tabular">{req.joinedCount} joined of {req.openings}</span>],
-    ["When filled", filledRuleText(req)],
-    ["Priority", <RequirementPriorityBadge key="priority" priority={req.priority} />],
-    ["Location", req.location],
-  ];
-  // The fee key is absent for roles that may not see it (D-022); never read a missing key as "client's fee".
-  if (canSeeRequirementFee(me.role)) {
-    fields.push(["Fee", req.feePaise == null ? "Client's fee" : <span className="tabular">{formatPaise(req.feePaise)}</span>]);
-  }
-  // JD fields (T-1697). Commercials are absent for roles that may not see them (D-022), so only fee roles get the rows.
-  fields.push(
-    ["Experience", yearsRange(req.experienceMinYears, req.experienceMaxYears)],
-    ["Salary", salaryRangeText(req)],
-    ["Qualification", req.qualification],
-    ["Age", yearsRange(req.ageMin, req.ageMax)],
-    ["Gender", REQUIREMENT_GENDER_LABEL[req.gender]],
-    ["Industry", req.industry],
-    ["Client name", clientNameText(req.showClientName)],
-  );
-  if (canSeeRequirementFee(me.role)) {
-    fields.push(
-      ["Fee percent", req.feePercentBp == null ? null : <FeePercentText feePercentBp={req.feePercentBp} feeCtcBasis={req.feeCtcBasis} clientFeeCtcBasis={req.client.feeCtcBasis} />],
-    );
-  }
-  // A Team Lead reads the replacement days too: they ask to change them (T-1746, D-2360).
-  if (canSeeReplacementDays(me.role)) {
-    fields.push(["Replacement", req.replacementDays == null ? null : <span className="tabular">{replacementDaysText(req.replacementDays)}</span>]);
-  }
-  fields.push(["Added", `${formatDateTime(req.createdAt)} (${formatAge(ageInDays(req.createdAt)).toLowerCase()})`]);
-
   return (
     <>
       <SheetHeader className="pr-12">
@@ -207,14 +168,8 @@ function RequirementDetail({
             {req.archivedBy && ` by ${req.archivedBy.name}`}. It is hidden from the list and can no longer be edited.
           </p>
         )}
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-          {fields.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="break-words">{value ?? <span className="text-muted-foreground">—</span>}</dd>
-            </div>
-          ))}
-        </dl>
+        {/* Grouped facts with empty rows left out, one Fee line (T-2448, CH-22). */}
+        <RequirementFacts requirement={req} role={me.role} />
         <section aria-labelledby="description-heading" className="grid gap-2">
           <h3 id="description-heading" className="text-sm font-semibold">
             Job description
