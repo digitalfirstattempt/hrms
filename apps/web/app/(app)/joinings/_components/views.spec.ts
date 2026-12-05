@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Joining } from "./queries";
-import { droppedRow, joinedRow, joiningView, joiningsFilter, replacementDaysLabel } from "./views";
+import { JOINING_KPIS, droppedRow, joinedRow, joiningView, joiningsFilter, joiningsKpiHref, replacementDaysLabel } from "./views";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -74,9 +74,10 @@ describe("replacementDaysLabel", () => {
 });
 
 describe("the Joined tab (T-2361)", () => {
-  it("reads the joined view and asks for confirmed joinings only, with no date", () => {
+  it("reads the joined view and asks for confirmed joinings only, with no date unless ?month= names one (T-2434)", () => {
     expect(joiningView("joined")).toBe("joined");
-    expect(joiningsFilter("joined", "2026-03")).toEqual({ joined: true });
+    expect(joiningsFilter("joined", "")).toEqual({ joined: true });
+    expect(joiningsFilter("joined", "2026-03")).toEqual({ joined: true, month: "2026-03" });
   });
 
   const joining = (over: Partial<Joining> = {}): Joining =>
@@ -136,6 +137,64 @@ describe("the Joined tab (T-2361)", () => {
     const hidden = joining();
     delete hidden.payoutStatus;
     expect(joinedRow(hidden).payoutStatus).toBe("—");
+  });
+});
+
+describe("the Joined view's month (T-2434)", () => {
+  it("is every confirmed joining without ?month=, or with one that is not a month", () => {
+    expect(joiningsFilter("joined", "")).toEqual({ joined: true });
+    expect(joiningsFilter("joined", "2026-13")).toEqual({ joined: true });
+    expect(joiningsFilter("joined", "March")).toEqual({ joined: true });
+  });
+
+  it("is that month's joinings with a valid ?month=", () => {
+    expect(joiningsFilter("joined", "2026-11")).toEqual({ joined: true, month: "2026-11" });
+  });
+
+  it("leaves the other views as they were", () => {
+    expect(joiningsFilter("pending", "2026-11")).toEqual({ status: "SCHEDULED" });
+    expect(joiningsFilter("dropped", "2026-11")).toEqual({ dropped: true });
+  });
+});
+
+describe("joiningsKpiHref (T-2434)", () => {
+  it("lists the four cards in order", () => {
+    expect([...JOINING_KPIS]).toEqual(["today", "pending", "joinedThisMonth", "dropped"]);
+  });
+
+  it("links each card to its view and resets the page and status", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-12T06:00:00.000Z"));
+    const search = new URLSearchParams("status=JOINED&page=3&q=x");
+    expect(joiningsKpiHref("today", search)).toBe("/joinings?q=x&view=today");
+    expect(joiningsKpiHref("pending", search)).toBe("/joinings?q=x&view=pending");
+    expect(joiningsKpiHref("dropped", search)).toBe("/joinings?q=x&view=dropped");
+    expect(joiningsKpiHref("joinedThisMonth", search)).toBe("/joinings?q=x&view=joined&month=2026-11");
+  });
+
+  it("names the India month, which has already turned at 19:00 UTC on a month end", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-31T19:00:00.000Z"));
+    expect(joiningsKpiHref("joinedThisMonth", new URLSearchParams())).toBe("/joinings?view=joined&month=2026-11");
+    vi.setSystemTime(new Date("2026-10-31T18:29:00.000Z"));
+    expect(joiningsKpiHref("joinedThisMonth", new URLSearchParams())).toBe("/joinings?view=joined&month=2026-10");
+  });
+
+  it("opens a list whose filter is the card's: the joined card's link is read back as joined + this month", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-12T06:00:00.000Z"));
+    const url = new URL(joiningsKpiHref("joinedThisMonth", new URLSearchParams()), "http://x");
+    expect(joiningsFilter(joiningView(url.searchParams.get("view")), url.searchParams.get("month") ?? "")).toEqual({ joined: true, month: "2026-11" });
+    const today = new URL(joiningsKpiHref("today", new URLSearchParams()), "http://x");
+    expect(joiningsFilter(joiningView(today.searchParams.get("view")), "")).toEqual({ from: "2026-11-12", to: "2026-11-12" });
+  });
+
+  it("keeps a month already in the URL for the other cards (it is ignored there) and replaces it for Joined", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-12T06:00:00.000Z"));
+    const search = new URLSearchParams("month=2026-03");
+    expect(joiningsKpiHref("pending", search)).toBe("/joinings?month=2026-03&view=pending");
+    expect(joiningsKpiHref("joinedThisMonth", search)).toBe("/joinings?month=2026-11&view=joined");
   });
 });
 

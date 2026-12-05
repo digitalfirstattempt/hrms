@@ -10,6 +10,7 @@ export type Joining = components["schemas"]["JoiningResponse"];
 export type CreateJoiningBody = components["schemas"]["CreateJoiningDto"];
 export type UpdateJoiningBody = components["schemas"]["UpdateJoiningDto"];
 export type MoveSubmissionBody = components["schemas"]["MoveSubmissionDto"];
+export type JoiningCounts = components["schemas"]["JoiningCountsResponse"];
 export type JoiningDocument = components["schemas"]["JoiningDocumentResponse"];
 
 /** Every key of this module starts with the slug. */
@@ -22,6 +23,18 @@ export function useJoinings(filter: JoiningsFilter, status: JoiningStatus | null
     queryKey: [JOININGS, "list", query],
     queryFn: () => unwrap(api.GET("/joinings", { params: { query } })),
     placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/**
+ * The four numbers of the KPI strip (`GET /joinings/counts`, T-2434): the totals of the Today, Due for joining, Joined
+ * this month and Dropped views. Under `[joinings, counts]`, so every joinings invalidation refreshes them.
+ */
+export function useJoiningCounts(enabled = true) {
+  return useQuery({
+    queryKey: [JOININGS, "counts"],
+    queryFn: () => unwrap(api.GET("/joinings/counts")),
     enabled,
   });
 }

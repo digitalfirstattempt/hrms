@@ -57,6 +57,7 @@ import {
   joiningFeeInput,
   REQUIREMENT_FEE_SELECT,
 } from '../invoices/expected-invoice.js';
+import type { JoiningCountsResponse } from './dto/joining-counts.response.js';
 import type { JoiningPayoutsResponse } from './dto/joining-payouts.response.js';
 import {
   JOINING_INCENTIVES_MAX,
@@ -519,6 +520,56 @@ export function dateFilter(
   return Object.keys(where).length > 0 ? where : undefined;
 }
 
+/** The `GET /joinings` filters without the page, so the counts call builds the same `where` (T-2434). */
+export type JoiningsFilterQuery = Omit<ListJoiningsQuery, 'page' | 'pageSize'>;
+
+/**
+ * The one `where` of the joinings list (T-305, T-2361, T-2362): the caller's reach and the live rule first, then each
+ * filter of the query. `list` and `counts` both build it here, so a KPI card equals the list total for the same
+ * filter and scope (T-2434, CH-39).
+ */
+export function joiningsWhere(
+  caller: Caller,
+  query: JoiningsFilterQuery,
+): Prisma.JoiningWhereInput {
+  const filters: Prisma.JoiningWhereInput[] = [
+    joiningsReach(caller),
+    { submission: LIVE_SUBMISSION },
+  ];
+  const date = dateFilter(query);
+  if (date) filters.push({ joiningDate: date });
+  if (query.submissionId) filters.push({ submissionId: query.submissionId });
+  if (query.candidateId) {
+    filters.push({ submission: { candidateId: query.candidateId } });
+  }
+  if (query.droppedAfterJoining) {
+    filters.push({
+      submission: {
+        stage: 'DROPPED',
+        stageChanges: { some: { toStage: 'JOINED' } },
+      },
+    });
+  }
+  // The Joined tab (T-2361): confirmed joinings only, the one shared rule; Selected is not Joined.
+  if (query.joined) filters.push(JOINED_JOINING);
+  // The Dropped tab (T-2362, D-22362): every placement at Dropped now, before or after joining.
+  if (query.dropped) filters.push({ submission: { stage: 'DROPPED' } });
+  if (query.status) filters.push(statusFilter(query.status));
+  if (query.clientId) {
+    filters.push({
+      submission: { requirement: { clientId: query.clientId } },
+    });
+  }
+  // The same rule `ReplacementCasesService.link` checks: Joined now, and not yet the replacement of any case.
+  if (query.replacementChoice) {
+    filters.push(JOINED_JOINING, { replacementFor: null });
+  }
+  if (query.q) {
+    filters.push({ submission: submissionSearch(query.q) });
+  }
+  return { AND: filters };
+}
+
 /**
  * Joining dates (T-305, D-037). A joining is scheduled for a candidate at Selected and can be
  * moved; each date change writes a `joining_changes` row. Whether the candidate joined stays a
@@ -532,42 +583,7 @@ export class JoiningsService {
   ) {}
 
   async list(caller: Caller, query: ListJoiningsQuery): Promise<JoiningPage> {
-    const filters: Prisma.JoiningWhereInput[] = [
-      joiningsReach(caller),
-      { submission: LIVE_SUBMISSION },
-    ];
-    const date = dateFilter(query);
-    if (date) filters.push({ joiningDate: date });
-    if (query.submissionId) filters.push({ submissionId: query.submissionId });
-    if (query.candidateId) {
-      filters.push({ submission: { candidateId: query.candidateId } });
-    }
-    if (query.droppedAfterJoining) {
-      filters.push({
-        submission: {
-          stage: 'DROPPED',
-          stageChanges: { some: { toStage: 'JOINED' } },
-        },
-      });
-    }
-    // The Joined tab (T-2361): confirmed joinings only, the one shared rule; Selected is not Joined.
-    if (query.joined) filters.push(JOINED_JOINING);
-    // The Dropped tab (T-2362, D-22362): every placement at Dropped now, before or after joining.
-    if (query.dropped) filters.push({ submission: { stage: 'DROPPED' } });
-    if (query.status) filters.push(statusFilter(query.status));
-    if (query.clientId) {
-      filters.push({
-        submission: { requirement: { clientId: query.clientId } },
-      });
-    }
-    // The same rule `ReplacementCasesService.link` checks: Joined now, and not yet the replacement of any case.
-    if (query.replacementChoice) {
-      filters.push(JOINED_JOINING, { replacementFor: null });
-    }
-    if (query.q) {
-      filters.push({ submission: submissionSearch(query.q) });
-    }
-    const where: Prisma.JoiningWhereInput = { AND: filters };
+    const where = joiningsWhere(caller, query);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.joining.findMany({
         where,
@@ -591,6 +607,34 @@ export class JoiningsService {
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /**
+   * The four numbers of the Joinings KPI strip (T-2434, CH-39). Each is `count` over `joiningsWhere` with the query the
+   * web sends for the card's view (Today, Due for joining, Joined this month, Dropped), so a card equals the list total
+   * for the same caller scope. Today and the month are the India day and month.
+   */
+  async counts(caller: Caller): Promise<JoiningCountsResponse> {
+    const today = indiaDay(new Date());
+    const [todayCount, pending, joinedThisMonth, dropped] =
+      await this.prisma.$transaction([
+        this.prisma.joining.count({
+          where: joiningsWhere(caller, { from: today, to: today }),
+        }),
+        this.prisma.joining.count({
+          where: joiningsWhere(caller, { status: 'SCHEDULED' }),
+        }),
+        this.prisma.joining.count({
+          where: joiningsWhere(caller, {
+            joined: true,
+            month: today.slice(0, 7),
+          }),
+        }),
+        this.prisma.joining.count({
+          where: joiningsWhere(caller, { dropped: true }),
+        }),
+      ]);
+    return { today: todayCount, pending, joinedThisMonth, dropped };
   }
 
   async findOne(caller: Caller, id: string): Promise<JoiningResponse> {

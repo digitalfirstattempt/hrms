@@ -6580,6 +6580,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/joinings/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JoiningsController_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/joinings/{id}": {
         parameters: {
             query?: never;
@@ -19947,6 +19963,12 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        JoiningCountsResponse: {
+            today: number;
+            pending: number;
+            joinedThisMonth: number;
+            dropped: number;
         };
         JoiningChangeResponse: {
             /** Format: uuid */
@@ -44365,6 +44387,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    JoiningsController_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoiningCountsResponse"];
+                };
             };
         };
     };

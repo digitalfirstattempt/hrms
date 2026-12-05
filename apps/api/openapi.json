@@ -24782,6 +24782,27 @@
         ]
       }
     },
+    "/joinings/counts": {
+      "get": {
+        "operationId": "JoiningsController_counts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoiningCountsResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Joinings"
+        ]
+      }
+    },
     "/joinings/{id}": {
       "get": {
         "operationId": "JoiningsController_findOne",
@@ -73996,6 +74017,29 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "JoiningCountsResponse": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "joinedThisMonth": {
+            "type": "integer"
+          },
+          "dropped": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "today",
+          "pending",
+          "joinedThisMonth",
+          "dropped"
         ]
       },
       "JoiningChangeResponse": {
