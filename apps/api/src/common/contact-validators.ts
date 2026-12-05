@@ -12,7 +12,6 @@ import {
   PIN_PATTERN,
 } from '@fa/shared';
 import {
-  isEmail,
   registerDecorator,
   type ValidationArguments,
   type ValidationOptions,
@@ -54,11 +53,11 @@ export function IsIndianPhone(options?: ValidationOptions): PropertyDecorator {
   );
 }
 
-/** An email address: class-validator's `IsEmail` and the shared shape the web forms check. */
+/** An email address under the shared rule the web forms check (no spaces around it: put `@Transform(trim)` in front). */
 export function IsEmailAddress(options?: ValidationOptions): PropertyDecorator {
   return stringRule(
     'isEmailAddress',
-    (value) => isEmail(value) && isSharedEmail(value),
+    (value) => value === value.trim() && isSharedEmail(value),
     EMAIL_MESSAGE,
     options,
   );

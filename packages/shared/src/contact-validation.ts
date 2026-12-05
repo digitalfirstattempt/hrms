@@ -8,11 +8,19 @@ import { gstStateName, GSTIN_PATTERN, isGstinChecksumValid } from "./gst-states.
 import { normalizePhone } from "./phone.js";
 import { PIN_PATTERN } from "./vendor-registration.js";
 
+const EMAIL_LOCAL = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*";
+const EMAIL_LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
+
 /**
- * An email address: something, `@`, a domain with at least one dot; no spaces and no empty labels. Deliberately
- * loose (the mail server is the real check); the API also runs class-validator's `IsEmail`.
+ * An email address, the one rule for the web forms and the API (`@IsEmailAddress`). Plain ASCII: a local part of
+ * letters, digits and the RFC 5322 symbols (`+`, `_`, `-` and the like) in dot-separated runs; a domain of letters, digits and inner hyphens
+ * (no underscore) in labels of at most 63; a top-level domain of 2 to 63 letters. Every address it takes is one
+ * class-validator's `isEmail` takes too, so the form never passes what the API refuses.
  */
-export const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
+export const EMAIL_PATTERN = new RegExp(`^${EMAIL_LOCAL}@(?:${EMAIL_LABEL}\\.)+[A-Za-z]{2,63}$`);
+/** Mail limits: 64 characters before the `@`, 254 in all. */
+export const EMAIL_LOCAL_MAX = 64;
+export const EMAIL_MAX = 254;
 export const EMAIL_MESSAGE = "Enter a valid email address.";
 
 /** PAN: five letters, four digits, one letter (upper case; callers upper-case typed text first). */
@@ -30,9 +38,10 @@ export function isIndianPhone(input: string): boolean {
   return normalizePhone(input) !== null;
 }
 
-/** Whether the text (trimmed) looks like an email address. */
+/** Whether the text (trimmed) is an email address under `EMAIL_PATTERN` and the mail length limits. */
 export function isEmail(input: string): boolean {
-  return EMAIL_PATTERN.test(input.trim());
+  const email = input.trim();
+  return email.length <= EMAIL_MAX && email.indexOf("@") <= EMAIL_LOCAL_MAX && EMAIL_PATTERN.test(email);
 }
 
 /** Whether the text (trimmed) is a 6-digit Indian PIN code that does not start with 0. */

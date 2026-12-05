@@ -80,11 +80,18 @@ describe('UpdateClientDto GSTIN (T-2441)', () => {
 });
 
 describe('BillingSiteDto GSTIN (T-2441)', () => {
-  it('accepts a valid site GSTIN and refuses a mistyped one', async () => {
+  it('accepts a site GSTIN upper-cased and refuses a bad shape', async () => {
     const ok = await check(BillingSiteDto, { gstin: '27aapfu0939f1zv' });
     expect(ok.problems.gstin).toBeUndefined();
     expect(ok.dto.gstin).toBe('27AAPFU0939F1ZV');
-    const bad = await check(BillingSiteDto, { gstin: '27AAPFU0939F1ZA' });
-    expect(bad.problems.gstin).toEqual([GSTIN_CHECKSUM_MESSAGE]);
+    const bad = await check(BillingSiteDto, { gstin: '27AAPFU0939F1Z' });
+    expect(bad.problems.gstin).toEqual([GSTIN_MESSAGE]);
+  });
+
+  it('leaves the state code and check character to the service, so a stored GSTIN can be re-sent', async () => {
+    for (const gstin of ['27AAPFU0939F1ZA', unlistedState]) {
+      const { problems } = await check(BillingSiteDto, { gstin });
+      expect(problems.gstin).toBeUndefined();
+    }
   });
 });

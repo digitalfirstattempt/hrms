@@ -4,12 +4,13 @@ import {
   GSTIN_MESSAGE,
   GSTIN_STATE_MESSAGE,
   gstinCheckChar,
+  isEmail as isSharedEmail,
   PAN_MESSAGE,
   PHONE_MESSAGE,
   PIN_MESSAGE,
 } from '@fa/shared';
 import { plainToInstance } from 'class-transformer';
-import { IsOptional, validate } from 'class-validator';
+import { IsOptional, isEmail, validate } from 'class-validator';
 import {
   IsEmailAddress,
   IsGstin,
@@ -139,10 +140,40 @@ describe('contact validators (T-2441)', () => {
     expect((await problems({ pin: '4110011' })).pin).toEqual([PIN_MESSAGE]);
   });
 
-  it('refuse an email class-validator rejects even when the loose shape fits', async () => {
+  it('refuse an email with an underscore in the domain, as the web form does', async () => {
+    expect(isSharedEmail('deepa@exa_mple.test')).toBe(false);
     expect((await problems({ email: 'deepa@exa_mple.test' })).email).toEqual([
       EMAIL_MESSAGE,
     ]);
+  });
+
+  it('refuse an email with spaces around it (the stored form is trimmed)', async () => {
+    expect((await problems({ email: ' deepa@example.test' })).email).toEqual([
+      EMAIL_MESSAGE,
+    ]);
+  });
+
+  it('take only addresses class-validator isEmail also takes (shared rule is the stricter one)', () => {
+    const samples = [
+      'deepa@example.test',
+      'deepa.k+jobs@mail.example.co.in',
+      "o'deepa@example.test",
+      'deepa_k-1@mail-1.example.test',
+      `${'d'.repeat(64)}@example.test`,
+      `deepa@${'a'.repeat(63)}.test`,
+      'deepa@exa_mple.test',
+      'deepa@example.t',
+      'deepa@example.123',
+      'deepa@-example.test',
+      'deepa..k@example.test',
+      'dée@example.test',
+      'deepa@example',
+      `d${'d'.repeat(64)}@example.test`,
+    ];
+    for (const email of samples) {
+      if (isSharedEmail(email)) expect(isEmail(email)).toBe(true);
+    }
+    expect(samples.filter(isSharedEmail)).toHaveLength(6);
   });
 
   it('refuse a missing value on a required field', async () => {

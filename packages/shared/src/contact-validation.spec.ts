@@ -47,6 +47,43 @@ describe("isEmail (T-2441)", () => {
     }
   });
 
+  it("refuses what the API's mail check refuses: underscores in the domain, a one-letter or numeric TLD, hyphen-edged labels, stray dots, non-ASCII", () => {
+    for (const email of [
+      "deepa@exa_mple.test",
+      "deepa@example.t",
+      "deepa@example.123",
+      "deepa@-example.test",
+      "deepa@example-.test",
+      "deepa..k@example.test",
+      ".deepa@example.test",
+      "deepa.@example.test",
+      "dée@example.test",
+      "deepa@example..test",
+      "deepa(k)@example.test",
+    ]) {
+      expect(isEmail(email)).toBe(false);
+    }
+  });
+
+  it("holds the mail length limits at their boundaries", () => {
+    const local64 = "d".repeat(64);
+    expect(isEmail(`${local64}@example.test`)).toBe(true);
+    expect(isEmail(`d${local64}@example.test`)).toBe(false);
+    const label63 = "a".repeat(63);
+    expect(isEmail(`deepa@${label63}.test`)).toBe(true);
+    expect(isEmail(`deepa@a${label63}.test`)).toBe(false);
+    const domain = `${label63}.${label63}.${label63}.${"a".repeat(54)}.test`;
+    expect(isEmail(`dd@${domain}`)).toBe(true);
+    expect(`dd@${domain}`).toHaveLength(254);
+    expect(isEmail(`ddd@${domain}`)).toBe(false);
+  });
+
+  it("accepts the symbols a mailbox may hold and hyphens inside a label", () => {
+    for (const email of ["deepa_k-1+x@mail-1.example.test", "o'deepa@example.test", "DEEPA@EXAMPLE.TEST"]) {
+      expect(isEmail(email)).toBe(true);
+    }
+  });
+
   it("has a message that never repeats the value", () => {
     expect(EMAIL_MESSAGE).toBe("Enter a valid email address.");
   });

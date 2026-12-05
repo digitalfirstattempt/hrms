@@ -1,5 +1,7 @@
 import {
   COST_CENTRE_MAX,
+  GSTIN_MESSAGE,
+  GSTIN_PATTERN,
   MAX_BILLING_SITES,
   MONTH_PATTERN,
   SITE_ADDRESS_MAX,
@@ -25,7 +27,6 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { IsGstin } from '../../common/contact-validators.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 /** What an invoice for one site carries (T-910, D-405, D-407). A field left out or null means "as the client's". */
@@ -69,7 +70,9 @@ export class BillingSiteDto {
     return typeof text === 'string' ? text.toUpperCase() : text;
   })
   @IsOptional()
-  @IsGstin()
+  // Shape only here: the whole list is re-sent on every save, so the state code and check character are checked in
+  // `ClientSiteBillingService.set` for a new or changed site GSTIN only, and a stored one keeps saving (T-2441).
+  @Matches(GSTIN_PATTERN, { message: GSTIN_MESSAGE })
   gstin?: string | null;
 
   @ApiPropertyOptional({
