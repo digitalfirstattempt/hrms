@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   markAll: vi.fn(),
   count: 1,
   items: [] as unknown[],
+  sound: vi.fn(),
+  prefs: undefined as { soundMuted: boolean } | undefined,
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
@@ -21,6 +23,8 @@ vi.mock("@/lib/notifications", () => ({
   useLatestNotifications: () => ({ error: null, isPending: false, data: { items: mocks.items, total: mocks.items.length, page: 1, pageSize: 10 } }),
   useMarkNotificationRead: () => ({ mutate: mocks.markRead }),
   useMarkAllNotificationsRead: () => ({ mutate: mocks.markAll, isPending: false }),
+  useNotificationPreferences: () => ({ data: mocks.prefs }),
+  useNotificationSound: mocks.sound,
 }));
 
 const NOW = new Date("2026-11-27T10:00:00Z");
@@ -46,6 +50,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   mocks.count = 1;
+  mocks.prefs = { soundMuted: false };
   mocks.items = [
     notification({}),
     notification({ id: "n2", kind: "LEAVE_DECIDED", message: "Your leave was approved", readAt: "2026-11-27T09:00:00Z", createdAt: "2026-11-27T07:00:00Z" }),
@@ -112,6 +117,22 @@ describe("NotificationBell menu (PT-14)", () => {
     render(<NotificationBell />);
     await openMenu();
     expect((screen.getByRole("button", { name: "Mark all read" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("hands the unread count and the mute flag to the sound hook once per render (T-2433)", () => {
+    render(<NotificationBell />);
+    expect(mocks.sound).toHaveBeenCalledWith(1, false);
+    cleanup();
+    mocks.sound.mockClear();
+    mocks.prefs = { soundMuted: true };
+    render(<NotificationBell />);
+    expect(mocks.sound).toHaveBeenCalledWith(1, true);
+  });
+
+  it("passes an unknown mute flag while the preference loads, so the hook stays silent (T-2433)", () => {
+    mocks.prefs = undefined;
+    render(<NotificationBell />);
+    expect(mocks.sound).toHaveBeenCalledWith(1, undefined);
   });
 
   it("shows the empty sentence with no notifications", async () => {

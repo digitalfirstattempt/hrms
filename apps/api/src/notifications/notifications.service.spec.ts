@@ -1,3 +1,4 @@
+import { ROLES } from '@fa/shared';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { InterviewRemindersService } from './interview-reminders.service.js';
@@ -41,6 +42,7 @@ describe('NotificationsService', () => {
     'findMany' | 'count' | 'findFirst' | 'update' | 'updateMany',
     ReturnType<typeof vi.fn>
   >;
+  let user: Record<'findFirstOrThrow' | 'update', ReturnType<typeof vi.fn>>;
   let raiseFor: ReturnType<typeof vi.fn>;
   let service: NotificationsService;
 
@@ -54,8 +56,10 @@ describe('NotificationsService', () => {
       update: vi.fn(),
       updateMany: vi.fn(),
     };
+    user = { findFirstOrThrow: vi.fn(), update: vi.fn() };
     const prisma = {
       notification,
+      user,
       $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     } as unknown as PrismaService;
     raiseFor = vi.fn().mockResolvedValue(undefined);
@@ -246,6 +250,55 @@ describe('NotificationsService', () => {
     expect(notification.updateMany).toHaveBeenCalledWith({
       where: { userId: ME.id, hidden: false, readAt: null },
       data: { readAt: NOW },
+    });
+  });
+  describe('preferences (T-2433, D-22433)', () => {
+    it('reads only the caller own row, in the caller agency, and defaults to sound on', async () => {
+      user.findFirstOrThrow.mockResolvedValueOnce({
+        notificationSoundMuted: false,
+      });
+      await expect(service.preferences(ME)).resolves.toEqual({
+        soundMuted: false,
+      });
+      expect(user.findFirstOrThrow).toHaveBeenCalledWith({
+        where: { id: ME.id, agencyId: ME.agencyId },
+        select: { notificationSoundMuted: true },
+      });
+    });
+
+    it('returns a stored mute', async () => {
+      user.findFirstOrThrow.mockResolvedValueOnce({
+        notificationSoundMuted: true,
+      });
+      await expect(service.preferences(ME)).resolves.toEqual({
+        soundMuted: true,
+      });
+    });
+
+    it('lets every role set its own mute, writing only its own row', async () => {
+      for (const role of ROLES) {
+        user.update.mockResolvedValueOnce({ notificationSoundMuted: true });
+        const caller = { ...ME, role };
+        await expect(
+          service.setPreferences(caller, { soundMuted: true }),
+        ).resolves.toEqual({ soundMuted: true });
+        expect(user.update).toHaveBeenLastCalledWith({
+          where: { id: ME.id },
+          data: { notificationSoundMuted: true },
+          select: { notificationSoundMuted: true },
+        });
+      }
+      expect(user.update).toHaveBeenCalledTimes(5);
+    });
+
+    it('turns the sound back on', async () => {
+      user.update.mockResolvedValueOnce({ notificationSoundMuted: false });
+      await expect(
+        service.setPreferences(ME, { soundMuted: false }),
+      ).resolves.toEqual({ soundMuted: false });
+      expect(user.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { notificationSoundMuted: false } }),
+      );
     });
   });
 });

@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useNotificationPreferences, useNotificationSound, useSetNotificationPreferences } from "./notifications";
+
+const mocks = vi.hoisted(() => ({ play: vi.fn(), get: vi.fn(), put: vi.fn() }));
+vi.mock("@/lib/notification-sound", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./notification-sound")>()),
+  playNotificationSound: mocks.play,
+}));
+vi.mock("@/lib/api/client", () => ({ api: { GET: mocks.get, PUT: mocks.put } }));
+
+type Props = { count: number | undefined; muted: boolean | undefined };
+
+function sound(initial: Props) {
+  return renderHook((props: Props) => useNotificationSound(props.count, props.muted), { initialProps: initial });
+}
+
+beforeEach(() => mocks.play.mockReset());
+afterEach(cleanup);
+
+describe("useNotificationSound (T-2433)", () => {
+  it("does not play on the first load, even with unread notifications", () => {
+    sound({ count: 4, muted: false });
+    expect(mocks.play).not.toHaveBeenCalled();
+  });
+
+  it("plays once when the count rises", () => {
+    const { rerender } = sound({ count: 2, muted: false });
+    rerender({ count: 3, muted: false });
+    expect(mocks.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays again for each later rise, but never twice for the same count", () => {
+    const { rerender } = sound({ count: 0, muted: false });
+    rerender({ count: 1, muted: false });
+    rerender({ count: 1, muted: false });
+    expect(mocks.play).toHaveBeenCalledTimes(1);
+    rerender({ count: 2, muted: false });
+    expect(mocks.play).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays silent when the count falls, and a rise after the fall is measured from the lower count", () => {
+    const { rerender } = sound({ count: 3, muted: false });
+    rerender({ count: 1, muted: false });
+    expect(mocks.play).not.toHaveBeenCalled();
+    rerender({ count: 2, muted: false });
+    expect(mocks.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays silent while the count is not loaded, and the first count only records itself", () => {
+    const { rerender } = sound({ count: undefined, muted: false });
+    rerender({ count: 5, muted: false });
+    expect(mocks.play).not.toHaveBeenCalled();
+  });
+
+  it("stays silent when muted, and unmuting does not replay the rise it missed", () => {
+    const { rerender } = sound({ count: 1, muted: true });
+    rerender({ count: 2, muted: true });
+    expect(mocks.play).not.toHaveBeenCalled();
+    rerender({ count: 2, muted: false });
+    expect(mocks.play).not.toHaveBeenCalled();
+    rerender({ count: 3, muted: false });
+    expect(mocks.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays silent while the mute preference is still loading", () => {
+    const { rerender } = sound({ count: 1, muted: undefined });
+    rerender({ count: 2, muted: undefined });
+    expect(mocks.play).not.toHaveBeenCalled();
+  });
+});
+
+function wrapper(client: QueryClient) {
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  };
+}
+
+const ok = (data: unknown) => ({ data, error: undefined, response: { ok: true, status: 200 } });
+
+describe("notification preference hooks (T-2433)", () => {
+  it("reads the caller's own preferences", async () => {
+    mocks.get.mockResolvedValueOnce(ok({ soundMuted: true }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useNotificationPreferences(), { wrapper: wrapper(client) });
+    await waitFor(() => expect(result.current.data).toEqual({ soundMuted: true }));
+    expect(mocks.get).toHaveBeenCalledWith("/notifications/preferences");
+  });
+
+  it("saves the mute with PUT and puts the answer in the cache", async () => {
+    mocks.put.mockResolvedValueOnce(ok({ soundMuted: true }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useSetNotificationPreferences(), { wrapper: wrapper(client) });
+    result.current.mutate({ soundMuted: true });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mocks.put).toHaveBeenCalledWith("/notifications/preferences", { body: { soundMuted: true } });
+    expect(client.getQueryData(["notification-preferences"])).toEqual({ soundMuted: true });
+  });
+});
