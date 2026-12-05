@@ -313,11 +313,11 @@ describe("AddSubmissionSheet guided Interested flow (T-2356)", () => {
     showFor();
     await user.click(screen.getByRole("button", { name: "Pick client" }));
     await user.click(screen.getByRole("button", { name: "Pick requirement" }));
-    await user.type(screen.getByLabelText("Interview date"), "2026-12-01");
+    await user.type(screen.getByLabelText("Interview date"), "2099-12-01");
     await user.type(screen.getByLabelText("Time (India)"), "10:30");
     await user.click(screen.getByRole("button", { name: "Add to requirement" }));
     expect(mocks.mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ interviewAt: "2026-12-01T05:00:00.000Z", interviewMode: null }),
+      expect.objectContaining({ interviewAt: "2099-12-01T05:00:00.000Z", interviewMode: null }),
       expect.anything(),
     );
   });
@@ -327,9 +327,9 @@ describe("AddSubmissionSheet guided Interested flow (T-2356)", () => {
     showFor();
     await user.click(screen.getByRole("button", { name: "Pick client" }));
     await user.click(screen.getByRole("button", { name: "Pick requirement" }));
-    await user.type(screen.getByLabelText("Interview date"), "2026-12-31");
+    await user.type(screen.getByLabelText("Interview date"), "2099-12-31");
     await user.click(screen.getByRole("button", { name: "Add to requirement" }));
-    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ interviewAt: "2026-12-31" }), expect.anything());
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ interviewAt: "2099-12-31" }), expect.anything());
   });
 
   it("refuses a time without a date", async () => {
