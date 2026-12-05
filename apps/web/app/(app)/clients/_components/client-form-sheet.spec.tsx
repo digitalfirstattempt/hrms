@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_BILLING_CYCLES, CLIENT_DROP_PAYOUT_RULE_FIELD, CLIENT_DROP_PAYOUT_RULE_LABEL, CLIENT_DROP_PAYOUT_RULE_WHY, CLIENT_DROP_PAYOUT_RULES } from "@fa/shared";
+import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_BILLING_CYCLES, CLIENT_DROP_PAYOUT_RULE_FIELD, CLIENT_DROP_PAYOUT_RULE_LABEL, CLIENT_DROP_PAYOUT_RULE_WHY, CLIENT_DROP_PAYOUT_RULES, GSTIN_CHECKSUM_MESSAGE } from "@fa/shared";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -185,6 +185,29 @@ describe("ClientFormSheet", () => {
     open(client({ dropPayoutRule: rule }));
     await user.click(screen.getByRole("tab", { name: "Replacement policy" }));
     expect(screen.getByText(`${CLIENT_DROP_PAYOUT_RULE_LABEL[rule]}: ${CLIENT_DROP_PAYOUT_RULE_WHY[rule]}`)).toBeTruthy();
+  });
+
+  it("refuses a mistyped GSTIN by the field and sends nothing; a lower-case valid one goes upper-case (T-2441)", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.type(screen.getByLabelText(/^Client name/), "Deepa Textiles");
+    await user.type(screen.getByLabelText("GSTIN"), "27aapfu0939f1za");
+    await user.click(screen.getByRole("button", { name: "Add client" }));
+    expect(screen.getByText(GSTIN_CHECKSUM_MESSAGE)).toBeTruthy();
+    expect(mocks.bodies).toEqual([]);
+    await user.clear(screen.getByLabelText("GSTIN"));
+    await user.type(screen.getByLabelText("GSTIN"), "27aapfu0939f1zv");
+    await user.click(screen.getByRole("button", { name: "Add client" }));
+    expect(screen.queryByText(GSTIN_CHECKSUM_MESSAGE)).toBeNull();
+    expect(mocks.bodies[0]?.gstin).toBe("27AAPFU0939F1ZV");
+  });
+
+  it("leaves an unchanged saved GSTIN out of an edit, so one saved before the rule never blocks the save (T-2441)", async () => {
+    const user = userEvent.setup();
+    open(client({ gstin: "27AAPFU0939F1ZA" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.bodies[0]).not.toHaveProperty("gstin");
+    expect(screen.queryByText(GSTIN_CHECKSUM_MESSAGE)).toBeNull();
   });
 
   it("keeps the saved drop payout rule on an edit that does not touch it (T-2367)", async () => {

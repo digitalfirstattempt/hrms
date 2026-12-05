@@ -1,12 +1,12 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { PAN_PATTERN } from '@fa/shared';
+import { IsPan } from '../../common/contact-validators.js';
 import { trimOrNull } from '../../common/text.js';
 
 /** Aadhaar: 12 digits, the first 2 to 9. */
 export const AADHAAR_PATTERN = /^[2-9][0-9]{11}$/;
-/** PAN: five letters, four digits, one letter (upper case). */
-export const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 /** UAN (PF portal): 12 digits (T-1180, D-440). */
 export const UAN_PATTERN = /^[0-9]{12}$/;
 /** ESIC insurance number: 10 digits, or the older 17 (T-1180, D-440). */
@@ -52,9 +52,7 @@ export class UpdateEmployeeIdentityDto {
   })
   @IsOptional()
   @Transform(compactUpper)
-  @Matches(PAN_PATTERN, {
-    message: 'Enter the PAN as 5 letters, 4 digits and 1 letter.',
-  })
+  @IsPan()
   pan?: string | null;
 
   /** 9 to 18 digits. Spaces are ignored. */

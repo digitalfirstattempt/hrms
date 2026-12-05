@@ -29,6 +29,7 @@ import {
   commercialModelRefusal,
   commercialTermsError,
   feeBasisPhrase,
+  gstinProblem,
   isOwner,
   sourcingBasisPhrase,
   type ClientBillingCycle,
@@ -140,6 +141,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   const storedOwner = client?.onboardingOwner;
   if (storedOwner && !ownerOptions.some((p) => p.id === storedOwner.id)) ownerOptions.unshift({ id: storedOwner.id, label: storedOwner.name });
   const [feeError, setFeeError] = useState<string | null>(null);
+  const [gstinError, setGstinError] = useState<string | null>(null);
   const [locations, setLocations] = useState(() => initialClientLocationRows(client));
   // Starting commercial terms, new client only and Owner only (T-2344, D-22344): off = none sent.
   const [startingTerms, setStartingTerms] = useState(false);
@@ -164,6 +166,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   const errorTabs = new Set<ClientFormTab | null>([
     ...tabsWithErrors(save.error, serviceType),
     feeError ? tabOf("feePaise") : null,
+    gstinError ? tabOf("gstin") : null,
     sourcingError ? tabOf("sourcingFeePaise") : null,
     termsProblem ? tabOf("commercial") : null,
   ]);
@@ -221,6 +224,16 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       }
     }
     setSourcingError(null);
+    // The shared GSTIN rule (T-2441, D-22441), upper-cased like the API. On edit an unchanged GSTIN is not sent, so a
+    // value saved before the rule never blocks the save.
+    const gstin = text("gstin").toUpperCase();
+    const gstinChanged = client === null || gstin !== (client.gstin ?? "");
+    const gstinIssue = gstinChanged && gstin ? gstinProblem(gstin) : null;
+    setGstinError(gstinIssue);
+    if (gstinIssue) {
+      setTab(tabOf("gstin") ?? "company");
+      return;
+    }
     let commercial: CommercialTerms | undefined;
     if (!client && meIsOwner && startingTerms) {
       const next = draftToTerms(draft);
@@ -249,7 +262,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       state: text("state") || null,
       address: text("address") || null,
       locations: clientLocationsBody(locations),
-      gstin: text("gstin") || null,
+      ...(gstinChanged ? { gstin: gstin || null } : {}),
       feePaise,
       feeCtcBasis,
       sourcingFeePaise,
@@ -402,11 +415,12 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
     ["locations", <ClientLocationFields key="locations" rows={locations} onChange={setLocations} />],
     [
       "gstin",
-      <Field key="gstin" id="gstin" label="GSTIN">
+      <Field key="gstin" id="gstin" label="GSTIN" error={gstinError}>
         <Input
           id="gstin"
           name="gstin"
           maxLength={15}
+          {...invalidProps("gstin", gstinError)}
           defaultValue={client?.gstin ?? ""}
           placeholder="27AAPFU0939F1ZV"
           autoComplete="off"

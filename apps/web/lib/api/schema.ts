@@ -16550,7 +16550,7 @@ export interface components {
             costCentre?: string | null;
             /**
              * @description The site’s own GSTIN when it is registered in another state: it sets the place of supply and CGST + SGST or IGST. Empty = the client’s.
-             * @example 29AAPFU0939F1ZV
+             * @example 29AAPFU0939F1ZR
              */
             gstin?: string | null;
             /** @description The billing address of that registration. Empty = the client’s. */

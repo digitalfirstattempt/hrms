@@ -162,7 +162,7 @@ describe('Vendor document re-verification (e2e)', () => {
     ).expect(200);
     expect(bank.body).toMatchObject({ state: 'DUE', dueOn: today() });
     await write(managerCookie, 'patch', `/vendors/${vendorId}`, {
-      gstin: '29ABCDE1234F1Z5',
+      gstin: '29ABCDE1234F1ZW',
     }).expect(200);
     await write(managerCookie, 'patch', `/vendors/${vendorId}`, {
       city: 'Delhi',

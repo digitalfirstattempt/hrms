@@ -61181,7 +61181,7 @@
           "gstin": {
             "type": "string",
             "nullable": true,
-            "example": "29AAPFU0939F1ZV",
+            "example": "29AAPFU0939F1ZR",
             "description": "The site’s own GSTIN when it is registered in another state: it sets the place of supply and CGST + SGST or IGST. Empty = the client’s."
           },
           "address": {

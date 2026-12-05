@@ -22,7 +22,6 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
-  IsEmail,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -30,7 +29,6 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  Matches,
   Max,
   MaxLength,
   Min,
@@ -40,17 +38,18 @@ import { toEmailOrNull } from '../../candidates/dto/create-candidate.dto.js';
 import {
   canonicalStateName,
   INDIAN_STATE_NAMES,
-  PHONE_MESSAGE,
-  PHONE_PATTERN,
-  PIN_MESSAGE,
-  PIN_PATTERN,
   VENDOR_MAX_WORKING_LOCATIONS,
 } from '@fa/shared';
 import { Transform, Type } from 'class-transformer';
 import { ValidateNested } from 'class-validator';
 
-import { toPhone } from '../../candidates/phone.js';
-import { GSTIN_PATTERN } from '@fa/shared';
+import { toPhone, toPhoneOrNull } from '../../candidates/phone.js';
+import {
+  IsEmailAddress,
+  IsGstin,
+  IsIndianPhone,
+  IsPin,
+} from '../../common/contact-validators.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 /** Optional, but `null` fails: for required columns that have a default or come from the session. */
@@ -63,9 +62,6 @@ export const toState = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string'
     ? (canonicalStateName(value) ?? value.trim())
     : value;
-
-const toPhoneOrNull = ({ value }: { value: unknown }): unknown =>
-  value === null || value === '' ? null : toPhone({ value });
 
 /** One city and state the vendor works in (T-1905, D-1930). */
 export class VendorWorkingLocationDto {
@@ -124,7 +120,7 @@ export class CreateVendorDto {
   @ApiProperty({ example: '+91 98765 43210' })
   @Transform(toPhone)
   @IsString()
-  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
+  @IsIndianPhone()
   contactPhone: string;
 
   /** Stored lower-case (D-009). */
@@ -135,11 +131,11 @@ export class CreateVendorDto {
   })
   @Transform(toEmailOrNull)
   @IsOptional()
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   contactEmail?: string | null;
 
-  /** 15-character GST number. Stored upper-case. */
+  /** 15-character GST number: listed state code and check character (T-2441). Stored upper-case. */
   @ApiPropertyOptional({
     type: String,
     nullable: true,
@@ -150,9 +146,7 @@ export class CreateVendorDto {
     return typeof text === 'string' ? text.toUpperCase() : text;
   })
   @IsOptional()
-  @Matches(GSTIN_PATTERN, {
-    message: 'Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.',
-  })
+  @IsGstin()
   gstin?: string | null;
 
   /** A free-text note about the payout (T-702, D-100). The terms that are computed are the four `payout*` fields below. */
@@ -361,7 +355,7 @@ export class CreateVendorDto {
   @Transform(toPhoneOrNull)
   @IsOptional()
   @IsString()
-  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
+  @IsIndianPhone()
   alternatePhone?: string | null;
 
   /** Registered address (T-1905); `null` clears it. */
@@ -389,7 +383,7 @@ export class CreateVendorDto {
   @ApiPropertyOptional({ type: String, nullable: true, example: '411001' })
   @Transform(trimOrNull)
   @IsOptional()
-  @Matches(PIN_PATTERN, { message: PIN_MESSAGE })
+  @IsPin()
   basePin?: string | null;
 
   /** Cities and states the vendor works in (T-1905); replaces the list; an empty list clears it. */

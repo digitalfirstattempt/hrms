@@ -5,16 +5,19 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
-  IsEmail,
   IsNotEmpty,
   IsOptional,
   IsString,
-  Matches,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
+import { toPhoneOrNull } from '../../candidates/phone.js';
+import {
+  IsEmailAddress,
+  IsGstin,
+  IsIndianPhone,
+} from '../../common/contact-validators.js';
 import { trim, trimOrNull } from '../../common/text.js';
-import { GSTIN_PATTERN } from '@fa/shared';
 
 /** One person at the client company, as the client types them. The first one is the main contact. */
 export class OnboardingContactDto {
@@ -39,7 +42,7 @@ export class OnboardingContactDto {
   })
   @Transform(trimOrNull)
   @IsOptional()
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   email?: string | null;
 
@@ -48,11 +51,10 @@ export class OnboardingContactDto {
     nullable: true,
     example: '+91 98765 43210',
   })
-  @Transform(trimOrNull)
+  /** An Indian mobile number, stored as its 10 digits (T-2441, D-22441). */
+  @Transform(toPhoneOrNull)
   @IsOptional()
-  @Matches(/^\+?[0-9][0-9 ()-]{5,19}$/, {
-    message: 'Enter a valid phone number.',
-  })
+  @IsIndianPhone()
   phone?: string | null;
 }
 
@@ -82,9 +84,7 @@ export class SubmitOnboardingDto {
     return typeof text === 'string' ? text.toUpperCase() : text;
   })
   @IsOptional()
-  @Matches(GSTIN_PATTERN, {
-    message: 'Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.',
-  })
+  @IsGstin()
   gstin?: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })

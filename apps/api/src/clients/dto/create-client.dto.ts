@@ -8,7 +8,6 @@ import {
   CLIENT_SOURCING_FEE_BASES,
   CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
-  GSTIN_PATTERN,
   type CustomFieldValue,
   type ClientBillingCycle,
   type ClientDropPayoutRule,
@@ -39,6 +38,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { OptionalDay } from '../../common/optional-day.js';
+import { IsGstin } from '../../common/contact-validators.js';
 import { trim, trimOrNull } from '../../common/text.js';
 import { SetClientCommercialDto } from './set-client-commercial.dto.js';
 
@@ -147,9 +147,7 @@ export class CreateClientDto {
     return typeof text === 'string' ? text.toUpperCase() : text;
   })
   @IsOptional()
-  @Matches(GSTIN_PATTERN, {
-    message: 'Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.',
-  })
+  @IsGstin()
   gstin?: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })

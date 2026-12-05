@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  gstinProblem,
   siteBillingError,
   siteKeyOf,
   siteRateError,
@@ -91,6 +92,21 @@ const earlierOf = (rows: EarlierRow[], key: string): EarlierSiteRate[] =>
       rateBasisPoints: r.rateBasisPoints,
     }))
     .sort((a, b) => ((a.fromMonth ?? '') < (b.fromMonth ?? '') ? -1 : 1));
+
+/**
+ * The full GSTIN rule (state code and check character, D-22441) for a site GSTIN that is new or changed; null when it
+ * passes, is cleared or equals the stored one. The whole site list is re-sent on every save, so a GSTIN stored under
+ * the older shape-only rule keeps saving until someone changes it (T-2441).
+ */
+export function siteGstinError(
+  site: string,
+  gstin: string | null,
+  stored: string | null,
+): string | null {
+  if (gstin === null || gstin === stored) return null;
+  const problem = gstinProblem(gstin);
+  return problem && `${site}: ${problem}`;
+}
 
 function toSiteResponse(
   s: SiteDetails,
@@ -241,6 +257,8 @@ export class ClientSiteBillingService {
         const old = byKey.get(key);
         const costCentre = site.costCentre ?? null;
         const gstin = site.gstin ?? null;
+        const gstinError = siteGstinError(site.site, gstin, old?.gstin ?? null);
+        if (gstinError) throw new BadRequestException(gstinError);
         const address = site.address ?? null;
         const taxTreatment = site.taxTreatment ?? 'STANDARD';
         const ratePaise = site.ratePaise ?? null;

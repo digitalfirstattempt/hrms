@@ -7,18 +7,21 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
-  IsEmail,
   IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
-  Matches,
   Max,
   MaxLength,
   Min,
   ValidateIf,
 } from 'class-validator';
+import { toPhoneOrNull } from '../../candidates/phone.js';
+import {
+  IsEmailAddress,
+  IsIndianPhone,
+} from '../../common/contact-validators.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 export class CreateClientContactDto {
@@ -44,20 +47,22 @@ export class CreateClientContactDto {
   })
   @Transform(trimOrNull)
   @IsOptional()
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   email?: string | null;
 
+  /**
+   * An Indian mobile number, stored as its 10 digits (T-2441, D-22441). Checked only when sent, so an older landline
+   * stays until someone changes it.
+   */
   @ApiPropertyOptional({
     type: String,
     nullable: true,
     example: '+91 98765 43210',
   })
-  @Transform(trimOrNull)
+  @Transform(toPhoneOrNull)
   @IsOptional()
-  @Matches(/^\+?[0-9][0-9 ()-]{5,19}$/, {
-    message: 'Enter a valid phone number.',
-  })
+  @IsIndianPhone()
   phone?: string | null;
 
   /** The client's main contact. Setting it clears it on the client's other contacts (D-012). */

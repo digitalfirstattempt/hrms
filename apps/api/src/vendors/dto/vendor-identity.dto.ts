@@ -6,12 +6,10 @@ import {
   IsString,
   Matches,
   MaxLength,
-  Validate,
-  ValidatorConstraint,
-  type ValidatorConstraintInterface,
 } from 'class-validator';
 import {
-  isGstinChecksumValid,
+  GSTIN_PATTERN,
+  PAN_PATTERN,
   VENDOR_IDENTITY_SECRET_FIELDS,
   type VendorIdentitySecretField,
 } from '@fa/shared';
@@ -21,22 +19,9 @@ import {
   compact,
   compactUpper,
   IFSC_PATTERN,
-  PAN_PATTERN,
 } from '../../employees/dto/update-employee-identity.dto.js';
-import { GSTIN_PATTERN } from '@fa/shared';
+import { IsGstin, IsPan } from '../../common/contact-validators.js';
 import { trimOrNull } from '../../common/text.js';
-
-/** A GSTIN's last character is a check character over the other 14: a mistyped digit fails it (D-203). */
-@ValidatorConstraint({ name: 'gstinChecksum' })
-class GstinChecksum implements ValidatorConstraintInterface {
-  validate(value: unknown): boolean {
-    return typeof value !== 'string' || isGstinChecksumValid(value);
-  }
-
-  defaultMessage(): string {
-    return 'This GSTIN does not pass the check: one of its characters is mistyped. Compare it with the GST certificate.';
-  }
-}
 
 /**
  * `PATCH /vendors/:id/identity` (T-846, D-294). A field left out keeps its value; `null` or empty text clears it.
@@ -64,9 +49,7 @@ export class UpdateVendorIdentityDto {
   })
   @IsOptional()
   @Transform(compactUpper)
-  @Matches(PAN_PATTERN, {
-    message: 'Enter the PAN as 5 letters, 4 digits and 1 letter.',
-  })
+  @IsPan()
   pan?: string | null;
 
   /** The agency's own PAN. */
@@ -77,7 +60,7 @@ export class UpdateVendorIdentityDto {
   })
   @IsOptional()
   @Transform(compactUpper)
-  @Matches(PAN_PATTERN, {
+  @IsPan({
     message: 'Enter the company PAN as 5 letters, 4 digits and 1 letter.',
   })
   companyPan?: string | null;
@@ -90,10 +73,7 @@ export class UpdateVendorIdentityDto {
   })
   @IsOptional()
   @Transform(compactUpper)
-  @Matches(GSTIN_PATTERN, {
-    message: 'Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.',
-  })
-  @Validate(GstinChecksum)
+  @IsGstin()
   gstin?: string | null;
 
   @ApiPropertyOptional({

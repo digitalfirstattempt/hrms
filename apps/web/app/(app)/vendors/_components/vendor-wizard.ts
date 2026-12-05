@@ -1,12 +1,14 @@
 import {
-  GSTIN_PATTERN,
+  EMAIL_MESSAGE,
+  gstinProblem,
+  isEmail,
+  isPin,
   MAX_REPLACEMENT_DAYS,
   MAX_VENDOR_CAP,
   MAX_VENDOR_SOURCING_CAPACITY,
   normalizePhone,
   PHONE_MESSAGE,
   PIN_MESSAGE,
-  PIN_PATTERN,
   VENDOR_DRAFT_TEXT_FIELDS,
   VENDOR_SPECIALTY_LABEL,
   VENDOR_STATUS_LABEL,
@@ -73,12 +75,6 @@ export function firstStepWithFieldError(fields: Readonly<Record<string, readonly
 }
 
 /**
- * An email the API's `@IsEmail` could accept: one `@`, no spaces, a dot in the domain. It is a first check only (no
- * shared rule exists for email); the API decides, and its sentence shows by the field when it refuses.
- */
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
-
-/**
  * The problem with a typed whole number that must be from `min` to `max`, with the API's sentences, or `null` when it is
  * empty (cleared) or fine.
  */
@@ -108,14 +104,15 @@ export function stepProblems(step: number, values: VendorWizardValues): Record<s
     if (!phone) problems.contactPhone = "Enter the phone number.";
     else if (normalizePhone(phone) === null) problems.contactPhone = PHONE_MESSAGE;
     const email = values.text("contactEmail");
-    if (email && !EMAIL_SHAPE.test(email)) problems.contactEmail = "Enter a valid email address.";
-    // The API upper-cases the GSTIN before it checks it.
+    if (email && !isEmail(email)) problems.contactEmail = EMAIL_MESSAGE;
+    // The shared GSTIN rule (T-2441): shape, GST state code and check character, after upper-casing like the API.
     const gstin = values.text("gstin");
-    if (gstin && !GSTIN_PATTERN.test(gstin.toUpperCase())) problems.gstin = "Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.";
+    const gstinIssue = gstin ? gstinProblem(gstin) : null;
+    if (gstinIssue) problems.gstin = gstinIssue;
     const alternate = values.text("alternatePhone");
     if (alternate && normalizePhone(alternate) === null) problems.alternatePhone = PHONE_MESSAGE;
     const pin = values.text("basePin");
-    if (pin && !PIN_PATTERN.test(pin)) problems.basePin = PIN_MESSAGE;
+    if (pin && !isPin(pin)) problems.basePin = PIN_MESSAGE;
   }
   if (step === 1) {
     const capacity = wholeProblem(values.text("sourcingCapacity"), { min: 1, max: MAX_VENDOR_SOURCING_CAPACITY }, {

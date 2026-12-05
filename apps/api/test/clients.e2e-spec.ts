@@ -1815,7 +1815,7 @@ describe('Clients (e2e)', () => {
         id: second.body.id,
         name: 'Deepa K',
         email: null,
-        phone: '+91 98765 43210',
+        phone: '9876543210',
       });
 
       await send(manager, 'patch', `${path}/${first.body.id}`, {

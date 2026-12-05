@@ -1,4 +1,4 @@
-import { MAX_REPLACEMENT_DAYS, MAX_VENDOR_CAP, MAX_VENDOR_SOURCING_CAPACITY, PHONE_MESSAGE, PIN_MESSAGE, VENDOR_STATUS_LABEL, VENDOR_TYPE_LABEL } from "@fa/shared";
+import { EMAIL_MESSAGE, GSTIN_CHECKSUM_MESSAGE, GSTIN_STATE_MESSAGE, gstinCheckChar, MAX_REPLACEMENT_DAYS, MAX_VENDOR_CAP, MAX_VENDOR_SOURCING_CAPACITY, PHONE_MESSAGE, PIN_MESSAGE, VENDOR_STATUS_LABEL, VENDOR_TYPE_LABEL } from "@fa/shared";
 import { describe, expect, it } from "vitest";
 import {
   draftDataFrom,
@@ -218,6 +218,17 @@ describe("stepProblems", () => {
       for (const gstin of ["XYZ", "27AAPFU0939F1Z", "27AAPFU0939F1AV"]) {
         expect(at({ gstin })).toEqual({ gstin: "Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV." });
       }
+    });
+
+    it("refuses a GSTIN with a bad check character or an unlisted state code, with the shared sentences (T-2441)", () => {
+      expect(at({ gstin: "27aapfu0939f1za" })).toEqual({ gstin: GSTIN_CHECKSUM_MESSAGE });
+      const first14 = "25AAPFU0939F1Z";
+      expect(at({ gstin: first14 + gstinCheckChar(first14) })).toEqual({ gstin: GSTIN_STATE_MESSAGE });
+    });
+
+    it("checks the email with the shared rule (T-2441)", () => {
+      expect(at({ contactEmail: "deepa@agency.example." })).toEqual({ contactEmail: EMAIL_MESSAGE });
+      expect(at({ contactEmail: " deepa@agency.example " })).toEqual({});
     });
 
     it("refuses a PIN that is not six digits from 1", () => {

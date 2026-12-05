@@ -80,3 +80,38 @@ describe('CreateVendorDto formats the add-vendor wizard repeats (T-2386c)', () =
     ]);
   });
 });
+
+describe('CreateVendorDto shared contact rules (T-2441)', () => {
+  it('refuses a GSTIN with a bad check character or an unlisted state code', async () => {
+    expect((await problems({ gstin: '27AAPFU0939F1ZA' })).gstin).toEqual([
+      'This GSTIN does not pass the check: one of its characters is mistyped. Compare it with the GST certificate.',
+    ]);
+    expect((await problems({ gstin: '00AAPFU0939F1ZV' })).gstin).toHaveLength(
+      1,
+    );
+  });
+
+  it('refuses a PIN starting with 0 and accepts the lowest valid one', async () => {
+    expect((await problems({ basePin: '012345' })).basePin).toEqual([
+      'Enter a valid 6-digit PIN code.',
+    ]);
+    expect(await problems({ basePin: '100000' })).toEqual({});
+  });
+
+  it('normalises the contact mobile and clears a blank alternate one', async () => {
+    const dto = plainToInstance(CreateVendorDto, {
+      ...BASE,
+      contactPhone: '+91 98765 43210',
+      alternatePhone: '  ',
+    });
+    expect(await validate(dto)).toEqual([]);
+    expect(dto.contactPhone).toBe('9876543210');
+    expect(dto.alternatePhone).toBeNull();
+  });
+
+  it('refuses a contact phone starting with 5', async () => {
+    expect(
+      (await problems({ contactPhone: '5876543210' })).contactPhone,
+    ).toEqual(['Enter a 10-digit mobile number, with or without +91.']);
+  });
+});
