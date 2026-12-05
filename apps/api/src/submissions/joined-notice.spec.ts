@@ -16,7 +16,16 @@ const move = {
 
 /** Recruiter rec, under Team Lead tl1, under Manager mgr0, under Owner boss; client Manager mgr under boss. */
 function fakeTx(reportsTo: object | null) {
-  const findMany = vi.fn().mockResolvedValue([{ id: 'boss' }, { id: 'rec' }]);
+  /** What the three people reads answer: the Accounts audience, the line's recipients, the delivery-rule lookup. */
+  const rows = {
+    accounts: [] as { id: string }[],
+    recipients: [{ id: 'boss' }, { id: 'rec' }] as { id: string }[],
+  };
+  const findMany = vi.fn(async (args: { where: Record<string, unknown> }) => {
+    if (args.where.AND) return rows.accounts;
+    if (args.where.archivedAt === null) return rows.recipients;
+    return rows.recipients.map((r) => ({ ...r, mutedNotificationKinds: [] }));
+  });
   const tx = {
     submission: {
       findUniqueOrThrow: vi.fn().mockResolvedValue({
@@ -30,6 +39,7 @@ function fakeTx(reportsTo: object | null) {
         requirement: {
           client: {
             name: 'Acme',
+            agencyId: '00000000-0000-4000-8000-000000000001',
             managerId: 'mgr',
             onboardingOwner: null,
             agency: { onboardingOwner: null },
@@ -55,7 +65,23 @@ function fakeTx(reportsTo: object | null) {
     platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
     notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
   };
-  return { tx: tx as unknown as Prisma.TransactionClient, raw: tx, findMany };
+  return {
+    tx: tx as unknown as Prisma.TransactionClient,
+    raw: tx,
+    findMany,
+    rows,
+  };
+}
+
+type Where = { archivedAt: null; agencyId: string; id: { in: string[] } };
+
+/** The `where` of each read of the line's recipients (the reads that bind `archivedAt`), in call order. */
+function recipientWheres(findMany: {
+  mock: { calls: { where: Record<string, unknown> }[][] };
+}): Where[] {
+  return findMany.mock.calls
+    .map((c) => c[0]?.where)
+    .filter((w) => w?.archivedAt === null && !w.AND) as Where[];
 }
 
 const line = {
@@ -83,7 +109,7 @@ describe('notifyJoined', () => {
   it('asks for the owner, the Team Lead, the client Manager and the Owners above, active only', async () => {
     const { tx, findMany } = fakeTx(line);
     await notifyJoined(tx, move);
-    const where = findMany.mock.calls[0]?.[0].where;
+    const where = recipientWheres(findMany)[0];
     expect(where.archivedAt).toBeNull();
     expect([...where.id.in].sort()).toEqual([
       'boss',
@@ -109,7 +135,7 @@ describe('notifyJoined', () => {
       to: 'SELECTED',
       from: 'INTERVIEW_COMPLETED',
     });
-    expect(findMany.mock.calls[0]?.[0].where.id.in).toContain('ops');
+    expect(recipientWheres(findMany)[0]?.id.in).toContain('ops');
 
     const other = {
       id: 'tl9',
@@ -127,13 +153,13 @@ describe('notifyJoined', () => {
       },
     });
     await notifyJoined(tx, move);
-    expect(findMany.mock.calls[1]?.[0].where.id.in).not.toContain('tl9');
+    expect(recipientWheres(findMany)[1]?.id.in).not.toContain('tl9');
   });
 
   it('never asks for the caller', async () => {
     const { tx, findMany } = fakeTx(line);
     await notifyJoined(tx, { ...move, changedById: 'tl1' });
-    expect(findMany.mock.calls[0]?.[0].where.id.in).not.toContain('tl1');
+    expect(recipientWheres(findMany)[0]?.id.in).not.toContain('tl1');
   });
 
   it('skips the Team Lead when the owner reports to a Manager, and copes with no line', async () => {
@@ -144,28 +170,20 @@ describe('notifyJoined', () => {
       reportsTo: null,
     });
     await notifyJoined(tx, move);
-    expect([...findMany.mock.calls[0]?.[0].where.id.in].sort()).toEqual([
+    expect([...(recipientWheres(findMany)[0]?.id.in ?? [])].sort()).toEqual([
       'boss2',
       'mgr',
       'rec',
     ]);
     const none = fakeTx(null);
     await notifyJoined(none.tx, move);
-    expect([...none.findMany.mock.calls[0]?.[0].where.id.in].sort()).toEqual([
-      'boss2',
-      'mgr',
-      'rec',
-    ]);
+    expect(
+      [...(recipientWheres(none.findMany)[0]?.id.in ?? [])].sort(),
+    ).toEqual(['boss2', 'mgr', 'rec']);
   });
 
   it('writes one CANDIDATE_JOINED row per person', async () => {
     const { tx, raw } = fakeTx(line);
-    raw.user.findMany
-      .mockResolvedValueOnce([{ id: 'boss' }, { id: 'rec' }])
-      .mockResolvedValueOnce([
-        { id: 'boss', mutedNotificationKinds: [] },
-        { id: 'rec', mutedNotificationKinds: [] },
-      ]);
     await notifyJoined(tx, move);
     const message = joinedMessage('Tina', 'Deepa', 'Acme');
     expect(raw.notification.createMany).toHaveBeenCalledWith({
@@ -178,10 +196,8 @@ describe('notifyJoined', () => {
   });
 
   it('writes CANDIDATE_SELECTED rows on a move to Selected (T-1649)', async () => {
-    const { tx, raw } = fakeTx(line);
-    raw.user.findMany
-      .mockResolvedValueOnce([{ id: 'boss' }])
-      .mockResolvedValueOnce([{ id: 'boss', mutedNotificationKinds: [] }]);
+    const { tx, raw, rows } = fakeTx(line);
+    rows.recipients = [{ id: 'boss' }];
     await notifyJoined(tx, {
       ...move,
       from: 'INTERVIEW_COMPLETED',
@@ -195,13 +211,8 @@ describe('notifyJoined', () => {
   });
 
   it('hands a Selected candidate to the onboarding person with JOINING_HANDOFF, the rest get CANDIDATE_SELECTED (T-2157)', async () => {
-    const { tx, raw } = fakeTx(line);
-    raw.user.findMany
-      .mockResolvedValueOnce([{ id: 'boss' }, { id: 'mgr' }])
-      .mockResolvedValueOnce([
-        { id: 'boss', mutedNotificationKinds: [] },
-        { id: 'mgr', mutedNotificationKinds: [] },
-      ]);
+    const { tx, raw, rows } = fakeTx(line);
+    rows.recipients = [{ id: 'boss' }, { id: 'mgr' }];
     await notifyJoined(tx, {
       ...move,
       from: 'INTERVIEW_COMPLETED',
@@ -227,10 +238,8 @@ describe('notifyJoined', () => {
   });
 
   it('sends no handoff on a move to Joined', async () => {
-    const { tx, raw } = fakeTx(line);
-    raw.user.findMany
-      .mockResolvedValueOnce([{ id: 'mgr' }])
-      .mockResolvedValueOnce([{ id: 'mgr', mutedNotificationKinds: [] }]);
+    const { tx, raw, rows } = fakeTx(line);
+    rows.recipients = [{ id: 'mgr' }];
     await notifyJoined(tx, move);
     expect(raw.notification.createMany).toHaveBeenCalledWith({
       data: [
@@ -241,6 +250,91 @@ describe('notifyJoined', () => {
         },
       ],
       skipDuplicates: undefined,
+    });
+  });
+
+  describe('Accounts (T-2435, CH-07)', () => {
+    const AGENCY = '00000000-0000-4000-8000-000000000001';
+    const joinedRows = (raw: { notification: { createMany: unknown } }) =>
+      (
+        (raw.notification.createMany as ReturnType<typeof vi.fn>).mock
+          .calls[0]?.[0] as { data: { userId: string; kind: string }[] }
+      )?.data ?? [];
+
+    it('asks for the active Accounts of the client agency, never the mover, on a move to Joined', async () => {
+      const { tx, findMany } = fakeTx(line);
+      await notifyJoined(tx, move);
+      const audience = findMany.mock.calls
+        .map((c) => c[0]?.where as { AND?: unknown[] })
+        .find((w) => w.AND);
+      expect(audience).toEqual({
+        AND: [
+          { role: 'ACCOUNTS' },
+          { agencyId: AGENCY, archivedAt: null, id: { not: 'mover' } },
+        ],
+      });
+    });
+
+    it('writes one amount-free CANDIDATE_JOINED row for an in-agency Accounts person', async () => {
+      const { tx, raw, rows } = fakeTx(line);
+      rows.accounts = [{ id: 'acc' }];
+      rows.recipients = [{ id: 'boss' }, { id: 'acc' }];
+      await notifyJoined(tx, move);
+      const written = joinedRows(raw);
+      expect(written.filter((r) => r.userId === 'acc')).toEqual([
+        {
+          userId: 'acc',
+          kind: 'CANDIDATE_JOINED',
+          message: joinedMessage('Tina', 'Deepa', 'Acme'),
+        },
+      ]);
+      expect(joinedMessage('Tina', 'Deepa', 'Acme')).not.toMatch(/₹|Rs|\d/);
+    });
+
+    it('binds the final read to the client agency and archivedAt, so another agency or an archived person gets no row', async () => {
+      const { tx, raw, findMany, rows } = fakeTx(line);
+      rows.accounts = [{ id: 'acc-other-agency' }, { id: 'acc-archived' }];
+      // The read answers only the in-agency active person: the others are filtered by its where.
+      rows.recipients = [{ id: 'boss' }];
+      await notifyJoined(tx, move);
+      const where = recipientWheres(findMany)[0];
+      expect(where?.agencyId).toBe(AGENCY);
+      expect(where?.archivedAt).toBeNull();
+      expect(where?.id.in).toContain('acc-other-agency');
+      expect(joinedRows(raw).map((r) => r.userId)).toEqual(['boss']);
+    });
+
+    it('does not add Accounts on a move to Selected', async () => {
+      const { tx, findMany, rows } = fakeTx(line);
+      rows.accounts = [{ id: 'acc' }];
+      await notifyJoined(tx, {
+        ...move,
+        from: 'INTERVIEW_COMPLETED',
+        to: 'SELECTED',
+      });
+      expect(findMany.mock.calls.some((c) => c[0]?.where.AND)).toBe(false);
+      expect(recipientWheres(findMany)[0]?.id.in).not.toContain('acc');
+    });
+
+    it('never tells an Accounts person who made the move (the audience leaves the mover out)', async () => {
+      const { tx, findMany } = fakeTx(line);
+      await notifyJoined(tx, { ...move, changedById: 'acc-mover' });
+      const audience = findMany.mock.calls
+        .map((c) => c[0]?.where as { AND: { id?: unknown }[] })
+        .find((w) => w.AND);
+      expect(audience?.AND[1]).toMatchObject({ id: { not: 'acc-mover' } });
+      expect(recipientWheres(findMany)[0]?.id.in).not.toContain('acc-mover');
+    });
+
+    it('writes one row, not two, for a person who is on the line and in the audience', async () => {
+      const { tx, raw, findMany, rows } = fakeTx(line);
+      rows.accounts = [{ id: 'rec' }];
+      rows.recipients = [{ id: 'rec' }];
+      await notifyJoined(tx, move);
+      expect(
+        recipientWheres(findMany)[0]?.id.in.filter((id) => id === 'rec'),
+      ).toHaveLength(1);
+      expect(joinedRows(raw)).toHaveLength(1);
     });
   });
 });

@@ -16,6 +16,28 @@ import {
 import { ROLES } from "./roles.js";
 import { NOTIFICATION_KINDS } from "./tasks.js";
 
+describe("joined and drop-after-joining notices carry no amount (T-2435)", () => {
+  const KINDS = ["CANDIDATE_JOINED", "CANDIDATE_DROPPED_AFTER_JOINING"] as const;
+
+  it("are not finance kinds, so a delivery rule still copies them to a Team Lead or Recruiter", () => {
+    const finance: readonly string[] = NOTIFICATION_FINANCE_KINDS;
+    const clientFinance: readonly string[] = NOTIFICATION_CLIENT_FINANCE_KINDS;
+    for (const kind of KINDS) {
+      expect(finance).not.toContain(kind);
+      expect(clientFinance).not.toContain(kind);
+      expect(mayReceiveNotificationCopy(kind, "TL")).toBe(true);
+      expect(mayReceiveNotificationCopy(kind, "RECRUITER")).toBe(true);
+    }
+  });
+
+  it("hideMoneyAmounts leaves their sentences unchanged", () => {
+    const joined = "Tina marked Deepa as joined at Acme Textiles.";
+    const dropped = "Tina recorded that Deepa dropped after joining Acme Textiles on 20 Nov 2026.";
+    expect(hideMoneyAmounts(joined)).toBe(joined);
+    expect(hideMoneyAmounts(dropped)).toBe(dropped);
+  });
+});
+
 describe("hideMoneyAmounts", () => {
   it("replaces every rupee amount the API writes", () => {
     expect(hideMoneyAmounts("Deepa logged an expense: Taxi, ₹92,040.")).toBe(`Deepa logged an expense: Taxi, ${HIDDEN_AMOUNT}.`);

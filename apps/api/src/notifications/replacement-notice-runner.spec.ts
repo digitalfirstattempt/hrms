@@ -4,16 +4,19 @@ import {
   REPLACEMENT_NOTICE_TICK_MS,
   ReplacementNoticeRunner,
 } from './replacement-notice-runner.js';
+import type { IncentiveNoticesService } from './incentive-notices.service.js';
 import type { ReplacementNoticesService } from './replacement-notices.service.js';
 import type { VendorPayoutNoticesService } from './vendor-payout-notices.service.js';
 
 function runner(
   raiseDue: ReturnType<typeof vi.fn>,
   payoutRaiseDue: ReturnType<typeof vi.fn> = vi.fn().mockResolvedValue(0),
+  incentiveRaiseDue: ReturnType<typeof vi.fn> = vi.fn().mockResolvedValue(0),
 ) {
   return new ReplacementNoticeRunner(
     { raiseDue } as unknown as ReplacementNoticesService,
     { raiseDue: payoutRaiseDue } as unknown as VendorPayoutNoticesService,
+    { raiseDue: incentiveRaiseDue } as unknown as IncentiveNoticesService,
   );
 }
 
@@ -52,6 +55,41 @@ describe('ReplacementNoticeRunner (T-1719)', () => {
         vi.fn().mockRejectedValue(new Error('y')),
       ).tick(),
     ).toBe(3);
+  });
+
+  it('also runs the incentive sweep each tick and adds what it wrote (T-2435)', async () => {
+    const incentives = vi.fn().mockResolvedValue(4);
+    const total = await runner(
+      vi.fn().mockResolvedValue(3),
+      vi.fn().mockResolvedValue(2),
+      incentives,
+    ).tick();
+    expect(total).toBe(9);
+    expect(incentives).toHaveBeenCalledTimes(1);
+  });
+
+  it('a rejecting incentive sweep never stops the replacement or payout sweeps, and the reverse (T-2435)', async () => {
+    const replacement = vi.fn().mockResolvedValue(3);
+    const payouts = vi.fn().mockResolvedValue(2);
+    expect(
+      await runner(
+        replacement,
+        payouts,
+        vi.fn().mockRejectedValue(new Error('z')),
+      ).tick(),
+    ).toBe(5);
+    expect(replacement).toHaveBeenCalledTimes(1);
+    expect(payouts).toHaveBeenCalledTimes(1);
+
+    const incentives = vi.fn().mockResolvedValue(4);
+    expect(
+      await runner(
+        vi.fn().mockRejectedValue(new Error('x')),
+        vi.fn().mockRejectedValue(new Error('y')),
+        incentives,
+      ).tick(),
+    ).toBe(4);
+    expect(incentives).toHaveBeenCalledTimes(1);
   });
 
   describe('start()', () => {
