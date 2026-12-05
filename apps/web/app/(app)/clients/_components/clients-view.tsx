@@ -2,6 +2,7 @@
 
 import { CLIENT_APPROVAL_STATUS_LABEL, CLIENT_APPROVAL_STATUSES, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_REVISION_FILTERS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canDecideFeeRevision, findNavItem, isOwner } from "@fa/shared";
 import { Building2, Lock, Plus } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
@@ -9,7 +10,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
 import { SearchBox } from "@/components/patterns/search-box";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -23,6 +24,7 @@ import { ClientApprovalBadge } from "./client-approval-badge";
 import { ClientDetailSheet } from "./client-detail-sheet";
 import { ClientFormSheet } from "./client-form-sheet";
 import { ClientStatusBadge } from "./client-status-badge";
+import { CLIENT_NEW_HREF } from "./client-wizard";
 import { ContractChip } from "./contract-chip";
 import { OpenEscalations } from "./open-escalations";
 import { useCan } from "@/lib/permissions";
@@ -60,8 +62,8 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
   const feeRevision = CLIENT_FEE_REVISION_FILTERS.find((f) => f === searchParams.get("feeRevision"));
   const managerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
 
-  // `"new"` = the add form; a client = its edit form.
-  const [editing, setEditing] = useState<Client | "new" | null>(null);
+  // The client whose edit sheet is open. Add is the `/clients/new` wizard (T-2447, D-22447).
+  const [editing, setEditing] = useState<Client | null>(null);
   // The open client sheet lives in `?open=<id>`, so a dashboard alert can link straight to a client (T-785b).
   const openId = searchParams.get("open");
   const setOpenId = (id: string | null) => setParams({ open: id });
@@ -73,9 +75,9 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
 
   const filtered = Boolean(q || status || approvalStatus || serviceType || feeRevision || managerId);
   const addButton = canCreate ? (
-    <Button onClick={() => setEditing("new")}>
+    <Link href={CLIENT_NEW_HREF} className={buttonVariants()}>
       <Plus /> Add client
-    </Button>
+    </Link>
   ) : undefined;
 
   return (
@@ -252,17 +254,12 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
           </div>
         )}
       </div>
-      {(canCreate || canEdit) && (
+      {canEdit && (
         <ClientFormSheet
-          client={editing === "new" ? null : editing}
+          client={editing}
           open={editing !== null}
           onOpenChange={(isOpen) => !isOpen && setEditing(null)}
           onSaved={(saved) => {
-            // A first save keeps the sheet open on the new client, so its contacts and documents tabs open (T-2347).
-            if (editing === "new") {
-              setEditing(saved);
-              return;
-            }
             // After an edit, go back to the client it came from.
             setOpenId(saved.id);
             setEditing(null);

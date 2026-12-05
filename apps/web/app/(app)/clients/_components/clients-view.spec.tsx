@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { ClientsView } from "./clients-view";
 
-const mocks = vi.hoisted(() => ({ perms: {} as Record<string, boolean>, items: [] as unknown[] }));
+const mocks = vi.hoisted(() => ({ perms: {} as Record<string, boolean>, items: [] as unknown[], setParams: vi.fn() }));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (s: string) => s }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "MANAGER" }) }));
 vi.mock("@/lib/permissions", () => ({ useCan: (m: string, a: string) => mocks.perms[`${m}.${a}`] ?? true }));
-vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ searchParams: new URLSearchParams(), page: 1, setParams: vi.fn() }) }));
+vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ searchParams: new URLSearchParams(), page: 1, setParams: mocks.setParams }) }));
 vi.mock("@/lib/pagination", () => ({ useClampPage: () => undefined }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("./queries", () => ({
@@ -34,13 +34,14 @@ beforeEach(() => {
   installDomPolyfills();
   mocks.perms = {};
   mocks.items = [];
+  mocks.setParams.mockReset();
 });
 afterEach(cleanup);
 
 describe("ClientsView permissions", () => {
   it("shows Add client and the form sheet when create and edit are allowed", () => {
     render(<ClientsView />);
-    expect(screen.getAllByRole("button", { name: /Add client/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /Add client/ }).length).toBeGreaterThan(0);
     expect(screen.getByTestId("client-form-sheet")).toBeTruthy();
     expect(screen.getByText(/Add your first client/)).toBeTruthy();
   });
@@ -48,7 +49,7 @@ describe("ClientsView permissions", () => {
   it("hides Add client, the form sheet and the add hint when create and edit are blocked", () => {
     mocks.perms = { "clients.create": false, "clients.edit": false };
     render(<ClientsView />);
-    expect(screen.queryByRole("button", { name: /Add client/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Add client/ })).toBeNull();
     expect(screen.queryByTestId("client-form-sheet")).toBeNull();
     expect(screen.queryByText(/Add your first client/)).toBeNull();
     expect(screen.getByText(/Clients show here once the Owner or a manager adds them/)).toBeTruthy();
@@ -57,16 +58,39 @@ describe("ClientsView permissions", () => {
   it("keeps the form sheet for edit alone but hides Add client", () => {
     mocks.perms = { "clients.create": false };
     render(<ClientsView />);
-    expect(screen.queryByRole("button", { name: /Add client/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Add client/ })).toBeNull();
     expect(screen.getByTestId("client-form-sheet")).toBeTruthy();
   });
 
-  it("keeps the sheet open on the new client after its first save (T-2347)", async () => {
+  it("shows Add client without the edit sheet when only create is allowed", () => {
+    mocks.perms = { "clients.edit": false };
+    render(<ClientsView />);
+    expect(screen.getAllByRole("link", { name: /Add client/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId("client-form-sheet")).toBeNull();
+  });
+
+  it("sends Add client, in the header and the empty state, to the /clients/new wizard, never the sheet (T-2447)", async () => {
     const user = userEvent.setup();
     render(<ClientsView />);
-    await user.click(screen.getAllByRole("button", { name: /Add client/ })[0]!);
-    expect(screen.getByTestId("client-form-sheet").textContent).toContain("open:new");
+    const links = screen.getAllByRole("link", { name: /Add client/ });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link.getAttribute("href")).toBe("/clients/new");
+    // jsdom cannot navigate; the click must not open the sheet in add mode.
+    const stay = (event: Event) => event.preventDefault();
+    window.addEventListener("click", stay);
+    try {
+      await user.click(links[0]!);
+    } finally {
+      window.removeEventListener("click", stay);
+    }
+    expect(screen.getByTestId("client-form-sheet").textContent).toContain("closed");
+  });
+
+  it("closes the edit sheet and opens the saved client after an edit save", async () => {
+    const user = userEvent.setup();
+    render(<ClientsView />);
     await user.click(screen.getByRole("button", { name: "Fake save" }));
-    expect(screen.getByTestId("client-form-sheet").textContent).toContain("open:Deepa Textiles");
+    expect(mocks.setParams).toHaveBeenCalledWith({ open: "c1" });
+    expect(screen.getByTestId("client-form-sheet").textContent).toContain("closed");
   });
 });
