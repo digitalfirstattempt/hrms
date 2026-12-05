@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { fieldsOfTerm, payoutTermSummary, termBodyOfFields, type PayoutTermFields } from "./payout-term-form";
+import { clientFeeNote, fieldsOfTerm, marginNote, payoutTermSummary, termBodyOfFields, type PayoutTermFields } from "./payout-term-form";
 import { usePayoutTerms, useSetPayoutTerm, type PayoutTerm, type Requirement } from "./queries";
 
 type Target = { party: { userId: string } | { vendorId: string }; name: string; term: PayoutTerm | null };
@@ -36,17 +36,21 @@ export function RequirementPayoutTerms({ requirement, canEdit }: { requirement: 
   // Vendors shared on the job with no term yet (T-2124): the API lists them to the Owner and Managers only.
   const unsetVendors = canEdit ? data.unsetVendors : [];
   if (!canEdit && data.items.length === 0) return null;
+  // The client fee and each margin come from the API for the Owner and Managers only (T-2431, CH-04); a warning, never a block.
+  const feeNote = canEdit ? clientFeeNote(data.clientFee) : null;
 
   return (
     <section aria-labelledby="payout-terms-heading" className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <h3 id="payout-terms-heading" className="text-sm font-semibold">
         {canEdit ? "Recruiter and vendor payouts" : "Your payout on this job"}
       </h3>
+      {feeNote && <p className="text-xs text-muted-foreground">{feeNote}</p>}
       {data.items.length === 0 && <p className="text-sm text-muted-foreground">No payout terms are set yet.</p>}
       {data.items.length > 0 && (
         <ul className="divide-y rounded-lg border">
           {data.items.map((t) => {
             const name = t.user?.name ?? t.vendor?.name ?? "";
+            const margin = canEdit ? marginNote(t.margin) : null;
             return (
               <li key={t.id} className="flex items-center gap-3 px-3 py-2">
                 <div className="min-w-0 flex-1">
@@ -57,6 +61,12 @@ export function RequirementPayoutTerms({ requirement, canEdit }: { requirement: 
                   <p className="text-xs text-muted-foreground">
                     {PAYOUT_TERM_KIND_LABEL[t.kind]}: {payoutTermSummary(t)}
                   </p>
+                  {margin && <p className="text-xs text-muted-foreground">{margin.text}</p>}
+                  {margin?.warning && (
+                    <ErrorNote variant="plain" size="xs" tone="warning">
+                      {margin.warning} You can still save it.
+                    </ErrorNote>
+                  )}
                 </div>
                 {canEdit && (
                   <Button
@@ -121,8 +131,11 @@ function PayoutTermDialog({ requirementId, target, onClose }: { requirementId: s
     save.mutate(
       { party: target.party, body: result.body },
       {
-        onSuccess: () => {
+        onSuccess: (saved) => {
           toast.success(`Payout of ${target.name} saved.`);
+          // Saved either way: a payout above the client fee is a warning for the manager, never a refusal (T-2431, CH-04).
+          const warning = marginNote(saved.margin)?.warning;
+          if (warning) toast.warning(warning);
           onClose();
         },
       },

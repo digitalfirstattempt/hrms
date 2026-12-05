@@ -51,3 +51,32 @@ export function termBodyOfFields(f: PayoutTermFields): { body: Body } | { error:
   const problem = payoutTermError(body);
   return problem ? { error: problem } : { body };
 }
+
+/** A term against the client fee, as the API sends it to the Owner and Managers (T-2431, CH-04). */
+type TermMargin = { clientFeePaise: number; maxPayoutPaise: number; marginPaise: number; negativeMargin: boolean };
+/** The client fee the margins compare with, or why there is none yet. */
+type ClientFee = { clientFeePaise: number | null; reason: string | null };
+
+/**
+ * The margin line of one term and, when the payout can exceed the client fee, a warning sentence (T-2431, CH-04). It only
+ * prints the API's numbers; the warning never blocks saving. Null without a margin (no fee to compare with, or a reader
+ * the API sent none to).
+ */
+export function marginNote(margin: TermMargin | null): { text: string; warning: string | null } | null {
+  if (!margin) return null;
+  const text = `Most it pays per joining: ${formatPaise(margin.maxPayoutPaise)}. Margin: ${formatPaise(margin.marginPaise)}.`;
+  const warning = margin.negativeMargin
+    ? `This payout can be ${formatPaise(-margin.marginPaise)} more than the client fee for one joining.`
+    : null;
+  return { text, warning };
+}
+
+/**
+ * The line under the heading: the client fee one joining is compared with, or, when it cannot be worked out, the API's
+ * reason and that no warning shows (T-2431). Null for a reader the API sent no fee to.
+ */
+export function clientFeeNote(clientFee: ClientFee | null): string | null {
+  if (!clientFee) return null;
+  if (clientFee.clientFeePaise !== null) return `Client fee for one joining: ${formatPaise(clientFee.clientFeePaise)}.`;
+  return `No margin is shown. ${clientFee.reason ?? ""}`.trim();
+}

@@ -3044,6 +3044,950 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientsController_list"];
+        put?: never;
+        post: operations["ClientsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ClientsController_update"];
+        trace?: never;
+    };
+    "/clients/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{id}/fee-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientsController_feeEdits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{id}/commercial-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientsController_commercialEdits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{id}/approval-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientsController_approvalChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientsController_decideApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{id}/covers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientCoversController_list"];
+        put?: never;
+        post: operations["ClientCoversController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{id}/covers/{coverId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientCoversController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/onboarding-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OnboardingOwnerController_getDefault"];
+        put: operations["OnboardingOwnerController_setDefault"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/onboarding-owner/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OnboardingOwnerController_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/commercial-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientCommercialController_get"];
+        put: operations["ClientCommercialController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/commercial-terms/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientCommercialController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/commercial-terms/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientCommercialController_quote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/commercial-terms/staffing-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientCommercialController_staffingQuote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientBillingMinimumController_get"];
+        put: operations["ClientBillingMinimumController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientBillingMinimumController_exceptions"];
+        put?: never;
+        post: operations["ClientBillingMinimumController_addException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/exceptions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientBillingMinimumController_cancelException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientBillingMinimumController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientBillingMinimumController_listRequests"];
+        put?: never;
+        post: operations["ClientBillingMinimumController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientBillingMinimumController_approveRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/requests/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientBillingMinimumController_rejectRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/requests/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientBillingMinimumController_withdrawRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/submission-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientSubmissionFieldsController_get"];
+        put: operations["ClientSubmissionFieldsController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/submission-fields/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientSubmissionFieldsController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/site-billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientSiteBillingController_get"];
+        put: operations["ClientSiteBillingController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/site-billing/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientSiteBillingController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/fee-revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FeeRevisionsController_list"];
+        put?: never;
+        post: operations["FeeRevisionsController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/fee-revisions/in-force": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FeeRevisionsController_inForce"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/fee-revisions/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FeeRevisionsController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/fee-revisions/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FeeRevisionsController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/fee-revisions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FeeRevisionsController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientContactsController_list"];
+        put?: never;
+        post: operations["ClientContactsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/contacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ClientContactsController_update"];
+        trace?: never;
+    };
+    "/clients/{clientId}/contacts/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientContactsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientAgreementsController_list"];
+        put?: never;
+        post: operations["ClientAgreementsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ClientAgreementsController_update"];
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientAgreementsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientAgreementsController_versions"];
+        put?: never;
+        post: operations["ClientAgreementsController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}/versions/{version}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientAgreementsController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientDocumentsController_list"];
+        put?: never;
+        post: operations["ClientDocumentsController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/documents/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientDocumentsController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/documents/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientDocumentsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/gst-certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientGstCertificatesController_list"];
+        put?: never;
+        post: operations["ClientGstCertificatesController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/gst-certificates/{version}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientGstCertificatesController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientEscalationsController_list"];
+        put?: never;
+        post: operations["ClientEscalationsController_raise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/escalations/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientEscalationsController_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AllClientEscalationsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientAgreementRenewalsController_renew"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}/renewal-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientAgreementRenewalsController_mark"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}/renewal-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientAgreementRenewalsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agreement-renewals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AgreementRenewalsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/rate-escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientRateEscalationsController_list"];
+        put?: never;
+        post: operations["ClientRateEscalationsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/rate-escalations/{id}/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientRateEscalationsController_propose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/rate-escalations/{id}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientRateEscalationsController_skip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/rate-escalations/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientRateEscalationsController_end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/rate-escalations/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientRateEscalationsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rate-escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RateEscalationsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{requirementId}/prescreen-questions": {
         parameters: {
             query?: never;
@@ -4270,950 +5214,6 @@ export interface paths {
         get: operations["PublicClientInquiriesController_form"];
         put?: never;
         post: operations["PublicClientInquiriesController_submit"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientsController_list"];
-        put?: never;
-        post: operations["ClientsController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientsController_findOne"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["ClientsController_update"];
-        trace?: never;
-    };
-    "/clients/{id}/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientsController_changes"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{id}/fee-edits": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientsController_feeEdits"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{id}/commercial-edits": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientsController_commercialEdits"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{id}/approval-changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientsController_approvalChanges"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{id}/approval": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientsController_decideApproval"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{id}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientsController_archive"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{id}/covers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientCoversController_list"];
-        put?: never;
-        post: operations["ClientCoversController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{id}/covers/{coverId}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientCoversController_cancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/onboarding-owner": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["OnboardingOwnerController_getDefault"];
-        put: operations["OnboardingOwnerController_setDefault"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/onboarding-owner/options": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["OnboardingOwnerController_options"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/commercial-terms": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientCommercialController_get"];
-        put: operations["ClientCommercialController_set"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/commercial-terms/history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientCommercialController_history"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/commercial-terms/quote": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientCommercialController_quote"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/commercial-terms/staffing-quote": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientCommercialController_staffingQuote"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/billing-minimum": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientBillingMinimumController_get"];
-        put: operations["ClientBillingMinimumController_set"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/billing-minimum/exceptions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientBillingMinimumController_exceptions"];
-        put?: never;
-        post: operations["ClientBillingMinimumController_addException"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/billing-minimum/exceptions/{id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientBillingMinimumController_cancelException"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/billing-minimum/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientBillingMinimumController_changes"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/billing-minimum/requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientBillingMinimumController_listRequests"];
-        put?: never;
-        post: operations["ClientBillingMinimumController_request"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/billing-minimum/requests/{id}/approve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientBillingMinimumController_approveRequest"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/billing-minimum/requests/{id}/reject": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientBillingMinimumController_rejectRequest"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/billing-minimum/requests/{id}/withdraw": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientBillingMinimumController_withdrawRequest"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/submission-fields": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientSubmissionFieldsController_get"];
-        put: operations["ClientSubmissionFieldsController_set"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/submission-fields/history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientSubmissionFieldsController_history"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/site-billing": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientSiteBillingController_get"];
-        put: operations["ClientSiteBillingController_set"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/site-billing/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientSiteBillingController_changes"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/fee-revisions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["FeeRevisionsController_list"];
-        put?: never;
-        post: operations["FeeRevisionsController_request"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/fee-revisions/in-force": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["FeeRevisionsController_inForce"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/fee-revisions/{id}/approve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["FeeRevisionsController_approve"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/fee-revisions/{id}/reject": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["FeeRevisionsController_reject"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/fee-revisions/{id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["FeeRevisionsController_cancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/contacts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientContactsController_list"];
-        put?: never;
-        post: operations["ClientContactsController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/contacts/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["ClientContactsController_update"];
-        trace?: never;
-    };
-    "/clients/{clientId}/contacts/{id}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientContactsController_archive"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/agreements": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientAgreementsController_list"];
-        put?: never;
-        post: operations["ClientAgreementsController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/agreements/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["ClientAgreementsController_update"];
-        trace?: never;
-    };
-    "/clients/{clientId}/agreements/{id}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientAgreementsController_archive"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/agreements/{id}/versions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientAgreementsController_versions"];
-        put?: never;
-        post: operations["ClientAgreementsController_upload"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/agreements/{id}/versions/{version}/file": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientAgreementsController_download"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/documents": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientDocumentsController_list"];
-        put?: never;
-        post: operations["ClientDocumentsController_upload"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/documents/{id}/file": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientDocumentsController_download"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/documents/{id}/archive": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientDocumentsController_archive"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/gst-certificates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientGstCertificatesController_list"];
-        put?: never;
-        post: operations["ClientGstCertificatesController_upload"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/gst-certificates/{version}/file": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientGstCertificatesController_download"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/escalations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientEscalationsController_list"];
-        put?: never;
-        post: operations["ClientEscalationsController_raise"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/escalations/{id}/resolve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientEscalationsController_resolve"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/client-escalations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AllClientEscalationsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/agreements/{id}/renew": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientAgreementRenewalsController_renew"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/agreements/{id}/renewal-status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientAgreementRenewalsController_mark"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/agreements/{id}/renewal-changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientAgreementRenewalsController_changes"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/agreement-renewals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AgreementRenewalsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/rate-escalations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientRateEscalationsController_list"];
-        put?: never;
-        post: operations["ClientRateEscalationsController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/rate-escalations/{id}/propose": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientRateEscalationsController_propose"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/rate-escalations/{id}/skip": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientRateEscalationsController_skip"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/rate-escalations/{id}/end": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientRateEscalationsController_end"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/rate-escalations/{id}/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientRateEscalationsController_changes"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/rate-escalations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["RateEscalationsController_list"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -15777,6 +15777,16 @@ export interface components {
             fromJoinings: number;
             amountPaise: number;
         };
+        PayoutMarginResponse: {
+            /** @description The client fee for one joining, in paise. */
+            clientFeePaise: number;
+            /** @description The most the term pays for one joining, in paise (a slab at its richest tier). */
+            maxPayoutPaise: number;
+            /** @description Client fee minus the most the term pays; negative is a loss. */
+            marginPaise: number;
+            /** @description True when the payout can exceed the client fee. */
+            negativeMargin: boolean;
+        };
         RequirementPayoutTermResponse: {
             /** Format: uuid */
             id: string;
@@ -15789,11 +15799,21 @@ export interface components {
             slabs: components["schemas"]["PayoutSlabTierResponse"][] | null;
             /** Format: date-time */
             updatedAt: string;
+            /** @description The term against the client fee (T-2431). Null for anyone but the Owner and a Manager, and when the client fee cannot be worked out. */
+            margin: components["schemas"]["PayoutMarginResponse"] | null;
+        };
+        PayoutClientFeeResponse: {
+            /** @description The client fee for one joining in paise, null when it cannot be worked out yet. */
+            clientFeePaise: number | null;
+            /** @description Why there is no client fee (no fee agreed, CTC missing); null with a fee. */
+            reason: string | null;
         };
         RequirementPayoutTermPage: {
             items: components["schemas"]["RequirementPayoutTermResponse"][];
             /** @description Vendors the job is shared with that have no term yet, by name, at most 100 (T-2124). Owner and Manager only; empty for everyone else. */
             unsetVendors: components["schemas"]["PayoutTermPartyVendor"][];
+            /** @description The client fee the margins compare with (T-2431, CH-04). Owner and Manager only; null for everyone else, so client revenue stays private. */
+            clientFee: components["schemas"]["PayoutClientFeeResponse"] | null;
             total: number;
             page: number;
             pageSize: number;
@@ -15822,6 +15842,1316 @@ export interface components {
             amountPaise?: number | null;
             basisPoints?: number | null;
             slabs?: components["schemas"]["PayoutSlabTierDto"][] | null;
+        };
+        ClientLocationResponse: {
+            city: string;
+            state: string | null;
+            address: string | null;
+        };
+        ClientManager: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ClientPrimaryContact: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string | null;
+            phone: string | null;
+        };
+        ClientResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "ON_HOLD" | "CLOSED";
+            industry: string | null;
+            gstin: string | null;
+            address: string | null;
+            city: string | null;
+            state: string | null;
+            locations: components["schemas"]["ClientLocationResponse"][];
+            billingDays: number | null;
+            creditDays: number | null;
+            replacementDeadlineDays: number | null;
+            replacementConditions: string | null;
+            /** @enum {string|null} */
+            billingCycle: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
+            /** @enum {string} */
+            dropPayoutRule: "ZERO" | "PRO_RATA" | "FULL";
+            /** @enum {string|null} */
+            feeModel: "PER_JOINING" | "PER_SELECTION" | null;
+            /** @enum {string} */
+            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
+            feePaise: number | null;
+            /** @enum {string|null} */
+            feeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            sourcingFeePaise: number | null;
+            sourcingFeeBasisPoints: number | null;
+            requiredSubmissionFields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
+            /** @enum {string|null} */
+            sourcingFeeCtcBasis: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
+            targetJoinings: number | null;
+            /** Format: date */
+            closingDate: string | null;
+            /** Format: date */
+            contractStartsOn: string | null;
+            /** Format: date */
+            contractEndsOn: string | null;
+            /** @description Whole India days until the contract ends (0 = today) while it ends within the alert window (7 days) on a client that is not closed or archived (T-773); otherwise null. The chip on the clients list shows exactly when this is set. */
+            contractEndsInDays: number | null;
+            /**
+             * @description Onboarding approval (T-831). Clients that existed before it are APPROVED.
+             * @enum {string}
+             */
+            approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
+            approvalDecidedBy: components["schemas"]["ClientManager"] | null;
+            /** Format: date-time */
+            approvalDecidedAt: string | null;
+            approvalReason: string | null;
+            manager: components["schemas"]["ClientManager"];
+            onboardingOwner: components["schemas"]["ClientManager"] | null;
+            primaryContact: components["schemas"]["ClientPrimaryContact"] | null;
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** @description Who archived it (T-461). Null while active, and for clients archived before it was recorded. */
+            archivedBy: components["schemas"]["ClientManager"] | null;
+            customFields: {
+                [key: string]: string | number | boolean | string[];
+            };
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientPage: {
+            items: components["schemas"]["ClientResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            fromManager: components["schemas"]["ClientManager"] | null;
+            toManager: components["schemas"]["ClientManager"];
+            /** @enum {string|null} */
+            fromStatus: "ACTIVE" | "ON_HOLD" | "CLOSED" | null;
+            /** @enum {string} */
+            toStatus: "ACTIVE" | "ON_HOLD" | "CLOSED";
+            /** Format: date */
+            fromContractStartsOn: string | null;
+            /** Format: date */
+            toContractStartsOn: string | null;
+            /** Format: date */
+            fromContractEndsOn: string | null;
+            /** Format: date */
+            toContractEndsOn: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientChangePage: {
+            items: components["schemas"]["ClientChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientFeeEditResponse: {
+            /** Format: uuid */
+            id: string;
+            fromSourcingFeePaise: number | null;
+            toSourcingFeePaise: number | null;
+            fromSourcingFeeBasisPoints: number | null;
+            toSourcingFeeBasisPoints: number | null;
+            /** @enum {string|null} */
+            fromFeeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            /** @enum {string|null} */
+            toFeeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            /** @enum {string|null} */
+            fromSourcingFeeCtcBasis: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
+            /** @enum {string|null} */
+            toSourcingFeeCtcBasis: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
+            reason: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientFeeEditPage: {
+            items: components["schemas"]["ClientFeeEditResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientCommercialEditResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description A commercial field key (`feePaise`, `creditDays`, ...) or `agreement.<key>` for a client agreement fee term. */
+            field: string;
+            fromValue: string | null;
+            toValue: string | null;
+            reason: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientCommercialEditPage: {
+            items: components["schemas"]["ClientCommercialEditResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientApprovalFieldChange: {
+            /** @description A commercial field key (`feePaise`, `creditDays`, ...) or `agreement.<key>` for a client agreement fee term. */
+            field: string;
+            fromValue: string | null;
+            toValue: string | null;
+        };
+        ClientApprovalChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            fromStatus: "PENDING" | "APPROVED" | "REJECTED";
+            /** @enum {string} */
+            toStatus: "PENDING" | "APPROVED" | "REJECTED";
+            reason: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** @description The field-level before and after of the commercial change that returned the client to pending; empty for a decision. Empty for a role that may not see client fees (FLOW-016). */
+            changes: components["schemas"]["ClientApprovalFieldChange"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientApprovalChangePage: {
+            items: components["schemas"]["ClientApprovalChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        DecideClientApprovalDto: {
+            /** @enum {string} */
+            decision: "APPROVED" | "REJECTED";
+            /** @description Required when rejecting. */
+            reason?: string;
+        };
+        ClientLocationDto: {
+            /** @example Pune */
+            city: string;
+            /** @example Maharashtra */
+            state?: string | null;
+            address?: string | null;
+        };
+        FeeMilestoneDto: {
+            label: string;
+            afterDays: number;
+            shareBasisPoints: number;
+        };
+        SetClientCommercialDto: {
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
+            feePaise?: number | null;
+            feeBasisPoints?: number | null;
+            minFeePaise?: number | null;
+            /**
+             * @description MARKUP and COST_PLUS: what the percentage is taken of.
+             * @enum {string|null}
+             */
+            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            slabs?: components["schemas"]["FeeSlabDto"][];
+            milestones?: components["schemas"]["FeeMilestoneDto"][];
+        };
+        CreateClientDto: {
+            /** @example Deepa Textiles Pvt Ltd */
+            name: string;
+            /** Format: uuid */
+            managerId?: string;
+            /** Format: uuid */
+            onboardingOwnerId?: string | null;
+            /**
+             * @default ON_HOLD
+             * @enum {string}
+             */
+            status: "ACTIVE" | "ON_HOLD" | "CLOSED";
+            /**
+             * @default RECRUITMENT
+             * @enum {string}
+             */
+            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
+            /** @example BFSI */
+            industry?: string | null;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string | null;
+            address?: string | null;
+            /** @example Pune */
+            city?: string | null;
+            /** @example Maharashtra */
+            state?: string | null;
+            locations?: components["schemas"]["ClientLocationDto"][];
+            billingDays?: number | null;
+            creditDays?: number | null;
+            replacementDeadlineDays?: number | null;
+            replacementConditions?: string | null;
+            /** @enum {string|null} */
+            billingCycle?: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
+            /** @enum {string} */
+            dropPayoutRule?: "ZERO" | "PRO_RATA" | "FULL";
+            /** @enum {string} */
+            feeModel?: "PER_JOINING" | "PER_SELECTION";
+            feePaise?: number | null;
+            /** @enum {string|null} */
+            feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            sourcingFeePaise?: number | null;
+            sourcingFeeBasisPoints?: number | null;
+            /** @enum {string|null} */
+            sourcingFeeCtcBasis?: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
+            targetJoinings?: number | null;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            closingDate?: string | null;
+            /**
+             * Format: date
+             * @example 2026-04-01
+             */
+            contractStartsOn?: string | null;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            contractEndsOn?: string | null;
+            commercial?: components["schemas"]["SetClientCommercialDto"];
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
+        };
+        UpdateClientDto: {
+            /** @example Deepa Textiles Pvt Ltd */
+            name?: string;
+            /** Format: uuid */
+            managerId?: string;
+            /** Format: uuid */
+            onboardingOwnerId?: string | null;
+            /**
+             * @default ON_HOLD
+             * @enum {string}
+             */
+            status: "ACTIVE" | "ON_HOLD" | "CLOSED";
+            /**
+             * @default RECRUITMENT
+             * @enum {string}
+             */
+            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
+            /** @example BFSI */
+            industry?: string | null;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string | null;
+            address?: string | null;
+            /** @example Pune */
+            city?: string | null;
+            /** @example Maharashtra */
+            state?: string | null;
+            locations?: components["schemas"]["ClientLocationDto"][];
+            billingDays?: number | null;
+            creditDays?: number | null;
+            replacementDeadlineDays?: number | null;
+            replacementConditions?: string | null;
+            /** @enum {string|null} */
+            billingCycle?: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
+            /** @enum {string} */
+            dropPayoutRule?: "ZERO" | "PRO_RATA" | "FULL";
+            /** @enum {string} */
+            feeModel?: "PER_JOINING" | "PER_SELECTION";
+            feePaise?: number | null;
+            /** @enum {string|null} */
+            feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            sourcingFeePaise?: number | null;
+            sourcingFeeBasisPoints?: number | null;
+            /** @enum {string|null} */
+            sourcingFeeCtcBasis?: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
+            targetJoinings?: number | null;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            closingDate?: string | null;
+            /**
+             * Format: date
+             * @example 2026-04-01
+             */
+            contractStartsOn?: string | null;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            contractEndsOn?: string | null;
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
+            feeChangeReason?: string | null;
+        };
+        ClientCoverResponse: {
+            /** Format: uuid */
+            id: string;
+            fromUser: components["schemas"]["AssigneeSummary"];
+            toUser: components["schemas"]["AssigneeSummary"];
+            /** Format: date */
+            startsOn: string;
+            /** Format: date */
+            endsOn: string;
+            /** @enum {string} */
+            status: "PENDING" | "ACTIVE" | "ENDED" | "CANCELLED";
+            createdBy: components["schemas"]["AssigneeSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientCoverPage: {
+            items: components["schemas"]["ClientCoverResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateClientCoverDto: {
+            /** Format: uuid */
+            toUserId: string;
+            /**
+             * Format: date
+             * @example 2026-11-20
+             */
+            startsOn: string;
+            /**
+             * Format: date
+             * @example 2026-11-27
+             */
+            endsOn: string;
+        };
+        DefaultOnboardingOwnerResponse: {
+            owner: components["schemas"]["ClientManager"] | null;
+        };
+        SetDefaultOnboardingOwnerDto: {
+            /** Format: uuid */
+            userId: string | null;
+        };
+        OnboardingOwnerOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        OnboardingOwnerOptionPage: {
+            items: components["schemas"]["OnboardingOwnerOption"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        FeeMilestoneBody: {
+            label: string;
+            afterDays: number;
+            shareBasisPoints: number;
+        };
+        ClientCommercialResponse: {
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            slabs: components["schemas"]["FeeSlabBody"][];
+            milestones: components["schemas"]["FeeMilestoneBody"][];
+            version: number;
+        };
+        ClientCommercialSnapshotResponse: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            slabs: components["schemas"]["FeeSlabBody"][];
+            milestones: components["schemas"]["FeeMilestoneBody"][];
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientCommercialSnapshotPage: {
+            items: components["schemas"]["ClientCommercialSnapshotResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        FeeInstalmentBody: {
+            label: string;
+            afterDays: number;
+            amountPaise: number;
+        };
+        ClientFeeQuoteResponse: {
+            feePaise: number;
+            instalments: components["schemas"]["FeeInstalmentBody"][];
+        };
+        StaffingSiteRateResponse: {
+            site: string;
+            ratePaise: number | null;
+            rateBasisPoints: number | null;
+        };
+        ClientStaffingQuoteResponse: {
+            /** @example 2026-10 */
+            month: string;
+            /** Format: uuid */
+            revisionId: string | null;
+            /** Format: date */
+            effectiveFrom: string | null;
+            headcount: number;
+            headcountEquivalent: number;
+            payslipCount: number;
+            grossPaise: number;
+            employerContributionsPaise: number;
+            basePaise: number;
+            feePaise: number;
+            passThroughPaise: number;
+            minMonthlyPaise: number | null;
+            minHeadcount: number | null;
+            minimumWarning: string | null;
+            commitmentHeads: number;
+            commitmentPaise: number;
+            minimumTopUpPaise: number;
+            retainerPaise: number;
+            totalPaise: number;
+            siteRates: components["schemas"]["StaffingSiteRateResponse"][];
+        };
+        ScheduledMinimum: {
+            /** Format: date */
+            effectiveFrom: string;
+            minMonthlyPaise: number | null;
+            minHeadcount: number | null;
+        };
+        BillingMinimumResponse: {
+            minMonthlyPaise: number | null;
+            minHeadcount: number | null;
+            minQuarterlyPaise: number | null;
+            retainerPaise: number | null;
+            /** Format: date */
+            effectiveFrom: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: components["schemas"]["ClientManager"] | null;
+            later: components["schemas"]["ScheduledMinimum"][];
+            warning: string | null;
+        };
+        SetBillingMinimumDto: {
+            /** @description The least the month’s service fee may be, integer paise. Per head, markup and cost-plus only. */
+            minMonthlyPaise?: number | null;
+            /** @description People billed for at least this many each month. Per head only. */
+            minHeadcount?: number | null;
+            /** @description The least a calendar quarter’s service fee may total, integer paise. The shortfall is billed once, on the invoice of the quarter’s last month. Per head, markup and cost-plus only. */
+            minQuarterlyPaise?: number | null;
+            /** @description A retainer the client pays apart from the invoice, integer paise. The minimum monthly charge is billed less it; needs the minimum monthly charge. */
+            retainerPaise?: number | null;
+            /**
+             * @description The month these figures start to apply (YYYY-MM). Left out = no start month: they apply to every month before the first dated step.
+             * @example 2026-12
+             */
+            effectiveFrom?: string;
+        };
+        MinimumExceptionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            month: string;
+            /** @enum {string} */
+            kind: "WAIVED" | "OVERRIDE";
+            minMonthlyPaise: number | null;
+            minHeadcount: number | null;
+            reason: string;
+            createdBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            cancelReason: string | null;
+        };
+        MinimumExceptionPage: {
+            items: components["schemas"]["MinimumExceptionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        AddMinimumExceptionDto: {
+            /** @example 2026-10 */
+            month: string;
+            /** @enum {string} */
+            kind: "WAIVED" | "OVERRIDE";
+            minMonthlyPaise?: number | null;
+            minHeadcount?: number | null;
+            reason: string;
+        };
+        CancelMinimumExceptionDto: {
+            reason: string;
+        };
+        MinimumChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "TERMS_SET" | "EXCEPTION_ADDED" | "EXCEPTION_CANCELLED" | "REQUEST_SUBMITTED" | "REQUEST_REJECTED" | "REQUEST_WITHDRAWN";
+            /** Format: date */
+            month: string | null;
+            fromMinMonthlyPaise: number | null;
+            toMinMonthlyPaise: number | null;
+            fromMinQuarterlyPaise: number | null;
+            toMinQuarterlyPaise: number | null;
+            fromRetainerPaise: number | null;
+            toRetainerPaise: number | null;
+            fromMinHeadcount: number | null;
+            toMinHeadcount: number | null;
+            note: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        MinimumChangePage: {
+            items: components["schemas"]["MinimumChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        MinimumRequestResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            month: string;
+            /** @enum {string} */
+            kind: "WAIVED" | "OVERRIDE";
+            minMonthlyPaise: number | null;
+            minHeadcount: number | null;
+            reason: string;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+            requestedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+            decidedBy: components["schemas"]["ClientManager"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decisionNote: string | null;
+        };
+        MinimumRequestPage: {
+            items: components["schemas"]["MinimumRequestResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RequestMinimumExceptionDto: {
+            /** @example 2026-10 */
+            month: string;
+            /** @enum {string} */
+            kind: "WAIVED" | "OVERRIDE";
+            minMonthlyPaise?: number | null;
+            minHeadcount?: number | null;
+            reason: string;
+        };
+        ApproveMinimumRequestDto: {
+            note?: string | null;
+        };
+        RejectMinimumRequestDto: {
+            reason: string;
+        };
+        ClientSubmissionFieldsResponse: {
+            fields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
+        };
+        SetClientSubmissionFieldsDto: {
+            /** @description The whole list; an empty list means no extra fields. */
+            fields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
+            reason?: string | null;
+        };
+        ClientSubmissionFieldEditResponse: {
+            /** Format: uuid */
+            id: string;
+            fromFields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
+            toFields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
+            reason: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientSubmissionFieldEditPage: {
+            items: components["schemas"]["ClientSubmissionFieldEditResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        EarlierSiteRateResponse: {
+            /** @example 2026-08 */
+            fromMonth: string | null;
+            ratePaise: number | null;
+            rateBasisPoints: number | null;
+        };
+        BillingSiteResponse: {
+            site: string;
+            costCentre: string | null;
+            gstin: string | null;
+            address: string | null;
+            /** @enum {string} */
+            taxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE";
+            ratePaise: number | null;
+            rateBasisPoints: number | null;
+            /** @example 2026-10 */
+            rateFrom: string | null;
+            earlierRates: components["schemas"]["EarlierSiteRateResponse"][];
+        };
+        SiteBillingResponse: {
+            /** @enum {string} */
+            mode: "CONSOLIDATED" | "PER_SITE";
+            sites: components["schemas"]["BillingSiteResponse"][];
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: components["schemas"]["ClientManager"] | null;
+            warning: string | null;
+        };
+        BillingSiteDto: {
+            /** @description The site as written on the deployments. Spelling in capitals or with extra spaces is the same site. */
+            site: string;
+            /** @description Printed on the site’s invoice. */
+            costCentre?: string | null;
+            /**
+             * @description The site’s own GSTIN when it is registered in another state: it sets the place of supply and CGST + SGST or IGST. Empty = the client’s.
+             * @example 29AAPFU0939F1ZV
+             */
+            gstin?: string | null;
+            /** @description The billing address of that registration. Empty = the client’s. */
+            address?: string | null;
+            /**
+             * @description How the site’s invoice is taxed (D-1115). Anything but STANDARD charges no GST and prints the reason. Left out = STANDARD.
+             * @enum {string}
+             */
+            taxTreatment?: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE";
+            /** @description The site’s own monthly fee per head in paise (T-2074), for a per-head client. It replaces the contract price for this site on staffing invoices. Empty = the contract’s. */
+            ratePaise?: number | null;
+            /** @description The site’s own markup or margin in basis points (T-2074), for a markup or cost-plus client. Empty = the contract’s. */
+            rateBasisPoints?: number | null;
+            /**
+             * @description The month the site rate applies from (T-2111, D-2381), YYYY-MM. Left out = the start the saved rate already has (none = every month). Given with a changed rate, the old rate is kept for the months before it; it must be after every earlier rate’s month.
+             * @example 2026-10
+             */
+            rateFrom?: string;
+        };
+        SetSiteBillingDto: {
+            /** @enum {string} */
+            mode: "CONSOLIDATED" | "PER_SITE";
+            sites: components["schemas"]["BillingSiteDto"][];
+        };
+        SiteBillingChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "MODE_SET" | "SITE_SET" | "SITE_REMOVED";
+            /** @enum {string|null} */
+            fromMode: "CONSOLIDATED" | "PER_SITE" | null;
+            /** @enum {string|null} */
+            toMode: "CONSOLIDATED" | "PER_SITE" | null;
+            site: string | null;
+            fromCostCentre: string | null;
+            toCostCentre: string | null;
+            fromGstin: string | null;
+            toGstin: string | null;
+            /** @enum {string|null} */
+            fromTaxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE" | null;
+            /** @enum {string|null} */
+            toTaxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE" | null;
+            fromRatePaise: number | null;
+            toRatePaise: number | null;
+            fromRateBasisPoints: number | null;
+            toRateBasisPoints: number | null;
+            fromRateFrom: string | null;
+            toRateFrom: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            changedBy: components["schemas"]["ClientManager"];
+        };
+        SiteBillingChangePage: {
+            items: components["schemas"]["SiteBillingChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        FeeRevisionResponse: {
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            slabs: components["schemas"]["FeeSlabBody"][];
+            milestones: components["schemas"]["FeeMilestoneBody"][];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: date */
+            effectiveTo: string | null;
+            superseded: boolean;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+            reason: string;
+            decisionNote: string | null;
+            requestedBy: components["schemas"]["ClientManager"];
+            decidedBy: components["schemas"]["ClientManager"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FeeRevisionPage: {
+            items: components["schemas"]["FeeRevisionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        FeeTermsBody: {
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            slabs: components["schemas"]["FeeSlabBody"][];
+            milestones: components["schemas"]["FeeMilestoneBody"][];
+        };
+        FeeInForceResponse: {
+            /** Format: date */
+            on: string;
+            /** Format: uuid */
+            revisionId: string | null;
+            /** Format: date */
+            effectiveFrom: string | null;
+            /** Format: date */
+            effectiveTo: string | null;
+            terms: components["schemas"]["FeeTermsBody"] | null;
+        };
+        CreateFeeRevisionDto: {
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
+            feePaise?: number | null;
+            feeBasisPoints?: number | null;
+            minFeePaise?: number | null;
+            /**
+             * @description MARKUP and COST_PLUS: what the percentage is taken of.
+             * @enum {string|null}
+             */
+            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            slabs?: components["schemas"]["FeeSlabDto"][];
+            milestones?: components["schemas"]["FeeMilestoneDto"][];
+            /**
+             * Format: date
+             * @example 2026-12-01
+             */
+            effectiveFrom: string;
+            /** @example Annual rate review agreed with the client. */
+            reason: string;
+        };
+        ApproveFeeRevisionDto: {
+            note?: string | null;
+        };
+        RejectFeeRevisionDto: {
+            note: string;
+        };
+        ClientContactResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            name: string;
+            designation: string | null;
+            email: string | null;
+            phone: string | null;
+            isPrimary: boolean;
+            /** @enum {string} */
+            function: "HR_HEAD" | "SPOKE_HR" | "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
+            /** @description 1 first call, 3 last resort (T-834). */
+            escalationLevel: number;
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** @description Who archived it (T-461). Null while active. */
+            archivedBy: components["schemas"]["ClientManager"] | null;
+        };
+        ClientContactPage: {
+            items: components["schemas"]["ClientContactResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateClientContactDto: {
+            /** @example Deepa */
+            name: string;
+            /** @example HR Manager */
+            designation?: string | null;
+            /** @example deepa@example.test */
+            email?: string | null;
+            /** @example +91 98765 43210 */
+            phone?: string | null;
+            /** @default false */
+            isPrimary: boolean;
+            /** @enum {string} */
+            function?: "HR_HEAD" | "SPOKE_HR" | "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
+            escalationLevel?: number;
+        };
+        UpdateClientContactDto: {
+            /** @example Deepa */
+            name?: string;
+            /** @example HR Manager */
+            designation?: string | null;
+            /** @example deepa@example.test */
+            email?: string | null;
+            /** @example +91 98765 43210 */
+            phone?: string | null;
+            /** @default false */
+            isPrimary: boolean;
+            /** @enum {string} */
+            function?: "HR_HEAD" | "SPOKE_HR" | "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
+            escalationLevel?: number;
+        };
+        ClientAgreementExpiry: {
+            /** @enum {string} */
+            state: "NONE" | "OK" | "EXPIRING" | "EXPIRED";
+            /** @description Whole India days to expiry; negative once expired; null with none. */
+            daysLeft: number | null;
+        };
+        ClientAgreementVersionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description Numbered from 1. The highest is current. */
+            version: number;
+            fileName: string;
+            mimeType: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+            uploadedBy: components["schemas"]["ClientManager"];
+        };
+        ClientAgreementResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            /** @enum {string} */
+            kind: "MSA" | "ADDENDUM";
+            title: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "TERMINATED";
+            /** Format: date */
+            effectiveOn: string;
+            /** Format: date */
+            expiresOn: string | null;
+            expiry: components["schemas"]["ClientAgreementExpiry"];
+            /**
+             * @description Where the renewal stands (T-908, D-364); null = not decided.
+             * @enum {string|null}
+             */
+            renewalStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED" | null;
+            /** @description Agreed headcount (T-1093, D-1112); null = no commitment. */
+            committedHeadcount: number | null;
+            /**
+             * @description The service this contract covers (T-1913); null = not set.
+             * @enum {string|null}
+             */
+            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
+            /**
+             * @description Contract fee model (T-1913). The five fee fields are null for a role that may not see client rates.
+             * @enum {string|null}
+             */
+            commercialModel: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            /** @description ACTIVE deployments on this agreement now. */
+            deployedHeadcount: number;
+            /** @description How many people under the commitment; null with none or while it is met. */
+            underCommitmentBy: number | null;
+            /** @description How many files were uploaded. */
+            versionCount: number;
+            /** @description The current file. Null until one is uploaded. */
+            currentVersion: components["schemas"]["ClientAgreementVersionResponse"] | null;
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        ClientAgreementPage: {
+            items: components["schemas"]["ClientAgreementResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateClientAgreementDto: {
+            /** @enum {string} */
+            kind: "MSA" | "ADDENDUM";
+            /** @example Master services agreement 2026 */
+            title: string;
+            /**
+             * @default DRAFT
+             * @enum {string}
+             */
+            status: "DRAFT" | "ACTIVE" | "TERMINATED";
+            /**
+             * Format: date
+             * @example 2026-04-01
+             */
+            effectiveOn: string;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            expiresOn?: string | null;
+            /** @example 25 */
+            committedHeadcount?: number | null;
+            /** @enum {string|null} */
+            serviceType?: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
+            /** @enum {string|null} */
+            commercialModel?: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
+            feePaise?: number | null;
+            feeBasisPoints?: number | null;
+            minFeePaise?: number | null;
+            /** @enum {string|null} */
+            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
+        };
+        UpdateClientAgreementDto: {
+            /** @enum {string} */
+            kind?: "MSA" | "ADDENDUM";
+            /** @example Master services agreement 2026 */
+            title?: string;
+            /**
+             * @default DRAFT
+             * @enum {string}
+             */
+            status: "DRAFT" | "ACTIVE" | "TERMINATED";
+            /**
+             * Format: date
+             * @example 2026-04-01
+             */
+            effectiveOn?: string;
+            /**
+             * Format: date
+             * @example 2027-03-31
+             */
+            expiresOn?: string | null;
+            /** @example 25 */
+            committedHeadcount?: number | null;
+            /** @enum {string|null} */
+            serviceType?: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
+            /** @enum {string|null} */
+            commercialModel?: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
+            feePaise?: number | null;
+            feeBasisPoints?: number | null;
+            minFeePaise?: number | null;
+            /** @enum {string|null} */
+            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
+        };
+        ClientAgreementVersionPage: {
+            items: components["schemas"]["ClientAgreementVersionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientDocumentResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "PAN" | "INCORPORATION" | "ADDRESS_PROOF" | "OTHER";
+            label: string;
+            fileName: string;
+            /** @enum {string} */
+            mimeType: "application/pdf" | "image/jpeg" | "image/png";
+            sizeBytes: number;
+            /** Format: date-time */
+            createdAt: string;
+            uploadedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            archivedAt: string | null;
+            archivedBy: components["schemas"]["ClientManager"] | null;
+        };
+        ClientDocumentPage: {
+            items: components["schemas"]["ClientDocumentResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientGstCertificateResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description Numbered from 1. The highest is current. */
+            version: number;
+            fileName: string;
+            /** @enum {string} */
+            mimeType: "application/pdf" | "image/jpeg" | "image/png";
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+            uploadedBy: components["schemas"]["ClientManager"];
+        };
+        ClientGstCertificatePage: {
+            items: components["schemas"]["ClientGstCertificateResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientEscalationResponse: {
+            /** Format: uuid */
+            id: string;
+            client: components["schemas"]["ClientEscalationClient"];
+            /** @enum {string} */
+            status: "OPEN" | "RESOLVED";
+            note: string;
+            raisedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+            resolutionNote: string | null;
+            resolvedBy: components["schemas"]["ClientManager"] | null;
+            /** Format: date-time */
+            resolvedAt: string | null;
+        };
+        ClientEscalationPage: {
+            items: components["schemas"]["ClientEscalationResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RaiseClientEscalationDto: {
+            /** @example Client reports two joiners did not report today and wants a call. */
+            note: string;
+        };
+        ResolveClientEscalationDto: {
+            /** @example Called the client; replacements start on Monday. */
+            note: string;
+        };
+        MarkAgreementRenewalDto: {
+            /**
+             * @description RENEWED is set only by renewing with a new file.
+             * @enum {string}
+             */
+            status: "NOT_RENEWING" | "LAPSED";
+            note: string;
+        };
+        AgreementRenewalChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            fromStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED" | null;
+            /** @enum {string} */
+            toStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED";
+            /** Format: date */
+            previousExpiresOn: string | null;
+            /** Format: date */
+            newExpiresOn: string | null;
+            /** Format: date */
+            previousEffectiveOn: string | null;
+            /** Format: date */
+            newEffectiveOn: string | null;
+            versionNumber: number | null;
+            note: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AgreementRenewalChangePage: {
+            items: components["schemas"]["AgreementRenewalChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RenewalClient: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
+        AgreementRenewalItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            /** @enum {string} */
+            kind: "MSA" | "ADDENDUM";
+            title: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "TERMINATED";
+            /** Format: date */
+            effectiveOn: string;
+            /** Format: date */
+            expiresOn: string | null;
+            expiry: components["schemas"]["ClientAgreementExpiry"];
+            /**
+             * @description Where the renewal stands (T-908, D-364); null = not decided.
+             * @enum {string|null}
+             */
+            renewalStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED" | null;
+            /** @description Agreed headcount (T-1093, D-1112); null = no commitment. */
+            committedHeadcount: number | null;
+            /**
+             * @description The service this contract covers (T-1913); null = not set.
+             * @enum {string|null}
+             */
+            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
+            /**
+             * @description Contract fee model (T-1913). The five fee fields are null for a role that may not see client rates.
+             * @enum {string|null}
+             */
+            commercialModel: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            /** @description ACTIVE deployments on this agreement now. */
+            deployedHeadcount: number;
+            /** @description How many people under the commitment; null with none or while it is met. */
+            underCommitmentBy: number | null;
+            /** @description How many files were uploaded. */
+            versionCount: number;
+            /** @description The current file. Null until one is uploaded. */
+            currentVersion: components["schemas"]["ClientAgreementVersionResponse"] | null;
+            /** Format: date-time */
+            archivedAt: string | null;
+            client: components["schemas"]["RenewalClient"];
+        };
+        AgreementRenewalPage: {
+            items: components["schemas"]["AgreementRenewalItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            /** @description The Owner setting `clients.contractAlertDays` the list used. */
+            withinDays: number;
+        };
+        RateEscalationProposal: {
+            /** Format: uuid */
+            revisionId: string;
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: date-time */
+            proposedAt: string;
+        };
+        RateEscalationResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            /** @enum {string} */
+            kind: "PERCENT" | "FIXED_TERMS";
+            basisPoints: number | null;
+            terms: components["schemas"]["FeeTermsBody"] | null;
+            /** Format: date */
+            nextOn: string;
+            /** Format: date */
+            proposeFrom: string;
+            repeatMonths: number | null;
+            leadDays: number;
+            /** @enum {string} */
+            status: "ACTIVE" | "ENDED";
+            /**
+             * @description Null once the schedule has ended.
+             * @enum {string|null}
+             */
+            dueState: "SCHEDULED" | "DUE" | "OVERDUE" | null;
+            reason: string;
+            createdBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+            lastProposal: components["schemas"]["RateEscalationProposal"] | null;
+        };
+        RateEscalationPage: {
+            items: components["schemas"]["RateEscalationResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateRateEscalationDto: {
+            /** @enum {string} */
+            kind: "PERCENT" | "FIXED_TERMS";
+            /** @description PERCENT: the rise in basis points (500 = +5%). */
+            basisPoints?: number | null;
+            /** @description FIXED_TERMS: the terms to propose. */
+            terms?: components["schemas"]["SetClientCommercialDto"] | null;
+            /**
+             * Format: date
+             * @example 2027-04-01
+             */
+            nextOn: string;
+            /** @description Months between occurrences; leave out to happen once. */
+            repeatMonths?: number | null;
+            /** @description How many days before the effective day a revision may be proposed. */
+            leadDays?: number;
+            reason: string;
+        };
+        ProposeRateEscalationDto: {
+            /**
+             * Format: date
+             * @example 2027-04-01
+             */
+            effectiveFrom?: string | null;
+        };
+        RateEscalationNoteDto: {
+            note?: string | null;
+        };
+        RateEscalationChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "CREATED" | "PROPOSED" | "SKIPPED" | "ENDED";
+            /** Format: date */
+            occurrenceOn: string | null;
+            /** Format: uuid */
+            revisionId: string | null;
+            note: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RateEscalationChangePage: {
+            items: components["schemas"]["RateEscalationChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RateEscalationItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            /** @enum {string} */
+            kind: "PERCENT" | "FIXED_TERMS";
+            basisPoints: number | null;
+            terms: components["schemas"]["FeeTermsBody"] | null;
+            /** Format: date */
+            nextOn: string;
+            /** Format: date */
+            proposeFrom: string;
+            repeatMonths: number | null;
+            leadDays: number;
+            /** @enum {string} */
+            status: "ACTIVE" | "ENDED";
+            /**
+             * @description Null once the schedule has ended.
+             * @enum {string|null}
+             */
+            dueState: "SCHEDULED" | "DUE" | "OVERDUE" | null;
+            reason: string;
+            createdBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+            lastProposal: components["schemas"]["RateEscalationProposal"] | null;
+            client: components["schemas"]["RenewalClient"];
+        };
+        RateEscalationItemPage: {
+            items: components["schemas"]["RateEscalationItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         PrescreenQuestionResponse: {
             /** Format: uuid */
@@ -17259,1316 +18589,6 @@ export interface components {
         PublicClientInquiryReceiptResponse: {
             /** Format: date-time */
             receivedAt: string;
-        };
-        ClientLocationResponse: {
-            city: string;
-            state: string | null;
-            address: string | null;
-        };
-        ClientManager: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-        };
-        ClientPrimaryContact: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            email: string | null;
-            phone: string | null;
-        };
-        ClientResponse: {
-            /** Format: uuid */
-            id: string;
-            code: number;
-            name: string;
-            /** @enum {string} */
-            status: "ACTIVE" | "ON_HOLD" | "CLOSED";
-            industry: string | null;
-            gstin: string | null;
-            address: string | null;
-            city: string | null;
-            state: string | null;
-            locations: components["schemas"]["ClientLocationResponse"][];
-            billingDays: number | null;
-            creditDays: number | null;
-            replacementDeadlineDays: number | null;
-            replacementConditions: string | null;
-            /** @enum {string|null} */
-            billingCycle: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
-            /** @enum {string} */
-            dropPayoutRule: "ZERO" | "PRO_RATA" | "FULL";
-            /** @enum {string|null} */
-            feeModel: "PER_JOINING" | "PER_SELECTION" | null;
-            /** @enum {string} */
-            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
-            feePaise: number | null;
-            /** @enum {string|null} */
-            feeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
-            sourcingFeePaise: number | null;
-            sourcingFeeBasisPoints: number | null;
-            requiredSubmissionFields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
-            /** @enum {string|null} */
-            sourcingFeeCtcBasis: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
-            targetJoinings: number | null;
-            /** Format: date */
-            closingDate: string | null;
-            /** Format: date */
-            contractStartsOn: string | null;
-            /** Format: date */
-            contractEndsOn: string | null;
-            /** @description Whole India days until the contract ends (0 = today) while it ends within the alert window (7 days) on a client that is not closed or archived (T-773); otherwise null. The chip on the clients list shows exactly when this is set. */
-            contractEndsInDays: number | null;
-            /**
-             * @description Onboarding approval (T-831). Clients that existed before it are APPROVED.
-             * @enum {string}
-             */
-            approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
-            approvalDecidedBy: components["schemas"]["ClientManager"] | null;
-            /** Format: date-time */
-            approvalDecidedAt: string | null;
-            approvalReason: string | null;
-            manager: components["schemas"]["ClientManager"];
-            onboardingOwner: components["schemas"]["ClientManager"] | null;
-            primaryContact: components["schemas"]["ClientPrimaryContact"] | null;
-            /** Format: date-time */
-            archivedAt: string | null;
-            /** @description Who archived it (T-461). Null while active, and for clients archived before it was recorded. */
-            archivedBy: components["schemas"]["ClientManager"] | null;
-            customFields: {
-                [key: string]: string | number | boolean | string[];
-            };
-            /** Format: date-time */
-            createdAt: string;
-        };
-        ClientPage: {
-            items: components["schemas"]["ClientResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        ClientChangeResponse: {
-            /** Format: uuid */
-            id: string;
-            fromManager: components["schemas"]["ClientManager"] | null;
-            toManager: components["schemas"]["ClientManager"];
-            /** @enum {string|null} */
-            fromStatus: "ACTIVE" | "ON_HOLD" | "CLOSED" | null;
-            /** @enum {string} */
-            toStatus: "ACTIVE" | "ON_HOLD" | "CLOSED";
-            /** Format: date */
-            fromContractStartsOn: string | null;
-            /** Format: date */
-            toContractStartsOn: string | null;
-            /** Format: date */
-            fromContractEndsOn: string | null;
-            /** Format: date */
-            toContractEndsOn: string | null;
-            changedBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        ClientChangePage: {
-            items: components["schemas"]["ClientChangeResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        ClientFeeEditResponse: {
-            /** Format: uuid */
-            id: string;
-            fromSourcingFeePaise: number | null;
-            toSourcingFeePaise: number | null;
-            fromSourcingFeeBasisPoints: number | null;
-            toSourcingFeeBasisPoints: number | null;
-            /** @enum {string|null} */
-            fromFeeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
-            /** @enum {string|null} */
-            toFeeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
-            /** @enum {string|null} */
-            fromSourcingFeeCtcBasis: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
-            /** @enum {string|null} */
-            toSourcingFeeCtcBasis: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
-            reason: string | null;
-            changedBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        ClientFeeEditPage: {
-            items: components["schemas"]["ClientFeeEditResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        ClientCommercialEditResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @description A commercial field key (`feePaise`, `creditDays`, ...) or `agreement.<key>` for a client agreement fee term. */
-            field: string;
-            fromValue: string | null;
-            toValue: string | null;
-            reason: string | null;
-            changedBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        ClientCommercialEditPage: {
-            items: components["schemas"]["ClientCommercialEditResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        ClientApprovalFieldChange: {
-            /** @description A commercial field key (`feePaise`, `creditDays`, ...) or `agreement.<key>` for a client agreement fee term. */
-            field: string;
-            fromValue: string | null;
-            toValue: string | null;
-        };
-        ClientApprovalChangeResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            fromStatus: "PENDING" | "APPROVED" | "REJECTED";
-            /** @enum {string} */
-            toStatus: "PENDING" | "APPROVED" | "REJECTED";
-            reason: string | null;
-            changedBy: components["schemas"]["ClientManager"];
-            /** @description The field-level before and after of the commercial change that returned the client to pending; empty for a decision. Empty for a role that may not see client fees (FLOW-016). */
-            changes: components["schemas"]["ClientApprovalFieldChange"][];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        ClientApprovalChangePage: {
-            items: components["schemas"]["ClientApprovalChangeResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        DecideClientApprovalDto: {
-            /** @enum {string} */
-            decision: "APPROVED" | "REJECTED";
-            /** @description Required when rejecting. */
-            reason?: string;
-        };
-        ClientLocationDto: {
-            /** @example Pune */
-            city: string;
-            /** @example Maharashtra */
-            state?: string | null;
-            address?: string | null;
-        };
-        FeeMilestoneDto: {
-            label: string;
-            afterDays: number;
-            shareBasisPoints: number;
-        };
-        SetClientCommercialDto: {
-            /** @enum {string} */
-            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
-            feePaise?: number | null;
-            feeBasisPoints?: number | null;
-            minFeePaise?: number | null;
-            /**
-             * @description MARKUP and COST_PLUS: what the percentage is taken of.
-             * @enum {string|null}
-             */
-            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
-            slabs?: components["schemas"]["FeeSlabDto"][];
-            milestones?: components["schemas"]["FeeMilestoneDto"][];
-        };
-        CreateClientDto: {
-            /** @example Deepa Textiles Pvt Ltd */
-            name: string;
-            /** Format: uuid */
-            managerId?: string;
-            /** Format: uuid */
-            onboardingOwnerId?: string | null;
-            /**
-             * @default ON_HOLD
-             * @enum {string}
-             */
-            status: "ACTIVE" | "ON_HOLD" | "CLOSED";
-            /**
-             * @default RECRUITMENT
-             * @enum {string}
-             */
-            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
-            /** @example BFSI */
-            industry?: string | null;
-            /** @example 27AAPFU0939F1ZV */
-            gstin?: string | null;
-            address?: string | null;
-            /** @example Pune */
-            city?: string | null;
-            /** @example Maharashtra */
-            state?: string | null;
-            locations?: components["schemas"]["ClientLocationDto"][];
-            billingDays?: number | null;
-            creditDays?: number | null;
-            replacementDeadlineDays?: number | null;
-            replacementConditions?: string | null;
-            /** @enum {string|null} */
-            billingCycle?: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
-            /** @enum {string} */
-            dropPayoutRule?: "ZERO" | "PRO_RATA" | "FULL";
-            /** @enum {string} */
-            feeModel?: "PER_JOINING" | "PER_SELECTION";
-            feePaise?: number | null;
-            /** @enum {string|null} */
-            feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
-            sourcingFeePaise?: number | null;
-            sourcingFeeBasisPoints?: number | null;
-            /** @enum {string|null} */
-            sourcingFeeCtcBasis?: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
-            targetJoinings?: number | null;
-            /**
-             * Format: date
-             * @example 2027-03-31
-             */
-            closingDate?: string | null;
-            /**
-             * Format: date
-             * @example 2026-04-01
-             */
-            contractStartsOn?: string | null;
-            /**
-             * Format: date
-             * @example 2027-03-31
-             */
-            contractEndsOn?: string | null;
-            commercial?: components["schemas"]["SetClientCommercialDto"];
-            customFields?: {
-                [key: string]: (string | number | boolean | string[]) | null;
-            };
-        };
-        UpdateClientDto: {
-            /** @example Deepa Textiles Pvt Ltd */
-            name?: string;
-            /** Format: uuid */
-            managerId?: string;
-            /** Format: uuid */
-            onboardingOwnerId?: string | null;
-            /**
-             * @default ON_HOLD
-             * @enum {string}
-             */
-            status: "ACTIVE" | "ON_HOLD" | "CLOSED";
-            /**
-             * @default RECRUITMENT
-             * @enum {string}
-             */
-            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
-            /** @example BFSI */
-            industry?: string | null;
-            /** @example 27AAPFU0939F1ZV */
-            gstin?: string | null;
-            address?: string | null;
-            /** @example Pune */
-            city?: string | null;
-            /** @example Maharashtra */
-            state?: string | null;
-            locations?: components["schemas"]["ClientLocationDto"][];
-            billingDays?: number | null;
-            creditDays?: number | null;
-            replacementDeadlineDays?: number | null;
-            replacementConditions?: string | null;
-            /** @enum {string|null} */
-            billingCycle?: "MONTHLY" | "ON_JOINING" | "MILESTONE" | "QUARTERLY" | null;
-            /** @enum {string} */
-            dropPayoutRule?: "ZERO" | "PRO_RATA" | "FULL";
-            /** @enum {string} */
-            feeModel?: "PER_JOINING" | "PER_SELECTION";
-            feePaise?: number | null;
-            /** @enum {string|null} */
-            feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
-            sourcingFeePaise?: number | null;
-            sourcingFeeBasisPoints?: number | null;
-            /** @enum {string|null} */
-            sourcingFeeCtcBasis?: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
-            targetJoinings?: number | null;
-            /**
-             * Format: date
-             * @example 2027-03-31
-             */
-            closingDate?: string | null;
-            /**
-             * Format: date
-             * @example 2026-04-01
-             */
-            contractStartsOn?: string | null;
-            /**
-             * Format: date
-             * @example 2027-03-31
-             */
-            contractEndsOn?: string | null;
-            customFields?: {
-                [key: string]: (string | number | boolean | string[]) | null;
-            };
-            feeChangeReason?: string | null;
-        };
-        ClientCoverResponse: {
-            /** Format: uuid */
-            id: string;
-            fromUser: components["schemas"]["AssigneeSummary"];
-            toUser: components["schemas"]["AssigneeSummary"];
-            /** Format: date */
-            startsOn: string;
-            /** Format: date */
-            endsOn: string;
-            /** @enum {string} */
-            status: "PENDING" | "ACTIVE" | "ENDED" | "CANCELLED";
-            createdBy: components["schemas"]["AssigneeSummary"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        ClientCoverPage: {
-            items: components["schemas"]["ClientCoverResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CreateClientCoverDto: {
-            /** Format: uuid */
-            toUserId: string;
-            /**
-             * Format: date
-             * @example 2026-11-20
-             */
-            startsOn: string;
-            /**
-             * Format: date
-             * @example 2026-11-27
-             */
-            endsOn: string;
-        };
-        DefaultOnboardingOwnerResponse: {
-            owner: components["schemas"]["ClientManager"] | null;
-        };
-        SetDefaultOnboardingOwnerDto: {
-            /** Format: uuid */
-            userId: string | null;
-        };
-        OnboardingOwnerOption: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            /** @enum {string} */
-            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
-        };
-        OnboardingOwnerOptionPage: {
-            items: components["schemas"]["OnboardingOwnerOption"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        FeeMilestoneBody: {
-            label: string;
-            afterDays: number;
-            shareBasisPoints: number;
-        };
-        ClientCommercialResponse: {
-            /** @enum {string} */
-            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
-            feePaise: number | null;
-            feeBasisPoints: number | null;
-            minFeePaise: number | null;
-            /** @enum {string|null} */
-            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
-            slabs: components["schemas"]["FeeSlabBody"][];
-            milestones: components["schemas"]["FeeMilestoneBody"][];
-            version: number;
-        };
-        ClientCommercialSnapshotResponse: {
-            /** Format: uuid */
-            id: string;
-            version: number;
-            /** @enum {string} */
-            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
-            feePaise: number | null;
-            feeBasisPoints: number | null;
-            minFeePaise: number | null;
-            /** @enum {string|null} */
-            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
-            slabs: components["schemas"]["FeeSlabBody"][];
-            milestones: components["schemas"]["FeeMilestoneBody"][];
-            changedBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        ClientCommercialSnapshotPage: {
-            items: components["schemas"]["ClientCommercialSnapshotResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        FeeInstalmentBody: {
-            label: string;
-            afterDays: number;
-            amountPaise: number;
-        };
-        ClientFeeQuoteResponse: {
-            feePaise: number;
-            instalments: components["schemas"]["FeeInstalmentBody"][];
-        };
-        StaffingSiteRateResponse: {
-            site: string;
-            ratePaise: number | null;
-            rateBasisPoints: number | null;
-        };
-        ClientStaffingQuoteResponse: {
-            /** @example 2026-10 */
-            month: string;
-            /** Format: uuid */
-            revisionId: string | null;
-            /** Format: date */
-            effectiveFrom: string | null;
-            headcount: number;
-            headcountEquivalent: number;
-            payslipCount: number;
-            grossPaise: number;
-            employerContributionsPaise: number;
-            basePaise: number;
-            feePaise: number;
-            passThroughPaise: number;
-            minMonthlyPaise: number | null;
-            minHeadcount: number | null;
-            minimumWarning: string | null;
-            commitmentHeads: number;
-            commitmentPaise: number;
-            minimumTopUpPaise: number;
-            retainerPaise: number;
-            totalPaise: number;
-            siteRates: components["schemas"]["StaffingSiteRateResponse"][];
-        };
-        ScheduledMinimum: {
-            /** Format: date */
-            effectiveFrom: string;
-            minMonthlyPaise: number | null;
-            minHeadcount: number | null;
-        };
-        BillingMinimumResponse: {
-            minMonthlyPaise: number | null;
-            minHeadcount: number | null;
-            minQuarterlyPaise: number | null;
-            retainerPaise: number | null;
-            /** Format: date */
-            effectiveFrom: string | null;
-            /** Format: date-time */
-            updatedAt: string | null;
-            updatedBy: components["schemas"]["ClientManager"] | null;
-            later: components["schemas"]["ScheduledMinimum"][];
-            warning: string | null;
-        };
-        SetBillingMinimumDto: {
-            /** @description The least the month’s service fee may be, integer paise. Per head, markup and cost-plus only. */
-            minMonthlyPaise?: number | null;
-            /** @description People billed for at least this many each month. Per head only. */
-            minHeadcount?: number | null;
-            /** @description The least a calendar quarter’s service fee may total, integer paise. The shortfall is billed once, on the invoice of the quarter’s last month. Per head, markup and cost-plus only. */
-            minQuarterlyPaise?: number | null;
-            /** @description A retainer the client pays apart from the invoice, integer paise. The minimum monthly charge is billed less it; needs the minimum monthly charge. */
-            retainerPaise?: number | null;
-            /**
-             * @description The month these figures start to apply (YYYY-MM). Left out = no start month: they apply to every month before the first dated step.
-             * @example 2026-12
-             */
-            effectiveFrom?: string;
-        };
-        MinimumExceptionResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: date */
-            month: string;
-            /** @enum {string} */
-            kind: "WAIVED" | "OVERRIDE";
-            minMonthlyPaise: number | null;
-            minHeadcount: number | null;
-            reason: string;
-            createdBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            cancelledAt: string | null;
-            cancelReason: string | null;
-        };
-        MinimumExceptionPage: {
-            items: components["schemas"]["MinimumExceptionResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        AddMinimumExceptionDto: {
-            /** @example 2026-10 */
-            month: string;
-            /** @enum {string} */
-            kind: "WAIVED" | "OVERRIDE";
-            minMonthlyPaise?: number | null;
-            minHeadcount?: number | null;
-            reason: string;
-        };
-        CancelMinimumExceptionDto: {
-            reason: string;
-        };
-        MinimumChangeResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            action: "TERMS_SET" | "EXCEPTION_ADDED" | "EXCEPTION_CANCELLED" | "REQUEST_SUBMITTED" | "REQUEST_REJECTED" | "REQUEST_WITHDRAWN";
-            /** Format: date */
-            month: string | null;
-            fromMinMonthlyPaise: number | null;
-            toMinMonthlyPaise: number | null;
-            fromMinQuarterlyPaise: number | null;
-            toMinQuarterlyPaise: number | null;
-            fromRetainerPaise: number | null;
-            toRetainerPaise: number | null;
-            fromMinHeadcount: number | null;
-            toMinHeadcount: number | null;
-            note: string | null;
-            changedBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        MinimumChangePage: {
-            items: components["schemas"]["MinimumChangeResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        MinimumRequestResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: date */
-            month: string;
-            /** @enum {string} */
-            kind: "WAIVED" | "OVERRIDE";
-            minMonthlyPaise: number | null;
-            minHeadcount: number | null;
-            reason: string;
-            /** @enum {string} */
-            status: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
-            requestedBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-            decidedBy: components["schemas"]["ClientManager"] | null;
-            /** Format: date-time */
-            decidedAt: string | null;
-            decisionNote: string | null;
-        };
-        MinimumRequestPage: {
-            items: components["schemas"]["MinimumRequestResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        RequestMinimumExceptionDto: {
-            /** @example 2026-10 */
-            month: string;
-            /** @enum {string} */
-            kind: "WAIVED" | "OVERRIDE";
-            minMonthlyPaise?: number | null;
-            minHeadcount?: number | null;
-            reason: string;
-        };
-        ApproveMinimumRequestDto: {
-            note?: string | null;
-        };
-        RejectMinimumRequestDto: {
-            reason: string;
-        };
-        ClientSubmissionFieldsResponse: {
-            fields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
-        };
-        SetClientSubmissionFieldsDto: {
-            /** @description The whole list; an empty list means no extra fields. */
-            fields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
-            reason?: string | null;
-        };
-        ClientSubmissionFieldEditResponse: {
-            /** Format: uuid */
-            id: string;
-            fromFields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
-            toFields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
-            reason: string | null;
-            changedBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        ClientSubmissionFieldEditPage: {
-            items: components["schemas"]["ClientSubmissionFieldEditResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        EarlierSiteRateResponse: {
-            /** @example 2026-08 */
-            fromMonth: string | null;
-            ratePaise: number | null;
-            rateBasisPoints: number | null;
-        };
-        BillingSiteResponse: {
-            site: string;
-            costCentre: string | null;
-            gstin: string | null;
-            address: string | null;
-            /** @enum {string} */
-            taxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE";
-            ratePaise: number | null;
-            rateBasisPoints: number | null;
-            /** @example 2026-10 */
-            rateFrom: string | null;
-            earlierRates: components["schemas"]["EarlierSiteRateResponse"][];
-        };
-        SiteBillingResponse: {
-            /** @enum {string} */
-            mode: "CONSOLIDATED" | "PER_SITE";
-            sites: components["schemas"]["BillingSiteResponse"][];
-            /** Format: date-time */
-            updatedAt: string | null;
-            updatedBy: components["schemas"]["ClientManager"] | null;
-            warning: string | null;
-        };
-        BillingSiteDto: {
-            /** @description The site as written on the deployments. Spelling in capitals or with extra spaces is the same site. */
-            site: string;
-            /** @description Printed on the site’s invoice. */
-            costCentre?: string | null;
-            /**
-             * @description The site’s own GSTIN when it is registered in another state: it sets the place of supply and CGST + SGST or IGST. Empty = the client’s.
-             * @example 29AAPFU0939F1ZV
-             */
-            gstin?: string | null;
-            /** @description The billing address of that registration. Empty = the client’s. */
-            address?: string | null;
-            /**
-             * @description How the site’s invoice is taxed (D-1115). Anything but STANDARD charges no GST and prints the reason. Left out = STANDARD.
-             * @enum {string}
-             */
-            taxTreatment?: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE";
-            /** @description The site’s own monthly fee per head in paise (T-2074), for a per-head client. It replaces the contract price for this site on staffing invoices. Empty = the contract’s. */
-            ratePaise?: number | null;
-            /** @description The site’s own markup or margin in basis points (T-2074), for a markup or cost-plus client. Empty = the contract’s. */
-            rateBasisPoints?: number | null;
-            /**
-             * @description The month the site rate applies from (T-2111, D-2381), YYYY-MM. Left out = the start the saved rate already has (none = every month). Given with a changed rate, the old rate is kept for the months before it; it must be after every earlier rate’s month.
-             * @example 2026-10
-             */
-            rateFrom?: string;
-        };
-        SetSiteBillingDto: {
-            /** @enum {string} */
-            mode: "CONSOLIDATED" | "PER_SITE";
-            sites: components["schemas"]["BillingSiteDto"][];
-        };
-        SiteBillingChangeResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            action: "MODE_SET" | "SITE_SET" | "SITE_REMOVED";
-            /** @enum {string|null} */
-            fromMode: "CONSOLIDATED" | "PER_SITE" | null;
-            /** @enum {string|null} */
-            toMode: "CONSOLIDATED" | "PER_SITE" | null;
-            site: string | null;
-            fromCostCentre: string | null;
-            toCostCentre: string | null;
-            fromGstin: string | null;
-            toGstin: string | null;
-            /** @enum {string|null} */
-            fromTaxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE" | null;
-            /** @enum {string|null} */
-            toTaxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE" | null;
-            fromRatePaise: number | null;
-            toRatePaise: number | null;
-            fromRateBasisPoints: number | null;
-            toRateBasisPoints: number | null;
-            fromRateFrom: string | null;
-            toRateFrom: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            changedBy: components["schemas"]["ClientManager"];
-        };
-        SiteBillingChangePage: {
-            items: components["schemas"]["SiteBillingChangeResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        FeeRevisionResponse: {
-            /** @enum {string} */
-            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
-            feePaise: number | null;
-            feeBasisPoints: number | null;
-            minFeePaise: number | null;
-            /** @enum {string|null} */
-            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
-            slabs: components["schemas"]["FeeSlabBody"][];
-            milestones: components["schemas"]["FeeMilestoneBody"][];
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            clientId: string;
-            /** Format: date */
-            effectiveFrom: string;
-            /** Format: date */
-            effectiveTo: string | null;
-            superseded: boolean;
-            /** @enum {string} */
-            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
-            reason: string;
-            decisionNote: string | null;
-            requestedBy: components["schemas"]["ClientManager"];
-            decidedBy: components["schemas"]["ClientManager"] | null;
-            /** Format: date-time */
-            decidedAt: string | null;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        FeeRevisionPage: {
-            items: components["schemas"]["FeeRevisionResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        FeeTermsBody: {
-            /** @enum {string} */
-            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
-            feePaise: number | null;
-            feeBasisPoints: number | null;
-            minFeePaise: number | null;
-            /** @enum {string|null} */
-            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
-            slabs: components["schemas"]["FeeSlabBody"][];
-            milestones: components["schemas"]["FeeMilestoneBody"][];
-        };
-        FeeInForceResponse: {
-            /** Format: date */
-            on: string;
-            /** Format: uuid */
-            revisionId: string | null;
-            /** Format: date */
-            effectiveFrom: string | null;
-            /** Format: date */
-            effectiveTo: string | null;
-            terms: components["schemas"]["FeeTermsBody"] | null;
-        };
-        CreateFeeRevisionDto: {
-            /** @enum {string} */
-            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
-            feePaise?: number | null;
-            feeBasisPoints?: number | null;
-            minFeePaise?: number | null;
-            /**
-             * @description MARKUP and COST_PLUS: what the percentage is taken of.
-             * @enum {string|null}
-             */
-            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
-            slabs?: components["schemas"]["FeeSlabDto"][];
-            milestones?: components["schemas"]["FeeMilestoneDto"][];
-            /**
-             * Format: date
-             * @example 2026-12-01
-             */
-            effectiveFrom: string;
-            /** @example Annual rate review agreed with the client. */
-            reason: string;
-        };
-        ApproveFeeRevisionDto: {
-            note?: string | null;
-        };
-        RejectFeeRevisionDto: {
-            note: string;
-        };
-        ClientContactResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            clientId: string;
-            name: string;
-            designation: string | null;
-            email: string | null;
-            phone: string | null;
-            isPrimary: boolean;
-            /** @enum {string} */
-            function: "HR_HEAD" | "SPOKE_HR" | "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
-            /** @description 1 first call, 3 last resort (T-834). */
-            escalationLevel: number;
-            /** Format: date-time */
-            archivedAt: string | null;
-            /** @description Who archived it (T-461). Null while active. */
-            archivedBy: components["schemas"]["ClientManager"] | null;
-        };
-        ClientContactPage: {
-            items: components["schemas"]["ClientContactResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CreateClientContactDto: {
-            /** @example Deepa */
-            name: string;
-            /** @example HR Manager */
-            designation?: string | null;
-            /** @example deepa@example.test */
-            email?: string | null;
-            /** @example +91 98765 43210 */
-            phone?: string | null;
-            /** @default false */
-            isPrimary: boolean;
-            /** @enum {string} */
-            function?: "HR_HEAD" | "SPOKE_HR" | "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
-            escalationLevel?: number;
-        };
-        UpdateClientContactDto: {
-            /** @example Deepa */
-            name?: string;
-            /** @example HR Manager */
-            designation?: string | null;
-            /** @example deepa@example.test */
-            email?: string | null;
-            /** @example +91 98765 43210 */
-            phone?: string | null;
-            /** @default false */
-            isPrimary: boolean;
-            /** @enum {string} */
-            function?: "HR_HEAD" | "SPOKE_HR" | "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
-            escalationLevel?: number;
-        };
-        ClientAgreementExpiry: {
-            /** @enum {string} */
-            state: "NONE" | "OK" | "EXPIRING" | "EXPIRED";
-            /** @description Whole India days to expiry; negative once expired; null with none. */
-            daysLeft: number | null;
-        };
-        ClientAgreementVersionResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @description Numbered from 1. The highest is current. */
-            version: number;
-            fileName: string;
-            mimeType: string;
-            sizeBytes: number;
-            /** Format: date-time */
-            uploadedAt: string;
-            uploadedBy: components["schemas"]["ClientManager"];
-        };
-        ClientAgreementResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            clientId: string;
-            /** @enum {string} */
-            kind: "MSA" | "ADDENDUM";
-            title: string;
-            /** @enum {string} */
-            status: "DRAFT" | "ACTIVE" | "TERMINATED";
-            /** Format: date */
-            effectiveOn: string;
-            /** Format: date */
-            expiresOn: string | null;
-            expiry: components["schemas"]["ClientAgreementExpiry"];
-            /**
-             * @description Where the renewal stands (T-908, D-364); null = not decided.
-             * @enum {string|null}
-             */
-            renewalStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED" | null;
-            /** @description Agreed headcount (T-1093, D-1112); null = no commitment. */
-            committedHeadcount: number | null;
-            /**
-             * @description The service this contract covers (T-1913); null = not set.
-             * @enum {string|null}
-             */
-            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
-            /**
-             * @description Contract fee model (T-1913). The five fee fields are null for a role that may not see client rates.
-             * @enum {string|null}
-             */
-            commercialModel: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
-            feePaise: number | null;
-            feeBasisPoints: number | null;
-            minFeePaise: number | null;
-            /** @enum {string|null} */
-            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
-            /** @description ACTIVE deployments on this agreement now. */
-            deployedHeadcount: number;
-            /** @description How many people under the commitment; null with none or while it is met. */
-            underCommitmentBy: number | null;
-            /** @description How many files were uploaded. */
-            versionCount: number;
-            /** @description The current file. Null until one is uploaded. */
-            currentVersion: components["schemas"]["ClientAgreementVersionResponse"] | null;
-            /** Format: date-time */
-            archivedAt: string | null;
-        };
-        ClientAgreementPage: {
-            items: components["schemas"]["ClientAgreementResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CreateClientAgreementDto: {
-            /** @enum {string} */
-            kind: "MSA" | "ADDENDUM";
-            /** @example Master services agreement 2026 */
-            title: string;
-            /**
-             * @default DRAFT
-             * @enum {string}
-             */
-            status: "DRAFT" | "ACTIVE" | "TERMINATED";
-            /**
-             * Format: date
-             * @example 2026-04-01
-             */
-            effectiveOn: string;
-            /**
-             * Format: date
-             * @example 2027-03-31
-             */
-            expiresOn?: string | null;
-            /** @example 25 */
-            committedHeadcount?: number | null;
-            /** @enum {string|null} */
-            serviceType?: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
-            /** @enum {string|null} */
-            commercialModel?: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
-            feePaise?: number | null;
-            feeBasisPoints?: number | null;
-            minFeePaise?: number | null;
-            /** @enum {string|null} */
-            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
-        };
-        UpdateClientAgreementDto: {
-            /** @enum {string} */
-            kind?: "MSA" | "ADDENDUM";
-            /** @example Master services agreement 2026 */
-            title?: string;
-            /**
-             * @default DRAFT
-             * @enum {string}
-             */
-            status: "DRAFT" | "ACTIVE" | "TERMINATED";
-            /**
-             * Format: date
-             * @example 2026-04-01
-             */
-            effectiveOn?: string;
-            /**
-             * Format: date
-             * @example 2027-03-31
-             */
-            expiresOn?: string | null;
-            /** @example 25 */
-            committedHeadcount?: number | null;
-            /** @enum {string|null} */
-            serviceType?: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
-            /** @enum {string|null} */
-            commercialModel?: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
-            feePaise?: number | null;
-            feeBasisPoints?: number | null;
-            minFeePaise?: number | null;
-            /** @enum {string|null} */
-            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
-        };
-        ClientAgreementVersionPage: {
-            items: components["schemas"]["ClientAgreementVersionResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        ClientDocumentResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "PAN" | "INCORPORATION" | "ADDRESS_PROOF" | "OTHER";
-            label: string;
-            fileName: string;
-            /** @enum {string} */
-            mimeType: "application/pdf" | "image/jpeg" | "image/png";
-            sizeBytes: number;
-            /** Format: date-time */
-            createdAt: string;
-            uploadedBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            archivedAt: string | null;
-            archivedBy: components["schemas"]["ClientManager"] | null;
-        };
-        ClientDocumentPage: {
-            items: components["schemas"]["ClientDocumentResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        ClientGstCertificateResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @description Numbered from 1. The highest is current. */
-            version: number;
-            fileName: string;
-            /** @enum {string} */
-            mimeType: "application/pdf" | "image/jpeg" | "image/png";
-            sizeBytes: number;
-            /** Format: date-time */
-            uploadedAt: string;
-            uploadedBy: components["schemas"]["ClientManager"];
-        };
-        ClientGstCertificatePage: {
-            items: components["schemas"]["ClientGstCertificateResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        ClientEscalationResponse: {
-            /** Format: uuid */
-            id: string;
-            client: components["schemas"]["ClientEscalationClient"];
-            /** @enum {string} */
-            status: "OPEN" | "RESOLVED";
-            note: string;
-            raisedBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-            resolutionNote: string | null;
-            resolvedBy: components["schemas"]["ClientManager"] | null;
-            /** Format: date-time */
-            resolvedAt: string | null;
-        };
-        ClientEscalationPage: {
-            items: components["schemas"]["ClientEscalationResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        RaiseClientEscalationDto: {
-            /** @example Client reports two joiners did not report today and wants a call. */
-            note: string;
-        };
-        ResolveClientEscalationDto: {
-            /** @example Called the client; replacements start on Monday. */
-            note: string;
-        };
-        MarkAgreementRenewalDto: {
-            /**
-             * @description RENEWED is set only by renewing with a new file.
-             * @enum {string}
-             */
-            status: "NOT_RENEWING" | "LAPSED";
-            note: string;
-        };
-        AgreementRenewalChangeResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string|null} */
-            fromStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED" | null;
-            /** @enum {string} */
-            toStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED";
-            /** Format: date */
-            previousExpiresOn: string | null;
-            /** Format: date */
-            newExpiresOn: string | null;
-            /** Format: date */
-            previousEffectiveOn: string | null;
-            /** Format: date */
-            newEffectiveOn: string | null;
-            versionNumber: number | null;
-            note: string | null;
-            changedBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        AgreementRenewalChangePage: {
-            items: components["schemas"]["AgreementRenewalChangeResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        RenewalClient: {
-            /** Format: uuid */
-            id: string;
-            code: number;
-            name: string;
-        };
-        AgreementRenewalItem: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            clientId: string;
-            /** @enum {string} */
-            kind: "MSA" | "ADDENDUM";
-            title: string;
-            /** @enum {string} */
-            status: "DRAFT" | "ACTIVE" | "TERMINATED";
-            /** Format: date */
-            effectiveOn: string;
-            /** Format: date */
-            expiresOn: string | null;
-            expiry: components["schemas"]["ClientAgreementExpiry"];
-            /**
-             * @description Where the renewal stands (T-908, D-364); null = not decided.
-             * @enum {string|null}
-             */
-            renewalStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED" | null;
-            /** @description Agreed headcount (T-1093, D-1112); null = no commitment. */
-            committedHeadcount: number | null;
-            /**
-             * @description The service this contract covers (T-1913); null = not set.
-             * @enum {string|null}
-             */
-            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
-            /**
-             * @description Contract fee model (T-1913). The five fee fields are null for a role that may not see client rates.
-             * @enum {string|null}
-             */
-            commercialModel: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
-            feePaise: number | null;
-            feeBasisPoints: number | null;
-            minFeePaise: number | null;
-            /** @enum {string|null} */
-            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
-            /** @description ACTIVE deployments on this agreement now. */
-            deployedHeadcount: number;
-            /** @description How many people under the commitment; null with none or while it is met. */
-            underCommitmentBy: number | null;
-            /** @description How many files were uploaded. */
-            versionCount: number;
-            /** @description The current file. Null until one is uploaded. */
-            currentVersion: components["schemas"]["ClientAgreementVersionResponse"] | null;
-            /** Format: date-time */
-            archivedAt: string | null;
-            client: components["schemas"]["RenewalClient"];
-        };
-        AgreementRenewalPage: {
-            items: components["schemas"]["AgreementRenewalItem"][];
-            total: number;
-            page: number;
-            pageSize: number;
-            /** @description The Owner setting `clients.contractAlertDays` the list used. */
-            withinDays: number;
-        };
-        RateEscalationProposal: {
-            /** Format: uuid */
-            revisionId: string;
-            /** Format: date */
-            effectiveFrom: string;
-            /** Format: date-time */
-            proposedAt: string;
-        };
-        RateEscalationResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            clientId: string;
-            /** @enum {string} */
-            kind: "PERCENT" | "FIXED_TERMS";
-            basisPoints: number | null;
-            terms: components["schemas"]["FeeTermsBody"] | null;
-            /** Format: date */
-            nextOn: string;
-            /** Format: date */
-            proposeFrom: string;
-            repeatMonths: number | null;
-            leadDays: number;
-            /** @enum {string} */
-            status: "ACTIVE" | "ENDED";
-            /**
-             * @description Null once the schedule has ended.
-             * @enum {string|null}
-             */
-            dueState: "SCHEDULED" | "DUE" | "OVERDUE" | null;
-            reason: string;
-            createdBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-            lastProposal: components["schemas"]["RateEscalationProposal"] | null;
-        };
-        RateEscalationPage: {
-            items: components["schemas"]["RateEscalationResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CreateRateEscalationDto: {
-            /** @enum {string} */
-            kind: "PERCENT" | "FIXED_TERMS";
-            /** @description PERCENT: the rise in basis points (500 = +5%). */
-            basisPoints?: number | null;
-            /** @description FIXED_TERMS: the terms to propose. */
-            terms?: components["schemas"]["SetClientCommercialDto"] | null;
-            /**
-             * Format: date
-             * @example 2027-04-01
-             */
-            nextOn: string;
-            /** @description Months between occurrences; leave out to happen once. */
-            repeatMonths?: number | null;
-            /** @description How many days before the effective day a revision may be proposed. */
-            leadDays?: number;
-            reason: string;
-        };
-        ProposeRateEscalationDto: {
-            /**
-             * Format: date
-             * @example 2027-04-01
-             */
-            effectiveFrom?: string | null;
-        };
-        RateEscalationNoteDto: {
-            note?: string | null;
-        };
-        RateEscalationChangeResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            action: "CREATED" | "PROPOSED" | "SKIPPED" | "ENDED";
-            /** Format: date */
-            occurrenceOn: string | null;
-            /** Format: uuid */
-            revisionId: string | null;
-            note: string | null;
-            changedBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        RateEscalationChangePage: {
-            items: components["schemas"]["RateEscalationChangeResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        RateEscalationItem: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            clientId: string;
-            /** @enum {string} */
-            kind: "PERCENT" | "FIXED_TERMS";
-            basisPoints: number | null;
-            terms: components["schemas"]["FeeTermsBody"] | null;
-            /** Format: date */
-            nextOn: string;
-            /** Format: date */
-            proposeFrom: string;
-            repeatMonths: number | null;
-            leadDays: number;
-            /** @enum {string} */
-            status: "ACTIVE" | "ENDED";
-            /**
-             * @description Null once the schedule has ended.
-             * @enum {string|null}
-             */
-            dueState: "SCHEDULED" | "DUE" | "OVERDUE" | null;
-            reason: string;
-            createdBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-            lastProposal: components["schemas"]["RateEscalationProposal"] | null;
-            client: components["schemas"]["RenewalClient"];
-        };
-        RateEscalationItemPage: {
-            items: components["schemas"]["RateEscalationItem"][];
-            total: number;
-            page: number;
-            pageSize: number;
         };
         DataLogEntryResponse: {
             /** Format: uuid */
@@ -34689,6 +34709,2797 @@ export interface operations {
             };
         };
     };
+    ClientsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "ACTIVE" | "ON_HOLD" | "CLOSED";
+                approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
+                serviceType?: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
+                /** @description PENDING: clients with a pending fee revision waiting for a decision (excluding the caller's own request unless Owner). */
+                feeRevision?: "PENDING";
+                managerId?: string;
+                sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientPage"];
+                };
+            };
+        };
+    };
+    ClientsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description Invalid input or manager. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A Manager named another manager or sent commercial terms (Owner only). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateClientDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description Invalid input or manager. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A Manager named another manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientChangePage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_feeEdits: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientFeeEditPage"];
+                };
+            };
+            /** @description Not the Owner, a Manager or Accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_commercialEdits: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCommercialEditPage"];
+                };
+            };
+            /** @description Not the Owner, a Manager or Accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_approvalChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientApprovalChangePage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_decideApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideClientApprovalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description A rejection without a reason. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TL and Accounts cannot decide. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already in that state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCoversController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCoverPage"];
+                };
+            };
+            /** @description Only the Owner or a Manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCoversController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientCoverDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCoverResponse"];
+                };
+            };
+            /** @description Dates or person not allowed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not a client you run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client already has a cover. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCoversController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                coverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCoverResponse"];
+                };
+            };
+            /** @description Not found or not your cover. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already finished. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OnboardingOwnerController_getDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultOnboardingOwnerResponse"];
+                };
+            };
+        };
+    };
+    OnboardingOwnerController_setDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDefaultOnboardingOwnerDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultOnboardingOwnerResponse"];
+                };
+            };
+            /** @description Not an active Owner, Manager or Team Lead. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OnboardingOwnerController_options: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                managerId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingOwnerOptionPage"];
+                };
+            };
+            /** @description A Manager asking for another Manager's people. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCommercialController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCommercialResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCommercialController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetClientCommercialDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCommercialResponse"];
+                };
+            };
+            /** @description The terms do not add up. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCommercialController_history: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCommercialSnapshotPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCommercialController_quote: {
+        parameters: {
+            query: {
+                ctcPaise: number;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientFeeQuoteResponse"];
+                };
+            };
+            /** @description The terms cannot price this CTC. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCommercialController_staffingQuote: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientStaffingQuoteResponse"];
+                };
+            };
+            /** @description The terms are not a staffing model. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingMinimumResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetBillingMinimumDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingMinimumResponse"];
+                };
+            };
+            /** @description The figures do not fit the fee model. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_exceptions: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                includeCancelled?: boolean;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumExceptionPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_addException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddMinimumExceptionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumExceptionResponse"];
+                };
+            };
+            /** @description The exception does not add up. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The month has an exception or is already invoiced. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_cancelException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelMinimumExceptionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumExceptionResponse"];
+                };
+            };
+            /** @description Not found, outside your clients or already cancelled. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumChangePage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_listRequests: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumRequestPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestMinimumExceptionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumRequestResponse"];
+                };
+            };
+            /** @description The request does not add up. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The month has an exception or a request waiting. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_approveRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveMinimumRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumRequestResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Decided already, or the month can no longer take it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_rejectRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectMinimumRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumRequestResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Decided already. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_withdrawRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumRequestResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Decided already. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientSubmissionFieldsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSubmissionFieldsResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientSubmissionFieldsController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetClientSubmissionFieldsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSubmissionFieldsResponse"];
+                };
+            };
+            /** @description A field outside the allowed list. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientSubmissionFieldsController_history: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSubmissionFieldEditPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientSiteBillingController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteBillingResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientSiteBillingController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSiteBillingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteBillingResponse"];
+                };
+            };
+            /** @description The mode does not fit the fee model. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientSiteBillingController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteBillingChangePage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FeeRevisionsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeRevisionPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FeeRevisionsController_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFeeRevisionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeRevisionResponse"];
+                };
+            };
+            /** @description The terms do not add up, the day is past, or nothing changes. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description One revision is already waiting. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FeeRevisionsController_inForce: {
+        parameters: {
+            query: {
+                on: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeInForceResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FeeRevisionsController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveFeeRevisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeRevisionResponse"];
+                };
+            };
+            /** @description Your own request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already decided, or the day passed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FeeRevisionsController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectFeeRevisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeRevisionResponse"];
+                };
+            };
+            /** @description Your own request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already decided. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FeeRevisionsController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeRevisionResponse"];
+                };
+            };
+            /** @description Only the requester can cancel. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already decided. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientContactsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description primary: primary contact first, then name. escalation: by function, then escalation level, then name (the matrix, T-834). */
+                order?: "primary" | "escalation";
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientContactPage"];
+                };
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientContactsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientContactDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientContactResponse"];
+                };
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientContactsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateClientContactDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientContactResponse"];
+                };
+            };
+            /** @description Contact not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientContactsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientContactResponse"];
+                };
+            };
+            /** @description Contact not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                kind?: "MSA" | "ADDENDUM";
+                status?: "DRAFT" | "ACTIVE" | "TERMINATED";
+                /** @description Also list archived agreements. */
+                archived?: boolean;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementPage"];
+                };
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientAgreementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementResponse"];
+                };
+            };
+            /** @description Invalid body or expiry before effective date. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateClientAgreementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementResponse"];
+                };
+            };
+            /** @description Invalid body or expiry before effective date. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agreement not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementResponse"];
+                };
+            };
+            /** @description Agreement not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_versions: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementVersionPage"];
+                };
+            };
+            /** @description Agreement not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description A PDF, at most 2 MB. Becomes the next version. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementVersionResponse"];
+                };
+            };
+            /** @description No file, not a PDF, or larger than 2 MB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agreement not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementsController_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Not found, not yours, or no such version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDocumentsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                kind?: "PAN" | "INCORPORATION" | "ADDRESS_PROOF" | "OTHER";
+                /** @description Also list archived documents (Owner and Manager). */
+                archived?: boolean;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDocumentPage"];
+                };
+            };
+            /** @description Archived documents asked for by a TL or Accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDocumentsController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        /** @description A PDF, JPG or PNG, at most 2 MB, with its kind and name. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** @enum {string} */
+                    kind: "PAN" | "INCORPORATION" | "ADDRESS_PROOF" | "OTHER";
+                    label: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDocumentResponse"];
+                };
+            };
+            /** @description No file, not a PDF, JPG or PNG, larger than 2 MB, or no kind or name. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDocumentsController_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientDocumentsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDocumentResponse"];
+                };
+            };
+            /** @description Not found, already archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientGstCertificatesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientGstCertificatePage"];
+                };
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientGstCertificatesController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        /** @description A PDF, JPG or PNG, at most 2 MB. Becomes the next version. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientGstCertificateResponse"];
+                };
+            };
+            /** @description No file, not a PDF, JPG or PNG, or larger than 2 MB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientGstCertificatesController_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description Not found, not yours, or no such version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientEscalationsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "OPEN" | "RESOLVED";
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientEscalationPage"];
+                };
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientEscalationsController_raise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaiseClientEscalationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientEscalationResponse"];
+                };
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientEscalationsController_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveClientEscalationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientEscalationResponse"];
+                };
+            };
+            /** @description Escalation not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already resolved. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AllClientEscalationsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "OPEN" | "RESOLVED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientEscalationPage"];
+                };
+            };
+        };
+    };
+    ClientAgreementRenewalsController_renew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** Format: date */
+                    expiresOn: string;
+                    /** Format: date */
+                    effectiveOn?: string;
+                    note?: string;
+                    alsoMoveClientContractEnd?: boolean;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementResponse"];
+                };
+            };
+            /** @description No file, not a PDF, over 2 MB, or the new dates do not fit (also a client contract end before its start). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agreement not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The agreement is terminated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementRenewalsController_mark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkAgreementRenewalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementResponse"];
+                };
+            };
+            /** @description Agreement not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already so, terminated, or lapsed before the expiry date. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementRenewalsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementRenewalChangePage"];
+                };
+            };
+            /** @description Agreement not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AgreementRenewalsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                view?: "OPEN" | "RENEWED" | "NOT_RENEWING" | "LAPSED";
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementRenewalPage"];
+                };
+            };
+        };
+    };
+    ClientRateEscalationsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientRateEscalationsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRateEscalationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationResponse"];
+                };
+            };
+            /** @description The schedule does not fit its kind, or the terms are invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client already has an active schedule. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientRateEscalationsController_propose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeRateEscalationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationResponse"];
+                };
+            };
+            /** @description Not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not due yet, a revision is already waiting, or the schedule ended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientRateEscalationsController_skip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RateEscalationNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationResponse"];
+                };
+            };
+            /** @description Not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The schedule ended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientRateEscalationsController_end: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RateEscalationNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationResponse"];
+                };
+            };
+            /** @description Not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The schedule already ended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientRateEscalationsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationChangePage"];
+                };
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RateEscalationsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "ACTIVE" | "ENDED";
+                /** @description Only active schedules whose revision may be proposed now. */
+                due?: boolean;
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationItemPage"];
+                };
+            };
+        };
+    };
     PrescreeningController_list: {
         parameters: {
             query?: {
@@ -38202,2797 +41013,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    ClientsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                status?: "ACTIVE" | "ON_HOLD" | "CLOSED";
-                approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
-                serviceType?: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
-                /** @description PENDING: clients with a pending fee revision waiting for a decision (excluding the caller's own request unless Owner). */
-                feeRevision?: "PENDING";
-                managerId?: string;
-                sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientPage"];
-                };
-            };
-        };
-    };
-    ClientsController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateClientDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientResponse"];
-                };
-            };
-            /** @description Invalid input or manager. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A Manager named another manager or sent commercial terms (Owner only). */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientsController_findOne: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientResponse"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientsController_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateClientDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientResponse"];
-                };
-            };
-            /** @description Invalid input or manager. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A Manager named another manager. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientsController_changes: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientChangePage"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientsController_feeEdits: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientFeeEditPage"];
-                };
-            };
-            /** @description Not the Owner, a Manager or Accounts. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientsController_commercialEdits: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientCommercialEditPage"];
-                };
-            };
-            /** @description Not the Owner, a Manager or Accounts. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientsController_approvalChanges: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientApprovalChangePage"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientsController_decideApproval: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DecideClientApprovalDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientResponse"];
-                };
-            };
-            /** @description A rejection without a reason. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description TL and Accounts cannot decide. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already in that state. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientsController_archive: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientResponse"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientCoversController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientCoverPage"];
-                };
-            };
-            /** @description Only the Owner or a Manager. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientCoversController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateClientCoverDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientCoverResponse"];
-                };
-            };
-            /** @description Dates or person not allowed. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or not a client you run. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The client already has a cover. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientCoversController_cancel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                coverId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientCoverResponse"];
-                };
-            };
-            /** @description Not found or not your cover. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already finished. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    OnboardingOwnerController_getDefault: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DefaultOnboardingOwnerResponse"];
-                };
-            };
-        };
-    };
-    OnboardingOwnerController_setDefault: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetDefaultOnboardingOwnerDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DefaultOnboardingOwnerResponse"];
-                };
-            };
-            /** @description Not an active Owner, Manager or Team Lead. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    OnboardingOwnerController_options: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                managerId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OnboardingOwnerOptionPage"];
-                };
-            };
-            /** @description A Manager asking for another Manager's people. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientCommercialController_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientCommercialResponse"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientCommercialController_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetClientCommercialDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientCommercialResponse"];
-                };
-            };
-            /** @description The terms do not add up. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientCommercialController_history: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientCommercialSnapshotPage"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientCommercialController_quote: {
-        parameters: {
-            query: {
-                ctcPaise: number;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientFeeQuoteResponse"];
-                };
-            };
-            /** @description The terms cannot price this CTC. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientCommercialController_staffingQuote: {
-        parameters: {
-            query: {
-                month: string;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientStaffingQuoteResponse"];
-                };
-            };
-            /** @description The terms are not a staffing model. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientBillingMinimumController_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BillingMinimumResponse"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientBillingMinimumController_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetBillingMinimumDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BillingMinimumResponse"];
-                };
-            };
-            /** @description The figures do not fit the fee model. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientBillingMinimumController_exceptions: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                includeCancelled?: boolean;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MinimumExceptionPage"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientBillingMinimumController_addException: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AddMinimumExceptionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MinimumExceptionResponse"];
-                };
-            };
-            /** @description The exception does not add up. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The month has an exception or is already invoiced. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientBillingMinimumController_cancelException: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CancelMinimumExceptionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MinimumExceptionResponse"];
-                };
-            };
-            /** @description Not found, outside your clients or already cancelled. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientBillingMinimumController_changes: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MinimumChangePage"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientBillingMinimumController_listRequests: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MinimumRequestPage"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientBillingMinimumController_request: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RequestMinimumExceptionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MinimumRequestResponse"];
-                };
-            };
-            /** @description The request does not add up. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The month has an exception or a request waiting. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientBillingMinimumController_approveRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ApproveMinimumRequestDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MinimumRequestResponse"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Decided already, or the month can no longer take it. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientBillingMinimumController_rejectRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RejectMinimumRequestDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MinimumRequestResponse"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Decided already. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientBillingMinimumController_withdrawRequest: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MinimumRequestResponse"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Decided already. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientSubmissionFieldsController_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientSubmissionFieldsResponse"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientSubmissionFieldsController_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetClientSubmissionFieldsDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientSubmissionFieldsResponse"];
-                };
-            };
-            /** @description A field outside the allowed list. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientSubmissionFieldsController_history: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientSubmissionFieldEditPage"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientSiteBillingController_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SiteBillingResponse"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientSiteBillingController_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetSiteBillingDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SiteBillingResponse"];
-                };
-            };
-            /** @description The mode does not fit the fee model. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientSiteBillingController_changes: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SiteBillingChangePage"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FeeRevisionsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeeRevisionPage"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FeeRevisionsController_request: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateFeeRevisionDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeeRevisionResponse"];
-                };
-            };
-            /** @description The terms do not add up, the day is past, or nothing changes. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description One revision is already waiting. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FeeRevisionsController_inForce: {
-        parameters: {
-            query: {
-                on: string;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeeInForceResponse"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FeeRevisionsController_approve: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ApproveFeeRevisionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeeRevisionResponse"];
-                };
-            };
-            /** @description Your own request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already decided, or the day passed. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FeeRevisionsController_reject: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RejectFeeRevisionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeeRevisionResponse"];
-                };
-            };
-            /** @description Your own request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already decided. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    FeeRevisionsController_cancel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeeRevisionResponse"];
-                };
-            };
-            /** @description Only the requester can cancel. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already decided. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientContactsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                /** @description primary: primary contact first, then name. escalation: by function, then escalation level, then name (the matrix, T-834). */
-                order?: "primary" | "escalation";
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientContactPage"];
-                };
-            };
-            /** @description Client not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientContactsController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateClientContactDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientContactResponse"];
-                };
-            };
-            /** @description Client not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientContactsController_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateClientContactDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientContactResponse"];
-                };
-            };
-            /** @description Contact not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientContactsController_archive: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientContactResponse"];
-                };
-            };
-            /** @description Contact not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientAgreementsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                kind?: "MSA" | "ADDENDUM";
-                status?: "DRAFT" | "ACTIVE" | "TERMINATED";
-                /** @description Also list archived agreements. */
-                archived?: boolean;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientAgreementPage"];
-                };
-            };
-            /** @description Client not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientAgreementsController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateClientAgreementDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientAgreementResponse"];
-                };
-            };
-            /** @description Invalid body or expiry before effective date. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Client not found, archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientAgreementsController_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateClientAgreementDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientAgreementResponse"];
-                };
-            };
-            /** @description Invalid body or expiry before effective date. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Agreement not found, archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientAgreementsController_archive: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientAgreementResponse"];
-                };
-            };
-            /** @description Agreement not found, archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientAgreementsController_versions: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientAgreementVersionPage"];
-                };
-            };
-            /** @description Agreement not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientAgreementsController_upload: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description A PDF, at most 2 MB. Becomes the next version. */
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientAgreementVersionResponse"];
-                };
-            };
-            /** @description No file, not a PDF, or larger than 2 MB. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Agreement not found, archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientAgreementsController_download: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-                version: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The version file, as an attachment. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": string;
-                };
-            };
-            /** @description Not found, not yours, or no such version. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientDocumentsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                kind?: "PAN" | "INCORPORATION" | "ADDRESS_PROOF" | "OTHER";
-                /** @description Also list archived documents (Owner and Manager). */
-                archived?: boolean;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientDocumentPage"];
-                };
-            };
-            /** @description Archived documents asked for by a TL or Accounts. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Client not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientDocumentsController_upload: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        /** @description A PDF, JPG or PNG, at most 2 MB, with its kind and name. */
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                    /** @enum {string} */
-                    kind: "PAN" | "INCORPORATION" | "ADDRESS_PROOF" | "OTHER";
-                    label: string;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientDocumentResponse"];
-                };
-            };
-            /** @description No file, not a PDF, JPG or PNG, larger than 2 MB, or no kind or name. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Client not found, archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientDocumentsController_download: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The document file, as an attachment. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": string;
-                    "image/jpeg": string;
-                    "image/png": string;
-                };
-            };
-            /** @description Not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientDocumentsController_archive: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientDocumentResponse"];
-                };
-            };
-            /** @description Not found, already archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientGstCertificatesController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientGstCertificatePage"];
-                };
-            };
-            /** @description Client not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientGstCertificatesController_upload: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        /** @description A PDF, JPG or PNG, at most 2 MB. Becomes the next version. */
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientGstCertificateResponse"];
-                };
-            };
-            /** @description No file, not a PDF, JPG or PNG, or larger than 2 MB. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Client not found, archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientGstCertificatesController_download: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                version: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The version file, as an attachment. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": string;
-                    "image/jpeg": string;
-                    "image/png": string;
-                };
-            };
-            /** @description Not found, not yours, or no such version. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientEscalationsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                status?: "OPEN" | "RESOLVED";
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientEscalationPage"];
-                };
-            };
-            /** @description Client not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientEscalationsController_raise: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RaiseClientEscalationDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientEscalationResponse"];
-                };
-            };
-            /** @description Client not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientEscalationsController_resolve: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResolveClientEscalationDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientEscalationResponse"];
-                };
-            };
-            /** @description Escalation not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already resolved. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AllClientEscalationsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                status?: "OPEN" | "RESOLVED";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientEscalationPage"];
-                };
-            };
-        };
-    };
-    ClientAgreementRenewalsController_renew: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                    /** Format: date */
-                    expiresOn: string;
-                    /** Format: date */
-                    effectiveOn?: string;
-                    note?: string;
-                    alsoMoveClientContractEnd?: boolean;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientAgreementResponse"];
-                };
-            };
-            /** @description No file, not a PDF, over 2 MB, or the new dates do not fit (also a client contract end before its start). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Agreement not found, archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The agreement is terminated. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientAgreementRenewalsController_mark: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MarkAgreementRenewalDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientAgreementResponse"];
-                };
-            };
-            /** @description Agreement not found, archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already so, terminated, or lapsed before the expiry date. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientAgreementRenewalsController_changes: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgreementRenewalChangePage"];
-                };
-            };
-            /** @description Agreement not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AgreementRenewalsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                view?: "OPEN" | "RENEWED" | "NOT_RENEWING" | "LAPSED";
-                clientId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgreementRenewalPage"];
-                };
-            };
-        };
-    };
-    ClientRateEscalationsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateEscalationPage"];
-                };
-            };
-            /** @description Not found or outside your clients. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientRateEscalationsController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateRateEscalationDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateEscalationResponse"];
-                };
-            };
-            /** @description The schedule does not fit its kind, or the terms are invalid. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Client not found, archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The client already has an active schedule. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientRateEscalationsController_propose: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProposeRateEscalationDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateEscalationResponse"];
-                };
-            };
-            /** @description Not found, archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not due yet, a revision is already waiting, or the schedule ended. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientRateEscalationsController_skip: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RateEscalationNoteDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateEscalationResponse"];
-                };
-            };
-            /** @description Not found, archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The schedule ended. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientRateEscalationsController_end: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RateEscalationNoteDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateEscalationResponse"];
-                };
-            };
-            /** @description Not found, archived, or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The schedule already ended. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientRateEscalationsController_changes: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateEscalationChangePage"];
-                };
-            };
-            /** @description Not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    RateEscalationsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                status?: "ACTIVE" | "ENDED";
-                /** @description Only active schedules whose revision may be proposed now. */
-                due?: boolean;
-                clientId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RateEscalationItemPage"];
-                };
             };
         };
     };

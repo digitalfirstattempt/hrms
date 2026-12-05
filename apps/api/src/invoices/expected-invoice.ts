@@ -396,6 +396,39 @@ export function joiningFeeInput(
   };
 }
 
+/** A joining with no snapshot taken yet: every `rate*` column null, so the live JD and client terms price it. */
+const NO_SNAPSHOT = {
+  rateSnapshotAt: null,
+  rateFeePaise: null,
+  rateFeePercentBp: null,
+  rateReplacementDays: null,
+  rateFeeCtcBasis: null,
+  rateMonthlyTakeHomePaise: null,
+  rateFeeSlabs: null,
+  ratePaymentTermsDays: null,
+} as const;
+
+/**
+ * What the fee of a placement on a requirement is worked out from before anyone has joined (T-2431, CH-04): the live
+ * approved JD override and the client's terms in force, with the estimated annual CTC and no take-home. It is
+ * `joiningFeeInput` over a joining with no snapshot, so the fee chain is the raise's and is not copied.
+ */
+export function requirementFeeInput(
+  requirement: JoiningFeeRow['submission']['requirement'],
+  terms: CommercialTerms | null,
+  annualCtcPaise: number | null,
+) {
+  return joiningFeeInput(
+    {
+      ...NO_SNAPSHOT,
+      annualCtcPaise,
+      monthlyTakeHomePaise: null,
+      submission: { requirement },
+    },
+    terms,
+  );
+}
+
 /**
  * The credit days a joining's invoice is due after (T-2151, D-2451): the approved JD's payment terms (copied at
  * Joined), else the client's credit days, else the agency's default due days.

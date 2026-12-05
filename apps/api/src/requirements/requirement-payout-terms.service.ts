@@ -11,10 +11,18 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { requirementScope } from '../common/data-scope.js';
+import { indiaDay } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  payoutMarginOf,
+  REQUIREMENT_MARGIN_SELECT,
+  requirementClientFee,
+  type RequirementClientFee,
+} from './payout-margin.js';
 import { MAX_UNSET_VENDORS } from './dto/requirement-payout-term.dto.js';
 import type {
   RequirementPayoutTermPage,
@@ -73,8 +81,26 @@ export function slabsOf(
   return tiers.sort((a, b) => a.fromJoinings - b.fromJoinings);
 }
 
+/** A saved term (the response form) against the client fee; null without a fee or for a term that cannot be priced. */
+function marginOfResponse(
+  term: RequirementPayoutTermResponse,
+  fee: RequirementClientFee,
+): RequirementPayoutTermResponse['margin'] {
+  return payoutMarginOf(
+    {
+      kind: term.kind,
+      amountPaise: term.amountPaise,
+      basisPoints: term.basisPoints,
+      slabs: term.slabs,
+    },
+    fee.clientFeePaise,
+  );
+}
+
+/** A term as the API sends it; `margin` is filled only for the Owner and a Manager (T-2431), in `withMargin`. */
 export function toResponse(row: TermRow): RequirementPayoutTermResponse {
   return {
+    margin: null,
     id: row.id,
     user: row.user,
     vendor: row.vendor,
@@ -165,7 +191,43 @@ export async function clearPayoutTermIn(
  */
 @Injectable()
 export class RequirementPayoutTermsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly revisions: FeeRevisionsService,
+  ) {}
+
+  /**
+   * The client's fee for one joining on the requirement (T-2431, CH-04), the same fee chain the raise uses. The
+   * requirement must be in the caller's scope (404). Warning data only: it never blocks a save.
+   */
+  private async clientFeeOf(
+    caller: Caller,
+    requirementId: string,
+  ): Promise<RequirementClientFee> {
+    const requirement = await this.prisma.requirement.findFirst({
+      where: { AND: [{ id: requirementId }, requirementScope(caller)] },
+      select: REQUIREMENT_MARGIN_SELECT,
+    });
+    if (!requirement) throw new NotFoundException(NOT_FOUND);
+    const terms = await this.revisions.applyInForce(
+      [requirement.client],
+      indiaDay(new Date()),
+    );
+    return requirementClientFee(
+      requirement,
+      terms.get(requirement.client.id) ?? null,
+    );
+  }
+
+  /** A saved term with its margin against the client fee, for the Owner and a Manager who just set it. */
+  private async withMargin(
+    caller: Caller,
+    requirementId: string,
+    term: RequirementPayoutTermResponse,
+  ): Promise<RequirementPayoutTermResponse> {
+    const fee = await this.clientFeeOf(caller, requirementId);
+    return { ...term, margin: marginOfResponse(term, fee) };
+  }
 
   async list(
     caller: Caller,
@@ -195,8 +257,16 @@ export class RequirementPayoutTermsService {
           take: MAX_UNSET_VENDORS,
         })
       : [];
+    // The client's fee and each term's margin are for the Owner and a Manager only: client revenue stays private (FLOW-016).
+    const fee = canManage(caller.role)
+      ? await this.clientFeeOf(caller, requirementId)
+      : null;
     return {
-      items: rows.map(toResponse),
+      items: rows.map((row) => {
+        const term = toResponse(row);
+        return fee ? { ...term, margin: marginOfResponse(term, fee) } : term;
+      }),
+      clientFee: fee,
       unsetVendors: shared.map((s) => s.vendor),
       total,
       page: query.page,
@@ -204,22 +274,25 @@ export class RequirementPayoutTermsService {
     };
   }
 
-  setForUser(
+  /** Saves the term whatever its margin; a negative margin is a warning for the web, never a refusal (T-2431). */
+  async setForUser(
     caller: Caller,
     requirementId: string,
     userId: string,
     dto: SetPayoutTermDto,
   ): Promise<RequirementPayoutTermResponse> {
-    return this.set(caller, requirementId, { userId }, dto);
+    const saved = await this.set(caller, requirementId, { userId }, dto);
+    return this.withMargin(caller, requirementId, saved);
   }
 
-  setForVendor(
+  async setForVendor(
     caller: Caller,
     requirementId: string,
     vendorId: string,
     dto: SetPayoutTermDto,
   ): Promise<RequirementPayoutTermResponse> {
-    return this.set(caller, requirementId, { vendorId }, dto);
+    const saved = await this.set(caller, requirementId, { vendorId }, dto);
+    return this.withMargin(caller, requirementId, saved);
   }
 
   clearForUser(
