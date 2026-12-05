@@ -33,8 +33,9 @@ import { useCurrentUser } from "@/lib/session";
 import { JoiningDocumentsSheet } from "./joining-documents-sheet";
 import { JoiningSheet } from "./joining-sheet";
 import { ReplacementCasesTable } from "./replacement-cases-table";
-import { useJoinings, type Joining } from "./queries";
-import { JOINING_VIEWS, droppedRow, joinedRow, joiningView, joiningsFilter, type JoiningView } from "./views";
+import { JoiningKpis } from "./joining-kpis";
+import { useJoiningCounts, useJoinings, type Joining } from "./queries";
+import { JOINING_VIEWS, droppedRow, joinedRow, joiningView, joiningsFilter, joiningsKpiHref, type JoiningView } from "./views";
 
 const VIEW_LABEL: Record<JoiningView, string> = {
   pending: "Due for joining",
@@ -79,6 +80,7 @@ export function JoiningsView() {
   const [documents, setDocuments] = useState<Joining | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
   const { data, isPending, error, isFetching } = useJoinings(filter, status, page, DEFAULT_PAGE_SIZE, allowed && view !== "replacements");
+  const counts = useJoiningCounts(allowed);
   // Only the people who schedule joinings (the API's write roles) get the button.
   const canSchedule = canScheduleJoining(me.role);
 
@@ -86,7 +88,8 @@ export function JoiningsView() {
   // A cleared month input keeps the month in the URL; only the page resets.
   const goMonth = (nextMonth: string) => setParams({ month: isMonth(nextMonth) ? nextMonth : queryMonth, page: null });
   // The month stays in the URL, so going back to the month view shows the one picked before.
-  const goView = (next: JoiningView) => setParams({ view: next === "month" ? null : next, page: null });
+  // The Joined tab is all-time unless a link names a month (T-2434), so opening it by the tab drops the month.
+  const goView = (next: JoiningView) => setParams({ view: next === "month" ? null : next, page: null, ...(next === "joined" ? { month: null } : {}) });
 
   useClampPage(data, setPage);
 
@@ -115,6 +118,7 @@ export function JoiningsView() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {view !== "replacements" && <JoiningKpis counts={counts.data} failed={counts.isError} hrefFor={(kpi) => joiningsKpiHref(kpi, searchParams)} />}
         <div className="flex flex-wrap items-center gap-3">
           <Tabs value={view} onValueChange={(v) => goView(joiningView(v))} className="max-w-full overflow-x-auto">
             <TabsList>
@@ -126,8 +130,14 @@ export function JoiningsView() {
             </TabsList>
           </Tabs>
           {view === "replacements" ? null : "month" in filter ? (
-            <DateFilter label="Month" ariaLabel="Month" type="month" value={filter.month} onChange={goMonth} />
-          ) : "from" in filter ? (
+            <DateFilter label="Month" ariaLabel="Month" type="month" value={filter.month ?? queryMonth} onChange={goMonth} />
+          ) : null}
+          {view === "joined" && "month" in filter && (
+            <Button variant="outline" onClick={() => setParams({ month: null, page: null })}>
+              All months
+            </Button>
+          )}
+          {view === "replacements" ? null : "from" in filter ? (
             <p className="text-sm text-muted-foreground tabular">{formatBusinessDay(filter.from)}</p>
           ) : null}
           {view !== "replacements" && !oneStatus && (

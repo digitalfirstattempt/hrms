@@ -28,6 +28,7 @@ import {
   JoiningsService,
   joiningSelect,
   joiningsReach,
+  joiningsWhere,
   payoutHoldOf,
   readsPayoutStatus,
   replacementRequired,
@@ -839,6 +840,209 @@ describe('JoiningsService.list: scope wiring', () => {
     expect(owned).toMatchObject({
       decidesOutcome: true,
       confirmsJoined: false,
+    });
+  });
+});
+
+describe('JoiningsService.counts (T-2434, CH-39)', () => {
+  const ROLES: Role[] = ['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'];
+  const query = (over: Partial<ListJoiningsQuery> = {}) =>
+    ({ page: 1, pageSize: 20, ...over }) as ListJoiningsQuery;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The four `where`s `counts` counted, in card order: today, pending, joined this month, dropped. */
+  async function run(role: Role, counted = [1, 2, 3, 4]) {
+    const { prisma } = mock();
+    for (const n of counted) prisma.joining.count.mockResolvedValueOnce(n);
+    const result = await service(prisma).counts(caller(role));
+    const wheres = prisma.joining.count.mock.calls.map((c) => c[0].where);
+    return { prisma, result, wheres };
+  }
+
+  it('returns the four numbers it counted, in one transaction of four counts', async () => {
+    const { prisma, result } = await run('BOSS', [5, 6, 7, 8]);
+    expect(result).toEqual({
+      today: 5,
+      pending: 6,
+      joinedThisMonth: 7,
+      dropped: 8,
+    });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.joining.count).toHaveBeenCalledTimes(4);
+    expect(prisma.joining.findMany).not.toHaveBeenCalled();
+  });
+
+  it('shows zeros as zeros', async () => {
+    const { result } = await run('BOSS', [0, 0, 0, 0]);
+    expect(result).toEqual({
+      today: 0,
+      pending: 0,
+      joinedThisMonth: 0,
+      dropped: 0,
+    });
+  });
+
+  it.each(ROLES)(
+    'a %s counts every card in joiningsReach (a TL plus their onboarding clients) and the live rule',
+    async (role) => {
+      const { wheres } = await run(role);
+      expect(wheres).toHaveLength(4);
+      for (const where of wheres) {
+        expect(where.AND[0]).toEqual(
+          role === 'TL'
+            ? {
+                OR: [
+                  joiningScope(caller(role)),
+                  onboardingJoiningScope(caller(role)),
+                ],
+              }
+            : joiningScope(caller(role)),
+        );
+        expect(where.AND[0]).toEqual(joiningsReach(caller(role)));
+        expect(where.AND[1]).toEqual({ submission: LIVE_SUBMISSION });
+      }
+    },
+  );
+
+  it('Accounts reads no joining through the list scope, so every card is counted over the empty scope', async () => {
+    const { wheres } = await run('ACCOUNTS', [0, 0, 0, 0]);
+    for (const where of wheres) {
+      expect(where.AND[0]).toEqual({ submission: { id: { in: [] } } });
+    }
+  });
+
+  it('keeps the agency inside the scope builder, never as a loose filter, and never from the request', async () => {
+    // The Owner's scope is the agency itself; the other roles narrow further inside it.
+    const { wheres } = await run('BOSS');
+    for (const where of wheres) {
+      expect(JSON.stringify(where.AND.slice(2))).not.toContain('agencyId');
+      expect(where.AND[0]).toEqual(joiningScope(caller('BOSS')));
+    }
+    expect(JSON.stringify(joiningScope(caller('BOSS')))).toContain(
+      caller('BOSS').agencyId,
+    );
+  });
+
+  it('only the Joined card holds JOINED_JOINING, and only the Pending card the Pending status', async () => {
+    const { wheres } = await run('BOSS');
+    const [today, pending, joined, dropped] = wheres;
+    expect(joined.AND).toContainEqual(JOINED_JOINING);
+    for (const where of [today, pending, dropped]) {
+      expect(where.AND).not.toContainEqual(JOINED_JOINING);
+    }
+    expect(pending.AND).toContainEqual(statusFilter('SCHEDULED'));
+    expect(joined.AND).not.toContainEqual(statusFilter('SCHEDULED'));
+    expect(dropped.AND).toContainEqual({ submission: { stage: 'DROPPED' } });
+  });
+
+  it('each card is the list where for the filter its view sends (same builder, so card = list total)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-12T06:00:00.000Z'));
+    for (const role of ROLES) {
+      const { wheres } = await run(role);
+      const listWhere = async (over: Partial<ListJoiningsQuery>) => {
+        const { prisma } = mock();
+        await service(prisma).list(caller(role), query(over));
+        return prisma.joining.count.mock.calls[0]?.[0].where;
+      };
+      expect(wheres[0]).toEqual(
+        await listWhere({ from: '2026-11-12', to: '2026-11-12' }),
+      );
+      expect(wheres[1]).toEqual(await listWhere({ status: 'SCHEDULED' }));
+      expect(wheres[2]).toEqual(
+        await listWhere({ joined: true, month: '2026-11' }),
+      );
+      expect(wheres[3]).toEqual(await listWhere({ dropped: true }));
+    }
+  });
+
+  it('Today is one India day and the month is the India month', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-12T06:00:00.000Z'));
+    const { wheres } = await run('BOSS');
+    expect(wheres[0].AND).toContainEqual({
+      joiningDate: {
+        gte: new Date('2026-11-12T00:00:00.000Z'),
+        lt: new Date('2026-11-13T00:00:00.000Z'),
+      },
+    });
+    expect(wheres[2].AND).toContainEqual({
+      joiningDate: {
+        gte: new Date('2026-11-01T00:00:00.000Z'),
+        lt: new Date('2026-12-01T00:00:00.000Z'),
+      },
+    });
+  });
+
+  it('at 19:00 UTC on a month end it is already the next India day and month', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-30T19:00:00.000Z'));
+    const { wheres } = await run('BOSS');
+    expect(wheres[0].AND).toContainEqual({
+      joiningDate: {
+        gte: new Date('2026-12-01T00:00:00.000Z'),
+        lt: new Date('2026-12-02T00:00:00.000Z'),
+      },
+    });
+    expect(wheres[2].AND).toContainEqual({
+      joiningDate: {
+        gte: new Date('2026-12-01T00:00:00.000Z'),
+        lt: new Date('2027-01-01T00:00:00.000Z'),
+      },
+    });
+  });
+
+  it('just before India midnight (18:29 UTC) it is still the same day and month', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-30T18:29:59.000Z'));
+    const { wheres } = await run('BOSS');
+    expect(wheres[0].AND).toContainEqual({
+      joiningDate: {
+        gte: new Date('2026-11-30T00:00:00.000Z'),
+        lt: new Date('2026-12-01T00:00:00.000Z'),
+      },
+    });
+    expect(wheres[2].AND).toContainEqual({
+      joiningDate: {
+        gte: new Date('2026-11-01T00:00:00.000Z'),
+        lt: new Date('2026-12-01T00:00:00.000Z'),
+      },
+    });
+  });
+
+  it('crosses a year end: 19:00 UTC on 31 December is 1 January in India', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-31T19:00:00.000Z'));
+    const { wheres } = await run('BOSS');
+    expect(wheres[0].AND).toContainEqual({
+      joiningDate: {
+        gte: new Date('2027-01-01T00:00:00.000Z'),
+        lt: new Date('2027-01-02T00:00:00.000Z'),
+      },
+    });
+    expect(wheres[2].AND).toContainEqual({
+      joiningDate: {
+        gte: new Date('2027-01-01T00:00:00.000Z'),
+        lt: new Date('2027-02-01T00:00:00.000Z'),
+      },
+    });
+  });
+
+  it('adds no filter that would leave out archived rows differently from the list (the live rule covers archive)', async () => {
+    const { wheres } = await run('BOSS');
+    for (const where of wheres) {
+      expect(where.AND).toContainEqual({ submission: LIVE_SUBMISSION });
+    }
+  });
+});
+
+describe('joiningsWhere', () => {
+  it('is the reach and the live rule alone for an empty query', () => {
+    expect(joiningsWhere(caller('BOSS'), {})).toEqual({
+      AND: [joiningsReach(caller('BOSS')), { submission: LIVE_SUBMISSION }],
     });
   });
 });

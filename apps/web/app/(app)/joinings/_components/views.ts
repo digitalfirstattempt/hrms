@@ -1,7 +1,8 @@
 import { STAGE_LABEL, VENDOR_PAYOUT_STATUS_LABEL, isMonth } from "@fa/shared";
 import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear, shiftDay, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
-import type { Joining } from "./queries";
+import { listParamsUrl } from "@/lib/list-params";
+import type { Joining, JoiningCounts } from "./queries";
 
 export const JOINING_VIEWS = ["pending", "month", "today", "tomorrow", "joined", "dropped", "replacements"] as const;
 export type JoiningView = (typeof JOINING_VIEWS)[number];
@@ -10,14 +11,14 @@ export type JoiningView = (typeof JOINING_VIEWS)[number];
  * The `GET /joinings` filter: one month, one day as `from` = `to`, every dropped placement before or after joining
  * (T-2362, D-22362),
  * every joining still Pending, due for the onboarding person's follow-up (T-2157, FLOW-037), or every confirmed joining
- * (T-2361: at Joined now; Selected is not Joined).
+ * (T-2361: at Joined now; Selected is not Joined), optionally of one month (T-2434, from the "Joined this month" card).
  */
 export type JoiningsFilter =
   | { month: string }
   | { from: string; to: string }
   | { dropped: true }
   | { status: "SCHEDULED" }
-  | { joined: true };
+  | { joined: true; month?: string };
 
 /** The view in `?view=`; anything else is the month view. */
 export function joiningView(value: string | null): JoiningView {
@@ -31,11 +32,33 @@ export function joiningView(value: string | null): JoiningView {
 export function joiningsFilter(view: JoiningView, queryMonth: string): JoiningsFilter {
   if (view === "dropped") return { dropped: true };
   if (view === "pending") return { status: "SCHEDULED" };
-  if (view === "joined") return { joined: true };
+  // Joined stays all-time unless the URL names a valid month (the KPI card links with `?month=`, T-2434, D-22434).
+  if (view === "joined") return isMonth(queryMonth) ? { joined: true, month: queryMonth } : { joined: true };
   // The replacements tab reads its own list; the joinings query is switched off there.
   if (view === "month") return { month: isMonth(queryMonth) ? queryMonth : currentMonthInIndia() };
   const day = shiftDay(todayInIndia(), view === "tomorrow" ? 1 : 0);
   return { from: day, to: day };
+}
+
+/** The cards of the KPI strip (T-2434, CH-39), in order; each is the count of one list view. */
+export const JOINING_KPIS = ["today", "pending", "joinedThisMonth", "dropped"] as const satisfies readonly (keyof JoiningCounts)[];
+export type JoiningKpi = (typeof JOINING_KPIS)[number];
+
+/**
+ * The list view a KPI card links to (T-2434): Today, Due for joining, Joined with this India month, Dropped. Other URL
+ * keys stay, the status filter and the page reset. Joined this month sets `?month=` so the list total equals the card.
+ */
+export function joiningsKpiHref(kpi: JoiningKpi, search: URLSearchParams, pathname = "/joinings"): string {
+  switch (kpi) {
+    case "today":
+      return listParamsUrl(pathname, search, { view: "today", status: null, page: null });
+    case "pending":
+      return listParamsUrl(pathname, search, { view: "pending", status: null, page: null });
+    case "joinedThisMonth":
+      return listParamsUrl(pathname, search, { view: "joined", month: currentMonthInIndia(), status: null, page: null });
+    case "dropped":
+      return listParamsUrl(pathname, search, { view: "dropped", status: null, page: null });
+  }
 }
 
 /** The deadline of an open replacement case in words, from the API's `daysLeft` (negative once past). */
