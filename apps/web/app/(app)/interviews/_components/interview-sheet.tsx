@@ -6,13 +6,10 @@ import {
   INTERVIEW_MODE_LABEL,
   INTERVIEW_RESULTS,
   INTERVIEW_RESULT_LABEL,
-  INTERVIEW_RESULT_MOVE,
   INTERVIEW_STATUSES,
   INTERVIEW_STATUS_LABEL,
   RESCHEDULE_SIDES,
   RESCHEDULE_SIDE_LABEL,
-  interviewResultNeedsReason,
-  needsStageApproval,
   type InterviewMode,
   type InterviewResult,
   type InterviewStatus,
@@ -33,6 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/lib/session";
 import { formatInterviewWhen, interviewTimeValue, isoToKolkataLocal, todayInIndia } from "@/lib/datetime";
 import { NO_SHOW_HINT, noShowEffect } from "./no-show-hint";
+import { MOVE_ASKED_TOAST, RESULT_APPROVAL_HINT, RESULT_HINT, isOutcomeChange, newResultOf, reasonRequired as needsReason, resultAsksApproval, textDiffers } from "./interview-update";
 import { useInterviewChanges, useScheduleInterview, useUpdateInterview, type Interview } from "./queries";
 
 /** "Schedule interview" (no `interview`) or "Reschedule" an existing round: time, status and details. */
@@ -76,27 +74,23 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   const moved = interview !== undefined && day !== "" && (day !== initialDay || time !== initialTime) && !timeAdded;
   const timeChanged = day !== initialDay || time !== initialTime;
   // An outcome (Completed, No show, Cancelled) needs a free-text reason too (T-1714, Excel FLOW-034).
-  const outcome = interview !== undefined && status !== interview.status && status !== "SCHEDULED";
+  const outcome = interview !== undefined && isOutcomeChange(interview, status);
   // So does an edit of the place, interviewer or notes (T-1710, Excel FLOW-051); the API compares the trimmed text.
   const [location, setLocation] = useState(interview?.location ?? "");
   const [interviewerName, setInterviewerName] = useState(interview?.interviewerName ?? "");
   const [notes, setNotes] = useState(interview?.notes ?? "");
-  const differs = (typed: string, stored: string | null | undefined) => (typed.trim() || null) !== (stored ?? null);
   const detailsEdited =
     interview !== undefined &&
-    (differs(location, interview.location) || differs(interviewerName, interview.interviewerName) || differs(notes, interview.notes) || (mode || null) !== interview.mode);
+    (textDiffers(location, interview.location) || textDiffers(interviewerName, interview.interviewerName) || textDiffers(notes, interview.notes) || (mode || null) !== interview.mode);
   // A result (T-2059, D-2282) completes the round and moves the candidate; all but Selected need the reason.
   const [result, setResult] = useState<InterviewResult | "">(interview?.result ?? "");
-  const newResult = interview !== undefined && status === "COMPLETED" && result !== "" && result !== interview.result ? result : undefined;
-  const resultReason = newResult !== undefined && interviewResultNeedsReason(newResult);
+  const newResult = interview ? newResultOf(interview, status, result) : undefined;
   // A Recruiter's result that selects or drops asks the Team Lead or Manager for the move (T-2128, D-2371).
-  const resultTarget = newResult ? INTERVIEW_RESULT_MOVE[newResult].stage : null;
-  const asksApproval =
-    interview !== undefined && resultTarget !== null && resultTarget !== interview.submission.stage && needsStageApproval(me.role, resultTarget);
+  const asksApproval = interview !== undefined && resultAsksApproval(me.role, interview, newResult);
   // A No show without a new time drops a candidate at an interview stage, or asks for it for a Recruiter (T-2357a, D-22357).
   const noShow =
     interview !== undefined && status === "NO_SHOW" && interview.status !== "NO_SHOW" && !moved ? noShowEffect(me.role, interview.submission.stage) : null;
-  const reasonRequired = moved || (outcome && newResult !== "SELECTED") || resultReason || detailsEdited;
+  const reasonRequired = needsReason({ moved, outcome, newResult, detailsEdited });
   const mutation = interview ? update : schedule;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -124,7 +118,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
         },
         {
           onSuccess: () => {
-            toast.success(asksApproval || noShow === "asks" ? "Interview updated. The move waits for your Team Lead or Manager to approve it." : "Interview updated.");
+            toast.success(asksApproval || noShow === "asks" ? MOVE_ASKED_TOAST : "Interview updated.");
             onDone();
           },
         },
@@ -195,11 +189,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
           <Field
             id="result"
             label="Result"
-            hint={
-              asksApproval
-                ? "Your Team Lead or Manager approves this move before the candidate moves."
-                : "Moves the candidate: Selected, Rejected or Not interested (Dropped), Hold (Selected hold)."
-            }
+            hint={asksApproval ? RESULT_APPROVAL_HINT : RESULT_HINT}
           >
             <Select value={result || "none"} onValueChange={(v) => setResult(INTERVIEW_RESULTS.find((r) => r === v) ?? "")}>
               <SelectTrigger id="result" className="w-full">

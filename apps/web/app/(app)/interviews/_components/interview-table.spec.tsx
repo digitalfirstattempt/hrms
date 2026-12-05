@@ -8,6 +8,9 @@ import { InterviewTable } from "./interview-table";
 import type { Interview } from "./queries";
 
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: string) => stage }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: "TL" }) }));
+vi.mock("./queries", () => ({ useUpdateInterview: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }) }));
 
 beforeEach(installDomPolyfills);
 afterEach(cleanup);
@@ -77,6 +80,25 @@ describe("InterviewTable", () => {
     await userEvent.click(screen.getByRole("button", { name: "Edit round 2 for Deepa Rao" }));
     expect(onEdit).toHaveBeenCalledTimes(1);
     expect(onEdit).toHaveBeenCalledWith(row);
+  });
+
+  it("puts a quick edit trigger on every row, named after the round and the candidate, in the Status cell", () => {
+    show([interview(), interview({ id: "i2", round: 3 })]);
+    const first = screen.getByRole("button", { name: "Quick edit round 2 for Deepa Rao" });
+    expect(screen.getByRole("button", { name: "Quick edit round 3 for Deepa Rao" })).toBeTruthy();
+    const statusCell = screen.getAllByRole("row")[1]!.querySelectorAll("td")[4]!;
+    expect(statusCell.contains(first)).toBe(true);
+  });
+
+  it("opens the quick edit without opening the Edit sheet, and Edit still opens the round", async () => {
+    const onEdit = vi.fn();
+    show([interview()], { onEdit });
+    await userEvent.click(screen.getByRole("button", { name: "Quick edit round 2 for Deepa Rao" }));
+    expect(screen.getByRole("combobox", { name: "Status" })).toBeTruthy();
+    expect(onEdit).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Edit round 2 for Deepa Rao" }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
   });
 
   it("has no view or archive action", () => {
