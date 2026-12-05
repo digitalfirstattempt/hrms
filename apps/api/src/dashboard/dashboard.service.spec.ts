@@ -124,16 +124,33 @@ describe('DashboardService', () => {
     }
   });
 
-  it("links the joinings tile to today's joinings for the roles that open Joinings (T-767)", async () => {
+  it("links the joinings tile to this month's joinings for the roles that open Joinings (T-767, T-2432)", async () => {
     for (const role of ['BOSS', 'MANAGER', 'TL'] as const) {
       const { body } = await keysFor(role);
       const joinings = body.tiles.find((t) => t.key === 'joiningsThisMonth');
-      expect(joinings?.href).toBe('/joinings?view=today');
+      expect(joinings?.href).toBe('/joinings?view=month&month=2026-10');
     }
     const { body } = await keysFor('RECRUITER');
     const mine = body.tiles.find((t) => t.key === 'joiningsThisMonth');
     expect(mine?.label).toBe('My joinings this month');
     expect(mine?.href).toBeUndefined();
+  });
+
+  it('takes the joinings link month from the India month, not the UTC month (T-2432)', async () => {
+    // 19:00 UTC on 30 Nov is 00:30 on 1 Dec in India.
+    const { service } = setup();
+    const body = await service.get(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        reportsToId: null,
+        role: 'MANAGER',
+      },
+      new Date('2026-11-30T19:00:00Z'),
+    );
+    expect(body.periods.monthStart).toBe('2026-12-01');
+    const joinings = body.tiles.find((t) => t.key === 'joiningsThisMonth');
+    expect(joinings?.href).toBe('/joinings?view=month&month=2026-12');
   });
 
   it('stamps the India periods', async () => {
