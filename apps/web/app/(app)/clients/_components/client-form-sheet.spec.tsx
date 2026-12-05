@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_BILLING_CYCLES, CLIENT_DROP_PAYOUT_RULE_FIELD, CLIENT_DROP_PAYOUT_RULE_LABEL, CLIENT_DROP_PAYOUT_RULES } from "@fa/shared";
+import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_BILLING_CYCLES, CLIENT_DROP_PAYOUT_RULE_FIELD, CLIENT_DROP_PAYOUT_RULE_LABEL, CLIENT_DROP_PAYOUT_RULE_WHY, CLIENT_DROP_PAYOUT_RULES } from "@fa/shared";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -162,11 +162,29 @@ describe("ClientFormSheet", () => {
     open();
     await user.type(screen.getByLabelText(/^Client name/), "Deepa Textiles");
     await user.click(screen.getByRole("tab", { name: "Replacement policy" }));
-    expect(screen.getByText(CLIENT_DROP_PAYOUT_RULE_FIELD.hint)).toBeTruthy();
+    expect(screen.getByText(`${CLIENT_DROP_PAYOUT_RULE_FIELD.hint}. ${CLIENT_DROP_PAYOUT_RULE_FIELD.why}`)).toBeTruthy();
     expect(await options(user, CLIENT_DROP_PAYOUT_RULE_FIELD.label)).toEqual(CLIENT_DROP_PAYOUT_RULES.map((r) => CLIENT_DROP_PAYOUT_RULE_LABEL[r]));
     await pick(user, CLIENT_DROP_PAYOUT_RULE_FIELD.label, CLIENT_DROP_PAYOUT_RULE_LABEL.ZERO);
     await user.click(screen.getByRole("button", { name: "Add client" }));
     expect(mocks.bodies[0]?.dropPayoutRule).toBe("ZERO");
+  });
+
+  it("says why for the field and for the chosen rule, and the reason follows the pick (T-2440)", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(screen.getByRole("tab", { name: "Replacement policy" }));
+    expect(screen.getByText(`${CLIENT_DROP_PAYOUT_RULE_FIELD.hint}. ${CLIENT_DROP_PAYOUT_RULE_FIELD.why}`)).toBeTruthy();
+    expect(screen.getByText(`${CLIENT_DROP_PAYOUT_RULE_LABEL.PRO_RATA}: ${CLIENT_DROP_PAYOUT_RULE_WHY.PRO_RATA}`)).toBeTruthy();
+    await pick(user, CLIENT_DROP_PAYOUT_RULE_FIELD.label, CLIENT_DROP_PAYOUT_RULE_LABEL.FULL);
+    expect(screen.getByText(`${CLIENT_DROP_PAYOUT_RULE_LABEL.FULL}: ${CLIENT_DROP_PAYOUT_RULE_WHY.FULL}`)).toBeTruthy();
+    expect(screen.queryByText(`${CLIENT_DROP_PAYOUT_RULE_LABEL.PRO_RATA}: ${CLIENT_DROP_PAYOUT_RULE_WHY.PRO_RATA}`)).toBeNull();
+  });
+
+  it.each(["ZERO", "PRO_RATA", "FULL"] as const)("shows the saved %s rule's reason on edit (T-2440)", async (rule) => {
+    const user = userEvent.setup();
+    open(client({ dropPayoutRule: rule }));
+    await user.click(screen.getByRole("tab", { name: "Replacement policy" }));
+    expect(screen.getByText(`${CLIENT_DROP_PAYOUT_RULE_LABEL[rule]}: ${CLIENT_DROP_PAYOUT_RULE_WHY[rule]}`)).toBeTruthy();
   });
 
   it("keeps the saved drop payout rule on an edit that does not touch it (T-2367)", async () => {
