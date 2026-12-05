@@ -1,8 +1,8 @@
 "use client";
 
-import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, STAGE_LABEL, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
-import { Lock, MessageCircle, Plus, Upload, Users } from "lucide-react";
-import { useRef, useState } from "react";
+import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, STAGE_LABEL, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, canReassignCandidate, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
+import { Lock, MessageCircle, Plus, Upload, UserRoundPen, Users } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -26,6 +26,7 @@ import { isUuid } from "@/lib/uuid";
 import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { whatsappLink } from "@/lib/whatsapp";
+import { CandidateBulkReassign } from "./candidate-bulk-reassign";
 import { CandidateDetailSheet } from "./candidate-detail-sheet";
 import { CandidateFormSheet } from "./candidate-form-sheet";
 import { candidateNewHref } from "./candidate-wizard";
@@ -95,6 +96,8 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   // A Recruiter only ever sees their own candidates, so there is nobody to filter by.
   const canFilterOwner = !isRecruiter(me.role);
   const canWhatsApp = canWhatsAppCandidate(me.role);
+  // Bulk reassign (T-2446b): only the Owner and Managers tick rows; the API checks each row again.
+  const canReassign = canReassignCandidate(me.role);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const location = searchParams.get("location") ?? "";
@@ -128,6 +131,34 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   // The candidate in the edit sheet; adding is the wizard page `/candidates/new` (T-2378, D-22378).
   const [editing, setEditing] = useState<Candidate | null>(null);
   const [importing, setImporting] = useState(false);
+  const [reassigning, setReassigning] = useState<readonly Candidate[] | null>(null);
+  /** The ticked candidates (T-2446b), kept across pages and filters; cleared by "Clear" or once reassigned. */
+  const [selected, setSelected] = useState<Record<string, Candidate>>({});
+  const selectedCandidates = Object.values(selected);
+  const toggle = (candidate: Candidate) =>
+    setSelected((current) => {
+      const next = { ...current };
+      if (next[candidate.id]) delete next[candidate.id];
+      else next[candidate.id] = candidate;
+      return next;
+    });
+  /** Ticks every candidate on this page, or unticks them all when they already are. */
+  const togglePage = (candidates: readonly Candidate[]) =>
+    setSelected((current) => {
+      const next = { ...current };
+      const all = candidates.every((c) => next[c.id]);
+      for (const c of candidates) {
+        if (all) delete next[c.id];
+        else next[c.id] = c;
+      }
+      return next;
+    });
+  const unselect = (candidates: readonly Candidate[]) =>
+    setSelected((current) => {
+      const next = { ...current };
+      for (const c of candidates) delete next[c.id];
+      return next;
+    });
 
   useCreatePageFromUrl(canCreate, candidateNewHref);
   // `?candidate=<id>` (linked from a follow-up, T-410, or picked in ⌘K, T-769) opens that candidate's detail, also when the page is already open.
@@ -335,6 +366,19 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               <CustomFieldFilter params={searchParams} setParams={setParams} />
             </div>
           </FiltersPopover>
+          {canReassign && selectedCandidates.length > 0 && (
+            <div className="flex items-center gap-2 sm:ml-auto">
+              <span className="text-sm font-medium text-primary" aria-live="polite">
+                {selectedCandidates.length} selected
+              </span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setSelected({})}>
+                Clear
+              </Button>
+              <Button type="button" size="sm" className="ml-auto sm:ml-0" onClick={() => setReassigning(selectedCandidates)}>
+                <UserRoundPen /> Reassign
+              </Button>
+            </div>
+          )}
         </div>
 
         {error ? (
@@ -357,6 +401,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
             <Table aria-busy={isFetching}>
               <TableHeader>
                 <TableRow>
+                  {canReassign && (
+                    <TableHead className="w-0">
+                      <SelectAll candidates={data.items} selected={selected} onToggle={() => togglePage(data.items)} />
+                    </TableHead>
+                  )}
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
                   <TableHead className="text-overline uppercase">Phone</TableHead>
                   <TableHead className="text-overline uppercase">Company</TableHead>
@@ -370,7 +419,18 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               </TableHeader>
               <TableBody>
                 {data.items.map((candidate) => (
-                  <TableRow key={candidate.id}>
+                  <TableRow key={candidate.id} data-state={selected[candidate.id] ? "selected" : undefined}>
+                    {canReassign && (
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          className="block size-4 accent-primary"
+                          checked={Boolean(selected[candidate.id])}
+                          onChange={() => toggle(candidate)}
+                          aria-label={`Select ${candidate.name}`}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell>
                       <button
                         type="button"
@@ -414,6 +474,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
         )}
       </div>
       <CandidateImportSheet open={importing} onOpenChange={setImporting} />
+      {canReassign && <CandidateBulkReassign candidates={reassigning} onOpenChange={(isOpen) => !isOpen && setReassigning(null)} onReassigned={unselect} />}
       <CandidateFormSheet
         candidate={editing}
         open={editing !== null}
@@ -437,5 +498,26 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
         }}
       />
     </>
+  );
+}
+
+/** The header checkbox: ticks or unticks every candidate on this page; shows a dash when only some are ticked. */
+function SelectAll({ candidates, selected, onToggle }: { candidates: readonly Candidate[]; selected: Record<string, Candidate>; onToggle: () => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const ticked = candidates.filter((c) => selected[c.id]).length;
+  const some = ticked > 0 && ticked < candidates.length;
+  // `indeterminate` is a DOM property only; React has no attribute for it.
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = some;
+  }, [some]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className="block size-4 accent-primary"
+      checked={ticked > 0 && ticked === candidates.length}
+      onChange={onToggle}
+      aria-label="Select all candidates on this page"
+    />
   );
 }

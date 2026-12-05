@@ -14,7 +14,7 @@ import {
   seesNotificationMoney,
 } from "./notification-events.js";
 import { ROLES } from "./roles.js";
-import { NOTIFICATION_KINDS } from "./tasks.js";
+import { NOTIFICATION_KINDS, NOTIFICATION_KIND_LABEL, isRequiredNotificationKind, notificationKindHref } from "./tasks.js";
 
 describe("joined and drop-after-joining notices carry no amount (T-2435)", () => {
   const KINDS = ["CANDIDATE_JOINED", "CANDIDATE_DROPPED_AFTER_JOINING"] as const;
@@ -129,5 +129,21 @@ describe("popup notification kinds", () => {
     expect(isPopupNotificationKind("INCENTIVE_DUE")).toBe(true);
     expect(isPopupNotificationKind("VENDOR_PORTAL_PAYOUT_PAID")).toBe(true);
     expect(isPopupNotificationKind("TASK_ASSIGNED")).toBe(false);
+  });
+});
+
+describe("CANDIDATE_REASSIGNED (T-2446a)", () => {
+  it("is the last kind, mutable, in-app only and not a finance kind", () => {
+    expect(NOTIFICATION_KINDS.at(-1)).toBe("CANDIDATE_REASSIGNED");
+    expect(NOTIFICATION_KIND_LABEL.CANDIDATE_REASSIGNED).toBe("Candidate reassigned");
+    expect(notificationKindHref("CANDIDATE_REASSIGNED")).toBe("/candidates");
+    expect(isRequiredNotificationKind("CANDIDATE_REASSIGNED")).toBe(false);
+    expect(isPopupNotificationKind("CANDIDATE_REASSIGNED")).toBe(false);
+    expect([...NOTIFICATION_FINANCE_KINDS]).not.toContain("CANDIDATE_REASSIGNED");
+    expect([...NOTIFICATION_CLIENT_FINANCE_KINDS]).not.toContain("CANDIDATE_REASSIGNED");
+  });
+
+  it("may be copied to any role, since it carries no amount", () => {
+    expect(ROLES.filter((r) => mayReceiveNotificationCopy("CANDIDATE_REASSIGNED", r))).toEqual([...ROLES]);
   });
 });

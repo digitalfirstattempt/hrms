@@ -4079,6 +4079,7 @@ enum NotificationKind {
   VENDOR_PORTAL_PAYOUT_PAID
   CANDIDATE_DROPPED_AFTER_JOINING
   REPLACEMENT_CASE_OPENED
+  CANDIDATE_REASSIGNED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
