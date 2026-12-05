@@ -61,7 +61,7 @@ function likeLiteral(text: string): string {
 /**
  * The owners whose records `user` sees through their record scope, as a filter on the owner (a `User`), or `null`
  * for "every owner". Fails closed to the caller alone when the data the level needs is missing: a BRANCH scope
- * without a branch, a Recruiter's TEAM without a reporting line. A TL's team is their direct reports; a
+ * without a branch, a Recruiter's TEAM without a reporting line. The branch term is bound to the caller's agency. A TL's team is their direct reports; a
  * Recruiter's team is the people who share their TL.
  */
 export function recordOwnerFilter(user: Caller): Prisma.UserWhereInput | null {
@@ -79,6 +79,8 @@ export function recordOwnerFilter(user: Caller): Prisma.UserWhereInput | null {
                   equals: likeLiteral(user.branch),
                   mode: 'insensitive',
                 },
+                // A branch name is only unique inside an agency: another agency's 'Pune' is not this one (T-2430).
+                ...inAgency(user),
               },
             ],
           }
@@ -365,9 +367,10 @@ export function partnerSubmissionScope(
 }
 
 /**
- * Candidates: visible when the caller can see the owner or any of the candidate's
- * submissions. "Can see the owner": self (any role), or the owners the TL's or Recruiter's record scope
- * reaches (`recordOwnerFilter`, T-865). A Manager also reads the candidates of the vendors they own
+ * Candidates. A TL or Recruiter sees a candidate only through its owner: self, or the owners their record scope
+ * reaches (`recordOwnerFilter`, T-865); at the AGENCY level that is every candidate of the agency (`inAgency`).
+ * A submission on someone else's candidate never opens it (CH-10, T-2430, replaces the D-591 submission term).
+ * A Manager still reads their own candidates and those on a submission to their clients' jobs, and also reads the candidates of the vendors they own
  * (`vendor.ownerId`, T-2338a, D-22338a), even one owned by the mapped recruiter and not yet put forward; the
  * vendor is in the Manager's agency, so the term stays agency-bound. Read only: `candidateWriteScope` leaves it out.
  */
@@ -382,11 +385,9 @@ export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
     case 'TL':
     case 'RECRUITER': {
       const owned = ownedByScope(user);
-      // The whole agency: every candidate, whoever owns it.
-      if (Object.keys(owned).length === 0) return {};
-      return {
-        OR: [owned, { submissions: { some: submissionScope(user) } }],
-      };
+      // The whole agency (record scope AGENCY): bound to the agency, never an unbound {} (CH-10, T-2430).
+      if (Object.keys(owned).length === 0) return inAgency(user);
+      return owned;
     }
     case 'ACCOUNTS':
       return NOTHING;
