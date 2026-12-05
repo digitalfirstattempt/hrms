@@ -70,7 +70,11 @@ describe('eligibilityOf', () => {
     expect(eligibilityOf(guarded, '2027-01-31').eligibility).toBe(
       'NOT_YET_DUE',
     );
-    expect(eligibilityOf(guarded, '2027-02-01').eligibility).toBe('ELIGIBLE');
+    // The end day is inside the period (T-2439, D-22439): due from the day after.
+    expect(eligibilityOf(guarded, '2027-02-01').eligibility).toBe(
+      'NOT_YET_DUE',
+    );
+    expect(eligibilityOf(guarded, '2027-02-02').eligibility).toBe('ELIGIBLE');
   });
 
   it('keeps the time rule ahead of the blockers', () => {
@@ -103,6 +107,25 @@ describe('eligibilityWhere', () => {
     });
     expect(eligibilityWhere('CANCELLED', '2026-12-03', fields)).toEqual({
       status: 'CANCELLED',
+    });
+  });
+
+  it('counts the replacement period over only after its end day (lt today, T-2439, D-22439)', () => {
+    const day = new Date('2027-02-01T00:00:00.000Z');
+    const period = {
+      OR: [{ replacementEndsOn: null }, { replacementEndsOn: { lt: day } }],
+    };
+    const eligible = eligibilityWhere('ELIGIBLE', '2027-02-01', fields);
+    expect(JSON.stringify(eligible)).toContain(JSON.stringify(period));
+    expect(eligibilityWhere('NOT_YET_DUE', '2027-02-01', fields)).toEqual({
+      status: 'DUE',
+      NOT: {
+        dueOn: { lte: day },
+        AND: [
+          period,
+          { OR: [{ seatEligibleOn: null }, { seatEligibleOn: { lte: day } }] },
+        ],
+      },
     });
   });
 

@@ -115,8 +115,8 @@ describe('presetDropLiability (T-2367)', () => {
     expect(vi.mocked(recordLiability).mock.calls[0]?.[1].daysServed).toBe(0);
   });
 
-  it("a drop on or past the payout's stored end owes nothing (the manual record's window)", async () => {
-    for (const dropDay of ['2027-01-30', '2027-02-10']) {
+  it("a drop the day after the payout's stored end, or later, owes nothing (T-2439, D-22439)", async () => {
+    for (const dropDay of ['2027-01-31', '2027-02-10']) {
       const { tx } = fakeTx();
       expect(
         await presetDropLiability(tx, {
@@ -126,7 +126,26 @@ describe('presetDropLiability (T-2367)', () => {
         }),
       ).toEqual({ status: 'NONE' });
     }
-    // The last day inside it still counts.
+    expect(recordLiability).not.toHaveBeenCalled();
+  });
+
+  it('a drop on the stored end day is inside the period and applies the rule (T-2439, D-22439)', async () => {
+    const { tx } = fakeTx();
+    expect(
+      await presetDropLiability(tx, {
+        rule: 'ZERO',
+        placement: { ...PLACEMENT, dropDay: '2027-01-30' },
+        recordedBy: MOVER,
+      }),
+    ).toEqual({ status: 'PROPOSED', liabilityId: 'l1' });
+    expect(vi.mocked(recordLiability).mock.calls[0]?.[1]).toMatchObject({
+      droppedOn: '2027-01-30',
+      daysServed: 90,
+      periodDays: 90,
+    });
+  });
+
+  it('a drop the day before the stored end applies the rule', async () => {
     const { tx } = fakeTx();
     await presetDropLiability(tx, {
       rule: 'ZERO',
@@ -134,6 +153,18 @@ describe('presetDropLiability (T-2367)', () => {
       recordedBy: MOVER,
     });
     expect(vi.mocked(recordLiability).mock.calls[0]?.[1].daysServed).toBe(89);
+  });
+
+  it('a drop the day before joining owes nothing', async () => {
+    const { tx } = fakeTx();
+    expect(
+      await presetDropLiability(tx, {
+        rule: 'ZERO',
+        placement: { ...PLACEMENT, dropDay: '2026-10-31' },
+        recordedBy: MOVER,
+      }),
+    ).toEqual({ status: 'NONE' });
+    expect(recordLiability).not.toHaveBeenCalled();
   });
 
   it('no vendor payout, one with no period, or a live liability already: nothing', async () => {

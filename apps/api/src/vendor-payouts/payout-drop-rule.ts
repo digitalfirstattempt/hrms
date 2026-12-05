@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { dropLiabilityRule, type ClientDropPayoutRule } from '@fa/shared';
 import { daysBetween, fromDbDate } from '../common/date-only.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
+import { isInsideReplacementPeriod } from '../common/replacement-period.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { DroppedPlacement } from '../replacement-cases/replacement-cases.service.js';
 import { recordLiability } from './payout-liability.service.js';
@@ -58,8 +59,10 @@ export async function presetDropLiability(
     return { status: 'NONE' };
   }
   const endsOn = fromDbDate(payout.replacementEndsOn);
-  // The manual record's window: from the joining day up to, not including, the stored end.
-  if (placement.dropDay < placement.joiningDay || placement.dropDay >= endsOn) {
+  // The manual record's window: from the joining day to the stored end (the end day inside, T-2439, D-22439).
+  if (
+    !isInsideReplacementPeriod(placement.dropDay, placement.joiningDay, endsOn)
+  ) {
     return { status: 'NONE' };
   }
   try {

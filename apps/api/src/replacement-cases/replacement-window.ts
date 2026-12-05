@@ -1,4 +1,9 @@
 import { addDays, daysBetween } from '../common/date-only.js';
+import {
+  isInsideReplacementPeriod,
+  lastDayInsideReplacementPeriod,
+  replacementPeriodEnd,
+} from '../common/replacement-period.js';
 
 /**
  * The replacement period of a replacement joining (T-1650, FLOW-042, D-1181): it starts again from the replacement's
@@ -34,7 +39,8 @@ const inWords = (day: string) => DAY_WORDS.format(new Date(`${day}T00:00:00Z`));
 /**
  * Why a placement is not owed a replacement (T-2062, FLOW-041, D-2192), or null when it is: the clause is the
  * placement's replacement days (the joining's rate snapshot, else the approved JD), counted from the joining date, both
- * days included, the same end as the expected invoice's `replacementEndsOn`. The drop day must lie in that window.
+ * days included, the same end as the expected invoice's `replacementEndsOn`. The drop day must lie in that window
+ * (`isInsideReplacementPeriod`, T-2439, D-22439: the end day counts as inside).
  */
 export function clauseRefusal(
   joiningDay: string,
@@ -50,9 +56,9 @@ export function clauseRefusal(
   if (dropDay < joiningDay) {
     return `No replacement is owed: the candidate dropped on ${inWords(dropDay)}, before the joining date ${inWords(joiningDay)}.`;
   }
-  const endsOn = addDays(joiningDay, replacementDays);
-  if (dropDay > endsOn) {
-    return `No replacement is owed: the candidate dropped on ${inWords(dropDay)}, after the ${replacementDays}-day replacement period ended on ${inWords(endsOn)}.`;
+  const endsOn = replacementPeriodEnd(joiningDay, replacementDays);
+  if (!isInsideReplacementPeriod(dropDay, joiningDay, endsOn)) {
+    return `No replacement is owed: the candidate dropped on ${inWords(dropDay)}, after the ${replacementDays}-day replacement period ended on ${inWords(lastDayInsideReplacementPeriod(endsOn))}.`;
   }
   return null;
 }

@@ -220,6 +220,10 @@ describe('syncVendorPayout', () => {
     });
     expect(data.seatEligibleOn).toEqual(new Date('2026-12-03T00:00:00.000Z'));
     expect(data.dueOn).toEqual(new Date('2026-11-08T00:00:00.000Z'));
+    // The stored period end: joined 3 Nov 2026 + 90 days (T-2439, replacementPeriodEnd).
+    expect(data.replacementEndsOn).toEqual(
+      new Date('2027-02-01T00:00:00.000Z'),
+    );
   });
 
   it('refuses a percent payout with no CTC, naming the candidate and the vendor', async () => {
@@ -337,6 +341,54 @@ describe('syncVendorPayout', () => {
     await syncVendorPayout(db, move('DROPPED', 'JOINED'));
     expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ payoutId: 'p-1', kind: 'RELEASED' }),
+    });
+  });
+
+  describe('the in-period drop flag at the end of the period (T-2439, D-22439)', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const flagUpdate = () =>
+      tx.vendorPayout.updateMany.mock.calls.find(
+        (c) => c[0].data.droppedInPeriodOn !== undefined,
+      )?.[0];
+
+    it('flags a payout whose period ends today: the end day is inside (gte today)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2027-02-01T06:00:00Z'));
+      await syncVendorPayout(db, move('JOINED', 'DROPPED'));
+      expect(flagUpdate()).toEqual({
+        where: {
+          joining: { submissionId: 's-1' },
+          status: { not: 'CANCELLED' },
+          paidPaise: { gt: 0 },
+          replacementEndsOn: { gte: new Date('2027-02-01T00:00:00.000Z') },
+        },
+        data: { droppedInPeriodOn: new Date('2027-02-01T00:00:00.000Z') },
+      });
+    });
+
+    it('stamps the India day: 18:30 UTC the day before the end is already the end day in India', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2027-01-31T18:30:00Z'));
+      await syncVendorPayout(db, move('JOINED', 'DROPPED'));
+      const flag = flagUpdate();
+      expect(flag?.where.replacementEndsOn).toEqual({
+        gte: new Date('2027-02-01T00:00:00.000Z'),
+      });
+      expect(flag?.data.droppedInPeriodOn).toEqual(
+        new Date('2027-02-01T00:00:00.000Z'),
+      );
+    });
+
+    it('18:00 UTC the day before the end is still that day in India', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2027-01-31T18:00:00Z'));
+      await syncVendorPayout(db, move('JOINED', 'DROPPED'));
+      expect(flagUpdate()?.data.droppedInPeriodOn).toEqual(
+        new Date('2027-01-31T00:00:00.000Z'),
+      );
     });
   });
 

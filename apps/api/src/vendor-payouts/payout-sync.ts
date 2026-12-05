@@ -14,6 +14,10 @@ import {
   sentenceDay,
   toDbDate,
 } from '../common/date-only.js';
+import {
+  replacementOpenWhere,
+  replacementPeriodEnd,
+} from '../common/replacement-period.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
 import {
@@ -102,7 +106,7 @@ export async function syncVendorPayout(
 
 /**
  * Stamps the payout of a candidate moved to Dropped inside its replacement period (T-1081, D-926): the day is today's India
- * day, which must fall before the stored period end. A payout the move cancelled, one the move held (nothing paid), one with
+ * day, which must fall inside the stored period (on or before its end day, `replacementOpenWhere`, T-2439, D-22439). A payout the move cancelled, one the move held (nothing paid), one with
  * no period and one dropped after the period are not stamped. The stamp with no liability on the payout is the "Liability to record" flag.
  */
 async function flagDropInPeriod(
@@ -117,7 +121,7 @@ async function flagDropInPeriod(
       status: { not: 'CANCELLED' },
       // Only money already paid out can be owed back; an unpaid payout is held by the drop (T-1720), not flagged.
       paidPaise: { gt: 0 },
-      replacementEndsOn: { gt: toDbDate(today) },
+      replacementEndsOn: replacementOpenWhere(toDbDate(today)),
     },
     data: { droppedInPeriodOn: toDbDate(today) },
   });
@@ -388,7 +392,7 @@ async function raiseForJoining(
       replacementEndsOn:
         replacementDays === null
           ? null
-          : toDbDate(addDays(joiningDay, replacementDays)),
+          : toDbDate(replacementPeriodEnd(joiningDay, replacementDays)),
       // The conditions of the terms in force (T-1004, D-970), copied so a later version never moves them.
       needsClientPaid: vendorTerms ? terms.requireClientPaid : true,
       seatEligibleOn:

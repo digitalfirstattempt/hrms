@@ -79,6 +79,15 @@ describe('expectedInvoice', () => {
     ).toBe(false);
   });
 
+  it('keeps the period open on its end day and closes it the day after (T-2439, D-22439)', () => {
+    // Joined 1 Nov 2026 + 60 days: ends 31 Dec 2026.
+    const on = (today: string) =>
+      expectedInvoice({ ...base, replacementDays: 60, today }).replacementOpen;
+    expect(on('2026-12-30')).toBe(true);
+    expect(on('2026-12-31')).toBe(true);
+    expect(on('2027-01-01')).toBe(false);
+  });
+
   it('holds the reminder while the replacement period is open and releases it the day after (T-2310)', () => {
     const held = expectedInvoice({ ...base, replacementDays: 60 });
     expect(held.reminderOn).toBe('2027-01-01');

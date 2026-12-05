@@ -256,6 +256,56 @@ describe('PayoutLiabilityService', () => {
       ).toBe('FULL');
     });
 
+    describe('at the end of the stored period, 30 Jan 2027 (T-2439, D-22439)', () => {
+      const LATER = new Date('2027-02-15T06:00:00.000Z');
+
+      it('a dropout the day before the end day is recorded', async () => {
+        await service.record(
+          ACCOUNTS,
+          'p1',
+          { ...dto, droppedOn: '2027-01-29' },
+          LATER,
+        );
+        expect(
+          tx.raw.vendorPayoutLiability.create.mock.calls[0]?.[0].data,
+        ).toMatchObject({ daysServed: 89, periodDays: 90 });
+      });
+
+      it('a dropout on the end day is inside the period: recorded on a Zero client', async () => {
+        prisma.vendorPayout.findFirst.mockResolvedValue(payout('ZERO'));
+        await service.record(
+          ACCOUNTS,
+          'p1',
+          { ...dto, droppedOn: '2027-01-30' },
+          LATER,
+        );
+        expect(
+          tx.raw.vendorPayoutLiability.create.mock.calls[0]?.[0].data,
+        ).toMatchObject({
+          rule: 'FULL',
+          daysServed: 90,
+          periodDays: 90,
+          amountPaise: 900_000,
+        });
+      });
+
+      it('a dropout the day after the end day is a 400 naming the end day as the last day', async () => {
+        await expect(
+          service.record(
+            ACCOUNTS,
+            'p1',
+            { ...dto, droppedOn: '2027-01-31' },
+            LATER,
+          ),
+        ).rejects.toThrow(
+          new BadRequestException(
+            'They left after the replacement period, which ended on 30 Jan 2027, so the vendor owes nothing back.',
+          ),
+        );
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+    });
+
     it('a second live liability is a 409', async () => {
       prisma.vendorPayoutLiability.findFirst.mockResolvedValue({ id: 'old' });
       await expect(

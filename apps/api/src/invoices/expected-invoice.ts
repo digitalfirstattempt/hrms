@@ -6,6 +6,11 @@ import {
 } from '@fa/shared';
 import { addDays, daysBetween } from '../common/date-only.js';
 import {
+  replacementPeriodEnd,
+  replacementPeriodOver,
+  replacementPeriodOverFrom,
+} from '../common/replacement-period.js';
+import {
   commercialFor,
   feeBaseFor,
   liveFeeCtcBasis,
@@ -473,12 +478,15 @@ export function expectedInvoice(
   const replacementEndsOn =
     replacementDays === null
       ? null
-      : addDays(input.joiningDate, replacementDays);
+      : replacementPeriodEnd(input.joiningDate, replacementDays);
   const replacementOpen =
-    replacementEndsOn !== null && replacementEndsOn >= input.today;
+    replacementEndsOn !== null &&
+    !replacementPeriodOver(replacementEndsOn, input.today);
   // The reminder waits for the day after the period ends (T-2310, D-22310); a period over before the due day holds nothing.
   const releaseOn =
-    replacementEndsOn === null ? dueOn : addDays(replacementEndsOn, 1);
+    replacementEndsOn === null
+      ? dueOn
+      : replacementPeriodOverFrom(replacementEndsOn);
   const reminderOn = releaseOn > dueOn ? releaseOn : dueOn;
   return {
     amountPaise,

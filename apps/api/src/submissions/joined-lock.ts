@@ -1,5 +1,9 @@
-import { addDays, fromDbDate } from '../common/date-only.js';
+import { fromDbDate } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import {
+  replacementPeriodEnd,
+  replacementPeriodOver,
+} from '../common/replacement-period.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { commercialFor, type RateSnapshot } from '../invoices/rate-snapshot.js';
 
@@ -24,7 +28,8 @@ export function joinedWhere(candidateId: string): Prisma.SubmissionWhereInput {
 
 /**
  * Whether one Joined submission still locks its candidate on `today` (India `YYYY-MM-DD`, T-2055, D-2122): until the
- * replacement period is over, so the last locked day is joining date + replacement days, the same end as the
+ * replacement period is over (`replacementPeriodOver`, T-2439, D-22439), so the last locked day is joining date +
+ * replacement days, the same end as the
  * expected invoice's `replacementEndsOn`. The days are the joining's snapshot (`commercialFor`), else the approved
  * JD's. No joining row or no replacement days known keeps the lock, as before (D-1704).
  */
@@ -35,7 +40,11 @@ export function stillLocks(row: JoinedRow, today: string): boolean {
     row.requirement,
   );
   if (!jdApproved || replacementDays === null) return true;
-  return addDays(fromDbDate(row.joining.joiningDate), replacementDays) >= today;
+  const endsOn = replacementPeriodEnd(
+    fromDbDate(row.joining.joiningDate),
+    replacementDays,
+  );
+  return !replacementPeriodOver(endsOn, today);
 }
 
 /** True when any live Joined submission of the candidate still locks it today. Pass the caller's transaction as `db`. */

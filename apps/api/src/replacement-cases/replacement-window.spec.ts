@@ -32,6 +32,22 @@ describe('clauseRefusal (T-2062)', () => {
     expect(clauseRefusal('2026-01-01', '2026-04-01', 90)).toBeNull();
   });
 
+  it('at the end of the period (T-2439, D-22439): the day before and the end day are owed, the day after is not', () => {
+    // Joined 1 Jan 2026 + 90 days: the end day is 1 Apr 2026.
+    expect(clauseRefusal('2026-01-01', '2026-03-31', 90)).toBeNull();
+    expect(clauseRefusal('2026-01-01', '2026-04-01', 90)).toBeNull();
+    expect(clauseRefusal('2026-01-01', '2026-04-02', 90)).toMatch(
+      /ended on 1 Apr 2026/,
+    );
+  });
+
+  it('a 0-day clause owes a drop on the joining day only', () => {
+    expect(clauseRefusal('2026-01-01', '2026-01-01', 0)).toBeNull();
+    expect(clauseRefusal('2026-01-01', '2026-01-02', 0)).toMatch(
+      /after the 0-day replacement period ended on 1 Jan 2026/,
+    );
+  });
+
   it('refuses a drop after the period, before joining, with no known day or no clause', () => {
     expect(clauseRefusal('2026-01-01', '2026-04-02', 90)).toBe(
       'No replacement is owed: the candidate dropped on 2 Apr 2026, after the 90-day replacement period ended on 1 Apr 2026.',

@@ -5,6 +5,10 @@ import type {
   VendorPayoutStatus,
 } from '@fa/shared';
 import { toDbDate } from '../common/date-only.js';
+import {
+  replacementOverWhere,
+  replacementPeriodOver,
+} from '../common/replacement-period.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
 
@@ -49,7 +53,8 @@ export function eligibilityOf(
     return { eligibility: 'SETTLED', blockedBy: none };
   if (
     input.dueOn > today ||
-    (input.replacementEndsOn !== null && input.replacementEndsOn > today) ||
+    (input.replacementEndsOn !== null &&
+      !replacementPeriodOver(input.replacementEndsOn, today)) ||
     (input.seatEligibleOn !== null && input.seatEligibleOn > today)
   ) {
     return { eligibility: 'NOT_YET_DUE', blockedBy: none };
@@ -115,13 +120,16 @@ export function approvalWhere(
   }
 }
 
-/** A `DUE` payout whose due day and replacement period have both come. */
+/** A `DUE` payout whose due day has come and whose replacement period is over (from the day after its end day, D-22439). */
 function timeReachedWhere(day: Date): Prisma.VendorPayoutWhereInput {
   return {
     dueOn: { lte: day },
     AND: [
       {
-        OR: [{ replacementEndsOn: null }, { replacementEndsOn: { lte: day } }],
+        OR: [
+          { replacementEndsOn: null },
+          { replacementEndsOn: replacementOverWhere(day) },
+        ],
       },
       { OR: [{ seatEligibleOn: null }, { seatEligibleOn: { lte: day } }] },
     ],

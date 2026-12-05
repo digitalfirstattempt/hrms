@@ -19,13 +19,16 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { vendorPayoutScope } from '../common/data-scope.js';
 import {
-  addDays,
   daysBetween,
   fromDbDate,
   indiaDay,
   sentenceDay,
   toDbDate,
 } from '../common/date-only.js';
+import {
+  isInsideReplacementPeriod,
+  lastDayInsideReplacementPeriod,
+} from '../common/replacement-period.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
@@ -127,9 +130,9 @@ export class PayoutLiabilityService {
         "The day they left can't be in the future.",
       );
     }
-    if (dto.droppedOn >= endsOn) {
+    if (!isInsideReplacementPeriod(dto.droppedOn, joiningDay, endsOn)) {
       throw new BadRequestException(
-        `They left after the replacement period, which ended on ${sentenceDay(addDays(endsOn, -1))}, so the vendor owes nothing back.`,
+        `They left after the replacement period, which ended on ${sentenceDay(lastDayInsideReplacementPeriod(endsOn))}, so the vendor owes nothing back.`,
       );
     }
     const daysServed = daysBetween(joiningDay, dto.droppedOn);
