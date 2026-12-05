@@ -51,23 +51,16 @@ function refusal(
 }
 
 /**
- * The candidates a caller may hand on (T-2446, D-22446). Owner: every candidate of the agency. Manager: the ones they
- * may edit (`candidateWriteScope`: their own and those submitted to their clients' jobs) plus those owned by anyone in
- * their line (`userEditScope`: their TLs and recruiters, and their reports' reports). Everyone else: refused.
+ * The candidates a caller may hand on (T-2446, D-22446). Owner: every candidate of the agency. Manager: only the ones
+ * they may read and edit (`candidateWriteScope`: their own and those submitted to their clients' jobs). A candidate their
+ * line owns but they cannot read stays out (404), so reassign never widens a read scope (CH-09). Everyone else: refused.
  */
 export function reassignCandidateScope(
   caller: Caller,
 ): Prisma.CandidateWhereInput {
   if (isOwner(caller.role)) return inAgency(caller);
   if (isManager(caller.role)) {
-    return {
-      AND: [
-        inAgency(caller),
-        {
-          OR: [candidateWriteScope(caller), { owner: userEditScope(caller) }],
-        },
-      ],
-    };
+    return { AND: [inAgency(caller), candidateWriteScope(caller)] };
   }
   throw new ForbiddenException(NOT_ALLOWED);
 }

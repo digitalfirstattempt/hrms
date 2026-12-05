@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import { ROLES_KEY } from '../auth/roles.decorator.js';
+import { candidateScope, candidateWriteScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { CandidateReassignController } from './candidate-reassign.controller.js';
 import {
@@ -105,28 +106,32 @@ describe('reassignCandidateScope', () => {
     expect(reassignCandidateScope(as('BOSS'))).toEqual({ agencyId: AGENCY });
   });
 
-  it('gives a Manager their editable candidates and those owned by their line, inside the agency', () => {
+  it('holds a Manager to the candidates they may read and edit, inside the agency', () => {
     expect(reassignCandidateScope(as('MANAGER'))).toEqual({
       AND: [
         { agencyId: AGENCY },
         {
           OR: [
-            {
-              OR: [
-                { ownerId: ME },
-                { submissions: { some: expect.any(Object) as unknown } },
-              ],
-            },
-            {
-              owner: {
-                role: { in: ['TL', 'RECRUITER'] },
-                OR: [{ reportsToId: ME }, { reportsTo: { reportsToId: ME } }],
-              },
-            },
+            { ownerId: ME },
+            { submissions: { some: expect.any(Object) as unknown } },
           ],
         },
       ],
     });
+  });
+
+  it('never reaches a Manager past their read scope (no line-owner or vendor term)', () => {
+    const caller = as('MANAGER');
+    const scope = reassignCandidateScope(caller);
+    expect(scope).toEqual({
+      AND: [{ agencyId: AGENCY }, candidateWriteScope(caller)],
+    });
+    // Every term of the reassign scope is also a term of the Manager's read scope.
+    const readTerms = (candidateScope(caller) as { OR: unknown[] }).OR;
+    const writeTerms = (candidateWriteScope(caller) as { OR: unknown[] }).OR;
+    for (const term of writeTerms) expect(readTerms).toContainEqual(term);
+    expect(JSON.stringify(scope)).not.toContain('"owner"');
+    expect(JSON.stringify(scope)).not.toContain('"vendor"');
   });
 
   it.each<Role>(['TL', 'RECRUITER', 'ACCOUNTS'])('refuses a %s', (role) => {
@@ -257,6 +262,31 @@ describe('CandidateReassignService.reassign', () => {
     expect(tx.candidateOwnerChange.create).not.toHaveBeenCalled();
   });
 
+  it('answers 404 when a Manager takes a line-owned candidate outside their read scope, and moves nothing', async () => {
+    // A recruiter in the Manager's line owns it, it is on no submission to the Manager's clients: the scoped read misses.
+    const { prisma, tx, service } = setup({ candidate: null, target: { id: ME } });
+    const caller = as('MANAGER');
+    const error = await rejection(
+      service.reassign(caller, CAND, { ownerId: ME }),
+    );
+    expect(error).toBeInstanceOf(NotFoundException);
+    expect((error as NotFoundException).message).toBe(NO_CANDIDATE);
+    expect(prisma.candidate.findFirst).toHaveBeenCalledWith({
+      where: {
+        AND: [
+          { id: CAND },
+          { AND: [{ agencyId: AGENCY }, candidateWriteScope(caller)] },
+          { archivedAt: null },
+        ],
+      },
+      select: { id: true, ownerId: true },
+    });
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.candidate.update).not.toHaveBeenCalled();
+    expect(tx.candidateOwnerChange.create).not.toHaveBeenCalled();
+  });
+
   it('answers 400 REASSIGN_TARGET_INVALID for an inactive, other-agency, out-of-line or non-recruiter target', async () => {
     const { prisma, tx, service } = setup({ target: null });
     const error = await rejection(
@@ -372,11 +402,22 @@ describe('CandidateReassignService.options', () => {
     );
   });
 
-  it('answers 404 for a candidate the caller may not reassign', async () => {
+  it('answers 404 for a candidate the caller may not reassign, such as a line-owned one outside their read scope', async () => {
     const { prisma, service } = setup({ candidate: null });
+    const caller = as('MANAGER');
     await expect(
-      service.options(as('MANAGER'), CAND, query()),
+      service.options(caller, CAND, query()),
     ).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.candidate.findFirst).toHaveBeenCalledWith({
+      where: {
+        AND: [
+          { id: CAND },
+          { AND: [{ agencyId: AGENCY }, candidateWriteScope(caller)] },
+          { archivedAt: null },
+        ],
+      },
+      select: { id: true, ownerId: true },
+    });
     expect(prisma.user.findMany).not.toHaveBeenCalled();
   });
 
