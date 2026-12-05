@@ -354,6 +354,41 @@ export function payoutAmountPaise(t: PayoutTermValues, basis: PayoutBasis): numb
   return rate * joinings;
 }
 
+/** What one joining at most pays against the client's fee for it (T-2431, CH-04), whole paise. */
+export type PayoutMargin = {
+  /** The most the term pays for one joining. */
+  maxPayoutPaise: number;
+  /** The client fee minus `maxPayoutPaise`; below zero when the payout can exceed the fee. */
+  marginPaise: number;
+  /** True when the payout can exceed the client fee (`marginPaise` below zero). */
+  negativeMargin: boolean;
+};
+
+/**
+ * Compares a payout term with the client fee for one joining (T-2431, CH-04), integer paise, no floats; null for an
+ * invalid term or a fee that is not whole paise at zero or more. Flat pays its amount. A slab is read at its richest
+ * tier (each tier through `payoutAmountPaise` at the tier's count of joinings, divided back to one joining). A percent
+ * pays its share of one joining's fee, so it never passes the fee (`PERCENT_OF_REVENUE` is capped at 100%).
+ */
+export function payoutMarginPaise(t: PayoutTermValues, clientFeePaise: number): PayoutMargin | null {
+  if (payoutTermError(t) !== null) return null;
+  if (!Number.isInteger(clientFeePaise) || clientFeePaise < 0) return null;
+  let maxPayoutPaise = 0;
+  if (t.kind === "PERCENT_OF_REVENUE") {
+    maxPayoutPaise = payoutAmountPaise(t, { joinings: 1, revenueReceivedPaise: clientFeePaise });
+  } else {
+    const tiers = t.kind === "FLAT_PER_JOINING" ? [{ fromJoinings: 1 }] : (t.slabs ?? []);
+    for (const tier of tiers) {
+      const perJoining = Math.floor(
+        payoutAmountPaise(t, { joinings: tier.fromJoinings, revenueReceivedPaise: 0 }) / tier.fromJoinings,
+      );
+      maxPayoutPaise = Math.max(maxPayoutPaise, perJoining);
+    }
+  }
+  const marginPaise = clientFeePaise - maxPayoutPaise;
+  return { maxPayoutPaise, marginPaise, negativeMargin: marginPaise < 0 };
+}
+
 /**
  * What vendors and the public job page show when staff keep the client confidential (`showClientName` false; spec R4,
  * T-2374). Title case, as the spec writes it (T-2375, D-22375): it stands where a client's name would.

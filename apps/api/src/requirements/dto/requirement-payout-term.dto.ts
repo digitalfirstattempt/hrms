@@ -110,6 +110,47 @@ export class PayoutSlabTierResponse {
   amountPaise: number;
 }
 
+/** One term against the client fee for one joining (T-2431, CH-04). Owner and Manager only. */
+export class PayoutMarginResponse {
+  @ApiProperty({ description: 'The client fee for one joining, in paise.' })
+  clientFeePaise: number;
+
+  @ApiProperty({
+    description:
+      'The most the term pays for one joining, in paise (a slab at its richest tier).',
+  })
+  maxPayoutPaise: number;
+
+  @ApiProperty({
+    description: 'Client fee minus the most the term pays; negative is a loss.',
+  })
+  marginPaise: number;
+
+  @ApiProperty({
+    description: 'True when the payout can exceed the client fee.',
+  })
+  negativeMargin: boolean;
+}
+
+/** The client fee the margins are worked out against (T-2431, CH-04). */
+export class PayoutClientFeeResponse {
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'The client fee for one joining in paise, null when it cannot be worked out yet.',
+  })
+  clientFeePaise: number | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Why there is no client fee (no fee agreed, CTC missing); null with a fee.',
+  })
+  reason: string | null;
+}
+
 export class RequirementPayoutTermResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -134,6 +175,14 @@ export class RequirementPayoutTermResponse {
 
   @ApiProperty({ type: String, format: 'date-time' })
   updatedAt: string;
+
+  @ApiProperty({
+    type: PayoutMarginResponse,
+    nullable: true,
+    description:
+      'The term against the client fee (T-2431). Null for anyone but the Owner and a Manager, and when the client fee cannot be worked out.',
+  })
+  margin: PayoutMarginResponse | null;
 }
 
 /** The most vendors without a term one read lists (T-2124). */
@@ -148,6 +197,14 @@ export class RequirementPayoutTermPage implements Page<RequirementPayoutTermResp
     description: `Vendors the job is shared with that have no term yet, by name, at most ${MAX_UNSET_VENDORS} (T-2124). Owner and Manager only; empty for everyone else.`,
   })
   unsetVendors: PayoutTermPartyVendor[];
+
+  @ApiProperty({
+    type: PayoutClientFeeResponse,
+    nullable: true,
+    description:
+      'The client fee the margins compare with (T-2431, CH-04). Owner and Manager only; null for everyone else, so client revenue stays private.',
+  })
+  clientFee: PayoutClientFeeResponse | null;
 
   @ApiProperty()
   total: number;

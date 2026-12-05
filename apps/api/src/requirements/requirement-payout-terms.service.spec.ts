@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   clearPayoutTermIn,
@@ -20,6 +21,48 @@ const caller = (role: Role, id = 'u1') => ({
   agencyId: 'a1',
 });
 const flat = { kind: 'FLAT_PER_JOINING' as const, amountPaise: 500000 };
+const percentTerms = {
+  model: 'PERCENT_OF_CTC',
+  feePaise: null,
+  feeBasisPoints: 833,
+  minFeePaise: null,
+  feeBase: null,
+  slabs: [],
+  milestones: [],
+};
+/** A requirement with a Rs 6,00,000 annual salary maximum and no fee override. */
+const marginRequirement = () => ({
+  approvalStatus: 'APPROVED',
+  commercialStatus: 'NONE',
+  feePaise: null,
+  feePercentBp: null,
+  replacementDays: null,
+  feeCtcBasis: null,
+  feeSlabs: null,
+  paymentTermsDays: null,
+  salaryMaxPaise: 60_000_000,
+  salaryBasis: 'ANNUAL_CTC',
+  client: {
+    id: 'c1',
+    feePaise: null,
+    serviceType: 'RECRUITMENT',
+    sourcingFeePaise: null,
+    sourcingFeeBasisPoints: null,
+    sourcingFeeCtcBasis: null,
+    feeCtcBasis: null,
+  },
+});
+const termRow = (over: Record<string, unknown> = {}) => ({
+  id: 't1',
+  kind: 'FLAT_PER_JOINING',
+  amountPaise: 500000,
+  basisPoints: null,
+  slabs: null,
+  updatedAt: new Date('2030-01-01T00:00:00Z'),
+  user: { id: 'rec', name: 'Deepa', role: 'RECRUITER' },
+  vendor: null,
+  ...over,
+});
 
 describe('readableTermsWhere (Excel FLOW-016)', () => {
   it.each<Role>(['BOSS', 'MANAGER'])(
@@ -98,7 +141,15 @@ describe('RequirementPayoutTermsService', () => {
       requirementPayoutTermChange: { create: vi.fn() },
     };
     const prisma = {
-      requirement: { findFirst: vi.fn().mockResolvedValue({ id: 'r1' }) },
+      // The scope check selects only the id; the margin read selects the fee columns and the client.
+      requirement: {
+        findFirst: vi.fn(
+          async (args: {
+            select: Record<string, unknown>;
+          }): Promise<Record<string, unknown> | null> =>
+            args.select.client ? marginRequirement() : { id: 'r1' },
+        ),
+      },
       requirementAssignment: {
         findFirst: vi.fn().mockResolvedValue({ id: 'a1' }),
       },
@@ -121,11 +172,17 @@ describe('RequirementPayoutTermsService', () => {
       ),
       ...over,
     };
+    // The client's terms in force: 8.33% of the CTC, so Rs 6,00,000 gives a fee of Rs 49,980.
+    const revisions = {
+      applyInForce: vi.fn().mockResolvedValue(new Map([['c1', percentTerms]])),
+    };
     return {
       tx,
       prisma,
+      revisions,
       svc: new RequirementPayoutTermsService(
         prisma as unknown as PrismaService,
+        revisions as unknown as FeeRevisionsService,
       ),
     };
   }
@@ -263,6 +320,158 @@ describe('RequirementPayoutTermsService', () => {
     const r = await svc.list(caller('RECRUITER', 'me'), 'r1', page);
     expect(r.unsetVendors).toEqual([]);
     expect(prisma.vendorRequirement.findMany).not.toHaveBeenCalled();
+  });
+
+  describe('margin against the client fee (T-2431, CH-04)', () => {
+    const page = { page: 1, pageSize: 10 } as never;
+
+    it.each<Role>(['BOSS', 'MANAGER'])(
+      '%s reads the client fee and a margin on every term',
+      async (role) => {
+        const { prisma, revisions, svc } = setup();
+        prisma.requirementPayoutTerm.findMany.mockResolvedValue([
+          termRow({ amountPaise: 500000 }),
+          termRow({ id: 't2', amountPaise: 7_200_000 }),
+        ]);
+        const out = await svc.list(caller(role), 'r1', page);
+        expect(out.clientFee).toEqual({
+          clientFeePaise: 4_998_000,
+          reason: null,
+        });
+        expect(out.items[0].margin).toEqual({
+          clientFeePaise: 4_998_000,
+          maxPayoutPaise: 500000,
+          marginPaise: 4_498_000,
+          negativeMargin: false,
+        });
+        expect(out.items[1].margin).toMatchObject({
+          marginPaise: -2_202_000,
+          negativeMargin: true,
+        });
+        expect(prisma.requirement.findFirst).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            where: { AND: [{ id: 'r1' }, expect.anything()] },
+          }),
+        );
+        expect(revisions.applyInForce).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER', 'ACCOUNTS'])(
+      '%s gets no client fee and no margin, and the fee is never read',
+      async (role) => {
+        const { prisma, revisions, svc } = setup();
+        prisma.requirementPayoutTerm.findMany.mockResolvedValue([
+          termRow({ amountPaise: 7_200_000 }),
+        ]);
+        const out = await svc.list(caller(role, 'me'), 'r1', page);
+        expect(out.clientFee).toBeNull();
+        expect(out.items[0].margin).toBeNull();
+        expect(revisions.applyInForce).not.toHaveBeenCalled();
+        expect(prisma.requirement.findFirst).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('with no fee agreed the page says why and no term has a margin', async () => {
+      const { prisma, revisions, svc } = setup();
+      revisions.applyInForce.mockResolvedValue(new Map());
+      prisma.requirementPayoutTerm.findMany.mockResolvedValue([termRow()]);
+      const out = await svc.list(caller('MANAGER'), 'r1', page);
+      expect(out.clientFee?.clientFeePaise).toBeNull();
+      expect(out.clientFee?.reason).toMatch(/No fee is agreed/);
+      expect(out.items[0].margin).toBeNull();
+    });
+
+    it('a percent fee with no salary maximum says the CTC is missing', async () => {
+      const { prisma, svc } = setup();
+      prisma.requirement.findFirst.mockImplementation(async (args) =>
+        args.select.client
+          ? { ...marginRequirement(), salaryMaxPaise: null }
+          : { id: 'r1' },
+      );
+      const out = await svc.list(caller('MANAGER'), 'r1', page);
+      expect(out.clientFee?.clientFeePaise).toBeNull();
+      expect(out.clientFee?.reason).toMatch(/offered CTC/);
+    });
+
+    it('a requirement out of scope is a 404 before the fee is read', async () => {
+      const { prisma, revisions, svc } = setup();
+      prisma.requirement.findFirst.mockResolvedValue(null);
+      await expect(svc.list(caller('MANAGER'), 'r1', page)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(revisions.applyInForce).not.toHaveBeenCalled();
+    });
+
+    it('set saves a flat payout above the client fee and returns a negative margin', async () => {
+      const { tx, svc } = setup();
+      tx.requirementPayoutTerm.create.mockResolvedValue(
+        termRow({ amountPaise: 7_200_000 }),
+      );
+      const out = await svc.setForUser(caller('MANAGER'), 'r1', 'rec', {
+        kind: 'FLAT_PER_JOINING',
+        amountPaise: 7_200_000,
+      });
+      expect(tx.requirementPayoutTerm.create).toHaveBeenCalledTimes(1);
+      expect(tx.requirementPayoutTermChange.create).toHaveBeenCalledTimes(1);
+      expect(out.margin).toEqual({
+        clientFeePaise: 4_998_000,
+        maxPayoutPaise: 7_200_000,
+        marginPaise: -2_202_000,
+        negativeMargin: true,
+      });
+    });
+
+    it('set for a vendor returns the margin too, positive when under the fee', async () => {
+      const { tx, svc } = setup();
+      tx.requirementPayoutTerm.create.mockResolvedValue(
+        termRow({
+          kind: 'PERCENT_OF_REVENUE',
+          amountPaise: null,
+          basisPoints: 1200,
+          user: null,
+          vendor: { id: 'v', name: 'Deepa Staffing' },
+        }),
+      );
+      const out = await svc.setForVendor(caller('BOSS'), 'r1', 'v', {
+        kind: 'PERCENT_OF_REVENUE',
+        basisPoints: 1200,
+      });
+      expect(out.margin).toEqual({
+        clientFeePaise: 4_998_000,
+        maxPayoutPaise: 599_760,
+        marginPaise: 4_398_240,
+        negativeMargin: false,
+      });
+    });
+
+    it('set with no fee agreed still saves and has no margin', async () => {
+      const { tx, revisions, svc } = setup();
+      revisions.applyInForce.mockResolvedValue(new Map());
+      const out = await svc.setForUser(caller('MANAGER'), 'r1', 'rec', flat);
+      expect(tx.requirementPayoutTerm.create).toHaveBeenCalledTimes(1);
+      expect(out.margin).toBeNull();
+    });
+
+    it('"same for all" saves every party without reading the fee', async () => {
+      const { tx, revisions, svc } = setup({
+        requirementAssignment: {
+          findFirst: vi.fn().mockResolvedValue({ id: 'a1' }),
+          findMany: vi.fn().mockResolvedValue([{ userId: 'rec1' }]),
+        },
+        vendorRequirement: {
+          findFirst: vi.fn().mockResolvedValue({ id: 'v1' }),
+          findMany: vi.fn().mockResolvedValue([]),
+        },
+      });
+      await svc.setForAll(caller('MANAGER'), 'r1', {
+        kind: 'FLAT_PER_JOINING',
+        amountPaise: 99_000_000,
+        applyTo: 'RECRUITERS',
+      });
+      expect(tx.requirementPayoutTerm.create).toHaveBeenCalledTimes(1);
+      expect(revisions.applyInForce).not.toHaveBeenCalled();
+    });
   });
 
   it('clearing a missing term is a 404', async () => {
