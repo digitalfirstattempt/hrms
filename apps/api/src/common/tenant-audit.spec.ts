@@ -119,7 +119,7 @@ const AUDITED: Record<string, number> = {
   'reports/report-defs.ts': 12,
   'requirements/filled-rule.ts': 1,
   'requirements/requirement-covers.service.ts': 1,
-  'requirements/requirements.service.ts': 4,
+  'requirements/requirements.service.ts': 6,
   'requirements/vacancy-inventory.service.ts': 1,
   'scheduled-reports/scheduled-reports.service.ts': 3,
   'shifts/shifts.service.ts': 2,
