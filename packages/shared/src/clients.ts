@@ -89,10 +89,24 @@ export const CLIENT_DROP_PAYOUT_RULE_LABEL: Record<ClientDropPayoutRule, string>
 /** The default for a new client and for every client that existed before the setting (T-2367). */
 export const DEFAULT_CLIENT_DROP_PAYOUT_RULE: ClientDropPayoutRule = "PRO_RATA";
 
-/** The one label and hint of `clients.dropPayoutRule` on the client form and the detail sheet (T-2367). */
+/**
+ * Why a client gets each drop payout rule (T-2440, CH-17): what it does and when to pick it, shown under the select on
+ * the client form for the chosen rule. It follows what the client pays back after a drop.
+ */
+export const CLIENT_DROP_PAYOUT_RULE_WHY: Record<ClientDropPayoutRule, string> = {
+  ZERO: "The vendor pays back the whole payout and the incentive lapses. Pick it when the client gets a free replacement or a full refund.",
+  PRO_RATA: "Paid only for the days the candidate served; the vendor pays back the rest. Pick it when the client's refund shrinks with days served.",
+  FULL: "Nothing is taken back. Pick it when the client still pays in full after a drop.",
+};
+
+/**
+ * The one label and hint of `clients.dropPayoutRule` on the client form and the detail sheet (T-2367). `why` is the
+ * reason for the field, shown after the hint on the form (T-2440).
+ */
 export const CLIENT_DROP_PAYOUT_RULE_FIELD = {
   label: "Drop payout rule",
   hint: "Vendor payout and incentive when a candidate drops inside the replacement period",
+  why: "Match it to the client deal, so the agency does not pay for a hire the client gets back for free.",
 } as const;
 
 /** Longest replacement conditions text on a client (T-2344). */

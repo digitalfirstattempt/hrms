@@ -12,6 +12,7 @@ import {
   CLIENT_BILLING_CYCLE_FIELD,
   CLIENT_DROP_PAYOUT_RULE_FIELD,
   CLIENT_DROP_PAYOUT_RULE_LABEL,
+  CLIENT_DROP_PAYOUT_RULE_WHY,
   CLIENT_DROP_PAYOUT_RULES,
   DEFAULT_CLIENT_DROP_PAYOUT_RULE,
   CLIENT_SERVICE_TYPES,
@@ -616,7 +617,21 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
     ],
     [
       "dropPayoutRule",
-      <Field key="dropPayoutRule" id="dropPayoutRule" label={CLIENT_DROP_PAYOUT_RULE_FIELD.label} hint={CLIENT_DROP_PAYOUT_RULE_FIELD.hint}>
+      <Field
+        key="dropPayoutRule"
+        id="dropPayoutRule"
+        label={CLIENT_DROP_PAYOUT_RULE_FIELD.label}
+        hint={
+          <>
+            <span className="block">
+              {CLIENT_DROP_PAYOUT_RULE_FIELD.hint}. {CLIENT_DROP_PAYOUT_RULE_FIELD.why}
+            </span>
+            <span className="block">
+              {CLIENT_DROP_PAYOUT_RULE_LABEL[dropPayoutRule]}: {CLIENT_DROP_PAYOUT_RULE_WHY[dropPayoutRule]}
+            </span>
+          </>
+        }
+      >
         <Select value={dropPayoutRule} onValueChange={(v) => setDropPayoutRule(CLIENT_DROP_PAYOUT_RULES.find((r) => r === v) ?? DEFAULT_CLIENT_DROP_PAYOUT_RULE)}>
           <SelectTrigger id="dropPayoutRule" className="w-full">
             <SelectValue />

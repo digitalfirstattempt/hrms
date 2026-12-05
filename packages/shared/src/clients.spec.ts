@@ -7,6 +7,7 @@ import {
   CLIENT_DROP_PAYOUT_RULES,
   CLIENT_DROP_PAYOUT_RULE_FIELD,
   CLIENT_DROP_PAYOUT_RULE_LABEL,
+  CLIENT_DROP_PAYOUT_RULE_WHY,
   DEFAULT_CLIENT_DROP_PAYOUT_RULE,
   CLIENT_COMMERCIAL_FIELDS,
   CLIENT_FEE_HISTORY_ROLES,
@@ -160,6 +161,26 @@ describe("client drop payout rule (T-2367)", () => {
     expect(Object.keys(CLIENT_DROP_PAYOUT_RULE_LABEL).sort()).toEqual([...CLIENT_DROP_PAYOUT_RULES].sort());
     expect(DEFAULT_CLIENT_DROP_PAYOUT_RULE).toBe("PRO_RATA");
     expect(CLIENT_DROP_PAYOUT_RULE_FIELD.label).toBe("Drop payout rule");
+  });
+
+  it("says why for the field and for every rule, one short sentence pair each (T-2440)", () => {
+    expect(CLIENT_DROP_PAYOUT_RULE_FIELD.hint).toBe("Vendor payout and incentive when a candidate drops inside the replacement period");
+    expect(CLIENT_DROP_PAYOUT_RULE_FIELD.why).toMatch(/^Match it to the client deal/);
+    expect(Object.keys(CLIENT_DROP_PAYOUT_RULE_WHY).sort()).toEqual([...CLIENT_DROP_PAYOUT_RULES].sort());
+    for (const rule of CLIENT_DROP_PAYOUT_RULES) {
+      const why = CLIENT_DROP_PAYOUT_RULE_WHY[rule];
+      expect(why.trim().length).toBeGreaterThan(0);
+      expect(why).toMatch(/Pick it when /);
+      expect(why).toMatch(/\.$/);
+      expect(why.length).toBeLessThanOrEqual(160);
+    }
+    expect(new Set(Object.values(CLIENT_DROP_PAYOUT_RULE_WHY)).size).toBe(CLIENT_DROP_PAYOUT_RULES.length);
+  });
+
+  it("maps each rule to its own reason: Zero takes all back, Pro rata pays days served, Full takes nothing back (T-2440)", () => {
+    expect(CLIENT_DROP_PAYOUT_RULE_WHY.ZERO).toMatch(/whole payout/);
+    expect(CLIENT_DROP_PAYOUT_RULE_WHY.PRO_RATA).toMatch(/days the candidate served/);
+    expect(CLIENT_DROP_PAYOUT_RULE_WHY.FULL).toMatch(/^Nothing is taken back/);
   });
 
   it("is a commercial field, so an edit leaves a before and after row and sends an approved client back", () => {
