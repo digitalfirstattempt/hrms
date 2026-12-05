@@ -112,6 +112,7 @@ model Agency {
   /// a new link replaces it. The Owner closes the form with the `clients.publicInquiries` setting.
   clientInquiryTokenHash      String?                    @unique
   onboardingOwnerChanges      OnboardingOwnerChange[]
+  candidateOwnerChanges       CandidateOwnerChange[]
   inquiryRouteChanges         ClientInquiryRouteChange[]
   vendorPublicPageDrafts      VendorOnboardingDraft[]    @relation("VendorPublicPageDrafts")
 
@@ -1105,6 +1106,9 @@ model User {
   onboardingOwnerChangesMade            OnboardingOwnerChange[]               @relation("OnboardingOwnerChangeBy")
   onboardingOwnerChangesFrom            OnboardingOwnerChange[]               @relation("OnboardingOwnerChangeFrom")
   onboardingOwnerChangesTo              OnboardingOwnerChange[]               @relation("OnboardingOwnerChangeTo")
+  candidateOwnerChangesMade             CandidateOwnerChange[]                @relation("CandidateOwnerChangeBy")
+  candidateOwnerChangesFrom             CandidateOwnerChange[]                @relation("CandidateOwnerChangeFrom")
+  candidateOwnerChangesTo               CandidateOwnerChange[]                @relation("CandidateOwnerChangeTo")
   inquiryRouteChangesMade               ClientInquiryRouteChange[]            @relation("InquiryRouteChangeBy")
   inquiryRouteChangesFrom               ClientInquiryRouteChange[]            @relation("InquiryRouteChangeFrom")
   inquiryRouteChangesTo                 ClientInquiryRouteChange[]            @relation("InquiryRouteChangeTo")
@@ -2959,6 +2963,8 @@ model Candidate {
   /// Duplicates merged into this record, and the merge that made this record a duplicate (T-841, D-291).
   mergesIn              CandidateMerge[]   @relation("MergeSurvivor")
   mergedInto            CandidateMerge[]   @relation("MergeLoser")
+  /// Who owned it before a Manager or the Owner handed it on (T-2446, D-22446).
+  ownerChanges          CandidateOwnerChange[]
 
   @@unique([agencyId, phone])
   @@unique([agencyId, email])
@@ -2973,6 +2979,33 @@ model Candidate {
   @@index([vendorRecruiterId])
   @@index([agencyId])
   @@map("candidates")
+}
+
+/// A candidate handed from one recruiter to another (T-2446, CH-09, D-22446): who owned it, who owns it now, who moved
+/// it and when. Written only by `CandidateReassignService.reassign` in the same transaction as the owner change.
+/// Append-only (`audit_log_append_only` trigger); read by the Audit center.
+model CandidateOwnerChange {
+  id          String   @id @default(uuid())
+  agencyId    String
+  candidateId String
+  fromOwnerId String
+  toOwnerId   String
+  changedById String
+  createdAt   DateTime @default(now())
+
+  agency    Agency    @relation(fields: [agencyId], references: [id])
+  candidate Candidate @relation(fields: [candidateId], references: [id])
+  fromOwner User      @relation("CandidateOwnerChangeFrom", fields: [fromOwnerId], references: [id])
+  toOwner   User      @relation("CandidateOwnerChangeTo", fields: [toOwnerId], references: [id])
+  changedBy User      @relation("CandidateOwnerChangeBy", fields: [changedById], references: [id])
+
+  @@index([agencyId])
+  @@index([candidateId])
+  @@index([fromOwnerId])
+  @@index([toOwnerId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("candidate_owner_changes")
 }
 
 /// A note someone who can see the candidate adds (T-793, F-030, D-127; T-809, D-142): who wrote it and when.

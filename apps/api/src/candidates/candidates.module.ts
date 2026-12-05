@@ -7,6 +7,8 @@ import { CandidateHistoryController } from './candidate-history.controller.js';
 import { CandidateHistoryService } from './candidate-history.service.js';
 import { CandidateMergeController } from './candidate-merge.controller.js';
 import { CandidateMergeService } from './candidate-merge.service.js';
+import { CandidateReassignController } from './candidate-reassign.controller.js';
+import { CandidateReassignService } from './candidate-reassign.service.js';
 import { CandidateNotesController } from './candidate-notes.controller.js';
 import { CandidateNotesService } from './candidate-notes.service.js';
 import { CandidatesController } from './candidates.controller.js';
@@ -23,6 +25,7 @@ import { LimitsModule } from '../limits/limits.module.js';
     CandidateNotesController,
     CandidateHistoryController,
     CandidateMergeController,
+    CandidateReassignController,
     ReengagementController,
   ],
   providers: [
@@ -30,6 +33,7 @@ import { LimitsModule } from '../limits/limits.module.js';
     CandidateNotesService,
     CandidateHistoryService,
     CandidateMergeService,
+    CandidateReassignService,
     ReengagementService,
     FileStorageService,
   ],

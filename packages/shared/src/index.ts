@@ -16,6 +16,7 @@ export * from "./deployments.js";
 export * from "./candidate-notes.js";
 export * from "./candidate-profile.js";
 export * from "./candidate-merge.js";
+export * from "./candidate-reassign.js";
 export * from "./candidate-privacy.js";
 export * from "./candidate-import.js";
 export * from "./data-migration.js";
