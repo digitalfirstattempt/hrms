@@ -703,9 +703,7 @@ describe('CandidatesService.list', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           AND: expect.arrayContaining([
-            expect.objectContaining({
-              OR: expect.arrayContaining([{ ownerId: caller.id }]),
-            }),
+            { ownerId: caller.id },
             { archivedAt: null },
           ]),
         }),
@@ -904,9 +902,7 @@ describe('CandidatesService.list', () => {
         ]),
       );
       // The candidate scope stays the first term, so the view never widens it.
-      expect(args.where.AND[0]).toEqual(
-        expect.objectContaining({ OR: expect.any(Array) }),
-      );
+      expect(args.where.AND[0]).toEqual({ ownerId: caller.id });
       expect(prisma.candidate.count).toHaveBeenCalledWith({
         where: args.where,
       });

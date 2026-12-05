@@ -1,4 +1,4 @@
-import type { Role } from '@fa/shared';
+import { RECORD_SCOPES, type Role } from '@fa/shared';
 import {
   agreementClientScope,
   clientAgreementScope,
@@ -303,31 +303,70 @@ describe('data scope', () => {
       ).not.toContain('vendor');
     });
 
-    it('widens candidates to the owners the scope reaches, plus their own submissions', () => {
-      expect(candidateScope(withScope('RECRUITER', 'AGENCY'))).toEqual({});
-      expect(candidateScope(withScope('RECRUITER', 'BRANCH', 'Pune'))).toEqual({
-        OR: [
-          {
-            owner: {
-              OR: [
-                { id: ME },
-                { branch: { equals: 'Pune', mode: 'insensitive' } },
-              ],
-            },
-          },
-          {
-            submissions: {
-              some: {
-                owner: {
-                  OR: [
-                    { id: ME },
-                    { branch: { equals: 'Pune', mode: 'insensitive' } },
-                  ],
-                },
-              },
-            },
-          },
-        ],
+    it('widens candidates to the owners the scope reaches only, never through a submission (CH-10, T-2430)', () => {
+      const pune = {
+        owner: {
+          OR: [{ id: ME }, { branch: { equals: 'Pune', mode: 'insensitive' } }],
+        },
+      };
+      expect(candidateScope(withScope('RECRUITER', 'BRANCH', 'Pune'))).toEqual(
+        pune,
+      );
+      expect(candidateScope(withScope('TL', 'BRANCH', 'Pune'))).toEqual(pune);
+      expect(candidateScope(withScope('RECRUITER', 'OWN'))).toEqual({
+        ownerId: ME,
+      });
+      expect(candidateScope(withScope('TL', 'TEAM'))).toEqual({ owner: TEAM });
+      expect(candidateScope(withScope('RECRUITER', 'TEAM'))).toEqual({
+        owner: { OR: [{ id: ME }, { reportsToId: MY_MANAGER }] },
+      });
+    });
+
+    it('binds the agency scope to the agency instead of matching every candidate (CH-10, T-2430)', () => {
+      expect(candidateScope(withScope('RECRUITER', 'AGENCY'))).toEqual(
+        IN_AGENCY,
+      );
+      expect(candidateScope(withScope('TL', 'AGENCY'))).toEqual(IN_AGENCY);
+    });
+
+    it('a Recruiter or TL never reaches a candidate through a submission (CH-10, T-2430)', () => {
+      for (const role of ['RECRUITER', 'TL'] as const) {
+        for (const scope of [
+          'OWN',
+          'TEAM',
+          'BRANCH',
+          'AGENCY',
+          null,
+        ] as const) {
+          expect(
+            JSON.stringify(candidateScope(withScope(role, scope, 'Pune'))),
+          ).not.toContain('submissions');
+        }
+      }
+    });
+
+    it('never returns an unbound {} for any role and level', () => {
+      for (const role of [
+        'BOSS',
+        'MANAGER',
+        'TL',
+        'RECRUITER',
+        'ACCOUNTS',
+      ] as const) {
+        for (const scope of [...RECORD_SCOPES, null]) {
+          expect(
+            Object.keys(candidateScope(withScope(role, scope, 'Pune'))).length,
+          ).toBeGreaterThan(0);
+        }
+      }
+    });
+
+    it('a candidate write scope at the agency level stays own records, never {}', () => {
+      expect(
+        candidateWriteScope(withScope('RECRUITER', 'AGENCY', 'Pune')),
+      ).toEqual({ ownerId: ME });
+      expect(candidateWriteScope(withScope('TL', 'AGENCY', 'Pune'))).toEqual({
+        owner: TEAM,
       });
     });
 
@@ -378,16 +417,8 @@ describe('data scope', () => {
           ],
         },
       ],
-      [
-        'TL',
-        { OR: [{ owner: TEAM }, { submissions: { some: { owner: TEAM } } }] },
-      ],
-      [
-        'RECRUITER',
-        {
-          OR: [{ ownerId: ME }, { submissions: { some: { ownerId: ME } } }],
-        },
-      ],
+      ['TL', { owner: TEAM }],
+      ['RECRUITER', { ownerId: ME }],
       ['ACCOUNTS', NOTHING],
     ])('%s', (role, where) => {
       expect(candidateScope(as(role))).toEqual(where);
