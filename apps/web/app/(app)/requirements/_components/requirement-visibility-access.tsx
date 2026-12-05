@@ -5,7 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Pager } from "@/components/patterns/pager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { vendorCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
-import { useJobVisibility, useVendorOptions, useVisibilityOverride, type VisibilityOverride } from "./queries";
+import { useJobVisibility, useVendorPickerOptions, useVisibilityOverride, type VisibilityOverride } from "./queries";
 
 const WHOLE_JOB = "job";
 
@@ -189,7 +189,7 @@ function OverrideForm({
   const [mode, setMode] = useState<VendorVisibilityMode>("FORCE_VISIBLE");
   const [reason, setReason] = useState("");
   const search = useSettledSearch();
-  const vendors = useVendorOptions(target !== WHOLE_JOB, search.q);
+  const vendors = pagedPicker(useVendorPickerOptions(target !== WHOLE_JOB, search.q));
   const ready = reason.trim() !== "" && (target === WHOLE_JOB || vendor !== null);
 
   return (
@@ -226,9 +226,8 @@ function OverrideForm({
           onSelect={setVendor}
           typed={search.typed}
           onType={search.setTyped}
-          loadError={vendors.error}
-          isPending={vendors.isPending}
-          options={vendors.data?.items.map((v) => ({ id: v.id, title: v.name, detail: vendorCode(v.code) }))}
+          {...vendors.props}
+          options={vendors.items?.map((v) => ({ id: v.id, title: v.name, detail: vendorCode(v.code) }))}
           emptyHint="No active vendor matches."
         />
       )}

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,7 +25,7 @@ function assetOption(asset: Asset): PickerOption {
 export function AssignAssetForm({ employeeId, employeeName, onDone }: { employeeId: string; employeeName: string; onDone: () => void }) {
   const assign = useAssignAsset();
   const search = useSettledSearch();
-  const stock = useAvailableAssets(search.q);
+  const stock = pagedPicker(useAvailableAssets(search.q));
   const [chosen, setChosen] = useState<PickerOption | null>(null);
   const [adding, setAdding] = useState(false);
   const [day, setDay] = useState(todayInIndia());
@@ -67,9 +67,8 @@ export function AssignAssetForm({ employeeId, employeeName, onDone }: { employee
         onSelect={setChosen}
         typed={search.typed}
         onType={search.setTyped}
-        loadError={stock.error}
-        isPending={stock.isPending}
-        options={stock.data?.items.map(assetOption)}
+        {...stock.props}
+        options={stock.items?.map(assetOption)}
         emptyHint={search.q !== "" ? "No asset in stock matches." : "Nothing is in stock. Add a new asset."}
       />
       <Button type="button" variant="link" size="sm" className="w-fit px-0" onClick={() => setAdding(true)}>

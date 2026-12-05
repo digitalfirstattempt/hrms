@@ -5,7 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -36,7 +36,7 @@ export function DeploymentForm({
   const update = useUpdateDeployment();
   const mutation = deployment ? update : create;
   const search = useSettledSearch();
-  const clients = useDeploymentClients(search.q);
+  const clients = pagedPicker(useDeploymentClients(search.q));
   const [client, setClient] = useState<PickerOption | null>(deployment ? { id: deployment.client.id, title: deployment.client.name, detail: clientCode(deployment.client.code) } : null);
   const agreements = useDeploymentAgreements(client?.id ?? null);
   const [agreementId, setAgreementId] = useState(deployment?.agreement?.id ?? NO_CONTRACT);
@@ -77,9 +77,8 @@ export function DeploymentForm({
           }}
           typed={search.typed}
           onType={search.setTyped}
-          loadError={clients.error}
-          isPending={clients.isPending}
-          options={clients.data?.items.map((c) => ({ id: c.id, title: c.name, detail: clientCode(c.code) }))}
+          {...clients.props}
+          options={clients.items?.map((c) => ({ id: c.id, title: c.name, detail: clientCode(c.code) }))}
           emptyHint="No client matches."
         />
       )}

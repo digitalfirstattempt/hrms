@@ -1,12 +1,12 @@
 "use client";
 
 import { PAY_COMPONENT_KINDS, PAY_COMPONENT_KIND_LABEL, type PayComponentKind } from "@fa/shared";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, PICKER_PAGE_SIZE, nextPickerPage, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -18,15 +18,16 @@ import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useDeductionComponents } from "./deduction-queries";
 import { useCreateDeductionOverride, useUpdateDeductionOverride, type DeductionOverride } from "./deduction-override-queries";
 
-/** Matches shown at once while searching for a person. */
-const PICKER_SIZE = 6;
 /** The most deductions that exist is 12 (`DEDUCTION_COMPONENTS_MAX`): one page holds them all. */
 const COMPONENTS_PAGE = 20;
 
+/** People matching `q` (`GET /employees`), a small page at a time with the next page on scroll (T-2444a). */
 function usePersonOptions(q: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["deduction-override-person-picker", q],
-    queryFn: () => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, pageSize: PICKER_SIZE } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
   });
 }
@@ -47,7 +48,7 @@ function OverrideForm({ override, onDone }: { override: DeductionOverride | null
   const update = useUpdateDeductionOverride();
   const mutation = override ? update : create;
   const search = useSettledSearch();
-  const people = usePersonOptions(search.q);
+  const people = pagedPicker(usePersonOptions(search.q));
   const deductions = useDeductionComponents(1, COMPONENTS_PAGE);
 
   const [person, setPerson] = useState<PickerOption | null>(null);
@@ -103,9 +104,8 @@ function OverrideForm({ override, onDone }: { override: DeductionOverride | null
             error={errors.person}
             typed={search.typed}
             onType={search.setTyped}
-            loadError={people.error}
-            isPending={people.isPending}
-            options={people.data?.items.map((p) => ({ id: p.id, title: p.name, detail: p.email }))}
+            {...people.props}
+            options={people.items?.map((p) => ({ id: p.id, title: p.name, detail: p.email }))}
             emptyHint="No one matches."
           />
           <Field id="override-component" label="Deduction" required error={errors.componentId}>

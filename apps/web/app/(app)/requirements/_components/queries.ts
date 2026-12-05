@@ -1,5 +1,6 @@
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, type Role, type Stage } from "@fa/shared";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PICKER_PAGE_SIZE, nextPickerPage } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -401,6 +402,19 @@ export function useVendorOptions(enabled: boolean, q: string) {
   return useQuery({
     queryKey: [REQUIREMENTS, "vendor-options", q],
     queryFn: () => unwrap(api.GET("/vendors", { params: { query: { q: q || undefined, status: "ACTIVE", pageSize: PICKER_SIZE } } })),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The same active vendors for the override form's picker, a small page at a time with the next page on scroll (T-2444a). */
+export function useVendorPickerOptions(enabled: boolean, q: string) {
+  return useInfiniteQuery({
+    queryKey: [REQUIREMENTS, "vendor-picker", q],
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET("/vendors", { params: { query: { q: q || undefined, status: "ACTIVE", page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     enabled,
     placeholderData: keepPreviousData,
   });

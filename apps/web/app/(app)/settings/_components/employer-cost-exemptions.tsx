@@ -1,14 +1,14 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, EMPLOYER_CONTRIBUTION_COMPONENTS_MAX } from "@fa/shared";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { UserMinus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, PICKER_PAGE_SIZE, nextPickerPage, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Pager } from "@/components/patterns/pager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,13 +19,15 @@ import { errorMessage, unwrap } from "@/lib/api/errors";
 import { useClampPage } from "@/lib/pagination";
 import { useArchiveEmployerCostExemption, useCreateEmployerCostExemption, useEmployerContributionComponents, useEmployerCostExemptions } from "./employer-contribution-queries";
 
-const PICKER_SIZE = 6;
 const REASON_MAX = 200;
 
+/** People matching `q` (`GET /employees`), a small page at a time with the next page on scroll (T-2444a). */
 function usePersonOptions(q: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["employer-cost-exemption-person", q],
-    queryFn: () => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, pageSize: PICKER_SIZE } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
   });
 }
@@ -41,7 +43,7 @@ export function EmployerCostExemptions({ canEdit }: { canEdit: boolean }) {
   const costs = useEmployerContributionComponents(1, EMPLOYER_CONTRIBUTION_COMPONENTS_MAX);
   const names = [...new Set(costs.data?.items.map((c) => c.name) ?? [])];
   const search = useSettledSearch();
-  const people = usePersonOptions(search.q);
+  const people = pagedPicker(usePersonOptions(search.q));
   const [person, setPerson] = useState<PickerOption | null>(null);
   const [cost, setCost] = useState("");
   const [reason, setReason] = useState("");
@@ -85,9 +87,8 @@ export function EmployerCostExemptions({ canEdit }: { canEdit: boolean }) {
               onSelect={setPerson}
               typed={search.typed}
               onType={search.setTyped}
-              loadError={people.error}
-              isPending={people.isPending}
-              options={people.data?.items.map((p) => ({ id: p.id, title: p.name, detail: p.email }))}
+              {...people.props}
+              options={people.items?.map((p) => ({ id: p.id, title: p.name, detail: p.email }))}
               emptyHint="No one matches."
               required
             />

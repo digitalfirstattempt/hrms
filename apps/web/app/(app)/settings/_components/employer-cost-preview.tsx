@@ -4,17 +4,16 @@ import { EMPLOYER_COST_CATEGORY_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { Field } from "@/components/patterns/field";
 import { LoadError } from "@/components/patterns/load-error";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, PICKER_PAGE_SIZE, nextPickerPage, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import { currentMonthInIndia } from "@/lib/datetime";
 import { formatPaiseFixed } from "@/lib/money";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useEmployerCostPreview, type EmployerCostPreview } from "./employer-contribution-queries";
 
-const PICKER_SIZE = 6;
 const SKIPPED: Record<NonNullable<EmployerCostPreview["lines"][number]["skipped"]>, string> = {
   EMPLOYEE_TYPE: "Does not apply to this employee type",
   ABOVE_CEILING: "Wage is above the ceiling",
@@ -22,10 +21,13 @@ const SKIPPED: Record<NonNullable<EmployerCostPreview["lines"][number]["skipped"
   ZERO: "Comes to nothing",
 };
 
+/** People matching `q` (`GET /employees`), a small page at a time with the next page on scroll (T-2444a). */
 function usePersonOptions(q: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["employer-cost-preview-person", q],
-    queryFn: () => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, pageSize: PICKER_SIZE } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
   });
 }
@@ -36,7 +38,7 @@ function usePersonOptions(q: string) {
  */
 export function EmployerCostPreviewCard() {
   const search = useSettledSearch();
-  const people = usePersonOptions(search.q);
+  const people = pagedPicker(usePersonOptions(search.q));
   const [person, setPerson] = useState<PickerOption | null>(null);
   const [month, setMonth] = useState(currentMonthInIndia());
   const preview = useEmployerCostPreview(person?.id ?? null, month);
@@ -59,9 +61,8 @@ export function EmployerCostPreviewCard() {
           onSelect={setPerson}
           typed={search.typed}
           onType={search.setTyped}
-          loadError={people.error}
-          isPending={people.isPending}
-          options={people.data?.items.map((p) => ({ id: p.id, title: p.name, detail: p.email }))}
+          {...people.props}
+          options={people.items?.map((p) => ({ id: p.id, title: p.name, detail: p.email }))}
           emptyHint="No one matches."
           required={false}
         />

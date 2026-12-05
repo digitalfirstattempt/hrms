@@ -1,5 +1,6 @@
 import type { IdentitySecretField, RecordScope } from "@fa/shared";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PICKER_PAGE_SIZE, nextPickerPage } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -177,9 +178,6 @@ export type AssetAssignment = components["schemas"]["AssetAssignmentResponse"];
 export type Asset = components["schemas"]["AssetResponse"];
 export type CreateAssetBody = components["schemas"]["CreateAssetDto"];
 
-/** Size of the "assign an asset" picker: the stock is searched, never listed whole (T-719). */
-export const ASSET_PICKER_SIZE = 5;
-
 /** One page of what a person holds and held (`GET /employees/:id/assets`, D-105). 403 for a role with no access. */
 export function useEmployeeAssets(employeeId: string, page: number, pageSize: number) {
   return useQuery({
@@ -189,11 +187,17 @@ export function useEmployeeAssets(employeeId: string, page: number, pageSize: nu
   });
 }
 
-/** Assets nobody holds that match `q` (`GET /assets?available=true`, Owner and Manager), for the assign picker. */
+/**
+ * Assets nobody holds that match `q` (`GET /assets?available=true`, Owner and Manager), for the assign picker: searched on
+ * the server, a small page at a time with the next page on scroll (T-719, T-2444a).
+ */
 export function useAvailableAssets(q: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [EMPLOYEES, "asset-stock", { q }],
-    queryFn: () => unwrap(api.GET("/assets", { params: { query: { available: true, q: q || undefined, pageSize: ASSET_PICKER_SIZE } } })),
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET("/assets", { params: { query: { available: true, q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
   });
 }
@@ -248,11 +252,13 @@ export function useEmployeeDeployments(userId: string, page: number, pageSize: n
   });
 }
 
-/** Clients matching `q` for the deployment form's picker (`GET /clients`, active only). */
+/** Clients matching `q` for the deployment forms' picker (`GET /clients`), a small page at a time with the next page on scroll (T-2444a). */
 export function useDeploymentClients(q: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [EMPLOYEES, "deployment-clients", { q }],
-    queryFn: () => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, pageSize: ASSET_PICKER_SIZE } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
   });
 }

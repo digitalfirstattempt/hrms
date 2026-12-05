@@ -5,17 +5,16 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { PICKER_SIZE, useClientOptions } from "@/app/(app)/requirements/_components/queries";
 import { receiptCode } from "@/lib/codes";
 import { todayInIndia } from "@/lib/datetime";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
-import { useCreateReceipt, type Receipt } from "./queries";
+import { useCreateReceipt, useReceiptClients, type Receipt } from "./queries";
 
 /**
  * "Record receipt" (T-859, F-126, D-243): money a client paid, with the date, how and the reference. It is
@@ -42,7 +41,7 @@ function ReceiptForm({ onDone, onRecorded }: { onDone: () => void; onRecorded: (
   const [clientError, setClientError] = useState<string | undefined>();
   const [amountError, setAmountError] = useState<string | null>(null);
   const search = useSettledSearch();
-  const { data, error, isPending } = useClientOptions(true, search.q, { pageSize: PICKER_SIZE });
+  const clients = pagedPicker(useReceiptClients(search.q));
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -79,9 +78,8 @@ function ReceiptForm({ onDone, onRecorded }: { onDone: () => void; onRecorded: (
           error={clientError}
           typed={search.typed}
           onType={search.setTyped}
-          loadError={error}
-          isPending={isPending}
-          options={data?.items.map((c) => ({ id: c.id, title: c.name, detail: [c.industry, c.city].filter(Boolean).join(" · ") || "Client" }))}
+          {...clients.props}
+          options={clients.items?.map((c) => ({ id: c.id, title: c.name, detail: [c.industry, c.city].filter(Boolean).join(" · ") || "Client" }))}
           emptyHint={search.q === "" ? "There are no clients yet." : "No client matches."}
         />
         <Field id="amount" name="amountPaise" label="Amount received (₹)" required error={amountError}>

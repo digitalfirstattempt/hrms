@@ -45,6 +45,33 @@ export function nextPickerPage(last: { page: number; pageSize: number; total: nu
   return last.page * last.pageSize < last.total ? last.page + 1 : undefined;
 }
 
+/** The parts of a paged picker's `useInfiniteQuery` result that `pagedPicker` reads. */
+type PagedPickerQuery<T> = {
+  data: { pages: { items: T[] }[] } | undefined;
+  error: Error | null;
+  isPending: boolean;
+  hasNextPage: boolean;
+  fetchNextPage: () => unknown;
+  isFetchingNextPage: boolean;
+};
+
+/**
+ * A paged picker's query as `OptionPicker` props (T-2444a, D-22444a): `items` is every loaded row in page order (undefined
+ * until the first page is in), `props` the load state and the next-page wiring. Spread `props` and map `items` to options.
+ */
+export function pagedPicker<T>(query: PagedPickerQuery<T>) {
+  return {
+    items: query.data?.pages.flatMap((page) => page.items),
+    props: {
+      loadError: query.error,
+      isPending: query.isPending,
+      hasMore: query.hasNextPage,
+      onLoadMore: () => void query.fetchNextPage(),
+      isLoadingMore: query.isFetchingNextPage,
+    },
+  };
+}
+
 /** Loads the next page when `target` scrolls into view inside the list; does nothing without `IntersectionObserver`. */
 function useLoadWhenVisible(target: HTMLElement | null, enabled: boolean, onVisible: (() => void) | undefined) {
   const latest = useRef(onVisible);
