@@ -24069,6 +24069,8 @@ export interface components {
             agreementVersion: number | null;
             /** @example 2027-02-01 */
             replacementEndsOn: string | null;
+            /** @example 2027-02-02 */
+            replacementOverFrom: string | null;
             /** @enum {string} */
             approval: "PENDING" | "ELIGIBLE" | "APPROVED" | "HELD" | "PAID" | "CANCELLED";
             /** Format: date-time */

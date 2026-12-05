@@ -27,6 +27,16 @@ export function describeReplacementEnd(endsOn: string | null): string | null {
   return endsOn === null ? null : `Replacement period ends ${formatBusinessDate(endsOn)}`;
 }
 
+/**
+ * The note under a due payout still held by its replacement period: "Eligible from 2 Feb 2027 (replacement period)";
+ * `null` once the period is over or when it has none. `overFrom` is the API's `replacementOverFrom` (T-2439, D-22439):
+ * the web never compares `replacementEndsOn` by hand, so the end day itself still shows the note.
+ */
+export function replacementEligibleNote(overFrom: string | null, today: string): string | null {
+  if (overFrom === null || overFrom <= today) return null;
+  return `Eligible from ${formatBusinessDate(overFrom)} (replacement period)`;
+}
+
 /** The API's `PortalPayoutLiability`, the fields the lines below read. */
 type PortalLiabilityFacts = { reasonLabel: string; droppedOn: string; amountPaise: number; heldBackPaise: number; clawbackPaise: number; clawbackOpenPaise: number; recoveredOn: string | null };
 

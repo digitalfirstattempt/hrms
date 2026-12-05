@@ -49,6 +49,7 @@ import {
   eligibilityOf,
   eligibilityWhere,
   paidLineWhere,
+  replacementOverFromOf,
 } from './commission-engine.js';
 import {
   LIABILITY_SELECT,
@@ -539,6 +540,7 @@ function toResponse(
       ? receiptDueOn(fromDbDate(line.invoice.payments[0].receivedOn))
       : null,
     replacementEndsOn: replacementEnd,
+    replacementOverFrom: replacementOverFromOf(replacementEnd),
     ...commission,
     approval: approvalOf(
       {

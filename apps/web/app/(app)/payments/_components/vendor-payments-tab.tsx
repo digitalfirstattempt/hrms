@@ -37,6 +37,7 @@ import { useListParams, type SetParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
+import { replacementEligibleNote } from "@/lib/vendor-payouts";
 import type { ReasonStep } from "./payout-approval-dialog";
 import { useApprovePayoutStep, useNetClawback, useVendorPayoutList, type PayoutApprovalStep, type VendorPayout } from "./queries";
 
@@ -264,8 +265,8 @@ export function VendorPaymentsTab({
                     )}
                     {payout.approval === "HELD" && payout.holdReason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{payout.holdReason}</span>}
                     {payout.status === "DUE" && payout.approval === "APPROVED" && payout.approvedBy && <span className="mt-1 block text-xs text-muted-foreground">By {payout.approvedBy.name}</span>}
-                    {payout.status === "DUE" && payout.replacementEndsOn && payout.replacementEndsOn > today && (
-                      <span className="mt-1 block text-xs text-muted-foreground">Eligible from {formatBusinessDate(payout.replacementEndsOn)} (replacement period)</span>
+                    {payout.status === "DUE" && replacementEligibleNote(payout.replacementOverFrom, today) && (
+                      <span className="mt-1 block text-xs text-muted-foreground">{replacementEligibleNote(payout.replacementOverFrom, today)}</span>
                     )}
                     {payout.eligibility === "BLOCKED" && (
                       <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">Blocked: {payout.blockedBy.map((b) => VENDOR_COMMISSION_BLOCKER_LABEL[b]).join("; ")}</span>

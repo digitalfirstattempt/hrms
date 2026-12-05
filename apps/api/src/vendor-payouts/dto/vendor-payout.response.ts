@@ -343,6 +343,10 @@ export class VendorPayoutResponse {
   @ApiProperty({ type: String, nullable: true, example: '2027-02-01' })
   replacementEndsOn: string | null;
 
+  /** `YYYY-MM-DD`: the first day the replacement period is over and no longer holds the payout back (T-2439, D-22439: the day after `replacementEndsOn`); null when none is agreed. Show this day, never compare `replacementEndsOn` by hand. */
+  @ApiProperty({ type: String, nullable: true, example: '2027-02-02' })
+  replacementOverFrom: string | null;
+
   /** Where it stands in approval (T-850, D-325); worked out on read from the approval and hold columns and the due day. */
   @ApiProperty({ enum: VENDOR_PAYOUT_APPROVAL_STATES })
   approval: VendorPayoutApprovalState;

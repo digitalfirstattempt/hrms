@@ -369,6 +369,32 @@ describe('syncVendorPayout', () => {
       });
     });
 
+    /** Whether a stored `replacementEndsOn` matches the flag's `{ gte }` / `{ gt }` filter. */
+    const flagMatches = (endsOn: string): boolean => {
+      const filter = flagUpdate()?.where.replacementEndsOn as
+        { gte?: Date; gt?: Date } | undefined;
+      const stored = new Date(`${endsOn}T00:00:00.000Z`).getTime();
+      if (filter?.gte) return stored >= filter.gte.getTime();
+      if (filter?.gt) return stored > filter.gt.getTime();
+      throw new Error('no replacementEndsOn filter on the flag update');
+    };
+
+    it('a drop the day before the end, on the end day and the day after: flagged, flagged, not flagged', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      // The period ends 1 Feb 2027. Each drop day is checked against that stored end.
+      const cases: [string, boolean][] = [
+        ['2027-01-31T06:00:00Z', true],
+        ['2027-02-01T06:00:00Z', true],
+        ['2027-02-02T06:00:00Z', false],
+      ];
+      for (const [now, flagged] of cases) {
+        tx.vendorPayout.updateMany.mockClear();
+        vi.setSystemTime(new Date(now));
+        await syncVendorPayout(db, move('JOINED', 'DROPPED'));
+        expect(flagMatches('2027-02-01'), now).toBe(flagged);
+      }
+    });
+
     it('stamps the India day: 18:30 UTC the day before the end is already the end day in India', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date('2027-01-31T18:30:00Z'));

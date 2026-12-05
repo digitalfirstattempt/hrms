@@ -8,6 +8,7 @@ import { toDbDate } from '../common/date-only.js';
 import {
   replacementOverWhere,
   replacementPeriodOver,
+  replacementPeriodOverFrom,
 } from '../common/replacement-period.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
@@ -67,6 +68,18 @@ export function eligibilityOf(
     eligibility: blockedBy.length === 0 ? 'ELIGIBLE' : 'BLOCKED',
     blockedBy,
   };
+}
+
+/**
+ * The first day a payout's replacement period no longer keeps it `NOT_YET_DUE` (T-2439, D-22439); null when no
+ * period is agreed. The screens show this day, never `replacementEndsOn`, so they follow `REPLACEMENT_LAST_DAY_INSIDE`.
+ */
+export function replacementOverFromOf(
+  replacementEndsOn: string | null,
+): string | null {
+  return replacementEndsOn === null
+    ? null
+    : replacementPeriodOverFrom(replacementEndsOn);
 }
 
 /** What the approval state reads of a payout (T-850, D-325). `dueOn` is `YYYY-MM-DD`. */

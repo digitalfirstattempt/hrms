@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describePayoutDays, describePayoutTerms, describeReplacementEnd, portalLiabilityText } from "./vendor-payouts";
+import { describePayoutDays, describePayoutTerms, describeReplacementEnd, portalLiabilityText, replacementEligibleNote } from "./vendor-payouts";
 
 describe("describePayoutDays", () => {
   it("says when a payout falls due", () => {
@@ -46,5 +46,24 @@ describe("portalLiabilityText", () => {
   it("says a claw-back was refunded, and nothing when there is nothing to settle", () => {
     expect(portalLiabilityText({ ...base, clawbackPaise: 4_888_889, recoveredOn: "2026-12-01" }).detail).toBe("₹48,888.89 refunded on 1 Dec 2026");
     expect(portalLiabilityText({ ...base, amountPaise: 0 }).detail).toBeNull();
+  });
+});
+
+describe("replacementEligibleNote (T-2439, D-22439)", () => {
+  // A period ending 1 Feb 2027: the API's replacementOverFrom is 2 Feb.
+  const overFrom = "2027-02-02";
+
+  it("shows the first eligible day the day before the end and on the end day itself", () => {
+    expect(replacementEligibleNote(overFrom, "2027-01-31")).toBe("Eligible from 2 Feb 2027 (replacement period)");
+    expect(replacementEligibleNote(overFrom, "2027-02-01")).toBe("Eligible from 2 Feb 2027 (replacement period)");
+  });
+
+  it("is null from the day after the end, and later", () => {
+    expect(replacementEligibleNote(overFrom, "2027-02-02")).toBeNull();
+    expect(replacementEligibleNote(overFrom, "2027-03-01")).toBeNull();
+  });
+
+  it("is null when no replacement period is agreed", () => {
+    expect(replacementEligibleNote(null, "2027-01-31")).toBeNull();
   });
 });

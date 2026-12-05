@@ -5,6 +5,7 @@ import {
   approvalWhere,
   eligibilityOf,
   eligibilityWhere,
+  replacementOverFromOf,
 } from './commission-engine.js';
 
 const ready: CommissionInput = {
@@ -205,5 +206,30 @@ describe('approvalWhere', () => {
     expect(approvalWhere('CANCELLED', '2026-12-03', fields)).toEqual({
       status: 'CANCELLED',
     });
+  });
+});
+
+describe('replacementOverFromOf (T-2439, D-22439)', () => {
+  it('is null when no replacement period is agreed', () => {
+    expect(replacementOverFromOf(null)).toBeNull();
+  });
+
+  it('is the day after the end day, across a month and a year end', () => {
+    expect(replacementOverFromOf('2027-02-01')).toBe('2027-02-02');
+    expect(replacementOverFromOf('2027-01-31')).toBe('2027-02-01');
+    expect(replacementOverFromOf('2026-12-31')).toBe('2027-01-01');
+  });
+
+  it('is the first day eligibilityOf stops holding the payout back: day before, end day, day after', () => {
+    const guarded = { ...ready, replacementEndsOn: '2027-02-01' };
+    const from = replacementOverFromOf(guarded.replacementEndsOn);
+    expect(from).toBe('2027-02-02');
+    expect(eligibilityOf(guarded, '2027-01-31').eligibility).toBe(
+      'NOT_YET_DUE',
+    );
+    expect(eligibilityOf(guarded, '2027-02-01').eligibility).toBe(
+      'NOT_YET_DUE',
+    );
+    expect(eligibilityOf(guarded, from as string).eligibility).toBe('ELIGIBLE');
   });
 });

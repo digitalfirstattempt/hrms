@@ -89862,6 +89862,11 @@
             "nullable": true,
             "example": "2027-02-01"
           },
+          "replacementOverFrom": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-02-02"
+          },
           "approval": {
             "type": "string",
             "enum": [
@@ -89945,6 +89950,7 @@
           "blockedBy",
           "agreementVersion",
           "replacementEndsOn",
+          "replacementOverFrom",
           "approval",
           "approvedAt",
           "approvedBy",
