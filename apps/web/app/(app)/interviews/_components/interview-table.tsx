@@ -9,6 +9,7 @@ import { StageBadge } from "@/components/patterns/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode } from "@/lib/codes";
 import { formatInterviewWhen } from "@/lib/datetime";
+import { InterviewQuickEdit } from "./interview-quick-edit";
 import type { Interview } from "./queries";
 
 /** The candidate on the pipeline board, as the Selected list links it (T-2384). */
@@ -17,7 +18,7 @@ const candidateHref = (interview: Interview) => `/candidates/pipeline?candidate=
 /**
  * One page of interview rounds: the Today, Upcoming and Past lists, a status tab and the Line-up sheet (T-1714). Rows
  * follow the list kit (PT-6, T-2377): the candidate as an entity cell first, the client over the opening, and an Edit
- * icon at the end that opens the round.
+ * icon at the end that opens the round. The Status cell has a quick edit popover for status, result and remark (T-2436).
  */
 export function InterviewTable({
   data,
@@ -74,8 +75,13 @@ export function InterviewTable({
                 </TableCell>
                 <TableCell className="hidden tabular sm:table-cell">{interview.round}</TableCell>
                 <TableCell>
-                  <InterviewStatusBadge status={interview.status} pending={interview.pending} />
-                  {interview.result && <p className="mt-1 text-xs text-muted-foreground">{INTERVIEW_RESULT_LABEL[interview.result]}</p>}
+                  <div className="flex items-start gap-1">
+                    <div>
+                      <InterviewStatusBadge status={interview.status} pending={interview.pending} />
+                      {interview.result && <p className="mt-1 text-xs text-muted-foreground">{INTERVIEW_RESULT_LABEL[interview.result]}</p>}
+                    </div>
+                    <InterviewQuickEdit interview={interview} />
+                  </div>
                 </TableCell>
                 <TableCell className="hidden lg:table-cell">
                   <StageBadge stage={interview.submission.stage} />
