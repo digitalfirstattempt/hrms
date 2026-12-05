@@ -1,0 +1,209 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
+import { installDomPolyfills } from "@/lib/testing/dom";
+import { OptionPicker, nextPickerPage, useSettledSearch, type PickerOption } from "./option-picker";
+
+const deepa: PickerOption = { id: "c1", title: "Deepa Traders", detail: "Retail · Pune" };
+const other: PickerOption = { id: "c2", title: "Deepa Foods", detail: "Food · Delhi" };
+
+type Props = Partial<Parameters<typeof OptionPicker>[0]>;
+function renderPicker(props: Props = {}) {
+  const onSelect = vi.fn();
+  const onType = vi.fn();
+  const utils = render(
+    <OptionPicker
+      id="clientId"
+      label="Client"
+      placeholder="Search"
+      selected={null}
+      onSelect={onSelect}
+      typed=""
+      onType={onType}
+      loadError={null}
+      isPending={false}
+      options={[deepa, other]}
+      emptyHint="Nothing matches."
+      {...props}
+    />,
+  );
+  return { ...utils, onSelect, onType };
+}
+
+/** A fake IntersectionObserver whose callback the test fires by hand. */
+class FakeObserver {
+  static instances: FakeObserver[] = [];
+  observed: Element[] = [];
+  disconnected = false;
+  constructor(public callback: (entries: { isIntersecting: boolean }[]) => void) {
+    FakeObserver.instances.push(this);
+  }
+  observe(el: Element) {
+    this.observed.push(el);
+  }
+  disconnect() {
+    this.disconnected = true;
+  }
+  fire(isIntersecting: boolean) {
+    this.callback([{ isIntersecting }]);
+  }
+}
+
+beforeEach(() => {
+  installDomPolyfills();
+  FakeObserver.instances = [];
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("nextPickerPage", () => {
+  it("returns the next page while rows remain past this one", () => {
+    expect(nextPickerPage({ page: 1, pageSize: 8, total: 9 })).toBe(2);
+    expect(nextPickerPage({ page: 2, pageSize: 8, total: 100 })).toBe(3);
+  });
+
+  it("returns undefined on the last page, an exact fit and an empty list", () => {
+    expect(nextPickerPage({ page: 2, pageSize: 8, total: 16 })).toBeUndefined();
+    expect(nextPickerPage({ page: 1, pageSize: 8, total: 3 })).toBeUndefined();
+    expect(nextPickerPage({ page: 1, pageSize: 8, total: 0 })).toBeUndefined();
+  });
+
+  it("returns undefined for a page past the end", () => {
+    expect(nextPickerPage({ page: 5, pageSize: 8, total: 10 })).toBeUndefined();
+  });
+});
+
+describe("useSettledSearch", () => {
+  it("settles the trimmed text 250 ms after the last keystroke", () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useSettledSearch());
+    act(() => result.current.setTyped("  dee"));
+    act(() => vi.advanceTimersByTime(100));
+    act(() => result.current.setTyped("  deepa "));
+    act(() => vi.advanceTimersByTime(249));
+    expect(result.current.q).toBe("");
+    expect(result.current.typed).toBe("  deepa ");
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current.q).toBe("deepa");
+  });
+});
+
+describe("OptionPicker", () => {
+  it("lists the options and marks the chosen one", () => {
+    const { onSelect } = renderPicker({ selected: deepa });
+    expect(screen.getByRole("button", { name: /Deepa Traders/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /Deepa Foods/ }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: /Deepa Foods/ }));
+    expect(onSelect).toHaveBeenCalledWith(other);
+    expect(screen.queryByText(/Chosen:/)).toBeNull();
+  });
+
+  it("passes typing to onType and keeps Enter from submitting the form", () => {
+    const { onType } = renderPicker();
+    const box = screen.getByRole("searchbox");
+    fireEvent.change(box, { target: { value: "dee" } });
+    expect(onType).toHaveBeenCalledWith("dee");
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    box.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+  });
+
+  it("names the chosen value when the loaded page doesn't hold it", () => {
+    const far: PickerOption = { id: "c999", title: "Deepa Logistics", detail: "Transport · Chennai" };
+    renderPicker({ selected: far });
+    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa Logistics");
+    expect(screen.getByText(/Chosen:/).textContent).toContain("Transport · Chennai");
+  });
+
+  it("names the chosen value while the list is empty or still loading", () => {
+    const { rerender } = renderPicker({ selected: deepa, options: [] });
+    expect(screen.getByText("Nothing matches.")).toBeTruthy();
+    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa Traders");
+    rerender(
+      <OptionPicker id="clientId" label="Client" placeholder="Search" selected={deepa} onSelect={vi.fn()} typed="" onType={vi.fn()} loadError={null} isPending options={undefined} emptyHint="Nothing matches." />,
+    );
+    expect(screen.getByText(/Chosen:/)).toBeTruthy();
+  });
+
+  it("shows skeletons while the first page loads", () => {
+    const { container } = renderPicker({ isPending: true, options: undefined });
+    expect(container.querySelectorAll("[data-slot='skeleton']").length).toBe(2);
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("shows the empty hint when nothing matches", () => {
+    renderPicker({ options: [] });
+    expect(screen.getByText("Nothing matches.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("shows the API's sentence when loading fails, over the options", () => {
+    renderPicker({ loadError: new ApiError(403, ["You can't list clients."]) });
+    expect(screen.getByText("You can't list clients.")).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("offers Show more only when there are more rows and a loader", () => {
+    const onLoadMore = vi.fn();
+    const { rerender } = renderPicker({ hasMore: false, onLoadMore });
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    rerender(
+      <OptionPicker id="clientId" label="Client" placeholder="Search" selected={null} onSelect={vi.fn()} typed="" onType={vi.fn()} loadError={null} isPending={false} options={[deepa]} emptyHint="x" hasMore />,
+    );
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("loads the next page on Show more", () => {
+    const onLoadMore = vi.fn();
+    renderPicker({ hasMore: true, onLoadMore });
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Show more while the next page loads", () => {
+    renderPicker({ hasMore: true, onLoadMore: vi.fn(), isLoadingMore: true });
+    const button = screen.getByRole("button", { name: "Loading more…" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+  });
+
+  it("loads the next page when the end of the list scrolls into view", () => {
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
+    const onLoadMore = vi.fn();
+    renderPicker({ hasMore: true, onLoadMore });
+    const observer = FakeObserver.instances.at(-1);
+    expect(observer?.observed[0]).toBe(screen.getByRole("button", { name: "Show more" }));
+    act(() => observer?.fire(false));
+    expect(onLoadMore).not.toHaveBeenCalled();
+    act(() => observer?.fire(true));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not watch the end while a page loads, and stops watching on the last page", () => {
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
+    const onLoadMore = vi.fn();
+    const { rerender } = renderPicker({ hasMore: true, onLoadMore, isLoadingMore: true });
+    expect(FakeObserver.instances).toHaveLength(0);
+    rerender(
+      <OptionPicker id="clientId" label="Client" placeholder="Search" selected={null} onSelect={vi.fn()} typed="" onType={vi.fn()} loadError={null} isPending={false} options={[deepa]} emptyHint="x" hasMore onLoadMore={onLoadMore} />,
+    );
+    const observer = FakeObserver.instances.at(-1);
+    expect(observer).toBeDefined();
+    rerender(
+      <OptionPicker id="clientId" label="Client" placeholder="Search" selected={null} onSelect={vi.fn()} typed="" onType={vi.fn()} loadError={null} isPending={false} options={[deepa]} emptyHint="x" hasMore={false} onLoadMore={onLoadMore} />,
+    );
+    expect(observer?.disconnected).toBe(true);
+  });
+
+  it("still loads on Show more without IntersectionObserver", () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const onLoadMore = vi.fn();
+    renderPicker({ hasMore: true, onLoadMore });
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+});

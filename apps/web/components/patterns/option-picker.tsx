@@ -2,9 +2,10 @@
 
 import type { ClientFeeCtcBasis } from "@fa/shared";
 import { Check, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field, invalidProps } from "@/components/patterns/field";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
@@ -36,7 +37,35 @@ export function useSettledSearch() {
 
 export type PickerProps = { selected: PickerOption | null; onSelect: (option: PickerOption) => void; error?: string };
 
-/** A search box with its matches as a list of choices; the chosen one is marked. Used by "Add to pipeline" and "Assign to requirement". */
+/** Rows a paged picker asks for at a time (T-2444): small, so the first matches come back fast; scrolling loads the next page. */
+export const PICKER_PAGE_SIZE = 8;
+
+/** The next page of a `Page<T>` answer, or undefined on the last one (`getNextPageParam` for a paged picker, T-2444). */
+export function nextPickerPage(last: { page: number; pageSize: number; total: number }): number | undefined {
+  return last.page * last.pageSize < last.total ? last.page + 1 : undefined;
+}
+
+/** Loads the next page when `target` scrolls into view inside the list; does nothing without `IntersectionObserver`. */
+function useLoadWhenVisible(target: HTMLElement | null, enabled: boolean, onVisible: (() => void) | undefined) {
+  const latest = useRef(onVisible);
+  useEffect(() => {
+    latest.current = onVisible;
+  }, [onVisible]);
+  useEffect(() => {
+    if (!target || !enabled || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) latest.current?.();
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [target, enabled]);
+}
+
+/**
+ * A search box with its matches as a list of choices; the chosen one is marked, and stays named under the list when the
+ * loaded page doesn't hold it. With `onLoadMore` the list scrolls and asks for the next page when its end comes into view
+ * (or on "Show more"), so every row of a `Page<T>` list is reachable (T-2444, D-22444).
+ */
 export function OptionPicker({
   id,
   label,
@@ -51,6 +80,9 @@ export function OptionPicker({
   options,
   emptyHint,
   required = true,
+  hasMore = false,
+  onLoadMore,
+  isLoadingMore = false,
 }: PickerProps & {
   id: string;
   label: string;
@@ -63,7 +95,16 @@ export function OptionPicker({
   emptyHint: string;
   /** False for a choice that may be left empty: no required asterisk. */
   required?: boolean;
+  /** The API has more matches past the loaded pages. */
+  hasMore?: boolean;
+  /** Fetch the next page (a paged picker's `fetchNextPage`). */
+  onLoadMore?: () => void;
+  /** The next page is on its way. */
+  isLoadingMore?: boolean;
 }) {
+  const [moreButton, setMoreButton] = useState<HTMLButtonElement | null>(null);
+  const canLoadMore = hasMore && onLoadMore !== undefined && !isLoadingMore;
+  useLoadWhenVisible(moreButton, canLoadMore, onLoadMore);
   return (
     <Field id={id} label={label} required={required} error={error}>
       <div className="relative">
@@ -92,6 +133,7 @@ export function OptionPicker({
       ) : !options || options.length === 0 ? (
         <p className="text-xs text-muted-foreground">{emptyHint}</p>
       ) : (
+        <div className="grid max-h-80 gap-1 overflow-y-auto">
         <ul aria-label={`${label} matches`} className="grid gap-1">
           {options.map((option) => {
             const isSelected = selected?.id === option.id;
@@ -116,6 +158,12 @@ export function OptionPicker({
             );
           })}
         </ul>
+        {hasMore && onLoadMore && (
+          <Button ref={setMoreButton} type="button" variant="ghost" size="sm" disabled={isLoadingMore} onClick={() => onLoadMore()}>
+            {isLoadingMore ? "Loading more…" : "Show more"}
+          </Button>
+        )}
+        </div>
       )}
       {selected && !options?.some((o) => o.id === selected.id) && (
         <p className="text-xs text-muted-foreground">
