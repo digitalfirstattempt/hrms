@@ -2,6 +2,7 @@ import { MAX_PAGE_SIZE } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { assignEach } from "@/app/(app)/leads/_components/assign-each";
 import { INTERVIEWS, type Lineup } from "@/lib/interviews";
 import { invalidateStageDependents } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
@@ -441,6 +442,20 @@ export function useReassignCandidate() {
     mutationFn: ({ id, ownerId }: { id: string; ownerId: string }) =>
       unwrap(api.POST("/candidates/{candidateId}/reassign", { params: { path: { candidateId: id } }, body: { ownerId } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
+  });
+}
+
+/**
+ * Bulk reassign on the list (T-2446b): loops the single-row `POST /candidates/:id/reassign` with `assignEach`, so each
+ * refused candidate (400 / 404 / 409) is kept with the API's sentence and the rest still go; a stop (401, 403, network)
+ * throws `AssignStoppedError` with the part-way outcome. Every candidate key refreshes once it settles.
+ */
+export function useBulkReassignCandidates() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ candidates, ownerId }: { candidates: readonly Candidate[]; ownerId: string }) =>
+      assignEach(candidates, (candidate) => unwrap(api.POST("/candidates/{candidateId}/reassign", { params: { path: { candidateId: candidate.id } }, body: { ownerId } }))),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
   });
 }
 

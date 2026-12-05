@@ -22857,7 +22857,8 @@
                 "VENDOR_PORTAL_PAYOUT_DUE",
                 "VENDOR_PORTAL_PAYOUT_PAID",
                 "CANDIDATE_DROPPED_AFTER_JOINING",
-                "REPLACEMENT_CASE_OPENED"
+                "REPLACEMENT_CASE_OPENED",
+                "CANDIDATE_REASSIGNED"
               ]
             }
           },
@@ -22958,7 +22959,8 @@
                   "VENDOR_PORTAL_PAYOUT_DUE",
                   "VENDOR_PORTAL_PAYOUT_PAID",
                   "CANDIDATE_DROPPED_AFTER_JOINING",
-                  "REPLACEMENT_CASE_OPENED"
+                  "REPLACEMENT_CASE_OPENED",
+                  "CANDIDATE_REASSIGNED"
                 ]
               }
             }
@@ -36694,7 +36696,8 @@
                   "VENDOR_PORTAL_PAYOUT_DUE",
                   "VENDOR_PORTAL_PAYOUT_PAID",
                   "CANDIDATE_DROPPED_AFTER_JOINING",
-                  "REPLACEMENT_CASE_OPENED"
+                  "REPLACEMENT_CASE_OPENED",
+                  "CANDIDATE_REASSIGNED"
                 ]
               }
             }
@@ -46469,7 +46472,8 @@
                 "VENDOR_PORTAL_PAYOUT_DUE",
                 "VENDOR_PORTAL_PAYOUT_PAID",
                 "CANDIDATE_DROPPED_AFTER_JOINING",
-                "REPLACEMENT_CASE_OPENED"
+                "REPLACEMENT_CASE_OPENED",
+                "CANDIDATE_REASSIGNED"
               ],
               "type": "string"
             }
@@ -46661,7 +46665,8 @@
                 "VENDOR_PORTAL_PAYOUT_DUE",
                 "VENDOR_PORTAL_PAYOUT_PAID",
                 "CANDIDATE_DROPPED_AFTER_JOINING",
-                "REPLACEMENT_CASE_OPENED"
+                "REPLACEMENT_CASE_OPENED",
+                "CANDIDATE_REASSIGNED"
               ]
             }
           },
@@ -46818,7 +46823,8 @@
                 "VENDOR_PORTAL_PAYOUT_DUE",
                 "VENDOR_PORTAL_PAYOUT_PAID",
                 "CANDIDATE_DROPPED_AFTER_JOINING",
-                "REPLACEMENT_CASE_OPENED"
+                "REPLACEMENT_CASE_OPENED",
+                "CANDIDATE_REASSIGNED"
               ],
               "type": "string"
             }
@@ -64917,12 +64923,26 @@
             "type": "string",
             "format": "uuid"
           },
+          "type": {
+            "type": "string",
+            "enum": [
+              "STAGE",
+              "REASSIGN"
+            ]
+          },
           "submissionId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "requirement": {
-            "$ref": "#/components/schemas/HistoryRequirement"
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HistoryRequirement"
+              }
+            ]
           },
           "fromStage": {
             "type": "string",
@@ -64949,7 +64969,8 @@
               "SELECTED",
               "JOINED",
               "DROPPED"
-            ]
+            ],
+            "nullable": true
           },
           "fromStatus": {
             "type": "string",
@@ -64998,10 +65019,29 @@
                 "$ref": "#/components/schemas/HistoryApprovedRequest"
               }
             ]
+          },
+          "fromOwner": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "toOwner": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
           }
         },
         "required": [
           "id",
+          "type",
           "submissionId",
           "requirement",
           "fromStage",
@@ -65011,7 +65051,9 @@
           "note",
           "changedBy",
           "createdAt",
-          "approvedRequest"
+          "approvedRequest",
+          "fromOwner",
+          "toOwner"
         ]
       },
       "CandidateHistoryPage": {
@@ -71990,7 +72032,8 @@
               "VENDOR_PORTAL_PAYOUT_DUE",
               "VENDOR_PORTAL_PAYOUT_PAID",
               "CANDIDATE_DROPPED_AFTER_JOINING",
-              "REPLACEMENT_CASE_OPENED"
+              "REPLACEMENT_CASE_OPENED",
+              "CANDIDATE_REASSIGNED"
             ]
           },
           "message": {
@@ -89302,7 +89345,8 @@
               "VENDOR_PORTAL_PAYOUT_DUE",
               "VENDOR_PORTAL_PAYOUT_PAID",
               "CANDIDATE_DROPPED_AFTER_JOINING",
-              "REPLACEMENT_CASE_OPENED"
+              "REPLACEMENT_CASE_OPENED",
+              "CANDIDATE_REASSIGNED"
             ]
           },
           "label": {
@@ -99206,7 +99250,8 @@
               "VENDOR_PORTAL_PAYOUT_DUE",
               "VENDOR_PORTAL_PAYOUT_PAID",
               "CANDIDATE_DROPPED_AFTER_JOINING",
-              "REPLACEMENT_CASE_OPENED"
+              "REPLACEMENT_CASE_OPENED",
+              "CANDIDATE_REASSIGNED"
             ]
           },
           "label": {
@@ -99373,7 +99418,8 @@
               "VENDOR_PORTAL_PAYOUT_DUE",
               "VENDOR_PORTAL_PAYOUT_PAID",
               "CANDIDATE_DROPPED_AFTER_JOINING",
-              "REPLACEMENT_CASE_OPENED"
+              "REPLACEMENT_CASE_OPENED",
+              "CANDIDATE_REASSIGNED"
             ]
           },
           "label": {
@@ -99552,7 +99598,8 @@
               "VENDOR_PORTAL_PAYOUT_DUE",
               "VENDOR_PORTAL_PAYOUT_PAID",
               "CANDIDATE_DROPPED_AFTER_JOINING",
-              "REPLACEMENT_CASE_OPENED"
+              "REPLACEMENT_CASE_OPENED",
+              "CANDIDATE_REASSIGNED"
             ]
           },
           "label": {

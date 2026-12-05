@@ -13,6 +13,7 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { inAgency } from '../common/agency.js';
+import { createNotifications } from '../common/create-notifications.js';
 import { candidateWriteScope, userEditScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -25,7 +26,10 @@ import type {
   ReassignOptionsQuery,
 } from './dto/reassign-candidate.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
+type Caller = Pick<
+  SessionUser,
+  'id' | 'name' | 'role' | 'reportsToId' | 'agencyId'
+>;
 
 export const NOT_ALLOWED = 'You do not have permission to do this.';
 export const TARGET_INVALID =
@@ -33,6 +37,15 @@ export const TARGET_INVALID =
 export const SAME_OWNER = 'This person already owns the candidate.';
 export const OWNER_MOVED =
   'Someone else reassigned this candidate just now. Reload and try again.';
+
+/** The bell sentence the new owner reads (T-2446a): who handed which candidate to them. */
+export function reassignedMessage(
+  byName: string,
+  candidateName: string,
+  code: number,
+): string {
+  return `${byName} reassigned ${candidateName} (CAND-${String(code).padStart(4, '0')}) to you.`;
+}
 
 function refusal(
   status: 400 | 409,
@@ -145,6 +158,20 @@ export class CandidateReassignService {
           changedById: caller.id,
         },
       });
+      // In-app only (not a popup kind, so no default email); a caller who takes the candidate is not told (T-2446a).
+      if (target.id !== caller.id) {
+        await createNotifications(tx, [
+          {
+            userId: target.id,
+            kind: 'CANDIDATE_REASSIGNED',
+            message: reassignedMessage(
+              caller.name,
+              candidate.name,
+              candidate.code,
+            ),
+          },
+        ]);
+      }
       return updated;
     });
   }
@@ -179,7 +206,7 @@ export class CandidateReassignService {
   private async findCandidate(
     caller: Caller,
     candidateId: string,
-  ): Promise<{ id: string; ownerId: string }> {
+  ): Promise<{ id: string; ownerId: string; name: string; code: number }> {
     const candidate = await this.prisma.candidate.findFirst({
       where: {
         AND: [
@@ -188,7 +215,7 @@ export class CandidateReassignService {
           { archivedAt: null },
         ],
       },
-      select: { id: true, ownerId: true },
+      select: { id: true, ownerId: true, name: true, code: true },
     });
     if (!candidate) throw new NotFoundException(NO_CANDIDATE);
     return candidate;

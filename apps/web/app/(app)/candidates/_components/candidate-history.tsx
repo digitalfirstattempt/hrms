@@ -1,7 +1,7 @@
 "use client";
 
 import { SUBMISSION_STATUS_LABEL, type SubmissionStatus } from "@fa/shared";
-import { ArrowRight, CircleCheck } from "lucide-react";
+import { ArrowRight, CircleCheck, UserRound } from "lucide-react";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Pager } from "@/components/patterns/pager";
@@ -15,7 +15,8 @@ import { useCandidateHistory, type CandidateHistoryItem } from "./queries";
 
 /**
  * The candidate's stage moves across every submission, newest first, with the status within the stage before and after
- * (T-2128); a move an approved request made is marked (T-809, F-028).
+ * (T-2128); a move an approved request made is marked (T-809, F-028). Reassigns sit among them in the order the API
+ * returns (T-2446c).
  */
 export function CandidateHistory({ candidateId }: { candidateId: string }) {
   const [page, setPage] = useState(1);
@@ -28,12 +29,12 @@ export function CandidateHistory({ candidateId }: { candidateId: string }) {
     );
   }
   if (isPending) return <Skeleton className="h-24" />;
-  if (data.items.length === 0) return <p className="text-muted-foreground">No stage moves yet.</p>;
+  if (data.items.length === 0) return <p className="text-muted-foreground">No history yet.</p>;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <ol className="grid gap-2">
         {data.items.map((item) => (
-          <HistoryRow key={item.id} item={item} />
+          item.type === "REASSIGN" ? <ReassignRow key={item.id} item={item} /> : <HistoryRow key={item.id} item={item} />
         ))}
       </ol>
       {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
@@ -46,9 +47,29 @@ function StatusNote({ status }: { status: SubmissionStatus | null }) {
   return status ? <span className="text-xs text-muted-foreground">({SUBMISSION_STATUS_LABEL[status]})</span> : null;
 }
 
+/** A change of the candidate's owner (T-2446c): who moved it, from whom, to whom, when. */
+function ReassignRow({ item }: { item: CandidateHistoryItem }) {
+  const me = useCurrentUser();
+  const name = (p: { id: string; name: string } | null) => (p ? (p.id === me.id ? "you" : p.name) : "someone");
+  return (
+    <li className="grid gap-1 rounded-md border px-3 py-2">
+      <p className="flex min-w-0 items-center gap-2">
+        <UserRound className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="min-w-0 break-words">
+          Reassigned from {name(item.fromOwner)} to {name(item.toOwner)}
+        </span>
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {item.changedBy.id === me.id ? "You" : item.changedBy.name} · {formatDateTimeWithYear(item.createdAt)}
+      </p>
+    </li>
+  );
+}
+
 function HistoryRow({ item }: { item: CandidateHistoryItem }) {
   const me = useCurrentUser();
   const { requirement, approvedRequest, changedBy } = item;
+  if (!requirement || !item.toStage) return null;
   return (
     <li className="grid gap-1 rounded-md border px-3 py-2">
       <p className="min-w-0 text-xs text-muted-foreground">

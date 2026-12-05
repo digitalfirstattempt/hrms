@@ -41,23 +41,34 @@ export class HistoryApprovedRequest {
   requestedAt: string;
 }
 
-/** One stage move of one of the candidate's submissions (T-809, F-028). */
+/** What a history row records: a stage move of a submission, or a change of the candidate's owner (T-2446c). */
+export const CANDIDATE_HISTORY_TYPES = ['STAGE', 'REASSIGN'] as const;
+export type CandidateHistoryType = (typeof CANDIDATE_HISTORY_TYPES)[number];
+
+/**
+ * One row of the candidate's history: a stage move of one of their submissions (T-809, F-028) or a reassign
+ * (T-2446c, from `candidate_owner_changes`). The submission, job and stage fields are null on a REASSIGN row, the
+ * owner fields null on a STAGE row.
+ */
 export class CandidateHistoryResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
-  @ApiProperty({ format: 'uuid' })
-  submissionId: string;
+  @ApiProperty({ enum: CANDIDATE_HISTORY_TYPES })
+  type: CandidateHistoryType;
 
-  @ApiProperty({ type: HistoryRequirement })
-  requirement: HistoryRequirement;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  submissionId: string | null;
 
-  /** Null on the first row, when the candidate was put forward. */
+  @ApiProperty({ type: HistoryRequirement, nullable: true })
+  requirement: HistoryRequirement | null;
+
+  /** Null on the first row, when the candidate was put forward, and on a REASSIGN row. */
   @ApiProperty({ enum: STAGES, nullable: true })
   fromStage: Stage | null;
 
-  @ApiProperty({ enum: STAGES })
-  toStage: Stage;
+  @ApiProperty({ enum: STAGES, nullable: true })
+  toStage: Stage | null;
 
   /** The status within the stage before and after (T-1904, T-2128); a status-only change keeps the stage. */
   @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
@@ -78,6 +89,14 @@ export class CandidateHistoryResponse {
   /** Set when an approved request made this move; null for a move made directly. */
   @ApiProperty({ type: HistoryApprovedRequest, nullable: true })
   approvedRequest: HistoryApprovedRequest | null;
+
+  /** The owner before a reassign; null on a STAGE row. */
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  fromOwner: PersonSummary | null;
+
+  /** The owner after a reassign; null on a STAGE row. */
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  toOwner: PersonSummary | null;
 }
 
 export class CandidateHistoryPage implements Page<CandidateHistoryResponse> {

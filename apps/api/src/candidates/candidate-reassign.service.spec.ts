@@ -12,6 +12,7 @@ import { CandidateReassignController } from './candidate-reassign.controller.js'
 import {
   CandidateReassignService,
   OWNER_MOVED,
+  reassignedMessage,
   SAME_OWNER,
   TARGET_INVALID,
   reassignCandidateScope,
@@ -19,6 +20,12 @@ import {
 } from './candidate-reassign.service.js';
 import { NO_CANDIDATE } from './candidate-visible.js';
 import type { ReassignOptionsQuery } from './dto/reassign-candidate.dto.js';
+
+const { notify } = vi.hoisted(() => ({ notify: vi.fn() }));
+vi.mock('../common/create-notifications.js', async (original) => ({
+  ...(await original<typeof import('../common/create-notifications.js')>()),
+  createNotifications: notify,
+}));
 
 const AGENCY = '00000000-0000-4000-8000-000000000001';
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -28,6 +35,7 @@ const TO = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 
 const as = (role: Role) => ({
   id: ME,
+  name: 'Deepa Boss',
   role,
   reportsToId: null,
   agencyId: AGENCY,
@@ -38,8 +46,11 @@ function setup(opts: {
   target?: { id: string } | null;
   locked?: { ownerId: string; archivedAt: Date | null } | null;
 }) {
+  notify.mockReset().mockResolvedValue(1);
   const candidate =
-    opts.candidate === undefined ? { id: CAND, ownerId: FROM } : opts.candidate;
+    opts.candidate === undefined
+      ? { id: CAND, ownerId: FROM, name: 'Deepa Rao', code: 42 }
+      : opts.candidate;
   const target = opts.target === undefined ? { id: TO } : opts.target;
   const locked =
     opts.locked === undefined
@@ -195,7 +206,7 @@ describe('CandidateReassignService.reassign', () => {
             { archivedAt: null },
           ],
         },
-        select: { id: true, ownerId: true },
+        select: { id: true, ownerId: true, name: true, code: true },
       });
       expect(prisma.user.findFirst).toHaveBeenCalledWith({
         where: { AND: [{ id: TO }, reassignTargetScope(caller)] },
@@ -220,8 +231,33 @@ describe('CandidateReassignService.reassign', () => {
           changedById: ME,
         },
       });
+      // One in-app notice to the new owner, written with the transaction client.
+      expect(notify).toHaveBeenCalledTimes(1);
+      expect(notify).toHaveBeenCalledWith(tx, [
+        {
+          userId: TO,
+          kind: 'CANDIDATE_REASSIGNED',
+          message: 'Deepa Boss reassigned Deepa Rao (CAND-0042) to you.',
+        },
+      ]);
     },
   );
+
+  it('writes the notice after the log row, inside the transaction', async () => {
+    const { tx, service } = setup({});
+    await service.reassign(as('BOSS'), CAND, { ownerId: TO });
+    expect(
+      tx.candidateOwnerChange.create.mock.invocationCallOrder[0],
+    ).toBeLessThan(notify.mock.invocationCallOrder[0]);
+  });
+
+  it('fails the whole reassign when the notice cannot be written', async () => {
+    const { service } = setup({});
+    notify.mockRejectedValue(new Error('db down'));
+    await expect(
+      service.reassign(as('BOSS'), CAND, { ownerId: TO }),
+    ).rejects.toThrow('db down');
+  });
 
   it('lets a Manager take the candidate themselves', async () => {
     const { tx, service } = setup({ target: { id: ME } });
@@ -237,6 +273,8 @@ describe('CandidateReassignService.reassign', () => {
         changedById: ME,
       }) as unknown,
     });
+    // Nobody is told when the caller takes the candidate themselves.
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it.each<Role>(['TL', 'RECRUITER', 'ACCOUNTS'])(
@@ -248,6 +286,7 @@ describe('CandidateReassignService.reassign', () => {
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(prisma.candidate.findFirst).not.toHaveBeenCalled();
       expect(tx.candidate.update).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
     },
   );
 
@@ -260,11 +299,15 @@ describe('CandidateReassignService.reassign', () => {
     expect((error as NotFoundException).message).toBe(NO_CANDIDATE);
     expect(prisma.user.findFirst).not.toHaveBeenCalled();
     expect(tx.candidateOwnerChange.create).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('answers 404 when a Manager takes a line-owned candidate outside their read scope, and moves nothing', async () => {
     // A recruiter in the Manager's line owns it, it is on no submission to the Manager's clients: the scoped read misses.
-    const { prisma, tx, service } = setup({ candidate: null, target: { id: ME } });
+    const { prisma, tx, service } = setup({
+      candidate: null,
+      target: { id: ME },
+    });
     const caller = as('MANAGER');
     const error = await rejection(
       service.reassign(caller, CAND, { ownerId: ME }),
@@ -279,7 +322,7 @@ describe('CandidateReassignService.reassign', () => {
           { archivedAt: null },
         ],
       },
-      select: { id: true, ownerId: true },
+      select: { id: true, ownerId: true, name: true, code: true },
     });
     expect(prisma.user.findFirst).not.toHaveBeenCalled();
     expect(tx.$queryRaw).not.toHaveBeenCalled();
@@ -301,6 +344,7 @@ describe('CandidateReassignService.reassign', () => {
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(tx.candidate.update).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('answers 400 REASSIGN_SAME_OWNER when the target already owns it', async () => {
@@ -314,6 +358,7 @@ describe('CandidateReassignService.reassign', () => {
       message: SAME_OWNER,
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('answers 409 REASSIGN_OWNER_MOVED when someone moved it after the read', async () => {
@@ -332,6 +377,7 @@ describe('CandidateReassignService.reassign', () => {
     });
     expect(tx.candidate.update).not.toHaveBeenCalled();
     expect(tx.candidateOwnerChange.create).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('answers 404 when the candidate was archived or vanished before the lock', async () => {
@@ -344,7 +390,19 @@ describe('CandidateReassignService.reassign', () => {
         service.reassign(as('BOSS'), CAND, { ownerId: TO }),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(tx.candidate.update).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('reassignedMessage', () => {
+  it('names who handed which candidate on, with the padded code', () => {
+    expect(reassignedMessage('Deepa', 'Deepa Rao', 7)).toBe(
+      'Deepa reassigned Deepa Rao (CAND-0007) to you.',
+    );
+    expect(reassignedMessage('Deepa', 'Deepa Rao', 123456)).toBe(
+      'Deepa reassigned Deepa Rao (CAND-123456) to you.',
+    );
   });
 });
 
@@ -405,9 +463,9 @@ describe('CandidateReassignService.options', () => {
   it('answers 404 for a candidate the caller may not reassign, such as a line-owned one outside their read scope', async () => {
     const { prisma, service } = setup({ candidate: null });
     const caller = as('MANAGER');
-    await expect(
-      service.options(caller, CAND, query()),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.options(caller, CAND, query())).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
     expect(prisma.candidate.findFirst).toHaveBeenCalledWith({
       where: {
         AND: [
@@ -416,7 +474,7 @@ describe('CandidateReassignService.options', () => {
           { archivedAt: null },
         ],
       },
-      select: { id: true, ownerId: true },
+      select: { id: true, ownerId: true, name: true, code: true },
     });
     expect(prisma.user.findMany).not.toHaveBeenCalled();
   });

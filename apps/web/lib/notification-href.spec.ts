@@ -77,4 +77,10 @@ describe("notificationHref", () => {
   it("opens a drop notice for Accounts on the dropped view of Joinings (T-2435)", () => {
     expect(notificationHref({ kind: "CANDIDATE_DROPPED_AFTER_JOINING", month: null }, "ACCOUNTS")).toBe("/joinings?view=dropped");
   });
+
+  it("opens a reassign notice on Candidates for every role (T-2446a)", () => {
+    expect(notificationHref({ kind: "CANDIDATE_REASSIGNED", month: null }, "RECRUITER")).toBe("/candidates");
+    expect(notificationHref({ kind: "CANDIDATE_REASSIGNED", month: null }, "TL")).toBe("/candidates");
+    expect(notificationHref({ kind: "CANDIDATE_REASSIGNED", month: null })).toBe("/candidates");
+  });
 });
