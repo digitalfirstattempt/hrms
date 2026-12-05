@@ -27,6 +27,14 @@ type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
 export const INCENTIVE_NOTICE_PAGE = 200;
 /** A person's bell is polled often; their incentives are looked at most once in this time. */
 const CHECK_EVERY_MS = 60 * 1000;
+/** People read per page when the runner walks the staff. */
+const USER_PAGE = 100;
+/** The roles told of incentives falling due: the Owner, Accounts and a Manager. */
+const TOLD_ROLES = [
+  'BOSS',
+  'ACCOUNTS',
+  'MANAGER',
+] as const satisfies readonly Role[];
 /** The due notice is raised this many days before the due day (T-2313, D-22313, recommended, Owner may revise). */
 export const INCENTIVE_DUE_LEAD_DAYS = 3;
 
@@ -105,8 +113,9 @@ export function incentiveNotices(
 
 /**
  * Raises incentive due and overdue notices (T-2313, D-22313, recommended, Owner may revise; FLOW-050). Time has no
- * write to hang a notice on and the API has no scheduler, so the recipient's own bell check calls `raiseFor` (the
- * pattern of `VendorPayoutNoticesService`). The Owner (every open incentive in the agency), Accounts (the same, once
+ * write to hang a notice on, so the recipient's own bell check calls `raiseFor` (the pattern of
+ * `VendorPayoutNoticesService`), and since T-2435 (CH-07, D-22435) the hourly `ReplacementNoticeRunner` calls
+ * `raiseDue()`, so the notices also go out when nobody has the app open. The Owner (every open incentive in the agency), Accounts (the same, once
  * approved: `incentiveScope`) and a Manager (the incentives of people in their `peopleScope`) are told; the person who
  * earns the incentive never is, and a Team Lead or Recruiter is not told at all. A held incentive gives none. The unique
  * index `(userId, documentKey)` with `incentiveDueKey` / `incentiveOverdueKey` makes each once per incentive and person.
@@ -118,21 +127,57 @@ export class IncentiveNoticesService {
   private readonly checkedAt = new Map<string, number>();
 
   async raiseFor(caller: Caller, now: Date = new Date()): Promise<void> {
-    if (
-      !isOwner(caller.role) &&
-      !isAccounts(caller.role) &&
-      !isManager(caller.role)
-    ) {
-      return;
-    }
+    if (!tells(caller.role)) return;
     const last = this.checkedAt.get(caller.id);
     if (last !== undefined && now.getTime() - last < CHECK_EVERY_MS) return;
     this.checkedAt.set(caller.id, now.getTime());
+    await this.check(caller, now);
+  }
+
+  /**
+   * The runner's sweep (T-2435, CH-07, D-22435): every active Owner, Accounts and Manager of every agency, each
+   * through their own `incentiveScope` as on the bell (no throttle). When no pending or approved, unheld incentive is
+   * due within the lead time (or overdue) it reads nothing more. Returns notices written.
+   */
+  async raiseDue(now: Date = new Date()): Promise<number> {
+    const anyDue = await this.prisma.incentive.findFirst({
+      where: {
+        status: { in: ['PENDING', 'APPROVED'] },
+        heldAt: null,
+        dueOn: {
+          lte: toDbDate(addDays(indiaDay(now), INCENTIVE_DUE_LEAD_DAYS)),
+        },
+      },
+      select: { id: true },
+    });
+    if (!anyDue) return 0;
+    let written = 0;
+    let after: string | undefined;
+    for (;;) {
+      const people = await this.prisma.user.findMany({
+        where: { archivedAt: null, role: { in: [...TOLD_ROLES] } },
+        select: { id: true, role: true, agencyId: true },
+        orderBy: { id: 'asc' },
+        take: USER_PAGE,
+        ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+      });
+      for (const person of people) {
+        if (tells(person.role)) written += await this.check(person, now);
+      }
+      if (people.length < USER_PAGE) break;
+      after = people[people.length - 1]?.id;
+    }
+    return written;
+  }
+
+  /** One person's notices, every page of their open incentives. Returns notices written. */
+  private async check(caller: Caller, now: Date): Promise<number> {
     const today = indiaDay(now);
+    let written = 0;
     let after: string | undefined;
     for (;;) {
       const page = await this.openIncentives(caller, today, after);
-      await this.tell(
+      written += await this.tell(
         caller,
         page.incentives.flatMap((incentive) =>
           incentiveNotices(incentive, today),
@@ -141,14 +186,15 @@ export class IncentiveNoticesService {
       if (page.last === undefined) break;
       after = page.last;
     }
+    return written;
   }
 
-  /** Writes the notices the person was not told yet. */
+  /** Writes the notices the person was not told yet. Returns notices written. */
   private async tell(
     caller: Caller,
     notices: IncentiveNotice[],
-  ): Promise<void> {
-    if (notices.length === 0) return;
+  ): Promise<number> {
+    if (notices.length === 0) return 0;
     const told = await this.prisma.notification.findMany({
       where: {
         userId: caller.id,
@@ -157,7 +203,7 @@ export class IncentiveNoticesService {
       select: { documentKey: true },
     });
     const seen = new Set(told.map((n) => n.documentKey));
-    await createNotifications(
+    return createNotifications(
       this.prisma,
       notices
         .filter((n) => !seen.has(n.key))
@@ -226,4 +272,9 @@ export class IncentiveNoticesService {
         : rows[rows.length - 1]?.id;
     return { incentives, last };
   }
+}
+
+/** Whether this role is told of incentives falling due (the Owner, Accounts and a Manager). */
+function tells(role: Role): boolean {
+  return isOwner(role) || isAccounts(role) || isManager(role);
 }

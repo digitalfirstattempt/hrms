@@ -1,5 +1,6 @@
 import type { Stage } from '@fa/shared';
 import { createNotifications } from '../common/create-notifications.js';
+import { audienceIds } from '../common/notification-audience.js';
 import {
   ONBOARDING_PERSON,
   onboardingOwnerOf,
@@ -56,8 +57,9 @@ function chainIds(person: Above | null | undefined, role: string): string[] {
  * client's Manager, see `onboardingOwnerOf`) gets it with the rest of the line. It goes only to
  * people whose data scope already reaches the submission (`submissionScope`) and who sit on its
  * reporting line: the recruiter who owns it, that recruiter's Team Lead, the client's Manager and the
- * Owner above them. Accounts have no submission scope, so they are not told here. The caller is left
- * out and archived people are skipped. Every other move does nothing.
+ * Owner above them. On a move to Joined (not Selected) the active Accounts of the client's agency are told too
+ * (T-2435, CH-07, D-22435: they raise the invoice and the payout); the text carries no amount. The caller is left
+ * out and archived people and other agencies are skipped. Every other move does nothing.
  */
 export async function notifyJoined(
   tx: Prisma.TransactionClient,
@@ -118,6 +120,14 @@ export async function notifyJoined(
     ...chainIds(submission.owner.reportsTo, 'BOSS'),
     ...chainIds(client.manager.reportsTo, 'BOSS'),
   ]);
+  if (move.to === 'JOINED') {
+    const accounts = await audienceIds(
+      tx,
+      { id: move.changedById, agencyId: client.agencyId },
+      { role: 'ACCOUNTS' },
+    );
+    for (const id of accounts) ids.add(id);
+  }
   ids.delete(move.changedById);
   const [mover, recipients] = await Promise.all([
     tx.user.findUniqueOrThrow({

@@ -5,6 +5,7 @@ import {
 } from '../clients/onboarding-owner.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { fromDbDate, sentenceDay } from '../common/date-only.js';
+import { audienceIds } from '../common/notification-audience.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
@@ -58,12 +59,14 @@ export function caseOpenedMessage(
 /**
  * The people told of a drop after joining (T-2365, D-22365): the recruiter who owns the submission and their manager
  * (`reportsToId`), the candidate's vendor's mapped recruiter (`vendors.recruiterId`, T-2045) and their manager, and the
- * client's onboarding owner (`onboardingOwnerOf`). Each once, never the mover; a missing person is skipped.
+ * client's onboarding owner (`onboardingOwnerOf`), then the agency's Accounts (`accountsIds`, T-2435, CH-07, D-22435:
+ * they raise the credit note and the payout liability). Each once, never the mover; a missing person is skipped.
  */
 export function dropRecipientIds(input: {
   owner: { id: string; reportsToId: string | null };
   mappedRecruiter: { id: string; reportsToId: string | null } | null;
   onboardingOwnerId: string;
+  accountsIds: string[];
   moverId: string;
 }): string[] {
   const ids = new Set<string>();
@@ -75,6 +78,7 @@ export function dropRecipientIds(input: {
   add(input.mappedRecruiter?.id);
   add(input.mappedRecruiter?.reportsToId);
   add(input.onboardingOwnerId);
+  for (const id of input.accountsIds) add(id);
   ids.delete(input.moverId);
   return [...ids];
 }
@@ -180,7 +184,12 @@ export async function applyDropPayoutRule(
   return { payout, incentives };
 }
 
-/** Writes the drop notice; the case, when one opened, decides the kind and the link. */
+/**
+ * Writes the drop notice; the case, when one opened, decides the kind and the link for the line. The agency's active
+ * Accounts (T-2435, D-22435) always get the plain `CANDIDATE_DROPPED_AFTER_JOINING` (mutable, no amount, opens
+ * `/joinings?view=dropped`), also when a case opened: the required case notice stays with the people who work it. A
+ * person on the line who is also in Accounts keeps the line's kind.
+ */
 async function notifyDrop(
   tx: Prisma.TransactionClient,
   drop: DropAfterJoining,
@@ -217,7 +226,12 @@ async function notifyDrop(
     },
   });
   const { client } = submission.requirement;
-  const ids = dropRecipientIds({
+  const accountsIds = await audienceIds(
+    tx,
+    { id: drop.changedById, agencyId: client.agencyId },
+    { role: 'ACCOUNTS' },
+  );
+  const line = {
     owner: submission.owner,
     mappedRecruiter: submission.candidate.vendor?.recruiter ?? null,
     onboardingOwnerId: onboardingOwnerOf(
@@ -226,7 +240,9 @@ async function notifyDrop(
       client.agency.onboardingOwner,
     ),
     moverId: drop.changedById,
-  });
+  };
+  const lineIds = new Set(dropRecipientIds({ ...line, accountsIds: [] }));
+  const ids = dropRecipientIds({ ...line, accountsIds });
   if (ids.length === 0) return;
   const [mover, recipients] = await Promise.all([
     tx.user.findUniqueOrThrow({
@@ -255,9 +271,10 @@ async function notifyDrop(
     tx,
     recipients.map((r) => ({
       userId: r.id,
-      kind: opened
-        ? ('REPLACEMENT_CASE_OPENED' as const)
-        : ('CANDIDATE_DROPPED_AFTER_JOINING' as const),
+      kind:
+        opened && lineIds.has(r.id)
+          ? ('REPLACEMENT_CASE_OPENED' as const)
+          : ('CANDIDATE_DROPPED_AFTER_JOINING' as const),
       message,
     })),
   );
@@ -267,7 +284,7 @@ async function notifyDrop(
  * What a drop after joining does in the drop's own transaction (T-2365, D-22365, Owner note 2026-11-26): opens the
  * replacement case when the drop day is inside the replacement period (`openReplacementCase`: the rate snapshot's or
  * approved JD's days; deadline today plus the JD's, else the client's, deadline days; `openedById` = the mover), never a
- * second one, and tells the people on the placement. A `DROP_DAY` correction acts only on a candidate whose latest
+ * second one, and tells the people on the placement and the agency's Accounts. A `DROP_DAY` correction acts only on a candidate whose latest
  * move to Dropped came from Joined, and tells people only when it opened a case. The notice is best effort: it runs in
  * its own savepoint and a failure is logged, never fails the drop. The payout hold is `syncVendorPayout`'s; when the case
  * opens, the client's drop payout rule then presets the vendor liability and lapses or cuts the incentives

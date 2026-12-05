@@ -98,6 +98,7 @@ function fakeTx(
     create?: ReturnType<typeof vi.fn>;
     submission?: ReturnType<typeof submission>;
     recipients?: { id: string }[];
+    accounts?: { id: string }[];
     lastDropFrom?: string | null;
     dropPayoutRule?: 'ZERO' | 'PRO_RATA' | 'FULL';
   } = {},
@@ -151,10 +152,13 @@ function fakeTx(
     },
     user: {
       findUniqueOrThrow: vi.fn().mockResolvedValue({ name: 'Tina' }),
+      // The Accounts audience read binds `AND`; the line's recipient read binds `archivedAt` and `agencyId`.
       findMany: vi
         .fn()
-        .mockResolvedValue(
-          over.recipients ?? [{ id: 'rec' }, { id: 'tl' }, { id: 'mgr' }],
+        .mockImplementation(async (args: { where: object }) =>
+          'AND' in args.where
+            ? (over.accounts ?? [])
+            : (over.recipients ?? [{ id: 'rec' }, { id: 'tl' }, { id: 'mgr' }]),
         ),
     },
   };
@@ -170,6 +174,10 @@ const move = (over: Partial<DropAfterJoining> = {}): DropAfterJoining => ({
 });
 
 const notices = () => vi.mocked(createNotifications).mock.calls;
+
+/** The reads of the line's recipients, in call order: those that are not the Accounts audience read. */
+const recipientReads = (raw: ReturnType<typeof fakeTx>['raw']) =>
+  raw.user.findMany.mock.calls.filter((c) => !('AND' in c[0].where));
 
 beforeEach(() => {
   vi.mocked(createNotifications).mockClear();
@@ -419,7 +427,7 @@ describe('onDropAfterJoining: the notice (T-2365)', () => {
       }),
     });
     await onDropAfterJoining(tx, move());
-    expect(raw.user.findMany.mock.calls[0]?.[0].where.id).toEqual({
+    expect(recipientReads(raw)[0]?.[0].where.id).toEqual({
       in: ['rec', 'tl', 'onb'],
     });
   });
@@ -429,7 +437,7 @@ describe('onDropAfterJoining: the notice (T-2365)', () => {
       submission: submission({ owner: { id: 'boss', reportsToId: null } }),
     });
     await onDropAfterJoining(tx, move());
-    expect(raw.user.findMany.mock.calls[0]?.[0].where.id).toEqual({
+    expect(recipientReads(raw)[0]?.[0].where.id).toEqual({
       in: ['boss', 'mgr'],
     });
   });
@@ -439,7 +447,7 @@ describe('onDropAfterJoining: the notice (T-2365)', () => {
       submission: submission({ mapped: { id: 'vrec', reportsToId: 'vtl' } }),
     });
     await onDropAfterJoining(tx, move());
-    expect(raw.user.findMany.mock.calls[0]?.[0].where.id).toEqual({
+    expect(recipientReads(raw)[0]?.[0].where.id).toEqual({
       in: ['rec', 'tl', 'vrec', 'vtl', 'mgr'],
     });
   });
@@ -447,7 +455,7 @@ describe('onDropAfterJoining: the notice (T-2365)', () => {
   it('a vendor with no mapped recruiter adds nobody', async () => {
     const { tx, raw } = fakeTx({ submission: submission({ mapped: null }) });
     await onDropAfterJoining(tx, move());
-    expect(raw.user.findMany.mock.calls[0]?.[0].where.id).toEqual({
+    expect(recipientReads(raw)[0]?.[0].where.id).toEqual({
       in: ['rec', 'tl', 'mgr'],
     });
   });
@@ -457,7 +465,7 @@ describe('onDropAfterJoining: the notice (T-2365)', () => {
       submission: submission({ owner: { id: 'mgr', reportsToId: null } }),
     });
     await onDropAfterJoining(tx, move({ changedById: 'mgr' }));
-    expect(raw.user.findMany).not.toHaveBeenCalled();
+    expect(recipientReads(raw)).toHaveLength(0);
     expect(notices()).toHaveLength(0);
   });
 
@@ -492,6 +500,141 @@ describe('onDropAfterJoining: the notice (T-2365)', () => {
   });
 });
 
+describe('onDropAfterJoining: Accounts get the drop notice (T-2435, CH-07)', () => {
+  const accountsRead = (raw: ReturnType<typeof fakeTx>['raw']) =>
+    raw.user.findMany.mock.calls.find((c) => 'AND' in c[0].where)?.[0];
+
+  it('asks for the active Accounts of the client agency, never the mover, before anything else', async () => {
+    const { tx, raw } = fakeTx();
+    await onDropAfterJoining(tx, move());
+    expect(accountsRead(raw)).toEqual({
+      where: {
+        AND: [
+          { role: 'ACCOUNTS' },
+          { agencyId: AGENCY, archivedAt: null, id: { not: 'mover' } },
+        ],
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+      take: 5001,
+    });
+  });
+
+  it('tells an Accounts person with CANDIDATE_DROPPED_AFTER_JOINING when no case opened, same text as the line', async () => {
+    const { tx } = fakeTx({
+      joining: joining({ droppedOn: day('2027-01-31') }),
+      accounts: [{ id: 'acc' }],
+      recipients: [{ id: 'rec' }, { id: 'acc' }],
+    });
+    await onDropAfterJoining(tx, move());
+    const message =
+      'Tina recorded that Deepa dropped after joining Acme on 20 Nov 2026.';
+    expect(notices()[0]?.[1]).toEqual([
+      { userId: 'rec', kind: 'CANDIDATE_DROPPED_AFTER_JOINING', message },
+      { userId: 'acc', kind: 'CANDIDATE_DROPPED_AFTER_JOINING', message },
+    ]);
+  });
+
+  it('gives Accounts the plain kind, not REPLACEMENT_CASE_OPENED, when a case opened; the line keeps the required kind', async () => {
+    const { tx, raw } = fakeTx({
+      accounts: [{ id: 'acc' }],
+      recipients: [{ id: 'rec' }, { id: 'tl' }, { id: 'mgr' }, { id: 'acc' }],
+    });
+    await onDropAfterJoining(tx, move());
+    expect(recipientReads(raw)[0]?.[0].where.id).toEqual({
+      in: ['rec', 'tl', 'mgr', 'acc'],
+    });
+    const rows = notices()[0]?.[1] ?? [];
+    expect(rows.map((r) => [r.userId, r.kind])).toEqual([
+      ['rec', 'REPLACEMENT_CASE_OPENED'],
+      ['tl', 'REPLACEMENT_CASE_OPENED'],
+      ['mgr', 'REPLACEMENT_CASE_OPENED'],
+      ['acc', 'CANDIDATE_DROPPED_AFTER_JOINING'],
+    ]);
+  });
+
+  it('a person on the line who is also Accounts gets one row with the line kind', async () => {
+    const { tx } = fakeTx({
+      accounts: [{ id: 'mgr' }],
+      recipients: [{ id: 'rec' }, { id: 'tl' }, { id: 'mgr' }],
+    });
+    await onDropAfterJoining(tx, move());
+    const rows = notices()[0]?.[1] ?? [];
+    expect(rows.filter((r) => r.userId === 'mgr')).toEqual([
+      expect.objectContaining({ kind: 'REPLACEMENT_CASE_OPENED' }),
+    ]);
+    expect(rows).toHaveLength(3);
+  });
+
+  it('binds the recipient read to the agency and archivedAt, so another agency or an archived Accounts person gets no row', async () => {
+    const { tx, raw } = fakeTx({
+      accounts: [{ id: 'acc-other' }, { id: 'acc-archived' }],
+      recipients: [{ id: 'rec' }],
+    });
+    await onDropAfterJoining(tx, move());
+    const where = recipientReads(raw)[0]?.[0].where;
+    expect(where).toMatchObject({ archivedAt: null, agencyId: AGENCY });
+    expect(where.id.in).toEqual(
+      expect.arrayContaining(['acc-other', 'acc-archived']),
+    );
+    expect(notices()[0]?.[1].map((r) => r.userId)).toEqual(['rec']);
+  });
+
+  it('Accounts alone is enough to write: no early return when the line is empty', async () => {
+    const { tx } = fakeTx({
+      submission: submission({ owner: { id: 'mover', reportsToId: null } }),
+      accounts: [{ id: 'acc' }],
+      recipients: [{ id: 'mgr' }, { id: 'acc' }],
+    });
+    await onDropAfterJoining(tx, move());
+    expect(notices()[0]?.[1].map((r) => r.userId)).toEqual(['mgr', 'acc']);
+  });
+
+  it('writes nothing when the mover is the only person and no Accounts exist', async () => {
+    const { tx, raw } = fakeTx({
+      submission: submission({ owner: { id: 'mgr', reportsToId: null } }),
+    });
+    await onDropAfterJoining(tx, move({ changedById: 'mgr' }));
+    expect(recipientReads(raw)).toHaveLength(0);
+    expect(notices()).toHaveLength(0);
+  });
+
+  it('a failing audience read is swallowed by the notice savepoint and the drop stands', async () => {
+    const { tx, raw, sql } = fakeTx();
+    raw.user.findMany.mockRejectedValueOnce(new Error('boom'));
+    await expect(onDropAfterJoining(tx, move())).resolves.toMatchObject({
+      status: 'OPENED',
+    });
+    expect(notices()).toHaveLength(0);
+    expect(sql.slice(-2)).toEqual([
+      'SAVEPOINT drop_notice',
+      'ROLLBACK TO SAVEPOINT drop_notice',
+    ]);
+  });
+
+  it('a DROP_DAY correction that opens no case tells nobody, Accounts included', async () => {
+    const { tx, raw } = fakeTx({
+      joining: joining({ droppedOn: day('2027-03-01') }),
+      accounts: [{ id: 'acc' }],
+    });
+    await onDropAfterJoining(tx, move({ trigger: 'DROP_DAY' }));
+    expect(accountsRead(raw)).toBeUndefined();
+    expect(notices()).toHaveLength(0);
+  });
+
+  it('a DROP_DAY correction that opens a case tells Accounts too', async () => {
+    const { tx } = fakeTx({
+      accounts: [{ id: 'acc' }],
+      recipients: [{ id: 'rec' }, { id: 'acc' }],
+    });
+    await onDropAfterJoining(tx, move({ trigger: 'DROP_DAY' }));
+    expect(notices()[0]?.[1].map((r) => [r.userId, r.kind])).toEqual([
+      ['rec', 'REPLACEMENT_CASE_OPENED'],
+      ['acc', 'CANDIDATE_DROPPED_AFTER_JOINING'],
+    ]);
+  });
+});
+
 describe('drop notice helpers', () => {
   it('words the drop with and without a known day, and the case deadline', () => {
     expect(droppedMessage('Tina', 'Deepa', 'Acme', '2026-11-20')).toBe(
@@ -511,6 +654,7 @@ describe('drop notice helpers', () => {
         owner: { id: 'rec', reportsToId: 'tl' },
         mappedRecruiter: { id: 'rec', reportsToId: 'tl' },
         onboardingOwnerId: 'tl',
+        accountsIds: [],
         moverId: 'x',
       }),
     ).toEqual(['rec', 'tl']);
@@ -519,9 +663,39 @@ describe('drop notice helpers', () => {
         owner: { id: 'rec', reportsToId: 'tl' },
         mappedRecruiter: null,
         onboardingOwnerId: 'mgr',
+        accountsIds: [],
         moverId: 'tl',
       }),
     ).toEqual(['rec', 'mgr']);
+  });
+
+  it('adds the Accounts after the line, once each, and never the mover (T-2435)', () => {
+    const line = {
+      owner: { id: 'rec', reportsToId: 'tl' },
+      mappedRecruiter: null,
+      onboardingOwnerId: 'mgr',
+    };
+    expect(
+      dropRecipientIds({
+        ...line,
+        accountsIds: ['acc1', 'rec', 'acc2', 'acc1'],
+        moverId: 'x',
+      }),
+    ).toEqual(['rec', 'tl', 'mgr', 'acc1', 'acc2']);
+    expect(
+      dropRecipientIds({
+        ...line,
+        accountsIds: ['acc1', 'acc2'],
+        moverId: 'acc2',
+      }),
+    ).toEqual(['rec', 'tl', 'mgr', 'acc1']);
+    expect(
+      dropRecipientIds({
+        ...line,
+        accountsIds: ['acc1'],
+        moverId: 'rec',
+      }),
+    ).toEqual(['tl', 'mgr', 'acc1']);
   });
 });
 
