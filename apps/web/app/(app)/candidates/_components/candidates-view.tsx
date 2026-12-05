@@ -35,6 +35,7 @@ import { CustomFieldFilter, customFieldQuery } from "./custom-field-filter";
 import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
 import { CANDIDATE_PANEL_KEYS, candidatePanelCount, searchFormChanges } from "./list-filters";
 import { LocationFilter } from "./location-filter";
+import { MarkInterestedAction } from "./mark-interested-action";
 import { OwnerFilter } from "./owner-filter";
 import { useCandidates, type Candidate } from "./queries";
 import { VendorFilter } from "./vendor-filter";
@@ -386,6 +387,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                     <TableCell className="tabular whitespace-nowrap">
                       {candidate.phone}
                       {canWhatsApp && candidate.archivedAt === null && <WhatsAppLink candidate={candidate} />}
+                      <MarkInterestedAction candidate={candidate} />
                     </TableCell>
                     <TableCell>{candidate.currentCompany ?? NONE}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatExperience(candidate.experienceMonths) ?? NONE}</TableCell>
