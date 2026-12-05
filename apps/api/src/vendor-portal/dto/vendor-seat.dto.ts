@@ -1,7 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
-  IsEmail,
   IsInt,
   IsOptional,
   IsString,
@@ -12,6 +11,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
+import { IsEmailAddress } from '../../common/contact-validators.js';
 import { trim } from '../../common/text.js';
 
 /** A restricted recruiter seat made by the vendor's main login (T-886, D-369). */
@@ -28,7 +28,7 @@ export class CreateVendorSeatDto {
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? normalizeEmail(value) : value,
   )
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   email: string;
 

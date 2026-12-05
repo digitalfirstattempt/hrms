@@ -21,6 +21,7 @@ import { formatFileSize } from "@/lib/file-size";
 import { saveBlob } from "@/lib/save-blob";
 import { useDownloadRegistrationAgreementPdf, useRegisterVendor, useRegistrationLink, useResumeRegistrationDraft, useSaveRegistrationDraft, type RegisterVendorBody, type RegistrationAgreement, type RegistrationForm, type RegistrationKind, type SavedRegistration } from "./queries";
 import { registrationDraftFrom, resumeLink, resumeTokenFromHash } from "./registration-draft";
+import { registrationProblems, type RegistrationContactValues } from "./registration-problems";
 
 type Row = { key: number; city: string; state: string };
 
@@ -110,6 +111,8 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
   const [reference, setReference] = useState<string | null>(null);
   // A document the browser can already tell is wrong (type, size), by field; the API checks every file again.
   const [fileProblems, setFileProblems] = useState<Partial<Record<VendorRegistrationDocumentField, string>>>({});
+  // The shared email, mobile, GSTIN and PIN rules the API checks (T-2441a, D-22441), by input name.
+  const [fieldProblems, setFieldProblems] = useState<Partial<Record<keyof RegistrationContactValues, string>>>({});
   const documents = registrationDocumentsFor(type);
 
   if (reference) {
@@ -134,6 +137,14 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
     // never the file.
     const text = (name: string) => (form.getAll(name).find((value): value is string => typeof value === "string") ?? "").trim();
     const optional = (name: string) => text(name) || null;
+    const gstin = text("gstin").toUpperCase();
+    const wrong = registrationProblems({ contactEmail: text("contactEmail"), contactPhone: text("contactPhone"), alternatePhone: text("alternatePhone"), gstin, basePin: text("basePin") });
+    setFieldProblems(wrong);
+    const firstWrong = Object.keys(wrong)[0];
+    if (firstWrong) {
+      event.currentTarget.querySelector<HTMLElement>(`#${firstWrong}`)?.focus();
+      return;
+    }
     const files: RegistrationForm["files"] = {};
     const problems: typeof fileProblems = {};
     for (const doc of documents) {
@@ -169,7 +180,7 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
         city: text("city"),
         baseState: baseState as RegisterVendorBody["baseState"],
         basePin: text("basePin"),
-        gstin: optional("gstin"),
+        gstin: gstin || null,
         // T-2340 (D-22340): the numbers of the type, if typed; never in a saved form.
         ...identityValuesFrom(text, type),
         workingLocations: rows.filter((r) => r.city.trim() || r.state).map((r) => ({ city: r.city.trim(), state: r.state as RegisterVendorBody["baseState"] })),
@@ -274,20 +285,20 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
             <Field id="contactName" label="Contact person" required>
               <Input id="contactName" name="contactName" defaultValue={typed.contactName} required maxLength={120} autoComplete="name" />
             </Field>
-            <Field id="contactEmail" label="Email" required>
+            <Field id="contactEmail" label="Email" required error={fieldProblems.contactEmail ?? null}>
               <Input id="contactEmail" name="contactEmail" defaultValue={typed.contactEmail} type="email" required maxLength={254} autoComplete="email" />
             </Field>
           </div>
           <div className="grid items-start gap-4 sm:grid-cols-2">
-            <Field id="contactPhone" label="Mobile" required hint="10-digit Indian mobile number.">
+            <Field id="contactPhone" label="Mobile" required hint="10-digit Indian mobile number." error={fieldProblems.contactPhone ?? null}>
               <Input id="contactPhone" name="contactPhone" defaultValue={typed.contactPhone} type="tel" required maxLength={20} autoComplete="tel" />
             </Field>
-            <Field id="alternatePhone" label="Alternate mobile">
+            <Field id="alternatePhone" label="Alternate mobile" error={fieldProblems.alternatePhone ?? null}>
               <Input id="alternatePhone" name="alternatePhone" defaultValue={typed.alternatePhone} type="tel" maxLength={20} />
             </Field>
           </div>
           {type === "AGENCY" && (
-            <Field id="gstin" label="GSTIN" hint="15 characters, if you have one.">
+            <Field id="gstin" label="GSTIN" hint="15 characters, if you have one." error={fieldProblems.gstin ?? null}>
               <Input id="gstin" name="gstin" defaultValue={typed.gstin} maxLength={15} className="font-mono uppercase" autoComplete="off" />
             </Field>
           )}
@@ -301,7 +312,7 @@ function RegisterCard({ kind, token, agencyName, agreement, onAgreementChanged, 
             <Field id="baseState" label="Base state" required>
               <StateSelect id="baseState" value={baseState} onChange={setBaseState} />
             </Field>
-            <Field id="basePin" label="PIN code" required>
+            <Field id="basePin" label="PIN code" required error={fieldProblems.basePin ?? null}>
               <Input id="basePin" name="basePin" defaultValue={typed.basePin} required inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" autoComplete="postal-code" />
             </Field>
           </div>

@@ -8,8 +8,6 @@ import {
   JOB_APPLICATION_NOTE_MAX,
   JOB_APPLICATION_SKILLS_MAX,
   JOB_APPLICATION_SOURCE_MAX,
-  PHONE_MESSAGE,
-  PHONE_PATTERN,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
@@ -19,7 +17,6 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
-  IsEmail,
   IsInt,
   IsNotEmpty,
   IsObject,
@@ -36,6 +33,10 @@ import {
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
 import { toPhone } from '../../candidates/phone.js';
+import {
+  IsEmailAddress,
+  IsIndianPhone,
+} from '../../common/contact-validators.js';
 import { PaginationQuery } from '../../common/pagination.query.js';
 import { PrescreenAnswerDto } from '../../prescreening/dto/prescreen-answer.dto.js';
 import { trim, trimOrNull } from '../../common/text.js';
@@ -51,7 +52,7 @@ export class ApplyDto {
 
   @ApiProperty({ example: '9876543210' })
   @Transform(toPhone)
-  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
+  @IsIndianPhone()
   phone: string;
 
   @ApiPropertyOptional({ type: String, nullable: true })
@@ -63,7 +64,7 @@ export class ApplyDto {
         : value,
   )
   @IsOptional()
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   email?: string | null;
 

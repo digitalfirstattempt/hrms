@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { contactChanges, contactFieldProblems } from "./contact-fields";
+import { contactChanges, contactFieldProblems } from "@/lib/contact-fields";
 import { useCreateContact, useUpdateContact, type ClientContact } from "./queries";
 
 /**

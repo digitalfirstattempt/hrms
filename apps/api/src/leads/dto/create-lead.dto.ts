@@ -2,13 +2,11 @@ import { LEAD_SOURCES, type LeadSource } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
-  IsEmail,
   IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
-  Matches,
   Max,
   MaxLength,
   Min,
@@ -17,9 +15,11 @@ import {
   MAX_EXPERIENCE_MONTHS,
   toEmailOrNull,
 } from '../../candidates/dto/create-candidate.dto.js';
-import { PHONE_MESSAGE, PHONE_PATTERN } from '@fa/shared';
-
 import { toPhone } from '../../candidates/phone.js';
+import {
+  IsEmailAddress,
+  IsIndianPhone,
+} from '../../common/contact-validators.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 /**
@@ -39,7 +39,7 @@ export class CreateLeadDto {
   @ApiProperty({ example: '+91 98765 43210' })
   @Transform(toPhone)
   @IsString()
-  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
+  @IsIndianPhone()
   phone: string;
 
   /** Stored lower-case (D-009). */
@@ -50,7 +50,7 @@ export class CreateLeadDto {
   })
   @Transform(toEmailOrNull)
   @IsOptional()
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   email?: string | null;
 

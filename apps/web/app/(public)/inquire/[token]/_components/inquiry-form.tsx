@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
+import { contactFieldProblems } from "@/lib/contact-fields";
 import { usePublicInquiryForm, useSendInquiry } from "./queries";
 
 /**
@@ -49,6 +50,7 @@ export function InquiryForm({ token }: { token: string }) {
 function Body({ token, agencyName, formStamp }: { token: string; agencyName: string; formStamp: string }) {
   const send = useSendInquiry(token);
   const [sent, setSent] = useState(false);
+  const [problems, setProblems] = useState<{ phone?: string; email?: string }>({});
 
   if (sent) {
     return (
@@ -68,6 +70,10 @@ function Body({ token, agencyName, formStamp }: { token: string; agencyName: str
     const data = new FormData(event.currentTarget);
     const text = (name: string) => String(data.get(name) ?? "").trim();
     const optional = (name: string) => text(name) || null;
+    // The shared email and Indian mobile rules the API checks (T-2441a, D-22441): say so by the field, send nothing.
+    const found = contactFieldProblems({ phone: text("phone"), email: text("email") });
+    setProblems(found);
+    if (found.phone || found.email) return;
     send.mutate(
       {
         name: text("name"),
@@ -97,10 +103,10 @@ function Body({ token, agencyName, formStamp }: { token: string; agencyName: str
             <Input id="company" name="company" maxLength={160} autoComplete="organization" />
           </Field>
           <div className="grid items-start gap-4 sm:grid-cols-2">
-            <Field id="email" label="Email">
+            <Field id="email" label="Email" error={problems.email ?? null}>
               <Input id="email" name="email" type="email" maxLength={254} autoComplete="email" />
             </Field>
-            <Field id="phone" label="Mobile number" hint="10 digits.">
+            <Field id="phone" label="Mobile number" hint="10 digits." error={problems.phone ?? null}>
               <Input id="phone" name="phone" type="tel" maxLength={20} autoComplete="tel" />
             </Field>
           </div>

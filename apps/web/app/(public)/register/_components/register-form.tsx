@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api/errors";
+import { contactFieldProblems } from "@/lib/contact-fields";
 import { useRegisterAgency, useResendVerification } from "./queries";
 
 /**
@@ -22,12 +23,17 @@ export function RegisterForm() {
   const register = useRegisterAgency();
   const resend = useResendVerification();
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [problems, setProblems] = useState<{ phone?: string; email?: string }>({});
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
     const email = text("email");
+    // The shared email and Indian mobile rules the API checks (T-2441a, D-22441): say so by the field, send nothing.
+    const found = contactFieldProblems({ phone: text("phone"), email });
+    setProblems(found);
+    if (found.phone || found.email) return;
     register.mutate(
       {
         agencyName: text("agencyName"),
@@ -86,10 +92,10 @@ export function RegisterForm() {
           <Field id="ownerName" label="Your name" required>
             <Input id="ownerName" name="ownerName" required maxLength={AGENCY_OWNER_NAME_MAX} autoComplete="name" />
           </Field>
-          <Field id="email" label="Work email" required hint="You sign in with it, and we send the confirmation link here.">
+          <Field id="email" label="Work email" required error={problems.email ?? null} hint="You sign in with it, and we send the confirmation link here.">
             <Input id="email" name="email" type="email" required maxLength={254} autoComplete="email" />
           </Field>
-          <Field id="phone" label="Mobile number" hint="10 digits, with or without +91.">
+          <Field id="phone" label="Mobile number" error={problems.phone ?? null} hint="10 digits, with or without +91.">
             <Input id="phone" name="phone" type="tel" maxLength={20} autoComplete="tel" />
           </Field>
           <Field id="password" label="Password" required hint={`At least ${AGENCY_PASSWORD_MIN} characters.`}>

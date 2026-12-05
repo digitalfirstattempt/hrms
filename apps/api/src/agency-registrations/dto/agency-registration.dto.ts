@@ -5,14 +5,11 @@ import {
   AGENCY_PASSWORD_MIN,
   AGENCY_REGISTRATION_STATUSES,
   AGENCY_REJECTION_REASON_MAX,
-  PHONE_MESSAGE,
-  PHONE_PATTERN,
   type AgencyRegistrationStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
-  IsEmail,
   IsIn,
   IsNotEmpty,
   IsOptional,
@@ -23,6 +20,10 @@ import {
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
 import { toPhone } from '../../candidates/phone.js';
+import {
+  IsEmailAddress,
+  IsIndianPhone,
+} from '../../common/contact-validators.js';
 import { PaginationQuery } from '../../common/pagination.query.js';
 import { trim } from '../../common/text.js';
 
@@ -47,7 +48,7 @@ export class RegisterAgencyDto {
 
   @ApiProperty({ example: 'deepa@example.test' })
   @Transform(emailTransform)
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   email: string;
 
@@ -58,7 +59,7 @@ export class RegisterAgencyDto {
       : toPhone({ value }),
   )
   @IsOptional()
-  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
+  @IsIndianPhone()
   phone?: string | null;
 
   /** The Owner's first password. Only its argon2 hash is stored, and only until the decision. */
@@ -74,7 +75,7 @@ export class RegisterAgencyDto {
 export class ResendVerificationDto {
   @ApiProperty({ example: 'deepa@example.test' })
   @Transform(emailTransform)
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   email: string;
 }

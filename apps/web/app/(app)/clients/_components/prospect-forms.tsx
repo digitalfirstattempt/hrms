@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { contactChanges, contactFieldProblems } from "@/lib/contact-fields";
 import { basisPointsToPercentInput, percentInputToBasisPoints } from "@/lib/money";
 import { useClientSearch, useCreateInquiry, useCreateProspect, useUpdateProspect, type ClientInquiry, type ClientProspect } from "./prospect-queries";
 
@@ -88,22 +89,26 @@ function ProspectForm({ prospect, onDone }: { prospect: ClientProspect | null; o
   const [clientType, setClientType] = useState(prospect?.clientType ?? null);
   const [direction, setDirection] = useState(prospect?.proposalDirection ?? null);
   const [payoutError, setPayoutError] = useState<string | undefined>();
+  const [problems, setProblems] = useState<{ phone?: string; email?: string }>({});
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const payoutText = text(form, "proposedPayout");
     const proposedPayoutBp = payoutText ? percentInputToBasisPoints(payoutText) : null;
-    if (payoutText && (proposedPayoutBp === null || proposedPayoutBp > 10000)) {
-      setPayoutError("Enter a percent from 0 to 100, with at most two decimals.");
-      return;
-    }
-    setPayoutError(undefined);
+    const payoutWrong = payoutText !== "" && (proposedPayoutBp === null || proposedPayoutBp > 10000);
+    setPayoutError(payoutWrong ? "Enter a percent from 0 to 100, with at most two decimals." : undefined);
+    // The shared email and Indian mobile rules the API checks (T-2441a, D-22441); on edit an unchanged value is neither
+    // checked nor sent, so a value saved before the rule never blocks the save.
+    const values = { phone: text(form, "phone"), email: text(form, "email") };
+    const saved = prospect ? { phone: prospect.phone, email: prospect.email } : undefined;
+    const found = contactFieldProblems(values, saved);
+    setProblems(found);
+    if (payoutWrong || found.phone || found.email) return;
     const body = {
       company: text(form, "company"),
       contactName: text(form, "contactName") || null,
-      email: text(form, "email") || null,
-      phone: text(form, "phone") || null,
+      ...contactChanges(values, saved),
       industry: text(form, "industry") || null,
       location: text(form, "location") || null,
       source,
@@ -135,10 +140,10 @@ function ProspectForm({ prospect, onDone }: { prospect: ClientProspect | null; o
           <Field id="source" label="Source" required>
             <SourceSelect value={source} onChange={setSource} />
           </Field>
-          <Field id="email" label="Email">
+          <Field id="email" label="Email" error={problems.email ?? null}>
             <Input id="email" name="email" type="email" maxLength={254} defaultValue={prospect?.email ?? ""} autoComplete="off" />
           </Field>
-          <Field id="phone" label="Mobile number">
+          <Field id="phone" label="Mobile number" error={problems.phone ?? null}>
             <Input id="phone" name="phone" type="tel" maxLength={20} defaultValue={prospect?.phone ?? ""} placeholder="98765 43210" autoComplete="off" className="font-mono" />
           </Field>
           <Field id="industry" label="Industry">
@@ -204,10 +209,14 @@ function InquiryForm({ onDone }: { onDone: () => void }) {
   const search = useSettledSearch();
   const clients = useClientSearch(search.q, true);
   const [client, setClient] = useState<PickerOption | null>(null);
+  const [problems, setProblems] = useState<{ phone?: string; email?: string }>({});
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const found = contactFieldProblems({ phone: text(form, "phone"), email: text(form, "email") });
+    setProblems(found);
+    if (found.phone || found.email) return;
     create.mutate(
       {
         source,
@@ -240,10 +249,10 @@ function InquiryForm({ onDone }: { onDone: () => void }) {
           <Input id="company" name="company" maxLength={160} autoComplete="off" />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="email" label="Email">
+          <Field id="email" label="Email" error={problems.email ?? null}>
             <Input id="email" name="email" type="email" maxLength={254} autoComplete="off" />
           </Field>
-          <Field id="phone" label="Mobile number">
+          <Field id="phone" label="Mobile number" error={problems.phone ?? null}>
             <Input id="phone" name="phone" type="tel" maxLength={20} autoComplete="off" className="font-mono" />
           </Field>
         </div>

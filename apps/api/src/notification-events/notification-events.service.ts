@@ -3,6 +3,7 @@ import {
   NOTIFICATION_KIND_LABEL,
   NOTIFICATION_KINDS,
   isClientFinanceNotificationKind,
+  isEmail,
   isPopupNotificationKind,
   isRequiredNotificationKind,
   mayReceiveNotificationCopy,
@@ -63,6 +64,19 @@ const EMAIL_SELECT = {
 type EmailRow = Prisma.NotificationEmailGetPayload<{
   select: typeof EMAIL_SELECT;
 }>;
+
+/** The sentence for a CC list with an address the shared email rule refuses. */
+export const CC_EMAILS_MESSAGE = 'Enter valid email addresses to copy.';
+
+/**
+ * Whether a CC list may be saved (T-2441a, D-22441a): the PUT sends the whole list, so an address already stored is
+ * kept as it is and only a new one must pass the shared email rule (`isEmail`, the one `@IsEmailAddress` reads). The
+ * DTO keeps class-validator's looser `@IsEmail` shape check, as the site GSTIN keeps its shape check (D-22441).
+ */
+export function newCcEmailsValid(cc: string[], stored: string[]): boolean {
+  const kept = new Set(stored);
+  return cc.every((email) => kept.has(email) || isEmail(email));
+}
 
 const DEFAULT_RULE: Omit<Rule, 'kind'> = {
   inApp: true,
@@ -136,6 +150,15 @@ export class NotificationEventsService {
       throw new BadRequestException(
         'A reminder emails an unread in-app notice, so switch on both in-app and email first.',
       );
+    }
+    if (dto.ccEmails.length > 0) {
+      const stored = await this.prisma.notificationEventSetting.findUnique({
+        where: { agencyId_kind: { agencyId: caller.agencyId, kind } },
+        select: { ccEmails: true },
+      });
+      if (!newCcEmailsValid(dto.ccEmails, stored?.ccEmails ?? [])) {
+        throw new BadRequestException(CC_EMAILS_MESSAGE);
+      }
     }
     const people = await this.people(caller, dto.recipientUserIds);
     if (people.size !== dto.recipientUserIds.length) {
