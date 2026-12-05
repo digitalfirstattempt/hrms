@@ -2,8 +2,6 @@ import {
   CLIENT_PROSPECT_TEXT_MAX,
   CLIENT_SERVICE_TYPES,
   INQUIRY_SOURCES,
-  PHONE_MESSAGE,
-  PHONE_PATTERN,
   PROSPECT_PROPOSAL_DIRECTIONS,
   type ClientServiceType,
   type InquirySource,
@@ -12,18 +10,20 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
-  IsEmail,
   IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
-  Matches,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
 import { toPhone } from '../../candidates/phone.js';
+import {
+  IsEmailAddress,
+  IsIndianPhone,
+} from '../../common/contact-validators.js';
 import { OptionalDay } from '../../common/optional-day.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
@@ -53,7 +53,7 @@ export class CreateClientProspectDto {
   })
   @Transform(trimOrNull)
   @IsOptional()
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   email?: string | null;
 
@@ -67,7 +67,7 @@ export class CreateClientProspectDto {
     toPhone({ value: trimOrNull({ value }) }),
   )
   @IsOptional()
-  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
+  @IsIndianPhone()
   phone?: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true, example: 'BFSI' })

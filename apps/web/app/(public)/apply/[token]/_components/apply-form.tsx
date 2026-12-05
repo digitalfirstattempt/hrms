@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
+import { contactFieldProblems } from "@/lib/contact-fields";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { salaryRangeText } from "@/lib/salary";
 import { useApply, usePublicJob, type PublicJob } from "./queries";
@@ -60,6 +61,7 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
   const [receipt, setReceipt] = useState<{ reference: string; resumeKept: boolean } | null>(null);
   const [resume, setResume] = useState<File | null>(null);
   const [resumeError, setResumeError] = useState<string | null>(null);
+  const [problems, setProblems] = useState<{ phone?: string; email?: string }>({});
 
   if (receipt) {
     return (
@@ -86,6 +88,10 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
     const text = (name: string) => String(form.get(name) ?? "").trim();
     const optional = (name: string) => text(name) || null;
     const fromLink = (name: string) => params.get(name)?.trim() || undefined;
+    // The shared Indian mobile and email rules the API checks (T-2441a, D-22441): say so by the field, send nothing.
+    const found = contactFieldProblems({ phone: text("phone"), email: text("email") });
+    setProblems(found);
+    if (found.phone || found.email) return;
     apply.mutate(
       {
         name: text("name"),
@@ -127,10 +133,10 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
               <Input id="name" name="name" required maxLength={JOB_APPLICATION_NAME_MAX} autoComplete="name" />
             </Field>
             <div className="grid items-start gap-4 sm:grid-cols-2">
-              <Field id="phone" label="Mobile number" required hint="10 digits.">
+              <Field id="phone" label="Mobile number" required hint="10 digits." error={problems.phone ?? null}>
                 <Input id="phone" name="phone" type="tel" required maxLength={20} autoComplete="tel" />
               </Field>
-              <Field id="email" label="Email">
+              <Field id="email" label="Email" error={problems.email ?? null}>
                 <Input id="email" name="email" type="email" maxLength={254} autoComplete="email" />
               </Field>
             </div>

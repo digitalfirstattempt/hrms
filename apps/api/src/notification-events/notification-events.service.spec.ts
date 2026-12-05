@@ -7,7 +7,11 @@ import {
 } from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { ListNotificationEmailsQuery } from './dto/notification-email-log.dto.js';
-import { NotificationEventsService } from './notification-events.service.js';
+import {
+  CC_EMAILS_MESSAGE,
+  NotificationEventsService,
+  newCcEmailsValid,
+} from './notification-events.service.js';
 
 const caller = { id: 'u1', role: 'BOSS' as const, agencyId: 'agency-1' };
 
@@ -186,5 +190,90 @@ describe('NotificationEventsService.list (T-2343, D-22343)', () => {
     expect(email('VENDOR_PORTAL_PAYOUT_PAID')).toBe(true);
     expect(email('TASK_ASSIGNED')).toBe(false);
     expect(email('INCENTIVE_OVERDUE')).toBe(false);
+  });
+});
+
+describe('NotificationEventsService.set CC addresses (T-2441a, D-22441a)', () => {
+  const body = (ccEmails: string[]) => ({
+    inApp: true,
+    email: true,
+    recipientRoles: [],
+    recipientUserIds: [],
+    ccEmails,
+    reminderAfterHours: null,
+  });
+
+  function setSetup(storedCc: string[] | null) {
+    const findUnique = vi
+      .fn()
+      .mockResolvedValue(storedCc === null ? null : { ccEmails: storedCc });
+    const upsert = vi.fn((args: { update: Record<string, unknown> }) =>
+      Promise.resolve({ kind: 'TASK_ASSIGNED', ...args.update }),
+    );
+    const prisma = {
+      notificationEventSetting: { findUnique, upsert },
+      platformNotificationEvent: {
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+      $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
+    } as unknown as PrismaService;
+    const service = new NotificationEventsService(
+      prisma,
+      {} as unknown as MailService,
+    );
+    return { service, findUnique, upsert };
+  }
+
+  it('keeps a stored address the shared rule refuses and saves', async () => {
+    const { service, findUnique, upsert } = setSetup(['dëepa@example.test']);
+    const rule = await service.set(
+      caller,
+      'TASK_ASSIGNED',
+      body(['dëepa@example.test', 'deepa@example.test']),
+    );
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { agencyId_kind: { agencyId: 'agency-1', kind: 'TASK_ASSIGNED' } },
+      select: { ccEmails: true },
+    });
+    expect(upsert.mock.calls[0][0].update.ccEmails).toEqual([
+      'dëepa@example.test',
+      'deepa@example.test',
+    ]);
+    expect(rule.ccEmails).toEqual(['dëepa@example.test', 'deepa@example.test']);
+  });
+
+  it('refuses a new address the shared rule refuses, with no write', async () => {
+    const { service, upsert } = setSetup(['deepa@example.test']);
+    await expect(
+      service.set(caller, 'TASK_ASSIGNED', body(['ops@new_domain.test'])),
+    ).rejects.toThrow(new BadRequestException(CC_EMAILS_MESSAGE));
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it('checks every address when the kind has no stored rule', async () => {
+    const { service, upsert } = setSetup(null);
+    await expect(
+      service.set(caller, 'TASK_ASSIGNED', body(['deepa@example'])),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing stored for an empty list', async () => {
+    const { service, findUnique, upsert } = setSetup(null);
+    await service.set(caller, 'TASK_ASSIGNED', body([]));
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(upsert).toHaveBeenCalledOnce();
+  });
+});
+
+describe('newCcEmailsValid (T-2441a)', () => {
+  it('passes stored and valid new addresses, refuses a bad new one', () => {
+    expect(newCcEmailsValid([], [])).toBe(true);
+    expect(newCcEmailsValid(['a@b_c.test'], ['a@b_c.test'])).toBe(true);
+    expect(newCcEmailsValid(['deepa@example.test'], [])).toBe(true);
+    expect(newCcEmailsValid(['a@b_c.test'], [])).toBe(false);
+    expect(newCcEmailsValid(['deepa@example.test', 'x@y'], ['x@z'])).toBe(
+      false,
+    );
   });
 });

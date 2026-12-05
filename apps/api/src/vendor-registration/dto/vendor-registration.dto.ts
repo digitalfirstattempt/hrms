@@ -1,7 +1,5 @@
 import {
   INDIAN_STATE_NAMES,
-  PIN_MESSAGE,
-  PIN_PATTERN,
   VENDOR_REGISTRATION_LINK_MAX_DAYS,
   VENDOR_REGISTRATION_LINK_STATES,
   type VendorRegistrationLinkState,
@@ -15,20 +13,19 @@ import {
 } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
-  IsEmail,
   IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
-  Matches,
   Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { toEmailOrNull } from '../../candidates/dto/create-candidate.dto.js';
+import { IsEmailAddress, IsPin } from '../../common/contact-validators.js';
 import { PaginationQuery } from '../../common/pagination.query.js';
 import { trim, trimOrNull } from '../../common/text.js';
 import { validationException } from '../../common/validation-errors.js';
@@ -108,7 +105,7 @@ export class RegisterVendorDto extends IntersectionType(
   @ApiProperty({ example: 'contact@agency.example' })
   @Transform(toEmailOrNull)
   @IsNotEmpty({ message: 'Enter your email address.' })
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   contactEmail: string;
 
@@ -126,7 +123,7 @@ export class RegisterVendorDto extends IntersectionType(
 
   @ApiProperty({ example: '411001' })
   @Transform(trim)
-  @Matches(PIN_PATTERN, { message: PIN_MESSAGE })
+  @IsPin()
   basePin: string;
 
   /**

@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { todayInIndia } from "@/lib/datetime";
 import { useCandidateFields } from "@/lib/candidate-fields";
+import { contactChanges, contactFieldProblems } from "@/lib/contact-fields";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { CustomFieldInputs } from "@/components/patterns/custom-field-inputs";
 import { candidateBody, CTC_PROBLEM, duplicateLookup, EXPERIENCE_PROBLEM, twoWheelerOf, type TwoWheeler } from "./candidate-wizard";
@@ -62,6 +63,8 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
   const [resume, setResume] = useState<File | null>(null);
   const [errors, setErrors] = useState<{ experience?: string; currentCtc?: string; expectedCtc?: string; resume?: string }>({});
   const [warnings, setWarnings] = useState<{ phone?: string; email?: string }>({});
+  // The shared mobile and email rules the API checks (T-2441a, D-22441), found on save.
+  const [problems, setProblems] = useState<{ phone?: string; email?: string }>({});
   const fields = useCandidateFields().data?.items;
   // What the person typed in the custom inputs; a field they have not touched shows its stored value.
   const [typed, setTyped] = useState<CustomTexts>({});
@@ -139,7 +142,12 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
     };
     setErrors(next);
     setCustomErrors(custom.errors ?? {});
-    if (body === null || next.resume || custom.errors) return;
+    // On edit an unchanged phone or email is neither checked nor sent, so a value saved before the rule never blocks the save.
+    const values = { phone: text("phone"), email: text("email") };
+    const saved = candidate ? { phone: candidate.phone, email: candidate.email } : undefined;
+    const found = contactFieldProblems(values, saved);
+    setProblems(found);
+    if (body === null || next.resume || custom.errors || found.phone || found.email) return;
 
     const onSuccess = async (saved: Candidate) => {
       const done = candidate ? `${saved.name} updated.` : `${saved.name} added.`;
@@ -158,7 +166,11 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
         onSaved(saved);
       }
     };
-    if (candidate) update.mutate({ id: candidate.id, body }, { onSuccess });
+    if (candidate) {
+      const changed = contactChanges(values, saved);
+      const { phone, email, ...rest } = body;
+      update.mutate({ id: candidate.id, body: { ...rest, ...(changed.phone !== undefined && { phone }), ...(changed.email !== undefined && { email }) } }, { onSuccess });
+    }
     else create.mutate(body, { onSuccess });
   };
 
@@ -171,7 +183,7 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
           <Input id="name" name="name" required maxLength={120} defaultValue={candidate?.name} placeholder="Deepa" autoComplete="off" />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="phone" label="Mobile number" required error={warnings.phone}>
+          <Field id="phone" label="Mobile number" required error={problems.phone ?? warnings.phone}>
             <Input
               id="phone"
               name="phone"
@@ -182,12 +194,15 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
               placeholder="98765 43210"
               autoComplete="off"
               className="font-mono"
-              onChange={() => setWarnings((w) => ({ ...w, phone: undefined }))}
+              onChange={() => {
+                setWarnings((w) => ({ ...w, phone: undefined }));
+                setProblems((p) => ({ ...p, phone: undefined }));
+              }}
               onBlur={(e) => onCheck("phone", e.target.value)}
-              {...invalidProps("phone", warnings.phone ?? null)}
+              {...invalidProps("phone", problems.phone ?? warnings.phone ?? null)}
             />
           </Field>
-          <Field id="email" label="Email" error={warnings.email}>
+          <Field id="email" label="Email" error={problems.email ?? warnings.email}>
             <Input
               id="email"
               name="email"
@@ -196,9 +211,12 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
               defaultValue={candidate?.email ?? ""}
               placeholder="deepa@example.com"
               autoComplete="off"
-              onChange={() => setWarnings((w) => ({ ...w, email: undefined }))}
+              onChange={() => {
+                setWarnings((w) => ({ ...w, email: undefined }));
+                setProblems((p) => ({ ...p, email: undefined }));
+              }}
               onBlur={(e) => onCheck("email", e.target.value)}
-              {...invalidProps("email", warnings.email ?? null)}
+              {...invalidProps("email", problems.email ?? warnings.email ?? null)}
             />
           </Field>
         </div>

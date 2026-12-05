@@ -2,19 +2,21 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
-  IsEmail,
   IsInt,
   IsNotEmpty,
   IsIn,
   IsObject,
   IsOptional,
   IsString,
-  Matches,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
+import {
+  IsEmailAddress,
+  IsIndianPhone,
+} from '../../common/contact-validators.js';
 import { trim, trimOrNull } from '../../common/text.js';
 import {
   CANDIDATE_CV_SHARED_WITH_MAX,
@@ -22,8 +24,6 @@ import {
   CANDIDATE_SECTOR_MAX,
   CANDIDATE_SKILLS_MAX,
   CANDIDATE_SOURCES,
-  PHONE_MESSAGE,
-  PHONE_PATTERN,
   type CandidateGender,
   type CandidateSource,
   type CustomFieldValue,
@@ -65,7 +65,7 @@ export class CreateCandidateDto {
   @ApiProperty({ example: '+91 98765 43210' })
   @Transform(toPhone)
   @IsString()
-  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
+  @IsIndianPhone()
   phone: string;
 
   /** Stored lower-case (D-009). */
@@ -76,7 +76,7 @@ export class CreateCandidateDto {
   })
   @Transform(toEmailOrNull)
   @IsOptional()
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   email?: string | null;
 

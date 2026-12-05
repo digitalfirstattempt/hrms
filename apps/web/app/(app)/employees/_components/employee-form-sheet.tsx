@@ -2,8 +2,10 @@
 
 import {
   canAssignRole,
+  EMAIL_MESSAGE,
   EMPLOYEE_TYPE_LABEL,
   EMPLOYEE_TYPES,
+  isEmail,
   isShiftExempt,
   PAYMENT_FREQUENCIES,
   PAYMENT_FREQUENCY_LABEL,
@@ -71,6 +73,7 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
   const [reportsToId, setReportsToId] = useState(employee?.reportsTo?.id ?? "");
   const [employeeType, setEmployeeType] = useState<EmployeeType>(employee?.employeeType ?? "FULL_TIME");
   const [paymentFrequency, setPaymentFrequency] = useState<PaymentFrequency>(employee?.paymentFrequency ?? "MONTHLY");
+  const [emailError, setEmailError] = useState<string | null>(null);
   const managers = managerOptions(tree, me, role, employee?.id);
   const needsManager = REPORTS_TO[role] !== null;
   // With a single possible manager there is nothing to choose, so pick them.
@@ -88,9 +91,15 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "");
+    // The shared email rule the API checks (T-2441a, D-22441). On edit an address left as saved (stored lower-case) is
+    // neither checked nor sent, so one saved before the rule never blocks the save.
+    const email = text("email").trim();
+    const emailChanged = !employee || email.toLowerCase() !== employee.email;
+    const wrong = emailChanged && !isEmail(email) ? EMAIL_MESSAGE : null;
+    setEmailError(wrong);
+    if (wrong) return;
     const fields = {
       name: text("name"),
-      email: text("email"),
       role,
       reportsToId: needsManager ? managerId || null : null,
       joiningDate: text("joiningDate") || null,
@@ -105,8 +114,8 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
       toast.success(employee ? "Employee updated." : "Employee added.");
       onDone();
     };
-    if (employee) update.mutate({ id: employee.id, body: fields }, { onSuccess });
-    else create.mutate({ ...fields, password: text("password") }, { onSuccess });
+    if (employee) update.mutate({ id: employee.id, body: emailChanged ? { ...fields, email } : fields }, { onSuccess });
+    else create.mutate({ ...fields, email, password: text("password") }, { onSuccess });
   };
 
   return (
@@ -115,7 +124,7 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
         <Field id="name" label="Full name" required>
           <Input id="name" name="name" defaultValue={employee?.name} autoComplete="off" required maxLength={120} />
         </Field>
-        <Field id="email" label="Work email" required>
+        <Field id="email" label="Work email" required error={emailError}>
           <Input id="email" name="email" type="email" defaultValue={employee?.email} autoComplete="off" required />
         </Field>
         {!employee && (

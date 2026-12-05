@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { contactChanges, contactFieldProblems } from "@/lib/contact-fields";
 import { experienceInputToMonths, monthsToExperienceInput } from "./format";
 import { useCreateLead, useUpdateLead, type Lead } from "./queries";
 
@@ -46,6 +47,7 @@ function LeadForm({ lead, onCancel, onSaved }: { lead: Lead | null; onCancel: ()
   const [source, setSource] = useState<LeadSource | "">(lead?.source ?? "");
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [experienceError, setExperienceError] = useState<string | null>(null);
+  const [problems, setProblems] = useState<{ phone?: string; email?: string }>({});
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -54,12 +56,16 @@ function LeadForm({ lead, onCancel, onSaved }: { lead: Lead | null; onCancel: ()
     setSourceError(source === "" ? "Choose where the lead came from." : null);
     const experienceMonths = experienceInputToMonths(text("experience"));
     setExperienceError(experienceMonths === undefined ? "Enter the years of experience, like 2 or 2.5 (0 for a fresher)." : null);
-    if (source === "" || experienceMonths === undefined) return;
+    // The shared Indian mobile and email rules the API checks (T-2441a, D-22441); on edit an unchanged value is neither
+    // checked nor sent, so a value saved before the rule never blocks the save.
+    const values = { phone: text("phone"), email: text("email") };
+    const saved = lead ? { phone: lead.phone, email: lead.email } : undefined;
+    const found = contactFieldProblems(values, saved);
+    setProblems(found);
+    if (source === "" || experienceMonths === undefined || found.phone || found.email) return;
 
     const fields = {
       name: text("name"),
-      phone: text("phone"),
-      email: text("email") || null,
       source,
       skills: text("skills") || null,
       experienceMonths,
@@ -70,8 +76,11 @@ function LeadForm({ lead, onCancel, onSaved }: { lead: Lead | null; onCancel: ()
       toast.success(lead ? `${saved.name} updated.` : `${saved.name} added to leads.`);
       onSaved(saved);
     };
-    if (lead) update.mutate({ id: lead.id, body: fields }, { onSuccess });
-    else create.mutate(fields, { onSuccess });
+    if (lead) {
+      const changed = contactChanges(values, saved);
+      const body = { ...fields, ...(changed.phone !== undefined && { phone: values.phone }), ...(changed.email !== undefined && { email: changed.email }) };
+      update.mutate({ id: lead.id, body }, { onSuccess });
+    } else create.mutate({ ...fields, phone: values.phone, email: values.email || null }, { onSuccess });
   };
 
   return (
@@ -81,7 +90,7 @@ function LeadForm({ lead, onCancel, onSaved }: { lead: Lead | null; onCancel: ()
           <Input id="name" name="name" required maxLength={120} defaultValue={lead?.name} placeholder="Deepa" autoComplete="off" />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="phone" label="Mobile number" required>
+          <Field id="phone" label="Mobile number" required error={problems.phone ?? null}>
             <Input id="phone" name="phone" type="tel" required maxLength={20} defaultValue={lead?.phone} placeholder="98765 43210" autoComplete="off" className="font-mono" />
           </Field>
           <Field id="source" label="Source" required error={sourceError}>
@@ -99,7 +108,7 @@ function LeadForm({ lead, onCancel, onSaved }: { lead: Lead | null; onCancel: ()
             </Select>
           </Field>
         </div>
-        <Field id="email" label="Email">
+        <Field id="email" label="Email" error={problems.email ?? null}>
           <Input id="email" name="email" type="email" maxLength={254} defaultValue={lead?.email ?? ""} placeholder="deepa@example.com" autoComplete="off" />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">

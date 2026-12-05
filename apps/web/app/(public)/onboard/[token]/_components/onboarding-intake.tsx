@@ -6,6 +6,7 @@ import {
   CLIENT_ONBOARDING_MAX_CONTACTS,
   EMPLOYEE_DOCUMENT_EXTENSIONS,
   EMPLOYEE_DOCUMENT_MAX_BYTES,
+  gstinProblem,
   type ClientOnboardingDocumentKind,
 } from "@fa/shared";
 import { CheckCircle2, Plus, Trash2 } from "lucide-react";
@@ -20,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
+import { contactFieldProblems } from "@/lib/contact-fields";
 import { formatFileSize } from "@/lib/file-size";
 import { useOnboardingLink, useSubmitOnboarding, useUploadOnboardingDocument, type OnboardingLink } from "./queries";
 
@@ -121,17 +123,30 @@ function DetailsForm({ token, link, onSent }: { token: string; link: OnboardingL
   const submit = useSubmitOnboarding(token);
   const [contacts, setContacts] = useState<ContactRow[]>([{ key: 0 }]);
   const [nextKey, setNextKey] = useState(1);
+  /** Sentences by input id: the shared GSTIN, mobile and email rules the API checks (T-2441a, D-22441). */
+  const [problems, setProblems] = useState<Record<string, string>>({});
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
     const optional = (name: string) => text(name) || null;
+    const found: Record<string, string> = {};
+    const gstin = text("gstin").toUpperCase();
+    const gstinWrong = gstin ? gstinProblem(gstin) : null;
+    if (gstinWrong) found.gstin = gstinWrong;
+    for (const c of contacts) {
+      const wrong = contactFieldProblems({ phone: text(`contact-phone-${c.key}`), email: text(`contact-email-${c.key}`) });
+      if (wrong.phone) found[`contact-phone-${c.key}`] = wrong.phone;
+      if (wrong.email) found[`contact-email-${c.key}`] = wrong.email;
+    }
+    setProblems(found);
+    if (Object.keys(found).length > 0) return;
     submit.mutate(
       {
         companyName: text("companyName"),
         industry: optional("industry"),
-        gstin: optional("gstin"),
+        gstin: gstin || null,
         address: optional("address"),
         city: optional("city"),
         state: optional("state"),
@@ -161,7 +176,7 @@ function DetailsForm({ token, link, onSent }: { token: string; link: OnboardingL
             <Field id="industry" label="Industry">
               <Input id="industry" name="industry" maxLength={80} placeholder="BFSI, retail, BPO…" />
             </Field>
-            <Field id="gstin" label="GSTIN" hint="15 characters, if you have one.">
+            <Field id="gstin" label="GSTIN" hint="15 characters, if you have one." error={problems.gstin ?? null}>
               <Input id="gstin" name="gstin" maxLength={15} className="font-mono uppercase" autoComplete="off" />
             </Field>
           </div>
@@ -197,11 +212,11 @@ function DetailsForm({ token, link, onSent }: { token: string; link: OnboardingL
                   <Field id={`contact-designation-${c.key}`} name={`contacts.${index}.designation`} label="Role">
                     <Input id={`contact-designation-${c.key}`} name={`contact-designation-${c.key}`} maxLength={80} />
                   </Field>
-                  <Field id={`contact-phone-${c.key}`} name={`contacts.${index}.phone`} label="Phone">
+                  <Field id={`contact-phone-${c.key}`} name={`contacts.${index}.phone`} label="Phone" error={problems[`contact-phone-${c.key}`] ?? null}>
                     <Input id={`contact-phone-${c.key}`} name={`contact-phone-${c.key}`} type="tel" maxLength={20} autoComplete="tel" />
                   </Field>
                 </div>
-                <Field id={`contact-email-${c.key}`} name={`contacts.${index}.email`} label="Email">
+                <Field id={`contact-email-${c.key}`} name={`contacts.${index}.email`} label="Email" error={problems[`contact-email-${c.key}`] ?? null}>
                   <Input id={`contact-email-${c.key}`} name={`contact-email-${c.key}`} type="email" maxLength={254} autoComplete="email" />
                 </Field>
               </div>

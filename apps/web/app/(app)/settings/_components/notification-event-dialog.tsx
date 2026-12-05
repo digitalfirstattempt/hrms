@@ -1,6 +1,6 @@
 "use client";
 
-import { NOTIFICATION_EVENT_CC_MAX, NOTIFICATION_EVENT_RECIPIENTS_MAX, NOTIFICATION_REMINDER_MAX_HOURS, ROLE_LABEL, ROLES, type Role } from "@fa/shared";
+import { isEmail, NOTIFICATION_EVENT_CC_MAX, NOTIFICATION_EVENT_RECIPIENTS_MAX, NOTIFICATION_REMINDER_MAX_HOURS, ROLE_LABEL, ROLES, type Role } from "@fa/shared";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -43,12 +43,15 @@ function RuleForm({ event, onDone }: { event: NotificationEvent; onDone: () => v
     const typed = reminder.trim();
     const hours = /^\d+$/.test(typed) ? Number(typed) : null;
     if (typed !== "" && hours === null) found.reminderAfterHours = "Enter the reminder as whole hours.";
-    setErrors(found);
-    if (Object.keys(found).length > 0) return;
     const ccEmails = cc
       .split(/[\s,;]+/)
       .map((s) => s.trim())
       .filter((s) => s !== "");
+    // The shared email rule (T-2441a, D-22441a), for new addresses only: one already saved stays as it is, as the API does.
+    const kept = new Set(event.ccEmails);
+    if (ccEmails.some((a) => !kept.has(a.toLowerCase()) && !isEmail(a))) found.ccEmails = "Enter valid email addresses to copy.";
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
     save.mutate(
       {
         kind: event.kind,
@@ -115,7 +118,7 @@ function RuleForm({ event, onDone }: { event: NotificationEvent; onDone: () => v
           )}
         </div>
       </Field>
-      <Field id="event-cc" label="Copy these addresses on the email" name="ccEmails" hint={`One per line, up to ${NOTIFICATION_EVENT_CC_MAX}. A copied email never shows amounts.`}>
+      <Field id="event-cc" label="Copy these addresses on the email" name="ccEmails" error={errors.ccEmails ?? null} hint={`One per line, up to ${NOTIFICATION_EVENT_CC_MAX}. A copied email never shows amounts.`}>
         <Textarea id="event-cc" rows={2} value={cc} onChange={(e) => setCc(e.target.value)} placeholder="accounts@example.com" />
       </Field>
       <Field

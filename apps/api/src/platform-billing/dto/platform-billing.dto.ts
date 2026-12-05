@@ -6,7 +6,6 @@ import {
   PLATFORM_INVOICE_STATUSES,
   PLATFORM_NOTE_MAX,
   PLATFORM_PAYMENT_REFERENCE_MAX,
-  isGstinChecksumValid,
   type PaymentMethod,
   type PlatformInvoiceStatus,
 } from '@fa/shared';
@@ -24,24 +23,10 @@ import {
   Max,
   MaxLength,
   Min,
-  Validate,
-  ValidatorConstraint,
-  type ValidatorConstraintInterface,
 } from 'class-validator';
-import { GSTIN_PATTERN } from '@fa/shared';
+import { IsGstin } from '../../common/contact-validators.js';
 import { PaginationQuery } from '../../common/pagination.query.js';
 import { trim, trimOrNull } from '../../common/text.js';
-
-@ValidatorConstraint({ name: 'gstinChecksum' })
-class GstinChecksum implements ValidatorConstraintInterface {
-  validate(value: unknown): boolean {
-    return typeof value !== 'string' || isGstinChecksumValid(value);
-  }
-
-  defaultMessage(): string {
-    return 'This GSTIN does not pass the check: one of its characters is mistyped. Compare it with the GST certificate.';
-  }
-}
 
 /** Invoices: the agency's own list, or the platform's (`agencyId`). `q` matches the number, or the agency name for the platform. */
 export class ListPlatformInvoicesQuery extends PaginationQuery {
@@ -161,10 +146,7 @@ export class UpdateBillingDetailsDto {
   })
   @IsOptional()
   @IsString()
-  @Matches(GSTIN_PATTERN, {
-    message: 'Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.',
-  })
-  @Validate(GstinChecksum)
+  @IsGstin()
   gstin?: string | null;
 
   @ApiPropertyOptional({
@@ -194,10 +176,7 @@ export class UpdateSellerProfileDto {
     return typeof text === 'string' ? text.toUpperCase() : text;
   })
   @IsString()
-  @Matches(GSTIN_PATTERN, {
-    message: 'Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.',
-  })
-  @Validate(GstinChecksum)
+  @IsGstin()
   gstin: string;
 
   @ApiProperty({ maxLength: AGENCY_BILLING_ADDRESS_MAX })

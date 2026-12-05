@@ -9,7 +9,6 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
-  IsEmail,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -20,6 +19,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { IsEmailAddress } from '../../common/contact-validators.js';
 import { PaginationQuery } from '../../common/pagination.query.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
@@ -66,7 +66,7 @@ export class CreateOnboardingInviteDto {
   })
   @Transform(trimOrNull)
   @IsOptional()
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254, { message: 'The email can be at most 254 characters.' })
   email?: string | null;
 }

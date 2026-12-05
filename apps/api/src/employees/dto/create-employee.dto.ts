@@ -9,7 +9,6 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
-  IsEmail,
   IsIn,
   IsISO8601,
   IsNotEmpty,
@@ -22,6 +21,7 @@ import {
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
 import { SHIFT_TIME_PATTERN } from '../../auth/shift.js';
+import { IsEmailAddress } from '../../common/contact-validators.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 export class CreateEmployeeDto {
@@ -36,7 +36,7 @@ export class CreateEmployeeDto {
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? normalizeEmail(value) : value,
   )
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   email: string;
 

@@ -1,23 +1,23 @@
 import {
   CLIENT_PROSPECT_TEXT_MAX,
   INQUIRY_SOURCES,
-  PHONE_MESSAGE,
-  PHONE_PATTERN,
   type InquirySource,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
-  IsEmail,
   IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
-  Matches,
   MaxLength,
 } from 'class-validator';
 import { toPhone } from '../../candidates/phone.js';
+import {
+  IsEmailAddress,
+  IsIndianPhone,
+} from '../../common/contact-validators.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 /**
@@ -54,7 +54,7 @@ export class CreateClientInquiryDto {
   })
   @Transform(trimOrNull)
   @IsOptional()
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   email?: string | null;
 
@@ -68,7 +68,7 @@ export class CreateClientInquiryDto {
     toPhone({ value: trimOrNull({ value }) }),
   )
   @IsOptional()
-  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
+  @IsIndianPhone()
   phone?: string | null;
 
   @ApiProperty({ maxLength: CLIENT_PROSPECT_TEXT_MAX })

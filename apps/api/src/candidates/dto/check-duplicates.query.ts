@@ -2,15 +2,16 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsDefined,
-  IsEmail,
   IsOptional,
   IsString,
-  Matches,
   MaxLength,
   ValidateIf,
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
-import { PHONE_MESSAGE, PHONE_PATTERN } from '@fa/shared';
+import {
+  IsEmailAddress,
+  IsIndianPhone,
+} from '../../common/contact-validators.js';
 
 import { toPhone } from '../phone.js';
 
@@ -25,7 +26,7 @@ export class CheckDuplicatesQuery {
   )
   @IsDefined({ message: NOTHING_TO_CHECK })
   @IsString()
-  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
+  @IsIndianPhone()
   phone?: string;
 
   @ApiPropertyOptional({ example: 'deepa@example.test' })
@@ -33,7 +34,7 @@ export class CheckDuplicatesQuery {
     typeof value === 'string' ? normalizeEmail(value) : value,
   )
   @IsOptional()
-  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @IsEmailAddress()
   @MaxLength(254)
   email?: string;
 }
