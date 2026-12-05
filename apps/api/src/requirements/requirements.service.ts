@@ -14,6 +14,7 @@ import {
   needsStatusApproval,
   type RequirementPriority,
   type RequirementStatus,
+  VENDOR_NOT_APPROVED_MESSAGE,
 } from '@fa/shared';
 import {
   BadRequestException,
@@ -34,6 +35,7 @@ import {
   clientScope,
   requirementScope,
   userEditScope,
+  vendorScope,
 } from '../common/data-scope.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
@@ -46,6 +48,9 @@ import { newApplyToken } from '../job-applications/apply-token.js';
 import { applyFilledRule, JOINED_LIVE } from './filled-rule.js';
 import type { AssignmentChangePage } from './dto/assignment-change.response.js';
 import type { AssignRequirementDto } from './dto/assign-requirement.dto.js';
+import type { BulkAssignRequirementDto } from './dto/bulk-assign-requirement.dto.js';
+import type { BulkAssignRequirementResponse } from './dto/bulk-assign-requirement.response.js';
+import { assertVendorApproved } from '../vendors/vendor-verification.service.js';
 import type { CreateRequirementDto } from './dto/create-requirement.dto.js';
 import type { ListRequirementsQuery } from './dto/list-requirements.query.js';
 import type { RequirementChangePage } from './dto/requirement-change.response.js';
@@ -348,6 +353,31 @@ export function assignableScope(caller: Caller): Prisma.UserWhereInput {
     default:
       return { id: { in: [] } };
   }
+}
+
+const NOTHING_CHOSEN = 'Choose at least one person or vendor.';
+const VENDOR_UNAVAILABLE = 'Choose an active vendor you manage.';
+const BULK_RACE =
+  'Someone changed who is on this requirement at the same time. Try again.';
+
+/**
+ * A refused bulk send (T-2445): the validation-error shape (`message` list, `fields`) plus a `code` and the refused
+ * `ids`, so the web can name them. Thrown before any write.
+ */
+function bulkRefusal(
+  sentence: string,
+  code: string,
+  field: 'userIds' | 'vendorIds',
+  ids: string[],
+): BadRequestException {
+  return new BadRequestException({
+    statusCode: 400,
+    message: [sentence],
+    error: 'Bad Request',
+    code,
+    ids,
+    fields: { [field]: [sentence] },
+  });
 }
 
 /** The 400 sentence when the chosen person is outside `assignableScope`. */
@@ -1241,6 +1271,167 @@ export class RequirementsService {
       }
     });
     return this.read(caller, id);
+  }
+
+  /**
+   * Sends a requirement to many team leads, recruiters and vendors in one request (T-2445, CH-26, D-22445). Every target
+   * is checked before anything is written, and the writes are one transaction: one bad id refuses the whole request (400
+   * with a `code` and the ids). Targets already on the requirement are skipped (no second row, no trail row). People get
+   * the same `assignableScope` and `MAX_ASSIGNEES` rules and `ASSIGNED` trail row as `assign`; vendors the same
+   * `vendorScope`, active and approved rules as `VendorRequirementsService.assign`, and only with `canShareVendors` (the
+   * caller's vendors assign permission, read by the controller), else 403. Neither single assign sends a notice; nor does this.
+   */
+  async assignMany(
+    caller: Caller,
+    id: string,
+    dto: BulkAssignRequirementDto,
+    canShareVendors: boolean,
+  ): Promise<BulkAssignRequirementResponse> {
+    const userIds = [...new Set(dto.userIds ?? [])];
+    const vendorIds = [...new Set(dto.vendorIds ?? [])];
+    if (userIds.length === 0 && vendorIds.length === 0) {
+      throw bulkRefusal(NOTHING_CHOSEN, 'NOTHING_CHOSEN', 'userIds', []);
+    }
+    if (vendorIds.length > 0 && !canShareVendors) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
+    await this.editable(caller, id);
+    if (userIds.length > 0) {
+      const users = await this.prisma.user.findMany({
+        where: {
+          AND: [
+            { id: { in: userIds } },
+            { archivedAt: null },
+            assignableScope(caller),
+          ],
+        },
+        select: { id: true },
+      });
+      const found = new Set(users.map((u) => u.id));
+      const bad = userIds.filter((userId) => !found.has(userId));
+      if (bad.length > 0) {
+        throw bulkRefusal(
+          notAssignable(caller),
+          'NOT_ASSIGNABLE',
+          'userIds',
+          bad,
+        );
+      }
+    }
+    if (vendorIds.length > 0) {
+      const vendors = await this.prisma.vendor.findMany({
+        where: {
+          AND: [
+            { id: { in: vendorIds } },
+            vendorScope(caller),
+            { archivedAt: null },
+          ],
+        },
+        select: { id: true },
+      });
+      const found = new Set(vendors.map((v) => v.id));
+      const bad = vendorIds.filter((vendorId) => !found.has(vendorId));
+      if (bad.length > 0) {
+        throw bulkRefusal(
+          VENDOR_UNAVAILABLE,
+          'VENDOR_UNAVAILABLE',
+          'vendorIds',
+          bad,
+        );
+      }
+      const unapproved: string[] = [];
+      for (const vendorId of vendorIds) {
+        try {
+          await assertVendorApproved(this.prisma, vendorId);
+        } catch (error) {
+          if (!(error instanceof ConflictException)) throw error;
+          unapproved.push(vendorId);
+        }
+      }
+      if (unapproved.length > 0) {
+        throw bulkRefusal(
+          VENDOR_NOT_APPROVED_MESSAGE,
+          'VENDOR_NOT_APPROVED',
+          'vendorIds',
+          unapproved,
+        );
+      }
+    }
+    const result = await this.prisma.$transaction(async (tx) => {
+      // The same row lock as `assign`, so a single assign at the same time cannot pass `MAX_ASSIGNEES` with this one.
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "requirements"
+        WHERE "id" = ${id} AND "archivedAt" IS NULL
+        FOR UPDATE`;
+      if (!locked) throw new NotFoundException(NOT_FOUND);
+      const onUsers =
+        userIds.length > 0
+          ? await tx.requirementAssignment.findMany({
+              where: { requirementId: id, userId: { in: userIds } },
+              select: { userId: true },
+            })
+          : [];
+      const onVendors =
+        vendorIds.length > 0
+          ? await tx.vendorRequirement.findMany({
+              where: { requirementId: id, vendorId: { in: vendorIds } },
+              select: { vendorId: true },
+            })
+          : [];
+      const hasUser = new Set(onUsers.map((a) => a.userId));
+      const hasVendor = new Set(onVendors.map((a) => a.vendorId));
+      const addedUserIds = userIds.filter((u) => !hasUser.has(u));
+      const addedVendorIds = vendorIds.filter((v) => !hasVendor.has(v));
+      if (addedUserIds.length > 0) {
+        const assignees = await tx.requirementAssignment.count({
+          where: { requirementId: id },
+        });
+        if (assignees + addedUserIds.length > MAX_ASSIGNEES) {
+          throw new BadRequestException(
+            `A requirement can have at most ${MAX_ASSIGNEES} people assigned.`,
+          );
+        }
+      }
+      try {
+        if (addedUserIds.length > 0) {
+          await tx.requirementAssignment.createMany({
+            data: addedUserIds.map((userId) => ({
+              requirementId: id,
+              userId,
+              assignedById: caller.id,
+            })),
+          });
+          await tx.requirementAssignmentChange.createMany({
+            data: addedUserIds.map((userId) => ({
+              requirementId: id,
+              userId,
+              action: 'ASSIGNED' as const,
+              changedById: caller.id,
+            })),
+          });
+        }
+        if (addedVendorIds.length > 0) {
+          await tx.vendorRequirement.createMany({
+            data: addedVendorIds.map((vendorId) => ({
+              requirementId: id,
+              vendorId,
+              assignedById: caller.id,
+            })),
+          });
+        }
+      } catch (error) {
+        // A vendor share from the vendor page is not under the requirement lock: it can land in between.
+        if (isUniqueViolation(error)) throw new ConflictException(BULK_RACE);
+        throw error;
+      }
+      return {
+        addedUserIds,
+        skippedUserIds: userIds.filter((u) => hasUser.has(u)),
+        addedVendorIds,
+        skippedVendorIds: vendorIds.filter((v) => hasVendor.has(v)),
+      };
+    });
+    return { requirement: await this.read(caller, id), ...result };
   }
 
   /**

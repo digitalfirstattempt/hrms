@@ -1,7 +1,7 @@
 "use client";
 
 import { ROLE_LABEL, assignWouldExceed, isOwner } from "@fa/shared";
-import { ArrowLeftRight, UserMinus, UserPlus } from "lucide-react";
+import { ArrowLeftRight, UserMinus, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -14,6 +14,7 @@ import { useCurrentUser } from "@/lib/session";
 import { AssigneePicker } from "./assignee-picker";
 import { useAssign, useAssignablePeople, useAssigneeLoad, useActiveCovers, useUnassign, type Requirement } from "./queries";
 import { CoverDialog } from "./requirement-covers";
+import { RequirementSendDialog } from "./requirement-send-dialog";
 
 type Assignment = Requirement["assignments"][number];
 
@@ -25,7 +26,18 @@ const MAX_ASSIGNEES = 50;
  * people in their own line (D-015); everyone else reads the list. A person covering someone says whom and until when, and
  * the Owner and Managers (`canCover`) start a cover from an assignee's row (T-2122).
  */
-export function RequirementAssignments({ requirement, canAssign, canCover = false }: { requirement: Requirement; canAssign: boolean; canCover?: boolean }) {
+export function RequirementAssignments({
+  requirement,
+  canAssign,
+  canCover = false,
+  canShareVendors = false,
+}: {
+  requirement: Requirement;
+  canAssign: boolean;
+  canCover?: boolean;
+  /** The vendors assign permission: the "Send to many" dialog then lists vendors too (T-2445). */
+  canShareVendors?: boolean;
+}) {
   const me = useCurrentUser();
   // Who the caller may assign (first page), to know whose row gets a remove button; the picker below searches its own.
   const { people, truncated } = useAssignablePeople(me, canAssign, "");
@@ -34,6 +46,7 @@ export function RequirementAssignments({ requirement, canAssign, canCover = fals
   const [person, setPerson] = useState<PickerOption | null>(null);
   const [removing, setRemoving] = useState<Assignment | null>(null);
   const [covering, setCovering] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   // Who covers whom now: every running cover, not only the newest page (T-2131; the API lists them only to people who may assign).
   const covers = useActiveCovers(requirement.id, canAssign).data?.items ?? [];
   const coverOf = new Map(covers.map((c) => [c.toUser.id, c]));
@@ -126,11 +139,17 @@ export function RequirementAssignments({ requirement, canAssign, canCover = fals
               {chosenLoad.capacity}. Assigning takes them past it. You can still assign.
             </ErrorNote>
           )}
-          <Button type="submit" variant="outline" className="justify-self-start" disabled={!person || assign.isPending}>
-            <UserPlus /> {assign.isPending ? "Assigning…" : "Assign"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" variant="outline" disabled={!person || assign.isPending}>
+              <UserPlus /> {assign.isPending ? "Assigning…" : "Assign"}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setSending(true)}>
+              <Users /> Send to many
+            </Button>
+          </div>
         </form>
       )}
+      {canAssign && <RequirementSendDialog requirement={requirement} open={sending} onOpenChange={setSending} canShareVendors={canShareVendors} />}
       {covering && <CoverDialog requirement={requirement} fromUserId={covering} onClose={() => setCovering(null)} />}
       <Dialog open={removing !== null} onOpenChange={(isOpen) => !isOpen && setRemoving(null)}>
         <DialogContent>

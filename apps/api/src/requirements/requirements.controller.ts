@@ -45,6 +45,9 @@ import {
   RequirementCoverResponse,
 } from './dto/requirement-cover.dto.js';
 import { AssignRequirementDto } from './dto/assign-requirement.dto.js';
+import { BulkAssignRequirementDto } from './dto/bulk-assign-requirement.dto.js';
+import { BulkAssignRequirementResponse } from './dto/bulk-assign-requirement.response.js';
+import { PermissionsService } from '../permissions/permissions.service.js';
 import { CreateRequirementDto } from './dto/create-requirement.dto.js';
 import { ListRequirementsQuery } from './dto/list-requirements.query.js';
 import { RequirementChangePage } from './dto/requirement-change.response.js';
@@ -113,6 +116,7 @@ export class RequirementsController {
     private readonly statusRequestsService: RequirementStatusRequestsService,
     private readonly replacementDays: RequirementReplacementDaysService,
     private readonly jdFiles: RequirementJdFileService,
+    private readonly permissions: PermissionsService,
   ) {}
 
   /** Adds or replaces the JD file (T-2151, FLOW-012). */
@@ -598,6 +602,33 @@ export class RequirementsController {
     @Body() body: AssignRequirementDto,
   ): Promise<RequirementResponse> {
     return this.requirements.assign(user, id, body);
+  }
+
+  /**
+   * Sends the requirement to many team leads, recruiters and vendors at once (T-2445, D-22445). Vendors also need the
+   * vendors assign permission (403 without it); one bad target refuses the whole request.
+   */
+  @Post(':id/assignments/bulk')
+  @RequirePermission('requirements', 'assign')
+  @HttpCode(200)
+  @ApiOkResponse({ type: BulkAssignRequirementResponse })
+  @ApiBadRequestResponse({
+    description: 'Nothing chosen, or a target you cannot assign (code, ids).',
+  })
+  @ApiForbiddenResponse({
+    description: 'Vendors without the vendors assign permission.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Changed at the same time; try again.' })
+  async assignMany(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: BulkAssignRequirementDto,
+  ): Promise<BulkAssignRequirementResponse> {
+    const canShareVendors =
+      (body.vendorIds?.length ?? 0) > 0 &&
+      (await this.permissions.can(user, 'vendors', 'assign'));
+    return this.requirements.assignMany(user, id, body, canShareVendors);
   }
 
   @Delete(':id/assignments/:userId')

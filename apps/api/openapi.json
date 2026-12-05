@@ -9855,6 +9855,58 @@
         ]
       }
     },
+    "/requirements/{id}/assignments/bulk": {
+      "post": {
+        "operationId": "RequirementsController_assignMany",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkAssignRequirementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkAssignRequirementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Nothing chosen, or a target you cannot assign (code, ids)."
+          },
+          "403": {
+            "description": "Vendors without the vendors assign permission."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Changed at the same time; try again."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{id}/assignments/{userId}": {
       "delete": {
         "operationId": "RequirementsController_unassign",
@@ -58229,6 +58281,70 @@
         },
         "required": [
           "userId"
+        ]
+      },
+      "BulkAssignRequirementDto": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "description": "Team leads and recruiters to put on the requirement.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "vendorIds": {
+            "description": "Vendors to share the requirement with. Needs the vendors assign permission.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "BulkAssignRequirementResponse": {
+        "type": "object",
+        "properties": {
+          "requirement": {
+            "$ref": "#/components/schemas/RequirementResponse"
+          },
+          "addedUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "skippedUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "addedVendorIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "skippedVendorIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "requirement",
+          "addedUserIds",
+          "skippedUserIds",
+          "addedVendorIds",
+          "skippedVendorIds"
         ]
       },
       "RequirementCoverResponse": {

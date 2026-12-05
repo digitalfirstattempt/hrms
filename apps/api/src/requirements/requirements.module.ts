@@ -3,6 +3,7 @@ import { ClientsModule } from '../clients/clients.module.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { LimitsModule } from '../limits/limits.module.js';
 import { MailModule } from '../mail/mail.module.js';
+import { PermissionsModule } from '../permissions/permissions.module.js';
 import { RequirementReminderMailService } from './requirement-reminder-mail.service.js';
 import { RequirementPipelineService } from './requirement-pipeline.service.js';
 import { RequirementVendorResponsesService } from './requirement-vendor-responses.service.js';
@@ -17,7 +18,7 @@ import { RequirementReplacementDaysService } from './requirement-replacement-day
 import { RequirementsService } from './requirements.service.js';
 
 @Module({
-  imports: [MailModule, LimitsModule, ClientsModule],
+  imports: [MailModule, LimitsModule, ClientsModule, PermissionsModule],
   controllers: [RequirementsController],
   providers: [
     RequirementsService,

@@ -9,6 +9,7 @@ import {
   ROLES,
   type Role,
 } from '@fa/shared';
+import { requirementScope, vendorScope } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -1405,5 +1406,505 @@ describe('RequirementsService rules', () => {
         createdAt: '2026-10-10T14:00:00.000Z',
       });
     });
+  });
+});
+
+describe('RequirementsService.assignMany (T-2445, D-22445)', () => {
+  const owner = caller('BOSS');
+  const done = { id: id(20), title: 'Deepa role' };
+  let prisma: {
+    requirement: { findFirst: ReturnType<typeof vi.fn> };
+    user: { findMany: ReturnType<typeof vi.fn> };
+    vendor: Record<'findMany' | 'findUnique', ReturnType<typeof vi.fn>>;
+    requirementAssignment: Record<
+      'findMany' | 'count' | 'createMany',
+      ReturnType<typeof vi.fn>
+    >;
+    requirementAssignmentChange: { createMany: ReturnType<typeof vi.fn> };
+    vendorRequirement: Record<
+      'findMany' | 'createMany',
+      ReturnType<typeof vi.fn>
+    >;
+    $queryRaw: ReturnType<typeof vi.fn>;
+    $transaction: ReturnType<typeof vi.fn>;
+  };
+  let service: RequirementsService;
+
+  /** Nothing anywhere was written: no transaction, no rows. */
+  const nothingWritten = () => {
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.requirementAssignment.createMany).not.toHaveBeenCalled();
+    expect(
+      prisma.requirementAssignmentChange.createMany,
+    ).not.toHaveBeenCalled();
+    expect(prisma.vendorRequirement.createMany).not.toHaveBeenCalled();
+  };
+
+  /** The 400 body of a refused send. */
+  const refusal = async (promise: Promise<unknown>) => {
+    const error = await promise.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(BadRequestException);
+    return (error as BadRequestException).getResponse() as {
+      code: string;
+      ids: string[];
+      message: string[];
+      fields: Record<string, string[]>;
+    };
+  };
+
+  beforeEach(() => {
+    prisma = {
+      requirement: { findFirst: vi.fn().mockResolvedValue({ id: id(20) }) },
+      user: { findMany: vi.fn() },
+      vendor: {
+        findMany: vi.fn(),
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ verificationStatus: 'APPROVED' }),
+      },
+      requirementAssignment: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+        createMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      requirementAssignmentChange: {
+        createMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      vendorRequirement: {
+        findMany: vi.fn().mockResolvedValue([]),
+        createMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      $queryRaw: vi.fn().mockResolvedValue([{ id: id(20) }]),
+      $transaction: vi.fn((work: (tx: unknown) => Promise<unknown>) =>
+        work(prisma),
+      ),
+    };
+    service = new RequirementsService(prisma as unknown as PrismaService);
+    // The re-read after the change is `read`, covered by the single-assign cases; here it only returns.
+    vi.spyOn(
+      service as unknown as { read: () => Promise<unknown> },
+      'read',
+    ).mockResolvedValue(done);
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL'])(
+    'a %s puts several people on in one transaction, each with an ASSIGNED trail row',
+    async (role) => {
+      const who = caller(role);
+      prisma.user.findMany.mockResolvedValueOnce([
+        { id: id(5) },
+        { id: id(6) },
+      ]);
+      const result = await service.assignMany(
+        who,
+        id(20),
+        { userIds: [id(5), id(6)] },
+        false,
+      );
+      expect(prisma.requirement.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [{ id: id(20) }, requirementScope(who), { archivedAt: null }],
+        },
+        select: { id: true },
+      });
+      expect(prisma.user.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: { in: [id(5), id(6)] } },
+            { archivedAt: null },
+            assignableScope(who),
+          ],
+        },
+        select: { id: true },
+      });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.requirementAssignment.createMany).toHaveBeenCalledWith({
+        data: [
+          { requirementId: id(20), userId: id(5), assignedById: id(1) },
+          { requirementId: id(20), userId: id(6), assignedById: id(1) },
+        ],
+      });
+      expect(
+        prisma.requirementAssignmentChange.createMany,
+      ).toHaveBeenCalledWith({
+        data: [
+          {
+            requirementId: id(20),
+            userId: id(5),
+            action: 'ASSIGNED',
+            changedById: id(1),
+          },
+          {
+            requirementId: id(20),
+            userId: id(6),
+            action: 'ASSIGNED',
+            changedById: id(1),
+          },
+        ],
+      });
+      expect(prisma.vendor.findMany).not.toHaveBeenCalled();
+      expect(prisma.vendorRequirement.createMany).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        requirement: done,
+        addedUserIds: [id(5), id(6)],
+        skippedUserIds: [],
+        addedVendorIds: [],
+        skippedVendorIds: [],
+      });
+    },
+  );
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'a %s shares with several vendors in scope, active and approved, as the caller',
+    async (role) => {
+      const who = caller(role);
+      prisma.vendor.findMany.mockResolvedValueOnce([
+        { id: id(40) },
+        { id: id(41) },
+      ]);
+      const result = await service.assignMany(
+        who,
+        id(20),
+        { vendorIds: [id(40), id(41)] },
+        true,
+      );
+      expect(prisma.vendor.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: { in: [id(40), id(41)] } },
+            vendorScope(who),
+            { archivedAt: null },
+          ],
+        },
+        select: { id: true },
+      });
+      expect(prisma.vendor.findUnique).toHaveBeenCalledTimes(2);
+      expect(prisma.vendorRequirement.findMany).toHaveBeenCalledWith({
+        where: { requirementId: id(20), vendorId: { in: [id(40), id(41)] } },
+        select: { vendorId: true },
+      });
+      expect(prisma.vendorRequirement.createMany).toHaveBeenCalledWith({
+        data: [
+          { requirementId: id(20), vendorId: id(40), assignedById: id(1) },
+          { requirementId: id(20), vendorId: id(41), assignedById: id(1) },
+        ],
+      });
+      // No people named: no people read, counted or written.
+      expect(prisma.user.findMany).not.toHaveBeenCalled();
+      expect(prisma.requirementAssignment.count).not.toHaveBeenCalled();
+      expect(prisma.requirementAssignment.createMany).not.toHaveBeenCalled();
+      expect(result.addedVendorIds).toEqual([id(40), id(41)]);
+    },
+  );
+
+  it('the vendor read for a Manager is limited to the vendors they own', async () => {
+    prisma.vendor.findMany.mockResolvedValueOnce([{ id: id(40) }]);
+    await service.assignMany(
+      caller('MANAGER'),
+      id(20),
+      { vendorIds: [id(40)] },
+      true,
+    );
+    expect(prisma.vendor.findMany.mock.calls[0][0].where.AND[1]).toEqual({
+      ownerId: id(1),
+    });
+  });
+
+  it('sends people and vendors together in one request', async () => {
+    prisma.user.findMany.mockResolvedValueOnce([{ id: id(5) }]);
+    prisma.vendor.findMany.mockResolvedValueOnce([{ id: id(40) }]);
+    const result = await service.assignMany(
+      owner,
+      id(20),
+      { userIds: [id(5)], vendorIds: [id(40)] },
+      true,
+    );
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.requirementAssignment.createMany).toHaveBeenCalledTimes(1);
+    expect(prisma.vendorRequirement.createMany).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      addedUserIds: [id(5)],
+      addedVendorIds: [id(40)],
+    });
+  });
+
+  it.each([
+    ['both lists left out', {}],
+    ['both lists empty', { userIds: [], vendorIds: [] }],
+  ])('%s is 400 NOTHING_CHOSEN before any read', async (_, dto) => {
+    const body = await refusal(service.assignMany(owner, id(20), dto, true));
+    expect(body.code).toBe('NOTHING_CHOSEN');
+    expect(body.message).toEqual(['Choose at least one person or vendor.']);
+    expect(body.fields).toEqual({
+      userIds: ['Choose at least one person or vendor.'],
+    });
+    expect(prisma.requirement.findFirst).not.toHaveBeenCalled();
+    nothingWritten();
+  });
+
+  it.each<Role>(['TL', 'MANAGER'])(
+    'vendors without the vendors assign permission are 403 for a %s, nothing read or written',
+    async (role) => {
+      await expect(
+        service.assignMany(
+          caller(role),
+          id(20),
+          { userIds: [id(5)], vendorIds: [id(40)] },
+          false,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.requirement.findFirst).not.toHaveBeenCalled();
+      nothingWritten();
+    },
+  );
+
+  it('a requirement out of scope or archived is 404 and nothing is written', async () => {
+    prisma.requirement.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.assignMany(caller('TL'), id(20), { userIds: [id(5)] }, false),
+    ).rejects.toThrow(new NotFoundException('This requirement was not found.'));
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+    nothingWritten();
+  });
+
+  it('a requirement archived between the check and the lock is 404 and nothing is written', async () => {
+    prisma.user.findMany.mockResolvedValueOnce([{ id: id(5) }]);
+    prisma.$queryRaw.mockResolvedValueOnce([]);
+    await expect(
+      service.assignMany(owner, id(20), { userIds: [id(5)] }, false),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.requirementAssignment.createMany).not.toHaveBeenCalled();
+  });
+
+  it.each<[Role, string]>([
+    ['BOSS', 'Choose an active team lead or recruiter.'],
+    ['MANAGER', 'Choose an active team lead or recruiter from your own team.'],
+    ['TL', 'Choose yourself or one of your active recruiters.'],
+    ['RECRUITER', 'Choose an active team lead or recruiter.'],
+    ['ACCOUNTS', 'Choose an active team lead or recruiter.'],
+  ])(
+    'a %s naming one person outside their line, archived or missing is 400 NOT_ASSIGNABLE with that id, nothing written',
+    async (role, sentence) => {
+      prisma.user.findMany.mockResolvedValueOnce([{ id: id(5) }]);
+      const body = await refusal(
+        service.assignMany(
+          caller(role),
+          id(20),
+          { userIds: [id(5), id(6)] },
+          false,
+        ),
+      );
+      expect(body).toMatchObject({
+        code: 'NOT_ASSIGNABLE',
+        ids: [id(6)],
+        message: [sentence],
+        fields: { userIds: [sentence] },
+      });
+      nothingWritten();
+    },
+  );
+
+  it.each<Role>(['RECRUITER', 'ACCOUNTS'])(
+    'a %s reads people through a scope that matches nobody',
+    async (role) => {
+      prisma.user.findMany.mockResolvedValueOnce([]);
+      await refusal(
+        service.assignMany(caller(role), id(20), { userIds: [id(5)] }, false),
+      );
+      expect(prisma.user.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: { in: [id(5)] } },
+            { archivedAt: null },
+            { id: { in: [] } },
+          ],
+        },
+        select: { id: true },
+      });
+    },
+  );
+
+  it('a vendor archived, of another agency or another manager is 400 VENDOR_UNAVAILABLE with its id, people not written either', async () => {
+    prisma.user.findMany.mockResolvedValueOnce([{ id: id(5) }]);
+    prisma.vendor.findMany.mockResolvedValueOnce([{ id: id(40) }]);
+    const body = await refusal(
+      service.assignMany(
+        caller('MANAGER'),
+        id(20),
+        { userIds: [id(5)], vendorIds: [id(40), id(41)] },
+        true,
+      ),
+    );
+    expect(body).toMatchObject({
+      code: 'VENDOR_UNAVAILABLE',
+      ids: [id(41)],
+      fields: { vendorIds: ['Choose an active vendor you manage.'] },
+    });
+    expect(prisma.vendor.findUnique).not.toHaveBeenCalled();
+    nothingWritten();
+  });
+
+  it('a vendor not approved yet is 400 VENDOR_NOT_APPROVED with its id, nothing written', async () => {
+    prisma.vendor.findMany.mockResolvedValueOnce([
+      { id: id(40) },
+      { id: id(41) },
+    ]);
+    prisma.vendor.findUnique
+      .mockResolvedValueOnce({ verificationStatus: 'APPROVED' })
+      .mockResolvedValueOnce({ verificationStatus: 'PENDING_REVIEW' });
+    const body = await refusal(
+      service.assignMany(owner, id(20), { vendorIds: [id(40), id(41)] }, true),
+    );
+    expect(body).toMatchObject({
+      code: 'VENDOR_NOT_APPROVED',
+      ids: [id(41)],
+      message: ['This vendor has not been approved yet.'],
+    });
+    nothingWritten();
+  });
+
+  it('an unexpected error in the approval check is rethrown, not turned into a 400', async () => {
+    prisma.vendor.findMany.mockResolvedValueOnce([{ id: id(40) }]);
+    const boom = new Error('database connection reset');
+    prisma.vendor.findUnique.mockRejectedValueOnce(boom);
+    await expect(
+      service.assignMany(owner, id(20), { vendorIds: [id(40)] }, true),
+    ).rejects.toThrow(boom);
+    nothingWritten();
+  });
+
+  it('skips people and vendors already on it: no second row, no second trail row', async () => {
+    prisma.user.findMany.mockResolvedValueOnce([{ id: id(5) }, { id: id(6) }]);
+    prisma.vendor.findMany.mockResolvedValueOnce([
+      { id: id(40) },
+      { id: id(41) },
+    ]);
+    prisma.requirementAssignment.findMany.mockResolvedValueOnce([
+      { userId: id(5) },
+    ]);
+    prisma.vendorRequirement.findMany.mockResolvedValueOnce([
+      { vendorId: id(41) },
+    ]);
+    const result = await service.assignMany(
+      owner,
+      id(20),
+      { userIds: [id(5), id(6)], vendorIds: [id(40), id(41)] },
+      true,
+    );
+    expect(prisma.requirementAssignment.findMany).toHaveBeenCalledWith({
+      where: { requirementId: id(20), userId: { in: [id(5), id(6)] } },
+      select: { userId: true },
+    });
+    expect(prisma.requirementAssignment.createMany).toHaveBeenCalledWith({
+      data: [{ requirementId: id(20), userId: id(6), assignedById: id(1) }],
+    });
+    expect(prisma.requirementAssignmentChange.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          requirementId: id(20),
+          userId: id(6),
+          action: 'ASSIGNED',
+          changedById: id(1),
+        },
+      ],
+    });
+    expect(prisma.vendorRequirement.createMany).toHaveBeenCalledWith({
+      data: [{ requirementId: id(20), vendorId: id(40), assignedById: id(1) }],
+    });
+    expect(result).toEqual({
+      requirement: done,
+      addedUserIds: [id(6)],
+      skippedUserIds: [id(5)],
+      addedVendorIds: [id(40)],
+      skippedVendorIds: [id(41)],
+    });
+  });
+
+  it('everyone already on it is a success that writes nothing and does not count the cap', async () => {
+    prisma.user.findMany.mockResolvedValueOnce([{ id: id(5) }]);
+    prisma.requirementAssignment.findMany.mockResolvedValueOnce([
+      { userId: id(5) },
+    ]);
+    const result = await service.assignMany(
+      owner,
+      id(20),
+      { userIds: [id(5)] },
+      false,
+    );
+    expect(prisma.requirementAssignment.count).not.toHaveBeenCalled();
+    expect(prisma.requirementAssignment.createMany).not.toHaveBeenCalled();
+    expect(
+      prisma.requirementAssignmentChange.createMany,
+    ).not.toHaveBeenCalled();
+    expect(result.skippedUserIds).toEqual([id(5)]);
+  });
+
+  it('repeated ids in the body are one target', async () => {
+    prisma.user.findMany.mockResolvedValueOnce([{ id: id(5) }]);
+    prisma.vendor.findMany.mockResolvedValueOnce([{ id: id(40) }]);
+    await service.assignMany(
+      owner,
+      id(20),
+      { userIds: [id(5), id(5)], vendorIds: [id(40), id(40)] },
+      true,
+    );
+    expect(prisma.user.findMany.mock.calls[0][0].where.AND[0]).toEqual({
+      id: { in: [id(5)] },
+    });
+    expect(prisma.vendor.findUnique).toHaveBeenCalledTimes(1);
+    expect(
+      prisma.requirementAssignment.createMany.mock.calls[0][0].data,
+    ).toHaveLength(1);
+    expect(
+      prisma.vendorRequirement.createMany.mock.calls[0][0].data,
+    ).toHaveLength(1);
+  });
+
+  it('allows exactly MAX_ASSIGNEES people, and refuses one more with nothing written', async () => {
+    prisma.user.findMany.mockResolvedValue([{ id: id(5) }, { id: id(6) }]);
+    prisma.requirementAssignment.count.mockResolvedValueOnce(MAX_ASSIGNEES - 2);
+    await service.assignMany(owner, id(20), { userIds: [id(5), id(6)] }, false);
+    expect(prisma.requirementAssignment.createMany).toHaveBeenCalledTimes(1);
+
+    prisma.requirementAssignment.createMany.mockClear();
+    prisma.requirementAssignment.count.mockResolvedValueOnce(MAX_ASSIGNEES - 1);
+    await expect(
+      service.assignMany(owner, id(20), { userIds: [id(5), id(6)] }, false),
+    ).rejects.toThrow(
+      new BadRequestException(
+        `A requirement can have at most ${MAX_ASSIGNEES} people assigned.`,
+      ),
+    );
+    expect(prisma.requirementAssignment.createMany).not.toHaveBeenCalled();
+  });
+
+  it('a share that landed at the same time (P2002) is 409 try again', async () => {
+    prisma.vendor.findMany.mockResolvedValueOnce([{ id: id(40) }]);
+    prisma.vendorRequirement.createMany.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '7.10.0',
+      }),
+    );
+    await expect(
+      service.assignMany(owner, id(20), { vendorIds: [id(40)] }, true),
+    ).rejects.toThrow(
+      new ConflictException(
+        'Someone changed who is on this requirement at the same time. Try again.',
+      ),
+    );
+  });
+
+  it('rethrows any other database error from the writes', async () => {
+    prisma.user.findMany.mockResolvedValueOnce([{ id: id(5) }]);
+    const boom = new Error('database connection reset');
+    prisma.requirementAssignment.createMany.mockRejectedValueOnce(boom);
+    await expect(
+      service.assignMany(owner, id(20), { userIds: [id(5)] }, false),
+    ).rejects.toThrow(boom);
   });
 });
