@@ -56,3 +56,14 @@ describe("RequirementFeeTerms sourcing fee", () => {
     expect(screen.queryByText("Sourcing fee")).toBeNull();
   });
 });
+
+describe("RequirementFeeTerms fee basis (T-2437, CH-25)", () => {
+  it.each([
+    ["MONTHLY_CTC", "Same as client (monthly CTC)"],
+    ["TAKE_HOME", "Same as client (monthly take-home)"],
+    [null, "Same as client"],
+  ] as const)("a job that follows its client (client basis %s) reads '%s'", (basis, text) => {
+    show({ feeCtcBasis: basis });
+    expect(screen.getByText("Fee basis").nextElementSibling?.textContent).toBe(text);
+  });
+});

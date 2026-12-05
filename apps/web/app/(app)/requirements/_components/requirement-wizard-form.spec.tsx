@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
+import { REQUIREMENT_FEE_FIELD } from "@fa/shared";
 import type { Requirement } from "./queries";
 import { RequirementWizardForm } from "./requirement-wizard-form";
 
@@ -13,10 +14,11 @@ const mocks = vi.hoisted(() => ({
   upload: vi.fn(),
   draft: vi.fn(),
 }));
+const picked = vi.hoisted(() => ({ feeCtcBasis: undefined as "MONTHLY_CTC" | "TAKE_HOME" | null | undefined }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", name: "Deepa", role: "BOSS" }) }));
 vi.mock("@/components/patterns/client-picker", () => ({
-  ClientPicker: ({ onSelect }: { onSelect: (option: { id: string; title: string }) => void }) => (
-    <button type="button" onClick={() => onSelect({ id: "c1", title: "Deepa Mills" })}>
+  ClientPicker: ({ onSelect }: { onSelect: (option: { id: string; title: string; detail: string; feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null }) => void }) => (
+    <button type="button" onClick={() => onSelect({ id: "c1", title: "Deepa Mills", detail: "Active client", feeCtcBasis: picked.feeCtcBasis })}>
       Pick client
     </button>
   ),
@@ -79,6 +81,48 @@ beforeEach(() => {
   for (const fn of [...Object.values(mocks), onSaved, onBack, onDirty]) fn.mockReset();
 });
 afterEach(cleanup);
+
+const withClientBasis = (feeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null | undefined) =>
+  ({ ...REQUIREMENT, client: { ...REQUIREMENT.client, feeCtcBasis } }) as unknown as Requirement;
+
+describe("RequirementWizardForm fee copy (T-2437, CH-25)", () => {
+  beforeEach(() => {
+    picked.feeCtcBasis = undefined;
+  });
+
+  it("shows both fee hint lines and no placeholder on the fee input", () => {
+    setup();
+    expect(screen.getByText(REQUIREMENT_FEE_FIELD.hint)).toBeTruthy();
+    expect(screen.getByText(REQUIREMENT_FEE_FIELD.note)).toBeTruthy();
+    expect(screen.getByLabelText(REQUIREMENT_FEE_FIELD.label).getAttribute("placeholder")).toBeNull();
+  });
+
+  it.each([
+    ["MONTHLY_CTC", "Same as client (monthly CTC)"],
+    ["TAKE_HOME", "Same as client (monthly take-home)"],
+    [null, "Same as client"],
+    [undefined, "Same as client"],
+  ] as const)("edit: the follow-the-client fee basis reads from the client's basis %s", (basis, label) => {
+    setup(withClientBasis(basis));
+    expect(screen.getByRole("combobox", { name: "Fee basis", hidden: true }).textContent).toBe(label);
+  });
+
+  it.each([
+    ["MONTHLY_CTC", "Same as client (monthly CTC)"],
+    [null, "Same as client"],
+    [undefined, "Same as client"],
+  ] as const)("add: the picked client's basis %s gives the label", async (basis, label) => {
+    picked.feeCtcBasis = basis;
+    const user = setup(null);
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    expect(screen.getByRole("combobox", { name: "Fee basis", hidden: true }).textContent).toBe(label);
+  });
+
+  it("add: before a client is picked the label is plain", () => {
+    setup(null);
+    expect(screen.getByRole("combobox", { name: "Fee basis", hidden: true }).textContent).toBe("Same as client");
+  });
+});
 
 describe("RequirementWizardForm in edit mode", () => {
   it("offers Save changes on a field step besides Continue, and it saves from there (T-2386b)", async () => {

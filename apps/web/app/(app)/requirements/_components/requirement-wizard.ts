@@ -2,6 +2,7 @@ import {
   canSeeRequirementFee,
   CONFIDENTIAL_CLIENT_LABEL,
   isOwner,
+  REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT,
   REQUIREMENT_FILLED_RULE_LABEL,
   REQUIREMENT_GENDER_LABEL,
   REQUIREMENT_PRIORITY_LABEL,
@@ -318,7 +319,7 @@ export function requirementReviewSections(input: RequirementReviewInput): Review
         ? [
             { label: "Fee (% of CTC)", value: percent === null ? null : `${percent}%` },
             { label: "Replacement days", value: typed("replacementDays") },
-            { label: "Fee basis", value: input.feeCtcBasis === null ? "The client's basis" : REQUIREMENT_SALARY_BASIS_LABEL[input.feeCtcBasis] },
+            { label: "Fee basis", value: input.feeCtcBasis === null ? REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT : REQUIREMENT_SALARY_BASIS_LABEL[input.feeCtcBasis] },
             { label: "Payment terms", value: terms === null ? null : `${terms} days` },
             { label: "Salary slabs", value: filledSlabs === 0 ? null : `${filledSlabs} ${filledSlabs === 1 ? "slab" : "slabs"}` },
           ]

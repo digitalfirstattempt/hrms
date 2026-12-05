@@ -35,7 +35,7 @@ export function ClientPicker(props: PickerProps) {
       onType={search.setTyped}
       loadError={error}
       isPending={isPending}
-      options={data?.items.map((c) => ({ id: c.id, title: c.name, detail: [c.industry, c.city].filter(Boolean).join(" · ") || "Active client" }))}
+      options={data?.items.map((c) => ({ id: c.id, title: c.name, detail: [c.industry, c.city].filter(Boolean).join(" · ") || "Active client", feeCtcBasis: c.feeCtcBasis }))}
       emptyHint={search.q === "" ? "There are no active clients yet. Add a client first." : "No active client matches."}
     />
   );
