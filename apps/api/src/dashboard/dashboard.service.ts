@@ -147,9 +147,10 @@ export class DashboardService {
       await this.openRequirements(db, user, 'Open requirements'),
       await this.submissionsThisWeek(db, user, periods),
       await this.interviewsToday(db, user, periods),
-      // Links to today's joinings (T-767); the Recruiter's tile has no link, as Joinings is not theirs to open.
+      // Links to this month's joinings (T-767, T-2432); the month is explicit so the list and the tile count agree
+      // across India midnight at month end. The Recruiter's tile has no link, as Joinings is not theirs to open.
       await this.joiningsThisMonth(db, user, periods, 'Joinings this month', {
-        href: '/joinings?view=today',
+        href: `/joinings?view=month&month=${periods.monthStart.slice(0, 7)}`,
       }),
     ];
 

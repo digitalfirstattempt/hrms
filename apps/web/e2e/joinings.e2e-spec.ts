@@ -39,11 +39,9 @@ test("a joining dated tomorrow shows under Tomorrow, not Today", async ({ page }
 
   await page.goto("/dashboard");
   await page.getByRole("link", { name: /Joinings this month/ }).click();
-  await expect(page).toHaveURL(/\/joinings\?view=today$/);
-  await expect(page.getByRole("tab", { name: "Today" })).toHaveAttribute("aria-selected", "true");
-  // Wait for today's list (other runs may have joinings today) before checking the candidate is not in it.
-  await expect(page.getByText("No joinings today.").or(page.getByRole("table"))).toBeVisible();
-  await expect(page.getByText(candidateName, { exact: true })).toHaveCount(0);
+  // The tile opens this month's joinings, not today's (T-2432).
+  await expect(page).toHaveURL(/\/joinings\?view=month&month=\d{4}-\d{2}$/);
+  await expect(page.getByRole("tab", { name: "Month" })).toHaveAttribute("aria-selected", "true");
 
   await page.getByRole("tab", { name: "Tomorrow" }).click();
   await expect(page).toHaveURL(/view=tomorrow/);
