@@ -1,0 +1,200 @@
+import {
+  CLIENT_SUBMISSION_FIELD_LABEL,
+  CONTACT_CHANNEL_LABEL,
+  PIPELINE_GATE_OUTCOME,
+  missingSubmissionFields,
+  type ClientSubmissionField,
+  type ContactChannel,
+  type InterviewMode,
+} from "@fa/shared";
+import type { PickerOption } from "@/components/patterns/option-picker";
+import { errorMessage } from "@/lib/api/errors";
+import { formatBusinessDate, interviewTimeValue } from "@/lib/datetime";
+import { rupeeInputToPaise } from "@/lib/money";
+import { wholeOrNull } from "@/lib/number-input";
+import { interviewProblem } from "../pipeline/_components/interested-flow";
+import type { CreateSubmissionBody, Submission } from "../pipeline/_components/queries";
+import type { CreateCandidateContactBody } from "./queries";
+
+/**
+ * The candidate's status on the wizard's "Source and resume" step (T-2442, D-22442, CH-31). `unset` keeps the wizard as
+ * it was: only the candidate is added. Interested and Not interested are logged as the candidate's first contact, the
+ * same row the contact log and the pipeline gate read (`PIPELINE_GATE_OUTCOME`); Interested also puts them forward for
+ * the requirement picked there, through `POST /submissions`.
+ */
+export const CANDIDATE_STATUSES = ["unset", "INTERESTED", "NOT_INTERESTED"] as const;
+export type CandidateStatus = (typeof CANDIDATE_STATUSES)[number];
+
+export const CANDIDATE_STATUS_LABEL: Record<CandidateStatus, string> = {
+  unset: "Not asked yet",
+  INTERESTED: "Interested",
+  NOT_INTERESTED: "Not interested",
+};
+
+/** What the status part of the step holds. */
+export type StatusChoice = {
+  status: CandidateStatus;
+  channel: ContactChannel;
+  /** Required by the API for Not interested (`contactNeedsReason`); optional for Interested. */
+  reason: string;
+  /** The requirement picked with `RequirementPicker`; its `requiredFields` are the client's. */
+  requirement: PickerOption | null;
+  answers: Record<string, string>;
+  interviewDay: string;
+  interviewTime: string;
+  interviewMode: InterviewMode | "";
+};
+
+export const EMPTY_STATUS_CHOICE: StatusChoice = {
+  status: "unset",
+  channel: "CALL",
+  reason: "",
+  requirement: null,
+  answers: {},
+  interviewDay: "",
+  interviewTime: "",
+  interviewMode: "",
+};
+
+/**
+ * The client's required fields the wizard has not filled (in allow-list order), read from the typed text and the chosen
+ * resume, the same check `POST /submissions` runs on the saved candidate. A figure the step checks refuse counts as empty.
+ */
+export function wizardMissingFields(text: (name: string) => string, resumeName: string | null, required: readonly string[]): ClientSubmissionField[] {
+  const notice = wholeOrNull(text("noticePeriodDays"));
+  return missingSubmissionFields(
+    {
+      currentCtcPaise: rupeeInputToPaise(text("currentCtc")) ?? null,
+      expectedCtcPaise: rupeeInputToPaise(text("expectedCtc")) ?? null,
+      noticePeriodDays: notice !== null && Number.isInteger(notice) ? notice : null,
+      currentLocation: text("currentLocation") || null,
+      dateOfBirth: text("dateOfBirth") || null,
+      skills: text("skills") || null,
+      resumeKey: resumeName,
+    },
+    required,
+  );
+}
+
+/** "The client needs the current CTC and resume. Fill them on Profile or Candidate, or choose the resume above." */
+export function missingFieldsSentence(missing: readonly ClientSubmissionField[]): string | null {
+  if (missing.length === 0) return null;
+  const labels = missing.map((f) => CLIENT_SUBMISSION_FIELD_LABEL[f]);
+  const list = labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`;
+  return `The client needs the candidate's ${list} before they are put forward. Fill ${missing.length === 1 ? "it" : "them"} in the earlier steps or choose the resume above.`;
+}
+
+/**
+ * What is wrong with the status part, by input id: nothing for `unset`; a reason for Not interested; for Interested a
+ * requirement, the client's required fields (`missing`, from `wizardMissingFields`) and a whole interview. The API checks
+ * all of it again.
+ */
+export function statusProblems(choice: StatusChoice, missing: readonly ClientSubmissionField[]): Record<string, string> {
+  const problems: Record<string, string> = {};
+  if (choice.status === "NOT_INTERESTED" && choice.reason.trim() === "") problems.statusReason = "Give a reason for Not interested.";
+  if (choice.status !== "INTERESTED") return problems;
+  if (!choice.requirement) {
+    problems.requirement = "Choose a requirement.";
+    return problems;
+  }
+  const fields = missingFieldsSentence(missing);
+  if (fields) problems.requiredFields = fields;
+  const interview = interviewProblem(choice.interviewDay, choice.interviewTime, choice.interviewMode);
+  if (interview) problems.interview = interview;
+  return problems;
+}
+
+/** The contact the status is logged as, or `null` for `unset`. */
+export function statusContactBody(choice: StatusChoice): CreateCandidateContactBody | null {
+  if (choice.status === "unset") return null;
+  // The reason input shows only for Not interested; text left in it from before a switch to Interested is not sent.
+  if (choice.status === "INTERESTED") return { channel: choice.channel, outcome: PIPELINE_GATE_OUTCOME, note: null };
+  return { channel: choice.channel, outcome: "NOT_INTERESTED", note: choice.reason.trim() || null };
+}
+
+/** The `POST /submissions` body for an Interested candidate with a requirement, or `null`. Answers keep only the filled ones. */
+export function statusSubmissionBody(candidateId: string, choice: StatusChoice): CreateSubmissionBody | null {
+  if (choice.status !== "INTERESTED" || !choice.requirement) return null;
+  const booking = choice.interviewDay !== "";
+  return {
+    candidateId,
+    requirementId: choice.requirement.id,
+    answers: Object.entries(choice.answers)
+      .filter(([, answer]) => answer.trim())
+      .map(([questionId, answer]) => ({ questionId, answer })),
+    ...(booking ? { interviewAt: interviewTimeValue(choice.interviewDay, choice.interviewTime), interviewMode: choice.interviewMode || null } : {}),
+  };
+}
+
+/** The review's status rows on the "Source and resume" card: the status, and for Interested the requirement and interview. */
+export function statusReviewRows(choice: StatusChoice): { label: string; value: string | null }[] {
+  if (choice.status === "unset") return [{ label: "Status", value: null }];
+  const rows = [{ label: "Status", value: `${CANDIDATE_STATUS_LABEL[choice.status]} (${CONTACT_CHANNEL_LABEL[choice.channel]})` }];
+  if (choice.status === "NOT_INTERESTED") return [...rows, { label: "Reason", value: choice.reason.trim() || null }];
+  const when = choice.interviewDay ? `${formatBusinessDate(choice.interviewDay)}, ${choice.interviewTime || "time not set"}` : null;
+  return [
+    ...rows,
+    { label: "Requirement", value: choice.requirement ? [choice.requirement.title, choice.requirement.detail].filter(Boolean).join(" · ") : null },
+    { label: "Interview", value: when },
+  ];
+}
+
+/** The review's "what happens next" line for the status. */
+export function statusNextText(choice: StatusChoice): string {
+  if (choice.status === "INTERESTED" && choice.requirement) return `The candidate is added as Interested and put forward for ${choice.requirement.title}. They open in the list.`;
+  if (choice.status === "NOT_INTERESTED") return "The candidate is added as Not interested and opens in the list. They wait out the contact cool-down before a new contact.";
+  return "The candidate is added and opens in the list. From there, add them to a requirement to start their pipeline.";
+}
+
+/** The success toast once everything is saved. */
+export function statusDoneMessage(name: string, choice: StatusChoice, submission: Submission | null): string {
+  if (submission) return choice.interviewDay ? `${name} added for ${submission.requirement.title}, interview scheduled.` : `${name} added to the pipeline for ${submission.requirement.title}.`;
+  if (choice.status === "NOT_INTERESTED") return `${name} added as Not interested.`;
+  return `${name} added.`;
+}
+
+/** The inline sentence when the candidate is saved but the status step was refused. */
+export function statusFailedMessage(name: string, choice: StatusChoice, message: string): string {
+  const what = choice.status === "INTERESTED" ? "not put forward" : "saved without the status";
+  return `${name} is added, but ${what}: ${message} Fix it and press Try again, or open the candidate.`;
+}
+
+/** How far the status steps got for a saved candidate: the outcome already logged as a contact, if any. */
+export type StatusProgress = { logged: CreateCandidateContactBody["outcome"] | null };
+
+export type StatusResult =
+  | { ok: true; submission: Submission | null }
+  | { ok: false; message: string; progress: StatusProgress };
+
+/**
+ * After the candidate is saved: logs the status contact (skipped when `progress.logged` is that outcome, so Try again does not log
+ * the same outcome twice), then for Interested creates the submission. A failure never undoes the candidate; it returns the API's
+ * sentence and how far it got, for the wizard to show inline and retry from there.
+ */
+export async function saveStatus(
+  deps: {
+    logContact: (body: CreateCandidateContactBody & { id: string }) => Promise<unknown>;
+    createSubmission: (body: CreateSubmissionBody) => Promise<Submission>;
+  },
+  candidateId: string,
+  choice: StatusChoice,
+  progress: StatusProgress = { logged: null },
+): Promise<StatusResult> {
+  const contact = statusContactBody(choice);
+  let logged = progress.logged;
+  if (contact && logged !== contact.outcome) {
+    try {
+      await deps.logContact({ id: candidateId, ...contact });
+      logged = contact.outcome;
+    } catch (e) {
+      return { ok: false, message: errorMessage(e), progress: { logged } };
+    }
+  }
+  const body = statusSubmissionBody(candidateId, choice);
+  if (!body) return { ok: true, submission: null };
+  try {
+    return { ok: true, submission: await deps.createSubmission(body) };
+  } catch (e) {
+    return { ok: false, message: errorMessage(e), progress: { logged } };
+  }
+}

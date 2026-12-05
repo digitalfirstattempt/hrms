@@ -531,3 +531,34 @@ describe("candidate hrefs", () => {
     expect(candidateListHref("a b&c")).toBe("/candidates?candidate=a%20b%26c");
   });
 });
+
+describe("candidate status on Source and resume (T-2442)", () => {
+  it("adds the status problems to step 3 only", () => {
+    const status = { requirement: "Choose a requirement." };
+    expect(stepProblems(2, values({}, { status }))).toEqual(status);
+    expect(stepProblems(0, values({ name: "Deepa", phone: "9876543210" }, { status }))).toEqual({});
+    expect(stepProblems(1, values({}, { status }))).toEqual({});
+  });
+
+  it("keeps the resume problem next to the status problems", () => {
+    expect(stepProblems(2, values({}, { resumeProblem: "Too big.", status: { statusReason: "Give a reason for Not interested." } }))).toEqual({
+      resume: "Too big.",
+      statusReason: "Give a reason for Not interested.",
+    });
+  });
+
+  it("blocks Add candidate on step 3 when the status is not complete", () => {
+    expect(firstFailingStep(values({ name: "Deepa", phone: "9876543210" }, { status: { requirement: "Choose a requirement." } }))).toEqual({
+      step: 2,
+      problems: { requirement: "Choose a requirement." },
+    });
+  });
+
+  it("puts the status rows at the end of the Source and resume card, and none when left out", () => {
+    const rows = [{ label: "Status", value: "Interested (Call)" }];
+    const withStatus = candidateReviewSections(candidateReviewFields(reader({}), NO_CHOICE, { custom: [], resumeName: null, status: rows }));
+    expect(withStatus[2]?.rows.at(-1)).toEqual(rows[0]);
+    const without = candidateReviewSections(candidateReviewFields(reader({}), NO_CHOICE, { custom: [], resumeName: null }));
+    expect(without[2]?.rows.map((r) => r.label)).toEqual(["Source", "CV shared with", "Notes", "Resume"]);
+  });
+});

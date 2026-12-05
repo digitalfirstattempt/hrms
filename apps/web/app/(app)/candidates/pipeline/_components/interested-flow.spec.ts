@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CONTACT_OUTCOMES, ROLES } from "@fa/shared";
-import { addToRequirementShown, fieldInputsBody, flowStep, mayAddToRequirement, missingFieldsOf, stepShown, toSubmissionFieldCandidate } from "./interested-flow";
+import { addToRequirementShown, fieldInputsBody, flowStep, interviewProblem, mayAddToRequirement, missingFieldsOf, stepShown, toSubmissionFieldCandidate } from "./interested-flow";
 
 const EMPTY = {
   currentCtcPaise: null,
@@ -168,5 +168,18 @@ describe("addToRequirementShown (T-2356a)", () => {
   it("hides without permission or on an archived candidate, even when Interested", () => {
     expect(addToRequirementShown({ ...base, role: "ACCOUNTS" })).toBe(false);
     expect(addToRequirementShown({ ...base, archived: true })).toBe(false);
+  });
+});
+
+describe("interviewProblem (T-2442)", () => {
+  it("is fine with nothing, a date alone, or a date with time and mode", () => {
+    expect(interviewProblem("", "", "")).toBeUndefined();
+    expect(interviewProblem("2099-12-01", "", "")).toBeUndefined();
+    expect(interviewProblem("2099-12-01", "10:30", "VIDEO")).toBeUndefined();
+  });
+
+  it("refuses a time or a mode without a date", () => {
+    expect(interviewProblem("", "10:30", "")).toBe("Give the interview date, or clear the time and mode.");
+    expect(interviewProblem("", "", "VIDEO")).toBe("Give the interview date, or clear the time and mode.");
   });
 });

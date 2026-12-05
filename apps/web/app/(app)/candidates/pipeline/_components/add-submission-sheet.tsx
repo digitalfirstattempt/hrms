@@ -4,8 +4,6 @@ import { useState } from "react";
 import {
   CANDIDATE_SKILLS_MAX,
   CLIENT_SUBMISSION_FIELD_LABEL,
-  INTERVIEW_MODE_LABEL,
-  INTERVIEW_MODES,
   PIPELINE_GATE_OUTCOME,
   notInterestedMessage,
   type ClientSubmissionField,
@@ -21,7 +19,6 @@ import { RequiredFieldsNote } from "@/components/patterns/required-fields-note";
 import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode, requirementCode } from "@/lib/codes";
@@ -29,7 +26,8 @@ import { interviewTimeValue, todayInIndia } from "@/lib/datetime";
 import { useCan } from "@/lib/permissions";
 import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { useUpdateCandidate, useUploadResume } from "../../_components/queries";
-import { fieldInputsBody, flowStep, missingFieldsOf, stepShown, type FieldInputs } from "./interested-flow";
+import { fieldInputsBody, flowStep, interviewProblem, missingFieldsOf, stepShown, type FieldInputs } from "./interested-flow";
+import { InterviewInputs } from "./interview-inputs";
 import { useCandidateFields, useCandidateOptions, useCreateSubmission, useDuplicateCheck, type Submission } from "./queries";
 
 /** The candidate the sheet is opened for (an Interested contact, T-2356); the candidate picker is skipped. */
@@ -118,7 +116,7 @@ function AddForm({
 
   const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const interviewError = !interviewDay && (interviewTime || interviewMode) ? "Give the interview date, or clear the time and mode." : undefined;
+    const interviewError = interviewProblem(interviewDay, interviewTime, interviewMode);
     setErrors({
       candidate: candidate ? undefined : "Choose a candidate.",
       client: client || !pickClient ? undefined : "Choose a client.",
@@ -235,32 +233,16 @@ function AddForm({
       {duplicates && <ActiveElsewhereNote others={duplicates.activeElsewhere} hidden={duplicates.activeElsewhereHidden} />}
       <PrescreenAnswers requirementId={interested ? (requirement?.id ?? null) : null} answers={answers} onChange={setAnswers} showErrors={tried} />
       {stepShown(step, "details") && (
-        <fieldset className="grid grid-cols-[minmax(0,1fr)] gap-4">
-          <legend className="mb-2 text-sm font-medium">Interview (optional)</legend>
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-            <Field id="add-interview-day" label="Interview date" hint="Schedules round 1 with this submission." error={errors.interview}>
-              <Input id="add-interview-day" type="date" min={todayInIndia()} value={interviewDay} onChange={(event) => setInterviewDay(event.target.value)} />
-            </Field>
-            <Field id="add-interview-time" label="Time (India)" hint="Leave empty if not known yet.">
-              <Input id="add-interview-time" type="time" value={interviewTime} onChange={(event) => setInterviewTime(event.target.value)} />
-            </Field>
-          </div>
-          <Field id="add-interview-mode" label="Mode">
-            <Select value={interviewMode || "none"} onValueChange={(v) => setInterviewMode(INTERVIEW_MODES.find((m) => m === v) ?? "")}>
-              <SelectTrigger id="add-interview-mode" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Not recorded</SelectItem>
-                {INTERVIEW_MODES.map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {INTERVIEW_MODE_LABEL[m]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        </fieldset>
+        <InterviewInputs
+          idPrefix="add"
+          value={{ day: interviewDay, time: interviewTime, mode: interviewMode }}
+          onChange={(next) => {
+            if (next.day !== undefined) setInterviewDay(next.day);
+            if (next.time !== undefined) setInterviewTime(next.time);
+            if (next.mode !== undefined) setInterviewMode(next.mode);
+          }}
+          error={errors.interview}
+        />
       )}
       {refused && <ErrorNote>{refused}</ErrorNote>}
       <SheetFooter className="flex-row justify-end p-0">
