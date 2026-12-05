@@ -237,7 +237,10 @@ describe('data scope', () => {
           owner: {
             OR: [
               { id: ME },
-              { branch: { equals: 'Pune', mode: 'insensitive' } },
+              {
+                branch: { equals: 'Pune', mode: 'insensitive' },
+                ...IN_AGENCY,
+              },
             ],
           },
         },
@@ -252,7 +255,10 @@ describe('data scope', () => {
           owner: {
             OR: [
               { id: ME },
-              { branch: { equals: 'Pune', mode: 'insensitive' } },
+              {
+                branch: { equals: 'Pune', mode: 'insensitive' },
+                ...IN_AGENCY,
+              },
             ],
           },
         },
@@ -306,7 +312,13 @@ describe('data scope', () => {
     it('widens candidates to the owners the scope reaches only, never through a submission (CH-10, T-2430)', () => {
       const pune = {
         owner: {
-          OR: [{ id: ME }, { branch: { equals: 'Pune', mode: 'insensitive' } }],
+          OR: [
+            { id: ME },
+            {
+              branch: { equals: 'Pune', mode: 'insensitive' },
+              ...IN_AGENCY,
+            },
+          ],
         },
       };
       expect(candidateScope(withScope('RECRUITER', 'BRANCH', 'Pune'))).toEqual(
@@ -367,6 +379,32 @@ describe('data scope', () => {
       ).toEqual({ ownerId: ME });
       expect(candidateWriteScope(withScope('TL', 'AGENCY', 'Pune'))).toEqual({
         owner: TEAM,
+      });
+    });
+
+    it('binds the branch term to the caller agency, so another agency branch of the same name never matches (CH-10, T-2430)', () => {
+      const other = {
+        ...withScope('RECRUITER', 'BRANCH', 'Pune'),
+        agencyId: 'agency-other',
+      };
+      const branchTerm = (where: object) =>
+        (where as { owner: { OR: { agencyId?: string }[] } }).owner.OR[1];
+      expect(branchTerm(candidateScope(other)).agencyId).toBe('agency-other');
+      expect(branchTerm(submissionScope(other)).agencyId).toBe('agency-other');
+      expect(
+        branchTerm(candidateScope(withScope('TL', 'BRANCH', 'Pune'))).agencyId,
+      ).toBe(AGENCY);
+      // Same agency bound for a branch name with LIKE wildcards: still text, still agency-bound.
+      expect(candidateScope(withScope('TL', 'BRANCH', '100%_Pune'))).toEqual({
+        owner: {
+          OR: [
+            { id: ME },
+            {
+              branch: { equals: '100\\%\\_Pune', mode: 'insensitive' },
+              ...IN_AGENCY,
+            },
+          ],
+        },
       });
     });
 

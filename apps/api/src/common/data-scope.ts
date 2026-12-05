@@ -61,7 +61,7 @@ function likeLiteral(text: string): string {
 /**
  * The owners whose records `user` sees through their record scope, as a filter on the owner (a `User`), or `null`
  * for "every owner". Fails closed to the caller alone when the data the level needs is missing: a BRANCH scope
- * without a branch, a Recruiter's TEAM without a reporting line. A TL's team is their direct reports; a
+ * without a branch, a Recruiter's TEAM without a reporting line. The branch term is bound to the caller's agency. A TL's team is their direct reports; a
  * Recruiter's team is the people who share their TL.
  */
 export function recordOwnerFilter(user: Caller): Prisma.UserWhereInput | null {
@@ -79,6 +79,8 @@ export function recordOwnerFilter(user: Caller): Prisma.UserWhereInput | null {
                   equals: likeLiteral(user.branch),
                   mode: 'insensitive',
                 },
+                // A branch name is only unique inside an agency: another agency's 'Pune' is not this one (T-2430).
+                ...inAgency(user),
               },
             ],
           }
