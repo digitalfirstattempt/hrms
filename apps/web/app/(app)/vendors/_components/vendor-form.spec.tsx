@@ -122,3 +122,57 @@ describe("VendorForm wizard", () => {
     expect(onBack).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("VendorForm edit (T-2441)", () => {
+  const vendorOf = (gstin: string | null) =>
+    ({
+      id: "v1",
+      ...FILLED,
+      contactEmail: null,
+      gstin,
+      status: "ACTIVE",
+      vendorType: "AGENCY",
+      owner: { id: "u1", name: "Deepa" },
+      payoutTerms: null,
+      payoutKind: null,
+      payoutBasisPoints: null,
+      payoutFlatPaise: null,
+      payoutDays: null,
+      replacementDays: null,
+      specialties: [],
+      preferredCities: [],
+      sourcingCapacity: null,
+      maxActiveJobs: null,
+      maxOpenPerJob: null,
+      alternatePhone: null,
+      registeredAddress: null,
+      baseState: null,
+      basePin: null,
+      workingLocations: [],
+    }) as unknown as Vendor;
+  const save = () => {
+    render(<VendorForm vendor={vendorOf("27AAPFU0939F1ZA")} draft={null} onCancel={vi.fn()} onClose={vi.fn()} onSaved={onSaved} onBack={onBack} />);
+    return screen.getByLabelText("GSTIN") as HTMLInputElement;
+  };
+  const sentBody = () => (mocks.update.mock.calls[0]?.[0] as { body: Record<string, unknown> }).body;
+
+  it("leaves an unchanged GSTIN saved before the rule out of the update", () => {
+    const input = save();
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    expect(mocks.update).toHaveBeenCalledTimes(1);
+    expect(sentBody()).not.toHaveProperty("gstin");
+  });
+
+  it("sends a changed GSTIN, and a cleared one as null", () => {
+    const input = save();
+    fireEvent.change(input, { target: { value: "27AAPFU0939F1ZV" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    expect(sentBody().gstin).toBe("27AAPFU0939F1ZV");
+    cleanup();
+    mocks.update.mockReset();
+    const again = save();
+    fireEvent.change(again, { target: { value: "" } });
+    fireEvent.submit(again.closest("form") as HTMLFormElement);
+    expect(sentBody().gstin).toBeNull();
+  });
+});

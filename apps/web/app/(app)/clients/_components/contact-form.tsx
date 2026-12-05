@@ -6,8 +6,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Field } from "@/components/patterns/field";
+import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { contactChanges, contactFieldProblems } from "./contact-fields";
 import { useCreateContact, useUpdateContact, type ClientContact } from "./queries";
 
 /**
@@ -20,16 +21,22 @@ export function ContactForm({ clientId, contact, onDone }: { clientId: string; c
   const save = contact ? update : create;
   const [fn, setFn] = useState<ClientContactFunction>(contact?.function ?? "OTHER");
   const [level, setLevel] = useState(String(contact?.escalationLevel ?? 1));
+  const [problems, setProblems] = useState<{ phone?: string; email?: string }>({});
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
+    // The shared phone and email rules (T-2441); on edit an unchanged value is neither checked nor sent.
+    const values = { phone: text("phone"), email: text("email") };
+    const saved = contact ? { phone: contact.phone, email: contact.email } : undefined;
+    const found = contactFieldProblems(values, saved);
+    setProblems(found);
+    if (found.phone || found.email) return;
     const body = {
       name: text("name"),
       designation: text("designation") || null,
-      email: text("email") || null,
-      phone: text("phone") || null,
+      ...contactChanges(values, saved),
       function: fn,
       escalationLevel: Number(level),
       isPrimary: form.get("isPrimary") === "on",
@@ -51,11 +58,11 @@ export function ContactForm({ clientId, contact, onDone }: { clientId: string; c
         <Field id="contact-designation" name="designation" label="Designation">
           <Input id="contact-designation" name="designation" maxLength={80} defaultValue={contact?.designation ?? ""} placeholder="HR manager" />
         </Field>
-        <Field id="contact-phone" name="phone" label="Phone">
-          <Input id="contact-phone" name="phone" type="tel" maxLength={20} defaultValue={contact?.phone ?? ""} placeholder="+91 98765 43210" />
+        <Field id="contact-phone" name="phone" label="Phone" error={problems.phone ?? null} hint="Indian mobile number, with or without +91.">
+          <Input id="contact-phone" name="phone" type="tel" maxLength={20} {...invalidProps("contact-phone", problems.phone ?? null)} defaultValue={contact?.phone ?? ""} placeholder="+91 98765 43210" />
         </Field>
-        <Field id="contact-email" name="email" label="Email">
-          <Input id="contact-email" name="email" type="email" maxLength={254} defaultValue={contact?.email ?? ""} placeholder="deepa@example.test" />
+        <Field id="contact-email" name="email" label="Email" error={problems.email ?? null}>
+          <Input id="contact-email" name="email" type="email" maxLength={254} {...invalidProps("contact-email", problems.email ?? null)} defaultValue={contact?.email ?? ""} placeholder="deepa@example.test" />
         </Field>
         <Field id="contact-function" name="function" label="Function">
           <Select value={fn} onValueChange={(v) => setFn(CLIENT_CONTACT_FUNCTIONS.find((f) => f === v) ?? "OTHER")}>

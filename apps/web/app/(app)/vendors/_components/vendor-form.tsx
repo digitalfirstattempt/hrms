@@ -250,7 +250,10 @@ export function VendorForm({
     };
     submitting.current = true;
     if (vendor) {
-      update.mutate({ id: vendor.id, body }, { onSuccess, onError: release });
+      // An unchanged GSTIN is not sent (T-2441, D-22441): one saved before the check-character rule never blocks an edit.
+      const { gstin, ...rest } = body;
+      const editBody = gstin === (vendor.gstin ?? null) ? rest : body;
+      update.mutate({ id: vendor.id, body: editBody }, { onSuccess, onError: release });
       return;
     }
     const submitWith = (id: string) =>

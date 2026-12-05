@@ -19,7 +19,7 @@ import {
 const MONTH = '2026-08';
 const MONTH_DATE = new Date('2026-08-01T00:00:00.000Z');
 const GSTIN = '27BBBBB1111B1Z5';
-const KARNATAKA_GSTIN = '29AAPFU0939F1ZV';
+const KARNATAKA_GSTIN = '29AAPFU0939F1ZR';
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
 describe('Multi-site payroll billing (e2e)', () => {

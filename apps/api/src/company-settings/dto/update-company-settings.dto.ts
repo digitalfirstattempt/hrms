@@ -6,12 +6,8 @@ import {
   IsString,
   Matches,
   MaxLength,
-  Validate,
-  ValidatorConstraint,
-  type ValidatorConstraintInterface,
 } from 'class-validator';
-import { isGstinChecksumValid } from '@fa/shared';
-import { GSTIN_PATTERN } from '@fa/shared';
+import { IsGstin } from '../../common/contact-validators.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 /** The IFSC of an Indian bank branch: four letters, a zero, six letters or digits. */
@@ -22,18 +18,6 @@ const ACCOUNT_NUMBER_PATTERN = /^\d{6,20}$/;
 
 /** HSN/SAC: four to eight digits. */
 const SAC_PATTERN = /^\d{4,8}$/;
-
-/** A GSTIN's last character is a check character over the other 14 (D-203): a mistyped digit fails it. */
-@ValidatorConstraint({ name: 'gstinChecksum' })
-class GstinChecksum implements ValidatorConstraintInterface {
-  validate(value: unknown): boolean {
-    return typeof value !== 'string' || isGstinChecksumValid(value);
-  }
-
-  defaultMessage(): string {
-    return 'This GSTIN does not pass the check: one of its characters is mistyped. Compare it with the GST certificate.';
-  }
-}
 
 /**
  * `PUT /company-settings`: First Attempt's own GSTIN and state (both required) and the statutory values
@@ -47,10 +31,7 @@ export class UpdateCompanySettingsDto {
     return typeof text === 'string' ? text.toUpperCase() : text;
   })
   @IsString({ message: "Enter your agency's GSTIN." })
-  @Matches(GSTIN_PATTERN, {
-    message: 'Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.',
-  })
-  @Validate(GstinChecksum)
+  @IsGstin()
   gstin: string;
 
   @ApiProperty({ example: 'Maharashtra' })

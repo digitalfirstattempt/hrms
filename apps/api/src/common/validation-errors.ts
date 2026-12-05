@@ -65,6 +65,7 @@ const TYPE_RULES = new Set([
   'isArray',
   'isObject',
   'isEmail',
+  'isEmailAddress',
   'isInstance',
   'nestedValidation',
 ]);

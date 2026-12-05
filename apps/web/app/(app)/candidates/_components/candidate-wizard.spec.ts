@@ -1,4 +1,4 @@
-import { CANDIDATE_GENDERS, CANDIDATE_SOURCES, PHONE_MESSAGE, type CandidateGender, type CandidateSource } from "@fa/shared";
+import { CANDIDATE_GENDERS, CANDIDATE_SOURCES, isEmail, PHONE_MESSAGE, type CandidateGender, type CandidateSource } from "@fa/shared";
 import { describe, expect, it } from "vitest";
 import type { CandidateField } from "@/lib/candidate-fields";
 import { rupeeInputToPaise } from "@/lib/money";
@@ -365,6 +365,13 @@ describe("isEmailShape and duplicateLookup (T-2395)", () => {
 
   it.each(["bad", "deepa@", "deepa@example", "@example.com", "deepa @example.com", "deepa@@example.com", "deepa@example.", ""])("refuses the half-typed %j", (email) => {
     expect(isEmailShape(email)).toBe(false);
+  });
+
+  it("is the shared email rule (T-2441): spaces around a typed address are ignored", () => {
+    for (const email of ["deepa@example.com", " deepa@example.com ", "deepa@example"]) {
+      expect(isEmailShape(email)).toBe(isEmail(email));
+    }
+    expect(isEmailShape("  deepa@example.com  ")).toBe(true);
   });
 
   it("asks nothing for an empty or half-typed email, so the API never answers 400", () => {

@@ -7,3 +7,9 @@ import { normalizePhone } from '@fa/shared';
  */
 export const toPhone = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? (normalizePhone(value) ?? value.trim()) : value;
+
+/** `toPhone` for an optional phone that may be cleared: `null` and empty (or blank) text become `null` (T-2441). */
+export const toPhoneOrNull = ({ value }: { value: unknown }): unknown =>
+  value === null || (typeof value === 'string' && value.trim() === '')
+    ? null
+    : toPhone({ value });

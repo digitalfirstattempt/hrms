@@ -25,8 +25,8 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { IsGstin } from '../../common/contact-validators.js';
 import { trim, trimOrNull } from '../../common/text.js';
-import { GSTIN_PATTERN } from '@fa/shared';
 
 /** What an invoice for one site carries (T-910, D-405, D-407). A field left out or null means "as the client's". */
 export class BillingSiteDto {
@@ -60,7 +60,7 @@ export class BillingSiteDto {
   @ApiPropertyOptional({
     type: String,
     nullable: true,
-    example: '29AAPFU0939F1ZV',
+    example: '29AAPFU0939F1ZR',
     description:
       'The site’s own GSTIN when it is registered in another state: it sets the place of supply and CGST + SGST or IGST. Empty = the client’s.',
   })
@@ -69,9 +69,7 @@ export class BillingSiteDto {
     return typeof text === 'string' ? text.toUpperCase() : text;
   })
   @IsOptional()
-  @Matches(GSTIN_PATTERN, {
-    message: 'Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.',
-  })
+  @IsGstin()
   gstin?: string | null;
 
   @ApiPropertyOptional({

@@ -93,3 +93,20 @@ describe('UpdateEmployeeIdentityDto (D-096)', () => {
     expect(text).not.toContain('secret-pan');
   });
 });
+
+describe('UpdateEmployeeIdentityDto PAN via the shared rule (T-2441)', () => {
+  it('accepts a lower-case PAN and stores it upper-case', async () => {
+    const { dto, errors } = await check({ pan: 'aapfu0939f' });
+    expect(errors).toEqual([]);
+    expect(dto.pan).toBe('AAPFU0939F');
+  });
+
+  it('refuses 4 letters and 5 digits, and 9 or 11 characters', async () => {
+    for (const pan of ['AAAA99999A', 'AAPFU0939', 'AAPFU0939FF']) {
+      const { errors } = await check({ pan });
+      expect(errors.map((e) => e.constraints)).toEqual([
+        { isPan: 'Enter the PAN as 5 letters, 4 digits and 1 letter.' },
+      ]);
+    }
+  });
+});

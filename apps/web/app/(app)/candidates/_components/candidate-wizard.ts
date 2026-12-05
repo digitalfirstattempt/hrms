@@ -1,4 +1,4 @@
-import { CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCE_LABEL, normalizePhone, PHONE_MESSAGE, type CandidateGender, type CandidateSource } from "@fa/shared";
+import { CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCE_LABEL, EMAIL_MESSAGE, isEmail, normalizePhone, PHONE_MESSAGE, type CandidateGender, type CandidateSource } from "@fa/shared";
 import type { ReviewSection } from "@/components/patterns/review-cards";
 import type { CandidateField } from "@/lib/candidate-fields";
 import { formatBusinessDate } from "@/lib/datetime";
@@ -112,12 +112,9 @@ export type CandidateWizardValues = {
   today: string;
 };
 
-/** A first check only, as in the vendor wizard: one `@`, no spaces, a dot in the domain. The API decides. */
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
-
-/** True when `email` passes the form's own first check; the duplicates lookup and the step check share it. */
+/** True when `email` passes the shared email rule (T-2441); the duplicates lookup and the step check share it. */
 export function isEmailShape(email: string): boolean {
-  return EMAIL_SHAPE.test(email);
+  return isEmail(email);
 }
 
 /**
@@ -170,7 +167,7 @@ export function stepProblems(step: number, values: CandidateWizardValues): Recor
     if (!phone) problems.phone = "Enter the mobile number.";
     else if (normalizePhone(phone) === null) problems.phone = PHONE_MESSAGE;
     const email = values.text("email");
-    if (email && !isEmailShape(email)) problems.email = "Enter a valid email address.";
+    if (email && !isEmailShape(email)) problems.email = EMAIL_MESSAGE;
     const born = values.text("dateOfBirth");
     if (born && born > values.today) problems.dateOfBirth = "The date of birth cannot be in the future.";
   }
