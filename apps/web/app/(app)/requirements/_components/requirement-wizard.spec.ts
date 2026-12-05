@@ -559,7 +559,7 @@ describe("requirementReviewSections", () => {
     const terms = rowsOf(reviewInput(), 2);
     expect(terms.Fee).toBe("The client's fee");
     expect(terms["Fee (% of CTC)"]).toBeNull();
-    expect(terms["Fee basis"]).toBe("The client's basis");
+    expect(terms["Fee basis"]).toBe("Same as client");
     expect(terms["Payment terms"]).toBeNull();
     expect(terms["Salary slabs"]).toBeNull();
     expect(terms["Confidential client"]).toBe("Yes, the name is hidden");
@@ -585,7 +585,7 @@ describe("requirementReviewSections", () => {
     expect(terms.Fee).toBe("₹50,000");
     expect(terms["Fee (% of CTC)"]).toBe("8.33%");
     expect(terms["Replacement days"]).toBe("90");
-    expect(terms["Fee basis"]).not.toBe("The client's basis");
+    expect(terms["Fee basis"]).not.toBe("Same as client");
     expect(terms["Payment terms"]).toBe("30 days");
     expect(terms["Salary slabs"]).toBe("1 slab");
     expect(terms["Confidential client"]).toBe("No, the name is shown");

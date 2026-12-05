@@ -135,6 +135,25 @@ export function requirementFeeBasisPhrase(
   return feeBasisPhrase(clientBasis);
 }
 
+/** The one label and hints of `requirements.feePaise` on the requirement form (T-2437, CH-25). Empty = the client's fee applies. */
+export const REQUIREMENT_FEE_FIELD = {
+  label: "Fee (₹)",
+  hint: "Leave empty to use the client's fee.",
+  note: "A non-Owner edit needs Owner approval. With no fee on the job or the client, invoicing is refused.",
+} as const;
+
+/** The job's fee basis choice that follows the client (`feeCtcBasis` null), before the client's own basis is added (T-2437). */
+export const REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT = "Same as client";
+
+/**
+ * The label of the "follow the client" fee basis choice: "Same as client (monthly CTC)", built from the client's fee
+ * basis (`feeBasisPhrase`, so no basis name is typed here). A client with no basis, or one the caller may not read
+ * (null or undefined), gives the plain "Same as client" (T-2437, CH-25).
+ */
+export function requirementFeeBasisOptionLabel(clientBasis: ClientFeeCtcBasis | null | undefined): string {
+  return clientBasis ? `${REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT} (${feeBasisPhrase(clientBasis)})` : REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT;
+}
+
 /**
  * What an assignment-trail row records (T-208, D-062). The API's Prisma enum
  * `RequirementAssignmentAction` uses this list.

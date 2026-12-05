@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAskReplacementDays, clientDisplayName, CONFIDENTIAL_CLIENT_LABEL, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_ROLES, requirementFeeBasisPhrase } from "./requirements.js";
+import { canAskReplacementDays, clientDisplayName, CONFIDENTIAL_CLIENT_LABEL, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT, REQUIREMENT_FEE_FIELD, REQUIREMENT_FEE_ROLES, requirementFeeBasisOptionLabel, requirementFeeBasisPhrase } from "./requirements.js";
 
 describe("requirementFeeBasisPhrase (T-2323)", () => {
   it("uses the job's basis, else the client's, else annual CTC", () => {
@@ -11,6 +11,7 @@ describe("requirementFeeBasisPhrase (T-2323)", () => {
     expect(requirementFeeBasisPhrase(null, null)).toBe("annual CTC");
   });
 });
+import { feeBasisPhrase } from "./clients.js";
 import { ROLES, type Role } from "./roles.js";
 
 describe("canSeeRequirementFee (D-022)", () => {
@@ -72,5 +73,30 @@ describe("clientDisplayName (spec R4)", () => {
   it.each([null, undefined, "", "   "])("shows Confidential Client for %j", (name) => {
     expect(clientDisplayName(name)).toBe(CONFIDENTIAL_CLIENT_LABEL);
     expect(CONFIDENTIAL_CLIENT_LABEL).toBe("Confidential Client");
+  });
+});
+
+describe("requirementFeeBasisOptionLabel (T-2437, CH-25)", () => {
+  it("adds the client's basis to 'Same as client'", () => {
+    expect(requirementFeeBasisOptionLabel("MONTHLY_CTC")).toBe("Same as client (monthly CTC)");
+    expect(requirementFeeBasisOptionLabel("TAKE_HOME")).toBe("Same as client (monthly take-home)");
+  });
+
+  it("builds the bracket from the client's fee basis phrase, not a typed name", () => {
+    expect(requirementFeeBasisOptionLabel("TAKE_HOME")).toBe(`${REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT} (${feeBasisPhrase("TAKE_HOME")})`);
+  });
+
+  it("is plain 'Same as client' for a client with no basis, or one the caller cannot read", () => {
+    expect(requirementFeeBasisOptionLabel(null)).toBe("Same as client");
+    expect(requirementFeeBasisOptionLabel(undefined)).toBe("Same as client");
+    expect(REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT).toBe("Same as client");
+  });
+});
+
+describe("REQUIREMENT_FEE_FIELD (T-2437, CH-25)", () => {
+  it("holds the fee label and its two hint lines", () => {
+    expect(REQUIREMENT_FEE_FIELD.label).toBe("Fee (₹)");
+    expect(REQUIREMENT_FEE_FIELD.hint).toBe("Leave empty to use the client's fee.");
+    expect(REQUIREMENT_FEE_FIELD.note).toBe("A non-Owner edit needs Owner approval. With no fee on the job or the client, invoicing is refused.");
   });
 });

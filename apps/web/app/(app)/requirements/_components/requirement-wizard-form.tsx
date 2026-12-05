@@ -8,6 +8,7 @@ import {
   REQUIREMENT_PAYMENT_TERMS_MAX_DAYS,
   REQUIREMENT_GENDER_LABEL,
   REQUIREMENT_GENDERS,
+  REQUIREMENT_FEE_FIELD,
   REQUIREMENT_FILLED_RULE_LABEL,
   CONFIDENTIAL_CLIENT_LABEL,
   REQUIREMENT_FILLED_RULES,
@@ -17,6 +18,7 @@ import {
   REQUIREMENT_SALARY_BASIS_LABEL,
   REQUIREMENT_STATUS_LABEL,
   REQUIREMENT_STATUSES,
+  requirementFeeBasisOptionLabel,
   type RequirementFilledRule,
   type RequirementGender,
   type RequirementPriority,
@@ -583,13 +585,23 @@ export function RequirementWizardForm({
           </section>
 
           <section hidden={step !== 2} className={section}>
-            <Field id="fee" name="feePaise" label="Fee (₹)" error={problem("feePaise")}>
+            <Field
+              id="fee"
+              name="feePaise"
+              label={REQUIREMENT_FEE_FIELD.label}
+              error={problem("feePaise")}
+              hint={
+                <>
+                  <span className="block">{REQUIREMENT_FEE_FIELD.hint}</span>
+                  <span className="block">{REQUIREMENT_FEE_FIELD.note}</span>
+                </>
+              }
+            >
               <Input
                 id="fee"
                 name="fee"
                 inputMode="decimal"
                 defaultValue={requirement?.feePaise == null ? "" : paiseToRupeeInput(requirement.feePaise)}
-                placeholder="Leave empty to use the client's fee"
                 autoComplete="off"
                 className="tabular"
                 {...invalidProps("fee", problem("feePaise"))}
@@ -613,7 +625,7 @@ export function RequirementWizardForm({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="CLIENT">Client&apos;s basis</SelectItem>
+                        <SelectItem value="CLIENT">{requirementFeeBasisOptionLabel(requirement ? requirement.client.feeCtcBasis : client?.feeCtcBasis)}</SelectItem>
                         {REQUIREMENT_SALARY_BASES.map((b) => (
                           <SelectItem key={b} value={b}>
                             {REQUIREMENT_SALARY_BASIS_LABEL[b]}

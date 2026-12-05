@@ -1,6 +1,6 @@
 "use client";
 
-import { canDecideRequirementCommercial, REQUIREMENT_COMMERCIAL_LABEL, REQUIREMENT_SALARY_BASIS_LABEL, requirementFeeBasisPhrase, sourcingBasisPhrase } from "@fa/shared";
+import { canDecideRequirementCommercial, REQUIREMENT_COMMERCIAL_LABEL, REQUIREMENT_SALARY_BASIS_LABEL, requirementFeeBasisOptionLabel, sourcingBasisPhrase } from "@fa/shared";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -64,7 +64,7 @@ export function RequirementFeeTerms({ requirement, archived }: { requirement: Re
         <dt className="text-muted-foreground">Sourcing fee</dt>
         <dd className="tabular">{sourcingFeeText(requirement.client)}</dd>
         <dt className="text-muted-foreground">Fee basis</dt>
-        <dd>{requirement.feeCtcBasis ? REQUIREMENT_SALARY_BASIS_LABEL[requirement.feeCtcBasis] : `Client's basis (${requirementFeeBasisPhrase(null, requirement.client.feeCtcBasis)})`}</dd>
+        <dd>{requirement.feeCtcBasis ? REQUIREMENT_SALARY_BASIS_LABEL[requirement.feeCtcBasis] : requirementFeeBasisOptionLabel(requirement.client.feeCtcBasis)}</dd>
         <dt className="text-muted-foreground">Payment terms</dt>
         <dd className="tabular">{requirement.paymentTermsDays == null ? "Client's credit days" : `${requirement.paymentTermsDays} days after the invoice`}</dd>
         <dt className="text-muted-foreground">Salary slabs</dt>

@@ -27,7 +27,7 @@ export function Field({
   name?: string;
   label: string;
   required?: boolean;
-  hint?: string;
+  hint?: React.ReactNode;
   error?: string | null;
   children: React.ReactNode;
 }) {

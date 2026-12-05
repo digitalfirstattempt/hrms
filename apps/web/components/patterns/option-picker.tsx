@@ -1,5 +1,6 @@
 "use client";
 
+import type { ClientFeeCtcBasis } from "@fa/shared";
 import { Check, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -13,7 +14,14 @@ import { cn } from "@/lib/utils";
 const SEARCH_DELAY_MS = 250;
 
 /** `requiredFields`: what the option's client requires of a candidate (the requirement picker only, T-2322). */
-export type PickerOption = { id: string; title: string; detail: string; requiredFields?: string[] };
+export type PickerOption = {
+  id: string;
+  title: string;
+  detail: string;
+  requiredFields?: string[];
+  /** A client's fee basis, for the form that follows it (T-2437). Null or missing when it has none or the caller may not read it. */
+  feeCtcBasis?: ClientFeeCtcBasis | null;
+};
 
 /** The search text, settled `SEARCH_DELAY_MS` after the last keystroke, so typing doesn't call the API per key. */
 export function useSettledSearch() {
