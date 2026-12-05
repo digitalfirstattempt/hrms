@@ -16121,6 +16121,125 @@
         ]
       }
     },
+    "/candidates/{candidateId}/reassign": {
+      "post": {
+        "operationId": "CandidateReassignController_reassign",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReassignCandidateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateReassignResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "REASSIGN_TARGET_INVALID: not an active person you may hand candidates to. REASSIGN_SAME_OWNER: they already own it."
+          },
+          "403": {
+            "description": "Only the Owner and Managers reassign."
+          },
+          "404": {
+            "description": "The candidate is missing, archived or outside your scope."
+          },
+          "409": {
+            "description": "REASSIGN_OWNER_MOVED: someone else reassigned it just now."
+          }
+        },
+        "tags": [
+          "CandidateReassign"
+        ]
+      }
+    },
+    "/candidates/{candidateId}/reassign-options": {
+      "get": {
+        "operationId": "CandidateReassignController_options",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReassignOptionPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Managers reassign."
+          },
+          "404": {
+            "description": "The candidate is missing, archived or outside your scope."
+          }
+        },
+        "tags": [
+          "CandidateReassign"
+        ]
+      }
+    },
     "/re-engagement": {
       "get": {
         "operationId": "ReengagementController_list",
@@ -65045,6 +65164,91 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "ReassignCandidateDto": {
+        "type": "object",
+        "properties": {
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "ownerId"
+        ]
+      },
+      "CandidateReassignResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/CandidateOwnerSummary"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "owner"
+        ]
+      },
+      "ReassignOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ]
+      },
+      "ReassignOptionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReassignOption"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "ReengagementLastSubmission": {

@@ -418,6 +418,30 @@ export function useMergeCandidates() {
   });
 }
 
+/**
+ * The people the caller may hand this candidate to (`GET /candidates/:id/reassign-options`, T-2446), by name; the API
+ * leaves out the current owner and anyone the caller may not pick. Only asked for while the dialog is open.
+ */
+export function useReassignOptions(id: string, q: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [CANDIDATES, "reassign-options", id, q],
+    queryFn: () =>
+      unwrap(api.GET("/candidates/{candidateId}/reassign-options", { params: { path: { candidateId: id }, query: { q: q || undefined, pageSize: MAX_PAGE_SIZE } } })),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Hands a candidate to another recruiter (`POST /candidates/:id/reassign`, T-2446). Every candidate key refreshes: the list, the sheet, its history. */
+export function useReassignCandidate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ownerId }: { id: string; ownerId: string }) =>
+      unwrap(api.POST("/candidates/{candidateId}/reassign", { params: { path: { candidateId: id } }, body: { ownerId } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
+  });
+}
+
 /** Takes a merge back (`POST /candidates/:id/merges/:mergeId/undo`, T-996, Owner only). Every candidate key refreshes: both records and their history. */
 export function useUndoMerge() {
   const queryClient = useQueryClient();

@@ -32,6 +32,7 @@ const AUDITED: Record<string, number> = {
   'candidate-privacy/privacy-requests.service.ts': 4,
   'candidates/candidate-merge.service.ts': 9,
   'candidates/candidate-merge.ts': 2,
+  'candidates/candidate-reassign.service.ts': 5,
   'candidates/candidate-visible.ts': 1,
   'candidates/candidates.service.ts': 16,
   'candidates/reengagement.service.ts': 3,

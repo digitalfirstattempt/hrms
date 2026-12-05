@@ -32,6 +32,7 @@ import { CandidateLineup } from "./candidate-lineup";
 import { CandidatePayouts, canSeeCandidatePayouts } from "./candidate-payouts";
 import { CandidateContacts } from "./candidate-contacts";
 import { CandidateMerge } from "./candidate-merge";
+import { CandidateReassign } from "./candidate-reassign";
 import { customValueLabel } from "@/lib/custom-fields";
 import { CandidateNotes } from "./candidate-notes";
 import { CandidatePrivacy } from "./candidate-privacy";
@@ -253,13 +254,14 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
         <SheetTitle>{candidate.name}</SheetTitle>
         <SheetDescription>{[candidate.currentCompany, candidate.currentLocation].filter(Boolean).join(" · ") || "Candidate details."}</SheetDescription>
         {!archived && (
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => onEdit(candidate)}>
               <Pencil /> Edit
             </Button>
             <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
               <Archive /> Archive
             </Button>
+            <CandidateReassign candidateId={candidate.id} name={candidate.name} ownerName={candidate.owner.name} />
           </div>
         )}
       </SheetHeader>

@@ -4292,6 +4292,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidates/{candidateId}/reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CandidateReassignController_reassign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidates/{candidateId}/reassign-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CandidateReassignController_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/re-engagement": {
         parameters: {
             query?: never;
@@ -17620,6 +17652,29 @@ export interface components {
         UndoMergeDto: {
             /** @example Merged the wrong pair: two different people. */
             reason: string;
+        };
+        ReassignCandidateDto: {
+            /** Format: uuid */
+            ownerId: string;
+        };
+        CandidateReassignResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            owner: components["schemas"]["CandidateOwnerSummary"];
+        };
+        ReassignOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        ReassignOptionPage: {
+            items: components["schemas"]["ReassignOption"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         ReengagementLastSubmission: {
             requirementTitle: string;
@@ -38496,6 +38551,99 @@ export interface operations {
             };
             /** @description Already undone, made before undo existed, or a record or moved row changed after the merge. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateReassignController_reassign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReassignCandidateDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateReassignResponse"];
+                };
+            };
+            /** @description REASSIGN_TARGET_INVALID: not an active person you may hand candidates to. REASSIGN_SAME_OWNER: they already own it. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner and Managers reassign. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The candidate is missing, archived or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description REASSIGN_OWNER_MOVED: someone else reassigned it just now. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateReassignController_options: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReassignOptionPage"];
+                };
+            };
+            /** @description Only the Owner and Managers reassign. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The candidate is missing, archived or outside your scope. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

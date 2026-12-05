@@ -21,6 +21,7 @@ export const APPEND_ONLY_TABLES = [
   'client_changes',
   'custom_field_changes',
   'candidate_custom_value_changes',
+  'candidate_owner_changes',
   'client_submission_field_edits',
   'onboarding_owner_changes',
   'client_inquiry_route_changes',

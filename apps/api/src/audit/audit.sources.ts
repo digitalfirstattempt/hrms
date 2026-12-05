@@ -666,6 +666,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     where: '"undoneAt" IS NOT NULL',
   },
   {
+    key: 'candidate-owner',
+    table: 'candidate_owner_changes',
+    area: 'PIPELINE',
+    actor: ACTOR,
+    action: `'Candidate reassigned'`,
+    subject: `(SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."candidateId")`,
+    detail: `${person('fromOwnerId')} || ' → ' || ${person('toOwnerId')}`,
+  },
+  {
     key: 'vendor-ticket',
     table: 'vendor_ticket_changes',
     area: 'VENDORS',
