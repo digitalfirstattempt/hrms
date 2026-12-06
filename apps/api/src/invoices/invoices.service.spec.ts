@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import {
   ACCOUNTING_EXPORT_MAX_ROWS,
   APP_SETTINGS,
+  CLIENT_NOT_APPROVED_MESSAGE,
   type AppSettingKey,
   MAX_INVOICE_PAISE,
 } from '@fa/shared';
@@ -18,10 +20,19 @@ import {
   feeFor,
   invoicePaymentTerms,
   InvoicesService,
+  joiningFee,
   selectedOn,
   selectionBillableFrom,
 } from './invoices.service.js';
 import { STATUTORY_SELECT } from './statutory.js';
+import { billingDuePage } from './billing-due-page.js';
+import { receivablesAgingPage } from './receivables-aging.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
+import {
+  billableJoiningScope,
+  billableSubmissionScope,
+  paymentScope,
+} from '../common/data-scope.js';
 
 /** Settings at their registry defaults, like an Owner who changed nothing. */
 const settings = {
@@ -29,6 +40,12 @@ const settings = {
     Promise.resolve(APP_SETTINGS[key].default),
   ),
 } as unknown as AppSettingsService;
+
+vi.mock('./billing-due-page.js', async (original) => ({
+  ...(await original<typeof import('./billing-due-page.js')>()),
+  billingDuePage: vi.fn(),
+}));
+vi.mock('./receivables-aging.js', () => ({ receivablesAgingPage: vi.fn() }));
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const CLIENT = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
@@ -1585,6 +1602,51 @@ describe('InvoicesService.void', () => {
     ).rejects.toBeInstanceOf(ConflictException);
     expect(second.tx.invoiceVoid.create).not.toHaveBeenCalled();
   });
+
+  it('releases the staffing extras it billed and writes a RELEASED row for each, with the reason', async () => {
+    const { prisma, tx } = voidMock();
+    tx.staffingExtra.findMany.mockResolvedValue([
+      { id: 'x1', clientId: CLIENT },
+      { id: 'x2', clientId: CLIENT },
+    ]);
+    await raiseService(prisma).void(ACCOUNTS, INVOICE, 'Wrong month', NOW);
+    expect(tx.staffingExtra.findMany).toHaveBeenCalledWith({
+      where: { invoiceId: INVOICE },
+      select: { id: true, clientId: true },
+    });
+    expect(tx.staffingExtra.updateMany).toHaveBeenCalledWith({
+      where: { invoiceId: INVOICE },
+      data: { invoiceId: null },
+    });
+    expect(tx.staffingExtraChange.createMany).toHaveBeenCalledWith({
+      data: ['x1', 'x2'].map((extraId) => ({
+        extraId,
+        clientId: CLIENT,
+        action: 'RELEASED',
+        note: 'Invoice voided: Wrong month',
+        changedById: ME,
+      })),
+    });
+  });
+
+  it('writes no extra change row when the invoice billed no extras', async () => {
+    const { prisma, tx } = voidMock();
+    await raiseService(prisma).void(ACCOUNTS, INVOICE, 'x', NOW);
+    expect(tx.staffingExtra.updateMany).not.toHaveBeenCalled();
+    expect(tx.staffingExtraChange.createMany).not.toHaveBeenCalled();
+  });
+
+  it('is 409 and releases nothing when a racing void got there first (no row updated)', async () => {
+    const { prisma, tx } = voidMock({ updated: 0 });
+    await expect(
+      raiseService(prisma).void(ACCOUNTS, INVOICE, 'x', NOW),
+    ).rejects.toThrow(
+      new ConflictException(
+        'Someone else just voided this invoice. Refresh to see it.',
+      ),
+    );
+    expect(tx.staffingExtra.findMany).not.toHaveBeenCalled();
+  });
 });
 
 describe('InvoicesService.list', () => {
@@ -1778,6 +1840,74 @@ describe('InvoicesService.list', () => {
       }),
     );
   });
+
+  const whereOf = () => findMany.mock.calls[0]?.[0].where.AND as object[];
+
+  it('always starts with the invoice scope of the caller', async () => {
+    await service.list(
+      { ...ACCOUNTS, role: 'MANAGER' },
+      { page: 1, pageSize: 10 },
+      NOW,
+    );
+    expect(whereOf()[0]).toEqual({ client: { managerId: ME } });
+  });
+
+  it('filters the cost centre by an insensitive equals', async () => {
+    await service.list(
+      ACCOUNTS,
+      { page: 1, pageSize: 10, costCentre: 'cc-01' },
+      NOW,
+    );
+    expect(whereOf()).toContainEqual({
+      costCentre: { equals: 'cc-01', mode: 'insensitive' },
+    });
+  });
+
+  it('filters the site by the site key or a line site, insensitively', async () => {
+    await service.list(ACCOUNTS, { page: 1, pageSize: 10, site: 'Pune' }, NOW);
+    expect(whereOf()).toContainEqual({
+      OR: [
+        { siteKey: 'pune' },
+        { lines: { some: { site: { equals: 'Pune', mode: 'insensitive' } } } },
+      ],
+    });
+  });
+
+  it('filters by the invoice kind', async () => {
+    await service.list(
+      ACCOUNTS,
+      { page: 1, pageSize: 10, kind: 'STAFFING' },
+      NOW,
+    );
+    expect(whereOf()).toContainEqual({ kind: 'STAFFING' });
+  });
+
+  it('adds no code clause for plain text, nor for ten digits (the code is at most nine)', async () => {
+    for (const q of ['Deepa', '1234567890']) {
+      findMany.mockClear();
+      await service.list(ACCOUNTS, { page: 1, pageSize: 10, q }, NOW);
+      const or = (whereOf().at(-1) as { OR: object[] }).OR;
+      expect(or.some((c) => 'code' in c)).toBe(false);
+    }
+  });
+
+  it('reads a bare number and the INV- form as the invoice code', async () => {
+    for (const q of ['42', 'inv 42', 'INV-0042']) {
+      findMany.mockClear();
+      await service.list(ACCOUNTS, { page: 1, pageSize: 10, q }, NOW);
+      expect((whereOf().at(-1) as { OR: object[] }).OR).toContainEqual({
+        code: 42,
+      });
+    }
+  });
+
+  it('pages with skip and take and counts on the same where', async () => {
+    await service.list(ACCOUNTS, { page: 3, pageSize: 5 }, NOW);
+    const args = findMany.mock.calls[0]?.[0];
+    expect(args.skip).toBe(10);
+    expect(args.take).toBe(5);
+    expect(count.mock.calls[0]?.[0].where).toEqual(args.where);
+  });
 });
 
 describe('InvoicesService.findOne', () => {
@@ -1884,6 +2014,66 @@ describe('InvoicesService.findOne', () => {
     await expect(service.findOne(ACCOUNTS, id(999), NOW)).rejects.toThrow(
       NotFoundException,
     );
+  });
+  it('reads zero totals when there are no payments and no debit notes, over live payments only', async () => {
+    paymentAggregate.mockResolvedValueOnce({
+      _sum: { amountPaise: null, tdsPaise: null },
+    });
+    (
+      prisma.invoiceNote.aggregate as ReturnType<typeof vi.fn>
+    ).mockResolvedValueOnce({
+      _sum: { totalPaise: null },
+    });
+    const result = await service.findOne(ACCOUNTS, id(100), NOW);
+    expect(result).toMatchObject({
+      receivedPaise: 0,
+      tdsPaise: 0,
+      debitOwedPaise: 0,
+    });
+    expect(paymentAggregate.mock.calls[0]?.[0].where).toEqual({
+      invoiceId: id(100),
+      archivedAt: null,
+    });
+    expect(
+      (prisma.invoiceNote.aggregate as ReturnType<typeof vi.fn>).mock
+        .calls[0]?.[0].where,
+    ).toEqual({ invoiceId: id(100), kind: 'DEBIT', paidAt: null });
+  });
+
+  it('reads the stored eligibility failures entry by entry, dropping malformed ones', async () => {
+    findFirst.mockResolvedValueOnce({
+      ...detailItem,
+      eligibilityOverride: {
+        reason: 'ok',
+        overriddenBy: { id: ME, name: 'Deepa' },
+        createdAt: new Date('2026-10-02T00:00:00.000Z'),
+        failures: [{ code: 'A', message: 'm' }, 5, { code: 2 }, null, ['x']],
+      },
+    });
+    const result = await service.findOne(ACCOUNTS, id(100), NOW);
+    expect(result.eligibilityOverride?.failures).toEqual([
+      { code: 'A', message: 'm' },
+    ]);
+    findFirst.mockResolvedValueOnce({
+      ...detailItem,
+      eligibilityOverride: {
+        reason: 'ok',
+        overriddenBy: { id: ME, name: 'Deepa' },
+        createdAt: new Date('2026-10-02T00:00:00.000Z'),
+        failures: 'nope',
+      },
+    });
+    expect(
+      (await service.findOne(ACCOUNTS, id(100), NOW)).eligibilityOverride
+        ?.failures,
+    ).toEqual([]);
+  });
+
+  it('looks the invoice up under the invoice scope, by id', async () => {
+    await service.findOne({ ...ACCOUNTS, role: 'MANAGER' }, id(100), NOW);
+    expect(findFirst.mock.calls[0]?.[0].where).toEqual({
+      AND: [{ id: id(100) }, { client: { managerId: ME } }],
+    });
   });
 });
 
@@ -2433,5 +2623,1127 @@ describe('InvoicesService eligibility (T-855, D-240, D-241)', () => {
     expect(result.items[0]?.failures.map((f) => f.code)).toEqual([
       'JOINING_DATE_NOT_REACHED',
     ]);
+  });
+});
+
+describe('InvoicesService.billingDue', () => {
+  /** A joining as `JOINING_SELECT` returns it, with the fee columns the expected-invoice reads. */
+  const dueRow = (n: number) => {
+    const row = billableJoining(n);
+    return {
+      ...row,
+      annualCtcPaise: null,
+      monthlyTakeHomePaise: null,
+      submission: {
+        ...row.submission,
+        requirement: {
+          ...row.submission.requirement,
+          feePercentBp: null,
+          replacementDays: null,
+          feeCtcBasis: null,
+          feeSlabs: null,
+          paymentTermsDays: null,
+        },
+      },
+    };
+  };
+  const run = (
+    ids: string[],
+    rows: unknown[],
+    counts = { DUE: 3, UPCOMING: 5 },
+    total = 8,
+  ) => {
+    vi.mocked(billingDuePage).mockResolvedValue({ ids, total, counts });
+    const tx = { joining: { findMany: vi.fn().mockResolvedValue(rows) } };
+    const prisma = {
+      $transaction: vi.fn((fn: (t: typeof tx) => unknown, options: unknown) => {
+        void options;
+        return fn(tx);
+      }),
+    };
+    const service = new InvoicesService(
+      prisma as unknown as PrismaService,
+      settings,
+      noRevisions,
+    );
+    return { tx, prisma, service };
+  };
+
+  it('keeps the page order, drops a row the caller scope no longer returns, and passes the counts through', async () => {
+    const { tx, prisma, service } = run([id(2), id(1)], [dueRow(1)]);
+    const out = await service.billingDue(
+      { ...ACCOUNTS, role: 'MANAGER' },
+      { page: 2, pageSize: 10 },
+      new Date('2026-10-13T19:00:00Z'),
+    );
+    expect(out.items.map((i) => i.joiningId)).toEqual([id(1)]);
+    expect(out).toMatchObject({
+      total: 8,
+      page: 2,
+      pageSize: 10,
+      dueCount: 3,
+      upcomingCount: 5,
+    });
+    // The page is read for the India day, one page, and the rows again under the caller's billable scope.
+    expect(vi.mocked(billingDuePage)).toHaveBeenLastCalledWith(
+      tx,
+      { ...ACCOUNTS, role: 'MANAGER' },
+      expect.objectContaining({ skip: 10, take: 10, today: '2026-10-14' }),
+    );
+    expect(prisma.$transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      READ_TRANSACTION,
+    );
+    const where = tx.joining.findMany.mock.calls[0]?.[0].where;
+    expect(where.AND[0]).toEqual({ id: { in: [id(2), id(1)] } });
+    expect(JSON.stringify(where.AND[1])).toContain(ME);
+  });
+
+  it('skips the joining read when the page has no ids', async () => {
+    const { tx, service } = run([], [], { DUE: 0, UPCOMING: 0 }, 0);
+    const out = await service.billingDue(
+      ACCOUNTS,
+      { page: 1, pageSize: 10 },
+      NOW,
+    );
+    expect(tx.joining.findMany).not.toHaveBeenCalled();
+    expect(out).toMatchObject({
+      items: [],
+      total: 0,
+      dueCount: 0,
+      upcomingCount: 0,
+    });
+  });
+});
+
+describe('InvoicesService.serviceTypeReport', () => {
+  const run = (groups: unknown[]) => {
+    const groupBy = vi.fn().mockResolvedValue(groups);
+    const service = new InvoicesService(
+      { invoice: { groupBy } } as unknown as PrismaService,
+      settings,
+      noRevisions,
+    );
+    return { groupBy, service };
+  };
+
+  it('maps the invoice kinds to service types and fills a service type with no invoices with zeros', async () => {
+    const { service, groupBy } = run([
+      {
+        kind: 'PLACEMENT',
+        _count: { _all: 2 },
+        _sum: { subtotalPaise: 100_000, totalPaise: 118_000 },
+      },
+    ]);
+    const out = await service.serviceTypeReport(ACCOUNTS, {});
+    const placement = out.items.find((i) => i.invoiceCount === 2);
+    expect(placement).toMatchObject({
+      subtotalPaise: 100_000,
+      totalPaise: 118_000,
+    });
+    const other = out.items.filter((i) => i !== placement);
+    expect(other.length).toBeGreaterThan(0);
+    for (const row of other) {
+      expect(row).toMatchObject({
+        invoiceCount: 0,
+        subtotalPaise: 0,
+        totalPaise: 0,
+      });
+    }
+    const where = groupBy.mock.calls[0]?.[0].where.AND;
+    expect(where).toContainEqual({ status: 'ISSUED' });
+  });
+
+  it('reads a null sum as zero', async () => {
+    const { service } = run([
+      {
+        kind: 'STAFFING',
+        _count: { _all: 1 },
+        _sum: { subtotalPaise: null, totalPaise: null },
+      },
+    ]);
+    const out = await service.serviceTypeReport(ACCOUNTS, {});
+    expect(out.items.find((i) => i.invoiceCount === 1)).toMatchObject({
+      subtotalPaise: 0,
+      totalPaise: 0,
+    });
+  });
+
+  it('narrows by client and by the invoice date, both ends included', async () => {
+    const { service, groupBy } = run([]);
+    await service.serviceTypeReport(
+      { ...ACCOUNTS, role: 'MANAGER' },
+      { clientId: CLIENT, from: '2026-04-01', to: '2026-06-30' },
+    );
+    const and = groupBy.mock.calls[0]?.[0].where.AND;
+    expect(JSON.stringify(and[0])).toContain(ME);
+    expect(and).toContainEqual({ clientId: CLIENT });
+    expect(and).toContainEqual({
+      invoiceDate: { gte: new Date('2026-04-01T00:00:00Z') },
+    });
+    expect(and).toContainEqual({
+      invoiceDate: { lte: new Date('2026-06-30T00:00:00Z') },
+    });
+  });
+});
+
+describe('InvoicesService.receivablesAging', () => {
+  it('passes the paging and the India day into the page query, inside a read transaction', async () => {
+    vi.mocked(receivablesAgingPage).mockResolvedValue({
+      rows: [],
+      total: 12,
+      buckets: [{ key: 'D0_30', invoiceCount: 1, outstandingPaise: 500 }],
+      outstandingPaise: 500,
+    });
+    const tx = {};
+    const prisma = {
+      $transaction: vi.fn((fn: (t: object) => unknown, options: unknown) => {
+        void options;
+        return fn(tx);
+      }),
+    };
+    const service = new InvoicesService(
+      prisma as unknown as PrismaService,
+      settings,
+      noRevisions,
+    );
+    const out = await service.receivablesAging(
+      ACCOUNTS,
+      { page: 3, pageSize: 5, clientId: CLIENT, q: 'dee' },
+      new Date('2026-10-13T19:00:00Z'),
+    );
+    expect(vi.mocked(receivablesAgingPage)).toHaveBeenCalledWith(tx, ACCOUNTS, {
+      clientId: CLIENT,
+      q: 'dee',
+      skip: 10,
+      take: 5,
+      today: '2026-10-14',
+    });
+    expect(prisma.$transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      READ_TRANSACTION,
+    );
+    expect(out).toEqual({
+      items: [],
+      total: 12,
+      page: 3,
+      pageSize: 5,
+      buckets: [{ key: 'D0_30', invoiceCount: 1, outstandingPaise: 500 }],
+      outstandingPaise: 500,
+    });
+  });
+});
+
+describe('InvoicesService.accountingExport: disputes, notes and the unknown kind', () => {
+  const base = {
+    target: 'ZOHO' as const,
+    from: '2026-10-01',
+    to: '2026-10-31',
+  };
+  const make = () => {
+    const prisma = {
+      billingDispute: { findMany: vi.fn().mockResolvedValue([]) },
+      invoiceNote: { findMany: vi.fn().mockResolvedValue([]) },
+    };
+    return {
+      prisma,
+      service: new InvoicesService(
+        prisma as unknown as PrismaService,
+        settings,
+        noRevisions,
+      ),
+    };
+  };
+  const dispute = {
+    createdAt: new Date('2026-10-13T19:00:00Z'),
+    kind: 'CREDIT_REQUEST',
+    reason: 'WRONG_AMOUNT',
+    status: 'OPEN',
+    amountPaise: 5000,
+    invoice: { number: 'FA/26-27/0001', clientName: 'Deepa Textiles' },
+    note: null,
+  };
+
+  it('exports disputes under the invoice scope, without withdrawn ones, over the India days, dated in India', async () => {
+    const { prisma, service } = make();
+    prisma.billingDispute.findMany.mockResolvedValue([dispute]);
+    const out = await service.accountingExport(
+      { ...ACCOUNTS, role: 'MANAGER' },
+      { ...base, kind: 'DISPUTES' },
+    );
+    expect(out.rowCount).toBe(1);
+    expect(out.csv).toContain('2026-10-14');
+    expect(out.csv).toContain('50.00');
+    const args = prisma.billingDispute.findMany.mock.calls[0]?.[0];
+    expect(args.take).toBe(ACCOUNTING_EXPORT_MAX_ROWS + 1);
+    expect(args.where.AND).toContainEqual({ status: { not: 'WITHDRAWN' } });
+    expect(args.where.AND).toContainEqual({
+      createdAt: {
+        gte: new Date('2026-09-30T18:30:00.000Z'),
+        lt: new Date('2026-10-31T18:30:00.000Z'),
+      },
+    });
+    expect(JSON.stringify(args.where.AND[0])).toContain(ME);
+    expect(args.orderBy).toEqual([{ createdAt: 'asc' }, { id: 'asc' }]);
+  });
+
+  it('refuses one dispute row over the cap, and accepts exactly the cap', async () => {
+    const over = make();
+    over.prisma.billingDispute.findMany.mockResolvedValue(
+      Array(ACCOUNTING_EXPORT_MAX_ROWS + 1).fill(dispute),
+    );
+    await expect(
+      over.service.accountingExport(ACCOUNTS, { ...base, kind: 'DISPUTES' }),
+    ).rejects.toThrow(/more than 5000 rows/);
+    const exact = make();
+    exact.prisma.billingDispute.findMany.mockResolvedValue(
+      Array(ACCOUNTING_EXPORT_MAX_ROWS).fill(dispute),
+    );
+    await expect(
+      exact.service.accountingExport(ACCOUNTS, { ...base, kind: 'DISPUTES' }),
+    ).resolves.toMatchObject({ rowCount: ACCOUNTING_EXPORT_MAX_ROWS });
+  });
+
+  it('exports notes by note date, scoped through the invoice, in date, kind, serial order', async () => {
+    const { prisma, service } = make();
+    prisma.invoiceNote.findMany.mockResolvedValue([
+      {
+        number: 'CN-1',
+        kind: 'CREDIT',
+        noteDate: new Date('2026-10-01T00:00:00Z'),
+        subtotalPaise: 10_000,
+        exemptPaise: 0,
+        cgstPaise: 900,
+        sgstPaise: 900,
+        igstPaise: 0,
+        totalPaise: 11_800,
+        invoice: { number: 'FA/26-27/0001', clientName: 'Deepa Textiles' },
+      },
+    ]);
+    const out = await service.accountingExport(
+      { ...ACCOUNTS, role: 'MANAGER' },
+      { ...base, kind: 'NOTES' },
+    );
+    expect(out.rowCount).toBe(1);
+    expect(out.csv).toContain('2026-10-01');
+    expect(out.csv).toContain('CN-1');
+    const args = prisma.invoiceNote.findMany.mock.calls[0]?.[0];
+    expect(args.where.AND[0]).toEqual({
+      noteDate: {
+        gte: new Date('2026-10-01T00:00:00Z'),
+        lte: new Date('2026-10-31T00:00:00Z'),
+      },
+    });
+    expect(JSON.stringify(args.where.AND[1])).toContain(ME);
+    expect(args.where.AND[1]).toHaveProperty('invoice');
+    expect(args.orderBy).toEqual([
+      { noteDate: 'asc' },
+      { kind: 'asc' },
+      { seq: 'asc' },
+    ]);
+    expect(args.take).toBe(ACCOUNTING_EXPORT_MAX_ROWS + 1);
+  });
+
+  it('refuses a note export over the cap', async () => {
+    const { prisma, service } = make();
+    prisma.invoiceNote.findMany.mockResolvedValue(
+      Array(ACCOUNTING_EXPORT_MAX_ROWS + 1).fill({}),
+    );
+    await expect(
+      service.accountingExport(ACCOUNTS, { ...base, kind: 'NOTES' }),
+    ).rejects.toThrow(/more than 5000 rows/);
+  });
+
+  it('is 400 naming an unknown kind that got past the DTO', async () => {
+    const { service } = make();
+    await expect(
+      service.accountingExport(ACCOUNTS, {
+        ...base,
+        kind: 'BOGUS' as unknown as 'SALES',
+      }),
+    ).rejects.toThrow(new BadRequestException('Unknown export kind BOGUS.'));
+  });
+});
+
+describe('InvoicesService.issue: the write rules shared by every kind', () => {
+  const joinings = [billableJoining(1, { fee: 1_000_000 })];
+  const dto = { clientId: CLIENT, joiningIds: [id(1)] };
+  const withSettings = (values: Partial<Record<AppSettingKey, unknown>>) =>
+    ({
+      get: vi.fn((key: AppSettingKey) =>
+        Promise.resolve(
+          key in values ? values[key] : APP_SETTINGS[key].default,
+        ),
+      ),
+    }) as unknown as AppSettingsService;
+  const serviceWith = (prisma: object, s: AppSettingsService) =>
+    new InvoicesService(prisma as unknown as PrismaService, s, noRevisions);
+
+  it('refuses the placement and staffing series sharing a prefix, before a number is taken', async () => {
+    const prisma = raiseMock({ joinings });
+    const same = withSettings({
+      'invoices.numberPrefix': 'FA',
+      'invoices.staffingNumberPrefix': 'FA',
+    });
+    await expect(
+      serviceWith(prisma, same).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(
+      new BadRequestException(
+        'The placement and staffing invoice prefixes are the same. Change one in Settings before raising this invoice.',
+      ),
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('treats a place of supply in another state as inter-state, and names it', async () => {
+    const prisma = raiseMock({ joinings });
+    await raiseService(prisma).raise(
+      ACCOUNTS,
+      { ...dto, placeOfSupplyCode: '29' },
+      NOW,
+    );
+    expect(written(prisma)).toMatchObject({
+      interState: true,
+      placeOfSupply: 'Karnataka (29)',
+      cgstPaise: 0,
+      sgstPaise: 0,
+      igstPaise: 180_000,
+    });
+  });
+
+  it('treats a place of supply equal to the company state as intra-state, even for a client elsewhere', async () => {
+    const prisma = raiseMock({
+      joinings,
+      client: clientRow({ gstin: OTHER_STATE_GSTIN }),
+    });
+    await raiseService(prisma).raise(
+      ACCOUNTS,
+      { ...dto, placeOfSupplyCode: '27' },
+      NOW,
+    );
+    expect(written(prisma)).toMatchObject({
+      interState: false,
+      placeOfSupply: 'Maharashtra (27)',
+      igstPaise: 0,
+      cgstPaise: 90_000,
+    });
+  });
+
+  it("gives every line the invoice's SAC code when it has none, and keeps a line's own", async () => {
+    const prisma = raiseMock({ joinings });
+    await raiseService(prisma).raise(ACCOUNTS, dto, NOW);
+    expect(written(prisma).lines.create[0]?.sacCode).toBe('998512');
+  });
+
+  it('is 409 and takes no number when the client is not approved at write time', async () => {
+    const prisma = raiseMock({ joinings });
+    prisma.client.findUnique.mockResolvedValue({ approvalStatus: 'PENDING' });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(new ConflictException(CLIENT_NOT_APPROVED_MESSAGE));
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it('is 409 when the client is gone at write time', async () => {
+    const prisma = raiseMock({ joinings });
+    prisma.client.findUnique.mockResolvedValue(null);
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('fails the raise, so the transaction rolls back, when the counter returns no row', async () => {
+    const prisma = raiseMock({ joinings });
+    prisma.$queryRaw.mockResolvedValue([]);
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow('The invoice counter returned no number.');
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the default due days when the client has no credit days', async () => {
+    const prisma = raiseMock({ joinings });
+    const s = withSettings({ 'invoices.defaultDueDays': 45 });
+    await serviceWith(prisma, s).raise(
+      ACCOUNTS,
+      { ...dto, invoiceDate: '2026-10-13' },
+      NOW,
+    );
+    expect(written(prisma).dueDate).toEqual(
+      new Date('2026-11-27T00:00:00.000Z'),
+    );
+  });
+
+  it("uses the client's credit days before the setting", async () => {
+    const prisma = raiseMock({
+      joinings,
+      client: { ...clientRow(), creditDays: 10 } as ClientRow,
+    });
+    await raiseService(prisma).raise(
+      ACCOUNTS,
+      { ...dto, invoiceDate: '2026-10-13' },
+      NOW,
+    );
+    expect(written(prisma).dueDate).toEqual(
+      new Date('2026-10-23T00:00:00.000Z'),
+    );
+  });
+
+  it('is 400 over the cap for an invoice whose total passes a Postgres integer, with no number taken', async () => {
+    const prisma = raiseMock({
+      joinings: [billableJoining(1, { fee: 2_000_000_000 })],
+    });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(/over ₹2.14 crore/);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe('InvoicesService.raise: the Owner override', () => {
+  const dto = { clientId: CLIENT, joiningIds: [id(1)] };
+  const soft = () =>
+    billableJoining(1, { joiningDate: '2026-09-13', billingDays: 60 });
+
+  it('is 403 for a Manager who sends a reason for soft failures only', async () => {
+    const prisma = raiseMock({ joinings: [soft()] });
+    await expect(
+      raiseService(prisma).raise(
+        { ...ACCOUNTS, role: 'MANAGER' },
+        { ...dto, overrideReason: 'Client agreed' },
+        NOW,
+      ),
+    ).rejects.toThrow(
+      new ForbiddenException('Only the Owner can bill past these checks.'),
+    );
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it('is 400 with the INVOICE_NOT_ELIGIBLE code and every failure when a hard failure is present, even with a reason', async () => {
+    const prisma = raiseMock({
+      joinings: [billableJoining(1, { stage: 'SELECTED', fee: null })],
+    });
+    const error: unknown = await raiseService(prisma)
+      .raise(
+        { ...ACCOUNTS, role: 'BOSS' },
+        { ...dto, overrideReason: 'please' },
+        NOW,
+      )
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BadRequestException);
+    const body = (error as BadRequestException).getResponse() as {
+      code: string;
+      failures: { code: string }[];
+    };
+    expect(body.code).toBe('INVOICE_NOT_ELIGIBLE');
+    expect(body.failures.length).toBeGreaterThan(1);
+  });
+
+  it('is 409 when the first hard failure is that the joining is already invoiced', async () => {
+    const prisma = raiseMock({
+      joinings: [billableJoining(1, { liveInvoiceNumber: 'FA/26-27/0004' })],
+    });
+    const error: unknown = await raiseService(prisma)
+      .raise({ ...ACCOUNTS, role: 'BOSS' }, dto, NOW)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(
+      (
+        (error as ConflictException).getResponse() as {
+          failures: { code: string }[];
+        }
+      ).failures[0]?.code,
+    ).toBe('ALREADY_INVOICED');
+  });
+});
+
+describe('InvoicesService.raise: the fee in force prices a selection (D-337)', () => {
+  const client = clientRow({ feeModel: 'PER_SELECTION' });
+  const dto = { clientId: CLIENT, submissionIds: [id(5)] };
+  const noFee = () => {
+    const row = selectedSubmission(5);
+    return { ...row, requirement: { ...row.requirement, feePaise: null } };
+  };
+
+  it("bills the client's fee in force, not the stale column, when the requirement has no fee of its own", async () => {
+    const prisma = raiseMock({ client, submissions: [noFee()] });
+    const revisions = {
+      // The reader overwrites each client's `feePaise` with the revision in force on the day.
+      applyInForce: vi.fn((clients: { feePaise: number | null }[]) => {
+        for (const c of clients) c.feePaise = 650_000;
+        return Promise.resolve(new Map());
+      }),
+    } as unknown as FeeRevisionsService;
+    await new InvoicesService(
+      prisma as unknown as PrismaService,
+      settings,
+      revisions,
+    ).raise(ACCOUNTS, dto, NOW);
+    expect(written(prisma).lines.create[0]?.feePaise).toBe(650_000);
+    expect(written(prisma).subtotalPaise).toBe(650_000);
+  });
+
+  it('refuses the selection when no fee is in force and none is on the requirement', async () => {
+    const prisma = raiseMock({ client, submissions: [noFee()] });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow(/No fee is agreed/);
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('joiningFee (exported)', () => {
+  const row = (clientFee: number | null) =>
+    ({
+      annualCtcPaise: null,
+      monthlyTakeHomePaise: null,
+      rateSnapshotAt: null,
+      rateFeePaise: null,
+      rateFeePercentBp: null,
+      rateReplacementDays: null,
+      rateFeeCtcBasis: null,
+      rateMonthlyTakeHomePaise: null,
+      rateFeeSlabs: null,
+      ratePaymentTermsDays: null,
+      submission: {
+        requirement: {
+          approvalStatus: 'APPROVED',
+          commercialStatus: 'APPROVED',
+          feePaise: null,
+          feePercentBp: null,
+          replacementDays: null,
+          feeCtcBasis: null,
+          feeSlabs: null,
+          paymentTermsDays: null,
+          client: {
+            feePaise: clientFee,
+            serviceType: 'PLACEMENT',
+            sourcingFeePaise: null,
+            sourcingFeeBasisPoints: null,
+            sourcingFeeCtcBasis: null,
+            feeCtcBasis: null,
+          },
+        },
+      },
+    }) as unknown as Parameters<typeof joiningFee>[0];
+
+  it('prices a joining at the flat client fee, and null with none', () => {
+    expect(joiningFee(row(1_800_000), null)).toBe(1_800_000);
+    expect(joiningFee(row(null), null)).toBeNull();
+  });
+});
+
+describe('InvoicesService.billable: which rows are read', () => {
+  const refsOf = (refs: { kind: string; id: string }[]) => {
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValueOnce([{ total: refs.length }])
+      .mockResolvedValueOnce(refs);
+    return queryRaw;
+  };
+  const build = (
+    refs: { kind: string; id: string }[],
+    rows: { joinings?: unknown[]; submissions?: unknown[] } = {},
+  ) => {
+    const tx = {
+      $queryRaw: refsOf(refs),
+      joining: { findMany: vi.fn().mockResolvedValue(rows.joinings ?? []) },
+      submission: {
+        findMany: vi.fn().mockResolvedValue(rows.submissions ?? []),
+      },
+    };
+    const prisma = {
+      $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    } as unknown as PrismaService;
+    return { tx, service: new InvoicesService(prisma, settings, noRevisions) };
+  };
+  const query = { page: 1, pageSize: 10 };
+  const selection = {
+    id: id(20),
+    candidate: { id: id(3), name: 'Deepa 3' },
+    requirement: {
+      id: id(4),
+      title: 'QA',
+      feePaise: 400_000,
+      approvalStatus: 'APPROVED',
+      commercialStatus: 'APPROVED',
+      paymentTermsDays: null,
+      clientId: CLIENT,
+      client: {
+        id: CLIENT,
+        name: 'Acme',
+        billingDays: 0,
+        gstin: SAME_STATE_GSTIN,
+        feeModel: 'PER_SELECTION' as const,
+        feePaise: null,
+      },
+    },
+    stageChanges: [{ createdAt: new Date('2026-09-05T05:00:00.000Z') }],
+  };
+
+  it('reads no joinings for a page of only selections, under the billable submission scope', async () => {
+    const { tx, service } = build([{ kind: 'SELECTION', id: id(20) }], {
+      submissions: [selection],
+    });
+    const result = await service.billable(ACCOUNTS, query, NOW);
+    expect(tx.joining.findMany).not.toHaveBeenCalled();
+    expect(tx.submission.findMany.mock.calls[0]?.[0].where).toEqual({
+      AND: [{ id: { in: [id(20)] } }, billableSubmissionScope(ACCOUNTS)],
+    });
+    expect(result.items.map((i) => i.submissionId)).toEqual([id(20)]);
+  });
+
+  it('reads no selections for a page of only joinings, under the billable joining scope', async () => {
+    const { tx, service } = build([{ kind: 'JOINING', id: id(10) }]);
+    const result = await service.billable(ACCOUNTS, query, NOW);
+    expect(tx.submission.findMany).not.toHaveBeenCalled();
+    expect(tx.joining.findMany.mock.calls[0]?.[0].where).toEqual({
+      AND: [{ id: { in: [id(10)] } }, billableJoiningScope(ACCOUNTS)],
+    });
+    // The row is not in scope (the read returned nothing): it is dropped, not an error.
+    expect(result.items).toEqual([]);
+    expect(result.total).toBe(1);
+  });
+
+  it('drops a selection the caller cannot read', async () => {
+    const { service } = build([{ kind: 'SELECTION', id: id(20) }]);
+    const result = await service.billable(ACCOUNTS, query, NOW);
+    expect(result.items).toEqual([]);
+  });
+
+  it('names the missing joining value as the reason a percentage fee is blocked', async () => {
+    const joiningRow = {
+      id: id(10),
+      submissionId: id(100),
+      joiningDate: new Date('2026-09-01T00:00:00.000Z'),
+      billingDays: 0,
+      annualCtcPaise: null,
+      monthlyTakeHomePaise: null,
+      submission: {
+        candidate: { id: id(1), name: 'Deepa 1' },
+        requirement: {
+          id: id(2),
+          title: 'Dev',
+          approvalStatus: 'APPROVED',
+          commercialStatus: 'APPROVED',
+          feePaise: null,
+          feePercentBp: 1000,
+          clientId: CLIENT,
+          client: {
+            id: CLIENT,
+            name: 'Acme',
+            billingDays: 0,
+            gstin: SAME_STATE_GSTIN,
+            feeModel: 'PER_JOINING' as const,
+            feePaise: null,
+            serviceType: 'PLACEMENT',
+          },
+        },
+      },
+    };
+    const { service } = build([{ kind: 'JOINING', id: id(10) }], {
+      joinings: [joiningRow],
+    });
+    const result = await service.billable(ACCOUNTS, query, NOW);
+    expect(result.items[0]?.blockedReason).toBe(
+      'The fee is worked out from the offered CTC, which is not on the joining. Enter it on the joining first.',
+    );
+  });
+});
+
+describe('InvoicesService.accountingExport: receipts', () => {
+  const accounts = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    role: 'ACCOUNTS' as const,
+  };
+  const query = {
+    kind: 'RECEIPTS' as const,
+    target: 'ZOHO' as const,
+    from: '2026-04-01',
+    to: '2026-04-30',
+  };
+  const payment = (n: number) => ({
+    code: n,
+    receivedOn: new Date('2026-04-10T00:00:00Z'),
+    reference: `UTR${n}`,
+    method: 'BANK_TRANSFER',
+    amountPaise: 118_000,
+    tdsPaise: 0,
+    invoice: { number: 'FA/26-27/0001', clientName: 'Deepa Textiles' },
+  });
+  const run = (found: unknown[]) => {
+    const findMany = vi.fn().mockResolvedValue(found);
+    const svc = new InvoicesService(
+      { payment: { findMany } } as unknown as PrismaService,
+      settings,
+      noRevisions,
+    );
+    return { findMany, result: () => svc.accountingExport(accounts, query) };
+  };
+
+  it('reads the range under the payment scope, oldest first, one over the cap', async () => {
+    const { findMany, result } = run([payment(1)]);
+    await result();
+    const args = findMany.mock.calls[0]?.[0];
+    expect(args.where).toEqual({
+      AND: [
+        {
+          receivedOn: {
+            gte: new Date('2026-04-01T00:00:00.000Z'),
+            lte: new Date('2026-04-30T00:00:00.000Z'),
+          },
+        },
+        { archivedAt: null },
+        paymentScope(accounts),
+      ],
+    });
+    expect(args.orderBy).toEqual([{ receivedOn: 'asc' }, { code: 'asc' }]);
+    expect(args.take).toBe(ACCOUNTING_EXPORT_MAX_ROWS + 1);
+  });
+
+  it('writes each receipt with its invoice number and client name', async () => {
+    const { result } = run([payment(1)]);
+    const out = await result();
+    expect(out.rowCount).toBe(1);
+    const lines = out.csv.split('\r\n').filter((l) => l !== '');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain('FA/26-27/0001');
+    expect(lines[1]).toContain('Deepa Textiles');
+    expect(lines[1]).toContain('UTR1');
+    expect(lines[1]).toContain('1180.00');
+  });
+
+  it('writes the header only for no receipts', async () => {
+    const { result } = run([]);
+    const out = await result();
+    expect(out.rowCount).toBe(0);
+    expect(out.csv.split('\r\n').filter((l) => l !== '')).toHaveLength(1);
+  });
+
+  it('refuses one receipt over the cap and accepts exactly the cap', async () => {
+    await expect(
+      run(
+        Array.from({ length: ACCOUNTING_EXPORT_MAX_ROWS + 1 }, (_, i) =>
+          payment(i),
+        ),
+      ).result(),
+    ).rejects.toThrow(/more than 5000 rows/);
+    const ok = await run(
+      Array.from({ length: ACCOUNTING_EXPORT_MAX_ROWS }, (_, i) => payment(i)),
+    ).result();
+    expect(ok.rowCount).toBe(ACCOUNTING_EXPORT_MAX_ROWS);
+  });
+});
+
+describe('InvoicesService.raise: approval, selection terms and draft checks', () => {
+  const OWNER = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    role: 'BOSS' as const,
+  };
+  const dto = { clientId: CLIENT, joiningIds: [id(1)] };
+  const withSettings = (values: Partial<Record<AppSettingKey, unknown>>) =>
+    ({
+      get: vi.fn((key: AppSettingKey) =>
+        Promise.resolve(
+          key in values ? values[key] : APP_SETTINGS[key].default,
+        ),
+      ),
+    }) as unknown as AppSettingsService;
+  const serviceWith = (prisma: object, s: AppSettingsService = settings) =>
+    new InvoicesService(prisma as unknown as PrismaService, s, noRevisions);
+
+  it('refuses a raise with no draft while invoices need approval, and reads nothing', async () => {
+    const prisma = raiseMock({ joinings: [billableJoining(1)] });
+    const s = withSettings({ 'invoices.requireApproval': true });
+    await expect(serviceWith(prisma, s).raise(OWNER, dto, NOW)).rejects.toThrow(
+      new ConflictException(
+        'Invoices need approval before they are issued. Make a draft, get it approved, then issue it.',
+      ),
+    );
+    expect(prisma.companySettings.findFirst).not.toHaveBeenCalled();
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it('raises from an approved draft while invoices need approval, running the draft step in the write', async () => {
+    const prisma = raiseMock({ joinings: [billableJoining(1)] });
+    const s = withSettings({ 'invoices.requireApproval': true });
+    const fromDraft = vi.fn().mockResolvedValue(undefined);
+    await serviceWith(prisma, s).raise(OWNER, dto, NOW, fromDraft);
+    expect(prisma.invoice.create).toHaveBeenCalledTimes(1);
+    expect(fromDraft).toHaveBeenCalledWith(prisma, id(900));
+  });
+
+  describe('a selection line with a JD payment term (T-2151, D-2451)', () => {
+    const client = clientRow({ feeModel: 'PER_SELECTION' });
+    const selDto = {
+      clientId: CLIENT,
+      submissionIds: [id(5)],
+      invoiceDate: '2026-10-13',
+    };
+    const selection = (
+      over: { commercialStatus?: string; approvalStatus?: string } = {},
+    ) => {
+      const sub = selectedSubmission(5);
+      Object.assign(sub.requirement, {
+        approvalStatus: over.approvalStatus ?? 'APPROVED',
+        commercialStatus: over.commercialStatus ?? 'APPROVED',
+        paymentTermsDays: 15,
+      });
+      // A pending override leaves the client's own fee to price the line.
+      Object.assign(sub.requirement.client, { feePaise: 800_000 });
+      return sub;
+    };
+
+    it('is due the JD days after the invoice date while its override is approved', async () => {
+      const prisma = raiseMock({ client, submissions: [selection()] });
+      await serviceWith(prisma).raise(ACCOUNTS, selDto, NOW);
+      expect(written(prisma).dueDate).toEqual(
+        new Date('2026-10-28T00:00:00.000Z'),
+      );
+    });
+
+    it.each([
+      ['override pending', { commercialStatus: 'PENDING' }],
+      ['JD not released', { approvalStatus: 'DRAFT' }],
+    ])('ignores the JD days when the %s', async (_name, over) => {
+      const prisma = raiseMock({ client, submissions: [selection(over)] });
+      await serviceWith(prisma).raise(ACCOUNTS, selDto, NOW);
+      // The default of 30 days after 13 October.
+      expect(written(prisma).dueDate).toEqual(
+        new Date('2026-11-12T00:00:00.000Z'),
+      );
+    });
+  });
+
+  describe('assertDraftable', () => {
+    it('resolves for a joining still inside its billing period (the issue settles that)', async () => {
+      const prisma = raiseMock({
+        joinings: [
+          billableJoining(1, { joiningDate: '2099-01-01', billingDays: 30 }),
+        ],
+      });
+      await expect(
+        serviceWith(prisma).assertDraftable(ACCOUNTS, dto),
+      ).resolves.toBeUndefined();
+      expect(prisma.invoice.create).not.toHaveBeenCalled();
+    });
+
+    it('checks the candidates against the India day of now, not the UTC day', async () => {
+      const prisma = raiseMock({ joinings: [billableJoining(1)] });
+      const svc = serviceWith(prisma);
+      const assess = vi.spyOn(
+        svc as unknown as { assess: (...a: unknown[]) => Promise<unknown[]> },
+        'assess',
+      );
+      // 19:00 UTC on 12 October is 00:30 on 13 October in India.
+      await svc.assertDraftable(
+        ACCOUNTS,
+        dto,
+        new Date('2026-10-12T19:00:00Z'),
+      );
+      expect(assess.mock.calls[0]?.[3]).toBe('2026-10-13');
+    });
+
+    it('is 404 for a client outside the caller scope', async () => {
+      const prisma = raiseMock({ client: null });
+      await expect(
+        serviceWith(prisma).assertDraftable(ACCOUNTS, dto, NOW),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('is 404 for a candidate the caller cannot bill', async () => {
+      const prisma = raiseMock({ joinings: [] });
+      await expect(
+        serviceWith(prisma).assertDraftable(ACCOUNTS, dto, NOW),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+});
+
+describe('InvoicesService.issue: staffing series and GST value', () => {
+  const withSettings = (values: Partial<Record<AppSettingKey, unknown>>) =>
+    ({
+      get: vi.fn((key: AppSettingKey) =>
+        Promise.resolve(
+          key in values ? values[key] : APP_SETTINGS[key].default,
+        ),
+      ),
+    }) as unknown as AppSettingsService;
+  type IssueInput = Parameters<InvoicesService['issue']>[1];
+  const input = (over: Partial<IssueInput> = {}): IssueInput => ({
+    client: {
+      id: CLIENT,
+      name: 'Deepa Textiles',
+      gstin: SAME_STATE_GSTIN,
+      address: '7 Sample Lane, Pune',
+    },
+    company: COMPANY,
+    today: '2026-10-13',
+    invoiceDate: '2026-10-13',
+    dueDate: '2026-11-12',
+    lines: [
+      {
+        candidateName: 'Pune',
+        requirementTitle: 'Service fee',
+        feePaise: 100_000,
+      },
+    ],
+    notes: null,
+    ...over,
+  });
+
+  it('refuses a client with no GSTIN before taking a number', async () => {
+    const prisma = raiseMock();
+    await expect(
+      raiseService(prisma).issue(
+        ACCOUNTS,
+        input({
+          client: {
+            id: CLIENT,
+            name: 'Deepa Textiles',
+            gstin: null,
+            address: null,
+          },
+        }),
+      ),
+    ).rejects.toThrow(
+      new BadRequestException(
+        "Add Deepa Textiles's GSTIN on the client before raising an invoice.",
+      ),
+    );
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it('takes no GST on a pure-agent reimbursement but adds it to the total', async () => {
+    const prisma = raiseMock();
+    await raiseService(prisma).issue(
+      ACCOUNTS,
+      input({
+        lines: [
+          {
+            candidateName: 'Pune',
+            requirementTitle: 'Service fee',
+            feePaise: 100_000,
+          },
+          {
+            candidateName: 'Reimbursement',
+            requirementTitle: 'Travel at cost',
+            feePaise: 20_000,
+            pureAgent: true,
+          },
+        ],
+      }),
+    );
+    expect(written(prisma)).toMatchObject({
+      subtotalPaise: 120_000,
+      exemptPaise: 20_000,
+      cgstPaise: 9_000,
+      sgstPaise: 9_000,
+      igstPaise: 0,
+      totalPaise: 138_000,
+    });
+  });
+
+  it('numbers a staffing invoice with the staffing prefix and counts the staffing series', async () => {
+    const prisma = raiseMock({ seq: 4 });
+    const s = withSettings({
+      'invoices.numberPrefix': 'FA',
+      'invoices.staffingNumberPrefix': 'FS',
+    });
+    const get = s.get as unknown as ReturnType<typeof vi.fn>;
+    await new InvoicesService(
+      prisma as unknown as PrismaService,
+      s,
+      noRevisions,
+    ).issue(
+      ACCOUNTS,
+      input({ extra: { kind: 'STAFFING', billingMonth: '2026-10' } }),
+    );
+    expect(written(prisma).number).toBe('FS/26-27/0004');
+    expect(written(prisma)).toMatchObject({ kind: 'STAFFING' });
+    expect(get).toHaveBeenCalledWith(
+      'invoices.staffingNumberPrefix',
+      ACCOUNTS.agencyId,
+    );
+  });
+
+  it('numbers a placement invoice with the placement prefix', async () => {
+    const prisma = raiseMock({ seq: 4 });
+    const s = withSettings({
+      'invoices.numberPrefix': 'FA',
+      'invoices.staffingNumberPrefix': 'FS',
+    });
+    await new InvoicesService(
+      prisma as unknown as PrismaService,
+      s,
+      noRevisions,
+    ).issue(ACCOUNTS, input());
+    expect(written(prisma).number).toBe('FA/26-27/0004');
+  });
+
+  it('refuses equal prefixes on a staffing invoice too, before a number is taken', async () => {
+    const prisma = raiseMock();
+    const s = withSettings({
+      'invoices.numberPrefix': 'FA',
+      'invoices.staffingNumberPrefix': 'FA',
+    });
+    await expect(
+      new InvoicesService(
+        prisma as unknown as PrismaService,
+        s,
+        noRevisions,
+      ).issue(ACCOUNTS, input({ extra: { kind: 'STAFFING' } })),
+    ).rejects.toThrow(/prefixes are the same/);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe('InvoicesService.void: the clock and the override edges', () => {
+  it('stamps the archived lines and the audit row with the instant it was given, not the wall clock', async () => {
+    const FIXED = new Date('2031-02-03T04:05:06.000Z');
+    const INVOICE = id(901);
+    const lineCalls: { data: { archivedAt: Date } }[] = [];
+    const voidCalls: { data: { createdAt: Date } }[] = [];
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([{ settledPaise: 0 }]),
+      invoice: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      invoiceNote: { count: vi.fn().mockResolvedValue(0) },
+      staffingExtra: { findMany: vi.fn().mockResolvedValue([]) },
+      invoiceLine: {
+        updateMany: vi.fn((a: { data: { archivedAt: Date } }) => {
+          lineCalls.push(a);
+          return Promise.resolve({ count: 1 });
+        }),
+      },
+      invoiceVoid: {
+        create: vi.fn((a: { data: { createdAt: Date } }) => {
+          voidCalls.push(a);
+          return Promise.resolve({ id: id(1) });
+        }),
+      },
+    };
+    const prisma = {
+      invoice: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({
+            status: 'ISSUED',
+            clientId: id(9),
+            siteKey: '',
+          }),
+      },
+      $transaction: vi.fn((run: (t: typeof tx) => Promise<unknown>) => run(tx)),
+    };
+    const real = raiseService(prisma);
+    vi.spyOn(real, 'findOne').mockResolvedValue({ status: 'VOID' } as never);
+    await real.void(ACCOUNTS, INVOICE, 'Wrong client', FIXED);
+    expect(lineCalls[0]?.data.archivedAt).toEqual(FIXED);
+    expect(voidCalls[0]?.data.createdAt).toEqual(FIXED);
+    expect(real.findOne).toHaveBeenCalledWith(ACCOUNTS, INVOICE, FIXED);
   });
 });

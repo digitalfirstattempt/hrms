@@ -28,7 +28,11 @@ const casual = {
 /** A prisma whose transaction runs its callback on the same mocks. */
 function setup(
   over: {
-    type?: typeof casual | null;
+    type?:
+      | (Omit<typeof casual, 'yearlyAllowanceDays'> & {
+          yearlyAllowanceDays: number | null;
+        })
+      | null;
     nameTaken?: boolean;
     policy?: { weeklyOffDays: number[] } | null;
     holiday?: { id: string; date: Date; name: string } | null;
@@ -869,6 +873,400 @@ describe('LeavePolicyService null clears and the log search (T-762)', () => {
     await service.updateType(OWNER, TYPE, { active: false });
     expect(String(tx.$executeRaw.mock.calls[0][0])).toContain(
       'pg_advisory_xact_lock(hashtext',
+    );
+  });
+});
+
+describe('LeavePolicyService comp-off, names and holiday departments (r2-23)', () => {
+  const compOffType = {
+    ...casual,
+    name: 'Comp-off',
+    yearlyAllowanceDays: null,
+    compOff: true,
+  };
+
+  it('refuses an edit that makes a second type comp-off (409), writing nothing', async () => {
+    const { service, tx } = setup({ type: casual });
+    tx.leaveType.findFirst.mockResolvedValue({ id: 'other' });
+    await expect(
+      service.updateType(OWNER, TYPE, {
+        compOff: true,
+        yearlyAllowanceDays: null,
+      }),
+    ).rejects.toThrow(
+      new ConflictException(
+        'There is already a comp-off leave type. Turn it off there first.',
+      ),
+    );
+    expect(tx.leaveType.findFirst).toHaveBeenCalledWith({
+      where: {
+        agencyId: OWNER.agencyId,
+        compOff: true,
+        id: { not: TYPE },
+      },
+      select: { id: true },
+    });
+    expect(tx.leaveType.update).not.toHaveBeenCalled();
+    expect(tx.leavePolicyChange.create).not.toHaveBeenCalled();
+  });
+
+  it('makes a type comp-off when no other one is, scoping the check to the agency', async () => {
+    const { service, tx } = setup({ type: casual });
+    const saved = await service.updateType(OWNER, TYPE, {
+      compOff: true,
+      yearlyAllowanceDays: null,
+    });
+    expect(saved.compOff).toBe(true);
+    expect(tx.leaveType.update.mock.calls[0][0].where).toEqual({
+      id: TYPE,
+      agencyId: OWNER.agencyId,
+    });
+    expect(tx.leavePolicyChange.create.mock.calls[0][0].data).toMatchObject({
+      fromValue: { compOff: false },
+      toValue: { compOff: true },
+    });
+  });
+
+  it('skips the comp-off check when the type already is comp-off', async () => {
+    const { service, tx } = setup({ type: compOffType });
+    await service.updateType(OWNER, TYPE, { name: 'Renamed' });
+    // only the name check ran: no query for a comp-off type
+    expect(tx.leaveType.findFirst).toHaveBeenCalledTimes(1);
+    const where = tx.leaveType.findFirst.mock.calls[0][0].where;
+    expect(where).not.toHaveProperty('compOff');
+    expect(where).toMatchObject({
+      agencyId: OWNER.agencyId,
+      name: { equals: 'Renamed', mode: 'insensitive' },
+      id: { not: TYPE },
+    });
+    expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      name: 'Renamed',
+      compOff: true,
+    });
+  });
+
+  it('refuses turning a comp-off type unpaid (400), writing nothing', async () => {
+    const { service, tx } = setup({ type: compOffType });
+    await expect(
+      service.updateType(OWNER, TYPE, { paid: false }),
+    ).rejects.toThrow(/comp-off leave type is paid/);
+    expect(tx.leaveType.update).not.toHaveBeenCalled();
+    expect(tx.leavePolicyChange.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a yearly allowance', { yearlyAllowanceDays: 10 }],
+    ['carry-forward', { yearlyAllowanceDays: 10, carryForwardDays: 2 }],
+    ['first-year pro-rating', { prorateFirstYear: true }],
+  ])('refuses a comp-off type created with %s (400)', async (_what, extra) => {
+    const { service, tx } = setup();
+    await expect(
+      service.createType(OWNER, {
+        name: 'Comp-off',
+        paid: true,
+        compOff: true,
+        ...extra,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.leaveType.create).not.toHaveBeenCalled();
+    expect(tx.leavePolicyChange.create).not.toHaveBeenCalled();
+  });
+
+  it('renaming only by letter case checks the name against other types, not itself', async () => {
+    const { service, tx } = setup({ type: casual });
+    const saved = await service.updateType(OWNER, TYPE, { name: 'casual' });
+    expect(saved.name).toBe('casual');
+    expect(tx.leaveType.findFirst).toHaveBeenCalledWith({
+      where: {
+        agencyId: OWNER.agencyId,
+        name: { equals: 'casual', mode: 'insensitive' },
+        id: { not: TYPE },
+      },
+      select: { id: true },
+    });
+    expect(tx.leaveType.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the type by id and agency, so another agency sees 404', async () => {
+    const { service, tx } = setup({ type: null });
+    await expect(
+      service.updateType(OWNER, TYPE, { name: 'X' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(tx.leaveType.findUnique).toHaveBeenCalledWith({
+      where: { id: TYPE, agencyId: OWNER.agencyId },
+      select: expect.any(Object),
+    });
+  });
+
+  it('returns the current row and writes nothing for an empty edit', async () => {
+    const { service, tx } = setup({ type: casual });
+    const same = await service.updateType(OWNER, TYPE, {});
+    expect(same).toEqual(casual);
+    expect(tx.leaveType.update).not.toHaveBeenCalled();
+    expect(tx.leavePolicyChange.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps a type with no allowance capless when only its name changes', async () => {
+    const capless = { ...casual, yearlyAllowanceDays: null };
+    const { service, tx } = setup({ type: capless });
+    await service.updateType(OWNER, TYPE, { name: 'Casual 2' });
+    expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      name: 'Casual 2',
+      yearlyAllowanceDays: null,
+      carryForwardDays: 0,
+      prorateFirstYear: false,
+    });
+  });
+
+  it('drops carry-forward and pro-rating when an unpaid edit removes the allowance', async () => {
+    const carrying = {
+      ...casual,
+      carryForwardDays: 3,
+      prorateFirstYear: true,
+    };
+    const { service, tx } = setup({ type: carrying });
+    await service.updateType(OWNER, TYPE, { paid: false });
+    expect(tx.leaveType.update.mock.calls[0][0].data).toMatchObject({
+      paid: false,
+      yearlyAllowanceDays: null,
+      carryForwardDays: 0,
+      prorateFirstYear: false,
+    });
+    expect(
+      tx.leavePolicyChange.create.mock.calls[0][0].data.fromValue,
+    ).toMatchObject({ carryForwardDays: 3, prorateFirstYear: true });
+  });
+
+  it('lists only inactive types for active=false, and no active term when it is left out', async () => {
+    const { service, prisma } = setup();
+    await service.listTypes(OWNER, { page: 1, pageSize: 20, active: false });
+    expect(prisma.leaveType.findMany.mock.calls[0][0].where).toEqual({
+      agencyId: OWNER.agencyId,
+      active: false,
+    });
+    expect(prisma.leaveType.count).toHaveBeenLastCalledWith({
+      where: { agencyId: OWNER.agencyId, active: false },
+    });
+    await service.listTypes(OWNER, { page: 1, pageSize: 20 });
+    expect(prisma.leaveType.findMany.mock.calls[1][0].where).toEqual({
+      agencyId: OWNER.agencyId,
+    });
+  });
+
+  it('collapses holiday departments that differ by case or spacing and drops empty ones', async () => {
+    const { service, tx } = setup({ holiday: null });
+    const res = await service.createHoliday(OWNER, {
+      date: '2026-12-25',
+      name: 'Christmas',
+      departments: ['Sales', '  sales ', '', 'HR'],
+    });
+    expect(tx.holiday.create.mock.calls[0][0].data.departments).toEqual([
+      'Sales',
+      'HR',
+    ]);
+    expect(res.departments).toEqual(['Sales', 'HR']);
+    expect(tx.leavePolicyChange.create.mock.calls[0][0].data.toValue).toEqual({
+      date: '2026-12-25',
+      name: 'Christmas',
+      departments: ['Sales', 'HR'],
+    });
+  });
+
+  it('writes no departments key in the audit value of a holiday for everyone', async () => {
+    const { service, tx } = setup({ holiday: null });
+    await service.createHoliday(OWNER, {
+      date: '2026-12-25',
+      name: 'Christmas',
+      departments: [],
+    });
+    const toValue = tx.leavePolicyChange.create.mock.calls[0][0].data.toValue;
+    expect(toValue).toEqual({ date: '2026-12-25', name: 'Christmas' });
+    expect(toValue).not.toHaveProperty('departments');
+  });
+
+  it('locks the agency holidays and looks the date up inside the agency', async () => {
+    const { service, tx } = setup({ holiday: null });
+    await service.createHoliday(OWNER, { date: '2026-12-25', name: 'X' });
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(tx.holiday.findUnique.mock.calls[0][0].where).toEqual({
+      agencyId_date: {
+        agencyId: OWNER.agencyId,
+        date: new Date('2026-12-25T00:00:00Z'),
+      },
+    });
+  });
+
+  it('lists holidays with no year and no query under the agency alone, and maps dates', async () => {
+    const { service, prisma } = setup();
+    prisma.holiday.findMany.mockResolvedValue([
+      {
+        id: 'h1',
+        date: new Date('2026-01-26T00:00:00Z'),
+        name: 'Republic Day',
+        departments: ['Sales'],
+      },
+    ]);
+    prisma.holiday.count.mockResolvedValue(1);
+    const res = await service.listHolidays(OWNER, { page: 3, pageSize: 10 });
+    const args = prisma.holiday.findMany.mock.calls[0][0];
+    expect(args.where).toEqual({ agencyId: OWNER.agencyId });
+    expect(args.skip).toBe(20);
+    expect(args.take).toBe(10);
+    expect(prisma.holiday.count).toHaveBeenCalledWith({
+      where: { agencyId: OWNER.agencyId },
+    });
+    expect(res).toEqual({
+      items: [
+        {
+          id: 'h1',
+          date: '2026-01-26',
+          name: 'Republic Day',
+          departments: ['Sales'],
+        },
+      ],
+      total: 1,
+      page: 3,
+      pageSize: 10,
+    });
+  });
+
+  it('deletes a holiday inside the caller agency', async () => {
+    const { service, tx } = setup({
+      holiday: { id: 'h1', date: new Date('2026-12-25T00:00:00Z'), name: 'X' },
+    });
+    await service.deleteHoliday(OWNER, 'h1');
+    expect(tx.holiday.findUnique.mock.calls[0][0].where).toEqual({
+      id: 'h1',
+      agencyId: OWNER.agencyId,
+    });
+    expect(tx.holiday.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'h1', agencyId: OWNER.agencyId },
+    });
+  });
+});
+
+describe('LeavePolicyService day rules, change log and weekly offs (r2-23)', () => {
+  const holidays = [
+    {
+      date: new Date('2026-12-25T00:00:00Z'),
+      name: 'Christmas',
+      departments: [],
+    },
+    {
+      date: new Date('2026-12-26T00:00:00Z'),
+      name: 'Sales kickoff',
+      departments: ['Sales'],
+    },
+  ];
+
+  it('adds the holidays of the department on top of those for everyone', async () => {
+    const { service, prisma } = setup();
+    prisma.holiday.findMany.mockResolvedValue(holidays);
+    const sales = await service.rules(
+      OWNER.agencyId,
+      '2026-12-01',
+      '2026-12-31',
+      undefined,
+      ' sales ',
+    );
+    expect([...sales.holidays.entries()]).toEqual([
+      ['2026-12-25', 'Christmas'],
+      ['2026-12-26', 'Sales kickoff'],
+    ]);
+    const none = await service.rules(
+      OWNER.agencyId,
+      '2026-12-01',
+      '2026-12-31',
+    );
+    expect([...none.holidays.keys()]).toEqual(['2026-12-25']);
+    const other = await service.rules(
+      OWNER.agencyId,
+      '2026-12-01',
+      '2026-12-31',
+      undefined,
+      'HR',
+    );
+    expect([...other.holidays.keys()]).toEqual(['2026-12-25']);
+  });
+
+  it('falls back to the shipped weekly offs and reads in the agency and range', async () => {
+    const { service, prisma } = setup({ policy: null });
+    prisma.holiday.findMany.mockResolvedValue(holidays);
+    const rules = await service.agencyRules(
+      OWNER.agencyId,
+      '2026-12-01',
+      '2026-12-31',
+    );
+    expect(rules.weeklyOffs).toEqual([0]);
+    expect(rules.holidays.get('2026-12-26')).toEqual({
+      name: 'Sales kickoff',
+      departments: ['Sales'],
+    });
+    expect(prisma.holiday.findMany).toHaveBeenCalledWith({
+      where: {
+        agencyId: OWNER.agencyId,
+        date: {
+          gte: new Date('2026-12-01T00:00:00Z'),
+          lte: new Date('2026-12-31T00:00:00Z'),
+        },
+      },
+      select: { date: true, name: true, departments: true },
+    });
+    expect(prisma.leavePolicy.findUnique).toHaveBeenCalledWith({
+      where: {
+        agencyId_singleton: { agencyId: OWNER.agencyId, singleton: true },
+      },
+      select: { weeklyOffDays: true },
+    });
+  });
+
+  it('lists the change log under the agency alone with no filters, sharing the where with the count', async () => {
+    const { service, prisma } = setup();
+    await service.changes(OWNER, { page: 2, pageSize: 5 });
+    const args = prisma.leavePolicyChange.findMany.mock.calls[0][0];
+    expect(args.where).toEqual({ agencyId: OWNER.agencyId });
+    expect(args.skip).toBe(5);
+    expect(args.take).toBe(5);
+    expect(args.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+    expect(prisma.leavePolicyChange.count).toHaveBeenCalledWith({
+      where: { agencyId: OWNER.agencyId },
+    });
+  });
+
+  it('filters the change log by subject alone', async () => {
+    const { service, prisma } = setup();
+    await service.changes(OWNER, { page: 1, pageSize: 20, subject: 'HOLIDAY' });
+    expect(prisma.leavePolicyChange.findMany.mock.calls[0][0].where).toEqual({
+      agencyId: OWNER.agencyId,
+      subject: 'HOLIDAY',
+    });
+  });
+
+  it('stores a first weekly-off set sorted, naming the days, from the Sunday default', async () => {
+    const { service, tx } = setup({ policy: null });
+    await service.setWeeklyOffs(OWNER, [5, 0, 6]);
+    expect(tx.leavePolicy.upsert).toHaveBeenCalledWith({
+      where: {
+        agencyId_singleton: { agencyId: OWNER.agencyId, singleton: true },
+      },
+      create: {
+        agencyId: OWNER.agencyId,
+        singleton: true,
+        weeklyOffDays: [0, 5, 6],
+        updatedById: OWNER.id,
+      },
+      update: { weeklyOffDays: [0, 5, 6], updatedById: OWNER.id },
+    });
+    expect(tx.leavePolicyChange.create.mock.calls[0][0].data).toEqual({
+      subject: 'WEEKLY_OFF',
+      label: 'Weekly offs',
+      fromValue: { days: [0], names: ['Sunday'] },
+      toValue: { days: [0, 5, 6], names: ['Sunday', 'Friday', 'Saturday'] },
+      agencyId: OWNER.agencyId,
+      changedById: OWNER.id,
+    });
+    expect(String(tx.$executeRaw.mock.calls[0][0])).toContain(
+      'pg_advisory_xact_lock',
     );
   });
 });

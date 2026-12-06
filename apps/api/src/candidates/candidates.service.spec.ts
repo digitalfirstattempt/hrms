@@ -9,12 +9,22 @@ import { PROFILE_READ_WINDOW_MINUTES } from '../common/sensitive-read.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
+  ageFilters,
   candidateSearch,
   CandidatesService,
   createdFilters,
   EMAIL_TAKEN,
+  fieldsFor,
   PHONE_TAKEN,
 } from './candidates.service.js';
+import {
+  candidateScope,
+  candidateWriteScope,
+  submissionScope,
+} from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import type { ListCandidatesQuery } from './dto/list-candidates.query.js';
+import { resumeText } from './resume-text.js';
 import { RESUME_MAX_BYTES } from './resume-file.js';
 import { RESUME_TOO_LARGE } from './resume-upload.interceptor.js';
 
@@ -1195,5 +1205,948 @@ describe('createdFilters (T-2335, ORG-028)', () => {
     expect(() => createdFilters('2026-03-11', '2026-03-10')).toThrow(
       BadRequestException,
     );
+  });
+});
+
+vi.mock('./resume-text.js', () => ({ resumeText: vi.fn() }));
+
+describe('CandidatesService more rules (T-302, T-986, T-2056)', () => {
+  const PHONE = '9876543210';
+  const baseRow = {
+    id,
+    code: 101,
+    name: 'Deepa',
+    phone: PHONE,
+    email: null,
+    customFields: {},
+    createdAt: new Date('2026-10-10T10:00:00Z'),
+    archivedAt: null,
+    resumeFileName: null,
+    resumeMimeType: null,
+    resumeSizeBytes: null,
+    resumeUploadedAt: null,
+    dateOfBirth: null,
+  };
+
+  function build() {
+    const tx = {
+      $queryRaw: vi.fn(async () => [{ customFields: {} }] as unknown[]),
+      candidate: { update: vi.fn(async () => ({})) },
+      candidateCustomValueChange: { create: vi.fn(async () => ({})) },
+    };
+    const storage = {
+      newKey: vi.fn(() => 'new.pdf'),
+      write: vi.fn(async () => undefined),
+      remove: vi.fn(async () => undefined),
+      read: vi.fn(),
+    };
+    const limits = { assertWithin: vi.fn(async () => undefined) };
+    const prisma = {
+      customField: {
+        findMany: vi.fn(
+          async (_args: { where: Record<string, unknown> }) => [] as unknown[],
+        ),
+      },
+      candidate: {
+        findFirst: vi.fn(async () => ({ resumeKey: null }) as unknown),
+        findMany: vi.fn(async (_args?: unknown) => [] as unknown[]),
+        count: vi.fn(async () => 0),
+        create: vi.fn(async () => baseRow as unknown),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+        findUniqueOrThrow: vi.fn(async () => baseRow as unknown),
+      },
+      submission: { findMany: vi.fn(async () => [] as unknown[]) },
+      $transaction: vi.fn(async (arg: unknown) =>
+        typeof arg === 'function'
+          ? (arg as (t: typeof tx) => unknown)(tx)
+          : Promise.all(arg as Promise<unknown>[]),
+      ),
+    };
+    const service = new CandidatesService(
+      prisma as unknown as PrismaService,
+      storage as unknown as FileStorageService,
+      limits as never,
+    );
+    return { prisma, tx, storage, limits, service };
+  }
+
+  const listQuery = (extra: Record<string, unknown> = {}) =>
+    ({ page: 1, pageSize: 20, ...extra }) as ListCandidatesQuery;
+  const firstFilters = (
+    prisma: ReturnType<typeof build>['prisma'],
+  ): object[] => {
+    const call = prisma.candidate.findMany.mock.calls[0] as unknown as [
+      { where: { AND: object[] } },
+    ];
+    return call[0].where.AND;
+  };
+
+  describe('birth date', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('refuses a date in the future on create and on update, before any write', async () => {
+      const { prisma, service } = build();
+      await expect(
+        service.create(caller, {
+          name: 'Deepa',
+          phone: PHONE,
+          dateOfBirth: '2099-01-01',
+        }),
+      ).rejects.toThrow('The date of birth cannot be in the future.');
+      await expect(
+        service.update(caller, id, { dateOfBirth: '2099-01-01' }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.candidate.create).not.toHaveBeenCalled();
+      expect(prisma.candidate.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('accepts today in India (a day ahead of UTC) and tomorrow is refused', async () => {
+      vi.useFakeTimers();
+      // 19:00 UTC on 6 Dec is 00:30 on 7 Dec in India.
+      vi.setSystemTime(new Date('2026-12-06T19:00:00.000Z'));
+      const { prisma, service } = build();
+      await service.create(caller, {
+        name: 'Deepa',
+        phone: PHONE,
+        dateOfBirth: '2026-12-07',
+      });
+      expect(prisma.candidate.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            dateOfBirth: new Date('2026-12-07T00:00:00.000Z'),
+          }),
+        }),
+      );
+      await expect(
+        service.create(caller, {
+          name: 'Deepa',
+          phone: '9876543211',
+          dateOfBirth: '2026-12-08',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('clears the column with null and leaves it alone when omitted', async () => {
+      const { prisma, service } = build();
+      await service.update(caller, id, { dateOfBirth: null });
+      expect(prisma.candidate.updateMany).toHaveBeenLastCalledWith({
+        where: { id, archivedAt: null },
+        data: { dateOfBirth: null },
+      });
+      await service.update(caller, id, { name: 'Deepa K' });
+      expect(prisma.candidate.updateMany).toHaveBeenLastCalledWith({
+        where: { id, archivedAt: null },
+        data: { name: 'Deepa K' },
+      });
+    });
+  });
+
+  describe('ageFilters', () => {
+    const now = new Date('2026-12-06T19:00:00.000Z'); // 7 Dec in India
+
+    it('adds no clause without an age', () => {
+      expect(ageFilters(undefined, undefined, now)).toEqual([]);
+    });
+
+    it('is 400 on maxAge when the lowest age is above the highest, and accepts equal ages', () => {
+      let thrown: unknown;
+      try {
+        ageFilters(30, 20, now);
+      } catch (e) {
+        thrown = e;
+      }
+      expect(thrown).toBeInstanceOf(BadRequestException);
+      expect((thrown as BadRequestException).getResponse()).toEqual({
+        statusCode: 400,
+        message: ['The lowest age cannot be above the highest age.'],
+        error: 'Bad Request',
+        fields: { maxAge: ['The lowest age cannot be above the highest age.'] },
+      });
+      expect(() => ageFilters(30, 30, now)).not.toThrow();
+    });
+
+    it('bounds the birth date from the India day', () => {
+      expect(ageFilters(25, undefined, now)).toEqual([
+        { dateOfBirth: { lte: new Date('2001-12-07T00:00:00.000Z') } },
+      ]);
+      expect(ageFilters(undefined, 30, now)).toEqual([
+        { dateOfBirth: { gt: new Date('1995-12-07T00:00:00.000Z') } },
+      ]);
+      expect(ageFilters(25, 30, now)).toEqual([
+        {
+          dateOfBirth: {
+            lte: new Date('2001-12-07T00:00:00.000Z'),
+            gt: new Date('1995-12-07T00:00:00.000Z'),
+          },
+        },
+      ]);
+    });
+
+    it('treats 0 as a real bound', () => {
+      expect(ageFilters(0, 0, now)).toEqual([
+        {
+          dateOfBirth: {
+            lte: new Date('2026-12-07T00:00:00.000Z'),
+            gt: new Date('2025-12-07T00:00:00.000Z'),
+          },
+        },
+      ]);
+    });
+  });
+
+  describe('list filters', () => {
+    it('starts with the caller scope and the archived filter, and adds nothing else by default', async () => {
+      const { prisma, service } = build();
+      await service.list(caller, listQuery());
+      expect(firstFilters(prisma)).toEqual([
+        candidateScope(caller),
+        { archivedAt: null },
+      ]);
+      expect(prisma.candidate.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          skip: 0,
+          take: 20,
+        }),
+      );
+    });
+
+    it('adds each simple filter only when given, and keeps a notice ceiling of 0', async () => {
+      const { prisma, service } = build();
+      await service.list(
+        caller,
+        listQuery({
+          maxNoticePeriodDays: 0,
+          ownerId: 'o1',
+          vendorId: 'v1',
+          source: 'REFERRAL',
+          gender: 'FEMALE',
+        }),
+      );
+      expect(firstFilters(prisma)).toEqual([
+        candidateScope(caller),
+        { archivedAt: null },
+        { noticePeriodDays: { lte: 0 } },
+        { ownerId: 'o1' },
+        { vendorId: 'v1' },
+        { source: 'REFERRAL' },
+        { gender: 'FEMALE' },
+      ]);
+    });
+
+    it('puts stage, status and client in one live submission the caller can see', async () => {
+      const { prisma, service } = build();
+      await service.list(
+        caller,
+        listQuery({ stage: 'INTERVIEW', status: 'ACTIVE', clientId: 'c1' }),
+      );
+      expect(firstFilters(prisma)).toContainEqual({
+        submissions: {
+          some: {
+            AND: [
+              submissionScope(caller),
+              LIVE_SUBMISSION,
+              { stage: 'INTERVIEW' },
+              { status: 'ACTIVE' },
+              { requirement: { clientId: 'c1' } },
+            ],
+          },
+        },
+      });
+    });
+
+    it('adds the age and added-between bounds', async () => {
+      const { prisma, service } = build();
+      await service.list(
+        caller,
+        listQuery({ minAge: 20, createdFrom: '2026-03-10' }),
+      );
+      const filters = firstFilters(prisma);
+      expect(filters).toContainEqual({
+        dateOfBirth: { lte: expect.any(Date) },
+      });
+      expect(filters).toContainEqual({
+        createdAt: { gte: new Date('2026-03-09T18:30:00.000Z') },
+      });
+    });
+
+    it('is 400 on customField when a custom value comes without a field, and reads nothing', async () => {
+      const { prisma, service } = build();
+      let thrown: unknown;
+      try {
+        await service.list(caller, listQuery({ customValue: 'x' }));
+      } catch (e) {
+        thrown = e;
+      }
+      expect(thrown).toBeInstanceOf(BadRequestException);
+      expect((thrown as BadRequestException).getResponse()).toMatchObject({
+        fields: { customField: ['Choose the field to filter by.'] },
+      });
+      expect(prisma.candidate.findMany).not.toHaveBeenCalled();
+      expect(prisma.candidate.count).not.toHaveBeenCalled();
+    });
+
+    it('filters by a live custom field the role may see', async () => {
+      const { prisma, service } = build();
+      prisma.customField.findMany.mockResolvedValue([
+        { id: 'f1', label: 'Languages', type: 'TEXT', options: [] },
+      ]);
+      await service.list(
+        caller,
+        listQuery({ customField: 'f1', customValue: 'Hindi' }),
+      );
+      expect(prisma.customField.findMany).toHaveBeenCalledWith({
+        where: fieldsFor(caller.agencyId, caller.role),
+        select: { id: true, label: true, type: true, options: true },
+      });
+      expect(firstFilters(prisma)).toContainEqual({
+        customFields: { path: ['f1'], string_contains: 'Hindi' },
+      });
+    });
+
+    it('is 400 for a custom field that is hidden, archived or unknown', async () => {
+      const { prisma, service } = build();
+      await expect(
+        service.list(
+          caller,
+          listQuery({ customField: 'gone', customValue: 'x' }),
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.candidate.findMany).not.toHaveBeenCalled();
+    });
+
+    it('reads no field definitions without a custom field or sort', async () => {
+      const { prisma, service } = build();
+      await service.list(caller, listQuery());
+      expect(prisma.customField.findMany).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({ label: true }),
+        }),
+      );
+    });
+  });
+
+  describe('list sorted by a custom field', () => {
+    const def = { id: 'f-num', label: 'Score', type: 'NUMBER', options: [] };
+    const found = (...values: (number | null)[]) =>
+      values.map((v, i) => ({
+        id: `c${i}`,
+        customFields: v === null ? {} : { 'f-num': v },
+      }));
+
+    function withFound(
+      ctx: ReturnType<typeof build>,
+      values: (number | null)[],
+    ) {
+      ctx.prisma.customField.findMany.mockImplementation(
+        async (args: { where: Record<string, unknown> }) =>
+          'hiddenFromRoles' in args.where ? [] : [def],
+      );
+      ctx.prisma.candidate.findMany
+        .mockResolvedValueOnce(found(...values))
+        .mockImplementationOnce(async (args: unknown) =>
+          (
+            args as { where: { AND: [unknown, { id: { in: string[] } }] } }
+          ).where.AND[1].id.in.map((i) => ({ ...baseRow, id: i })),
+        );
+    }
+
+    it.each([
+      ['asc', ['c2', 'c0', 'c1']], // 2, 5, blank
+      ['desc', ['c0', 'c2', 'c1']], // 5, 2, blank
+    ] as const)('puts blanks last when sorting %s', async (dir, expected) => {
+      const ctx = build();
+      withFound(ctx, [5, null, 2]);
+      const out = await ctx.service.list(
+        caller,
+        listQuery({ sortField: 'f-num', sortDir: dir }),
+      );
+      expect(out.items.map((i) => i.id)).toEqual(expected);
+      expect(out.total).toBe(3);
+    });
+
+    it('keeps the newest first among equal values', async () => {
+      const ctx = build();
+      withFound(ctx, [3, 3, 3]);
+      const out = await ctx.service.list(
+        caller,
+        listQuery({ sortField: 'f-num' }),
+      );
+      expect(out.items.map((i) => i.id)).toEqual(['c0', 'c1', 'c2']);
+    });
+
+    it('reads the ids and values bounded by CUSTOM_SORT_MAX + 1 in the list order', async () => {
+      const ctx = build();
+      withFound(ctx, [1]);
+      await ctx.service.list(caller, listQuery({ sortField: 'f-num' }));
+      expect(ctx.prisma.candidate.findMany).toHaveBeenNthCalledWith(1, {
+        where: { AND: [candidateScope(caller), { archivedAt: null }] },
+        select: { id: true, customFields: true },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        take: 5001,
+      });
+    });
+
+    it('refuses more than 5000 matches with 400 and accepts exactly 5000', async () => {
+      const over = build();
+      withFound(
+        over,
+        Array.from({ length: 5001 }, () => 1),
+      );
+      await expect(
+        over.service.list(caller, listQuery({ sortField: 'f-num' })),
+      ).rejects.toThrow(/more than 5000/);
+      const exact = build();
+      withFound(
+        exact,
+        Array.from({ length: 5000 }, () => 1),
+      );
+      const out = await exact.service.list(
+        caller,
+        listQuery({ sortField: 'f-num' }),
+      );
+      expect(out.total).toBe(5000);
+      expect(out.items).toHaveLength(20);
+    });
+
+    it('returns empty items with the real total for a page past the end, without a second read', async () => {
+      const ctx = build();
+      withFound(ctx, [1, 2, 3, 4]);
+      const out = await ctx.service.list(
+        caller,
+        listQuery({ sortField: 'f-num', page: 3, pageSize: 2 }),
+      );
+      expect(out).toEqual({ items: [], total: 4, page: 3, pageSize: 2 });
+      expect(ctx.prisma.candidate.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('cuts the page after ordering and reads only those ids under the same where', async () => {
+      const ctx = build();
+      withFound(ctx, [4, 3, 2, 1]);
+      const out = await ctx.service.list(
+        caller,
+        listQuery({ sortField: 'f-num', page: 2, pageSize: 2 }),
+      );
+      expect(out.items.map((i) => i.id)).toEqual(['c1', 'c0']);
+      expect(ctx.prisma.candidate.findMany).toHaveBeenNthCalledWith(2, {
+        where: {
+          AND: [
+            { AND: [candidateScope(caller), { archivedAt: null }] },
+            { id: { in: ['c1', 'c0'] } },
+          ],
+        },
+        select: expect.any(Object),
+      });
+    });
+
+    it('is 400 for a sort field that is not a live field', async () => {
+      const ctx = build();
+      await expect(
+        ctx.service.list(caller, listQuery({ sortField: 'gone' })),
+      ).rejects.toThrow(BadRequestException);
+      expect(ctx.prisma.candidate.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('hiding custom values by role', () => {
+    const rowWith = {
+      ...baseRow,
+      customFields: { fA: 'a', fB: 'b' },
+    };
+
+    it('drops the values hidden from the caller role and keeps the rest', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany.mockResolvedValue([rowWith]);
+      prisma.customField.findMany.mockResolvedValue([{ id: 'fB' }]);
+      const out = await service.list({ ...caller, role: 'TL' }, listQuery());
+      expect(prisma.customField.findMany).toHaveBeenCalledWith({
+        where: {
+          agencyId: caller.agencyId,
+          entity: 'CANDIDATE',
+          hiddenFromRoles: { has: 'TL' },
+        },
+        select: { id: true },
+      });
+      expect(out.items[0]?.customFields).toEqual({ fA: 'a' });
+    });
+
+    it('returns every value to the Owner without reading the hidden list', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany.mockResolvedValue([rowWith]);
+      const out = await service.list({ ...caller, role: 'BOSS' }, listQuery());
+      expect(out.items[0]?.customFields).toEqual({ fA: 'a', fB: 'b' });
+      expect(prisma.customField.findMany).not.toHaveBeenCalled();
+    });
+
+    it('returns every value when nothing is hidden', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany.mockResolvedValue([rowWith]);
+      const out = await service.list(caller, listQuery());
+      expect(out.items[0]?.customFields).toEqual({ fA: 'a', fB: 'b' });
+    });
+  });
+
+  describe('checkDuplicates', () => {
+    it('lists only the matches inside the scope but flags both fields', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany
+        .mockResolvedValueOnce([
+          { id: 'in-scope', phone: PHONE, email: null },
+          { id: 'out-of-scope', phone: '9000000000', email: 'd@e.test' },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: 'in-scope',
+            code: 5,
+            name: 'Deepa',
+            phone: PHONE,
+            email: null,
+            archivedAt: new Date('2026-11-01T00:00:00.000Z'),
+          },
+        ]);
+      const out = await service.checkDuplicates(caller, {
+        phone: PHONE,
+        email: 'd@e.test',
+      });
+      expect(prisma.candidate.findMany).toHaveBeenNthCalledWith(2, {
+        where: {
+          AND: [
+            { id: { in: ['in-scope', 'out-of-scope'] } },
+            candidateScope(caller),
+          ],
+        },
+        select: expect.any(Object),
+        orderBy: { code: 'asc' },
+      });
+      expect(out.phoneTaken).toBe(true);
+      expect(out.emailTaken).toBe(true);
+      expect(out.matches).toEqual([
+        expect.objectContaining({
+          id: 'in-scope',
+          archivedAt: '2026-11-01T00:00:00.000Z',
+        }),
+      ]);
+    });
+
+    it('sets archivedAt to null for an active match', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany
+        .mockResolvedValueOnce([{ id: 'x', phone: PHONE, email: null }])
+        .mockResolvedValueOnce([
+          {
+            id: 'x',
+            code: 1,
+            name: 'D',
+            phone: PHONE,
+            email: null,
+            archivedAt: null,
+          },
+        ]);
+      const out = await service.checkDuplicates(caller, { phone: PHONE });
+      expect(out.matches[0]?.archivedAt).toBeNull();
+      expect(out.emailTaken).toBe(false);
+    });
+
+    it('queries nothing and flags nothing with no phone or email', async () => {
+      const { prisma, service } = build();
+      const out = await service.checkDuplicates(caller, {});
+      expect(prisma.candidate.findMany).not.toHaveBeenCalled();
+      expect(out).toEqual({
+        phoneTaken: false,
+        emailTaken: false,
+        matches: [],
+      });
+    });
+  });
+
+  describe('update rules', () => {
+    it('refuses a vendor remark on a candidate with no vendor, and writes nothing', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findFirst
+        .mockResolvedValueOnce({ resumeKey: null })
+        .mockResolvedValueOnce({ vendorId: null });
+      await expect(
+        service.update(caller, id, { vendorRemark: 'x' }),
+      ).rejects.toThrow(
+        'This candidate was not submitted by a vendor, so there is no vendor to leave a remark for.',
+      );
+      expect(prisma.candidate.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('allows clearing a vendor remark (null) on a candidate with no vendor without a second lookup', async () => {
+      const { prisma, service } = build();
+      await service.update(caller, id, { vendorRemark: null });
+      expect(prisma.candidate.findFirst).toHaveBeenCalledTimes(1);
+      expect(prisma.candidate.updateMany).toHaveBeenCalled();
+    });
+
+    it('refuses to change the source of a vendor candidate, and accepts VENDOR', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findFirst
+        .mockResolvedValueOnce({ resumeKey: null })
+        .mockResolvedValueOnce({ vendorId: 'v1' });
+      await expect(
+        service.update(caller, id, { source: 'REFERRAL' }),
+      ).rejects.toThrow(
+        'A candidate a vendor sent keeps Vendor as the source.',
+      );
+      expect(prisma.candidate.updateMany).not.toHaveBeenCalled();
+      prisma.candidate.findFirst
+        .mockResolvedValueOnce({ resumeKey: null })
+        .mockResolvedValueOnce({ vendorId: 'v1' });
+      await service.update(caller, id, { source: 'VENDOR' });
+      expect(prisma.candidate.updateMany).toHaveBeenCalledWith({
+        where: { id, archivedAt: null },
+        data: { source: 'VENDOR' },
+      });
+    });
+
+    it('allows any source on a candidate without a vendor', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findFirst
+        .mockResolvedValueOnce({ resumeKey: null })
+        .mockResolvedValueOnce({ vendorId: null });
+      await service.update(caller, id, { source: 'REFERRAL' });
+      expect(prisma.candidate.updateMany).toHaveBeenCalled();
+    });
+
+    it('is 404 before any check when the candidate is outside the write scope', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findFirst.mockResolvedValueOnce(null);
+      await expect(service.update(caller, id, { name: 'x' })).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.candidate.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [{ id }, candidateWriteScope(caller), { archivedAt: null }],
+        },
+        select: { resumeKey: true, resumeFileName: true, resumeMimeType: true },
+      });
+      expect(prisma.candidate.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('is 409 on a phone held by another candidate, and the check names the agency and skips the edited row', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany.mockResolvedValue([
+        { id: 'other', phone: PHONE, email: null },
+      ]);
+      await expect(
+        service.update(caller, id, { phone: PHONE }),
+      ).rejects.toThrow(new ConflictException(PHONE_TAKEN));
+      expect(prisma.candidate.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { OR: [{ phone: PHONE }] },
+            { agencyId: caller.agencyId },
+            { id: { not: id } },
+          ],
+        },
+        select: { id: true, phone: true, email: true },
+        take: 2,
+      });
+      expect(prisma.candidate.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('re-reads the row with the caller columns and hides values hidden from the role', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findUniqueOrThrow.mockResolvedValue({
+        ...baseRow,
+        customFields: { fA: 'a', fB: 'b' },
+      });
+      prisma.customField.findMany.mockResolvedValue([{ id: 'fB' }]);
+      const out = await service.update(caller, id, { name: 'Deepa K' });
+      expect(out.customFields).toEqual({ fA: 'a' });
+    });
+  });
+
+  describe('create', () => {
+    it('forces the VENDOR source and stores the vendor fields for a vendor submission', async () => {
+      const { prisma, service } = build();
+      const consent = new Date('2026-10-15T09:00:00Z');
+      await service.create(
+        caller,
+        { name: 'Deepa', phone: PHONE, source: 'REFERRAL' },
+        undefined,
+        {
+          vendorId: 'v1',
+          vendorConsentAt: consent,
+          submittedByVendorUserId: 'login-1',
+          vendorRecruiterId: 'rec-1',
+        },
+      );
+      expect(prisma.candidate.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            name: 'Deepa',
+            phone: PHONE,
+            source: 'VENDOR',
+            ownerId: caller.id,
+            agencyId: caller.agencyId,
+            vendorId: 'v1',
+            vendorConsentAt: consent,
+            submittedByVendorUserId: 'login-1',
+            vendorRecruiterId: 'rec-1',
+          },
+        }),
+      );
+    });
+
+    it('leaves an undefined vendor recruiter out of the data', async () => {
+      const { prisma, service } = build();
+      await service.create(caller, { name: 'Deepa', phone: PHONE }, undefined, {
+        vendorId: 'v1',
+        vendorConsentAt: new Date(),
+        submittedByVendorUserId: null,
+      });
+      const data = (
+        prisma.candidate.create.mock.calls[0] as unknown as [
+          { data: Record<string, unknown> },
+        ]
+      )[0].data;
+      expect(data.vendorRecruiterId).toBeUndefined();
+      expect(data.source).toBe('VENDOR');
+    });
+
+    it('rethrows a P2002 that matches no phone or email as the raw error', async () => {
+      const { prisma, service } = build();
+      const raw = new Prisma.PrismaClientKnownRequestError('unique', {
+        code: 'P2002',
+        clientVersion: 'test',
+      });
+      prisma.candidate.create.mockRejectedValue(raw);
+      await expect(
+        service.create(caller, { name: 'Deepa', phone: PHONE }),
+      ).rejects.toBe(raw);
+    });
+
+    it('writes no custom value trail when no custom value was sent', async () => {
+      const { tx, prisma, service } = build();
+      await service.create(caller, { name: 'Deepa', phone: PHONE });
+      expect(tx.candidateCustomValueChange.create).not.toHaveBeenCalled();
+      expect(prisma.customField.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('archive', () => {
+    it('is 404 for a candidate archived between the check and the write, and does not re-read', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.archive(caller, id)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.candidate.findUniqueOrThrow).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('parseResume', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('refuses a missing, an empty and a wrong-type file', async () => {
+      const { service } = build();
+      await expect(service.parseResume(undefined)).rejects.toThrow(
+        'Choose a resume file to upload.',
+      );
+      await expect(
+        service.parseResume({ ...pdf, size: 0, buffer: Buffer.alloc(0) }),
+      ).rejects.toThrow('The resume file is empty.');
+      await expect(
+        service.parseResume({
+          originalname: 'Deepa.exe',
+          buffer: Buffer.from('MZ'),
+          size: 2,
+        }),
+      ).rejects.toThrow('The resume must be a PDF, DOC or DOCX file.');
+      expect(resumeText).not.toHaveBeenCalled();
+    });
+
+    it('answers textFound false with every field null for a blank text, and parses nothing', async () => {
+      const { service } = build();
+      vi.mocked(resumeText).mockResolvedValueOnce('   ');
+      expect(await service.parseResume(pdf)).toEqual({
+        textFound: false,
+        name: null,
+        phone: null,
+        email: null,
+        dateOfBirth: null,
+        gender: null,
+        skills: null,
+        education: null,
+        experienceMonths: null,
+      });
+      vi.mocked(resumeText).mockResolvedValueOnce(null);
+      expect((await service.parseResume(pdf)).textFound).toBe(false);
+    });
+
+    it('reads the text with the India day as today', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-06T19:00:00.000Z')); // 7 Dec in India
+      const { service } = build();
+      vi.mocked(resumeText).mockResolvedValueOnce(
+        'Deepa Sharma\nDOB: 07/12/2012',
+      );
+      const out = await service.parseResume(pdf);
+      expect(out).toMatchObject({
+        textFound: true,
+        name: 'Deepa Sharma',
+        // Born 14 years before the India day: accepted. With a UTC "today" the year would be the same, so
+        // check the boundary year itself.
+        dateOfBirth: '2012-12-07',
+      });
+    });
+
+    it('stores nothing: no storage write and no database call', async () => {
+      const { storage, prisma, service } = build();
+      vi.mocked(resumeText).mockResolvedValueOnce('Deepa');
+      await service.parseResume(pdf);
+      expect(storage.write).not.toHaveBeenCalled();
+      expect(prisma.candidate.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('storeResume', () => {
+    it('accepts a file of exactly RESUME_MAX_BYTES', async () => {
+      const { tx, storage, service } = build();
+      tx.$queryRaw.mockResolvedValue([
+        { resumeKey: null, resumeSizeBytes: null, agencyId: caller.agencyId },
+      ]);
+      const out = await service.storeResume(id, {
+        ...pdf,
+        size: RESUME_MAX_BYTES,
+      });
+      expect(out.sizeBytes).toBe(RESUME_MAX_BYTES);
+      expect(storage.write).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts only the growth over the replaced resume against the storage limit', async () => {
+      const { tx, limits, service } = build();
+      tx.$queryRaw.mockResolvedValue([
+        {
+          resumeKey: 'old.pdf',
+          resumeSizeBytes: 1_000_000,
+          agencyId: caller.agencyId,
+        },
+      ]);
+      await service.storeResume(id, { ...pdf, size: 1_500_000 });
+      expect(limits.assertWithin).toHaveBeenCalledWith(
+        tx,
+        caller.agencyId,
+        'STORAGE_BYTES',
+        500_000,
+      );
+    });
+
+    it('counts the whole size for a first upload', async () => {
+      const { tx, limits, service } = build();
+      tx.$queryRaw.mockResolvedValue([
+        { resumeKey: null, resumeSizeBytes: null, agencyId: caller.agencyId },
+      ]);
+      await service.storeResume(id, { ...pdf, size: 1_500_000 });
+      expect(limits.assertWithin).toHaveBeenCalledWith(
+        tx,
+        caller.agencyId,
+        'STORAGE_BYTES',
+        1_500_000,
+      );
+    });
+
+    it('passes a negative growth when the new file is smaller', async () => {
+      const { tx, limits, service } = build();
+      tx.$queryRaw.mockResolvedValue([
+        {
+          resumeKey: 'old.pdf',
+          resumeSizeBytes: 2_000_000,
+          agencyId: caller.agencyId,
+        },
+      ]);
+      await service.storeResume(id, { ...pdf, size: 1_000_000 });
+      expect(limits.assertWithin).toHaveBeenCalledWith(
+        tx,
+        caller.agencyId,
+        'STORAGE_BYTES',
+        -1_000_000,
+      );
+    });
+
+    it('deletes the new file, keeps the old one and writes no row when the storage limit is exceeded', async () => {
+      const { tx, storage, limits, service } = build();
+      tx.$queryRaw.mockResolvedValue([
+        {
+          resumeKey: 'old.pdf',
+          resumeSizeBytes: 1000,
+          agencyId: caller.agencyId,
+        },
+      ]);
+      const over = new BadRequestException('Storage is full.');
+      limits.assertWithin.mockRejectedValue(over);
+      await expect(service.storeResume(id, pdf)).rejects.toBe(over);
+      expect(storage.remove).toHaveBeenCalledTimes(1);
+      expect(storage.remove).toHaveBeenCalledWith('new.pdf');
+      expect(tx.candidate.update).not.toHaveBeenCalled();
+    });
+
+    it('is 404 and removes the new file when the candidate was archived before the lock', async () => {
+      const { tx, storage, service } = build();
+      tx.$queryRaw.mockResolvedValue([]);
+      await expect(service.storeResume(id, pdf)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(storage.remove).toHaveBeenCalledWith('new.pdf');
+    });
+  });
+
+  describe('downloadResume', () => {
+    it.each([
+      [
+        'no key',
+        {
+          resumeKey: null,
+          resumeFileName: 'a.pdf',
+          resumeMimeType: 'application/pdf',
+        },
+      ],
+      [
+        'no file name',
+        {
+          resumeKey: 'k',
+          resumeFileName: null,
+          resumeMimeType: 'application/pdf',
+        },
+      ],
+      [
+        'no mime type',
+        { resumeKey: 'k', resumeFileName: 'a.pdf', resumeMimeType: null },
+      ],
+    ])(
+      'is 404 for an incomplete resume row (%s) and reads no file',
+      async (_n, row) => {
+        const { prisma, storage, service } = build();
+        prisma.candidate.findFirst.mockResolvedValue(row);
+        await expect(service.downloadResume(caller, id)).rejects.toThrow(
+          'This candidate has no resume yet.',
+        );
+        expect(storage.read).not.toHaveBeenCalled();
+      },
+    );
+
+    it('reads the candidate under the read scope and the archived filter', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findFirst.mockResolvedValue(null);
+      await expect(service.downloadResume(caller, id)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.candidate.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [{ id }, candidateScope(caller), { archivedAt: null }],
+        },
+        select: { resumeKey: true, resumeFileName: true, resumeMimeType: true },
+      });
+    });
+  });
+
+  describe('candidateSearch', () => {
+    it('skips the phone and code clauses for plain text', () => {
+      const out = candidateSearch('Deepa');
+      expect(out.OR).toHaveLength(4);
+    });
   });
 });

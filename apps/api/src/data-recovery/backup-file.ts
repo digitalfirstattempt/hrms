@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { Readable } from 'node:stream';
+import { pipeline as pipelineWithCallback, Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -234,10 +234,14 @@ export async function restoreInScratch(
     );
     pending = [];
   };
-  const lines = createInterface({
-    input: createReadStream(path).pipe(createGunzip()),
-    crlfDelay: Infinity,
-  });
+  // pipeline destroys the gunzip stream with the file's read error (a missing or unreadable file), so the loop below
+  // rejects with it; a bare `.pipe()` would leave that error unhandled and stop the process.
+  const gunzip = pipelineWithCallback(
+    createReadStream(path),
+    createGunzip(),
+    () => undefined,
+  );
+  const lines = createInterface({ input: gunzip, crlfDelay: Infinity });
   for await (const line of lines) {
     const tab = line.indexOf('\t');
     const name = line.slice(0, tab);

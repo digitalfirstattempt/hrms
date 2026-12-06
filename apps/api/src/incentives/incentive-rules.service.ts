@@ -168,7 +168,7 @@ export class IncentiveRulesService {
     }
     await this.assertClient(caller, dto.clientId ?? null);
     const row = await this.prisma.$transaction(async (tx) => {
-      await this.lock(tx);
+      await this.lock(tx, caller.agencyId);
       const count = await tx.incentiveRule.count({
         where: { agencyId: caller.agencyId, archivedAt: null },
       });
@@ -216,7 +216,7 @@ export class IncentiveRulesService {
   ): Promise<IncentiveRuleResponse> {
     if (dto.clientId) await this.assertClient(caller, dto.clientId);
     const row = await this.prisma.$transaction(async (tx) => {
-      await this.lock(tx);
+      await this.lock(tx, caller.agencyId);
       const current = await this.editable(tx, caller, id);
       const from = fieldsOf(current);
       const next: Fields = {
@@ -274,7 +274,7 @@ export class IncentiveRulesService {
   /** Archives a rule: it raises nothing more and the incentives it raised stay. */
   async archive(caller: Caller, id: string): Promise<IncentiveRuleResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
-      await this.lock(tx);
+      await this.lock(tx, caller.agencyId);
       const current = await this.editable(tx, caller, id);
       await tx.incentiveRule.update({
         where: { id },
@@ -329,7 +329,8 @@ export class IncentiveRulesService {
     if (!found) throw new BadRequestException('Choose one of your clients.');
   }
 
-  private lock(tx: Prisma.TransactionClient) {
-    return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('incentive_rules'))`;
+  /** One lock per agency, so writes of unrelated agencies do not wait on each other (T-1500, D-780). */
+  private lock(tx: Prisma.TransactionClient, agencyId: string) {
+    return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`incentive_rules:${agencyId}`}))`;
   }
 }

@@ -522,7 +522,7 @@ export class MfaService {
     });
   }
 
-  /** Checks the password for a change that needs it. Counts against the email's password attempts like a sign-in. */
+  /** Checks the password for a change that needs it. It does not touch the throttle: the caller reserves a slot (`disableOwn` does). */
   async verifyPasswordOf(userId: string, password: string): Promise<boolean> {
     const found = await this.prisma.user.findFirst({
       where: { id: userId, archivedAt: null },

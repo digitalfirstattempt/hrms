@@ -5,7 +5,9 @@ import {
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { joiningWriteScope } from '../common/data-scope.js';
+import { joiningScope, joiningWriteScope } from '../common/data-scope.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -19,6 +21,7 @@ import {
 import {
   NO_DEADLINE_DAYS,
   NOT_DROPPED,
+  openReplacementCase,
   ReplacementCasesService,
 } from './replacement-cases.service.js';
 
@@ -31,6 +34,11 @@ vi.mock('../incentives/incentive-sync.js', async (importOriginal) => ({
   releaseIncentiveHold: vi.fn(),
   lapseReplacementIncentives: vi.fn(),
 }));
+const uniqueViolation = () =>
+  new Prisma.PrismaClientKnownRequestError('x', {
+    code: 'P2002',
+    clientVersion: '7',
+  });
 
 const AGENCY = '00000000-0000-4000-8000-000000000001';
 const NOW = new Date('2026-11-26T06:00:00.000Z');
@@ -529,5 +537,626 @@ describe('ReplacementCasesService.emails (T-2414)', () => {
       service.emails(caller(), 'case1', { page: 1, pageSize: 10 }),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.replacementReminderEmail.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReplacementCasesService branches (r2-20)', () => {
+  const caseRow = (over: Record<string, unknown> = {}) => ({
+    id: 'case1',
+    status: 'OPEN',
+    deadlineOn: day('2026-12-10'),
+    note: null,
+    createdAt: NOW,
+    closedAt: null,
+    openedBy: { id: 'me', name: 'Deepa' },
+    reminderEmails: [],
+    originalJoining: { ...brief, vendorPayouts: [] },
+    replacementJoining: null,
+    ...over,
+  });
+  const writableRow = (status = 'OPEN') => ({
+    status,
+    originalJoiningId: 'j1',
+    originalJoining: { submission: { requirement: { clientId: 'cl' } } },
+  });
+
+  function setup() {
+    const tx = {
+      replacementCase: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      incentive: { count: vi.fn().mockResolvedValue(0) },
+    };
+    const prisma = {
+      joining: { findFirst: vi.fn() },
+      replacementCase: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+        findFirst: vi.fn().mockResolvedValue(writableRow()),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(caseRow()),
+      },
+      replacementReminderEmail: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      $transaction: vi.fn((arg: unknown) =>
+        typeof arg === 'function'
+          ? (arg as (t: typeof tx) => unknown)(tx)
+          : Promise.all(arg as Promise<unknown>[]),
+      ),
+    };
+    vi.mocked(releaseDropHold).mockReset().mockResolvedValue(0);
+    vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(releaseIncentiveHold).mockReset().mockResolvedValue(0);
+    vi.mocked(lapseReplacementIncentives).mockReset().mockResolvedValue(1);
+    return {
+      prisma,
+      tx,
+      service: new ReplacementCasesService(prisma as unknown as PrismaService),
+    };
+  }
+
+  describe('list', () => {
+    const query = (over: Record<string, unknown> = {}) => ({
+      page: 1,
+      pageSize: 10,
+      ...over,
+    });
+
+    it('filters by status and candidate under the read scope, with the same where for count', async () => {
+      const { prisma, service } = setup();
+      await service.list(
+        caller('TL'),
+        query({ status: 'OPEN', candidateId: 'c1', page: 3, pageSize: 5 }),
+        NOW,
+      );
+      const where = {
+        AND: [
+          {
+            originalJoining: {
+              AND: [
+                joiningScope(caller('TL')),
+                { submission: LIVE_SUBMISSION },
+              ],
+            },
+          },
+          { status: 'OPEN' },
+          { originalJoining: { submission: { candidateId: 'c1' } } },
+        ],
+      };
+      expect(prisma.replacementCase.findMany).toHaveBeenCalledWith({
+        where,
+        select: expect.any(Object),
+        orderBy: [{ status: 'asc' }, { deadlineOn: 'asc' }, { id: 'asc' }],
+        skip: 10,
+        take: 5,
+      });
+      expect(prisma.replacementCase.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('adds no status or candidate term when none is given', async () => {
+      const { prisma, service } = setup();
+      const page = await service.list(caller(), query(), NOW);
+      expect(
+        prisma.replacementCase.findMany.mock.calls[0][0].where.AND,
+      ).toEqual([expect.any(Object), {}, {}]);
+      expect(page).toEqual({ items: [], total: 0, page: 1, pageSize: 10 });
+    });
+
+    it('counts days left for an open case in the India day, negative and overdue once past', async () => {
+      const { prisma, service } = setup();
+      prisma.replacementCase.findMany.mockResolvedValue([
+        caseRow({ id: 'late', deadlineOn: day('2026-12-01') }),
+        caseRow({ id: 'today', deadlineOn: day('2026-12-06') }),
+        caseRow({ id: 'soon', deadlineOn: day('2026-12-08') }),
+      ]);
+      // 20:00 UTC on 5 Dec is already 6 Dec in India.
+      const page = await service.list(
+        caller(),
+        query(),
+        new Date('2026-12-05T20:00:00Z'),
+      );
+      expect(page.items.map((i) => [i.id, i.daysLeft, i.overdue])).toEqual([
+        ['late', -5, true],
+        ['today', 0, false],
+        ['soon', 2, false],
+      ]);
+    });
+
+    it('has no days left or overdue for a closed case, and shows closedAt', async () => {
+      const { prisma, service } = setup();
+      prisma.replacementCase.findMany.mockResolvedValue([
+        caseRow({
+          status: 'FULFILLED',
+          deadlineOn: day('2026-12-01'),
+          closedAt: new Date('2026-12-03T10:00:00Z'),
+        }),
+      ]);
+      const [item] = (await service.list(caller(), query(), NOW)).items;
+      expect(item).toMatchObject({
+        daysLeft: null,
+        overdue: false,
+        closedAt: '2026-12-03T10:00:00.000Z',
+        createdAt: NOW.toISOString(),
+      });
+    });
+
+    it('has no replacement window without a replacement joining', async () => {
+      const { prisma, service } = setup();
+      prisma.replacementCase.findMany.mockResolvedValue([caseRow()]);
+      const [item] = (await service.list(caller(), query(), NOW)).items;
+      expect(item.replacementJoining).toBeNull();
+      expect(item.replacementEndsOn).toBeNull();
+      expect(item.closedAt).toBeNull();
+    });
+
+    it('restarts the period from the replacement’s joining day with the original’s length, or none without a stored end', async () => {
+      const { prisma, service } = setup();
+      const replacement = {
+        ...brief,
+        id: 'j2',
+        joiningDate: day('2026-12-10'),
+      };
+      prisma.replacementCase.findMany.mockResolvedValue([
+        caseRow({
+          id: 'a',
+          status: 'FULFILLED',
+          replacementJoining: replacement,
+          originalJoining: {
+            ...brief,
+            vendorPayouts: [{ replacementEndsOn: day('2027-01-30') }],
+          },
+        }),
+        caseRow({
+          id: 'b',
+          status: 'FULFILLED',
+          replacementJoining: replacement,
+        }),
+      ]);
+      const { items } = await service.list(caller(), query(), NOW);
+      // 2026-11-01 to 2027-01-30 is 90 days; 90 days after 2026-12-10 is 2027-03-10.
+      expect(items[0].replacementEndsOn).toBe('2027-03-10');
+      expect(items[0].replacementJoining).toEqual({
+        id: 'j2',
+        joiningDate: '2026-12-10',
+        candidate: brief.submission.candidate,
+      });
+      expect(items[1].replacementEndsOn).toBeNull();
+    });
+
+    it('shows the last sent reminder, or none', async () => {
+      const { prisma, service } = setup();
+      prisma.replacementCase.findMany.mockResolvedValue([
+        caseRow({
+          id: 'a',
+          reminderEmails: [
+            {
+              createdAt: new Date('2026-12-02T05:00:00Z'),
+              toEmails: 'rec@example.test',
+              sentBy: { id: 'me', name: 'Deepa' },
+            },
+          ],
+        }),
+        caseRow({ id: 'b' }),
+      ]);
+      const { items } = await service.list(caller(), query(), NOW);
+      expect(items[0].lastReminder).toEqual({
+        at: '2026-12-02T05:00:00.000Z',
+        by: { id: 'me', name: 'Deepa' },
+        to: 'rec@example.test',
+      });
+      expect(items[1].lastReminder).toBeNull();
+    });
+  });
+
+  describe('openReplacementCase', () => {
+    function opening(
+      joiningRow: ReturnType<typeof joining> | null,
+      existing: object | null = null,
+    ) {
+      const { prisma } = mock({
+        joining: joiningRow,
+        existing: existing ?? undefined,
+      });
+      return prisma;
+    }
+    const run = (prisma: ReturnType<typeof mock>['prisma'], now: Date = NOW) =>
+      openReplacementCase(
+        prisma as unknown as Prisma.TransactionClient,
+        { id: 'j1' },
+        'me',
+        now,
+      );
+
+    it('uses the joining’s drop day over the move to Dropped, and returns the placement', async () => {
+      const j = joining({ droppedOn: day('2026-11-18') });
+      j.submission.stageChanges = [
+        { createdAt: new Date('2026-11-20T10:00:00Z') },
+      ] as never;
+      const result = await run(opening(j));
+      expect(result).toMatchObject({
+        status: 'OPENED',
+        caseId: 'case1',
+        placement: {
+          joiningId: 'j1',
+          joiningDay: '2026-11-01',
+          dropDay: '2026-11-18',
+          replacementDays: 90,
+        },
+      });
+    });
+
+    it('falls back to the India day of the move to Dropped when the joining has no drop day', async () => {
+      // 20:00 UTC on 20 Nov is 21 Nov 01:30 in India.
+      const j = joining({ droppedOn: null });
+      j.submission.stageChanges = [
+        { createdAt: new Date('2026-11-20T20:00:00Z') },
+      ] as never;
+      const result = await run(opening(j));
+      expect(result).toMatchObject({
+        status: 'OPENED',
+        placement: { dropDay: '2026-11-21' },
+      });
+    });
+
+    it('is refused when no drop day is known at all', async () => {
+      const prisma = opening(joining({ droppedOn: null }));
+      const result = await run(prisma);
+      expect(result).toEqual({
+        status: 'REFUSED',
+        reason:
+          'No replacement is owed: the drop date is not known. Enter it on the joining first.',
+      });
+      expect(prisma.replacementCase.create).not.toHaveBeenCalled();
+    });
+
+    it('is refused when the JD is not approved, so the clause has no days', async () => {
+      const j = joining();
+      j.submission.requirement.approvalStatus = 'PENDING';
+      const result = await run(opening(j));
+      expect(result).toEqual({
+        status: 'REFUSED',
+        reason:
+          'No replacement is owed: this job has no approved replacement days.',
+      });
+    });
+
+    it('reads the rate snapshot instead of the live JD when one was taken', async () => {
+      const j = joining({ rateSnapshotAt: NOW, rateReplacementDays: 5 });
+      j.submission.requirement.approvalStatus = 'PENDING';
+      // Joined 1 Nov, dropped 20 Nov: outside a 5-day period.
+      const result = await run(opening(j));
+      expect(result).toMatchObject({
+        status: 'REFUSED',
+        reason: expect.stringContaining('after the 5-day replacement period'),
+      });
+    });
+
+    it('falls back to the client’s deadline days when the JD has none', async () => {
+      const j = joining({ rateSnapshotAt: NOW, rateReplacementDays: 90 });
+      j.submission.requirement.replacementDays = null as unknown as number;
+      j.submission.requirement.client.replacementDeadlineDays = 14;
+      const prisma = opening(j);
+      const result = await run(prisma);
+      expect(result).toMatchObject({
+        status: 'OPENED',
+        deadlineOn: '2026-12-10',
+      });
+    });
+
+    it('sets the deadline in the India day: 20:00 UTC is already the next day', async () => {
+      const prisma = opening(joining());
+      const result = await run(prisma, new Date('2026-11-26T20:00:00Z'));
+      // 27 Nov in India, plus 90 days.
+      expect(result).toMatchObject({
+        status: 'OPENED',
+        deadlineOn: '2027-02-25',
+      });
+      expect(
+        prisma.replacementCase.create.mock.calls[0][0].data.deadlineOn,
+      ).toEqual(day('2027-02-25'));
+    });
+
+    it('gives a deadline of today for zero deadline days', async () => {
+      const j = joining();
+      j.submission.requirement.replacementDays = 0;
+      j.submission.stageChanges = [];
+      // A zero-day clause: dropped on the joining day itself is inside the period.
+      j.droppedOn = day('2026-11-01') as never;
+      const result = await run(opening(j));
+      expect(result).toMatchObject({
+        status: 'OPENED',
+        deadlineOn: '2026-11-26',
+      });
+    });
+
+    it('answers NOT_FOUND without a joining and EXISTS when a case not cancelled is there', async () => {
+      expect(await run(opening(null))).toEqual({ status: 'NOT_FOUND' });
+      const prisma = opening(joining(), { id: 'old' });
+      expect(await run(prisma)).toEqual({ status: 'EXISTS' });
+      expect(prisma.replacementCase.create).not.toHaveBeenCalled();
+    });
+
+    it('answers EXISTS on a unique violation of the create, and rethrows any other error', async () => {
+      const prisma = opening(joining());
+      prisma.replacementCase.create.mockRejectedValue(uniqueViolation());
+      expect(await run(prisma)).toEqual({ status: 'EXISTS' });
+      const boom = new Error('connection lost');
+      prisma.replacementCase.create.mockRejectedValue(boom);
+      await expect(run(prisma)).rejects.toBe(boom);
+    });
+
+    it('is a 409 from open() when the create hits the unique index', async () => {
+      const { prisma, service } = mock();
+      prisma.replacementCase.create.mockRejectedValue(uniqueViolation());
+      await expect(service.open(caller(), 'j1', NOW)).rejects.toThrow(
+        new ConflictException(
+          'A replacement case is already open for this joining.',
+        ),
+      );
+    });
+  });
+
+  describe('link', () => {
+    const joined = {
+      id: 'j2',
+      submission: { requirement: { clientId: 'cl' } },
+    };
+
+    it('looks the case up under the write scope, 404 when out of it', async () => {
+      const { prisma, service } = setup();
+      prisma.replacementCase.findFirst.mockResolvedValue(null);
+      await expect(
+        service.link(caller('RECRUITER'), 'case1', 'j2', NOW),
+      ).rejects.toThrow(
+        new NotFoundException('This replacement case was not found.'),
+      );
+      expect(prisma.replacementCase.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [
+          { id: 'case1' },
+          {
+            originalJoining: {
+              AND: [
+                joiningWriteScope(caller('RECRUITER')),
+                { submission: LIVE_SUBMISSION },
+              ],
+            },
+          },
+        ],
+      });
+    });
+
+    it('is 409 for a closed case before any joining lookup', async () => {
+      const { prisma, service } = setup();
+      prisma.replacementCase.findFirst.mockResolvedValue(
+        writableRow('CANCELLED'),
+      );
+      await expect(service.link(caller(), 'case1', 'j2', NOW)).rejects.toThrow(
+        'This replacement case is already closed.',
+      );
+      expect(prisma.joining.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('is 400 for the original itself without a joining lookup', async () => {
+      const { prisma, service } = setup();
+      await expect(service.link(caller(), 'case1', 'j1', NOW)).rejects.toThrow(
+        new BadRequestException('The replacement must be a different joining.'),
+      );
+      expect(prisma.joining.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('looks the replacement up as a joined, live joining under the write scope', async () => {
+      const { prisma, service } = setup();
+      prisma.joining.findFirst.mockResolvedValue(null);
+      await expect(service.link(caller(), 'case1', 'j2', NOW)).rejects.toThrow(
+        new NotFoundException(
+          'The replacement joining was not found, or the candidate has not joined.',
+        ),
+      );
+      expect(prisma.joining.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [{ id: 'j2' }, joiningWriteScope(caller()), JOINED_JOINING],
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('is 409 "replaces another candidate" when the transaction hits a unique violation', async () => {
+      const { prisma, tx, service } = setup();
+      prisma.joining.findFirst.mockResolvedValue(joined);
+      tx.replacementCase.updateMany.mockRejectedValue(uniqueViolation());
+      await expect(service.link(caller(), 'case1', 'j2', NOW)).rejects.toThrow(
+        new ConflictException(
+          'This joining already replaces another candidate.',
+        ),
+      );
+    });
+
+    it('rethrows an error that is not a unique violation', async () => {
+      const { prisma, tx, service } = setup();
+      prisma.joining.findFirst.mockResolvedValue(joined);
+      const boom = new Error('connection lost');
+      tx.replacementCase.updateMany.mockRejectedValue(boom);
+      await expect(service.link(caller(), 'case1', 'j2', NOW)).rejects.toBe(
+        boom,
+      );
+    });
+
+    it('releases nothing when the case closed meanwhile', async () => {
+      const { prisma, tx, service } = setup();
+      prisma.joining.findFirst.mockResolvedValue(joined);
+      tx.replacementCase.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.link(caller(), 'case1', 'j2', NOW)).rejects.toThrow(
+        'This replacement case is already closed.',
+      );
+      expect(releaseDropHold).not.toHaveBeenCalled();
+      expect(releaseIncentiveHold).not.toHaveBeenCalled();
+    });
+
+    it('releases the drop hold of the original, and cancels the replacement payout only when one was restored', async () => {
+      const { prisma, tx, service } = setup();
+      prisma.joining.findFirst.mockResolvedValue(joined);
+      vi.mocked(releaseDropHold).mockResolvedValue(2);
+      await service.link(caller(), 'case1', 'j2', NOW);
+      expect(releaseDropHold).toHaveBeenCalledWith(
+        tx,
+        { joiningId: 'j1' },
+        'me',
+      );
+      expect(cancelReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
+      expect(releaseIncentiveHold).toHaveBeenCalledWith(
+        tx,
+        { joiningId: 'j1' },
+        'me',
+      );
+      vi.mocked(cancelReplacementPayout).mockClear();
+      vi.mocked(releaseDropHold).mockResolvedValue(0);
+      await service.link(caller(), 'case1', 'j2', NOW);
+      expect(cancelReplacementPayout).not.toHaveBeenCalled();
+    });
+
+    it('returns the case re-read by id with the days left for the India day', async () => {
+      const { prisma, service } = setup();
+      prisma.joining.findFirst.mockResolvedValue(joined);
+      prisma.replacementCase.findUniqueOrThrow.mockResolvedValue(
+        caseRow({
+          status: 'FULFILLED',
+          closedAt: NOW,
+          replacementJoining: { ...brief, id: 'j2' },
+        }),
+      );
+      const result = await service.link(caller(), 'case1', 'j2', NOW);
+      expect(
+        prisma.replacementCase.findUniqueOrThrow.mock.calls[0][0].where,
+      ).toEqual({
+        id: 'case1',
+      });
+      expect(result).toMatchObject({
+        status: 'FULFILLED',
+        daysLeft: null,
+        closedAt: NOW.toISOString(),
+      });
+    });
+  });
+
+  describe('cancel', () => {
+    it('is 404 when the case is outside the write scope, without any update', async () => {
+      const { prisma, service } = setup();
+      prisma.replacementCase.findFirst.mockResolvedValue(null);
+      await expect(
+        service.cancel(caller('RECRUITER'), 'case1', { reason: 'No.' }, NOW),
+      ).rejects.toThrow(
+        new NotFoundException('This replacement case was not found.'),
+      );
+      expect(
+        prisma.replacementCase.findFirst.mock.calls[0][0].where.AND[1],
+      ).toEqual({
+        originalJoining: {
+          AND: [
+            joiningWriteScope(caller('RECRUITER')),
+            { submission: LIVE_SUBMISSION },
+          ],
+        },
+      });
+      expect(prisma.replacementCase.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('is 409 when nothing was open to close, and does not re-read', async () => {
+      const { prisma, service } = setup();
+      prisma.replacementCase.updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        service.cancel(caller(), 'case1', { reason: 'No.' }, NOW),
+      ).rejects.toThrow(
+        new ConflictException('This replacement case is already closed.'),
+      );
+      expect(prisma.replacementCase.findUniqueOrThrow).not.toHaveBeenCalled();
+    });
+
+    it('closes the case with the reason, the caller and the time, and returns it', async () => {
+      const { prisma, service } = setup();
+      prisma.replacementCase.findUniqueOrThrow.mockResolvedValue(
+        caseRow({ status: 'CANCELLED', note: 'No.', closedAt: NOW }),
+      );
+      const result = await service.cancel(
+        caller(),
+        'case1',
+        { reason: 'No.' },
+        NOW,
+      );
+      expect(prisma.replacementCase.updateMany).toHaveBeenCalledWith({
+        where: { id: 'case1', status: 'OPEN' },
+        data: {
+          status: 'CANCELLED',
+          note: 'No.',
+          closedById: 'me',
+          closedAt: NOW,
+        },
+      });
+      expect(result).toMatchObject({
+        status: 'CANCELLED',
+        note: 'No.',
+        daysLeft: null,
+      });
+    });
+  });
+
+  describe('emails', () => {
+    it('reads the case under the read scope and pages attempts newest first', async () => {
+      const { prisma, service } = setup();
+      prisma.replacementCase.findFirst.mockResolvedValue({ id: 'case1' });
+      prisma.replacementReminderEmail.findMany.mockResolvedValue([
+        {
+          id: 'e1',
+          createdAt: NOW,
+          toEmails: 'rec@example.test',
+          ccEmails: 'mgr@example.test',
+          status: 'SENT',
+          error: null,
+          sentBy: { id: 'me', name: 'Deepa' },
+        },
+      ]);
+      prisma.replacementReminderEmail.count.mockResolvedValue(11);
+      const page = await service.emails(caller('TL'), 'case1', {
+        page: 2,
+        pageSize: 10,
+      });
+      expect(prisma.replacementCase.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [
+          { id: 'case1' },
+          {
+            originalJoining: {
+              AND: [
+                joiningScope(caller('TL')),
+                { submission: LIVE_SUBMISSION },
+              ],
+            },
+          },
+        ],
+      });
+      expect(prisma.replacementReminderEmail.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { replacementCaseId: 'case1' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          skip: 10,
+          take: 10,
+        }),
+      );
+      expect(prisma.replacementReminderEmail.count).toHaveBeenCalledWith({
+        where: { replacementCaseId: 'case1' },
+      });
+      expect(page).toEqual({
+        items: [
+          {
+            id: 'e1',
+            at: NOW.toISOString(),
+            by: { id: 'me', name: 'Deepa' },
+            to: 'rec@example.test',
+            cc: 'mgr@example.test',
+            status: 'SENT',
+            error: null,
+          },
+        ],
+        total: 11,
+        page: 2,
+        pageSize: 10,
+      });
+    });
   });
 });

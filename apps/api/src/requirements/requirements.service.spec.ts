@@ -9,15 +9,27 @@ import {
   ROLES,
   type Role,
 } from '@fa/shared';
-import { requirementScope, vendorScope } from '../common/data-scope.js';
+import {
+  clientScope,
+  requirementScope,
+  vendorScope,
+} from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { inAgency } from '../common/agency.js';
+import { applyFilledRule } from './filled-rule.js';
 import {
   assignableScope,
   MAX_ASSIGNEES,
   requirementSelect,
   RequirementsService,
 } from './requirements.service.js';
+
+// Keeps the real rule but lets a spec see when an edit runs it again.
+vi.mock('./filled-rule.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./filled-rule.js')>();
+  return { ...actual, applyFilledRule: vi.fn(actual.applyFilledRule) };
+});
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -48,9 +60,13 @@ describe('assignableScope', () => {
     });
   });
 
-  it('a TL themselves and their direct reports', () => {
+  it('a TL themselves and their direct reports, inside their own agency', () => {
     expect(assignableScope(caller('TL'))).toEqual({
-      AND: [staff, { OR: [{ id: id(1) }, { reportsToId: id(1) }] }],
+      AND: [
+        staff,
+        inAgency(caller('TL')),
+        { OR: [{ id: id(1) }, { reportsToId: id(1) }] },
+      ],
     });
   });
 
@@ -1906,5 +1922,859 @@ describe('RequirementsService.assignMany (T-2445, D-22445)', () => {
     await expect(
       service.assignMany(owner, id(20), { userIds: [id(5)] }, false),
     ).rejects.toThrow(boom);
+  });
+});
+
+describe('RequirementsService more rules (r2-01)', () => {
+  const REQ = id(20);
+  const baseRow = {
+    id: REQ,
+    code: 1,
+    title: 'Customer support executive',
+    openings: 2,
+    status: 'OPEN',
+    priority: 'MEDIUM',
+    filledRule: 'OFF',
+    autoReopen: true,
+    autoStatusAt: null,
+    publishedToVendors: false,
+    applyToken: null as string | null,
+    approvalStatus: 'APPROVED',
+    approvalNote: null,
+    _count: { submissions: 0 },
+    location: 'Pune',
+    description: null,
+    createdAt: new Date('2026-10-09T10:00:00Z'),
+    archivedAt: null,
+    archivedBy: null,
+    client: { id: id(30), code: 1, name: 'Deepa Traders' },
+    assignments: [],
+    customFields: {},
+  };
+  const before = {
+    status: 'OPEN',
+    openings: 2,
+    priority: 'MEDIUM',
+    feePaise: null,
+    replacementDays: null,
+    customFields: {},
+  };
+  const stored = {
+    experienceMinYears: null,
+    experienceMaxYears: null,
+    salaryMinPaise: null,
+    salaryMaxPaise: null,
+    ageMin: null,
+    ageMax: null,
+    applyToken: null,
+    commercialStatus: 'APPROVED',
+    feePaise: null,
+    feePercentBp: null,
+    feeCtcBasis: null,
+    feeSlabs: null,
+    paymentTermsDays: null,
+  };
+
+  function build() {
+    const prisma = {
+      client: { findFirst: vi.fn() },
+      customField: { findMany: vi.fn(async () => [] as unknown[]) },
+      user: { findFirst: vi.fn() },
+      notification: { createMany: vi.fn(async () => ({ count: 1 })) },
+      notificationEventSetting: { findMany: vi.fn(async () => []) },
+      platformNotificationEvent: { findMany: vi.fn(async () => []) },
+      requirementApprovalChange: {
+        create: vi.fn(),
+        findFirst: vi.fn(async () => null as unknown),
+      },
+      requirementCommercialChange: {
+        create: vi.fn(),
+        findMany: vi.fn(async () => [] as unknown[]),
+        count: vi.fn(async () => 0),
+      },
+      requirement: {
+        findFirst: vi.fn(async () => ({ id: REQ }) as unknown),
+        findFirstOrThrow: vi.fn(async () => baseRow),
+        findUniqueOrThrow: vi.fn(async () => stored as unknown),
+        findMany: vi.fn(async () => [baseRow]),
+        count: vi.fn(async () => 1),
+        create: vi.fn(async () => baseRow),
+        update: vi.fn(async () => before as unknown),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+      },
+      requirementAssignment: {
+        findFirst: vi.fn(async () => ({ id: id(9) }) as unknown),
+        deleteMany: vi.fn(async () => ({ count: 1 })),
+      },
+      requirementAssignmentChange: { create: vi.fn() },
+      requirementChange: { create: vi.fn() },
+      requirementPayoutTerm: { findFirst: vi.fn(async () => null) },
+      requirementPayoutTermChange: { create: vi.fn() },
+      $queryRaw: vi.fn(async () => [before] as unknown[]),
+      $transaction: (arg: unknown): Promise<unknown> =>
+        Array.isArray(arg)
+          ? Promise.all(arg)
+          : (arg as (t: unknown) => Promise<unknown>)(prisma),
+    };
+    const service = new RequirementsService(prisma as unknown as PrismaService);
+    return { prisma, service };
+  }
+
+  describe('assign errors by role', () => {
+    it('names the TL rule when the person is not theirs or is archived', async () => {
+      const { prisma, service } = build();
+      prisma.user.findFirst.mockResolvedValue(null);
+      await expect(
+        service.assign(caller('TL'), REQ, { userId: id(5) }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'Choose yourself or one of your active recruiters.',
+        ),
+      );
+      expect(prisma.user.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: id(5) },
+            { archivedAt: null },
+            assignableScope(caller('TL')),
+          ],
+        },
+        select: { id: true },
+      });
+    });
+
+    it.each<Role>(['RECRUITER', 'ACCOUNTS'])(
+      'a %s finds nobody (the match-nothing filter) and gets the generic sentence',
+      async (role) => {
+        const { prisma, service } = build();
+        prisma.user.findFirst.mockResolvedValue(null);
+        await expect(
+          service.assign(caller(role), REQ, { userId: id(5) }),
+        ).rejects.toThrow('Choose an active team lead or recruiter.');
+        expect(prisma.requirementAssignment.findFirst).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('list and read', () => {
+    it('adds status, approval and client filters after the scope and archive filters', async () => {
+      const { prisma, service } = build();
+      await service.list(caller('BOSS'), {
+        page: 2,
+        pageSize: 10,
+        clientId: id(30),
+        status: 'OPEN',
+        approval: 'PENDING',
+      });
+      const call = prisma.requirement.findMany.mock.calls[0] as unknown as [
+        { where: unknown; orderBy: unknown; skip: number; take: number },
+      ];
+      expect(call[0]).toMatchObject({
+        where: {
+          AND: [
+            requirementScope(caller('BOSS')),
+            { archivedAt: null },
+            { clientId: id(30) },
+            { status: 'OPEN' },
+            { approvalStatus: 'PENDING' },
+          ],
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: 10,
+        take: 10,
+      });
+    });
+
+    it('drops custom values hidden from a non-Owner role in the list and on one read', async () => {
+      const { prisma, service } = build();
+      const withValues = { ...baseRow, customFields: { fA: 'a', fB: 'b' } };
+      prisma.requirement.findMany.mockResolvedValue([withValues]);
+      prisma.requirement.findFirst.mockResolvedValue(withValues);
+      prisma.customField.findMany.mockResolvedValue([{ id: 'fB' }]);
+      const page = await service.list(caller('TL'), { page: 1, pageSize: 20 });
+      expect(page.items[0]?.customFields).toEqual({ fA: 'a' });
+      const one = await service.findOne(caller('TL'), REQ);
+      expect(one.customFields).toEqual({ fA: 'a' });
+      expect(prisma.customField.findMany).toHaveBeenCalledWith({
+        where: {
+          agencyId: caller('TL').agencyId,
+          entity: 'REQUIREMENT',
+          hiddenFromRoles: { has: 'TL' },
+        },
+        select: { id: true },
+      });
+    });
+
+    it('findOne reads an archived requirement in scope and is 404 outside it', async () => {
+      const { prisma, service } = build();
+      prisma.requirement.findFirst.mockResolvedValue(null);
+      await expect(service.findOne(caller('MANAGER'), REQ)).rejects.toThrow(
+        new NotFoundException('This requirement was not found.'),
+      );
+      expect(prisma.requirement.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { AND: [{ id: REQ }, requirementScope(caller('MANAGER'))] },
+        }),
+      );
+    });
+  });
+
+  describe('create', () => {
+    const dto = { clientId: id(30), title: 'Deepa', openings: 1 };
+    const approved = (days: number | null) => ({
+      id: id(30),
+      approvalStatus: 'APPROVED',
+      replacementDeadlineDays: days,
+    });
+
+    it('copies the client replacement days when the body leaves them out', async () => {
+      const { prisma, service } = build();
+      prisma.client.findFirst.mockResolvedValue(approved(30));
+      await service.create(caller('BOSS'), dto);
+      const data = (
+        prisma.requirement.create.mock.calls[0] as unknown as [
+          { data: { replacementDays: number | null } },
+        ]
+      )[0].data;
+      expect(data.replacementDays).toBe(30);
+    });
+
+    it('keeps an explicit null as no replacement period', async () => {
+      const { prisma, service } = build();
+      prisma.client.findFirst.mockResolvedValue(approved(30));
+      await service.create(caller('BOSS'), { ...dto, replacementDays: null });
+      const data = (
+        prisma.requirement.create.mock.calls[0] as unknown as [
+          { data: { replacementDays: number | null } },
+        ]
+      )[0].data;
+      expect(data.replacementDays).toBeNull();
+    });
+
+    it('looks the client up in the caller scope, active only', async () => {
+      const { prisma, service } = build();
+      prisma.client.findFirst.mockResolvedValue(approved(null));
+      await service.create(caller('MANAGER'), dto);
+      expect(prisma.client.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: id(30) },
+            clientScope(caller('MANAGER')),
+            { archivedAt: null },
+          ],
+        },
+        select: {
+          id: true,
+          approvalStatus: true,
+          replacementDeadlineDays: true,
+        },
+      });
+    });
+
+    it('refuses fee terms from a Team Lead before any insert', async () => {
+      const { prisma, service } = build();
+      prisma.client.findFirst.mockResolvedValue(approved(null));
+      await expect(
+        service.create(caller('TL'), { ...dto, feePercentBp: 800 }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.requirement.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses a JD whose minimum is above its maximum before the insert', async () => {
+      const { prisma, service } = build();
+      prisma.client.findFirst.mockResolvedValue(approved(null));
+      await expect(
+        service.create(caller('BOSS'), {
+          ...dto,
+          experienceMinYears: 5,
+          experienceMaxYears: 2,
+        }),
+      ).rejects.toThrow('The minimum experience cannot be above the maximum.');
+      expect(prisma.requirement.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('update', () => {
+    // The rule has its own spec (filled-rule.spec.ts); here only whether an edit runs it.
+    beforeEach(() => {
+      vi.mocked(applyFilledRule).mockClear();
+      vi.mocked(applyFilledRule).mockResolvedValue(undefined as never);
+    });
+
+    it('refuses a range that the stored value and the edit turn upside down', async () => {
+      const { prisma, service } = build();
+      prisma.requirement.findUniqueOrThrow.mockResolvedValue({
+        ...stored,
+        ageMin: 30,
+      });
+      await expect(
+        service.update(caller('BOSS'), REQ, { ageMax: 20 }),
+      ).rejects.toThrow('The minimum age cannot be above the maximum.');
+      expect(prisma.requirement.update).not.toHaveBeenCalled();
+      expect(prisma.requirementChange.create).not.toHaveBeenCalled();
+    });
+
+    it('accepts an edit that leaves one side of the range empty', async () => {
+      const { prisma, service } = build();
+      prisma.requirement.findUniqueOrThrow.mockResolvedValue({
+        ...stored,
+        ageMin: 30,
+      });
+      await service.update(caller('BOSS'), REQ, { ageMax: null });
+      expect(prisma.requirement.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('writes one change row with both sides of a new opening count', async () => {
+      const { prisma, service } = build();
+      prisma.requirement.update.mockResolvedValue({ ...before, openings: 3 });
+      await service.update(caller('BOSS'), REQ, { openings: 3 });
+      expect(prisma.requirementChange.create).toHaveBeenCalledExactlyOnceWith({
+        data: {
+          requirementId: REQ,
+          fromStatus: 'OPEN',
+          toStatus: 'OPEN',
+          fromOpenings: 2,
+          toOpenings: 3,
+          fromPriority: 'MEDIUM',
+          toPriority: 'MEDIUM',
+          fromFeePaise: null,
+          toFeePaise: null,
+          fromReplacementDays: null,
+          toReplacementDays: null,
+          customFieldIds: [],
+          changedById: id(1),
+        },
+      });
+    });
+
+    it('writes a change row for a replacement-days edit alone', async () => {
+      const { prisma, service } = build();
+      prisma.requirement.update.mockResolvedValue({
+        ...before,
+        replacementDays: 45,
+      });
+      await service.update(caller('BOSS'), REQ, { replacementDays: 45 });
+      expect(prisma.requirementChange.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          fromReplacementDays: null,
+          toReplacementDays: 45,
+        }),
+      });
+    });
+
+    describe('the filled rule runs again', () => {
+      it.each<
+        [
+          string,
+          { openings?: number; filledRule?: 'CLOSE'; autoReopen?: boolean },
+        ]
+      >([
+        ['openings', { openings: 3 }],
+        ['filledRule', { filledRule: 'CLOSE' }],
+        ['autoReopen', { autoReopen: false }],
+      ])(
+        'after an edit of %s that leaves the status alone',
+        async (_n, dto) => {
+          const { prisma, service } = build();
+          prisma.requirement.update.mockResolvedValue({
+            ...before,
+            openings: dto.openings ?? before.openings,
+          });
+          await service.update(caller('BOSS'), REQ, dto);
+          expect(applyFilledRule).toHaveBeenCalledTimes(1);
+          expect(applyFilledRule).toHaveBeenCalledWith(
+            expect.anything(),
+            REQ,
+            id(1),
+            'EDIT',
+          );
+        },
+      );
+
+      it('not when the same edit also set the status by hand', async () => {
+        const { prisma, service } = build();
+        prisma.requirement.update.mockResolvedValue({
+          ...before,
+          status: 'CLOSED',
+          openings: 3,
+        });
+        await service.update(caller('BOSS'), REQ, {
+          openings: 3,
+          status: 'CLOSED',
+        });
+        expect(applyFilledRule).not.toHaveBeenCalled();
+      });
+
+      it('not for an edit of the priority or the title alone', async () => {
+        const { prisma, service } = build();
+        prisma.requirement.update.mockResolvedValue({
+          ...before,
+          priority: 'HIGH',
+        });
+        await service.update(caller('BOSS'), REQ, {
+          priority: 'HIGH',
+          title: 'Deepa',
+        });
+        expect(applyFilledRule).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('autoStatusAt', () => {
+      const written = (prisma: ReturnType<typeof build>['prisma']) =>
+        (
+          prisma.requirement.update.mock.calls[0] as unknown as [
+            { data: Record<string, unknown> },
+          ]
+        )[0].data;
+
+      it('is cleared when a person moves the status', async () => {
+        const { prisma, service } = build();
+        prisma.requirement.update.mockResolvedValue({
+          ...before,
+          status: 'CLOSED',
+        });
+        await service.update(caller('BOSS'), REQ, { status: 'CLOSED' });
+        expect(written(prisma)).toHaveProperty('autoStatusAt', null);
+      });
+
+      it('is cleared when the rule is switched off', async () => {
+        const { prisma, service } = build();
+        await service.update(caller('BOSS'), REQ, { filledRule: 'OFF' });
+        expect(written(prisma)).toHaveProperty('autoStatusAt', null);
+      });
+
+      it('is left alone for the same status and a rule that stays on', async () => {
+        const { prisma, service } = build();
+        await service.update(caller('BOSS'), REQ, {
+          status: 'OPEN',
+          filledRule: 'CLOSE',
+        });
+        expect(written(prisma)).not.toHaveProperty('autoStatusAt');
+      });
+    });
+
+    describe('fee slabs', () => {
+      const slabs = [{ upToCtcPaise: null, flatPaise: null, basisPoints: 833 }];
+      const written = (prisma: ReturnType<typeof build>['prisma']) =>
+        (
+          prisma.requirement.update.mock.calls[0] as unknown as [
+            { data: Record<string, unknown> },
+          ]
+        )[0].data;
+
+      it('writes the cleaned slabs and sends the override back to waiting for a Manager', async () => {
+        const { prisma, service } = build();
+        prisma.requirement.findUniqueOrThrow
+          .mockResolvedValueOnce({ ...stored, feePercentBp: null })
+          .mockResolvedValueOnce({
+            title: 'Deepa job',
+            client: { name: 'Deepa Traders', managerId: id(2) },
+          });
+        prisma.$queryRaw
+          .mockResolvedValueOnce([before])
+          .mockResolvedValue([{ id: id(1) }]);
+        await service.update(caller('MANAGER'), REQ, { feeSlabs: slabs });
+        expect(written(prisma)).toMatchObject({
+          feeSlabs: slabs,
+          commercialStatus: 'PENDING',
+          commercialNote: null,
+        });
+      });
+
+      it('an edit that does not send slabs writes no feeSlabs key and leaves the status', async () => {
+        const { prisma, service } = build();
+        prisma.requirement.findUniqueOrThrow.mockResolvedValue({
+          ...stored,
+          feeSlabs: slabs,
+          commercialStatus: 'APPROVED',
+        });
+        await service.update(caller('MANAGER'), REQ, { title: 'Deepa' });
+        expect(written(prisma)).not.toHaveProperty('feeSlabs');
+        expect(written(prisma)).not.toHaveProperty('commercialStatus');
+        expect(
+          prisma.requirementCommercialChange.create,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('slabs equal to the stored ones are no move, whatever the key order', async () => {
+        const { prisma, service } = build();
+        prisma.requirement.findUniqueOrThrow.mockResolvedValue({
+          ...stored,
+          feeSlabs: [{ basisPoints: 833, flatPaise: null, upToCtcPaise: null }],
+        });
+        await service.update(caller('MANAGER'), REQ, { feeSlabs: slabs });
+        expect(written(prisma)).not.toHaveProperty('commercialStatus');
+        expect(
+          prisma.requirementCommercialChange.create,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('slabs that cannot price a fee are 400 before the lock', async () => {
+        const { prisma, service } = build();
+        await expect(
+          service.update(caller('BOSS'), REQ, {
+            feeSlabs: [
+              { upToCtcPaise: null, flatPaise: null, basisPoints: null },
+            ],
+          }),
+        ).rejects.toThrow(BadRequestException);
+        expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      });
+    });
+
+    it('is 404 for an archived or out-of-scope requirement before any lock', async () => {
+      const { prisma, service } = build();
+      prisma.requirement.findFirst.mockResolvedValue(null);
+      await expect(
+        service.update(caller('TL'), REQ, { title: 'x' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('submit for approval', () => {
+    const named = (role: Role, n: number) => ({
+      ...caller(role),
+      id: id(n),
+      name: 'Deepa',
+    });
+    const waiting = (status: string) => ({
+      approvalStatus: status,
+      title: 'Deepa job',
+      client: { name: 'Deepa Traders', managerId: id(2) },
+    });
+    const notices = (prisma: ReturnType<typeof build>['prisma']) =>
+      (
+        prisma.notification.createMany.mock.calls[0] as unknown as [
+          { data: { userId: string; kind: string; message: string }[] },
+        ]
+      )[0].data;
+
+    it.each(['NOT_SUBMITTED', 'REJECTED'])(
+      'moves a %s requirement to PENDING and tells the Owner and the client manager but not the caller',
+      async (status) => {
+        const { prisma, service } = build();
+        prisma.requirement.findFirst
+          .mockResolvedValueOnce({ id: REQ })
+          .mockResolvedValueOnce(waiting(status));
+        prisma.$queryRaw
+          .mockResolvedValueOnce([{ id: REQ }])
+          .mockResolvedValueOnce([{ id: id(1) }, { id: id(2) }, { id: id(3) }]);
+        await service.submitForApproval(named('MANAGER', 2), REQ);
+        expect(prisma.requirement.updateMany).toHaveBeenCalledWith({
+          where: { id: REQ, archivedAt: null, approvalStatus: status },
+          data: { approvalStatus: 'PENDING', approvalNote: null },
+        });
+        expect(prisma.requirementApprovalChange.create).toHaveBeenCalledWith({
+          data: {
+            requirementId: REQ,
+            fromStatus: status,
+            toStatus: 'PENDING',
+            note: null,
+            changedById: id(2),
+          },
+        });
+        expect(notices(prisma).map((n) => n.userId)).toEqual([id(1), id(3)]);
+        expect(notices(prisma)[0]).toMatchObject({
+          kind: 'REQUIREMENT_APPROVAL_ASKED',
+          message: 'Deepa asked you to approve Deepa job (Deepa Traders).',
+        });
+      },
+    );
+
+    it.each(['PENDING', 'APPROVED'])(
+      'is 409 for a %s requirement and writes no step or notice',
+      async (status) => {
+        const { prisma, service } = build();
+        prisma.requirement.findFirst
+          .mockResolvedValueOnce({ id: REQ })
+          .mockResolvedValueOnce(waiting(status));
+        await expect(
+          service.submitForApproval(named('MANAGER', 2), REQ),
+        ).rejects.toThrow(ConflictException);
+        expect(prisma.requirement.updateMany).not.toHaveBeenCalled();
+        expect(prisma.requirementApprovalChange.create).not.toHaveBeenCalled();
+        expect(prisma.notification.createMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it('is 409 when the status moved between the read and the guarded write', async () => {
+      const { prisma, service } = build();
+      prisma.requirement.findFirst
+        .mockResolvedValueOnce({ id: REQ })
+        .mockResolvedValueOnce(waiting('NOT_SUBMITTED'));
+      prisma.requirement.updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        service.submitForApproval(named('MANAGER', 2), REQ),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.requirementApprovalChange.create).not.toHaveBeenCalled();
+    });
+
+    it('is 404 when the requirement is archived between the check and the lock', async () => {
+      const { prisma, service } = build();
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+      await expect(
+        service.submitForApproval(named('MANAGER', 2), REQ),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.requirement.updateMany).not.toHaveBeenCalled();
+    });
+
+    describe('the decision notice to the submitter', () => {
+      const pendingFor = (prisma: ReturnType<typeof build>['prisma']) => {
+        prisma.requirement.findFirst
+          .mockResolvedValueOnce({ id: REQ })
+          .mockResolvedValueOnce(waiting('PENDING'));
+      };
+
+      it('approving tells the submitter, found inside the caller agency', async () => {
+        const { prisma, service } = build();
+        pendingFor(prisma);
+        prisma.requirementApprovalChange.findFirst.mockResolvedValue({
+          changedById: id(2),
+        });
+        prisma.user.findFirst.mockResolvedValue({ id: id(2) });
+        await service.approve(named('BOSS', 1), REQ);
+        expect(prisma.user.findFirst).toHaveBeenCalledWith({
+          where: {
+            AND: [{ id: id(2), archivedAt: null }, inAgency(caller('BOSS'))],
+          },
+          select: { id: true },
+        });
+        expect(notices(prisma)).toEqual([
+          expect.objectContaining({
+            userId: id(2),
+            kind: 'REQUIREMENT_APPROVAL_DECIDED',
+            message: 'Deepa approved Deepa job (Deepa Traders).',
+          }),
+        ]);
+        expect(prisma.requirement.updateMany).toHaveBeenCalledWith({
+          where: { id: REQ, archivedAt: null, approvalStatus: 'PENDING' },
+          data: { approvalStatus: 'APPROVED', approvalNote: null },
+        });
+      });
+
+      it('rejecting keeps the reason on the row, in the log and in the notice', async () => {
+        const { prisma, service } = build();
+        pendingFor(prisma);
+        prisma.requirementApprovalChange.findFirst.mockResolvedValue({
+          changedById: id(2),
+        });
+        prisma.user.findFirst.mockResolvedValue({ id: id(2) });
+        await service.reject(named('BOSS', 1), REQ, { reason: 'Too vague.' });
+        expect(prisma.requirement.updateMany).toHaveBeenCalledWith({
+          where: { id: REQ, archivedAt: null, approvalStatus: 'PENDING' },
+          data: { approvalStatus: 'REJECTED', approvalNote: 'Too vague.' },
+        });
+        expect(prisma.requirementApprovalChange.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            toStatus: 'REJECTED',
+            note: 'Too vague.',
+          }),
+        });
+        expect(notices(prisma)[0]?.message).toBe(
+          'Deepa rejected Deepa job (Deepa Traders): Too vague.',
+        );
+      });
+
+      it('tells nobody when the Owner decides their own submission', async () => {
+        const { prisma, service } = build();
+        pendingFor(prisma);
+        prisma.requirementApprovalChange.findFirst.mockResolvedValue({
+          changedById: id(1),
+        });
+        await service.approve(named('BOSS', 1), REQ);
+        expect(prisma.user.findFirst).not.toHaveBeenCalled();
+        expect(prisma.notification.createMany).not.toHaveBeenCalled();
+      });
+
+      it('tells nobody when the submitter is archived or in another agency', async () => {
+        const { prisma, service } = build();
+        pendingFor(prisma);
+        prisma.requirementApprovalChange.findFirst.mockResolvedValue({
+          changedById: id(2),
+        });
+        prisma.user.findFirst.mockResolvedValue(null);
+        await service.approve(named('BOSS', 1), REQ);
+        expect(prisma.notification.createMany).not.toHaveBeenCalled();
+      });
+
+      it('tells nobody when no submission step was ever logged', async () => {
+        const { prisma, service } = build();
+        pendingFor(prisma);
+        prisma.requirementApprovalChange.findFirst.mockResolvedValue(null);
+        await service.approve(named('BOSS', 1), REQ);
+        expect(prisma.user.findFirst).not.toHaveBeenCalled();
+        expect(prisma.notification.createMany).not.toHaveBeenCalled();
+      });
+
+      it('refuses a Manager deciding their own submission with the same sentence for reject', async () => {
+        const { prisma, service } = build();
+        prisma.requirementApprovalChange.findFirst.mockResolvedValue({
+          changedById: id(2),
+        });
+        await expect(
+          service.reject(named('MANAGER', 2), REQ, { reason: 'x' }),
+        ).rejects.toThrow(
+          new ForbiddenException(
+            'Someone else must decide a requirement you submitted.',
+          ),
+        );
+      });
+    });
+  });
+
+  describe('commercialChanges', () => {
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'is 403 for a %s before any read',
+      async (role) => {
+        const { prisma, service } = build();
+        await expect(
+          service.commercialChanges(caller(role), REQ, {
+            page: 1,
+            pageSize: 20,
+          }),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.requirement.findFirst).not.toHaveBeenCalled();
+      },
+    );
+
+    it('is 404 outside the scope', async () => {
+      const { prisma, service } = build();
+      prisma.requirement.findFirst.mockResolvedValue(null);
+      await expect(
+        service.commercialChanges(caller('MANAGER'), REQ, {
+          page: 1,
+          pageSize: 20,
+        }),
+      ).rejects.toThrow(NotFoundException);
+      expect(
+        prisma.requirementCommercialChange.findMany,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('returns the trail newest first with ISO dates and the slabs as a list', async () => {
+      const { prisma, service } = build();
+      prisma.requirementCommercialChange.findMany.mockResolvedValue([
+        {
+          id: id(300),
+          fromStatus: null,
+          toStatus: 'PENDING',
+          note: null,
+          feePaise: null,
+          feePercentBp: 800,
+          feeCtcBasis: null,
+          feeSlabs: [{ upToCtcPaise: null, flatPaise: null, basisPoints: 800 }],
+          paymentTermsDays: 45,
+          changedBy: { id: id(1), name: 'Deepa', role: 'MANAGER' },
+          createdAt: new Date('2026-12-05T18:30:00.000Z'),
+        },
+        {
+          id: id(301),
+          fromStatus: 'PENDING',
+          toStatus: 'APPROVED',
+          note: null,
+          feePaise: null,
+          feePercentBp: null,
+          feeCtcBasis: null,
+          feeSlabs: [],
+          paymentTermsDays: null,
+          changedBy: { id: id(1), name: 'Deepa', role: 'BOSS' },
+          createdAt: new Date('2026-12-06T00:00:00.000Z'),
+        },
+      ]);
+      prisma.requirementCommercialChange.count.mockResolvedValue(9);
+      const out = await service.commercialChanges(caller('ACCOUNTS'), REQ, {
+        page: 3,
+        pageSize: 2,
+      });
+      expect(prisma.requirementCommercialChange.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { requirementId: REQ },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip: 4,
+          take: 2,
+        }),
+      );
+      expect(out.total).toBe(9);
+      expect(out.items[0]).toMatchObject({
+        createdAt: '2026-12-05T18:30:00.000Z',
+        feeSlabs: [{ upToCtcPaise: null, flatPaise: null, basisPoints: 800 }],
+      });
+      // An empty stored list is no slabs.
+      expect(out.items[1]?.feeSlabs).toBeNull();
+    });
+  });
+
+  describe('unassign', () => {
+    it('clears the removed person payout term in the same transaction', async () => {
+      const { prisma, service } = build();
+      await service.unassign(caller('MANAGER'), REQ, id(5));
+      expect(prisma.requirementAssignment.findFirst).toHaveBeenCalledWith({
+        where: {
+          requirementId: REQ,
+          userId: id(5),
+          user: assignableScope(caller('MANAGER')),
+        },
+        select: { id: true },
+      });
+      expect(prisma.requirementPayoutTerm.findFirst).toHaveBeenCalled();
+    });
+
+    it.each<Role>(['RECRUITER', 'ACCOUNTS'])(
+      'a %s is matched by no assignment (404) and nothing is deleted',
+      async (role) => {
+        const { prisma, service } = build();
+        prisma.requirementAssignment.findFirst.mockResolvedValue(null);
+        await expect(
+          service.unassign(caller(role), REQ, id(5)),
+        ).rejects.toThrow(
+          new NotFoundException('This assignment was not found.'),
+        );
+        expect(prisma.requirementAssignment.deleteMany).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('setVendorPublication', () => {
+    it('is 409 with the approval sentence when publishing a requirement that is not approved', async () => {
+      const { prisma, service } = build();
+      prisma.requirement.findFirst
+        .mockResolvedValueOnce({ id: REQ })
+        .mockResolvedValueOnce({ approvalStatus: 'PENDING' });
+      prisma.requirement.updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        service.setVendorPublication(caller('BOSS'), REQ, { published: true }),
+      ).rejects.toThrow(
+        'Get this requirement approved before you publish it to vendors.',
+      );
+    });
+
+    it('is 409 already published for an approved one that is already out', async () => {
+      const { prisma, service } = build();
+      prisma.requirement.findFirst
+        .mockResolvedValueOnce({ id: REQ })
+        .mockResolvedValueOnce({ approvalStatus: 'APPROVED' });
+      prisma.requirement.updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        service.setVendorPublication(caller('BOSS'), REQ, { published: true }),
+      ).rejects.toThrow(
+        'This requirement is already published to all vendors.',
+      );
+    });
+
+    it('withdrawing needs no approval and a repeat says it is not published', async () => {
+      const { prisma, service } = build();
+      prisma.requirement.updateMany.mockResolvedValue({ count: 0 });
+      prisma.requirement.findFirst
+        .mockResolvedValueOnce({ id: REQ })
+        .mockResolvedValueOnce({ approvalStatus: 'PENDING' });
+      await expect(
+        service.setVendorPublication(caller('BOSS'), REQ, { published: false }),
+      ).rejects.toThrow('This requirement is not published to all vendors.');
+      expect(prisma.requirement.updateMany).toHaveBeenCalledWith({
+        where: { id: REQ, archivedAt: null, publishedToVendors: true },
+        data: { publishedToVendors: false, publishedAt: null },
+      });
+    });
   });
 });

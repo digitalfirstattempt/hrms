@@ -12,8 +12,15 @@ import {
   type Stage,
 } from '@fa/shared';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
-import { submissionSearch } from '../common/live-submission.js';
-import { candidateWriteScope, submissionScope } from '../common/data-scope.js';
+import {
+  LIVE_SUBMISSION,
+  submissionSearch,
+} from '../common/live-submission.js';
+import {
+  candidateWriteScope,
+  submissionScope,
+  submissionWriteScope,
+} from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { MAIL_SEND_FAILED } from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -28,6 +35,7 @@ import {
   NO_REQUIREMENT,
   NOT_APPROVED,
   NOT_OPEN,
+  NO_STAGE_CHANGE,
   SAME_JOB_BLOCK_DAYS,
   SubmissionsService,
   sameJobBlock,
@@ -42,6 +50,20 @@ import {
   assertOutcomeDecider,
   confirmsJoiningOutcome,
 } from './change-stage.js';
+import { notifyReuse } from './reuse-notice.js';
+import {
+  assertWithinSeatCap,
+  assertWithinVendorCaps,
+} from '../vendors/vendor-caps.js';
+import { addDays, indiaDay } from '../common/date-only.js';
+import {
+  DROP_DATE_IN_FUTURE,
+  DROP_DATE_NOT_DROPPED,
+  INTERVIEW_TIME_REQUIRED,
+  NO_REJECTION_REASON,
+  NO_SUBMISSION,
+  statusNotInStage,
+} from './submission-messages.js';
 
 // Only the database read is stubbed; the real rules run in pipeline-config/pipeline-rules.spec.ts and the e2e specs (T-836).
 // These specs check that the service calls it with the right move and stops when it refuses.
@@ -56,6 +78,16 @@ vi.mock('../pipeline-config/pipeline-rules.js', async (importOriginal) => ({
 vi.mock('../interviews/schedule-round.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../interviews/schedule-round.js')>()),
   scheduleRound: vi.fn().mockResolvedValue('interview-1'),
+}));
+
+// The vendor caps and the reuse notice have their own specs; here only the calls the service makes (r2-16).
+vi.mock('../vendors/vendor-caps.js', () => ({
+  assertWithinVendorCaps: vi.fn().mockResolvedValue(undefined),
+  assertWithinSeatCap: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('./reuse-notice.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./reuse-notice.js')>()),
+  notifyReuse: vi.fn().mockResolvedValue(undefined),
 }));
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -135,6 +167,7 @@ describe('SubmissionsService', () => {
     joining: { findUnique: ReturnType<typeof vi.fn> };
     requirement: { findFirst: ReturnType<typeof vi.fn> };
     user: { findFirst: ReturnType<typeof vi.fn> };
+    rejectionReason: { findFirst: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
@@ -213,6 +246,7 @@ describe('SubmissionsService', () => {
         create: vi.fn().mockResolvedValue(row('INTERESTED', [CREATED])),
       },
       user: { findFirst: vi.fn().mockResolvedValue(null) },
+      rejectionReason: { findFirst: vi.fn().mockResolvedValue(null) },
       submissionStageChange: {
         findMany: vi.fn().mockResolvedValue([]),
         count: vi.fn().mockResolvedValue(0),
@@ -1767,6 +1801,602 @@ describe('SubmissionsService', () => {
           (c[0] as { where: { OR?: unknown } }).where.OR !== undefined,
       );
       expect(arg).toBeDefined();
+    });
+  });
+  describe('findOne and list gaps (r2-16)', () => {
+    it('findOne reads with the read scope and the live filter, 404 when nothing matches', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      await expect(service.findOne(as('TL'), SUBMISSION)).rejects.toThrow(
+        new NotFoundException(NO_SUBMISSION),
+      );
+      expect(prisma.submission.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [{ id: SUBMISSION }, submissionScope(as('TL')), LIVE_SUBMISSION],
+      });
+    });
+
+    it('lists an empty page past the last page with the real total', async () => {
+      prisma.submission.findMany.mockResolvedValueOnce([]);
+      prisma.submission.count.mockResolvedValueOnce(40);
+      const page = await service.list(as('BOSS'), {
+        page: 9,
+        pageSize: 10,
+      } as never);
+      expect(page).toMatchObject({
+        items: [],
+        total: 40,
+        page: 9,
+        pageSize: 10,
+      });
+      expect(prisma.submission.findMany.mock.calls[0][0]).toMatchObject({
+        skip: 80,
+        take: 10,
+      });
+    });
+
+    it('lists staff origin as candidates with no vendor under the plain scope', async () => {
+      await service.list(as('MANAGER'), {
+        page: 1,
+        pageSize: 10,
+        origin: 'STAFF',
+      } as never);
+      expect(prisma.submission.findMany.mock.calls[0][0].where.AND).toEqual([
+        submissionScope(as('MANAGER')),
+        LIVE_SUBMISSION,
+        { candidate: { vendorId: null } },
+      ]);
+    });
+  });
+
+  describe('editStageRemark (T-1640)', () => {
+    const CHANGE = '5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f';
+    const dto = { note: 'New text', reason: 'Typo' } as never;
+    let edit: {
+      submissionStageChange: { findFirst: Fn; update: Fn };
+      submissionStageChangeNoteEdit: { create: Fn };
+    };
+    type Fn = ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      edit = {
+        submissionStageChange: {
+          findFirst: vi.fn().mockResolvedValue({ note: 'Old text' }),
+          update: vi.fn().mockResolvedValue({
+            id: CHANGE,
+            fromStage: 'INTERESTED',
+            toStage: 'SCREENING',
+            fromStatus: null,
+            toStatus: null,
+            note: 'New text',
+            changedBy: { id: ME, name: 'Deepa' },
+            createdAt: MOVED,
+            _count: { noteEdits: 2 },
+          }),
+        },
+        submissionStageChangeNoteEdit: { create: vi.fn() },
+      };
+      prisma.$transaction.mockImplementation((fn: (t: unknown) => unknown) =>
+        fn(edit),
+      );
+    });
+
+    it('is held to the write scope: a submission the caller may only read is a 404 before any lookup', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.editStageRemark(as('TL'), SUBMISSION, CHANGE, dto),
+      ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+      expect(prisma.submission.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [
+          { id: SUBMISSION },
+          submissionWriteScope(as('TL')),
+          LIVE_SUBMISSION,
+        ],
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('is a 404 for a change that belongs to another submission, and writes nothing', async () => {
+      edit.submissionStageChange.findFirst.mockResolvedValue(null);
+      await expect(
+        service.editStageRemark(as('BOSS'), SUBMISSION, CHANGE, dto),
+      ).rejects.toThrow(new NotFoundException(NO_STAGE_CHANGE));
+      expect(edit.submissionStageChange.findFirst).toHaveBeenCalledWith({
+        where: { id: CHANGE, submissionId: SUBMISSION },
+        select: { note: true },
+      });
+      expect(edit.submissionStageChangeNoteEdit.create).not.toHaveBeenCalled();
+      expect(edit.submissionStageChange.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses text that is unchanged (400) and writes nothing', async () => {
+      await expect(
+        service.editStageRemark(as('BOSS'), SUBMISSION, CHANGE, {
+          note: 'Old text',
+          reason: 'Nothing',
+        } as never),
+      ).rejects.toThrow(
+        new BadRequestException('The remark is already this text.'),
+      );
+      expect(edit.submissionStageChangeNoteEdit.create).not.toHaveBeenCalled();
+      expect(edit.submissionStageChange.update).not.toHaveBeenCalled();
+    });
+
+    it('writes the edit row with before and after, then the new note, and answers with the edit count', async () => {
+      const res = await service.editStageRemark(
+        as('RECRUITER'),
+        SUBMISSION,
+        CHANGE,
+        dto,
+      );
+      expect(edit.submissionStageChangeNoteEdit.create).toHaveBeenCalledWith({
+        data: {
+          stageChangeId: CHANGE,
+          previousNote: 'Old text',
+          newNote: 'New text',
+          reason: 'Typo',
+          editedById: ME,
+        },
+      });
+      expect(edit.submissionStageChange.update.mock.calls[0][0]).toMatchObject({
+        where: { id: CHANGE },
+        data: { note: 'New text' },
+      });
+      expect(res).toMatchObject({
+        id: CHANGE,
+        note: 'New text',
+        editCount: 2,
+        createdAt: MOVED.toISOString(),
+      });
+      expect(res).not.toHaveProperty('_count');
+      expect(
+        edit.submissionStageChangeNoteEdit.create.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        edit.submissionStageChange.update.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('records a null previous note when the row had none', async () => {
+      edit.submissionStageChange.findFirst.mockResolvedValue({ note: null });
+      await service.editStageRemark(as('BOSS'), SUBMISSION, CHANGE, dto);
+      expect(
+        edit.submissionStageChangeNoteEdit.create.mock.calls[0][0].data
+          .previousNote,
+      ).toBeNull();
+    });
+  });
+
+  describe('duplicateCheck gaps (r2-16)', () => {
+    it('skips the same-job read and the NOT clause without a requirement', async () => {
+      prisma.submission.findFirst.mockResolvedValue(null);
+      prisma.submission.findMany.mockResolvedValue([]);
+      prisma.submission.count.mockResolvedValue(0);
+      const res = await service.duplicateCheck(as('BOSS'), {
+        candidateId: CANDIDATE,
+      } as never);
+      expect(res).toMatchObject({
+        alreadyOnThisJob: false,
+        joined: false,
+        activeElsewhere: [],
+        activeElsewhereHidden: 0,
+      });
+      // Only the joined read hits submission.findFirst.
+      expect(prisma.submission.findFirst).toHaveBeenCalledTimes(1);
+      expect(prisma.submission.count.mock.calls[0][0].where).not.toHaveProperty(
+        'NOT',
+      );
+    });
+
+    it('never reports a negative hidden count', async () => {
+      prisma.submission.findFirst.mockResolvedValue(null);
+      prisma.submission.count.mockResolvedValueOnce(1).mockResolvedValueOnce(4);
+      const res = await service.duplicateCheck(as('BOSS'), {
+        candidateId: CANDIDATE,
+      } as never);
+      expect(res.activeElsewhereHidden).toBe(0);
+    });
+
+    it('checks the candidate with the write scope and live rows only', async () => {
+      await service.duplicateCheck(as('TL'), {
+        candidateId: CANDIDATE,
+      } as never);
+      expect(prisma.candidate.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [
+          { id: CANDIDATE },
+          candidateWriteScope(as('TL')),
+          { archivedAt: null },
+        ],
+      });
+    });
+  });
+
+  describe('create gaps (r2-16)', () => {
+    const dto = { candidateId: CANDIDATE, requirementId: REQUIREMENT };
+    const candidateRow = (extra: Record<string, unknown> = {}) => ({
+      id: CANDIDATE,
+      code: 12,
+      name: 'Deepa',
+      vendorId: null,
+      submittedByVendorUserId: null,
+      customFields: {},
+      ...extra,
+    });
+    const requirementRow = (client: Record<string, unknown> = {}) => ({
+      id: REQUIREMENT,
+      code: 3,
+      status: 'OPEN',
+      approvalStatus: 'APPROVED',
+      client: { archivedAt: null, requiredSubmissionFields: [], ...client },
+    });
+
+    beforeEach(() => {
+      prisma.candidate.findFirst.mockResolvedValue(candidateRow());
+      prisma.requirement.findFirst.mockResolvedValue(requirementRow());
+      prisma.submission.findFirst.mockResolvedValue(null);
+      prisma.submission.findMany.mockResolvedValue([]);
+      vi.mocked(notifyReuse).mockClear();
+      vi.mocked(assertWithinVendorCaps).mockClear();
+      vi.mocked(assertWithinSeatCap).mockClear();
+    });
+
+    it('refuses a missing agency-required custom field (400) and writes nothing', async () => {
+      prisma.customField.findMany.mockResolvedValue([
+        { id: 'f1', label: 'PAN' },
+      ]);
+      await expect(service.create(as('TL'), dto)).rejects.toThrow(
+        new BadRequestException(
+          'Fill in PAN on the candidate before submitting.',
+        ),
+      );
+      expect(prisma.customField.findMany).toHaveBeenCalledWith({
+        where: {
+          agencyId: as('TL').agencyId,
+          entity: 'CANDIDATE',
+          archivedAt: null,
+          requiredAtSubmission: true,
+        },
+        select: { id: true, label: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: expect.any(Number),
+      });
+      expect(prisma.submission.create).not.toHaveBeenCalled();
+    });
+
+    it('accepts a candidate who has the required custom field', async () => {
+      prisma.customField.findMany.mockResolvedValue([
+        { id: 'f1', label: 'PAN' },
+      ]);
+      prisma.candidate.findFirst.mockResolvedValue(
+        candidateRow({ customFields: { f1: 'ABCDE1234F' } }),
+      );
+      await expect(service.create(as('TL'), dto)).resolves.toBeDefined();
+    });
+
+    it('skips the custom-field read for a published job and the requirement scope with it', async () => {
+      await service.create(as('TL'), dto, prisma as never, null, false, true);
+      expect(prisma.customField.findMany).not.toHaveBeenCalled();
+      expect(prisma.requirement.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [{ id: REQUIREMENT }, {}, { archivedAt: null }],
+      });
+    });
+
+    it('with "scope" skips only the requirement scope and still reads the required fields', async () => {
+      await service.create(
+        as('TL'),
+        dto,
+        prisma as never,
+        null,
+        false,
+        'scope',
+      );
+      expect(prisma.customField.findMany).toHaveBeenCalledTimes(1);
+      expect(
+        prisma.requirement.findFirst.mock.calls[0][0].where.AND[1],
+      ).toEqual({});
+    });
+
+    it('refuses an archived client before the status check', async () => {
+      prisma.requirement.findFirst.mockResolvedValue({
+        ...requirementRow({ archivedAt: new Date() }),
+        status: 'CLOSED',
+      });
+      await expect(service.create(as('TL'), dto)).rejects.toThrow(
+        new BadRequestException(CLIENT_ARCHIVED),
+      );
+    });
+
+    it('refuses a candidate of a vendor over its caps (409) and writes nothing', async () => {
+      const own = { ...prisma };
+      prisma.candidate.findFirst.mockResolvedValue(
+        candidateRow({ vendorId: 'V1', submittedByVendorUserId: 'VU1' }),
+      );
+      vi.mocked(assertWithinVendorCaps).mockRejectedValueOnce(
+        new ConflictException('Over the vendor cap.'),
+      );
+      await expect(service.create(as('TL'), dto, own as never)).rejects.toThrow(
+        new ConflictException('Over the vendor cap.'),
+      );
+      expect(assertWithinVendorCaps).toHaveBeenCalledWith(
+        own,
+        'V1',
+        REQUIREMENT,
+      );
+      expect(assertWithinSeatCap).not.toHaveBeenCalled();
+      expect(prisma.submission.create).not.toHaveBeenCalled();
+    });
+
+    it('checks the vendor caps and the seat cap before the insert, inside the caller’s transaction', async () => {
+      const own = { ...prisma };
+      prisma.candidate.findFirst.mockResolvedValue(
+        candidateRow({ vendorId: 'V1', submittedByVendorUserId: 'VU1' }),
+      );
+      await service.create(as('TL'), dto, own as never);
+      expect(assertWithinVendorCaps).toHaveBeenCalledWith(
+        own,
+        'V1',
+        REQUIREMENT,
+      );
+      expect(assertWithinSeatCap).toHaveBeenCalledWith(own, 'V1', 'VU1');
+      expect(
+        vi.mocked(assertWithinVendorCaps).mock.invocationCallOrder[0],
+      ).toBeLessThan(prisma.submission.create.mock.invocationCallOrder[0]);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('opens its own transaction for a vendor candidate so the lock lasts until the insert commits', async () => {
+      const inner = { ...prisma };
+      prisma.$transaction.mockImplementation((fn: (t: unknown) => unknown) =>
+        fn(inner),
+      );
+      prisma.candidate.findFirst.mockResolvedValue(
+        candidateRow({ vendorId: 'V1' }),
+      );
+      await service.create(as('TL'), dto);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(assertWithinVendorCaps).toHaveBeenCalledWith(
+        inner,
+        'V1',
+        REQUIREMENT,
+      );
+    });
+
+    it('applies neither vendor cap to a staff candidate', async () => {
+      await service.create(as('TL'), dto);
+      expect(assertWithinVendorCaps).not.toHaveBeenCalled();
+      expect(assertWithinSeatCap).not.toHaveBeenCalled();
+    });
+
+    describe('reusing a candidate (T-1912)', () => {
+      const earlier = [
+        { requirement: { code: 2 }, owner: { id: 'o2', name: 'Deepa Owner' } },
+      ];
+
+      it('writes the reuse note after the given note and tells the caller’s line', async () => {
+        prisma.submission.findMany.mockResolvedValue(earlier);
+        prisma.user.findFirst.mockResolvedValue({
+          name: 'Deepa Me',
+          reportsToId: 'boss',
+        });
+        await service.create(as('TL'), dto, prisma as never, 'From the bank.');
+        const note =
+          prisma.submission.create.mock.calls[0][0].data.stageChanges.create
+            .note;
+        expect(note).toBe(
+          'From the bank. Reused from another job: Deepa (CAND-0012) is also in the pipeline for REQ-0002 (Deepa Owner), now put forward on REQ-0003.',
+        );
+        expect(prisma.user.findFirst).toHaveBeenCalledWith({
+          where: { id: ME, agencyId: as('TL').agencyId },
+          select: { name: true, reportsToId: true },
+        });
+        expect(notifyReuse).toHaveBeenCalledWith(prisma, {
+          caller: { id: ME, name: 'Deepa Me', reportsToId: 'boss' },
+          agencyId: as('TL').agencyId,
+          candidate: expect.objectContaining({ id: CANDIDATE, name: 'Deepa' }),
+          requirementCode: 3,
+          earlier: [
+            { requirementCode: 2, owner: { id: 'o2', name: 'Deepa Owner' } },
+          ],
+        });
+      });
+
+      it('writes only the reuse note when no note is given', async () => {
+        prisma.submission.findMany.mockResolvedValue(earlier);
+        await service.create(as('TL'), dto);
+        expect(
+          prisma.submission.create.mock.calls[0][0].data.stageChanges.create
+            .note,
+        ).toMatch(/^Reused from another job: /);
+      });
+
+      it('still returns the submission when the caller is not found in the agency, with no notice', async () => {
+        prisma.submission.findMany.mockResolvedValue(earlier);
+        prisma.user.findFirst.mockResolvedValue(null);
+        await expect(service.create(as('TL'), dto)).resolves.toBeDefined();
+        expect(notifyReuse).not.toHaveBeenCalled();
+      });
+
+      it('sends no notice and reads no person without an earlier pipeline', async () => {
+        await service.create(as('TL'), dto);
+        expect(prisma.user.findFirst).not.toHaveBeenCalled();
+        expect(notifyReuse).not.toHaveBeenCalled();
+      });
+    });
+
+    it('rethrows any error that is not a unique violation unchanged', async () => {
+      const failure = new Error('connection lost');
+      prisma.submission.create.mockRejectedValue(failure);
+      await expect(service.create(as('TL'), dto)).rejects.toBe(failure);
+    });
+  });
+
+  describe('move gaps (r2-16)', () => {
+    const at = (stage: Stage, extra: Record<string, unknown> = {}) => ({
+      ...row(stage),
+      status: null,
+      ...extra,
+    });
+
+    it('refuses the status it already has in the same stage (400) with the status label', async () => {
+      prisma.submission.findFirst.mockResolvedValue(
+        at('SCREENING', { status: 'TELEPHONIC_DONE' }),
+      );
+      await expect(
+        service.move(as('TL'), SUBMISSION, {
+          stage: 'SCREENING',
+          status: 'TELEPHONIC_DONE',
+        }),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'This candidate is already at Telephonic done.',
+        ),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('moves to a new status in the same stage without the stage guards or the pipeline rules', async () => {
+      prisma.submission.findFirst.mockResolvedValue(at('SCREENING'));
+      vi.mocked(assertMoveAllowed).mockClear();
+      await service.move(as('TL'), SUBMISSION, {
+        stage: 'SCREENING',
+        status: 'TELEPHONIC_DONE',
+      });
+      expect(assertMoveAllowed).not.toHaveBeenCalled();
+      expect(prisma.submission.findUnique).not.toHaveBeenCalled();
+      expect(tx.submission.updateMany.mock.calls[0][0]).toMatchObject({
+        where: { id: SUBMISSION, stage: 'SCREENING' },
+        data: { stage: 'SCREENING', status: 'TELEPHONIC_DONE' },
+      });
+      // Within the same stage no side effect runs: the Joined notice and payout sync look up the joining.
+      expect(tx.joining.findFirst).not.toHaveBeenCalled();
+      expect(tx.user.findMany).not.toHaveBeenCalled();
+    });
+
+    it('refuses a status of another stage (400) before the approval rule, so a Recruiter gets the 400', async () => {
+      prisma.submission.findFirst.mockResolvedValue(at('SCREENING'));
+      await expect(
+        service.move(as('RECRUITER'), SUBMISSION, {
+          stage: 'SELECTED',
+          status: 'REJECTED',
+        }),
+      ).rejects.toThrow(
+        new BadRequestException(statusNotInStage('Rejected', 'Selected')),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('needs the interview time with Proceed for interview (400)', async () => {
+      prisma.submission.findFirst.mockResolvedValue(at('SCREENING'));
+      await expect(
+        service.move(as('TL'), SUBMISSION, {
+          stage: 'INTERVIEW_SCHEDULED',
+          status: 'PROCEED_FOR_INTERVIEW',
+        }),
+      ).rejects.toThrow(new BadRequestException(INTERVIEW_TIME_REQUIRED));
+    });
+
+    it('refuses a drop date on a move that is not to Dropped (400)', async () => {
+      prisma.submission.findFirst.mockResolvedValue(at('SCREENING'));
+      await expect(
+        service.move(as('BOSS'), SUBMISSION, {
+          stage: 'INTERVIEW_SCHEDULED',
+          droppedOn: '2026-01-01',
+        }),
+      ).rejects.toThrow(new BadRequestException(DROP_DATE_NOT_DROPPED));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses a drop date after today in India (400) and accepts today', async () => {
+      prisma.submission.findFirst.mockResolvedValue(at('SCREENING'));
+      const today = indiaDay(new Date());
+      await expect(
+        service.move(as('BOSS'), SUBMISSION, {
+          stage: 'DROPPED',
+          droppedOn: addDays(today, 1),
+        }),
+      ).rejects.toThrow(new BadRequestException(DROP_DATE_IN_FUTURE));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      await expect(
+        service.move(as('BOSS'), SUBMISSION, {
+          stage: 'DROPPED',
+          droppedOn: today,
+        }),
+      ).resolves.toBeDefined();
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses an unknown, archived or other-agency rejection reason (400) before the transaction', async () => {
+      prisma.submission.findFirst.mockResolvedValue(at('SCREENING'));
+      prisma.rejectionReason.findFirst.mockResolvedValue(null);
+      await expect(
+        service.move(as('BOSS'), SUBMISSION, {
+          stage: 'DROPPED',
+          rejectionReasonId: 'reason-1',
+        }),
+      ).rejects.toThrow(new BadRequestException(NO_REJECTION_REASON));
+      expect(prisma.rejectionReason.findFirst).toHaveBeenCalledWith({
+        where: {
+          id: 'reason-1',
+          agencyId: as('BOSS').agencyId,
+          archivedAt: null,
+        },
+        select: { id: true },
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('books round 1 inside the same transaction, after the stage change, then re-reads the row', async () => {
+      prisma.submission.findFirst.mockResolvedValue(at('SCREENING'));
+      await service.move(as('TL'), SUBMISSION, {
+        stage: 'INTERVIEW_SCHEDULED',
+        status: 'PROCEED_FOR_INTERVIEW',
+        interviewAt: '2026-12-20T10:30:00+05:30',
+        interviewMode: 'VIDEO',
+        interviewLocation: 'meet.example/deepa',
+        interviewerName: 'Deepa HR',
+      });
+      expect(scheduleRound).toHaveBeenCalledWith(tx, {
+        submissionId: SUBMISSION,
+        scheduledAt: new Date('2026-12-20T05:00:00Z'),
+        timeSet: true,
+        mode: 'VIDEO',
+        location: 'meet.example/deepa',
+        interviewerName: 'Deepa HR',
+        createdById: ME,
+      });
+      expect(
+        tx.submissionStageChange.create.mock.invocationCallOrder[0],
+      ).toBeLessThan(vi.mocked(scheduleRound).mock.invocationCallOrder.at(-1)!);
+      // The re-read (findOne) comes after the transaction resolved.
+      expect(prisma.submission.findFirst).toHaveBeenCalledTimes(2);
+    });
+
+    it('books nothing and re-reads nothing when the round is refused, so the stage change rolls back', async () => {
+      prisma.submission.findFirst.mockResolvedValue(at('SCREENING'));
+      const refusal = new BadRequestException('Interviewer is busy.');
+      vi.mocked(scheduleRound).mockRejectedValueOnce(refusal);
+      await expect(
+        service.move(as('TL'), SUBMISSION, {
+          stage: 'INTERVIEW_SCHEDULED',
+          status: 'PROCEED_FOR_INTERVIEW',
+          interviewAt: '2026-12-20T10:30:00+05:30',
+        }),
+      ).rejects.toBe(refusal);
+      expect(prisma.submission.findFirst).toHaveBeenCalledTimes(1);
+    });
+
+    it('books no round without an interview time', async () => {
+      prisma.submission.findFirst.mockResolvedValue(at('INTERESTED'));
+      vi.mocked(scheduleRound).mockClear();
+      await service.move(as('TL'), SUBMISSION, { stage: 'SCREENING' });
+      expect(scheduleRound).not.toHaveBeenCalled();
+    });
+
+    it('is held to the write scope when moving', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.move(as('TL'), SUBMISSION, { stage: 'SCREENING' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.submission.findFirst.mock.calls[0][0].where.AND[1]).toEqual(
+        submissionWriteScope(as('TL')),
+      );
     });
   });
 });

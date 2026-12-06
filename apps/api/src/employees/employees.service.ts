@@ -228,7 +228,14 @@ export function shiftData(dto: {
 }): { shiftStartMinute?: number | null; shiftEndMinute?: number | null } {
   const { shiftStart, shiftEnd } = dto;
   if (shiftStart === undefined && shiftEnd === undefined) return {};
-  if (!shiftStart && !shiftEnd) {
+  // Clearing needs both sides sent empty: one side empty and the other left out is a half shift (400),
+  // not a silent clear of the stored time.
+  if (
+    shiftStart !== undefined &&
+    shiftEnd !== undefined &&
+    !shiftStart &&
+    !shiftEnd
+  ) {
     return { shiftStartMinute: null, shiftEndMinute: null };
   }
   if (!shiftStart || !shiftEnd) {

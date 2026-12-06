@@ -42,10 +42,7 @@ export class RecruiterConversionService {
           AND: [
             { role: 'RECRUITER', archivedAt: null },
             {
-              OR: [
-                peopleScope(user),
-                { ownedSubmissions: { some: inScope } },
-              ],
+              OR: [peopleScope(user), { ownedSubmissions: { some: inScope } }],
             },
           ],
         },

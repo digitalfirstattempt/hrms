@@ -377,7 +377,10 @@ export async function addVersion(
       await notifyFileSent(tx, vendor, locked, resent);
     });
   } catch (error) {
-    await storage.remove(key);
+    // A failed clean-up must not hide why the upload was refused.
+    await storage.remove(key).catch(() => {
+      logger.error('A refused upload could not be removed from storage.');
+    });
     throw error;
   }
 }

@@ -288,13 +288,15 @@ export function invoicePdf(
     });
     const sac = sacOf(line);
     if (sac) text(SAC_X, 9, sac);
-    text(
-      JOINED_X,
-      9,
+    // A line with neither day prints a blank, not the epoch `sentenceDay(null)` would give.
+    const day = line.joiningDate ?? line.selectedOn;
+    const when =
       staffing && invoice.billingMonth
         ? monthLabel(invoice.billingMonth.slice(0, 7))
-        : sentenceDay((line.joiningDate ?? line.selectedOn) as string),
-    );
+        : day
+          ? sentenceDay(day)
+          : '';
+    if (when) text(JOINED_X, 9, when);
     text(RIGHT, 10, formatInr(line.feePaise), { right: true });
     y -= ROW_HEIGHT - 10;
     rule(y);
@@ -373,7 +375,7 @@ export function invoicePdf(
     ['Branch', st.bankBranch],
     ['Account number', st.bankAccountNumber],
     ['IFSC', st.bankIfsc],
-  ].filter((row): row is [string, string] => row[1] !== null);
+  ].filter((row): row is [string, string] => !!row[1]);
   if (bank.length > 0) {
     room(14 + 14 * bank.length);
     text(LEFT, 8, 'PAY TO', { gray: GRAY });

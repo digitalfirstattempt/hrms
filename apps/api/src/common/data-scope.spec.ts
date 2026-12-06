@@ -1,6 +1,32 @@
 import { RECORD_SCOPES, type Role } from '@fa/shared';
 import {
   agreementClientScope,
+  chatMessageScope,
+  clientDepositScope,
+  clientInquiryScope,
+  clientOnboardingInviteScope,
+  clientOnboardingScope,
+  clientProspectScope,
+  clientWriteScope,
+  incentiveRuleScope,
+  interviewWriteScope,
+  invoiceDraftScope,
+  joiningWriteScope,
+  offerLetterWriteScope,
+  ownPayslipScope,
+  receiptScope,
+  recordOwnerFilter,
+  reportingAudience,
+  savedBuilderReportScope,
+  savedReportFilterScope,
+  scheduledReportScope,
+  supportRequestScope,
+  vendorDocRequestPortalScope,
+  vendorDocRequestScope,
+  vendorRegistrationLinkScope,
+  vendorTicketPortalScope,
+  vendorTicketScope,
+  vendorWideCandidateScope,
   clientAgreementScope,
   announcementScope,
   attendancePeopleScope,
@@ -245,7 +271,7 @@ describe('data scope', () => {
           },
         },
       ],
-      ['RECRUITER', 'AGENCY', {}],
+      ['RECRUITER', 'AGENCY', { requirement: { client: IN_AGENCY } }],
       ['TL', 'OWN', { ownerId: ME }],
       ['TL', 'TEAM', { owner: TEAM }],
       [
@@ -263,7 +289,7 @@ describe('data scope', () => {
           },
         },
       ],
-      ['TL', 'AGENCY', {}],
+      ['TL', 'AGENCY', { requirement: { client: IN_AGENCY } }],
     ])('%s at %s sees submissions %j', (role, scope, where) => {
       expect(submissionScope(withScope(role, scope, 'Pune'))).toEqual(where);
     });
@@ -569,7 +595,7 @@ describe('data scope', () => {
         expect(announcementScope(as(role))).toEqual({
           OR: [
             { createdById: ME },
-            { createdBy: { role: 'BOSS' } },
+            { createdBy: { role: 'BOSS', ...IN_AGENCY } },
             { createdBy: { reports: { some: { id: ME } } } },
             {
               createdBy: {
@@ -1104,6 +1130,485 @@ describe('data scope', () => {
     const stranger = as('VENDOR' as unknown as Role);
     expect(() => scope(stranger)).toThrow(
       new Error('No data scope for role VENDOR.'),
+    );
+  });
+});
+
+describe('data scope: tenant binding and the builders without a table (r2-04)', () => {
+  const ROLE_LIST = ['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'] as const;
+  const withScope = (
+    role: Role,
+    recordScope: 'OWN' | 'TEAM' | 'BRANCH' | 'AGENCY' | null,
+    branch: string | null = null,
+  ) => ({ ...as(role), recordScope, branch });
+
+  describe('an agency-wide TL or Recruiter stays inside their agency (D-600)', () => {
+    it.each(['TL', 'RECRUITER'] as const)(
+      '%s at record scope AGENCY reads the submissions of their agency, never every agency',
+      (role) => {
+        expect(submissionScope(withScope(role, 'AGENCY'))).toEqual({
+          requirement: { client: IN_AGENCY },
+        });
+        // and so does everything that follows the submission
+        const want = { submission: { requirement: { client: IN_AGENCY } } };
+        expect(interviewScope(withScope(role, 'AGENCY'))).toEqual(want);
+        expect(joiningScope(withScope(role, 'AGENCY'))).toEqual(want);
+        expect(offerLetterScope(withScope(role, 'AGENCY'))).toEqual(want);
+        expect(stageChangeScope(withScope(role, 'AGENCY'))).toEqual(want);
+      },
+    );
+
+    it('submissionScope is never an unbound {} for any role and level', () => {
+      for (const role of ROLE_LIST) {
+        for (const scope of [...RECORD_SCOPES, null]) {
+          expect(
+            Object.keys(submissionScope(withScope(role, scope, 'Pune'))).length,
+          ).toBeGreaterThan(0);
+        }
+      }
+    });
+
+    it('a write scope at the agency level is still the default reach, not the agency', () => {
+      expect(submissionWriteScope(withScope('RECRUITER', 'AGENCY'))).toEqual({
+        ownerId: ME,
+      });
+      expect(submissionWriteScope(withScope('TL', 'AGENCY'))).toEqual({
+        owner: TEAM,
+      });
+    });
+  });
+
+  describe('announcementScope reads the Owner of the caller agency only (D-600)', () => {
+    it.each(['MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'] as const)(
+      '%s does not read the posts of another agency Owner',
+      (role) => {
+        const where = announcementScope({ ...as(role), agencyId: 'agency-b' });
+        expect(where).toMatchObject({
+          OR: expect.arrayContaining([
+            { createdBy: { role: 'BOSS', agencyId: 'agency-b' } },
+          ]) as unknown,
+        });
+        expect(JSON.stringify(where)).not.toContain(AGENCY);
+      },
+    );
+  });
+
+  describe('recordOwnerFilter and effectiveRecordScope', () => {
+    const tl = (
+      recordScope: Parameters<typeof withScope>[1],
+      branch: string | null = null,
+    ) => withScope('TL', recordScope, branch);
+
+    it('OWN is the caller alone, and so is a role with no record scope', () => {
+      expect(recordOwnerFilter(tl('OWN'))).toEqual({ id: ME });
+      for (const role of ['BOSS', 'MANAGER', 'ACCOUNTS'] as const) {
+        expect(effectiveRecordScope(withScope(role, 'AGENCY'))).toBeNull();
+        expect(recordOwnerFilter(withScope(role, 'AGENCY'))).toEqual({
+          id: ME,
+        });
+      }
+    });
+
+    it('AGENCY has no owner filter at all', () => {
+      expect(recordOwnerFilter(tl('AGENCY'))).toBeNull();
+    });
+
+    it('a null level is the role default: a TL their team, a Recruiter their own records', () => {
+      expect(effectiveRecordScope(withScope('TL', null))).toBe('TEAM');
+      expect(effectiveRecordScope(withScope('RECRUITER', null))).toBe('OWN');
+      expect(recordOwnerFilter(withScope('TL', null))).toEqual(TEAM);
+      expect(recordOwnerFilter(withScope('RECRUITER', null))).toEqual({
+        id: ME,
+      });
+    });
+
+    it('BRANCH is the caller plus the same branch of the same agency, escaping LIKE characters', () => {
+      expect(recordOwnerFilter(tl('BRANCH', 'Pune'))).toEqual({
+        OR: [
+          { id: ME },
+          {
+            branch: { equals: 'Pune', mode: 'insensitive' },
+            agencyId: AGENCY,
+          },
+        ],
+      });
+      expect(recordOwnerFilter(tl('BRANCH', 'A_B%\\C'))).toEqual({
+        OR: [
+          { id: ME },
+          {
+            branch: { equals: 'A\\_B\\%\\\\C', mode: 'insensitive' },
+            agencyId: AGENCY,
+          },
+        ],
+      });
+    });
+
+    it('BRANCH without a branch fails closed to the caller', () => {
+      expect(recordOwnerFilter(tl('BRANCH', null))).toEqual({ id: ME });
+      expect(recordOwnerFilter(tl('BRANCH', ''))).toEqual({ id: ME });
+    });
+
+    it('TEAM is the TL and their direct reports, or the Recruiter and the people who share their TL', () => {
+      expect(recordOwnerFilter(tl('TEAM'))).toEqual(TEAM);
+      expect(recordOwnerFilter(withScope('RECRUITER', 'TEAM'))).toEqual({
+        OR: [{ id: ME }, { reportsToId: MY_MANAGER }],
+      });
+    });
+
+    it('a Recruiter with no TL, at TEAM, fails closed to themselves', () => {
+      expect(
+        recordOwnerFilter({
+          ...withScope('RECRUITER', 'TEAM'),
+          reportsToId: null,
+        }),
+      ).toEqual({ id: ME });
+    });
+
+    it('an unknown level throws instead of widening', () => {
+      const odd = { ...as('TL'), recordScope: 'GLOBAL' as never };
+      expect(() => recordOwnerFilter(odd)).toThrow(
+        new Error('No record scope GLOBAL.'),
+      );
+      expect(() => candidateScope(odd)).toThrow('No record scope GLOBAL.');
+    });
+  });
+
+  describe('attendancePeopleScope', () => {
+    it('the Owner is bound to their agency, so another agency is excluded', () => {
+      expect(
+        attendancePeopleScope({ ...as('BOSS'), agencyId: 'agency-b' }),
+      ).toEqual({
+        agencyId: 'agency-b',
+      });
+    });
+
+    it('a Manager reaches themselves, direct reports and their reports, not a peer', () => {
+      const where = attendancePeopleScope(as('MANAGER'));
+      expect(where).toEqual({
+        OR: [
+          { id: ME },
+          { reportsToId: ME },
+          { reportsTo: { reportsToId: ME } },
+        ],
+      });
+      // a peer shares the Manager's own manager: that id is never a term
+      expect(JSON.stringify(where)).not.toContain(MY_MANAGER);
+    });
+
+    it('Accounts and a Recruiter see only themselves, with no agency term', () => {
+      for (const role of ['ACCOUNTS', 'RECRUITER'] as const) {
+        const where = attendancePeopleScope(as(role));
+        expect(where).toEqual({ id: ME });
+        expect(JSON.stringify(where)).not.toContain('agencyId');
+      }
+    });
+
+    it('an unknown role throws through the attendance and leave wrappers too', () => {
+      const stranger = as('INTERN' as unknown as Role);
+      expect(() => attendancePeopleScope(stranger)).toThrow(
+        new Error('No data scope for role INTERN.'),
+      );
+      expect(() => attendanceScope(stranger)).toThrow('INTERN');
+      expect(() => leaveScope(stranger)).toThrow('INTERN');
+    });
+  });
+
+  describe('write scopes of interviews, joinings and offer letters (T-865, T-1504)', () => {
+    it.each([
+      ['interviewWriteScope', interviewWriteScope],
+      ['joiningWriteScope', joiningWriteScope],
+      ['offerLetterWriteScope', offerLetterWriteScope],
+    ] as const)(
+      '%s follows the write scope of the submission',
+      (_name, scope) => {
+        for (const level of RECORD_SCOPES) {
+          expect(scope(withScope('RECRUITER', level, 'Pune'))).toEqual({
+            submission: { ownerId: ME },
+          });
+          expect(scope(withScope('TL', level, 'Pune'))).toEqual({
+            submission: { owner: TEAM },
+          });
+        }
+        expect(scope(as('BOSS'))).toEqual({
+          submission: { requirement: { client: IN_AGENCY } },
+        });
+        expect(scope(as('MANAGER'))).toEqual({
+          submission: { requirement: { client: { managerId: ME } } },
+        });
+        expect(scope(as('ACCOUNTS'))).toEqual({ submission: NOTHING });
+      },
+    );
+  });
+
+  describe('clientWriteScope (T-864, D-661)', () => {
+    it('is the agency for the Owner and only the clients they manage for everyone else', () => {
+      expect(clientWriteScope(as('BOSS'))).toEqual(IN_AGENCY);
+      for (const role of ['MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'] as const) {
+        expect(clientWriteScope(as(role))).toEqual({ managerId: ME });
+      }
+    });
+  });
+
+  describe('ownPayslipScope (T-508)', () => {
+    it.each(ROLE_LIST)('%s reads only their own payslips', (role) => {
+      expect(ownPayslipScope(as(role))).toEqual({ userId: ME });
+    });
+  });
+
+  describe('invoice drafts, deposits and receipts follow invoiceClientScope', () => {
+    it.each([
+      ['invoiceDraftScope', invoiceDraftScope],
+      ['clientDepositScope', clientDepositScope],
+      ['receiptScope', receiptScope],
+    ] as const)('%s', (_name, scope) => {
+      expect(scope(as('BOSS'))).toEqual({ client: IN_AGENCY });
+      expect(scope(as('ACCOUNTS'))).toEqual({ client: IN_AGENCY });
+      expect(scope(as('MANAGER'))).toEqual({ client: { managerId: ME } });
+      expect(scope(as('TL'))).toEqual({ client: NOTHING });
+      expect(scope(as('RECRUITER'))).toEqual({ client: NOTHING });
+    });
+  });
+
+  describe('chatMessageScope (T-812, D-149)', () => {
+    const PEER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+
+    it('the company channel is the messages of the caller agency with no recipient', () => {
+      for (const role of ROLE_LIST) {
+        expect(chatMessageScope(as(role), null)).toEqual({
+          recipientId: null,
+          sender: IN_AGENCY,
+        });
+      }
+    });
+
+    it('a direct conversation is the two people, both in the agency, even for the Owner', () => {
+      for (const role of ROLE_LIST) {
+        expect(chatMessageScope(as(role), PEER)).toEqual({
+          sender: IN_AGENCY,
+          recipient: IN_AGENCY,
+          OR: [
+            { senderId: ME, recipientId: PEER },
+            { senderId: PEER, recipientId: ME },
+          ],
+        });
+      }
+    });
+  });
+
+  describe('reportingAudience (T-804)', () => {
+    const below = [{ reportsToId: ME }, { reportsTo: { reportsToId: ME } }];
+
+    it('the Owner reaches three levels down, everyone else two', () => {
+      expect(reportingAudience(as('BOSS'))).toEqual({
+        OR: [...below, { reportsTo: { reportsTo: { reportsToId: ME } } }],
+      });
+      for (const role of ['MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'] as const) {
+        expect(reportingAudience(as(role))).toEqual({ OR: below });
+      }
+    });
+  });
+
+  describe('incentiveRuleScope (T-783, D-119)', () => {
+    it('the Owner the agency, a Manager the Owner rules and their own, others none', () => {
+      expect(incentiveRuleScope(as('BOSS'))).toEqual(IN_AGENCY);
+      expect(incentiveRuleScope(as('MANAGER'))).toEqual({
+        agencyId: AGENCY,
+        OR: [{ createdById: ME }, { createdBy: { role: 'BOSS' } }],
+      });
+      for (const role of ['TL', 'RECRUITER', 'ACCOUNTS'] as const) {
+        expect(incentiveRuleScope(as(role))).toEqual(NOTHING);
+      }
+    });
+  });
+
+  describe('vendor tickets and document requests (T-877, D-333)', () => {
+    const VENDOR = '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a';
+
+    it('vendorTicketScope by role', () => {
+      expect(vendorTicketScope(as('BOSS'))).toEqual({ vendor: IN_AGENCY });
+      expect(vendorTicketScope(as('MANAGER'))).toEqual({
+        vendor: { ownerId: ME },
+      });
+      expect(vendorTicketScope(as('ACCOUNTS'))).toEqual({
+        vendor: IN_AGENCY,
+        kind: 'PAYOUT',
+      });
+      expect(vendorTicketScope(as('TL'))).toEqual(NOTHING);
+      expect(vendorTicketScope(as('RECRUITER'))).toEqual(NOTHING);
+    });
+
+    it('vendorDocRequestScope follows the vendor scope of the role', () => {
+      for (const role of ROLE_LIST) {
+        expect(vendorDocRequestScope(as(role))).toEqual({
+          vendor: vendorScope(as(role)),
+        });
+      }
+      expect(vendorDocRequestScope(as('MANAGER'))).toEqual({
+        vendor: { ownerId: ME },
+      });
+    });
+
+    it('the portal scopes and the vendor-wide candidate scope are the vendor id from the session', () => {
+      expect(vendorTicketPortalScope(VENDOR)).toEqual({ vendorId: VENDOR });
+      expect(vendorDocRequestPortalScope(VENDOR)).toEqual({ vendorId: VENDOR });
+      expect(vendorWideCandidateScope(VENDOR)).toEqual({ vendorId: VENDOR });
+      expect(vendorTicketPortalScope(VENDOR)).not.toEqual(
+        vendorTicketPortalScope('another-vendor'),
+      );
+    });
+  });
+
+  describe('onboarding links, registration links and client onboarding submissions', () => {
+    it('clientOnboardingInviteScope: the Owner the agency, a Manager the links they issued, others none', () => {
+      expect(clientOnboardingInviteScope(as('BOSS'))).toEqual({
+        createdBy: IN_AGENCY,
+      });
+      expect(clientOnboardingInviteScope(as('MANAGER'))).toEqual({
+        createdById: ME,
+      });
+      for (const role of ['TL', 'RECRUITER', 'ACCOUNTS'] as const) {
+        expect(clientOnboardingInviteScope(as(role))).toEqual(NOTHING);
+      }
+    });
+
+    it('clientOnboardingScope follows the invite for the Owner and a Manager, nobody else', () => {
+      for (const role of ['BOSS', 'MANAGER'] as const) {
+        expect(clientOnboardingScope(as(role))).toEqual({
+          invite: clientOnboardingInviteScope(as(role)),
+        });
+      }
+      for (const role of ['TL', 'RECRUITER', 'ACCOUNTS'] as const) {
+        expect(clientOnboardingScope(as(role))).toEqual(NOTHING);
+      }
+    });
+
+    it('vendorRegistrationLinkScope: the Owner the agency, a Manager issued or named, others none', () => {
+      expect(vendorRegistrationLinkScope(as('BOSS'))).toEqual(IN_AGENCY);
+      expect(vendorRegistrationLinkScope(as('MANAGER'))).toEqual({
+        agencyId: AGENCY,
+        OR: [{ createdById: ME }, { ownerId: ME }],
+      });
+      for (const role of ['TL', 'RECRUITER', 'ACCOUNTS'] as const) {
+        expect(vendorRegistrationLinkScope(as(role))).toEqual(NOTHING);
+      }
+    });
+  });
+
+  describe('prospects, inquiries and support requests (T-1641, T-828)', () => {
+    const chain = {
+      OR: [{ id: ME }, { reportsToId: ME }, { reportsTo: { reportsToId: ME } }],
+    };
+
+    it('clientProspectScope', () => {
+      expect(clientProspectScope(as('BOSS'))).toEqual(IN_AGENCY);
+      expect(clientProspectScope(as('MANAGER'))).toEqual({
+        agencyId: AGENCY,
+        owner: chain,
+      });
+      for (const role of ['TL', 'RECRUITER', 'ACCOUNTS'] as const) {
+        expect(clientProspectScope(as(role))).toEqual({
+          agencyId: AGENCY,
+          ownerId: ME,
+        });
+      }
+    });
+
+    it('clientInquiryScope', () => {
+      expect(clientInquiryScope(as('BOSS'))).toEqual(IN_AGENCY);
+      expect(clientInquiryScope(as('MANAGER'))).toEqual({
+        agencyId: AGENCY,
+        assignee: chain,
+      });
+      for (const role of ['TL', 'RECRUITER', 'ACCOUNTS'] as const) {
+        expect(clientInquiryScope(as(role))).toEqual({
+          agencyId: AGENCY,
+          assigneeId: ME,
+        });
+      }
+    });
+
+    it('supportRequestScope', () => {
+      expect(supportRequestScope(as('BOSS'))).toEqual(IN_AGENCY);
+      for (const role of ['MANAGER', 'ACCOUNTS'] as const) {
+        expect(supportRequestScope(as(role))).toEqual({
+          agencyId: AGENCY,
+          raisedById: ME,
+        });
+      }
+      expect(supportRequestScope(as('TL'))).toEqual(NOTHING);
+      expect(supportRequestScope(as('RECRUITER'))).toEqual(NOTHING);
+    });
+  });
+
+  describe('scheduled and saved reports (T-811, T-1909, T-2300)', () => {
+    it('scheduledReportScope: the Owner the agency, a Manager their own, others none', () => {
+      expect(scheduledReportScope(as('BOSS'))).toEqual(IN_AGENCY);
+      expect(scheduledReportScope(as('MANAGER'))).toEqual({ ownerId: ME });
+      for (const role of ['TL', 'RECRUITER', 'ACCOUNTS'] as const) {
+        expect(scheduledReportScope(as(role))).toEqual(NOTHING);
+      }
+    });
+
+    it.each(ROLE_LIST)(
+      'saved filters and builder reports are private to %s in their agency',
+      (role) => {
+        expect(savedReportFilterScope(as(role))).toEqual({
+          ownerId: ME,
+          agencyId: AGENCY,
+        });
+        expect(savedBuilderReportScope(as(role))).toEqual({
+          ownerId: ME,
+          agencyId: AGENCY,
+        });
+      },
+    );
+  });
+
+  it.each([
+    [
+      'clientWriteScope',
+      (u: ReturnType<typeof as>) => clientWriteScope(u),
+      false,
+    ],
+    ['incentiveRuleScope', incentiveRuleScope, true],
+    ['vendorTicketScope', vendorTicketScope, true],
+    ['vendorDocRequestScope', vendorDocRequestScope, true],
+    ['clientOnboardingInviteScope', clientOnboardingInviteScope, true],
+    ['clientOnboardingScope', clientOnboardingScope, true],
+    ['vendorRegistrationLinkScope', vendorRegistrationLinkScope, true],
+    ['clientProspectScope', clientProspectScope, true],
+    ['clientInquiryScope', clientInquiryScope, true],
+    ['supportRequestScope', supportRequestScope, true],
+    ['scheduledReportScope', scheduledReportScope, true],
+    ['invoiceDraftScope', invoiceDraftScope, true],
+    ['clientDepositScope', clientDepositScope, true],
+    ['receiptScope', receiptScope, true],
+    ['policyAudienceScope', policyAudienceScope, true],
+    ['incentiveScope', incentiveScope, true],
+    ['vendorPayoutScope', vendorPayoutScope, true],
+    ['vendorBroadcastScope', vendorBroadcastScope, true],
+  ] as const)('%s fails closed for an unknown role', (_name, scope, throws) => {
+    const stranger = as('INTERN' as unknown as Role);
+    if (throws) {
+      expect(() => scope(stranger)).toThrow(
+        new Error('No data scope for role INTERN.'),
+      );
+    } else {
+      // clientWriteScope has no role switch: a stranger can only ever match the clients they manage
+      expect(scope(stranger)).toEqual({ managerId: ME });
+    }
+  });
+});
+
+describe('data scope: unknown role in the last three switches (r2-04)', () => {
+  it.each([
+    ['agreementClientScope', agreementClientScope],
+    ['deploymentClientScope', deploymentClientScope],
+    ['partnerSubmissionScope', partnerSubmissionScope],
+  ] as const)('%s fails closed for an unknown role', (_name, scope) => {
+    const stranger = as('INTERN' as unknown as Role);
+    expect(() => scope(stranger)).toThrow(
+      new Error('No data scope for role INTERN.'),
     );
   });
 });

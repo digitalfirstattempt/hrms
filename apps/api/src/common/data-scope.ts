@@ -330,8 +330,15 @@ export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
     case 'MANAGER':
       return { requirement: { client: { managerId: user.id } } };
     case 'TL':
-    case 'RECRUITER':
-      return ownedByScope(user);
+    case 'RECRUITER': {
+      const owned = ownedByScope(user);
+      // The whole agency (record scope AGENCY): bound to the agency through the client, never an unbound {} that would
+      // match every agency's submissions (D-600).
+      if (Object.keys(owned).length === 0) {
+        return { requirement: { client: inAgency(user) } };
+      }
+      return owned;
+    }
     case 'ACCOUNTS':
       return NOTHING;
     default:
@@ -621,7 +628,8 @@ export function announcementScope(user: Caller): Prisma.AnnouncementWhereInput {
       return {
         OR: [
           { createdById: user.id },
-          { createdBy: { role: OWNER_ROLE } },
+          // The Owner of the caller's own agency only: another agency's Owner posts are never read (D-600).
+          { createdBy: { role: OWNER_ROLE, ...inAgency(user) } },
           { createdBy: { reports: { some: { id: user.id } } } },
           {
             createdBy: {

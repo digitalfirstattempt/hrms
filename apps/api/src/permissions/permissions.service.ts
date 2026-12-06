@@ -234,12 +234,16 @@ export class PermissionsService {
     if ((body.role == null) === (body.userId == null)) {
       throw new BadRequestException('Choose either a role or one person.');
     }
+    // An unknown effect is refused, never read as DEFAULT: that would silently delete the override (the DTO refuses it too).
+    if (body.effect !== 'DEFAULT' && !isPermissionEffect(body.effect)) {
+      throw new BadRequestException('Choose Allowed, Blocked or Default.');
+    }
     const next: PermissionEffect | null =
-      body.effect === 'DEFAULT'
-        ? null
-        : isPermissionEffect(body.effect)
-          ? body.effect
-          : null;
+      body.effect === 'DEFAULT' ? null : body.effect;
+    // `can` answers the Owner first, so a role row for the Owner would look set and do nothing. DEFAULT stays open to clear one.
+    if (next !== null && body.role != null && isOwner(body.role)) {
+      throw new BadRequestException('The Owner always has every permission.');
+    }
 
     const subjectRole: Role | null =
       body.userId != null ? null : (body.role ?? null);

@@ -2,18 +2,38 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { NO_SHOW_DROPS_FROM, type Role } from '@fa/shared';
-import { interviewScope, submissionScope } from '../common/data-scope.js';
-import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import {
+  interviewScope,
+  interviewWriteScope,
+  submissionScope,
+} from '../common/data-scope.js';
+import {
+  interviewOutcomeWhere,
+  interviewResultFilterWhere,
+} from '../common/interview-outcome.js';
+import { Prisma } from '../generated/prisma/client.js';
+import type { ListInterviewsQuery } from './dto/list-interviews.query.js';
+import {
+  LIVE_SUBMISSION,
+  submissionSearch,
+} from '../common/live-submission.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SelectedConfirmationService } from '../mail/selected-confirmation.service.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import {
+  BREAKDOWN_MAX_INTERVIEWS,
+  BREAKDOWN_MAX_SUBMISSIONS,
   BREAKDOWN_TOO_BIG,
   CHANGED_MEANWHILE,
+  RESULT_NEEDS_COMPLETED,
+  RESULT_REASON_REQUIRED,
+  RESULT_WITH_MOVE,
   COMPLETED_FIRST,
   DROPPED,
   DROPPED_UPDATE,
@@ -46,7 +66,6 @@ import {
   interviewTime,
   type StartBound,
 } from './schedule-round.js';
-import type { Prisma } from '../generated/prisma/client.js';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import {
   assertOutcomeDecider,
@@ -1916,5 +1935,862 @@ describe('InterviewsService.lineupBreakdown (T-1752)', () => {
         by: 'CLIENT',
       } as Parameters<InterviewsService['lineupBreakdown']>[1]),
     ).rejects.toThrow(BREAKDOWN_TOO_BIG);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// R2-19: results, the write reach, the line-up counts, the list filters and the caps.
+// ---------------------------------------------------------------------------------------------
+
+/** The service with its Selected mail spy in reach, so a test can say whether the email went. */
+function mailed(prisma: object) {
+  const send = vi.fn().mockResolvedValue(undefined);
+  const svc = new InterviewsService(
+    prisma as unknown as PrismaService,
+    {
+      get: vi
+        .fn()
+        .mockImplementation(async (key: string) =>
+          key === 'interviews.lineupStatuses' ? 'open' : true,
+        ),
+    } as unknown as AppSettingsService,
+    { send } as unknown as SelectedConfirmationService,
+  );
+  return { svc, send };
+}
+
+describe('InterviewsService.update: a result (T-2059, D-2282)', () => {
+  beforeEach(() => {
+    vi.mocked(assertMoveAllowed).mockReset().mockResolvedValue(undefined);
+    vi.mocked(assertOutcomeDecider).mockReset().mockResolvedValue(undefined);
+    vi.mocked(changeStage).mockReset().mockResolvedValue(undefined);
+    vi.mocked(raiseStageRequest).mockReset().mockResolvedValue('request-1');
+  });
+
+  const result = (r: UpdateDto['result'], note?: string | null) =>
+    ({ result: r, note }) as UpdateDto;
+
+  it('is refused together with a move to another time, and nothing is read or written', async () => {
+    const { prisma, tx } = mock();
+    await expect(
+      service(prisma).update(caller(), INTERVIEW, {
+        result: 'SELECTED',
+        scheduledAt: T1.toISOString(),
+        note: 'Asked',
+        rescheduleSide: 'CANDIDATE',
+      } as UpdateDto),
+    ).rejects.toThrow(new BadRequestException(RESULT_WITH_MOVE));
+    expect(prisma.submission.findUniqueOrThrow).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.interviewChange.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['SCHEDULED', 'CANCELLED', 'NO_SHOW'] as const)(
+    'is refused with status %s: a result completes the interview',
+    async (status) => {
+      const { prisma } = mock();
+      await expect(
+        service(prisma).update(caller(), INTERVIEW, {
+          result: 'SELECTED',
+          status,
+          note: 'Good',
+        } as UpdateDto),
+      ).rejects.toThrow(new BadRequestException(RESULT_NEEDS_COMPLETED));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts the status Completed next to a result', async () => {
+    const { prisma } = mock({ pipeline: { stage: 'INTERVIEW_COMPLETED' } });
+    await service(prisma).update(caller('BOSS'), INTERVIEW, {
+      result: 'SELECTED',
+      status: 'COMPLETED',
+    } as UpdateDto);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['REJECTED', 'NOT_INTERESTED', 'HOLD'] as const)(
+    'a %s result needs a reason: none, blank or null is 400 and writes nothing',
+    async (r) => {
+      for (const note of [undefined, null, '', '   ']) {
+        const { prisma } = mock({ pipeline: { stage: 'INTERVIEW_COMPLETED' } });
+        await expect(
+          service(prisma).update(caller(), INTERVIEW, result(r, note)),
+        ).rejects.toThrow(new BadRequestException(RESULT_REASON_REQUIRED));
+        expect(prisma.submission.findUniqueOrThrow).not.toHaveBeenCalled();
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it('Selected needs no reason, completes the round, and moves the candidate without advancing the stage', async () => {
+    const { prisma, tx, order } = mock({
+      current: interviewRow({ round: 2 }),
+      pipeline: { stage: 'INTERVIEW_COMPLETED' },
+    });
+    vi.mocked(changeStage).mockImplementation(async () => {
+      order.push('change stage');
+    });
+    await service(prisma).update(caller('BOSS'), INTERVIEW, result('SELECTED'));
+    expect(tx.interview.updateMany.mock.calls[0]?.[0].data).toMatchObject({
+      status: 'COMPLETED',
+      result: 'SELECTED',
+    });
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      fromStatus: 'SCHEDULED',
+      toStatus: 'COMPLETED',
+      result: 'SELECTED',
+      note: null,
+      changedById: ME,
+    });
+    expect(assertMoveAllowed).toHaveBeenCalledWith(prisma, {
+      submissionId: SUBMISSION,
+      from: 'INTERVIEW_COMPLETED',
+      to: 'SELECTED',
+      note: undefined,
+    });
+    expect(assertOutcomeDecider).toHaveBeenCalledTimes(1);
+    expect(changeStage).toHaveBeenCalledWith(tx, {
+      submissionId: SUBMISSION,
+      from: 'INTERVIEW_COMPLETED',
+      to: 'SELECTED',
+      status: null,
+      note: 'Round 2: Selected',
+      changedById: ME,
+    });
+    // The result's move replaces the Completed status's own advance to Interview completed.
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    expect(order.indexOf('change log')).toBeLessThan(
+      order.indexOf('change stage'),
+    );
+  });
+
+  it('puts the trimmed reason after the label in the stage-log note', async () => {
+    const { prisma } = mock({
+      current: interviewRow({ round: 3 }),
+      pipeline: { stage: 'INTERVIEW_COMPLETED' },
+    });
+    await service(prisma).update(
+      caller('MANAGER'),
+      INTERVIEW,
+      result('REJECTED', '  Salary too high  '),
+    );
+    expect(vi.mocked(changeStage).mock.calls[0]?.[1]).toMatchObject({
+      to: 'DROPPED',
+      status: 'REJECTED',
+      note: 'Round 3: Rejected. Salary too high',
+    });
+  });
+
+  it('Hold keeps the candidate at Interview completed with the Selected-hold status', async () => {
+    const { prisma, tx } = mock({ pipeline: { stage: 'INTERVIEW_SCHEDULED' } });
+    await service(prisma).update(
+      caller('RECRUITER'),
+      INTERVIEW,
+      result('HOLD', 'Client wants to compare'),
+    );
+    // Interview completed is not an approval stage, so even a Recruiter moves it directly.
+    expect(raiseStageRequest).not.toHaveBeenCalled();
+    expect(assertOutcomeDecider).toHaveBeenCalledTimes(1);
+    expect(changeStage).toHaveBeenCalledWith(tx, {
+      submissionId: SUBMISSION,
+      from: 'INTERVIEW_SCHEDULED',
+      to: 'INTERVIEW_COMPLETED',
+      status: 'SELECTED_HOLD',
+      note: 'Round 2: Hold. Client wants to compare',
+      changedById: ME,
+    });
+  });
+
+  it('writes the round and its log but moves nobody when the candidate is already at that stage and status', async () => {
+    const { prisma, tx } = mock({
+      pipeline: { stage: 'SELECTED', status: null },
+    });
+    const { svc, send } = mailed(prisma);
+    await svc.update(caller('BOSS'), INTERVIEW, result('SELECTED'));
+    expect(tx.interview.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.interviewChange.create).toHaveBeenCalledTimes(1);
+    expect(assertMoveAllowed).not.toHaveBeenCalled();
+    expect(changeStage).not.toHaveBeenCalled();
+    expect(raiseStageRequest).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("a Recruiter's Selected or dropping result asks for the move and the round is still marked", async () => {
+    const { prisma, tx } = mock({
+      current: interviewRow({ round: 2 }),
+      pipeline: { stage: 'INTERVIEW_COMPLETED' },
+    });
+    const { svc, send } = mailed(prisma);
+    await svc.update(
+      caller('RECRUITER'),
+      INTERVIEW,
+      result('REJECTED', 'Not a fit'),
+    );
+    expect(tx.interview.updateMany.mock.calls[0]?.[0].data.result).toBe(
+      'REJECTED',
+    );
+    expect(raiseStageRequest).toHaveBeenCalledWith(tx, {
+      submissionId: SUBMISSION,
+      candidateName: 'Deepa',
+      requester: caller('RECRUITER'),
+      from: 'INTERVIEW_COMPLETED',
+      to: 'DROPPED',
+      toStatus: 'REJECTED',
+      note: 'Round 2: Rejected. Not a fit',
+    });
+    expect(changeStage).not.toHaveBeenCalled();
+    expect(assertOutcomeDecider).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('is 409 for a Recruiter while a request for the candidate already waits, before any write', async () => {
+    const { prisma, tx } = mock({
+      pipeline: { stage: 'INTERVIEW_COMPLETED', pending: 1 },
+    });
+    await expect(
+      service(prisma).update(
+        caller('RECRUITER'),
+        INTERVIEW,
+        result('SELECTED'),
+      ),
+    ).rejects.toThrow(new ConflictException(ALREADY_PENDING));
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.interviewChange.create).not.toHaveBeenCalled();
+  });
+
+  it('a pending request does not block a Manager, who moves directly', async () => {
+    const { prisma } = mock({
+      pipeline: { stage: 'INTERVIEW_COMPLETED', pending: 1 },
+    });
+    await service(prisma).update(
+      caller('MANAGER'),
+      INTERVIEW,
+      result('SELECTED'),
+    );
+    expect(changeStage).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps a unique violation of two requests at once to the pending 409', async () => {
+    const { prisma, tx } = mock({
+      pipeline: { stage: 'INTERVIEW_COMPLETED' },
+    });
+    vi.mocked(raiseStageRequest).mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('dup', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    await expect(
+      service(prisma).update(
+        caller('RECRUITER'),
+        INTERVIEW,
+        result('SELECTED'),
+      ),
+    ).rejects.toThrow(new ConflictException(ALREADY_PENDING));
+    expect(tx.interview.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('rethrows any other write error untouched', async () => {
+    const { prisma, tx } = mock({ pipeline: { stage: 'INTERVIEW_COMPLETED' } });
+    const boom = new Error('connection lost');
+    tx.interview.updateMany.mockRejectedValue(boom);
+    await expect(
+      service(prisma).update(caller('BOSS'), INTERVIEW, result('SELECTED')),
+    ).rejects.toBe(boom);
+  });
+
+  it('emails the line once after the commit when a Selected result moves the candidate', async () => {
+    const { prisma, order } = mock({
+      pipeline: { stage: 'INTERVIEW_COMPLETED' },
+    });
+    const { svc, send } = mailed(prisma);
+    send.mockImplementation(async () => {
+      order.push('mail');
+    });
+    await svc.update(caller('BOSS'), INTERVIEW, result('SELECTED'));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(SUBMISSION);
+    expect(order.indexOf('change log')).toBeLessThan(order.indexOf('mail'));
+  });
+
+  it('sends no email when the write rolls back (changed meanwhile)', async () => {
+    const { prisma } = mock({
+      pipeline: { stage: 'INTERVIEW_COMPLETED' },
+      updated: 0,
+    });
+    const { svc, send } = mailed(prisma);
+    await expect(
+      svc.update(caller('BOSS'), INTERVIEW, result('SELECTED')),
+    ).rejects.toThrow(new ConflictException(CHANGED_MEANWHILE));
+    expect(send).not.toHaveBeenCalled();
+    expect(changeStage).not.toHaveBeenCalled();
+  });
+});
+
+describe('InterviewsService.update: status and No show side effects', () => {
+  beforeEach(() => {
+    vi.mocked(assertMoveAllowed).mockReset().mockResolvedValue(undefined);
+    vi.mocked(assertOutcomeDecider).mockReset().mockResolvedValue(undefined);
+    vi.mocked(changeStage).mockReset().mockResolvedValue(undefined);
+    vi.mocked(raiseStageRequest).mockReset().mockResolvedValue('request-1');
+  });
+
+  it.each(['SELECTED', 'JOINED', 'SCREENING'] as const)(
+    'a No show for a candidate at %s marks the round and leaves the stage alone',
+    async (stage) => {
+      const { prisma, tx } = mock({ pipeline: { stage } });
+      await service(prisma).update(caller('BOSS'), INTERVIEW, {
+        status: 'NO_SHOW',
+        note: 'Did not come',
+      } as UpdateDto);
+      expect(tx.interview.updateMany.mock.calls[0]?.[0].data.status).toBe(
+        'NO_SHOW',
+      );
+      expect(tx.interviewChange.create).toHaveBeenCalledTimes(1);
+      expect(assertMoveAllowed).not.toHaveBeenCalled();
+      expect(changeStage).not.toHaveBeenCalled();
+      expect(raiseStageRequest).not.toHaveBeenCalled();
+    },
+  );
+
+  it('Cancelled writes the log row and never moves the stage', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).update(caller(), INTERVIEW, {
+      status: 'CANCELLED',
+      note: 'Client postponed',
+    } as UpdateDto);
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      fromStatus: 'SCHEDULED',
+      toStatus: 'CANCELLED',
+      note: 'Client postponed',
+    });
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    expect(changeStage).not.toHaveBeenCalled();
+  });
+
+  it('looks the interview up under the write scope, not the wider read scope', async () => {
+    const wide = { ...caller('RECRUITER'), recordScope: 'AGENCY' as const };
+    const { prisma } = mock({ current: null });
+    await expect(
+      service(prisma).update(wide, INTERVIEW, {
+        notes: 'x',
+        note: 'y',
+      } as UpdateDto),
+    ).rejects.toThrow(NotFoundException);
+    const and = prisma.interview.findFirst.mock.calls[0]?.[0].where.AND;
+    expect(and[1]).toEqual(interviewWriteScope(wide));
+    expect(and[1]).not.toEqual(interviewScope(wide));
+  });
+});
+
+describe('InterviewsService: reads', () => {
+  const NOW = new Date('2026-12-06T10:00:00.000Z');
+  const listPrisma = (over: { interview?: object } = {}) => ({
+    interview: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+      findFirst: vi.fn().mockResolvedValue(null),
+      ...over.interview,
+    },
+    interviewChange: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+    },
+    $transaction: vi
+      .fn()
+      .mockImplementation(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  describe('lineup', () => {
+    it('counts Fresh and Rescheduled over the scope, the live rule and the line-up rule', async () => {
+      const prisma = listPrisma();
+      prisma.interview.count.mockResolvedValueOnce(4).mockResolvedValueOnce(2);
+      const out = await service(prisma).lineup(caller('MANAGER'), {
+        page: 1,
+        pageSize: 20,
+        lineup: 'FRESH',
+      } as ListInterviewsQuery);
+      expect(out).toEqual({ fresh: 4, rescheduled: 2, total: 6 });
+      const [freshCall, movedCall] = prisma.interview.count.mock.calls;
+      expect(freshCall?.[0].where).toEqual({
+        AND: [
+          interviewScope(caller('MANAGER')),
+          { submission: LIVE_SUBMISSION },
+          lineupWhere('FRESH'),
+        ],
+      });
+      expect(movedCall?.[0].where).toEqual({
+        AND: [
+          interviewScope(caller('MANAGER')),
+          { submission: LIVE_SUBMISSION },
+          lineupWhere('RESCHEDULED'),
+        ],
+      });
+    });
+
+    it('reads the line-up rule of the caller’s agency', async () => {
+      const get = vi
+        .fn()
+        .mockImplementation(async (key: string) =>
+          key === 'interviews.lineupStatuses' ? 'open' : true,
+        );
+      const prisma = listPrisma();
+      const svc = new InterviewsService(
+        prisma as unknown as PrismaService,
+        { get } as unknown as AppSettingsService,
+        { send: vi.fn() } as unknown as SelectedConfirmationService,
+      );
+      await svc.lineup(caller('BOSS'), {
+        page: 1,
+        pageSize: 20,
+      } as ListInterviewsQuery);
+      expect(get).toHaveBeenCalledWith(
+        'interviews.lineupStatuses',
+        caller('BOSS').agencyId,
+      );
+      expect(get).toHaveBeenCalledWith(
+        'interviews.lineupKeepHistory',
+        caller('BOSS').agencyId,
+      );
+    });
+  });
+
+  describe('list filters', () => {
+    it('adds status, outcome, result, submission, candidate and search next to the scope and the live rule', async () => {
+      const prisma = listPrisma();
+      await service(prisma).list(caller('BOSS'), {
+        page: 2,
+        pageSize: 10,
+        status: 'SCHEDULED',
+        outcome: 'NO_SHOW',
+        result: 'PENDING',
+        submissionId: SUBMISSION,
+        candidateId: 'cand-1',
+        q: 'Asha',
+      } as ListInterviewsQuery);
+      const findMany = prisma.interview.findMany.mock.calls[0]?.[0];
+      expect(findMany.where.AND).toEqual([
+        interviewScope(caller('BOSS')),
+        { submission: LIVE_SUBMISSION },
+        { status: 'SCHEDULED' },
+        interviewOutcomeWhere('NO_SHOW'),
+        interviewResultFilterWhere('PENDING', NOW),
+        { submissionId: SUBMISSION },
+        { submission: { candidateId: 'cand-1' } },
+        { submission: submissionSearch('Asha') },
+      ]);
+      expect(prisma.interview.count.mock.calls[0]?.[0].where).toEqual(
+        findMany.where,
+      );
+      expect(findMany).toMatchObject({
+        skip: 10,
+        take: 10,
+        orderBy: [{ scheduledAt: 'desc' }, { id: 'asc' }],
+      });
+    });
+
+    it('is the scope and the live rule alone for an empty query', async () => {
+      const prisma = listPrisma();
+      await service(prisma).list(caller('RECRUITER'), {
+        page: 1,
+        pageSize: 20,
+      } as ListInterviewsQuery);
+      expect(prisma.interview.findMany.mock.calls[0]?.[0].where.AND).toEqual([
+        interviewScope(caller('RECRUITER')),
+        { submission: LIVE_SUBMISSION },
+      ]);
+    });
+
+    it('answers an empty Page past the end with the real total', async () => {
+      const prisma = listPrisma();
+      prisma.interview.count.mockResolvedValue(12);
+      const page = await service(prisma).list(caller(), {
+        page: 5,
+        pageSize: 10,
+      } as ListInterviewsQuery);
+      expect(page).toEqual({ items: [], total: 12, page: 5, pageSize: 10 });
+    });
+  });
+
+  describe('findOne', () => {
+    it('is 404 outside the read scope', async () => {
+      const prisma = listPrisma();
+      await expect(
+        service(prisma).findOne(caller(), INTERVIEW),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.interview.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
+        { id: INTERVIEW },
+        interviewScope(caller()),
+        { submission: LIVE_SUBMISSION },
+      ]);
+    });
+
+    it('shows the original time as the current one for a round never rescheduled, and the pending flag by the clock', async () => {
+      const row = {
+        ...interviewRow({ scheduledAt: T0 }),
+        originalScheduledAt: null,
+        result: null,
+        rescheduleCount: 0,
+        rescheduleSide: null,
+      };
+      const prisma = listPrisma({
+        interview: { findFirst: vi.fn().mockResolvedValue(row) },
+      });
+      const out = await service(prisma).findOne(caller(), INTERVIEW);
+      expect(out.scheduledAt).toBe(T0.toISOString());
+      expect(out.originalScheduledAt).toBe(T0.toISOString());
+      expect(out.originalTimeSet).toBe(true);
+      expect(out.createdAt).toBe('2026-10-01T05:00:00.000Z');
+      // 06 Dec 2026 is long after 20 Oct: scheduled, past, no result.
+      expect(out.pending).toBe(true);
+      vi.setSystemTime(new Date('2026-10-19T00:00:00.000Z'));
+      expect((await service(prisma).findOne(caller(), INTERVIEW)).pending).toBe(
+        false,
+      );
+    });
+  });
+
+  describe('changes', () => {
+    it('is 404 for an interview outside the scope, before any log query', async () => {
+      const prisma = listPrisma();
+      await expect(
+        service(prisma).changes(caller('RECRUITER'), INTERVIEW, {
+          page: 1,
+          pageSize: 10,
+        }),
+      ).rejects.toThrow(new NotFoundException('This interview was not found.'));
+      expect(prisma.interviewChange.findMany).not.toHaveBeenCalled();
+      expect(prisma.interviewChange.count).not.toHaveBeenCalled();
+    });
+
+    it('pages this interview’s log newest first and writes dates as ISO strings, a missing from-time as null', async () => {
+      const prisma = listPrisma({
+        interview: { findFirst: vi.fn().mockResolvedValue(interviewRow()) },
+      });
+      prisma.interviewChange.findMany.mockResolvedValue([
+        {
+          id: 'ch1',
+          fromScheduledAt: null,
+          toScheduledAt: T0,
+          fromTimeSet: false,
+          toTimeSet: true,
+          fromStatus: null,
+          toStatus: 'SCHEDULED',
+          note: null,
+          rescheduleSide: null,
+          result: null,
+          changedDetails: [],
+          fromLocation: null,
+          toLocation: null,
+          fromInterviewerName: null,
+          toInterviewerName: null,
+          fromNotes: null,
+          toNotes: null,
+          fromMode: null,
+          toMode: null,
+          changedBy: { id: ME, name: 'Deepa' },
+          createdAt: T1,
+        },
+      ]);
+      prisma.interviewChange.count.mockResolvedValue(11);
+      const page = await service(prisma).changes(caller(), INTERVIEW, {
+        page: 2,
+        pageSize: 10,
+      });
+      expect(prisma.interviewChange.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { interviewId: INTERVIEW },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip: 10,
+          take: 10,
+        }),
+      );
+      expect(prisma.interviewChange.count).toHaveBeenCalledWith({
+        where: { interviewId: INTERVIEW },
+      });
+      expect(page.total).toBe(11);
+      expect(page.items[0]).toMatchObject({
+        id: 'ch1',
+        fromScheduledAt: null,
+        toScheduledAt: T0.toISOString(),
+        createdAt: T1.toISOString(),
+      });
+    });
+  });
+});
+
+describe('InterviewsService.lineupBreakdown: caps and weeks', () => {
+  const who = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    role: 'RECRUITER' as Role,
+  };
+  const query = (by: 'DAY' | 'WEEK' | 'RECRUITER') =>
+    ({ by, page: 1, pageSize: 20 }) as Parameters<
+      InterviewsService['lineupBreakdown']
+    >[1];
+  const rows = (n: number) =>
+    Array.from({ length: n }, () => ({
+      scheduledAt: new Date('2026-11-20T05:00:00Z'),
+      originalScheduledAt: null,
+    }));
+  let warn: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => warn.mockRestore());
+
+  it('refuses more than the interview cap in the Rescheduled read too, with a log line', async () => {
+    const findMany = vi
+      .fn()
+      .mockResolvedValueOnce(rows(1))
+      .mockResolvedValueOnce(rows(BREAKDOWN_MAX_INTERVIEWS + 1));
+    await expect(
+      service({ interview: { findMany } }).lineupBreakdown(who, query('DAY')),
+    ).rejects.toThrow(new UnprocessableEntityException(BREAKDOWN_TOO_BIG));
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads one row past the cap to know it was passed, and accepts exactly the cap', async () => {
+    const findMany = vi.fn().mockResolvedValue(rows(BREAKDOWN_MAX_INTERVIEWS));
+    const out = await service({ interview: { findMany } }).lineupBreakdown(
+      who,
+      query('DAY'),
+    );
+    expect(findMany.mock.calls[0]?.[0].take).toBe(BREAKDOWN_MAX_INTERVIEWS + 1);
+    expect(out.fresh).toBe(BREAKDOWN_MAX_INTERVIEWS);
+    expect(out.rescheduled).toBe(BREAKDOWN_MAX_INTERVIEWS);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('logs the refusal when the day report is too big', async () => {
+    const findMany = vi
+      .fn()
+      .mockResolvedValue(rows(BREAKDOWN_MAX_INTERVIEWS + 1));
+    await expect(
+      service({ interview: { findMany } }).lineupBreakdown(who, query('WEEK')),
+    ).rejects.toThrow(BREAKDOWN_TOO_BIG);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('groups by India week (Monday first) and day, oldest week first', async () => {
+    // 6 Dec 2026 is a Sunday: 20:00 UTC on it is Monday 7 Dec in India.
+    const findMany = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          scheduledAt: new Date('2026-12-06T20:00:00Z'),
+          originalScheduledAt: null,
+        },
+        {
+          scheduledAt: new Date('2026-12-06T05:00:00Z'),
+          originalScheduledAt: null,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          scheduledAt: new Date('2026-12-09T05:00:00Z'),
+          originalScheduledAt: new Date('2026-11-01T05:00:00Z'),
+        },
+      ]);
+    const week = await service({ interview: { findMany } }).lineupBreakdown(
+      who,
+      query('WEEK'),
+    );
+    expect(week.items).toEqual([
+      {
+        id: '2026-11-30',
+        label: '2026-11-30',
+        fresh: 1,
+        rescheduled: 0,
+        total: 1,
+      },
+      {
+        id: '2026-12-07',
+        label: '2026-12-07',
+        fresh: 1,
+        rescheduled: 1,
+        total: 2,
+      },
+    ]);
+    expect(week).toMatchObject({ fresh: 2, rescheduled: 1, total: 3 });
+  });
+
+  it('reads submissions for the people groupings in chunks of 1000 ids', async () => {
+    const groups = Array.from(
+      { length: BREAKDOWN_MAX_SUBMISSIONS },
+      (_, i) => ({
+        submissionId: `s${i}`,
+        _count: { _all: 1 },
+      }),
+    );
+    const groupBy = vi
+      .fn()
+      .mockResolvedValueOnce(groups)
+      .mockResolvedValueOnce([]);
+    const findMany = vi.fn().mockResolvedValue([]);
+    const out = await service({
+      interview: { groupBy },
+      submission: { findMany },
+    }).lineupBreakdown(who, query('RECRUITER'));
+    expect(groupBy.mock.calls[0]?.[0].take).toBe(BREAKDOWN_MAX_SUBMISSIONS + 1);
+    expect(findMany).toHaveBeenCalledTimes(5);
+    for (const call of findMany.mock.calls) {
+      expect(call[0].where.id.in.length).toBeLessThanOrEqual(1000);
+    }
+    // Submissions not found (gone since) add no row.
+    expect(out).toEqual({
+      by: 'RECRUITER',
+      items: [],
+      fresh: 0,
+      rescheduled: 0,
+      total: 0,
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('logs and refuses a people grouping over the submission cap', async () => {
+    const groupBy = vi.fn().mockResolvedValue(
+      Array.from({ length: BREAKDOWN_MAX_SUBMISSIONS + 1 }, (_, i) => ({
+        submissionId: `s${i}`,
+        _count: { _all: 1 },
+      })),
+    );
+    await expect(
+      service({ interview: { groupBy } }).lineupBreakdown(
+        who,
+        query('RECRUITER'),
+      ),
+    ).rejects.toThrow(new UnprocessableEntityException(BREAKDOWN_TOO_BIG));
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Pure helpers: India day edges, ties and boundaries (r2-19 gaps).
+// ---------------------------------------------------------------------------------------------
+
+describe('timeOnlyAdded: the India day, not the UTC day', () => {
+  // 05 Dec 20:00 UTC is already 6 Dec 01:30 in India: a UTC-day comparison would call 09:00 IST on 6 Dec another day.
+  const dayOnly = {
+    scheduledAt: new Date('2026-12-05T20:00:00.000Z'),
+    timeSet: false,
+  };
+
+  it('counts a time on the same India day as added even when the UTC dates differ', () => {
+    const next = interviewTime('2026-12-06T09:00:00+05:30');
+    expect(next.at.toISOString().slice(0, 10)).toBe('2026-12-06');
+    expect(dayOnly.scheduledAt.toISOString().slice(0, 10)).toBe('2026-12-05');
+    expect(timeOnlyAdded(dayOnly, next)).toBe(true);
+  });
+
+  it('does not count the next India day, nor the previous one', () => {
+    expect(
+      timeOnlyAdded(dayOnly, interviewTime('2026-12-07T09:00:00+05:30')),
+    ).toBe(false);
+    expect(
+      timeOnlyAdded(dayOnly, interviewTime('2026-12-05T23:30:00+05:30')),
+    ).toBe(false);
+  });
+
+  it('counts the last minute of the India day (23:59 IST is 18:29 UTC the same date)', () => {
+    expect(
+      timeOnlyAdded(dayOnly, interviewTime('2026-12-06T23:59:00+05:30')),
+    ).toBe(true);
+  });
+});
+
+describe('noShowRecorded: every branch', () => {
+  it.each([
+    [false, true, 'NO_SHOW', true],
+    [true, true, 'NO_SHOW', false],
+    [false, false, 'NO_SHOW', false],
+    [false, true, 'CANCELLED', false],
+    [false, true, 'COMPLETED', false],
+    [false, true, 'SCHEDULED', false],
+  ] as const)(
+    'moved=%s statusChanged=%s status=%s gives %s',
+    (moved, statusChanged, status, expected) => {
+      expect(noShowRecorded(moved, statusChanged, status)).toBe(expected);
+    },
+  );
+});
+
+describe('tallyBreakdown: ties and folding', () => {
+  it('folds three entries of one group into one row whose total is the sum', () => {
+    const a = { id: 'a', label: 'A' };
+    expect(
+      tallyBreakdown([
+        { dimension: a, fresh: 1, rescheduled: 2 },
+        { dimension: a, fresh: 3, rescheduled: 0 },
+        { dimension: a, fresh: 0, rescheduled: 0 },
+      ]),
+    ).toEqual([{ id: 'a', label: 'A', fresh: 4, rescheduled: 2, total: 6 }]);
+  });
+
+  it('sorts equal totals by label, whatever the order they came in', () => {
+    const rows = tallyBreakdown([
+      { dimension: { id: '3', label: 'Charu' }, fresh: 2, rescheduled: 0 },
+      { dimension: { id: '1', label: 'Asha' }, fresh: 1, rescheduled: 1 },
+      { dimension: { id: '2', label: 'Bina' }, fresh: 0, rescheduled: 2 },
+      { dimension: { id: '4', label: 'Zed' }, fresh: 9, rescheduled: 0 },
+    ]);
+    expect(rows.map((r) => r.label)).toEqual(['Zed', 'Asha', 'Bina', 'Charu']);
+  });
+
+  it('keeps a group with zero counts as a row of zeros', () => {
+    expect(
+      tallyBreakdown([
+        { dimension: { id: 'z', label: 'Z' }, fresh: 0, rescheduled: 0 },
+      ]),
+    ).toEqual([{ id: 'z', label: 'Z', fresh: 0, rescheduled: 0, total: 0 }]);
+  });
+});
+
+describe('lineupWhere: the kept history at the day boundary', () => {
+  const status = { in: ['SCHEDULED', 'NO_SHOW'] };
+  const todayStart = new Date('2026-12-06T00:00:00.000Z');
+  const rule = { ...DEFAULT_LINEUP_RULE, todayStart };
+  const fresh = (r: object) => ({
+    OR: [
+      { originalScheduledAt: r },
+      { originalScheduledAt: null, scheduledAt: r },
+    ],
+  });
+
+  it('adds no history for a range whose first day is exactly today', () => {
+    const range = { gte: todayStart, lt: new Date('2026-12-07T00:00:00.000Z') };
+    expect(lineupWhere('FRESH', range, rule)).toEqual({
+      status,
+      ...fresh(range),
+    });
+  });
+
+  it('keeps one history clause when the range starts a day before today', () => {
+    const gte = new Date('2026-12-05T00:00:00.000Z');
+    const range = { gte, lt: new Date('2026-12-07T00:00:00.000Z') };
+    expect(lineupWhere('FRESH', range, rule)).toEqual({
+      OR: [{ status, ...fresh(range) }, fresh({ gte, lt: todayStart })],
+    });
+  });
+
+  it('cuts history at the range end when it ends before today', () => {
+    const range = {
+      gte: new Date('2026-12-01T00:00:00.000Z'),
+      lt: new Date('2026-12-03T00:00:00.000Z'),
+    };
+    expect(lineupWhere('RESCHEDULED', range, rule)).toEqual({
+      OR: [
+        { status, rescheduleCount: { gt: 0 }, scheduledAt: range },
+        { rescheduleCount: { gt: 0 }, scheduledAt: range },
+      ],
+    });
   });
 });

@@ -54,7 +54,7 @@ type Group = {
 export function monthsBetween(first: Date, last: Date): string[] {
   const months: string[] = [];
   const end = indiaDay(last).slice(0, 7);
-  for (let day = `${indiaDay(first).slice(0, 7)}-01`; ; ) {
+  for (let day = `${indiaDay(first).slice(0, 7)}-01`; ;) {
     const month = day.slice(0, 7);
     months.push(month);
     if (month >= end) return months;
@@ -106,10 +106,7 @@ async function groups(db: Db, user: Caller, f: ReportFilters) {
         }),
       ]);
       const made = new Map(
-        converted.map((g) => [
-          `${g.source}:${g.requirementId}`,
-          g._count._all,
-        ]),
+        converted.map((g) => [`${g.source}:${g.requirementId}`, g._count._all]),
       );
       for (const g of all) {
         found.push({

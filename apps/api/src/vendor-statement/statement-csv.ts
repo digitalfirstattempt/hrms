@@ -24,7 +24,9 @@ export function statementCsv(
   // whose formula guard would otherwise turn a negative amount into `'-540.00`.
   const row = (cells: (string | number | null)[]) =>
     cells
-      .map((cell) => (typeof cell === 'number' ? rupeesText(cell) : csvField(cell)))
+      .map((cell) =>
+        typeof cell === 'number' ? rupeesText(cell) : csvField(cell),
+      )
       .join(',');
   const reference = (line: VendorStatementLine) => {
     if (line.code === null) return null;
@@ -62,15 +64,7 @@ export function statementCsv(
         line.balancePaise,
       ]),
     ),
-    row([
-      null,
-      'Closing balance',
-      null,
-      null,
-      null,
-      null,
-      totals.closingPaise,
-    ]),
+    row([null, 'Closing balance', null, null, null, null, totals.closingPaise]),
   ];
   return BOM + rows.join('\r\n') + '\r\n';
 }

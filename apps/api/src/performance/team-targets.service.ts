@@ -1,8 +1,10 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { isManager, isOwner } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { peopleScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -109,6 +111,11 @@ export class TeamTargetsService {
     dto: SetTeamTargetDto,
     now = new Date(),
   ): Promise<TeamTargetResponse> {
+    // The route is Owner and Manager only; the rule is kept here too, so a Team Lead (whose `peopleScope`
+    // holds their own team) can never set a team goal whatever calls this.
+    if (!isOwner(user.role) && !isManager(user.role)) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
     if (dto.month < currentMonth(now)) {
       throw new BadRequestException(
         'Targets can be set for this month or a later one.',

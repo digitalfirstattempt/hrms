@@ -3,6 +3,119 @@ import {
   reconciliationCsv,
 } from './data-migration-report.js';
 
+const row = (over: Record<string, unknown> = {}) => ({
+  row: 2,
+  externalId: 'A1',
+  outcome: 'CREATED' as const,
+  reason: '',
+  cells: [] as string[],
+  ...over,
+});
+
+describe('reconciliationCsv: edges', () => {
+  const incomplete = (recorded: number, source: number) =>
+    `Incomplete: only ${recorded} of ${source} source rows were recorded. The import stopped early; send the file again to finish.`;
+
+  it('adds the Incomplete line when fewer rows were recorded than the file had', () => {
+    const csv = reconciliationCsv(['Id'], [row(), row({ row: 3 })], 5);
+    expect(csv.endsWith(`${incomplete(2, 5)}\r\n`)).toBe(true);
+  });
+
+  it('adds the Incomplete line when more rows than the file had were recorded', () => {
+    const csv = reconciliationCsv(['Id'], [row(), row({ row: 3 })], 1);
+    expect(csv).toContain(incomplete(2, 1));
+  });
+
+  it('has no Incomplete line when the counts match, or when the source count is left out', () => {
+    expect(reconciliationCsv(['Id'], [row()], 1)).not.toContain('Incomplete');
+    expect(reconciliationCsv(['Id'], [row()])).not.toContain('Incomplete');
+  });
+
+  it('with no rows and a source count, only the header and the Incomplete line', () => {
+    const csv = reconciliationCsv(['Id'], [], 3).replace('\uFEFF', '');
+    expect(csv.split('\r\n')).toEqual([
+      'Row,Id in the old system,Result,Why,Id',
+      incomplete(0, 3),
+      '',
+    ]);
+  });
+
+  it('names the person column Person by default and the given word otherwise', () => {
+    const named = [row({ person: 'Deepa' })];
+    expect(reconciliationCsv(['Id'], named)).toContain('Why,Person,Id');
+    expect(reconciliationCsv(['Id'], named, 1, 'Owner')).toContain(
+      'Why,Owner,Id',
+    );
+  });
+
+  it('keeps the person column blank for a row with no person or an empty one', () => {
+    const csv = reconciliationCsv(
+      ['Id'],
+      [row({ person: '' }), row({ row: 3, person: 'Deepa' }), row({ row: 4 })],
+    );
+    const lines = csv.replace('\uFEFF', '').split('\r\n');
+    expect(lines[1]).toBe('2,A1,Created,,');
+    expect(lines[2]).toBe('3,A1,Created,,Deepa');
+    expect(lines[3]).toBe('4,A1,Created,,');
+  });
+
+  it('quotes a reason with a comma and keeps UTF-8 names intact', () => {
+    const csv = reconciliationCsv(
+      ['Name'],
+      [row({ outcome: 'FAILED', reason: 'a, b', cells: ['Zoë'] })],
+    );
+    expect(csv).toContain('2,A1,Failed,"a, b",Zoë');
+  });
+});
+
+describe('purgedReconciliationCsv: edges', () => {
+  const counts = { sourceRows: 10, created: 6, skipped: 3, failed: 1 };
+
+  it('mentions updated rows only when there are some', () => {
+    const at = new Date('2026-11-08T09:00:00Z');
+    expect(
+      purgedReconciliationCsv(['Id'], at, { ...counts, updated: 2 }),
+    ).toContain('6 created, 2 updated, 3 skipped');
+    expect(
+      purgedReconciliationCsv(['Id'], at, { ...counts, updated: 0 }),
+    ).not.toContain('updated');
+    expect(purgedReconciliationCsv(['Id'], at, counts)).not.toContain(
+      'updated',
+    );
+  });
+
+  it('shows the purge day as the India day, not the UTC day', () => {
+    // 20:00 UTC on 30 Nov is 01:30 IST on 1 Dec.
+    const csv = purgedReconciliationCsv(
+      ['Id'],
+      new Date('2026-11-30T20:00:00Z'),
+      counts,
+    );
+    expect(csv).toContain('cleared on 2026-12-01 under');
+    expect(csv).not.toContain('2026-11-30');
+  });
+
+  it('shows the same day for a purge late in the India day', () => {
+    // 18:29 UTC is 23:59 IST the same day.
+    const csv = purgedReconciliationCsv(
+      ['Id'],
+      new Date('2026-11-30T18:29:00Z'),
+      counts,
+    );
+    expect(csv).toContain('cleared on 2026-11-30 under');
+  });
+
+  it('writes the headers quoted as csv fields and a BOM', () => {
+    const csv = purgedReconciliationCsv(
+      ['Id', 'Company, Ltd'],
+      new Date('2026-11-08T09:00:00Z'),
+      counts,
+    );
+    expect(csv.startsWith('\uFEFFId,"Company, Ltd"\r\n')).toBe(true);
+    expect(csv.endsWith('\r\n')).toBe(true);
+  });
+});
+
 describe('reconciliationCsv', () => {
   it('lists every row with its result and repeats the cells of a failed row', () => {
     const csv = reconciliationCsv(

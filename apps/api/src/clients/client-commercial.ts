@@ -65,8 +65,25 @@ export function normaliseTerms(dto: SetClientCommercialDto): CommercialTerms {
   };
 }
 
+/**
+ * JSON text with every object's keys sorted. Postgres JSONB returns keys in its own order (shorter names first), so a
+ * slab read back from `feeRules` has other key order than the one the DTO built; plain `JSON.stringify` would call
+ * unchanged terms different and write a revision and snapshot for nothing.
+ */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`);
+    return `{${entries.join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
 export function sameTerms(a: CommercialTerms, b: CommercialTerms): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return canonicalJson(a) === canonicalJson(b);
 }
 
 /** Makes `terms` the client's live terms and appends the snapshot (D-268). The caller holds the client lock. */

@@ -12,7 +12,12 @@ import { PaginationQuery } from '../../common/pagination.query.js';
 
 /** A repeated key arrives as an array, a single one as a string (comma-separated allowed): both become a list. */
 export function toKindList({ value }: { value: unknown }): unknown {
-  if (typeof value === 'string') return value.split(',').filter(Boolean);
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
   return value;
 }
 

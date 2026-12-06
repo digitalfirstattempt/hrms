@@ -97,7 +97,12 @@ export async function addSupportEvidence(
       });
     });
   } catch (error) {
-    await storage.remove(key);
+    // A failed cleanup must not replace the real refusal (409, 404, quota) with a 500.
+    await storage.remove(key).catch((removeError: unknown) => {
+      logger.error(
+        `Support file ${key} was not removed: ${removeError instanceof Error ? removeError.name : 'unknown error'}.`,
+      );
+    });
     throw error;
   }
 }

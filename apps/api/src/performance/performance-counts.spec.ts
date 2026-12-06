@@ -3,8 +3,10 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   dayScores,
+  joinedInMonth,
   monthDate,
   monthFirstDay,
+  monthInstants,
   monthScores,
   rankByScore,
   rankPeople,
@@ -210,5 +212,134 @@ describe('teamMonthScore', () => {
     expect(joined[0]).toEqual({ owner: owners });
     expect(joined[1].AND[0]).toBe(JOINED_SUBMISSION);
     expect(JSON.stringify(joined)).not.toContain('stageChanges');
+  });
+});
+
+describe('month keys (December and the year end)', () => {
+  it('turns December into its first day and its db date', () => {
+    expect(monthFirstDay('2026-12')).toBe('2026-12-01');
+    expect(monthDate('2026-12').toISOString()).toBe('2026-12-01T00:00:00.000Z');
+  });
+
+  it('starts a month at midnight India and ends it at the next midnight India, across a year', () => {
+    expect(monthInstants('2026-12')).toEqual({
+      gte: new Date('2026-11-30T18:30:00.000Z'),
+      lt: new Date('2026-12-31T18:30:00.000Z'),
+    });
+  });
+
+  it('counts a joining date range that crosses the year, with the next month excluded', () => {
+    expect(joinedInMonth('2026-12')).toEqual({
+      AND: [
+        JOINED_SUBMISSION,
+        {
+          joining: {
+            joiningDate: {
+              gte: new Date('2026-12-01T00:00:00.000Z'),
+              lt: new Date('2027-01-01T00:00:00.000Z'),
+            },
+          },
+        },
+      ],
+    });
+  });
+});
+
+describe('monthScores and dayScores (unknown owners)', () => {
+  const run = async (
+    fn: typeof monthScores | typeof dayScores,
+    arg: string,
+  ) => {
+    const groupBy = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { ownerId: 'stranger', _count: { _all: 9 } },
+        { ownerId: 'ann', _count: { _all: 1 } },
+      ])
+      .mockResolvedValueOnce([{ ownerId: 'stranger', _count: { _all: 4 } }]);
+    const db = {
+      submission: { groupBy },
+    } as unknown as Prisma.TransactionClient;
+    return fn(db, ['ann'], arg);
+  };
+
+  it.each([
+    ['monthScores', monthScores, '2026-10'],
+    ['dayScores', dayScores, '2026-10-05'],
+  ] as const)(
+    '%s ignores a row for an owner it was not asked about',
+    async (_name, fn, arg) => {
+      const scores = await run(fn, arg);
+      expect([...scores.keys()]).toEqual(['ann']);
+      expect(scores.get('ann')).toEqual({ submissions: 1, joinings: 0 });
+    },
+  );
+
+  it('asks for nobody and gets an empty map', async () => {
+    const groupBy = vi.fn().mockResolvedValue([]);
+    const db = {
+      submission: { groupBy },
+    } as unknown as Prisma.TransactionClient;
+    expect((await monthScores(db, [], '2026-10')).size).toBe(0);
+    expect(groupBy.mock.calls[0]?.[0].where.AND[0]).toEqual({
+      ownerId: { in: [] },
+    });
+  });
+});
+
+describe('dayScores (exact day)', () => {
+  it('matches the joining date exactly, never a range, so the next day is excluded', async () => {
+    const groupBy = vi.fn().mockResolvedValue([]);
+    const db = {
+      submission: { groupBy },
+    } as unknown as Prisma.TransactionClient;
+    await dayScores(db, ['ann'], '2026-12-31');
+    const joining = groupBy.mock.calls[1]?.[0].where.AND[2];
+    expect(joining).toEqual({
+      joining: { joiningDate: new Date('2026-12-31T00:00:00.000Z') },
+    });
+  });
+});
+
+describe('ranking (ties and missing keys)', () => {
+  it('breaks a tie of equal names by id and shares the rank when every key is equal', () => {
+    const ranked = rankPeople([
+      person('b', 'Deepa', 2, 1),
+      person('a', 'Deepa', 2, 1),
+    ]);
+    expect(ranked.map((p) => [p.id, p.rank])).toEqual([
+      ['a', 1],
+      ['b', 1],
+    ]);
+  });
+
+  it('does not share a rank when only the joinings match', () => {
+    const ranked = rankPeople([
+      person('a', 'Deepa A', 5, 1),
+      person('b', 'Deepa B', 4, 1),
+    ]);
+    expect(ranked.map((p) => p.rank)).toEqual([1, 2]);
+  });
+
+  it('does not share a rank by score when only score and joinings match', () => {
+    const ranked = rankByScore([
+      { id: 'a', name: 'Deepa A', score: 10, joinings: 1, submissions: 5 },
+      { id: 'b', name: 'Deepa B', score: 10, joinings: 1, submissions: 4 },
+    ]);
+    expect(ranked.map((p) => p.rank)).toEqual([1, 2]);
+  });
+
+  it('skips to the next rank after a shared rank of three', () => {
+    const ranked = rankByScore([
+      { id: 'a', name: 'Deepa A', score: 10, joinings: 1, submissions: 2 },
+      { id: 'b', name: 'Deepa B', score: 10, joinings: 1, submissions: 2 },
+      { id: 'c', name: 'Deepa C', score: 10, joinings: 1, submissions: 2 },
+      { id: 'd', name: 'Deepa D', score: 8, joinings: 1, submissions: 2 },
+    ]);
+    expect(ranked.map((p) => p.rank)).toEqual([1, 1, 1, 4]);
+  });
+
+  it('ranks a lone person first', () => {
+    expect(rankPeople([person('a', 'Deepa', 0, 0)])[0]?.rank).toBe(1);
   });
 });

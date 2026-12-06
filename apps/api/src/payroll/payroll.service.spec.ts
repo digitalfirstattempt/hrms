@@ -11,9 +11,13 @@ import type { Role } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { AttendanceRulesService } from '../attendance-rules/attendance-rules.service.js';
 import type { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
+import { payslipScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { overtimePaise } from './overtime.js';
 import {
   monthBounds,
+  OVERTIME_LINE_NAME,
+  OVERTIME_LINE_SORT_ORDER,
   PAYROLL_RUN_MAX,
   PayrollService,
   TDS_LINE_SORT_ORDER,
@@ -2962,6 +2966,662 @@ describe('PayrollService', () => {
         service.void(as('BOSS'), SLIP, REASON),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(prisma.payslipVoid.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('statutoryReturn layouts, ids and scope (gap pass)', () => {
+    const PERSON = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    const PERSON_2 = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2e';
+    const statRow = (
+      id: string,
+      name: string,
+      over: Record<string, unknown> = {},
+    ) => ({
+      grossPaise: 3_000_000,
+      earningsPaise: 100_000,
+      unpaidLeavePaise: 50_000,
+      unpaidLeaveHalfDays: 2,
+      user: { id, name, email: `${id}@example.test` },
+      employerContributions: [
+        { amountPaise: 36_000, component: { category: 'EMPLOYER_PF' } },
+        { amountPaise: 9_000, component: { category: 'EMPLOYER_ESIC' } },
+      ],
+      deductions: [{ amountPaise: 36_000 }],
+      ...over,
+    });
+    let reveal: ReturnType<typeof vi.fn>;
+    let withIdentity: PayrollService;
+
+    beforeEach(() => {
+      reveal = vi
+        .fn()
+        .mockResolvedValue(
+          new Map([
+            [PERSON, { uan: '100200300400', esicNumber: '1234567890' }],
+          ]),
+        );
+      withIdentity = new PayrollService(
+        prisma as unknown as PrismaService,
+        { get: selfService } as unknown as AppSettingsService,
+        { rules } as unknown as LeavePolicyService,
+        { revealStatutoryIds: reveal } as unknown as EmployeeIdentityService,
+        {
+          overtimeFor: vi.fn().mockResolvedValue(new Map()),
+        } as unknown as AttendanceRulesService,
+      );
+    });
+
+    it('reads the month inside the caller scope, not archived, only payslips with employer PF or ESIC', async () => {
+      prisma.payslip.findMany.mockResolvedValue([]);
+      const caller = as('ACCOUNTS');
+      await withIdentity.statutoryReturn(caller, '2026-10');
+      expect(prisma.payslip.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              payslipScope(caller),
+              { archivedAt: null },
+              { month: new Date('2026-10-01T00:00:00.000Z') },
+              {
+                employerContributions: {
+                  some: {
+                    component: {
+                      category: { in: ['EMPLOYER_PF', 'EMPLOYER_ESIC'] },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+          take: PAYROLL_RUN_MAX + 1,
+        }),
+      );
+    });
+
+    it('lets exactly the cap through and refuses one more with 400 and no read row', async () => {
+      const many = (n: number) =>
+        Array.from({ length: n }, () =>
+          statRow(PERSON, 'Deepa', { employerContributions: [] }),
+        );
+      prisma.payslip.findMany.mockResolvedValue(many(PAYROLL_RUN_MAX));
+      await expect(
+        withIdentity.statutoryReturn(as('BOSS'), '2026-10'),
+      ).resolves.toMatchObject({ fileName: 'statutory-returns-2026-10.csv' });
+      prisma.sensitiveRead.create.mockClear();
+      prisma.payslip.findMany.mockResolvedValue(many(PAYROLL_RUN_MAX + 1));
+      await expect(
+        withIdentity.statutoryReturn(as('BOSS'), '2026-10'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
+    });
+
+    it('builds the summary with ids for Accounts, drops people with no PF or ESIC, and logs one read', async () => {
+      prisma.payslip.findMany.mockResolvedValue([
+        statRow(PERSON, 'Deepa One'),
+        statRow(PERSON_2, 'Deepa Two', { employerContributions: [] }),
+      ]);
+      const out = await withIdentity.statutoryReturn(as('ACCOUNTS'), '2026-10');
+      expect(reveal).toHaveBeenCalledTimes(1);
+      expect(reveal).toHaveBeenCalledWith(as('ACCOUNTS'), [PERSON]);
+      expect(out.fileName).toBe('statutory-returns-2026-10.csv');
+      expect(out.contentType).toBe('text/csv; charset=utf-8');
+      expect(out.csv).toContain('UAN');
+      expect(out.csv).toContain('100200300400');
+      expect(out.csv).toContain('1234567890');
+      expect(out.csv).toContain('Deepa One');
+      expect(out.csv).not.toContain('Deepa Two');
+      // Employer PF 360.00 and ESIC 90.00 in rupees, by integer paise.
+      expect(out.csv).toContain('360.00');
+      expect(out.csv).toContain('90.00');
+      expect(prisma.sensitiveRead.create).toHaveBeenCalledTimes(1);
+      expect(prisma.sensitiveRead.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          kind: 'STATUTORY_EXPORT',
+          actorId: ME,
+          rowCount: 1,
+        }),
+      });
+    });
+
+    it('gives a role without identity access the summary with no id columns and reveals nothing', async () => {
+      prisma.payslip.findMany.mockResolvedValue([statRow(PERSON, 'Deepa One')]);
+      const out = await withIdentity.statutoryReturn(as('MANAGER'), '2026-10');
+      expect(reveal).not.toHaveBeenCalled();
+      expect(out.csv).not.toContain('UAN');
+      expect(out.csv).not.toContain('100200300400');
+      expect(out.csv).toContain('Deepa One');
+    });
+
+    it.each(['EPFO_ECR', 'ESIC_SHEET'] as const)(
+      'refuses the %s layout with 403 for a role without identity access, before any reveal or read row',
+      async (layout) => {
+        prisma.payslip.findMany.mockResolvedValue([
+          statRow(PERSON, 'Deepa One'),
+        ]);
+        await expect(
+          withIdentity.statutoryReturn(as('MANAGER'), '2026-10', layout),
+        ).rejects.toThrow(
+          new ForbiddenException('You do not have permission to do this.'),
+        );
+        expect(reveal).not.toHaveBeenCalled();
+        expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('builds the EPFO ECR text file from the revealed UAN', async () => {
+      prisma.payslip.findMany.mockResolvedValue([statRow(PERSON, 'Deepa One')]);
+      const out = await withIdentity.statutoryReturn(
+        as('BOSS'),
+        '2026-10',
+        'EPFO_ECR',
+      );
+      expect(out.fileName).toBe('ecr-2026-10.txt');
+      expect(out.contentType).toBe('text/plain; charset=utf-8');
+      // wages = 30,000 + 1,000 - 500 = 30,500 rupees; EPF wages stop at the 15,000 ceiling; EPF 360.
+      expect(out.csv.split('#~#').slice(0, 4)).toEqual([
+        '100200300400',
+        'Deepa One',
+        '30500',
+        '15000',
+      ]);
+      expect(prisma.sensitiveRead.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('builds the ESIC sheet from the revealed ESIC number', async () => {
+      prisma.payslip.findMany.mockResolvedValue([statRow(PERSON, 'Deepa One')]);
+      const out = await withIdentity.statutoryReturn(
+        as('BOSS'),
+        '2026-10',
+        'ESIC_SHEET',
+      );
+      expect(out.fileName).toBe('esic-contribution-2026-10.csv');
+      expect(out.contentType).toBe('text/csv; charset=utf-8');
+      expect(out.csv).toContain('1234567890,Deepa One,30,30500,0');
+    });
+
+    it('treats a person with no stored id as null, so the portal layout refuses with 400 and logs no read', async () => {
+      prisma.payslip.findMany.mockResolvedValue([
+        statRow(PERSON_2, 'Deepa Two'),
+      ]);
+      await expect(
+        withIdentity.statutoryReturn(as('BOSS'), '2026-10', 'EPFO_ECR'),
+      ).rejects.toThrow('These people have no UAN on file: Deepa Two.');
+      await expect(
+        withIdentity.statutoryReturn(as('BOSS'), '2026-10', 'ESIC_SHEET'),
+      ).rejects.toThrow('no 10-digit ESIC number');
+      expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
+    });
+
+    it('sums only the matching categories and the employee PF lines, in integer paise', async () => {
+      prisma.payslip.findMany.mockResolvedValue([
+        statRow(PERSON, 'Deepa One', {
+          employerContributions: [
+            { amountPaise: 1, component: { category: 'EMPLOYER_PF' } },
+            { amountPaise: 2, component: { category: 'EMPLOYER_PF' } },
+            { amountPaise: 4, component: { category: 'EMPLOYER_ESIC' } },
+          ],
+        }),
+      ]);
+      const out = await withIdentity.statutoryReturn(as('BOSS'), '2026-10');
+      expect(out.csv).toContain('0.03');
+      expect(out.csv).toContain('0.04');
+      expect(out.csv).toContain('0.07');
+    });
+  });
+
+  describe('run cap with scoped versions and weekly validation (gap pass)', () => {
+    it('refuses with 422 and a warning when a scoped run reads more people than a run holds', async () => {
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+        {
+          version: 1,
+          scopeKind: 'DEPARTMENT',
+          scopeValue: 'sales',
+          effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+          cycleStartDay: 26,
+        },
+      ]);
+      prisma.user.findMany.mockResolvedValue(
+        Array.from({ length: PAYROLL_RUN_MAX + 1 }, (_, i) => ({
+          id: String(i),
+          department: null,
+          employeeType: 'FULL_TIME',
+        })),
+      );
+      await expect(
+        service.run(as('BOSS'), '2026-10', NOW),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(String(PAYROLL_RUN_MAX)),
+      );
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            agencyId: AGENCY,
+            archivedAt: null,
+            paymentFrequency: 'MONTHLY',
+          },
+          take: PAYROLL_RUN_MAX + 1,
+        }),
+      );
+      expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('reads the cycle versions of the caller agency only', async () => {
+      await service.run(as('BOSS'), '2026-10', NOW);
+      expect(prisma.payrollCyclePolicy.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { agencyId: AGENCY } }),
+      );
+    });
+
+    it('takes the current month and refuses the next one, on the India day', async () => {
+      // 20:00 UTC on 30 Sep is 01:30 IST on 1 Oct.
+      await expect(
+        service.run(as('BOSS'), '2026-10', new Date('2026-09-30T20:00:00Z')),
+      ).resolves.toMatchObject({ month: '2026-10' });
+      await expect(
+        service.run(as('BOSS'), '2026-11', new Date('2026-10-31T17:00:00Z')),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('overtime on the payslip (gap pass, T-1911)', () => {
+    const OT_PERSON = {
+      id: 'a',
+      name: 'Deepa a',
+      role: 'RECRUITER',
+      employeeType: 'FULL_TIME',
+      salaryPaise: 3_100_000,
+      payslips: [],
+    };
+    const policy = (over: Record<string, unknown> = {}) => ({
+      version: 1,
+      scopeKind: 'AGENCY',
+      scopeValue: '',
+      effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+      cycleStartDay: 1,
+      overtimeMultiplierBp: 15_000,
+      overtimeStandardMinutes: 480,
+      unpaidLeaveDeducts: true,
+      ...over,
+    });
+    const day = (hours: number) => ({
+      userId: 'a',
+      checkInAt: new Date('2026-10-05T04:00:00Z'),
+      checkOutAt: new Date(
+        new Date('2026-10-05T04:00:00Z').getTime() + hours * 3_600_000,
+      ),
+      breaks: [],
+    });
+    let overtimeFor: ReturnType<typeof vi.fn>;
+    let attendanceDay: { findMany: ReturnType<typeof vi.fn> };
+    let overtimeService: PayrollService;
+
+    beforeEach(() => {
+      overtimeFor = vi.fn().mockResolvedValue(new Map());
+      attendanceDay = { findMany: vi.fn().mockResolvedValue([day(10)]) };
+      Object.assign(prisma, { attendanceDay });
+      prisma.user.findMany.mockResolvedValue([OT_PERSON]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue([
+        { id: 'slip-a', userId: 'a' },
+      ]);
+      overtimeService = new PayrollService(
+        prisma as unknown as PrismaService,
+        { get: selfService } as unknown as AppSettingsService,
+        { rules } as unknown as LeavePolicyService,
+        {} as unknown as EmployeeIdentityService,
+        { overtimeFor } as unknown as AttendanceRulesService,
+      );
+    });
+
+    it('pays overtime from the policy multiplier as a component-less line, in paise', async () => {
+      prisma.payrollCyclePolicy.findMany.mockResolvedValue([policy()]);
+      const result = await overtimeService.run(as('BOSS'), '2026-10', NOW);
+      // 27 working days (Sundays off), 120 minutes over a 480 minute day at 1.5x: 3,100,000 x 120 x 1.5 / (27 x 480).
+      expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              userId: 'a',
+              grossPaise: 3_100_000,
+              earningsPaise: 43_056,
+            }),
+          ],
+        }),
+      );
+      expect(prisma.payslipEarning.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            payslipId: 'slip-a',
+            componentId: null,
+            name: OVERTIME_LINE_NAME,
+            kind: 'FLAT_PAISE',
+            value: 120,
+            capPaise: null,
+            amountPaise: 43_056,
+            sortOrder: OVERTIME_LINE_SORT_ORDER,
+          },
+        ],
+      });
+      expect(result.earningsPaise).toBe(43_056);
+      expect(result.agencyCostPaise).toBe(3_100_000 + 43_056);
+    });
+
+    it('reads checked-out days of the cycle for the people it will pay, with a bound', async () => {
+      prisma.payrollCyclePolicy.findMany.mockResolvedValue([policy()]);
+      await overtimeService.run(as('BOSS'), '2026-10', NOW);
+      expect(attendanceDay.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId: { in: ['a'] },
+            day: {
+              gte: new Date('2026-10-01T00:00:00.000Z'),
+              lte: new Date('2026-10-31T00:00:00.000Z'),
+            },
+            checkOutAt: { not: null },
+          },
+          take: PAYROLL_RUN_MAX * 31,
+        }),
+      );
+    });
+
+    it('takes the scoped attendance rule first: its multiplier and standard day win over the policy', async () => {
+      prisma.payrollCyclePolicy.findMany.mockResolvedValue([policy()]);
+      overtimeFor.mockResolvedValue(
+        new Map([
+          ['a', { overtimeMultiplierBp: 20_000, overtimeStandardMinutes: 540 }],
+        ]),
+      );
+      await overtimeService.run(as('BOSS'), '2026-10', NOW);
+      // 60 minutes past a 540 minute day at 2x.
+      expect(prisma.payslipEarning.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            value: 60,
+            amountPaise: overtimePaise(3_100_000, 60, 27, 540, 20_000),
+          }),
+        ],
+      });
+    });
+
+    it('falls back to the policy for a scoped rule that sets nothing', async () => {
+      prisma.payrollCyclePolicy.findMany.mockResolvedValue([policy()]);
+      overtimeFor.mockResolvedValue(
+        new Map([
+          ['a', { overtimeMultiplierBp: null, overtimeStandardMinutes: null }],
+        ]),
+      );
+      await overtimeService.run(as('BOSS'), '2026-10', NOW);
+      expect(prisma.payslipEarning.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ value: 120, amountPaise: 43_056 })],
+      });
+    });
+
+    it('pays no overtime and reads no attendance when no multiplier is set', async () => {
+      prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+        policy({ overtimeMultiplierBp: null }),
+      ]);
+      await overtimeService.run(as('BOSS'), '2026-10', NOW);
+      expect(attendanceDay.findMany).not.toHaveBeenCalled();
+      expect(prisma.payslipEarning.createMany).not.toHaveBeenCalled();
+    });
+
+    it('writes no overtime line when the days are not past the standard day', async () => {
+      prisma.payrollCyclePolicy.findMany.mockResolvedValue([policy()]);
+      attendanceDay.findMany.mockResolvedValue([day(8), day(7)]);
+      await overtimeService.run(as('BOSS'), '2026-10', NOW);
+      expect(prisma.payslipEarning.createMany).not.toHaveBeenCalled();
+    });
+
+    it('adds the overtime of several days, with breaks taken out of the worked time', async () => {
+      prisma.payrollCyclePolicy.findMany.mockResolvedValue([policy()]);
+      const withBreak = {
+        ...day(10),
+        breaks: [
+          {
+            startedAt: new Date('2026-10-05T08:00:00Z'),
+            endedAt: new Date('2026-10-05T09:00:00Z'),
+          },
+        ],
+      };
+      // 600 - 60 = 540 -> 60 over; the second day 9h = 540 -> 60 over.
+      attendanceDay.findMany.mockResolvedValue([withBreak, day(9)]);
+      await overtimeService.run(as('BOSS'), '2026-10', NOW);
+      expect(prisma.payslipEarning.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ value: 120 })],
+      });
+    });
+
+    it('does not read overtime for a weekly run', async () => {
+      prisma.user.findMany.mockResolvedValue([OT_PERSON]);
+      await overtimeService.runWeekly(as('BOSS'), '2026-10-05', NOW);
+      expect(overtimeFor).not.toHaveBeenCalled();
+      expect(attendanceDay.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('void of a paid payslip (gap pass)', () => {
+    it('says the bank has paid it when the write found nothing in force and a payment exists', async () => {
+      prisma.payslip.findFirst.mockResolvedValue({ archivedAt: null });
+      prisma.payslip.updateMany.mockResolvedValue({ count: 0 });
+      prisma.payslip.count.mockResolvedValue(1);
+      await expect(service.void(as('BOSS'), SLIP, 'Wrong')).rejects.toThrow(
+        new ConflictException(
+          'The bank has paid this payslip. Reverse the payment before voiding it.',
+        ),
+      );
+      expect(prisma.payslip.count).toHaveBeenCalledWith({
+        where: { id: SLIP, archivedAt: null, disbursedPaise: { gt: 0 } },
+      });
+      expect(prisma.payslipVoid.create).not.toHaveBeenCalled();
+    });
+
+    it('says someone else voided it when nothing was paid', async () => {
+      prisma.payslip.findFirst.mockResolvedValue({ archivedAt: null });
+      prisma.payslip.updateMany.mockResolvedValue({ count: 0 });
+      prisma.payslip.count.mockResolvedValue(0);
+      await expect(service.void(as('BOSS'), SLIP, 'Wrong')).rejects.toThrow(
+        new ConflictException(
+          'Someone else just voided this payslip. Refresh to see it.',
+        ),
+      );
+    });
+
+    it('is 404 for a payslip of another agency, reading with the scope in the where', async () => {
+      prisma.payslip.findFirst.mockResolvedValue(null);
+      const caller = as('ACCOUNTS');
+      await expect(service.void(caller, SLIP, 'Wrong')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.payslip.findFirst).toHaveBeenCalledWith({
+        where: { AND: [{ id: SLIP }, payslipScope(caller)] },
+        select: { archivedAt: true },
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('exemptions, leave policy and read logging (gap pass)', () => {
+    const PF = {
+      id: 'x-pf',
+      name: 'Employer PF',
+      kind: 'PERCENT_OF_GROSS',
+      value: 1200,
+      capPaise: 180_000,
+      appliesToEmployeeTypes: [],
+      wageCeilingPaise: null,
+      ceilingRule: 'CAP_BASE',
+      rounding: 'PAISE_HALF_UP',
+      sortOrder: 0,
+    };
+    const ESI = {
+      ...PF,
+      id: 'x-esi',
+      name: 'Employer ESI',
+      value: 325,
+      capPaise: null,
+      sortOrder: 1,
+    };
+    const staff = (id: string, salaryPaise: number | null) => ({
+      id,
+      name: `Deepa ${id}`,
+      role: 'RECRUITER',
+      employeeType: 'FULL_TIME',
+      salaryPaise,
+      payslips: [],
+    });
+    const slipsFor = (...ids: string[]) =>
+      ids.map((userId) => ({ id: `slip-${userId}`, userId }));
+
+    it('leaves out an employer cost the Owner exempted one person from, and keeps it for the others', async () => {
+      prisma.employerContributionComponent.findMany.mockResolvedValue([
+        PF,
+        ESI,
+      ]);
+      prisma.employerCostExemption.findMany.mockResolvedValue([
+        { userId: 'a', componentName: 'Employer PF' },
+        { userId: 'a', componentName: 'Something else' },
+      ]);
+      prisma.user.findMany.mockResolvedValue([
+        staff('a', 1_000_000),
+        staff('b', 1_000_000),
+      ]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(slipsFor('a', 'b'));
+      await service.run(as('BOSS'), '2026-10', NOW);
+      expect(prisma.employerCostExemption.findMany).toHaveBeenCalledWith({
+        where: {
+          agencyId: AGENCY,
+          archivedAt: null,
+          userId: { in: ['a', 'b'] },
+        },
+        select: { userId: true, componentName: true },
+      });
+      const lines = (
+        prisma.payslipEmployerContribution.createMany.mock.calls[0][0] as {
+          data: { payslipId: string; name: string; amountPaise: number }[];
+        }
+      ).data;
+      expect(
+        lines.filter((l) => l.payslipId === 'slip-a').map((l) => l.name),
+      ).toEqual(['Employer ESI']);
+      expect(
+        lines.filter((l) => l.payslipId === 'slip-b').map((l) => l.name),
+      ).toEqual(['Employer PF', 'Employer ESI']);
+      // 3.25% of 10,000.00 = 325.00, and PF 1,200.00 + ESI 325.00 for the other person.
+      expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({ employerContributionsPaise: 32_500 }),
+            expect.objectContaining({ employerContributionsPaise: 152_500 }),
+          ],
+        }),
+      );
+    });
+
+    it('counts the days of unpaid leave but takes no pay off when the policy does not deduct it', async () => {
+      prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+        {
+          version: 1,
+          scopeKind: 'AGENCY',
+          scopeValue: '',
+          effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+          cycleStartDay: 1,
+          overtimeMultiplierBp: null,
+          overtimeStandardMinutes: null,
+          unpaidLeaveDeducts: false,
+        },
+      ]);
+      prisma.user.findMany.mockResolvedValue([staff('a', 2_700_000)]);
+      prisma.leaveRequest.findMany.mockResolvedValue([
+        {
+          userId: 'a',
+          startDate: new Date('2026-10-05T00:00:00.000Z'),
+          endDate: new Date('2026-10-06T00:00:00.000Z'),
+          startHalf: false,
+          endHalf: false,
+          halfDays: 4,
+        },
+      ]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(slipsFor('a'));
+      const result = await service.run(as('BOSS'), '2026-10', NOW);
+      expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              unpaidLeaveHalfDays: 4,
+              unpaidLeavePaise: 0,
+            }),
+          ],
+        }),
+      );
+      expect(result.unpaidLeavePaise).toBe(0);
+    });
+
+    it('runs a person no scoped version reaches on the calendar month and the default pay rules', async () => {
+      prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+        {
+          version: 1,
+          scopeKind: 'DEPARTMENT',
+          scopeValue: 'sales',
+          effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+          cycleStartDay: 26,
+          overtimeMultiplierBp: 15_000,
+          overtimeStandardMinutes: 600,
+          unpaidLeaveDeducts: false,
+        },
+      ]);
+      prisma.user.findMany
+        .mockResolvedValueOnce([
+          { id: 'a', department: null, employeeType: 'FULL_TIME' },
+        ])
+        .mockResolvedValue([staff('a', 2_700_000)]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(slipsFor('a'));
+      await service.run(as('BOSS'), '2026-10', NOW);
+      expect(rules).toHaveBeenCalledWith(AGENCY, '2026-10-01', '2026-10-31');
+      const runRead = prisma.user.findMany.mock.calls[1][0] as {
+        where: { id: { in: string[] } };
+      };
+      expect(runRead.where.id).toEqual({ in: ['a'] });
+    });
+
+    it('with scoped versions but nobody monthly, falls back to the agency run and writes nothing', async () => {
+      prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+        {
+          version: 1,
+          scopeKind: 'DEPARTMENT',
+          scopeValue: 'sales',
+          effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+          cycleStartDay: 1,
+        },
+      ]);
+      prisma.user.findMany.mockResolvedValue([]);
+      const result = await service.run(as('BOSS'), '2026-10', NOW);
+      expect(result).toMatchObject({ created: 0, missingSalary: 0 });
+      expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it('does not log a read of the caller’s own payslip, only of someone else’s', async () => {
+      prisma.payslip.findFirst.mockResolvedValue({
+        ...row,
+        user: { ...row.user, id: ME },
+      });
+      const own = await service.findOne(as('RECRUITER'), SLIP);
+      expect(own.employee.id).toBe(ME);
+      expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
+      prisma.payslip.findFirst.mockResolvedValue(row);
+      await service.findOne(as('RECRUITER'), SLIP);
+      expect(prisma.sensitiveRead.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('is 404 with no read row for a payslip outside the scope', async () => {
+      prisma.payslip.findFirst.mockResolvedValue(null);
+      await expect(service.findOne(as('MANAGER'), SLIP)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
     });
   });
 });

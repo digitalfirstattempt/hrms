@@ -123,9 +123,7 @@ export class SavedReportFiltersService {
         }
       }
       if (costCentre !== null && !REPORT_COST_CENTRE_FILTER.includes(kind)) {
-        throw new BadRequestException(
-          'This report has no cost centre filter.',
-        );
+        throw new BadRequestException('This report has no cost centre filter.');
       }
     } else {
       const takes = SAVED_TAB_FIELDS[tab];
@@ -159,33 +157,38 @@ export class SavedReportFiltersService {
         { tab },
       ],
     };
-    const [same, count] = await Promise.all([
-      this.prisma.savedReportFilter.findFirst({
-        where: {
-          AND: [mine, { name: { equals: dto.name, mode: 'insensitive' } }],
+    // Name check, cap count and write run under one lock per owner and report, so two saves at once cannot both pass
+    // the 409 and the cap (there is no unique index to catch the second one).
+    const created = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`saved-report-filter:${user.agencyId}:${user.id}:${kind}:${tab ?? ''}`}))`;
+      const [same, count] = await Promise.all([
+        tx.savedReportFilter.findFirst({
+          where: {
+            AND: [mine, { name: { equals: dto.name, mode: 'insensitive' } }],
+          },
+          select: { id: true },
+        }),
+        tx.savedReportFilter.count({ where: mine }),
+      ]);
+      if (same) throw new ConflictException(SAVED_FILTER_EXISTS);
+      if (count >= SAVED_FILTERS_PER_REPORT_MAX) {
+        throw new ConflictException(SAVED_FILTER_FULL);
+      }
+      return tx.savedReportFilter.create({
+        data: {
+          agencyId: user.agencyId,
+          ownerId: user.id,
+          kind,
+          tab,
+          name: dto.name,
+          q,
+          status,
+          costCentre,
+          period,
+          people,
         },
-        select: { id: true },
-      }),
-      this.prisma.savedReportFilter.count({ where: mine }),
-    ]);
-    if (same) throw new ConflictException(SAVED_FILTER_EXISTS);
-    if (count >= SAVED_FILTERS_PER_REPORT_MAX) {
-      throw new ConflictException(SAVED_FILTER_FULL);
-    }
-    const created = await this.prisma.savedReportFilter.create({
-      data: {
-        agencyId: user.agencyId,
-        ownerId: user.id,
-        kind,
-        tab,
-        name: dto.name,
-        q,
-        status,
-        costCentre,
-        period,
-        people,
-      },
-      select: SELECT,
+        select: SELECT,
+      });
     });
     return toResponse(created);
   }

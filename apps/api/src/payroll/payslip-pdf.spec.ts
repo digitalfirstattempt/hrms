@@ -126,7 +126,7 @@ describe('payslipPdf with earnings', () => {
         capPaise: null,
         amountPaise: 160_000,
         incentive: false,
-      overtime: false,
+        overtime: false,
       },
       {
         name: 'Incentive',
@@ -135,7 +135,7 @@ describe('payslipPdf with earnings', () => {
         capPaise: 30_000,
         amountPaise: 30_000,
         incentive: false,
-      overtime: false,
+        overtime: false,
       },
     ],
     deductions: [

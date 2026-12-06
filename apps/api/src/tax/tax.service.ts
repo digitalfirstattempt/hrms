@@ -185,8 +185,9 @@ export class TaxService {
     dto: UpdateTaxPersonDto,
   ): Promise<TaxPersonResponse> {
     return this.prisma.$transaction(async (tx) => {
-      // The row lock keeps the from/to chain of two edits at once clean.
-      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+      // The row lock keeps the from/to chain of two edits at once clean. It locks only a row of the caller's agency, so
+      // another agency's id from the request can neither be locked nor held up.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} AND "agencyId" = ${caller.agencyId} FOR UPDATE`;
       const current = await tx.user.findFirst({
         where: { id: userId, ...inAgency(caller), archivedAt: null },
         select: PERSON_SELECT,

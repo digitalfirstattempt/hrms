@@ -1,5 +1,6 @@
 import type { MigrationRowResponse } from './dto/data-migration.response.js';
 import { DATA_MIGRATION_OUTCOME_LABEL } from '@fa/shared';
+import { indiaDay } from '../common/date-only.js';
 import { csvField } from '../reports/report-csv.js';
 
 /** One stored outcome; a run saved before T-1029 has no `person`. */
@@ -72,7 +73,7 @@ export function purgedReconciliationCsv(
     sourceRows: number;
   },
 ): string {
-  const note = `Details purged: the row-by-row results of this import were cleared on ${purgedAt.toISOString().slice(0, 10)} under the data retention policy. Kept counts: ${counts.sourceRows} source rows, ${counts.created} created, ${counts.updated ? `${counts.updated} updated, ` : ''}${counts.skipped} skipped, ${counts.failed} failed.`;
+  const note = `Details purged: the row-by-row results of this import were cleared on ${indiaDay(purgedAt)} under the data retention policy. Kept counts: ${counts.sourceRows} source rows, ${counts.created} created, ${counts.updated ? `${counts.updated} updated, ` : ''}${counts.skipped} skipped, ${counts.failed} failed.`;
   return (
     BOM +
     [headers.map(csvField).join(','), csvField(note)].join('\r\n') +

@@ -116,8 +116,9 @@ export class AttendanceImportService {
       });
       return result.count;
     });
-    // Holiday work earns comp-off like a live check-out (T-2318, D-22318); never fails the import.
-    await this.attendance.creditImportedCompOff(written);
+    // Holiday work earns comp-off like a live check-out (T-2318, D-22318); never fails the import. A dry run writes
+    // nothing, so it credits nothing either.
+    if (!dryRun) await this.attendance.creditImportedCompOff(written);
     rejected.sort((a, b) => a.line - b.line);
     return { created, dryRun, rejected };
   }

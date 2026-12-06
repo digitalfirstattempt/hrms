@@ -249,9 +249,12 @@ export function convertCustomCells(
     return { values };
   } catch (error) {
     if (error instanceof BadRequestException) {
-      const body = error.getResponse() as { message?: string[] };
+      const body = error.getResponse() as { message?: string | string[] };
+      const message = Array.isArray(body.message)
+        ? body.message[0]
+        : body.message;
       return {
-        reason: body.message?.[0] ?? 'This row has a value that is not valid.',
+        reason: message ?? 'This row has a value that is not valid.',
       };
     }
     throw error;

@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+import * as candidateRow from '../candidate-import/candidate-import-row.js';
 import {
   MIGRATION_STAGE_JOINED,
   MIGRATION_STAGE_UNKNOWN,
@@ -105,5 +107,73 @@ describe('convertStage (T-1030, D-962)', () => {
   it('refuses an unknown stage and Joined', () => {
     expect(convertStage('flying')).toEqual({ reason: MIGRATION_STAGE_UNKNOWN });
     expect(convertStage('Joined')).toEqual({ reason: MIGRATION_STAGE_JOINED });
+  });
+});
+
+describe('convertRequirementRow: unexpected errors', () => {
+  it('rethrows an error that is not a cell error', async () => {
+    const spy = vi.spyOn(candidateRow, 'wholeNumber').mockImplementation(() => {
+      throw new Error('x');
+    });
+    try {
+      await expect(
+        convertRequirementRow(job({ openings: '2' }), CLIENT_ID),
+      ).rejects.toThrow('x');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it.each(['1', '99'])('accepts %s openings', async (openings) => {
+    expect(
+      await convertRequirementRow(job({ openings }), CLIENT_ID),
+    ).toMatchObject({ dto: { openings: Number(openings) } });
+  });
+
+  it('refuses a negative or decimal openings cell with a sentence', async () => {
+    for (const openings of ['-1', '1.5']) {
+      const out = await convertRequirementRow(job({ openings }), CLIENT_ID);
+      expect(out).toHaveProperty('reason');
+    }
+  });
+
+  it('refuses an unknown status and priority with a sentence', async () => {
+    expect(
+      await convertRequirementRow(job({ status: 'asleep' }), CLIENT_ID),
+    ).toHaveProperty('reason');
+    expect(
+      await convertRequirementRow(job({ priority: 'urgent!' }), CLIENT_ID),
+    ).toHaveProperty('reason');
+  });
+});
+
+describe('convertClientRow: edges', () => {
+  it('leaves status out when the cell is empty so the DTO default applies', async () => {
+    const out = await convertClientRow(client({ status: '' }));
+    expect(out).toHaveProperty('dto');
+    if ('dto' in out) expect(out.dto.status).toBeUndefined();
+  });
+
+  it('reads on-hold and ON HOLD as ON_HOLD', async () => {
+    for (const status of ['on-hold', 'ON HOLD', 'On  Hold']) {
+      expect(await convertClientRow(client({ status }))).toMatchObject({
+        dto: { status: 'ON_HOLD' },
+      });
+    }
+  });
+});
+
+describe('convertStage: edges', () => {
+  it('reads any case and mixed spellings', () => {
+    expect(convertStage('cv SUBMITTED')).toBe('CV_SUBMITTED');
+    expect(convertStage('Interview completed')).toBe('INTERVIEW_COMPLETED');
+    expect(convertStage('interview_scheduled')).toBe('INTERVIEW_SCHEDULED');
+    expect(convertStage('selected')).toBe('SELECTED');
+  });
+
+  it('refuses a stage that only looks like one', () => {
+    expect(convertStage('cvsubmitted')).toEqual({
+      reason: MIGRATION_STAGE_UNKNOWN,
+    });
   });
 });

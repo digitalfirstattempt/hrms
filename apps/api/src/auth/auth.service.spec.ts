@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -420,6 +421,47 @@ describe('AuthService', () => {
       expect(result.recoveryCodes).toEqual(['AAAAA-BBBBB']);
       expect(result.user).toEqual(deepa);
       expect(userSessionCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('ends a challenge that carries a ver when the person never changed their password', async () => {
+      mfa.userOfChallenge.mockResolvedValue({
+        userId: deepa.id,
+        ver: 1_700_000_000_000,
+      });
+      findFirst.mockResolvedValue({
+        ...challengeRow(),
+        passwordChangedAt: null,
+      });
+      await expect(service.verifyMfa('chal', '123456', client)).rejects.toThrow(
+        'Your sign-in expired. Please sign in again.',
+      );
+      expect(mfa.checkCode).not.toHaveBeenCalled();
+      expect(userSessionCreate).not.toHaveBeenCalled();
+    });
+
+    it('refuses an enrolment sign-in outside the shift after the factor is on: no codes, an OUTSIDE_SHIFT record, no session', async () => {
+      findFirst.mockResolvedValue({
+        ...challengeRow(),
+        role: 'MANAGER',
+        mfaEnabledAt: null,
+        shiftStartMinute: 0,
+        shiftEndMinute: 1,
+      });
+      mfa.confirmEnrolment.mockResolvedValue(['AAAAA-BBBBB']);
+      vi.useFakeTimers({ now: SIX_PM_IST, toFake: ['Date'] });
+      try {
+        await expect(
+          service.confirmMfaEnrolment('chal', '123456', client),
+        ).rejects.toThrow(OutsideShiftException);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(mfa.confirmEnrolment).toHaveBeenCalledWith(deepa.id, '123456');
+      expect(loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ result: 'OUTSIDE_SHIFT' }),
+      });
+      expect(userSessionCreate).not.toHaveBeenCalled();
+      expect(autoCheckIn).not.toHaveBeenCalled();
     });
 
     it('counts a wrong first code on the code throttle and records it', async () => {
@@ -1010,6 +1052,571 @@ describe('AuthService', () => {
           IP,
         ),
       ).rejects.toThrow(new ConflictException(PASSWORD_CHANGED_ELSEWHERE));
+    });
+  });
+});
+
+describe('AuthService rules', () => {
+  const jwt = new JwtService({
+    secret: 'unit-test-secret',
+    signOptions: { expiresIn: 60 },
+  });
+  const IP = '203.0.113.7';
+  const client = { ip: IP, userAgent: 'Test/1.0' };
+  const NOW = new Date('2026-10-10T12:30:00.000Z');
+  const SECOND_ID = '2e7d1a90-6b3c-4f58-9d41-7a8b9c0d1e2f';
+
+  async function holder(password: string, over: Record<string, unknown> = {}) {
+    return {
+      ...deepaRow,
+      passwordHash: await hashPassword(password),
+      passwordChangedAt: null,
+      mfaEnabledAt: null,
+      agency: { code: 1, name: 'First Attempt' },
+      ...over,
+    };
+  }
+
+  function build() {
+    const userFindMany = vi.fn().mockResolvedValue([]);
+    const userFindFirst = vi.fn().mockResolvedValue(null);
+    const userUpdate = vi.fn();
+    const userSessionCreate = vi.fn().mockResolvedValue({});
+    const userSessionUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const loginRecordCreate = vi.fn().mockResolvedValue({});
+    const loginWindowFindFirst = vi.fn().mockResolvedValue(null);
+    const loginWindowUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const leaveFindFirst = vi.fn().mockResolvedValue(null);
+    const transaction = vi.fn((ops: Promise<unknown>[]) => Promise.all(ops));
+    const prisma = {
+      user: {
+        findMany: userFindMany,
+        findFirst: userFindFirst,
+        update: userUpdate,
+      },
+      userSession: {
+        create: userSessionCreate,
+        updateMany: userSessionUpdateMany,
+      },
+      loginRecord: { create: loginRecordCreate },
+      loginWindow: {
+        findFirst: loginWindowFindFirst,
+        updateMany: loginWindowUpdateMany,
+      },
+      leaveRequest: { findFirst: leaveFindFirst },
+      $transaction: transaction,
+    } as unknown as PrismaService;
+    const throttle = new LoginThrottle(new Clock());
+    const attendance = {
+      autoCheckIn: vi.fn().mockResolvedValue(undefined),
+      closeOnSignOut: vi.fn().mockResolvedValue(undefined),
+    };
+    const mfa = {
+      stepFor: vi.fn().mockReturnValue('NONE'),
+      challenge: vi.fn().mockResolvedValue('chal'),
+    };
+    const service = new AuthService(
+      prisma,
+      jwt,
+      throttle,
+      attendance as unknown as AttendanceService,
+      new ConfigService({ JWT_EXPIRES_IN: '60' }),
+      mfa as unknown as MfaService,
+    );
+    return {
+      service,
+      throttle,
+      attendance,
+      mfa,
+      userFindMany,
+      userFindFirst,
+      userUpdate,
+      userSessionCreate,
+      userSessionUpdateMany,
+      loginRecordCreate,
+      loginWindowFindFirst,
+      loginWindowUpdateMany,
+      leaveFindFirst,
+      transaction,
+    };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  describe('login by agency code', () => {
+    it('filters the lookup to the typed agency, active users only, and bounds the read', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([await holder('right')]);
+      await ctx.service.login('Deepa@Example.com', 'right', client, 'AGY-0002');
+      expect(ctx.userFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            email: 'deepa@example.com',
+            archivedAt: null,
+            agency: { code: 2 },
+          },
+          orderBy: { createdAt: 'asc' },
+          take: 5,
+        }),
+      );
+    });
+
+    it('matches nobody for a code that cannot be parsed: 401 and a record with no person', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([]);
+      await expect(
+        ctx.service.login(deepa.email, 'x', client, 'garbage'),
+      ).rejects.toThrow(
+        new UnauthorizedException('Email or password is incorrect.'),
+      );
+      expect(ctx.userFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            email: deepa.email,
+            archivedAt: null,
+            id: { in: [] },
+          },
+        }),
+      );
+      expect(ctx.loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: null,
+          result: 'WRONG_PASSWORD',
+        }),
+      });
+    });
+
+    it('treats an empty agency string as no agency: no filter, five holders read, five hash slots', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([await holder('right')]);
+      await expect(
+        ctx.service.login(deepa.email, 'wrong', client, ''),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(ctx.userFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { email: deepa.email, archivedAt: null },
+          orderBy: { createdAt: 'asc' },
+          take: 5,
+        }),
+      );
+      expect(ctx.loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: deepa.id,
+          result: 'WRONG_PASSWORD',
+        }),
+      });
+    });
+
+    it('a typed agency with the right password signs in one person and opens a session', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([await holder('right')]);
+      const outcome = await ctx.service.login(
+        deepa.email,
+        'right',
+        client,
+        'AGY-0002',
+      );
+      expect(outcome).toHaveProperty('token');
+      expect(ctx.userSessionCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds no agency filter when none is typed', async () => {
+      const ctx = build();
+      await expect(ctx.service.login(deepa.email, 'x', client)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(ctx.userFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { email: deepa.email, archivedAt: null },
+        }),
+      );
+    });
+  });
+
+  describe('login when several agencies hold the email', () => {
+    it('answers 409 AGENCY_REQUIRED when the password fits both, writes no record and counts no failure', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([
+        await holder('same-pass'),
+        await holder('same-pass', { id: SECOND_ID }),
+      ]);
+      const recordFailure = vi.spyOn(ctx.throttle, 'recordFailure');
+      const error = await ctx.service
+        .login(deepa.email, 'same-pass', client)
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).getResponse()).toEqual({
+        statusCode: 409,
+        error: 'Conflict',
+        code: 'AGENCY_REQUIRED',
+        message: expect.stringContaining('agency code'),
+      });
+      expect(ctx.loginRecordCreate).not.toHaveBeenCalled();
+      expect(ctx.userSessionCreate).not.toHaveBeenCalled();
+      expect(recordFailure).not.toHaveBeenCalled();
+    });
+
+    it('signs in the one person whose password fits', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([
+        await holder('first-pass'),
+        await holder('second-pass', { id: SECOND_ID }),
+      ]);
+      const outcome = await ctx.service.login(
+        deepa.email,
+        'second-pass',
+        client,
+      );
+      expect(outcome).toHaveProperty('user.id', SECOND_ID);
+      expect(ctx.userSessionCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ userId: SECOND_ID }),
+      });
+    });
+
+    it('answers 401 for a wrong password, counts the failure and names no person in the record', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([
+        await holder('first-pass'),
+        await holder('second-pass', { id: SECOND_ID }),
+      ]);
+      const recordFailure = vi.spyOn(ctx.throttle, 'recordFailure');
+      await expect(
+        ctx.service.login(deepa.email, 'nope', client),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(recordFailure).toHaveBeenCalledWith(deepa.email, IP);
+      expect(ctx.loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: null,
+          result: 'WRONG_PASSWORD',
+        }),
+      });
+    });
+
+    it('names the person in the record of a wrong password when one person holds the email', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([await holder('right')]);
+      await expect(
+        ctx.service.login(deepa.email, 'wrong', client),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(ctx.loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ userId: deepa.id }),
+      });
+    });
+  });
+
+  describe('finishing a sign-in', () => {
+    it('opens a device session that expires one lifetime from now and cuts a long user agent to 255', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([await holder('right')]);
+      await ctx.service.login(deepa.email, 'right', {
+        ip: IP,
+        userAgent: 'U'.repeat(300),
+      });
+      const data = (
+        ctx.userSessionCreate.mock.calls[0][0] as {
+          data: { userAgent: string; expiresAt: Date; lastSeenAt: Date };
+        }
+      ).data;
+      expect(data.userAgent).toHaveLength(255);
+      expect(data.expiresAt).toEqual(new Date(NOW.getTime() + 60_000));
+      expect(data.lastSeenAt).toEqual(NOW);
+      const record = (
+        ctx.loginRecordCreate.mock.calls[0][0] as {
+          data: { userAgent: string };
+        }
+      ).data;
+      expect(record.userAgent).toHaveLength(255);
+    });
+
+    it('cuts a typed email of 300 characters to 254 in the record', async () => {
+      const ctx = build();
+      const long = `${'a'.repeat(290)}@example.com`;
+      await expect(ctx.service.login(long, 'x', client)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      const data = (
+        ctx.loginRecordCreate.mock.calls[0][0] as { data: { email: string } }
+      ).data;
+      expect(data.email).toHaveLength(254);
+      expect(data.email).toBe(long.slice(0, 254));
+    });
+
+    it('checks in after the session exists, with the user and the same instant', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([await holder('right')]);
+      await ctx.service.login(deepa.email, 'right', client);
+      expect(ctx.attendance.autoCheckIn).toHaveBeenCalledWith(deepa, NOW);
+    });
+
+    it('stamps the first use of a login window once, through a guarded update', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([
+        await holder('right', { shiftStartMinute: 600, shiftEndMinute: 1080 }),
+      ]);
+      ctx.loginWindowFindFirst.mockResolvedValue({ id: 'win-1' });
+      await ctx.service.login(deepa.email, 'right', client);
+      expect(ctx.loginWindowUpdateMany).toHaveBeenCalledWith({
+        where: { id: 'win-1', firstUsedAt: null },
+        data: { firstUsedAt: NOW },
+      });
+    });
+
+    it('stamps no window when none was needed', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([await holder('right')]);
+      await ctx.service.login(deepa.email, 'right', client);
+      expect(ctx.loginWindowUpdateMany).not.toHaveBeenCalled();
+    });
+
+    it('records ON_LEAVE for a full day of approved leave and opens no session', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([
+        await holder('right', { role: 'MANAGER' }),
+      ]);
+      const day = new Date('2026-10-10T00:00:00.000Z');
+      ctx.leaveFindFirst.mockResolvedValue({
+        startDate: day,
+        endDate: day,
+        startHalf: false,
+        endHalf: false,
+      });
+      await expect(
+        ctx.service.login(deepa.email, 'right', client),
+      ).rejects.toThrow(OnLeaveException);
+      expect(ctx.loginRecordCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ result: 'ON_LEAVE', userId: deepa.id }),
+      });
+      expect(ctx.userSessionCreate).not.toHaveBeenCalled();
+    });
+
+    it('rethrows any other gate error with no login record', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([
+        await holder('right', { role: 'MANAGER' }),
+      ]);
+      const boom = new Error('db down');
+      ctx.leaveFindFirst.mockRejectedValue(boom);
+      await expect(
+        ctx.service.login(deepa.email, 'right', client),
+      ).rejects.toBe(boom);
+      expect(ctx.loginRecordCreate).not.toHaveBeenCalled();
+      expect(ctx.userSessionCreate).not.toHaveBeenCalled();
+    });
+
+    it('logs only the error name when the login record cannot be written', async () => {
+      const ctx = build();
+      ctx.userFindMany.mockResolvedValue([await holder('right')]);
+      ctx.loginRecordCreate.mockRejectedValue(
+        new TypeError('secret deepa@example.com'),
+      );
+      const logged: string[] = [];
+      vi.spyOn(Logger.prototype, 'error').mockImplementation((message) => {
+        logged.push(String(message));
+      });
+      await expect(
+        ctx.service.login(deepa.email, 'right', client),
+      ).resolves.toHaveProperty('token');
+      expect(logged).toEqual(['Login record not written: TypeError']);
+    });
+
+    it('signs the challenge for a person with a factor, not a session', async () => {
+      const ctx = build();
+      const changed = new Date('2026-10-01T00:00:00.000Z');
+      ctx.userFindMany.mockResolvedValue([
+        await holder('right', {
+          mfaEnabledAt: new Date(),
+          passwordChangedAt: changed,
+        }),
+      ]);
+      ctx.mfa.stepFor.mockReturnValue('VERIFY');
+      await ctx.service.login(deepa.email, 'right', client);
+      expect(ctx.mfa.challenge).toHaveBeenCalledWith(deepa.id, changed);
+    });
+  });
+
+  describe('authenticate', () => {
+    const FIVE_MINUTES = 5 * 60 * 1000;
+    const tokenFor = () => jwt.signAsync({ sub: deepa.id, sid: SID });
+
+    it('moves lastSeenAt at exactly five minutes with a guarded update, and not a millisecond earlier', async () => {
+      const ctx = build();
+      const token = await tokenFor();
+      const stale = new Date(NOW.getTime() - FIVE_MINUTES);
+      ctx.userFindFirst.mockResolvedValue({
+        ...deepaRow,
+        sessions: [{ id: SID, lastSeenAt: new Date(stale.getTime() + 1) }],
+      });
+      await ctx.service.authenticate(token);
+      expect(ctx.userSessionUpdateMany).not.toHaveBeenCalled();
+      ctx.userFindFirst.mockResolvedValue({
+        ...deepaRow,
+        sessions: [{ id: SID, lastSeenAt: stale }],
+      });
+      await ctx.service.authenticate(token);
+      expect(ctx.userSessionUpdateMany).toHaveBeenCalledWith({
+        where: { id: SID, lastSeenAt: { lt: stale } },
+        data: { lastSeenAt: NOW },
+      });
+    });
+
+    it('reads the user active only and the session by id, unrevoked and unexpired', async () => {
+      const ctx = build();
+      ctx.userFindFirst.mockResolvedValue(null);
+      await ctx.service.authenticate(await tokenFor());
+      expect(ctx.userFindFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: deepa.id, archivedAt: null },
+          select: expect.objectContaining({
+            sessions: expect.objectContaining({
+              where: { id: SID, revokedAt: null, expiresAt: { gt: NOW } },
+            }),
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('endSession', () => {
+    it('ends the named device session and checks the person out at the same instant', async () => {
+      const ctx = build();
+      const token = await jwt.signAsync({ sub: deepa.id, sid: SID });
+      await ctx.service.endSession(token);
+      expect(ctx.userSessionUpdateMany).toHaveBeenCalledWith({
+        where: { id: SID, userId: deepa.id, revokedAt: null },
+        data: { revokedAt: NOW },
+      });
+      expect(ctx.attendance.closeOnSignOut).toHaveBeenCalledWith(deepa.id, NOW);
+    });
+
+    it('does not check out when no live session was ended', async () => {
+      const ctx = build();
+      ctx.userSessionUpdateMany.mockResolvedValue({ count: 0 });
+      await ctx.service.endSession(
+        await jwt.signAsync({ sub: deepa.id, sid: SID }),
+      );
+      expect(ctx.attendance.closeOnSignOut).not.toHaveBeenCalled();
+    });
+
+    it('touches nothing for a vendor token, a token without a device session, or a bad token', async () => {
+      const ctx = build();
+      await ctx.service.endSession(
+        await jwt.signAsync({ sub: deepa.id, sid: SID, typ: 'vendor' }),
+      );
+      await ctx.service.endSession(await jwt.signAsync({ sub: deepa.id }));
+      await ctx.service.endSession(await jwt.signAsync({ sid: SID }));
+      await expect(ctx.service.endSession('forged')).resolves.toBeUndefined();
+      expect(ctx.userSessionUpdateMany).not.toHaveBeenCalled();
+      expect(ctx.attendance.closeOnSignOut).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('changePassword', () => {
+    it('writes the guarded update, ends the other devices, extends only the caller device and signs the new version', async () => {
+      const ctx = build();
+      const oldHash = await hashPassword('old-password');
+      ctx.userFindFirst.mockResolvedValue({
+        id: deepa.id,
+        passwordHash: oldHash,
+      });
+      ctx.userUpdate.mockResolvedValue({
+        id: deepa.id,
+        passwordChangedAt: NOW,
+      });
+      const token = await ctx.service.changePassword(
+        deepa,
+        SID,
+        'old-password',
+        'new-password-1',
+        IP,
+      );
+      expect(ctx.userFindFirst).toHaveBeenCalledWith({
+        where: { id: deepa.id, archivedAt: null },
+        select: { id: true, passwordHash: true },
+      });
+      expect(ctx.userUpdate).toHaveBeenCalledWith({
+        where: { id: deepa.id, passwordHash: oldHash },
+        data: {
+          passwordHash: expect.stringMatching(/^\$argon2id\$/),
+          passwordChangedAt: NOW,
+        },
+        select: { id: true, passwordChangedAt: true },
+      });
+      expect(ctx.userSessionUpdateMany).toHaveBeenNthCalledWith(1, {
+        where: { userId: deepa.id, id: { not: SID }, revokedAt: null },
+        data: { revokedAt: NOW },
+      });
+      expect(ctx.userSessionUpdateMany).toHaveBeenNthCalledWith(2, {
+        where: { userId: deepa.id, id: SID },
+        data: { expiresAt: new Date(NOW.getTime() + 60_000) },
+      });
+      expect(ctx.transaction).toHaveBeenCalledTimes(1);
+      await expect(jwt.verifyAsync(token)).resolves.toMatchObject({
+        sub: deepa.id,
+        sid: SID,
+        ver: NOW.getTime(),
+      });
+    });
+
+    it('is a 401 for a missing or archived user and checks no hash', async () => {
+      const ctx = build();
+      await expect(
+        ctx.service.changePassword(deepa, SID, 'a', 'b-password-1', IP),
+      ).rejects.toThrow(new UnauthorizedException('Please sign in.'));
+      expect(ctx.transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects a wrong current password with 400 and counts the failure', async () => {
+      const ctx = build();
+      ctx.userFindFirst.mockResolvedValue({
+        id: deepa.id,
+        passwordHash: await hashPassword('old-password'),
+      });
+      const recordFailure = vi.spyOn(ctx.throttle, 'recordFailure');
+      await expect(
+        ctx.service.changePassword(deepa, SID, 'wrong', 'new-password-1', IP),
+      ).rejects.toThrow(new BadRequestException(WRONG_CURRENT_PASSWORD));
+      expect(recordFailure).toHaveBeenCalledWith(deepa.email, IP);
+      expect(ctx.transaction).not.toHaveBeenCalled();
+    });
+
+    it('rethrows a database error that is not the guarded-update miss', async () => {
+      const ctx = build();
+      ctx.userFindFirst.mockResolvedValue({
+        id: deepa.id,
+        passwordHash: await hashPassword('old-password'),
+      });
+      const unique = new Prisma.PrismaClientKnownRequestError('dup', {
+        code: 'P2002',
+        clientVersion: 'test',
+      });
+      ctx.userUpdate.mockRejectedValue(unique);
+      await expect(
+        ctx.service.changePassword(
+          deepa,
+          SID,
+          'old-password',
+          'new-password-1',
+          IP,
+        ),
+      ).rejects.toBe(unique);
+      const plain = new Error('db down');
+      ctx.userUpdate.mockRejectedValue(plain);
+      await expect(
+        ctx.service.changePassword(
+          deepa,
+          SID,
+          'old-password',
+          'new-password-1',
+          IP,
+        ),
+      ).rejects.toBe(plain);
     });
   });
 });

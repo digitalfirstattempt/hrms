@@ -10,7 +10,8 @@ import type { Observable } from 'rxjs';
 import { RESUME_MAX_BYTES } from '../candidates/resume-file.js';
 import { RESUME_TOO_LARGE } from '../candidates/resume-upload.interceptor.js';
 
-export const APPLY_ONE_RESUME = 'Send at most one resume, in the "resume" field.';
+export const APPLY_ONE_RESUME =
+  'Send at most one resume, in the "resume" field.';
 
 /**
  * Reads an optional `resume` file of a multipart apply form into memory (T-1712), with the form's text fields beside

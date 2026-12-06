@@ -95,10 +95,14 @@ export class VendorPortalJobOpenNoticesService {
               gte: new Date(access.cutoff.getTime() - LOOKBACK_MS),
             },
             vendorAssignments: { none: { vendorId: vendor.id } },
+            // Jobs already noticed are left out and the oldest come first, so a vendor with more than 200
+            // eligible jobs is told of all of them over later reads, not the same first 200 every time.
+            vendorJobOpenNotices: { none: { vendorId: vendor.id } },
           },
         ],
       },
       select: { id: true },
+      orderBy: [{ publishedAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
     if (ids.length === 0) return;

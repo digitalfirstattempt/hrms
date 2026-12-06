@@ -149,13 +149,19 @@ export class VendorAgreementFileService {
     if (!row) throw new NotFoundException(VERSION_NOT_FOUND);
     const file = await this.open(row);
     // A vendor agreement version opened by staff (T-2211f, D-22211f); the vendor's own portal download is not logged.
-    await recordSensitiveRead(
-      this.prisma,
-      caller.id,
-      'VENDOR_AGREEMENT',
-      { vendorId },
-      agreementId,
-    );
+    try {
+      await recordSensitiveRead(
+        this.prisma,
+        caller.id,
+        'VENDOR_AGREEMENT',
+        { vendorId },
+        agreementId,
+      );
+    } catch (error) {
+      // The file is open but will not be served: close it so the descriptor is not held.
+      file.stream.destroy();
+      throw error;
+    }
     return file;
   }
 

@@ -66,6 +66,8 @@ export class RejectionReasonsService {
   ): Promise<RejectionReasonResponse> {
     try {
       return await this.prisma.$transaction(async (tx) => {
+        // The cap is counted then written: one lock per agency keeps two creates from both passing the count.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rejection_reasons:${caller.agencyId}`}))`;
         const count = await tx.rejectionReason.count({
           where: { agencyId: caller.agencyId, archivedAt: null },
         });

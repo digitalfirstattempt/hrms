@@ -81,7 +81,7 @@ export class AutomationRulesService {
       this.prisma.automationRule.count({ where }),
     ]);
     return {
-      items: await this.respond(rows),
+      items: await this.respond(caller, rows),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -95,7 +95,7 @@ export class AutomationRulesService {
     const conditions = dto.conditions.map(toCondition);
     const actions = dto.actions.map(toAction);
     this.assertRule(dto.event, conditions, actions);
-    await this.assertPeople(caller, actions);
+    await this.assertPeople(this.prisma, caller, actions);
     const row = await this.prisma.$transaction(async (tx) => {
       // One lock for the table, so two parallel creates cannot both pass the cap check.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('automation_rules'))`;
@@ -120,7 +120,7 @@ export class AutomationRulesService {
       await this.log(tx, created.id, 'CREATED', caller, null, created);
       return created;
     });
-    return (await this.respond([row]))[0];
+    return (await this.respond(caller, [row]))[0];
   }
 
   async update(
@@ -128,24 +128,26 @@ export class AutomationRulesService {
     id: string,
     dto: UpdateAutomationRuleDto,
   ): Promise<AutomationRuleResponse> {
-    const current = await this.prisma.automationRule.findFirst({
-      where: { id, archivedAt: null, createdBy: inAgency(caller) },
-      select: { event: true, conditions: true, actions: true },
-    });
-    if (!current || !isAutomationEvent(current.event)) {
-      throw new NotFoundException(NOT_FOUND);
-    }
-    const event = dto.event ?? current.event;
-    const conditions = dto.conditions
-      ? dto.conditions.map(toCondition)
-      : parseConditions(current.conditions);
-    const actions = dto.actions
-      ? dto.actions.map(toAction)
-      : parseActions(current.actions);
-    this.assertRule(event, conditions, actions);
-    if (dto.actions) await this.assertPeople(caller, actions);
     const row = await this.prisma.$transaction(async (tx) => {
+      // Read under the lock, so what is validated, logged as `before` and written back is one state: a parallel
+      // update cannot be reverted by values read before it.
       const before = await lockedRule(tx, caller, id);
+      if (
+        !before ||
+        before.archivedAt !== null ||
+        !isAutomationEvent(before.event)
+      ) {
+        throw new NotFoundException(NOT_FOUND);
+      }
+      const event = dto.event ?? before.event;
+      const conditions = dto.conditions
+        ? dto.conditions.map(toCondition)
+        : parseConditions(before.conditions);
+      const actions = dto.actions
+        ? dto.actions.map(toAction)
+        : parseActions(before.actions);
+      this.assertRule(event, conditions, actions);
+      if (dto.actions) await this.assertPeople(tx, caller, actions);
       const { count } = await tx.automationRule.updateMany({
         where: { id, archivedAt: null, createdBy: inAgency(caller) },
         data: {
@@ -155,7 +157,7 @@ export class AutomationRulesService {
           actions,
         },
       });
-      if (count === 0 || !before) throw new NotFoundException(NOT_FOUND);
+      if (count === 0) throw new NotFoundException(NOT_FOUND);
       const after = await tx.automationRule.findUniqueOrThrow({
         where: { id },
         select: SELECT,
@@ -163,7 +165,7 @@ export class AutomationRulesService {
       await this.log(tx, id, 'UPDATED', caller, before, after);
       return after;
     });
-    return (await this.respond([row]))[0];
+    return (await this.respond(caller, [row]))[0];
   }
 
   /** Pauses (`active` false) or resumes. A step that changes nothing writes nothing. */
@@ -200,7 +202,7 @@ export class AutomationRulesService {
       }
       return found;
     });
-    return (await this.respond([row]))[0];
+    return (await this.respond(caller, [row]))[0];
   }
 
   async archive(caller: Caller, id: string): Promise<AutomationRuleResponse> {
@@ -218,7 +220,7 @@ export class AutomationRulesService {
       await this.log(tx, id, 'ARCHIVED', caller, before, after);
       return after;
     });
-    return (await this.respond([row]))[0];
+    return (await this.respond(caller, [row]))[0];
   }
 
   /** The run log, newest first. */
@@ -260,11 +262,12 @@ export class AutomationRulesService {
 
   /** Everyone an action names must be active now. */
   private async assertPeople(
+    db: Pick<Prisma.TransactionClient, 'user'>,
     caller: Caller,
     actions: AutomationAction[],
   ): Promise<void> {
     const ids = [...new Set(actions.map((a) => a.userId))];
-    const active = await this.prisma.user.count({
+    const active = await db.user.count({
       where: { id: { in: ids }, ...inAgency(caller), archivedAt: null },
     });
     if (active !== ids.length) throw new BadRequestException(INACTIVE_PERSON);
@@ -333,7 +336,10 @@ export class AutomationRulesService {
     });
   }
 
-  private async respond(rows: Row[]): Promise<AutomationRuleResponse[]> {
+  private async respond(
+    caller: Caller,
+    rows: Row[],
+  ): Promise<AutomationRuleResponse[]> {
     const parsed = rows.map((r) => ({
       row: r,
       conditions: parseConditions(r.conditions),
@@ -344,7 +350,8 @@ export class AutomationRulesService {
     ];
     const [people, lastRuns] = await Promise.all([
       this.prisma.user.findMany({
-        where: { id: { in: userIds } },
+        // A name is shown only for a person of the caller's agency, even if a stored action points elsewhere.
+        where: { id: { in: userIds }, ...inAgency(caller) },
         select: { id: true, name: true },
       }),
       this.prisma.automationRun.groupBy({

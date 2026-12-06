@@ -53,16 +53,16 @@ export function parseAttendanceCsv(
   buffer: Buffer,
   today: string,
 ): { rows: AttendanceImportRow[]; problems: AttendanceImportProblem[] } {
-  let text: string;
+  let records: ReturnType<typeof parseCsv>;
   try {
-    text = decodeCsv(buffer);
+    // Reading the text and splitting it into records both refuse a file as a whole (not text, a quote that never closes).
+    records = parseCsv(decodeCsv(buffer));
   } catch (error) {
     if (error instanceof LeadCsvError) {
       throw new AttendanceCsvError(error.message);
     }
     throw error;
   }
-  const records = parseCsv(text);
   if (records.length === 0)
     throw new AttendanceCsvError(ATTENDANCE_IMPORT_EMPTY);
   const [header, ...body] = records;

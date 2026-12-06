@@ -1,4 +1,9 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { DeductionOverridesService } from './deduction-overrides.service.js';
 
@@ -175,6 +180,552 @@ describe('DeductionOverridesService', () => {
       prisma.deductionOverride.findFirst.mockResolvedValue(null);
       await service.create(caller, dto);
       expect(prisma.deductionOverride.create).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('create (rules, scope and audit row)', () => {
+    const base = { userId: PERSON, componentId: 'c1' };
+
+    beforeEach(() => {
+      // No other override of the series, so the create path runs.
+      prisma.deductionOverride.findFirst.mockResolvedValue(null);
+    });
+
+    it.each([
+      ['a kind', { kind: 'PERCENT_OF_GROSS' as const }],
+      ['a value', { value: 500 }],
+      ['a cap', { capPaise: 100000 }],
+    ])('refuses an exempt person who also has %s', async (_n, extra) => {
+      await expect(
+        service.create(caller, { ...base, exempt: true, ...extra }),
+      ).rejects.toThrow(
+        new BadRequestException('An exempt person has no rate.'),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['no value', { kind: 'FLAT_PAISE' as const }],
+      ['no kind', { value: 4000 }],
+      ['neither', {}],
+    ])('needs kind and value when not exempt (%s)', async (_n, extra) => {
+      await expect(
+        service.create(caller, { ...base, exempt: false, ...extra }),
+      ).rejects.toThrow(
+        new BadRequestException('Enter the rate this person pays instead.'),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('passes the pay-component rule message through and writes nothing', async () => {
+      await expect(
+        service.create(caller, {
+          ...base,
+          exempt: false,
+          kind: 'PERCENT_OF_GROSS',
+          value: 10_001,
+        }),
+      ).rejects.toThrow(
+        new BadRequestException('A percentage can be at most 100%.'),
+      );
+      await expect(
+        service.create(caller, {
+          ...base,
+          exempt: false,
+          kind: 'FLAT_PAISE',
+          value: 4000,
+          capPaise: 100,
+        }),
+      ).rejects.toThrow(
+        new BadRequestException('A cap only applies to a percentage.'),
+      );
+      expect(prisma.deductionOverride.create).not.toHaveBeenCalled();
+    });
+
+    it('404s when the person is not in the agency or is archived, looking inside the agency only', async () => {
+      prisma.user.findFirst.mockResolvedValue(null);
+      await expect(
+        service.create(caller, { ...base, exempt: true }),
+      ).rejects.toThrow(new NotFoundException('This person was not found.'));
+      expect(prisma.user.findFirst).toHaveBeenCalledWith({
+        where: {
+          id: PERSON,
+          agencyId: caller.agencyId,
+          archivedAt: null,
+        },
+        select: { id: true },
+      });
+      expect(prisma.deductionOverride.create).not.toHaveBeenCalled();
+    });
+
+    it('404s when the component is in another agency or archived', async () => {
+      prisma.deductionComponent.findFirst.mockResolvedValue(null);
+      await expect(
+        service.create(caller, { ...base, exempt: true }),
+      ).rejects.toThrow(new NotFoundException('This deduction was not found.'));
+      expect(prisma.deductionComponent.findFirst).toHaveBeenCalledWith({
+        where: { id: 'c1', agencyId: caller.agencyId, archivedAt: null },
+        select: { id: true, seriesId: true },
+      });
+      expect(prisma.deductionOverride.create).not.toHaveBeenCalled();
+    });
+
+    it('maps a unique violation on the write to the duplicate sentence', async () => {
+      prisma.deductionOverride.create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('dup', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      await expect(
+        service.create(caller, { ...base, exempt: true }),
+      ).rejects.toThrow(
+        new ConflictException(
+          'This person already has an exception for this deduction.',
+        ),
+      );
+      expect(prisma.deductionOverrideChange.create).not.toHaveBeenCalled();
+    });
+
+    it('rethrows any other error unchanged', async () => {
+      const boom = new Error('connection lost');
+      prisma.deductionOverride.create.mockRejectedValue(boom);
+      await expect(
+        service.create(caller, { ...base, exempt: true }),
+      ).rejects.toBe(boom);
+    });
+
+    it('writes an exempt override with a CREATED audit row and the caller as author', async () => {
+      prisma.deductionOverride.create.mockResolvedValue({
+        ...row,
+        exempt: true,
+        kind: null,
+        value: null,
+        capPaise: null,
+      });
+      const res = await service.create(caller, { ...base, exempt: true });
+      expect(prisma.deductionOverride.create).toHaveBeenCalledWith({
+        data: {
+          userId: PERSON,
+          componentId: 'c1',
+          exempt: true,
+          kind: null,
+          value: null,
+          capPaise: null,
+          createdById: ME,
+        },
+        select: expect.any(Object),
+      });
+      expect(prisma.deductionOverrideChange.create).toHaveBeenCalledWith({
+        data: {
+          overrideId: ID,
+          action: 'CREATED',
+          toValue: { exempt: true, kind: null, value: null, capPaise: null },
+          changedById: ME,
+        },
+      });
+      expect(res.exempt).toBe(true);
+      expect(res.updatedAt).toBe(UPDATED.toISOString());
+    });
+
+    it('writes a rated override with the cap defaulting to null', async () => {
+      await service.create(caller, {
+        ...base,
+        exempt: false,
+        kind: 'PERCENT_OF_GROSS',
+        value: 500,
+      });
+      expect(prisma.deductionOverride.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            exempt: false,
+            kind: 'PERCENT_OF_GROSS',
+            value: 500,
+            capPaise: null,
+          }),
+        }),
+      );
+    });
+
+    it('lets a new override through when the earlier one on the series is archived', async () => {
+      // The series look-up filters archivedAt: null, so an archived one is never returned.
+      prisma.deductionOverride.findFirst.mockResolvedValue(null);
+      await service.create(caller, { ...base, exempt: true });
+      expect(prisma.deductionOverride.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ archivedAt: null }),
+        }),
+      );
+      expect(prisma.deductionOverride.create).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('update (rules)', () => {
+    it('404s for an archived or missing override, filtering archivedAt', async () => {
+      prisma.deductionOverride.findFirst.mockResolvedValue(null);
+      await expect(service.update(caller, ID, { value: 700 })).rejects.toThrow(
+        new NotFoundException('This exception was not found.'),
+      );
+      expect(prisma.deductionOverride.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ archivedAt: null }),
+        }),
+      );
+    });
+
+    it('writes nothing and returns the current row when nothing effectively changes', async () => {
+      const res = await service.update(caller, ID, { value: 500 });
+      expect(prisma.deductionOverride.update).not.toHaveBeenCalled();
+      expect(prisma.deductionOverrideChange.create).not.toHaveBeenCalled();
+      expect(res).toEqual({ ...row, updatedAt: UPDATED.toISOString() });
+    });
+
+    it('writes nothing for an empty edit', async () => {
+      await service.update(caller, ID, {});
+      expect(prisma.deductionOverride.update).not.toHaveBeenCalled();
+    });
+
+    it('clears the rate when switched to exempt and logs from and to', async () => {
+      await service.update(caller, ID, { exempt: true });
+      expect(prisma.deductionOverride.update).toHaveBeenCalledWith({
+        where: { id: ID },
+        data: { exempt: true, kind: null, value: null, capPaise: null },
+        select: expect.any(Object),
+      });
+      expect(prisma.deductionOverrideChange.create).toHaveBeenCalledWith({
+        data: {
+          overrideId: ID,
+          action: 'UPDATED',
+          fromValue: {
+            exempt: false,
+            kind: 'PERCENT_OF_GROSS',
+            value: 500,
+            capPaise: null,
+          },
+          toValue: { exempt: true, kind: null, value: null, capPaise: null },
+          changedById: ME,
+        },
+      });
+    });
+
+    describe('from exempt', () => {
+      const exemptRow = {
+        ...row,
+        exempt: true,
+        kind: null,
+        value: null,
+        capPaise: null,
+      };
+      beforeEach(() => {
+        prisma.deductionOverride.findFirst.mockResolvedValue(exemptRow);
+      });
+
+      it('needs a kind and value to become rated', async () => {
+        await expect(
+          service.update(caller, ID, { exempt: false }),
+        ).rejects.toThrow(
+          new BadRequestException('Enter the rate this person pays instead.'),
+        );
+        expect(prisma.deductionOverride.update).not.toHaveBeenCalled();
+      });
+
+      it('becomes rated when kind and value are sent', async () => {
+        await service.update(caller, ID, {
+          exempt: false,
+          kind: 'FLAT_PAISE',
+          value: 4000,
+        });
+        expect(prisma.deductionOverride.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: {
+              exempt: false,
+              kind: 'FLAT_PAISE',
+              value: 4000,
+              capPaise: null,
+            },
+          }),
+        );
+      });
+
+      it('refuses a rate sent to a person who stays exempt', async () => {
+        await expect(
+          service.update(caller, ID, { value: 300 }),
+        ).rejects.toThrow(
+          new BadRequestException('An exempt person has no rate.'),
+        );
+        expect(prisma.deductionOverride.update).not.toHaveBeenCalled();
+      });
+    });
+
+    it('clears the cap with null and keeps it when the field is left out', async () => {
+      prisma.deductionOverride.findFirst.mockResolvedValue({
+        ...row,
+        capPaise: 150_000,
+      });
+      await service.update(caller, ID, { capPaise: null });
+      expect(prisma.deductionOverride.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: {
+            exempt: false,
+            kind: 'PERCENT_OF_GROSS',
+            value: 500,
+            capPaise: null,
+          },
+        }),
+      );
+      prisma.deductionOverride.update.mockClear();
+      await service.update(caller, ID, {});
+      expect(prisma.deductionOverride.update).not.toHaveBeenCalled();
+      await service.update(caller, ID, { value: 600 });
+      expect(prisma.deductionOverride.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ value: 600, capPaise: 150_000 }),
+        }),
+      );
+    });
+
+    it('refuses a change that breaks the pay-component rule', async () => {
+      await expect(
+        service.update(caller, ID, { value: 10_001 }),
+      ).rejects.toThrow(
+        new BadRequestException('A percentage can be at most 100%.'),
+      );
+    });
+  });
+
+  describe('archive (audit)', () => {
+    it('sets archivedAt and logs ARCHIVED with the same fields before and after', async () => {
+      const res = await service.archive(caller, ID);
+      const fields = {
+        exempt: false,
+        kind: 'PERCENT_OF_GROSS',
+        value: 500,
+        capPaise: null,
+      };
+      expect(prisma.deductionOverrideChange.create).toHaveBeenCalledWith({
+        data: {
+          overrideId: ID,
+          action: 'ARCHIVED',
+          fromValue: fields,
+          toValue: fields,
+          changedById: ME,
+        },
+      });
+      expect(res.id).toBe(ID);
+    });
+
+    it('404s the second time, because the look-up skips archived rows', async () => {
+      await service.archive(caller, ID);
+      prisma.deductionOverride.findFirst.mockResolvedValue(null);
+      await expect(service.archive(caller, ID)).rejects.toThrow(
+        new NotFoundException('This exception was not found.'),
+      );
+      expect(prisma.deductionOverride.findFirst).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ archivedAt: null }),
+        }),
+      );
+      expect(prisma.deductionOverride.update).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('boundaries and paging', () => {
+    const base = { userId: PERSON, componentId: 'c1' };
+
+    beforeEach(() => {
+      prisma.deductionOverride.findFirst.mockResolvedValue(null);
+    });
+
+    it('treats a cap of 0 as a value: an exempt person with capPaise 0 is refused', async () => {
+      await expect(
+        service.create(caller, { ...base, exempt: true, capPaise: 0 }),
+      ).rejects.toThrow(
+        new BadRequestException('An exempt person has no rate.'),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses a flat rate with a cap of 0 (0 is not "no cap")', async () => {
+      await expect(
+        service.create(caller, {
+          ...base,
+          exempt: false,
+          kind: 'FLAT_PAISE',
+          value: 50_000,
+          capPaise: 0,
+        }),
+      ).rejects.toThrow(
+        new BadRequestException('A cap only applies to a percentage.'),
+      );
+      expect(prisma.deductionOverride.create).not.toHaveBeenCalled();
+      expect(prisma.deductionOverrideChange.create).not.toHaveBeenCalled();
+    });
+
+    it('accepts a percentage of exactly 100% and refuses one basis point more', async () => {
+      await service.create(caller, {
+        ...base,
+        exempt: false,
+        kind: 'PERCENT_OF_GROSS',
+        value: 10_000,
+      });
+      expect(prisma.deductionOverride.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            kind: 'PERCENT_OF_GROSS',
+            value: 10_000,
+            capPaise: null,
+          }),
+        }),
+      );
+      await expect(
+        service.create(caller, {
+          ...base,
+          exempt: false,
+          kind: 'PERCENT_OF_GROSS',
+          value: 10_001,
+        }),
+      ).rejects.toThrow(
+        new BadRequestException('A percentage can be at most 100%.'),
+      );
+      expect(prisma.deductionOverride.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepts a flat rate of 0 paise: zero is a rate, not a missing one', async () => {
+      await service.create(caller, {
+        ...base,
+        exempt: false,
+        kind: 'FLAT_PAISE',
+        value: 0,
+      });
+      expect(prisma.deductionOverride.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            exempt: false,
+            kind: 'FLAT_PAISE',
+            value: 0,
+            capPaise: null,
+          }),
+        }),
+      );
+    });
+
+    it('accepts a percentage with a cap of 0 paise and writes the 0', async () => {
+      await service.create(caller, {
+        ...base,
+        exempt: false,
+        kind: 'PERCENT_OF_GROSS',
+        value: 500,
+        capPaise: 0,
+      });
+      expect(prisma.deductionOverride.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ capPaise: 0 }),
+        }),
+      );
+    });
+
+    it('returns an empty page of changes past the end with the real total', async () => {
+      prisma.deductionOverrideChange.count.mockResolvedValue(7);
+      const page = await service.changes(caller, { page: 5, pageSize: 3 });
+      expect(prisma.deductionOverrideChange.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ skip: 12, take: 3 }),
+      );
+      expect(page).toEqual({ items: [], total: 7, page: 5, pageSize: 3 });
+    });
+
+    it('archive of an override that is gone writes no audit row', async () => {
+      prisma.deductionOverride.findFirst.mockResolvedValue(null);
+      await expect(service.archive(caller, ID)).rejects.toThrow(
+        new NotFoundException('This exception was not found.'),
+      );
+      expect(prisma.deductionOverride.findFirst).toHaveBeenCalledWith({
+        where: { id: ID, ...OF_AGENCY, archivedAt: null },
+        select: expect.any(Object),
+      });
+      expect(prisma.deductionOverride.update).not.toHaveBeenCalled();
+      expect(prisma.deductionOverrideChange.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('list and changes (filters and mapping)', () => {
+    it('leaves the userId filter out when none is given', async () => {
+      await service.list(caller, { page: 3, pageSize: 20 });
+      const where = prisma.deductionOverride.findMany.mock.calls[0]![0].where;
+      expect(where).toEqual({ ...OF_AGENCY, archivedAt: null });
+      expect('userId' in where).toBe(false);
+      expect(prisma.deductionOverride.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ skip: 40, take: 20 }),
+      );
+    });
+
+    it('maps a null from-value to null and defaults missing JSON keys', async () => {
+      const at = new Date('2026-10-18T10:00:00Z');
+      prisma.deductionOverrideChange.findMany.mockResolvedValue([
+        {
+          id: 'ch1',
+          action: 'CREATED',
+          fromValue: null,
+          toValue: {},
+          changedBy: { id: ME, name: 'Deepa' },
+          createdAt: at,
+          override: {
+            user: { id: PERSON, name: 'Deepa' },
+            component: { id: 'c1', name: 'Provident fund' },
+          },
+        },
+      ]);
+      prisma.deductionOverrideChange.count.mockResolvedValue(41);
+      const page = await service.changes(caller, { page: 3, pageSize: 20 });
+      expect(prisma.deductionOverrideChange.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ skip: 40, take: 20 }),
+      );
+      expect(page).toEqual({
+        items: [
+          {
+            id: 'ch1',
+            action: 'CREATED',
+            user: { id: PERSON, name: 'Deepa' },
+            component: { id: 'c1', name: 'Provident fund' },
+            from: null,
+            to: { exempt: false, kind: null, value: null, capPaise: null },
+            changedBy: { id: ME, name: 'Deepa' },
+            createdAt: at.toISOString(),
+          },
+        ],
+        total: 41,
+        page: 3,
+        pageSize: 20,
+      });
+    });
+
+    it('reads a stored from-value back into fields', async () => {
+      prisma.deductionOverrideChange.findMany.mockResolvedValue([
+        {
+          id: 'ch2',
+          action: 'UPDATED',
+          fromValue: {
+            exempt: false,
+            kind: 'FLAT_PAISE',
+            value: 4000,
+            capPaise: null,
+          },
+          toValue: { exempt: true, kind: null, value: null, capPaise: null },
+          changedBy: { id: ME, name: 'Deepa' },
+          createdAt: UPDATED,
+          override: {
+            user: { id: PERSON, name: 'Deepa' },
+            component: { id: 'c1', name: 'Provident fund' },
+          },
+        },
+      ]);
+      const page = await service.changes(caller, { page: 1, pageSize: 10 });
+      expect(page.items[0]!.from).toEqual({
+        exempt: false,
+        kind: 'FLAT_PAISE',
+        value: 4000,
+        capPaise: null,
+      });
+      expect(page.items[0]!.to.exempt).toBe(true);
     });
   });
 });

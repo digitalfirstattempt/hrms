@@ -66,7 +66,7 @@ describe('AssistantController', () => {
     };
   }
 
-  it('answers status from the service, for the caller\'s agency', async () => {
+  it("answers status from the service, for the caller's agency", async () => {
     const { controller, service } = build();
     await expect(controller.status(user as never)).resolves.toEqual({
       enabled: true,

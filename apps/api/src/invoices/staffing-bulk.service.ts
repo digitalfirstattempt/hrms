@@ -2,6 +2,7 @@ import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { siteKeyOf } from '@fa/shared';
 import { indiaDay } from '../common/date-only.js';
 import { invoiceClientScope } from '../common/data-scope.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Caller } from '../cost-sheet/cost-sheet-sql.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -62,15 +63,18 @@ export class StaffingBulkService {
         },
       ],
     };
-    const [total, clients] = await Promise.all([
-      this.prisma.client.count({ where }),
-      this.prisma.client.findMany({
-        where,
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        select: { id: true, name: true },
-        ...pageArgs(query),
-      }),
-    ]);
+    const [total, clients] = await this.prisma.$transaction(
+      [
+        this.prisma.client.count({ where }),
+        this.prisma.client.findMany({
+          where,
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          select: { id: true, name: true },
+          ...pageArgs(query),
+        }),
+      ],
+      READ_TRANSACTION,
+    );
     const items: StaffingBulkClient[] = [];
     for (const c of clients) {
       items.push({
@@ -205,7 +209,12 @@ export class StaffingBulkService {
           totalPaise: invoice.totalPaise,
           error: null,
         });
-        await onRaised({ invoiceId: invoice.id, clientId: item.clientId });
+        try {
+          await onRaised({ invoiceId: invoice.id, clientId: item.clientId });
+        } catch (hook) {
+          // The invoice is written; a refused hook must not add a second, failed row for it.
+          if (reasonOf(hook) === null) throw hook;
+        }
       } catch (e) {
         const error = reasonOf(e);
         if (error === null) throw e;

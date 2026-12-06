@@ -87,7 +87,8 @@ export class PublicJobsController {
   @ApiConsumes('application/json', 'multipart/form-data')
   @ApiCreatedResponse({ type: ApplyReceiptResponse })
   @ApiBadRequestResponse({
-    description: 'A field is invalid, or the resume is not a PDF/DOC/DOCX of at most 2 MB.',
+    description:
+      'A field is invalid, or the resume is not a PDF/DOC/DOCX of at most 2 MB.',
   })
   @ApiNotFoundResponse({ description: 'The job is not open for applications.' })
   @ApiTooManyRequestsResponse({ description: TOO_MANY })
@@ -189,9 +190,7 @@ export class JobApplicationsController {
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<StreamableFile> {
-    return storedFileDownload(
-      await this.applications.downloadResume(user, id),
-    );
+    return storedFileDownload(await this.applications.downloadResume(user, id));
   }
 
   @Post('job-applications/:id/view')

@@ -191,9 +191,10 @@ export class AgencyRegistrationPublicService {
     ownerName: string,
     token: string,
   ): Promise<void> {
-    const origin = this.config.getOrThrow<string>('WEB_ORIGIN');
-    const link = `${origin.replace(/\/$/, '')}/register/verify/${token}`;
     try {
+      // Inside the try: the row exists already, so a missing setting is logged like a failed send, not a 500.
+      const origin = this.config.getOrThrow<string>('WEB_ORIGIN');
+      const link = `${origin.replace(/\/$/, '')}/register/verify/${token}`;
       await this.mail.send(verificationMail(to, ownerName, link));
     } catch (error) {
       this.logger.warn(

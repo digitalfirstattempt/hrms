@@ -334,7 +334,7 @@ function assertCommercialsAllowed(
 /**
  * Who the caller may put on, or take off, a requirement (D-015): always a team lead or
  * recruiter. Owner: any of them. Manager: those in their own reporting chain
- * (`userEditScope`). TL: themselves and their direct reports. Anyone else: nobody.
+ * (`userEditScope`). TL: themselves and their direct reports, inside their agency. Anyone else: nobody.
  * Assigning also needs the person to be active; removing does not.
  */
 export function assignableScope(caller: Caller): Prisma.UserWhereInput {
@@ -348,7 +348,11 @@ export function assignableScope(caller: Caller): Prisma.UserWhereInput {
       return { AND: [staff, userEditScope(caller)] };
     case 'TL':
       return {
-        AND: [staff, { OR: [{ id: caller.id }, { reportsToId: caller.id }] }],
+        AND: [
+          staff,
+          inAgency(caller),
+          { OR: [{ id: caller.id }, { reportsToId: caller.id }] },
+        ],
       };
     default:
       return { id: { in: [] } };
@@ -1001,7 +1005,12 @@ export class RequirementsService {
       );
       if (submitter && submitter.changedById !== caller.id) {
         const submitterUser = await tx.user.findFirst({
-          where: { id: submitter.changedById, archivedAt: null },
+          where: {
+            AND: [
+              { id: submitter.changedById, archivedAt: null },
+              inAgency(caller),
+            ],
+          },
           select: { id: true },
         });
         if (submitterUser) {

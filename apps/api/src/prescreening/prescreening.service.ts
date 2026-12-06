@@ -142,7 +142,8 @@ export class PrescreeningService {
     if (problem) throw new BadRequestException(problem);
     const { type: _type, ...changes } = data;
     return this.prisma.prescreenQuestion.update({
-      where: { id: questionId },
+      // Still live: a question archived since the read above is not edited (P2025, a 404).
+      where: { id: questionId, archivedAt: null },
       data: changes,
       select: questionSelect(caller),
     });

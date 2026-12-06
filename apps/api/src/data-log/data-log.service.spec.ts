@@ -235,3 +235,266 @@ describe('DataLogService', () => {
     });
   });
 });
+
+describe('DataLogService filters, scope and races (r2-23)', () => {
+  const owner = { ...caller, role: 'BOSS' as const };
+  const unique = () =>
+    new Prisma.PrismaClientKnownRequestError('dup', {
+      code: 'P2002',
+      clientVersion: 'test',
+    });
+
+  describe('list', () => {
+    it('adds source and status terms after the scope and archive terms, sharing the where with the count', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findMany.mockResolvedValue([]);
+      dataLogEntry.count.mockResolvedValue(0);
+      await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        source: 'NAUKRI',
+        status: 'NEW',
+      } as ListDataLogQuery);
+      const where = dataLogEntry.findMany.mock.calls[0][0].where;
+      expect(where).toEqual({
+        AND: [
+          { ownerId: caller.id },
+          { archivedAt: null },
+          { source: 'NAUKRI' },
+          { status: 'NEW' },
+        ],
+      });
+      expect(dataLogEntry.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('has only the scope and archive terms with no filters, newest first', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findMany.mockResolvedValue([]);
+      dataLogEntry.count.mockResolvedValue(0);
+      await service.list(caller, { page: 3, pageSize: 10 } as ListDataLogQuery);
+      const args = dataLogEntry.findMany.mock.calls[0][0];
+      expect(args.where).toEqual({
+        AND: [{ ownerId: caller.id }, { archivedAt: null }],
+      });
+      expect(args.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'asc' }]);
+      expect(args.skip).toBe(20);
+      expect(args.take).toBe(10);
+    });
+
+    it('adds the search term, and the Owner is bound to their agency', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findMany.mockResolvedValue([]);
+      dataLogEntry.count.mockResolvedValue(0);
+      await service.list(owner, {
+        page: 1,
+        pageSize: 20,
+        q: 'Deepa',
+      } as ListDataLogQuery);
+      const and = dataLogEntry.findMany.mock.calls[0][0].where.AND;
+      expect(and).toContainEqual({ owner: { agencyId: owner.agencyId } });
+      expect(and).toContainEqual(dataLogSearch('Deepa'));
+    });
+
+    it('returns an empty page past the end with the total', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findMany.mockResolvedValue([]);
+      dataLogEntry.count.mockResolvedValue(3);
+      const page = await service.list(caller, {
+        page: 5,
+        pageSize: 20,
+      } as ListDataLogQuery);
+      expect(page).toEqual({ items: [], total: 3, page: 5, pageSize: 20 });
+    });
+
+    it('gives a Recruiter nothing to read', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findMany.mockResolvedValue([]);
+      dataLogEntry.count.mockResolvedValue(0);
+      await service.list({ ...caller, role: 'RECRUITER' }, {
+        page: 1,
+        pageSize: 20,
+      } as ListDataLogQuery);
+      const and = dataLogEntry.findMany.mock.calls[0][0].where.AND;
+      expect(and[0]).toEqual({ id: { in: [] } });
+    });
+  });
+
+  describe('dataLogSearch', () => {
+    it('leaves the phone out for text mixed with digits', () => {
+      expect(dataLogSearch('abc123')).toEqual({
+        OR: [
+          { name: { contains: 'abc123', mode: 'insensitive' } },
+          { remark: { contains: 'abc123', mode: 'insensitive' } },
+        ],
+      });
+    });
+
+    it('adds the phone term from three digits, not from two', () => {
+      expect(dataLogSearch('12').OR).toHaveLength(2);
+      expect(dataLogSearch('123').OR).toContainEqual({
+        phone: { contains: '123' },
+      });
+    });
+  });
+
+  describe('findOne', () => {
+    it('reads the row by id inside the scope, archived or not, with ISO timestamps and a date-only follow-up', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst.mockResolvedValue(
+        row({ archivedAt: new Date('2026-11-05T06:00:00.000Z') }),
+      );
+      const res = await service.findOne(caller, id);
+      expect(dataLogEntry.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [{ id }, { ownerId: caller.id }],
+      });
+      expect(res).toMatchObject({
+        createdAt: '2026-11-01T05:00:00.000Z',
+        archivedAt: '2026-11-05T06:00:00.000Z',
+        nextFollowUpOn: '2026-11-10',
+      });
+    });
+
+    it('answers a missing follow-up date as null', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst.mockResolvedValue(row({ nextFollowUpOn: null }));
+      expect((await service.findOne(caller, id)).nextFollowUpOn).toBeNull();
+    });
+  });
+
+  describe('create', () => {
+    it('rethrows an error that is not a unique violation unchanged', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst.mockResolvedValue(null);
+      const boom = new Error('db down');
+      dataLogEntry.create.mockRejectedValue(boom);
+      await expect(service.create(caller, dto)).rejects.toBe(boom);
+    });
+
+    it('stores a null follow-up as null and leaves an omitted one to the default', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst.mockResolvedValue(null);
+      dataLogEntry.create.mockResolvedValue(row());
+      await service.create(caller, { ...dto, nextFollowUpOn: null });
+      expect(
+        dataLogEntry.create.mock.calls[0][0].data.nextFollowUpOn,
+      ).toBeNull();
+      const { nextFollowUpOn: _omitted, ...without } = dto;
+      await service.create(caller, without);
+      expect(
+        dataLogEntry.create.mock.calls[1][0].data.nextFollowUpOn,
+      ).toBeUndefined();
+    });
+
+    it('takes the owner from the session, not from the body', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst.mockResolvedValue(null);
+      dataLogEntry.create.mockResolvedValue(row());
+      await service.create(caller, {
+        ...dto,
+        ownerId: 'someone-else',
+      } as never);
+      expect(dataLogEntry.create.mock.calls[0][0].data.ownerId).toBe(caller.id);
+    });
+  });
+
+  describe('update', () => {
+    it('refuses a phone another of the owner’s rows has (409) and writes nothing', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst
+        .mockResolvedValueOnce({ id, ownerId: caller.id })
+        .mockResolvedValueOnce({ id: 'other' });
+      await expect(
+        service.update(caller, id, { phone: '+919876543210' }),
+      ).rejects.toThrow(new ConflictException(DATA_LOG_PHONE_TAKEN));
+      expect(dataLogEntry.findFirst.mock.calls[1][0].where).toEqual({
+        ownerId: caller.id,
+        phone: '+919876543210',
+        id: { not: id },
+      });
+      expect(dataLogEntry.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('checks the phone against the row’s owner, so a Manager editing is not mixed up with the owner', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst
+        .mockResolvedValueOnce({ id, ownerId: 'tl-owner' })
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(row());
+      dataLogEntry.updateMany.mockResolvedValue({ count: 1 });
+      await service.update(owner, id, { phone: dto.phone });
+      expect(dataLogEntry.findFirst.mock.calls[1][0].where.ownerId).toBe(
+        'tl-owner',
+      );
+    });
+
+    it('skips the phone check when the body has no phone', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst
+        .mockResolvedValueOnce({ id, ownerId: caller.id })
+        .mockResolvedValueOnce(row({ remark: 'call later' }));
+      dataLogEntry.updateMany.mockResolvedValue({ count: 1 });
+      const res = await service.update(caller, id, { remark: 'call later' });
+      // the active read and the final re-read only: no uniqueness query between them
+      expect(dataLogEntry.findFirst).toHaveBeenCalledTimes(2);
+      const data = dataLogEntry.updateMany.mock.calls[0][0].data;
+      expect(data.remark).toBe('call later');
+      expect(data.nextFollowUpOn).toBeUndefined();
+      expect(res.remark).toBe('call later');
+    });
+
+    it('maps a lost race on the phone index to the 409 sentence', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst
+        .mockResolvedValueOnce({ id, ownerId: caller.id })
+        .mockResolvedValueOnce(null);
+      dataLogEntry.updateMany.mockRejectedValue(unique());
+      await expect(
+        service.update(caller, id, { phone: '9000000000' }),
+      ).rejects.toThrow(new ConflictException(DATA_LOG_PHONE_TAKEN));
+    });
+
+    it('rethrows another error from the write unchanged', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst.mockResolvedValueOnce({ id, ownerId: caller.id });
+      const boom = new Error('db down');
+      dataLogEntry.updateMany.mockRejectedValue(boom);
+      await expect(service.update(caller, id, { remark: 'x' })).rejects.toBe(
+        boom,
+      );
+    });
+
+    it('is 404 without a second read when the archive raced the write', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst.mockResolvedValueOnce({ id, ownerId: caller.id });
+      dataLogEntry.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.update(caller, id, { remark: 'x' })).rejects.toThrow(
+        new NotFoundException('This data log row was not found.'),
+      );
+      expect(dataLogEntry.findFirst).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('archive', () => {
+    it('is 404 and never writes for a row outside the scope', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst.mockResolvedValue(null);
+      await expect(
+        service.archive({ ...caller, role: 'RECRUITER' }, id),
+      ).rejects.toThrow(NotFoundException);
+      expect(dataLogEntry.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('guards the write by archivedAt null, so a racing second archive is 404', async () => {
+      const { service, dataLogEntry } = setup();
+      dataLogEntry.findFirst.mockResolvedValueOnce({ id, ownerId: caller.id });
+      dataLogEntry.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.archive(caller, id)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(dataLogEntry.updateMany.mock.calls[0][0].where).toEqual({
+        id,
+        archivedAt: null,
+      });
+    });
+  });
+});

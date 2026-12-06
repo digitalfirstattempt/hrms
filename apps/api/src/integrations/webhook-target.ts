@@ -32,6 +32,10 @@ for (const [net, prefix] of [
   ['::1', 128],
   ['64:ff9b::', 96],
   ['100::', 64],
+  // Teredo, documentation and 6to4 (which embeds an IPv4 address that could be private).
+  ['2001::', 32],
+  ['2001:db8::', 32],
+  ['2002::', 16],
   ['fc00::', 7],
   ['fe80::', 10],
   ['ff00::', 8],
@@ -74,7 +78,8 @@ export function parseTargetUrl(text: string): ParsedTarget {
       message: 'Leave the user name and password out of the address.',
     };
   }
-  const host = url.hostname.replace(/^\[|\]$/g, '');
+  // A trailing dot (`localhost.`) is the same name: drop it so the checks below see the whole label.
+  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (isIP(host) !== 0) {
     return isBlockedAddress(host)
       ? { ok: false, message: NOT_ALLOWED }

@@ -96,12 +96,15 @@ export async function storeRegistrationDocuments(
   return stored;
 }
 
-/** Deletes files written by `storeRegistrationDocuments` for a registration that failed. */
+/**
+ * Deletes files written by `storeRegistrationDocuments` for a registration that failed. Best effort: every file is
+ * tried, and a failed removal never replaces the error that made the registration fail (its caller rethrows that one).
+ */
 export async function removeStored(
   storage: FileStorageService,
   stored: readonly StoredRegistrationDocument[],
 ): Promise<void> {
-  await Promise.all(stored.map((s) => storage.remove(s.key)));
+  await Promise.allSettled(stored.map((s) => storage.remove(s.key)));
 }
 
 /**

@@ -49,7 +49,9 @@ export class VendorCoversController {
   @Post()
   @ApiCreatedResponse({ type: VendorCoverResponse })
   @ApiBadRequestResponse({ description: 'Dates or person not allowed.' })
-  @ApiNotFoundResponse({ description: 'Not found or not a vendor in your scope.' })
+  @ApiNotFoundResponse({
+    description: 'Not found or not a vendor in your scope.',
+  })
   @ApiConflictResponse({ description: 'The vendor already has a cover.' })
   create(
     @CurrentUser() user: SessionUser,

@@ -191,13 +191,19 @@ export class ClientDocumentsService {
       this.logger.error(`Client document file missing for ${id}.`);
       throw new NotFoundException(DOCUMENT_NOT_FOUND);
     }
-    await recordSensitiveRead(
-      this.prisma,
-      caller.id,
-      'CLIENT_DOCUMENT',
-      { clientId },
-      row.id,
-    );
+    try {
+      await recordSensitiveRead(
+        this.prisma,
+        caller.id,
+        'CLIENT_DOCUMENT',
+        { clientId },
+        row.id,
+      );
+    } catch (error) {
+      // The read is refused when it cannot be audited; the opened file must not stay open.
+      file.stream.destroy();
+      throw error;
+    }
     return {
       stream: file.stream,
       fileName: row.fileName,

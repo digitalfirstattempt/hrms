@@ -133,7 +133,7 @@ export class EmployerCostExemptionsService {
       });
       if (!current) throw new NotFoundException(NOT_FOUND);
       const { count } = await tx.employerCostExemption.updateMany({
-        where: { id, archivedAt: null },
+        where: { id, agencyId: caller.agencyId, archivedAt: null },
         data: { archivedAt: new Date() },
       });
       if (count === 0) throw new NotFoundException(NOT_FOUND);

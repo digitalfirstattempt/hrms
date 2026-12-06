@@ -91,13 +91,15 @@ export class AutomationApprovalsService {
     dto: DecideApprovalDto,
   ): Promise<AutomationApprovalResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
+      // Bound to the caller's agency through the rule's creator too (T-822, D-600), besides the approver.
+      const scope = { rule: { createdBy: inAgency(caller) } };
       const found = await tx.automationApproval.findFirst({
-        where: { id, approverId: caller.id },
+        where: { id, approverId: caller.id, ...scope },
         select: { id: true },
       });
       if (!found) throw new NotFoundException(NOT_FOUND);
       const { count } = await tx.automationApproval.updateMany({
-        where: { id, approverId: caller.id, status: 'PENDING' },
+        where: { id, approverId: caller.id, status: 'PENDING', ...scope },
         data: {
           status: dto.approve ? 'APPROVED' : 'REJECTED',
           note: dto.note ?? null,

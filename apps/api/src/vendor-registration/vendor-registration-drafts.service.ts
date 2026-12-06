@@ -251,16 +251,14 @@ export class VendorRegistrationDraftsService {
     if (!where) throw new NotFoundException(LINK_NOT_AVAILABLE);
     const expiresAt = idleExpiry(now);
     const linkExpiresAt = resumeLinkExpiry(now, expiresAt, place.closesAt);
+    // The answer is the text as stored, so a save and a later resume show the same thing.
+    const stored = withoutIdentityNumbers(dto.data);
     const written = await this.prisma.vendorOnboardingDraft.updateMany({
       where,
-      data: {
-        data: toJson(withoutIdentityNumbers(dto.data)),
-        expiresAt,
-        linkExpiresAt,
-      },
+      data: { data: toJson(stored), expiresAt, linkExpiresAt },
     });
     if (written.count !== 1) throw new NotFoundException(LINK_NOT_AVAILABLE);
-    return { data: dto.data, expiresAt: linkExpiresAt.toISOString() };
+    return { data: stored, expiresAt: linkExpiresAt.toISOString() };
   }
 
   /**
@@ -277,13 +275,13 @@ export class VendorRegistrationDraftsService {
     expiresAt: Date,
   ): Promise<boolean> {
     if (!this.mail.isSetUp()) return false;
-    if (await isStaffEmail(this.prisma, to)) return true;
-    const link = publicPageResumeLink(
-      this.config.getOrThrow<string>('WEB_ORIGIN'),
-      pageToken,
-      resumeToken,
-    );
     try {
+      if (await isStaffEmail(this.prisma, to)) return true;
+      const link = publicPageResumeLink(
+        this.config.getOrThrow<string>('WEB_ORIGIN'),
+        pageToken,
+        resumeToken,
+      );
       await this.mail.send(resumeLinkMail(to, agencyName, link, expiresAt));
       return true;
     } catch (error) {

@@ -8,6 +8,7 @@ import { JOINING_DOCUMENT_TYPES, type Role } from '@fa/shared';
 import {
   incentiveScope,
   joiningScope,
+  joiningWriteScope,
   onboardingJoiningScope,
   submissionScope,
   vendorPayoutScope,
@@ -22,8 +23,13 @@ import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import type { ListJoiningsQuery } from './dto/list-joinings.query.js';
 import {
+  ACTIVE_BEFORE_JOINING,
+  ACTIVE_NOT_JOINED,
   ALREADY_SCHEDULED,
   CHANGED_MEANWHILE,
+  DROP_DATE_NOT_CLEARED,
+  DROP_DATE_NOT_DROPPED,
+  STATUS_DAY_IN_FUTURE,
   dateFilter,
   JoiningsService,
   joiningSelect,
@@ -118,7 +124,7 @@ const joiningRow = (
   id: JOINING,
   joiningDate,
   annualCtcPaise,
-  lastWorkingDay: null,
+  lastWorkingDay: null as Date | null,
   billingDays: 30,
   employeeCode: null as string | null,
   rateSnapshotAt: null as Date | null,
@@ -1851,5 +1857,703 @@ describe('JoiningsService.update: drop day of a drop after joining (T-2365)', ()
     const { prisma } = mock();
     await service(prisma).update(caller(), JOINING, updateDto(), NOW);
     expect(onDropAfterJoining).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// R2-19: the active day and the drop day of a PATCH (T-2061), the filters and the write reach.
+// ---------------------------------------------------------------------------------------------
+
+describe('JoiningsService.update: active day and drop day (statusDay)', () => {
+  /** 06 Dec 2026, 10:00 India. */
+  const NOW = new Date('2026-12-06T04:30:00.000Z');
+  const day = (d: string) => new Date(`${d}T00:00:00.000Z`);
+
+  /** A joining of 2 Nov 2026 at `stage`, with the given active and drop days. */
+  const at = (
+    stage: string,
+    days: { activeSince?: Date | null; droppedOn?: Date | null } = {},
+  ) => {
+    const row = joiningRow();
+    return {
+      ...row,
+      activeSince: days.activeSince ?? null,
+      droppedOn: days.droppedOn ?? null,
+      submission: { ...row.submission, stage },
+    } as unknown as ReturnType<typeof joiningRow>;
+  };
+  const withLogs = (m: ReturnType<typeof mock>) => {
+    Object.assign(m.tx, {
+      joiningActiveChange: { create: vi.fn().mockResolvedValue({}) },
+      joiningDropChange: { create: vi.fn().mockResolvedValue({}) },
+    });
+    return m as ReturnType<typeof mock> & {
+      tx: {
+        joiningActiveChange: { create: ReturnType<typeof vi.fn> };
+        joiningDropChange: { create: ReturnType<typeof vi.fn> };
+      };
+    };
+  };
+  const dto = (over: Partial<UpdateDto>) =>
+    updateDto({ joiningDate: '2026-11-02', ...over });
+
+  beforeEach(() => vi.mocked(onDropAfterJoining).mockClear());
+
+  describe('active day', () => {
+    it.each(['SELECTED', 'DROPPED'])(
+      'is refused with 400 when the candidate is at %s, and nothing is written',
+      async (stage) => {
+        const m = withLogs(mock({ current: at(stage) }));
+        await expect(
+          service(m.prisma).update(
+            caller(),
+            JOINING,
+            dto({ activeSince: '2026-11-10' }),
+            NOW,
+          ),
+        ).rejects.toThrow(new BadRequestException(ACTIVE_NOT_JOINED));
+        expect(m.prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it('is refused even to clear it while the candidate is not Joined', async () => {
+      const m = withLogs(mock({ current: at('SELECTED') }));
+      await expect(
+        service(m.prisma).update(
+          caller(),
+          JOINING,
+          dto({ activeSince: null }),
+          NOW,
+        ),
+      ).rejects.toThrow(new BadRequestException(ACTIVE_NOT_JOINED));
+    });
+
+    it('sets the day at Joined, guarded by the day read, and logs it from nothing', async () => {
+      const m = withLogs(mock({ current: at('JOINED') }));
+      await service(m.prisma).update(
+        caller(),
+        JOINING,
+        dto({ activeSince: '2026-11-10' }),
+        NOW,
+      );
+      const call = m.tx.joining.updateMany.mock.calls[0]?.[0];
+      expect(call.where).toEqual({
+        id: JOINING,
+        joiningDate: D0,
+        activeSince: null,
+        droppedOn: null,
+        employeeCode: null,
+      });
+      expect(call.data.activeSince).toEqual(day('2026-11-10'));
+      expect(m.tx.joiningActiveChange.create).toHaveBeenCalledWith({
+        data: {
+          joiningId: JOINING,
+          fromDate: null,
+          toDate: day('2026-11-10'),
+          changedById: ME,
+        },
+      });
+      expect(m.tx.joiningChange.create).not.toHaveBeenCalled();
+      expect(m.tx.joiningDropChange.create).not.toHaveBeenCalled();
+    });
+
+    it('clears the day with null at Joined and logs from the old day to nothing', async () => {
+      const m = withLogs(
+        mock({ current: at('JOINED', { activeSince: day('2026-11-10') }) }),
+      );
+      await service(m.prisma).update(
+        caller(),
+        JOINING,
+        dto({ activeSince: null }),
+        NOW,
+      );
+      expect(m.tx.joining.updateMany.mock.calls[0]?.[0].data.activeSince).toBe(
+        null,
+      );
+      expect(m.tx.joiningActiveChange.create).toHaveBeenCalledWith({
+        data: {
+          joiningId: JOINING,
+          fromDate: day('2026-11-10'),
+          toDate: null,
+          changedById: ME,
+        },
+      });
+    });
+
+    it('keeps the day and writes no active row when the field is left out', async () => {
+      const m = withLogs(
+        mock({ current: at('JOINED', { activeSince: day('2026-11-10') }) }),
+      );
+      await service(m.prisma).update(
+        caller(),
+        JOINING,
+        dto({ lastWorkingDay: '2026-10-31' }),
+        NOW,
+      );
+      expect(
+        m.tx.joining.updateMany.mock.calls[0]?.[0].data.activeSince,
+      ).toEqual(day('2026-11-10'));
+      expect(m.tx.joiningActiveChange.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses a day before the joining date, and accepts the joining date itself', async () => {
+      const early = withLogs(mock({ current: at('JOINED') }));
+      await expect(
+        service(early.prisma).update(
+          caller(),
+          JOINING,
+          dto({ activeSince: '2026-11-01' }),
+          NOW,
+        ),
+      ).rejects.toThrow(new BadRequestException(ACTIVE_BEFORE_JOINING));
+      expect(early.prisma.$transaction).not.toHaveBeenCalled();
+      const same = withLogs(mock({ current: at('JOINED') }));
+      await service(same.prisma).update(
+        caller(),
+        JOINING,
+        dto({ activeSince: '2026-11-02' }),
+        NOW,
+      );
+      expect(same.tx.joiningActiveChange.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a day in the future, and accepts today in India time', async () => {
+      const future = withLogs(mock({ current: at('JOINED') }));
+      await expect(
+        service(future.prisma).update(
+          caller(),
+          JOINING,
+          dto({ activeSince: '2026-12-07' }),
+          NOW,
+        ),
+      ).rejects.toThrow(new BadRequestException(STATUS_DAY_IN_FUTURE));
+      const today = withLogs(mock({ current: at('JOINED') }));
+      await service(today.prisma).update(
+        caller(),
+        JOINING,
+        dto({ activeSince: '2026-12-06' }),
+        NOW,
+      );
+      expect(today.tx.joiningActiveChange.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads "today" as the India day: 20:00 UTC on 5 Dec is already 6 Dec', async () => {
+      const late = new Date('2026-12-05T20:00:00.000Z');
+      const m = withLogs(mock({ current: at('JOINED') }));
+      await service(m.prisma).update(
+        caller(),
+        JOINING,
+        dto({ activeSince: '2026-12-06' }),
+        late,
+      );
+      expect(m.tx.joiningActiveChange.create).toHaveBeenCalledTimes(1);
+      await expect(
+        service(withLogs(mock({ current: at('JOINED') })).prisma).update(
+          caller(),
+          JOINING,
+          dto({ activeSince: '2026-12-07' }),
+          late,
+        ),
+      ).rejects.toThrow(new BadRequestException(STATUS_DAY_IN_FUTURE));
+    });
+  });
+
+  describe('drop day', () => {
+    it.each(['JOINED', 'SELECTED'])(
+      'cannot be set while the candidate is at %s',
+      async (stage) => {
+        const m = withLogs(mock({ current: at(stage) }));
+        await expect(
+          service(m.prisma).update(
+            caller(),
+            JOINING,
+            dto({ droppedOn: '2026-12-05' }),
+            NOW,
+          ),
+        ).rejects.toThrow(new BadRequestException(DROP_DATE_NOT_DROPPED));
+        expect(m.prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it('cannot be cleared while the candidate is not Dropped', async () => {
+      const m = withLogs(mock({ current: at('JOINED') }));
+      await expect(
+        service(m.prisma).update(
+          caller(),
+          JOINING,
+          dto({ droppedOn: null }),
+          NOW,
+        ),
+      ).rejects.toThrow(new BadRequestException(DROP_DATE_NOT_DROPPED));
+    });
+
+    it('cannot be cleared on a Dropped candidate, and nothing is written', async () => {
+      const m = withLogs(
+        mock({ current: at('DROPPED', { droppedOn: day('2026-12-01') }) }),
+      );
+      await expect(
+        service(m.prisma).update(
+          caller(),
+          JOINING,
+          dto({ droppedOn: null }),
+          NOW,
+        ),
+      ).rejects.toThrow(new BadRequestException(DROP_DATE_NOT_CLEARED));
+      expect(m.prisma.$transaction).not.toHaveBeenCalled();
+      expect(m.tx.joining.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('cannot be in the future, but today is accepted', async () => {
+      const future = withLogs(mock({ current: at('DROPPED') }));
+      await expect(
+        service(future.prisma).update(
+          caller(),
+          JOINING,
+          dto({ droppedOn: '2026-12-07' }),
+          NOW,
+        ),
+      ).rejects.toThrow(new BadRequestException(STATUS_DAY_IN_FUTURE));
+      const today = withLogs(mock({ current: at('DROPPED') }));
+      await service(today.prisma).update(
+        caller(),
+        JOINING,
+        dto({ droppedOn: '2026-12-06' }),
+        NOW,
+      );
+      expect(today.tx.joiningDropChange.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('logs a new drop day from the old one and runs the drop-after-joining hook in the transaction', async () => {
+      const m = withLogs(
+        mock({ current: at('DROPPED', { droppedOn: day('2026-12-01') }) }),
+      );
+      await service(m.prisma).update(
+        caller(),
+        JOINING,
+        dto({ droppedOn: '2026-12-03' }),
+        NOW,
+      );
+      expect(m.tx.joining.updateMany.mock.calls[0]?.[0].where).toMatchObject({
+        droppedOn: day('2026-12-01'),
+      });
+      expect(m.tx.joiningDropChange.create).toHaveBeenCalledWith({
+        data: {
+          joiningId: JOINING,
+          fromDate: day('2026-12-01'),
+          toDate: day('2026-12-03'),
+          changedById: ME,
+        },
+      });
+      expect(onDropAfterJoining).toHaveBeenCalledTimes(1);
+      expect(onDropAfterJoining).toHaveBeenCalledWith(m.tx, {
+        submissionId: SUBMISSION,
+        changedById: ME,
+        trigger: 'DROP_DAY',
+        now: NOW,
+      });
+    });
+
+    it('logs the first drop day from nothing', async () => {
+      const m = withLogs(mock({ current: at('DROPPED') }));
+      await service(m.prisma).update(
+        caller(),
+        JOINING,
+        dto({ droppedOn: '2026-12-03' }),
+        NOW,
+      );
+      expect(
+        m.tx.joiningDropChange.create.mock.calls[0]?.[0].data.fromDate,
+      ).toBeNull();
+    });
+
+    it('writes no drop row and no hook call when the day is repeated alongside another change', async () => {
+      const m = withLogs(
+        mock({ current: at('DROPPED', { droppedOn: day('2026-12-01') }) }),
+      );
+      await service(m.prisma).update(
+        caller(),
+        JOINING,
+        dto({ droppedOn: '2026-12-01', lastWorkingDay: '2026-10-31' }),
+        NOW,
+      );
+      expect(m.tx.joiningDropChange.create).not.toHaveBeenCalled();
+      expect(onDropAfterJoining).not.toHaveBeenCalled();
+    });
+
+    it('refuses an edit that repeats the drop day and changes nothing else', async () => {
+      const m = withLogs(
+        mock({ current: at('DROPPED', { droppedOn: day('2026-12-01') }) }),
+      );
+      await expect(
+        service(m.prisma).update(
+          caller(),
+          JOINING,
+          dto({ droppedOn: '2026-12-01' }),
+          NOW,
+        ),
+      ).rejects.toThrow(new BadRequestException(SAME_DATE));
+      expect(m.prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('vendor payout and the same-date guard', () => {
+    it('moves the due vendor payout only when the joining date moved', async () => {
+      const ctc = mock();
+      await service(ctc.prisma).update(
+        caller(),
+        JOINING,
+        updateDto({ joiningDate: '2026-11-02', annualCtcPaise: 60_000_000 }),
+        NOW,
+      );
+      expect(ctc.tx.vendorPayout.findFirst).not.toHaveBeenCalled();
+      expect(ctc.tx.joiningChange.create).not.toHaveBeenCalled();
+      const moved = mock();
+      await service(moved.prisma).update(
+        caller(),
+        JOINING,
+        updateDto({ joiningDate: '2026-11-09' }),
+        NOW,
+      );
+      expect(moved.tx.vendorPayout.findFirst).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses an edit whose every field equals the stored one, remark included', async () => {
+      const current = { ...joiningRow(), finalRemark: 'Joined well' };
+      const { prisma } = mock({ current });
+      await expect(
+        service(prisma).update(
+          caller(),
+          JOINING,
+          updateDto({
+            joiningDate: '2026-11-02',
+            finalRemark: 'Joined well',
+            lastWorkingDay: null,
+          }),
+          NOW,
+        ),
+      ).rejects.toThrow(new BadRequestException(SAME_DATE));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('statusFilter: every status', () => {
+  it.each([
+    ['ACTIVE', { submission: { stage: 'JOINED' }, activeSince: { not: null } }],
+    ['JOINED', { submission: { stage: 'JOINED' }, activeSince: null }],
+    [
+      'DROPPED',
+      {
+        submission: {
+          stage: 'DROPPED',
+          stageChanges: { some: { toStage: 'JOINED' } },
+        },
+      },
+    ],
+    [
+      'NOT_JOINED',
+      {
+        submission: {
+          stage: 'DROPPED',
+          stageChanges: { none: { toStage: 'JOINED' } },
+        },
+      },
+    ],
+    ['SCHEDULED', { submission: { stage: { notIn: ['JOINED', 'DROPPED'] } } }],
+  ] as const)('%s', (status, where) => {
+    expect(statusFilter(status)).toEqual(where);
+  });
+});
+
+describe('dateFilter: one-sided bounds', () => {
+  it('a from alone has only a lower bound', () => {
+    expect(dateFilter({ from: '2026-12-01' })).toEqual({
+      gte: new Date('2026-12-01T00:00:00Z'),
+    });
+  });
+
+  it('a to alone is inclusive through the next day, across a month end', () => {
+    expect(dateFilter({ to: '2026-12-31' })).toEqual({
+      lt: new Date('2027-01-01T00:00:00Z'),
+    });
+    expect(dateFilter({ to: '2026-02-28' })).toEqual({
+      lt: new Date('2026-03-01T00:00:00Z'),
+    });
+  });
+
+  it('a month in December ends at the next January', () => {
+    expect(dateFilter({ month: '2026-12' })).toEqual({
+      gte: new Date('2026-12-01T00:00:00Z'),
+      lt: new Date('2027-01-01T00:00:00Z'),
+    });
+  });
+});
+
+describe('joiningsWhere: each filter next to the reach and the live rule', () => {
+  const base = (role: Role = 'BOSS') => [
+    joiningsReach(caller(role)),
+    { submission: LIVE_SUBMISSION },
+  ];
+  const where = (q: Parameters<typeof joiningsWhere>[1], role: Role = 'BOSS') =>
+    joiningsWhere(caller(role), q);
+
+  it('always puts the reach first and the live rule second', () => {
+    for (const q of [{}, { q: 'dee' }, { replacementChoice: true }]) {
+      expect((where(q).AND as unknown[]).slice(0, 2)).toEqual(base());
+    }
+  });
+
+  it('replacementChoice adds Joined and "not yet the replacement of a case"', () => {
+    expect(where({ replacementChoice: true }).AND).toEqual([
+      ...base(),
+      JOINED_JOINING,
+      { replacementFor: null },
+    ]);
+  });
+
+  it('droppedAfterJoining adds Dropped with a move to Joined in the log', () => {
+    expect(where({ droppedAfterJoining: true }).AND).toEqual([
+      ...base(),
+      {
+        submission: {
+          stage: 'DROPPED',
+          stageChanges: { some: { toStage: 'JOINED' } },
+        },
+      },
+    ]);
+  });
+
+  it('dropped adds the Dropped stage alone, joined adds the shared Joined rule', () => {
+    expect(where({ dropped: true }).AND).toEqual([
+      ...base(),
+      { submission: { stage: 'DROPPED' } },
+    ]);
+    expect(where({ joined: true }).AND).toEqual([...base(), JOINED_JOINING]);
+  });
+
+  it('candidate and client filters go through the submission', () => {
+    expect(where({ candidateId: 'c1', clientId: 'cl1' }).AND).toEqual([
+      ...base(),
+      { submission: { candidateId: 'c1' } },
+      { submission: { requirement: { clientId: 'cl1' } } },
+    ]);
+  });
+
+  it('status adds its own filter', () => {
+    expect(where({ status: 'ACTIVE' }).AND).toEqual([
+      ...base(),
+      statusFilter('ACTIVE'),
+    ]);
+  });
+
+  it('keeps a Recruiter on their own reach whatever the filters', () => {
+    expect((where({ dropped: true }, 'RECRUITER').AND as unknown[])[0]).toEqual(
+      joiningsReach(caller('RECRUITER')),
+    );
+  });
+});
+
+describe('JoiningsService.assertVisible', () => {
+  const run = async (
+    c: Parameters<JoiningsService['assertVisible']>[0] & {
+      recordScope?: 'AGENCY';
+    },
+    forWrite: boolean,
+  ) => {
+    const { prisma } = mock();
+    await service(prisma).assertVisible(c, JOINING, forWrite);
+    return prisma.joining.findFirst.mock.calls[0]?.[0];
+  };
+
+  it('is 404 when nothing is visible, asking only for the id', async () => {
+    const { prisma } = mock({ current: null });
+    await expect(
+      service(prisma).assertVisible(caller('RECRUITER'), JOINING),
+    ).rejects.toThrow(new NotFoundException('This joining was not found.'));
+    expect(prisma.joining.findFirst.mock.calls[0]?.[0].select).toEqual({
+      id: true,
+    });
+  });
+
+  it('reads with the read reach and the live rule', async () => {
+    const call = await run(caller('MANAGER'), false);
+    expect(call.where).toEqual({
+      AND: [
+        { id: JOINING },
+        joiningScope(caller('MANAGER')),
+        { submission: LIVE_SUBMISSION },
+      ],
+    });
+  });
+
+  it('a write for a TL is the write scope or an onboarding client, in OR', async () => {
+    const call = await run(caller('TL'), true);
+    expect(call.where.AND[1]).toEqual({
+      OR: [
+        joiningWriteScope(caller('TL')),
+        onboardingJoiningScope(caller('TL')),
+      ],
+    });
+  });
+
+  it('a read for an agency-wide TL is the read scope alone, a write still uses OR', async () => {
+    const wideTl = {
+      ...caller('TL'),
+      reportsToId: ME,
+      recordScope: 'AGENCY' as const,
+    };
+    expect((await run(wideTl, false)).where.AND[1]).toEqual(
+      joiningScope(wideTl),
+    );
+    expect((await run(wideTl, true)).where.AND[1]).toHaveProperty('OR');
+  });
+
+  it('a write for any other role is the write scope alone', async () => {
+    for (const role of ['BOSS', 'MANAGER', 'RECRUITER', 'ACCOUNTS'] as const) {
+      expect((await run(caller(role), true)).where.AND[1]).toEqual(
+        joiningWriteScope(caller(role)),
+      );
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Last working day, empty remark, incentive hold fallback (r2-19 gaps).
+// ---------------------------------------------------------------------------------------------
+
+describe('JoiningsService.update: last working day boundaries', () => {
+  const LAST = new Date('2026-10-31T00:00:00.000Z');
+  const withLastDay = () => ({ ...joiningRow(), lastWorkingDay: LAST });
+
+  it('clears the last working day with null on its own, and writes no joining_changes row', async () => {
+    const { prisma, tx } = mock({ current: withLastDay() });
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({ joiningDate: '2026-11-02', lastWorkingDay: null }),
+    );
+    expect(tx.joining.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.joining.updateMany.mock.calls[0]?.[0].data).toMatchObject({
+      joiningDate: D0,
+      lastWorkingDay: null,
+    });
+    expect(tx.joiningChange.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps a stored last working day when the field is left out, so the same date alone is refused', async () => {
+    const { prisma, tx } = mock({ current: withLastDay() });
+    await expect(
+      service(prisma).update(
+        caller(),
+        JOINING,
+        updateDto({ joiningDate: '2026-11-02' }),
+      ),
+    ).rejects.toThrow(new BadRequestException(SAME_DATE));
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.joining.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('refuses a date moved earlier than the stored last working day, and writes nothing', async () => {
+    const { prisma, tx } = mock({ current: withLastDay() });
+    await expect(
+      service(prisma).update(
+        caller(),
+        JOINING,
+        updateDto({ joiningDate: '2026-10-30' }),
+      ),
+    ).rejects.toThrow(new BadRequestException(LAST_DAY_AFTER_JOINING));
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.joining.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('accepts a date moved to exactly the stored last working day (boundary)', async () => {
+    const { prisma, tx } = mock({ current: withLastDay() });
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({ joiningDate: '2026-10-31' }),
+    );
+    expect(tx.joining.updateMany.mock.calls[0]?.[0].data).toMatchObject({
+      joiningDate: LAST,
+      lastWorkingDay: LAST,
+    });
+    expect(tx.joiningChange.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ fromDate: D0, toDate: LAST }),
+    });
+  });
+});
+
+describe('JoiningsService.update: an empty final remark', () => {
+  it('clears the remark, its writer and its time (an empty string is not a remark)', async () => {
+    const current = { ...joiningRow(), finalRemark: 'Joined' };
+    const { prisma, tx } = mock({ current });
+    await service(prisma).update(
+      caller('BOSS'),
+      JOINING,
+      updateDto({ joiningDate: '2026-11-02', finalRemark: '' }),
+    );
+    expect(tx.joining.updateMany.mock.calls[0]?.[0].data).toMatchObject({
+      finalRemark: null,
+      finalRemarkById: null,
+      finalRemarkAt: null,
+    });
+  });
+});
+
+describe('JoiningsService.update: an empty remark on a joining with none', () => {
+  it('is no change: the same date with an empty remark is refused and writes nothing', async () => {
+    const { prisma, tx } = mock();
+    await expect(
+      service(prisma).update(
+        caller('BOSS'),
+        JOINING,
+        updateDto({ joiningDate: '2026-11-02', finalRemark: '' }),
+      ),
+    ).rejects.toThrow(new BadRequestException(SAME_DATE));
+    expect(tx.joining.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('payoutHoldOf: the incentive reason', () => {
+  it('falls back to the incentive reason when the vendor payout has no hold reason', () => {
+    expect(
+      payoutHoldOf(
+        { status: 'DUE', holdReason: null },
+        { held: true, reason: 'Pending docs' },
+      ),
+    ).toEqual({
+      vendorPayoutHeld: false,
+      incentiveHeld: true,
+      reason: 'Pending docs',
+    });
+  });
+
+  it('holds nothing and gives no reason for a payout with no hold and no held incentive', () => {
+    expect(
+      payoutHoldOf(
+        { status: 'DUE', holdReason: null },
+        { held: false, reason: null },
+      ),
+    ).toEqual({
+      vendorPayoutHeld: false,
+      incentiveHeld: false,
+      reason: null,
+    });
+  });
+});
+
+describe('JoiningsService.changes: past the end', () => {
+  it('answers an empty page with the real total', async () => {
+    const { prisma } = mock();
+    prisma.joiningChange.count.mockResolvedValue(7);
+    const page = await service(prisma).changes(caller(), JOINING, {
+      page: 5,
+      pageSize: 3,
+    } as PaginationQuery);
+    expect(prisma.joiningChange.findMany.mock.calls[0]?.[0]).toMatchObject({
+      skip: 12,
+      take: 3,
+    });
+    expect(page).toEqual({ items: [], total: 7, page: 5, pageSize: 3 });
   });
 });

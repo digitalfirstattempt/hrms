@@ -124,7 +124,8 @@ function readJpeg(
         return null;
       return { width, height, components };
     }
-    if (marker === 0xda) return null;
+    // Scan data or the end of the image before any frame header: nothing usable follows.
+    if (marker === 0xda || marker === 0xd9) return null;
     offset += 2 + length;
   }
   return null;

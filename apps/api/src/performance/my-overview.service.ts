@@ -49,6 +49,7 @@ export class MyOverviewService {
               where: {
                 role: user.role,
                 reportsToId: user.reportsToId,
+                agencyId: user.agencyId,
                 archivedAt: null,
                 id: { not: user.id },
               },

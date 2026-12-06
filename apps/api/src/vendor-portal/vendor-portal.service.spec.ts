@@ -25,6 +25,42 @@ import {
   SUBMISSIONS_UNAVAILABLE,
   VendorPortalService,
 } from './vendor-portal.service.js';
+import {
+  VENDOR_AGREEMENT_DEFAULT_BODY,
+  VENDOR_AGREEMENT_REQUIRED,
+  VENDOR_VERIFICATION_STEPS,
+} from '@fa/shared';
+import { candidateWriteScope, peopleScope } from '../common/data-scope.js';
+import { vendorOnboardingState } from '../vendor-onboarding/vendor-onboarding.sql.js';
+import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
+import { vendorCaps } from '../vendors/vendor-caps.js';
+import type { PortalVerificationResponse } from '../vendors/dto/vendor-verification.response.js';
+import { submissionCheck } from './submit-for-approval.js';
+
+// The checks behind the onboarding screens have their own specs; here they are markers.
+vi.mock('./submit-for-approval.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./submit-for-approval.js')>()),
+  submissionCheck: vi.fn(),
+}));
+vi.mock(
+  '../vendor-onboarding/vendor-onboarding.sql.js',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../vendor-onboarding/vendor-onboarding.sql.js')
+    >()),
+    vendorOnboardingState: vi.fn(),
+  }),
+);
+vi.mock('../vendors/vendor-onboarding-notices.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../vendors/vendor-onboarding-notices.js')
+  >()),
+  notifyVendorOnboarding: vi.fn(),
+}));
+vi.mock('../vendors/vendor-caps.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../vendors/vendor-caps.js')>()),
+  vendorCaps: vi.fn(),
+}));
 
 const vendor: VendorSession = {
   id: 'vendor-1',
@@ -443,6 +479,19 @@ describe('VendorPortalService', () => {
       });
     });
 
+    it('reads at most 500 payouts, newest first, and a candidate past that cap shows no payout', async () => {
+      candidate.findMany.mockResolvedValue([row, { ...row, id: 'cand-2' }]);
+      candidate.count.mockResolvedValue(2);
+      // The query returns only what fits under the cap; cand-2's older payout was cut off.
+      vendorPayout.findMany.mockResolvedValue([payoutRow('cand-1')]);
+      const { items } = await service.list(vendor, query());
+      const args = vendorPayout.findMany.mock.calls[0][0];
+      expect(args.take).toBe(500);
+      expect(args.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'asc' }]);
+      expect(items[0].payout).not.toBeNull();
+      expect(items[1].payout).toBeNull();
+    });
+
     it('prefers the live payout over a newer or older cancelled one, and the newest of two cancelled', async () => {
       candidate.findMany.mockResolvedValue([
         row,
@@ -805,6 +854,7 @@ describe('VendorPortalService', () => {
     expect(user.findFirst).toHaveBeenCalledWith({
       where: {
         id: vendor.ownerId,
+        agencyId: vendor.agencyId,
         archivedAt: null,
         role: { in: ['BOSS', 'MANAGER'] },
       },
@@ -1591,6 +1641,724 @@ describe('VendorPortalService', () => {
       expect((error as ConflictException).message).toBe(
         SUBMISSIONS_UNAVAILABLE,
       );
+    });
+  });
+  describe('mapping edges (R2-15)', () => {
+    const withResume = {
+      resumeFileName: 'deepa-cv.pdf',
+      resumeMimeType: 'application/pdf',
+      resumeSizeBytes: 2048,
+      resumeUploadedAt: new Date('2026-10-11T08:00:00.000Z'),
+    };
+
+    it.each([
+      ['no file name', { resumeFileName: null }],
+      ['an empty file name', { resumeFileName: '' }],
+      ['no mime type', { resumeMimeType: null }],
+      ['no size', { resumeSizeBytes: null }],
+      ['no upload time', { resumeUploadedAt: null }],
+    ])('gives no resume, and does not throw, with %s', async (_label, gap) => {
+      candidate.findMany.mockResolvedValue([{ ...row, ...withResume, ...gap }]);
+      candidate.count.mockResolvedValue(1);
+      const { items } = await service.list(vendor, query());
+      expect(items[0].resume).toBeNull();
+    });
+
+    it('keeps a zero-byte size as a resume, not as missing', async () => {
+      candidate.findMany.mockResolvedValue([
+        { ...row, ...withResume, resumeSizeBytes: 0 },
+      ]);
+      candidate.count.mockResolvedValue(1);
+      const { items } = await service.list(vendor, query());
+      expect(items[0].resume).toMatchObject({ sizeBytes: 0 });
+    });
+
+    it('has no status, stage, job or rejection for a candidate in no pipeline', async () => {
+      candidate.findMany.mockResolvedValue([{ ...row, submissions: [] }]);
+      candidate.count.mockResolvedValue(1);
+      const { items } = await service.list(vendor, query());
+      expect(items[0]).toMatchObject({
+        status: null,
+        statusLabel: null,
+        stage: null,
+        stageLabel: null,
+        job: null,
+        rejection: null,
+      });
+    });
+
+    it('has a stage label but no status while the agency is still working the early stages', async () => {
+      candidate.findMany.mockResolvedValue([row]);
+      candidate.count.mockResolvedValue(1);
+      const { items } = await service.list(vendor, query());
+      expect(items[0]).toMatchObject({
+        stage: 'SCREENING',
+        status: null,
+        statusLabel: null,
+        rejection: null,
+      });
+      expect(items[0].stageLabel).toBeTruthy();
+    });
+
+    it('shows a drop by its reason: the vendor status and the feedback, and no other reason field', async () => {
+      const dropped = {
+        ...row,
+        submissions: [
+          {
+            ...row.submissions[0],
+            stage: 'DROPPED' as const,
+            rejectionReason: {
+              vendorStatus: 'NOT_INTERESTED' as const,
+              vendorFeedback: 'Wants to stay in Pune.',
+            },
+          },
+        ],
+      };
+      candidate.findMany.mockResolvedValue([dropped]);
+      candidate.count.mockResolvedValue(1);
+      const { items } = await service.list(vendor, query());
+      expect(items[0]).toMatchObject({
+        status: 'NOT_INTERESTED',
+        statusLabel: 'Not interested',
+        rejection: { vendorFeedback: 'Wants to stay in Pune.' },
+      });
+      expect(Object.keys(items[0].rejection ?? {})).toEqual(['vendorFeedback']);
+    });
+
+    it('shows plain Dropped for a drop with no reason', async () => {
+      candidate.findMany.mockResolvedValue([
+        {
+          ...row,
+          submissions: [{ ...row.submissions[0], stage: 'DROPPED' as const }],
+        },
+      ]);
+      candidate.count.mockResolvedValue(1);
+      const { items } = await service.list(vendor, query());
+      expect(items[0]).toMatchObject({ status: 'DROPPED', rejection: null });
+    });
+  });
+
+  describe('agreement pdf (R2-15)', () => {
+    const term = {
+      version: 1,
+      body: 'text',
+      createdAt: new Date('2026-11-10T00:00:00Z'),
+      pdfFileName: 'deepa-agreement.pdf',
+      pdfSizeBytes: 2048,
+    };
+
+    it.each([
+      ['no size', { pdfSizeBytes: null }],
+      ['no file name', { pdfFileName: null }],
+    ])('has no pdf with %s', async (_label, gap) => {
+      agreementTerm.findFirst.mockResolvedValue({ ...term, ...gap });
+      const res = await service.agreement(vendor);
+      expect(res.pdf).toBeNull();
+      expect(res.body).toBe('text');
+    });
+
+    it('has the pdf when both columns are set, and is not required once accepted', async () => {
+      agreementTerm.findFirst.mockResolvedValue(term);
+      agreementAcceptance.findFirst.mockResolvedValue({ version: 1 });
+      const res = await service.agreement(vendor);
+      expect(res.pdf).toEqual({
+        fileName: 'deepa-agreement.pdf',
+        sizeBytes: 2048,
+      });
+      expect(res.required).toBe(false);
+      expect(res.accepted).toBe(true);
+    });
+
+    it('falls back to the built-in text, required until accepted, when no term row exists', async () => {
+      agreementTerm.findFirst.mockResolvedValue(null);
+      agreementAcceptance.findFirst.mockResolvedValue(null);
+      const res = await service.agreement(vendor);
+      expect(res.body).toBe(VENDOR_AGREEMENT_DEFAULT_BODY);
+      expect(res).toMatchObject({
+        effectiveFrom: null,
+        pdf: null,
+        required: true,
+      });
+    });
+  });
+
+  describe('who owns a new row: every fallback to the Manager (T-2338)', () => {
+    const MANAGER = {
+      agencyId: vendor.agencyId,
+      id: vendor.ownerId,
+      role: 'MANAGER',
+    };
+    const RECRUITER = {
+      agencyId: vendor.agencyId,
+      id: 'rec-1',
+      role: 'RECRUITER',
+      reportsToId: vendor.ownerId,
+    };
+
+    function mapped(recruiterId: string | null) {
+      vendorRow.findUnique.mockResolvedValue({
+        verificationStatus: 'APPROVED',
+        recruiterId,
+      });
+      create.mockResolvedValue({ id: 'cand-1' });
+      candidate.findFirst.mockResolvedValue(row);
+    }
+
+    it('keeps the Manager, stamping no recruiter, when the vendor is mapped to none', async () => {
+      mapped(null);
+      await service.submit(vendor, dto);
+      const [owner, , , origin] = create.mock.calls[0];
+      expect(owner).toEqual(MANAGER);
+      expect(origin.vendorRecruiterId).toBeNull();
+      expect(user.findFirst).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the Manager without reading anyone when the mapped person is the Manager', async () => {
+      mapped(MANAGER.id);
+      await service.submit(vendor, dto);
+      const [owner, , , origin] = create.mock.calls[0];
+      expect(owner).toEqual(MANAGER);
+      expect(origin.vendorRecruiterId).toBe(MANAGER.id);
+      expect(user.findFirst).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the Manager when the tree’s Manager is gone, without looking for the recruiter', async () => {
+      mapped(RECRUITER.id);
+      user.findFirst.mockResolvedValueOnce(MANAGER).mockResolvedValueOnce(null);
+      await service.submit(vendor, dto);
+      expect(create.mock.calls[0][0]).toEqual(MANAGER);
+      expect(user.findFirst).toHaveBeenCalledTimes(2);
+      expect(user.findFirst.mock.calls[1][0]).toEqual({
+        where: {
+          id: vendor.ownerId,
+          agencyId: vendor.agencyId,
+          archivedAt: null,
+          role: { in: ['BOSS', 'MANAGER'] },
+        },
+        select: { id: true, role: true, agencyId: true },
+      });
+    });
+
+    it('looks the recruiter up inside the vendor agency, active, a TL or Recruiter, and inside the tree’s people scope', async () => {
+      mapped(RECRUITER.id);
+      user.findFirst
+        .mockResolvedValueOnce(MANAGER)
+        .mockResolvedValueOnce(MANAGER)
+        .mockResolvedValueOnce(RECRUITER);
+      await service.submit(vendor, dto);
+      expect(user.findFirst.mock.calls[2][0]).toEqual({
+        where: {
+          AND: [
+            {
+              id: RECRUITER.id,
+              agencyId: vendor.agencyId,
+              archivedAt: null,
+              role: { in: ['TL', 'RECRUITER'] },
+            },
+            peopleScope(MANAGER as never),
+          ],
+        },
+        select: { id: true, role: true, agencyId: true, reportsToId: true },
+      });
+    });
+
+    it('does not ask whether the recruiter can work a candidate when it creates a new one', async () => {
+      mapped(RECRUITER.id);
+      user.findFirst
+        .mockResolvedValueOnce(MANAGER)
+        .mockResolvedValueOnce(MANAGER)
+        .mockResolvedValueOnce(RECRUITER);
+      await service.submit(vendor, dto);
+      expect(create.mock.calls[0][0]).toEqual(RECRUITER);
+      // Only `findOwn` after the create reads a candidate.
+      expect(candidate.findFirst).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks whether the recruiter can work the vendor’s candidate when putting it forward', async () => {
+      requirement.findFirst.mockResolvedValue({
+        id: 'req-1',
+        publishedToVendors: false,
+        client: { managerId: vendor.ownerId },
+      });
+      mapped(RECRUITER.id);
+      createScreened.mockResolvedValue({ id: 'sub-1' });
+      user.findFirst
+        .mockResolvedValueOnce(MANAGER)
+        .mockResolvedValueOnce(MANAGER)
+        .mockResolvedValueOnce(RECRUITER);
+      candidate.findFirst
+        .mockReset()
+        .mockResolvedValueOnce(row)
+        .mockResolvedValueOnce({
+          resumeKey: 'r.pdf',
+          currentLocation: 'Pune',
+          experienceMonths: 30,
+          currentCtcPaise: 24_000_000,
+          expectedCtcPaise: 30_000_000,
+          noticePeriodDays: 15,
+        })
+        .mockResolvedValueOnce({ id: 'cand-1' })
+        .mockResolvedValueOnce(row);
+      await service.submitToRequirement(vendor, 'cand-1', {
+        requirementId: 'req-1',
+      } as SubmitToRequirementDto);
+      expect(candidate.findFirst.mock.calls[2][0]).toEqual({
+        where: {
+          AND: [{ id: 'cand-1' }, candidateWriteScope(RECRUITER as never)],
+        },
+        select: { id: true },
+      });
+    });
+
+    it('runs inside the transaction: nothing is created when the agreement is not current', async () => {
+      mapped(RECRUITER.id);
+      agreementAcceptance.findFirst.mockResolvedValue(null);
+      await expect(service.submit(vendor, dto)).rejects.toThrow(
+        'has not accepted the current vendor agreement',
+      );
+      expect(create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('required-field values skipped when none are sent (R2-15)', () => {
+    it('writes no required field when the map is missing', async () => {
+      requirement.findFirst.mockResolvedValue({
+        id: 'req-1',
+        publishedToVendors: true,
+        client: { managerId: vendor.ownerId },
+      });
+      candidate.findFirst
+        .mockResolvedValueOnce(row)
+        .mockResolvedValueOnce({
+          resumeKey: 'r.pdf',
+          currentLocation: 'Pune',
+          experienceMonths: 30,
+          currentCtcPaise: 24_000_000,
+          expectedCtcPaise: 30_000_000,
+          noticePeriodDays: 15,
+        })
+        .mockResolvedValueOnce(row);
+      createScreened.mockResolvedValue({ id: 'sub-1' });
+      await service.submitToRequirement(vendor, 'cand-1', {
+        requirementId: 'req-1',
+      } as SubmitToRequirementDto);
+      expect(customField.findMany).not.toHaveBeenCalled();
+      expect(candidate.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('statusHistory (T-1903, D-1736)', () => {
+    const at = (day: number) =>
+      new Date(`2026-11-${String(day).padStart(2, '0')}T08:00:00.000Z`);
+    // The log as the query returns it: newest first.
+    function log(
+      stage: string,
+      changes: { toStage: string; day: number }[],
+      vendorStatus: string | null = null,
+    ) {
+      candidate.findFirst.mockResolvedValue({
+        submissions: [
+          {
+            stage,
+            rejectionReason: vendorStatus ? { vendorStatus } : null,
+            stageChanges: [...changes]
+              .sort((a, b) => b.day - a.day)
+              .map((c) => ({ toStage: c.toStage, createdAt: at(c.day) })),
+          },
+        ],
+      });
+    }
+
+    it('reads the vendor’s own live candidate, newest log rows first and bounded', async () => {
+      log('SCREENING', []);
+      await service.statusHistory(vendor, 'cand-1', query());
+      expect(candidate.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: 'cand-1' },
+            { vendorId: vendor.id },
+            { archivedAt: null },
+          ],
+        },
+        select: {
+          submissions: {
+            where: { archivedAt: null },
+            orderBy: { updatedAt: 'desc' },
+            take: 1,
+            select: {
+              stage: true,
+              rejectionReason: { select: { vendorStatus: true } },
+              stageChanges: {
+                orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+                take: 500,
+                select: { toStage: true, createdAt: true },
+              },
+            },
+          },
+        },
+      });
+    });
+
+    it('is a 404 for a missing or archived candidate, with the one sentence', async () => {
+      candidate.findFirst.mockResolvedValue(null);
+      await expect(
+        service.statusHistory(vendor, 'cand-1', query()),
+      ).rejects.toThrow(
+        new NotFoundException('This submission was not found.'),
+      );
+    });
+
+    it('has no steps for a candidate in no pipeline', async () => {
+      candidate.findFirst.mockResolvedValue({ submissions: [] });
+      await expect(
+        service.statusHistory(vendor, 'cand-1', query()),
+      ).resolves.toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
+    });
+
+    it('leaves out the agency’s own early stages, folds a repeat, and lists newest first', async () => {
+      log('INTERVIEW_COMPLETED', [
+        { toStage: 'CV_SUBMITTED', day: 1 },
+        { toStage: 'SCREENING', day: 2 },
+        { toStage: 'INTERVIEW_SCHEDULED', day: 3 },
+        { toStage: 'INTERVIEW_SCHEDULED', day: 4 },
+        { toStage: 'INTERVIEW_COMPLETED', day: 5 },
+      ]);
+      const res = await service.statusHistory(vendor, 'cand-1', query());
+      expect(res.items).toEqual([
+        { status: 'DONE', label: 'Done', at: at(5).toISOString() },
+        // The repeat on day 4 is folded into the first Scheduled step.
+        { status: 'SCHEDULED', label: 'Scheduled', at: at(3).toISOString() },
+      ]);
+      expect(res.total).toBe(2);
+    });
+
+    it('keeps a status that comes back after another one, not folded', async () => {
+      log('INTERVIEW_SCHEDULED', [
+        { toStage: 'INTERVIEW_SCHEDULED', day: 1 },
+        { toStage: 'INTERVIEW_COMPLETED', day: 2 },
+        { toStage: 'INTERVIEW_SCHEDULED', day: 3 },
+      ]);
+      const res = await service.statusHistory(vendor, 'cand-1', query());
+      expect(res.items.map((i) => i.status)).toEqual([
+        'SCHEDULED',
+        'DONE',
+        'SCHEDULED',
+      ]);
+    });
+
+    it('gives the last step of a dropped candidate the status of its rejection reason', async () => {
+      log(
+        'DROPPED',
+        [
+          { toStage: 'INTERVIEW_SCHEDULED', day: 1 },
+          { toStage: 'DROPPED', day: 2 },
+        ],
+        'REJECTED',
+      );
+      const res = await service.statusHistory(vendor, 'cand-1', query());
+      expect(res.items.map((i) => i.status)).toEqual(['REJECTED', 'SCHEDULED']);
+    });
+
+    it('shows plain Dropped for a drop with no reason, and for an earlier drop of a candidate not dropped now', async () => {
+      log('DROPPED', [{ toStage: 'DROPPED', day: 1 }], null);
+      expect(
+        (await service.statusHistory(vendor, 'cand-1', query())).items[0]
+          .status,
+      ).toBe('DROPPED');
+      // Dropped on day 1, back in the pipeline since: the reason is not applied to the old drop.
+      log(
+        'INTERVIEW_SCHEDULED',
+        [
+          { toStage: 'DROPPED', day: 1 },
+          { toStage: 'INTERVIEW_SCHEDULED', day: 2 },
+        ],
+        'REJECTED',
+      );
+      const res = await service.statusHistory(vendor, 'cand-1', query());
+      expect(res.items.map((i) => i.status)).toEqual(['SCHEDULED', 'DROPPED']);
+    });
+
+    it('cuts the page after mapping: page size, a second page, and a page past the end', async () => {
+      log('SELECTED', [
+        { toStage: 'INTERVIEW_SCHEDULED', day: 1 },
+        { toStage: 'INTERVIEW_COMPLETED', day: 2 },
+        { toStage: 'SELECTED', day: 3 },
+      ]);
+      const first = await service.statusHistory(
+        vendor,
+        'cand-1',
+        query({ pageSize: 2 }),
+      );
+      expect(first.items.map((i) => i.status)).toEqual(['SELECTED', 'DONE']);
+      expect(first).toMatchObject({ total: 3, page: 1, pageSize: 2 });
+      const second = await service.statusHistory(
+        vendor,
+        'cand-1',
+        query({ page: 2, pageSize: 2 }),
+      );
+      expect(second.items.map((i) => i.status)).toEqual(['SCHEDULED']);
+      const past = await service.statusHistory(
+        vendor,
+        'cand-1',
+        query({ page: 9, pageSize: 2 }),
+      );
+      expect(past).toMatchObject({ items: [], total: 3, page: 9 });
+    });
+
+    it('keeps the current step when the log is longer than the read cap', async () => {
+      // The query takes the newest rows, so the newest step is always in what is read.
+      log('SELECTED', [
+        { toStage: 'INTERVIEW_SCHEDULED', day: 1 },
+        { toStage: 'SELECTED', day: 20 },
+      ]);
+      const res = await service.statusHistory(vendor, 'cand-1', query());
+      expect(res.items[0]).toMatchObject({ status: 'SELECTED' });
+    });
+  });
+
+  describe('verification and Submit for approval (T-846, T-2067, T-2340)', () => {
+    const vendorUpdate = vi.fn();
+    const verificationEvent = { create: vi.fn() };
+    const checkOf = (
+      over: Partial<Awaited<ReturnType<typeof submissionCheck>>> = {},
+    ) => ({
+      documents: [{ label: 'PAN card', ready: true }],
+      identity: [{ label: 'PAN number', ready: true }],
+      agreementAccepted: true,
+      canSubmit: true,
+      ...over,
+    });
+    const locked = (status = 'NOT_SUBMITTED') => [
+      { verificationStatus: status, vendorType: 'AGENCY' },
+    ];
+
+    beforeEach(() => {
+      vendorUpdate.mockReset();
+      verificationEvent.create.mockReset();
+      Object.assign(vendorRow, { update: vendorUpdate });
+      Object.assign(tx, { vendorVerificationEvent: verificationEvent });
+      vi.mocked(submissionCheck).mockReset();
+      vi.mocked(submissionCheck).mockResolvedValue(checkOf());
+      vi.mocked(vendorOnboardingState).mockReset();
+      vi.mocked(vendorOnboardingState).mockResolvedValue('SUBMITTED');
+      vi.mocked(notifyVendorOnboarding).mockReset();
+      queryRaw.mockReset();
+      vendorRow.findUniqueOrThrow.mockReset();
+      vendorRow.findUniqueOrThrow.mockResolvedValue({
+        vendorType: 'AGENCY',
+        verificationStatus: 'PENDING_REVIEW',
+        verificationSteps: [],
+      });
+    });
+
+    describe('verification', () => {
+      it.each([null, 'DRAFT'] as const)(
+        'is a 404 when the onboarding state is %s, and runs no submission check',
+        async (state) => {
+          vi.mocked(vendorOnboardingState).mockResolvedValue(state);
+          await expect(service.verification(vendor)).rejects.toBeInstanceOf(
+            NotFoundException,
+          );
+          expect(submissionCheck).not.toHaveBeenCalled();
+        },
+      );
+
+      it('reads only the session vendor, by its id', async () => {
+        await service.verification(vendor);
+        expect(vendorRow.findUniqueOrThrow).toHaveBeenCalledWith({
+          where: { id: vendor.id },
+          select: {
+            vendorType: true,
+            verificationStatus: true,
+            verificationSteps: { select: { step: true, status: true } },
+          },
+        });
+        expect(vendorOnboardingState).toHaveBeenCalledWith(prisma, vendor.id);
+      });
+
+      it('lists every step in order, Pending for one with no row', async () => {
+        vendorRow.findUniqueOrThrow.mockResolvedValue({
+          vendorType: 'AGENCY',
+          verificationStatus: 'PENDING_REVIEW',
+          verificationSteps: [
+            { step: VENDOR_VERIFICATION_STEPS[1], status: 'VERIFIED' },
+          ],
+        });
+        const res = await service.verification(vendor);
+        expect(res.steps.map((s) => s.step)).toEqual([
+          ...VENDOR_VERIFICATION_STEPS,
+        ]);
+        expect(res.steps[0]?.status).toBe('PENDING');
+        expect(res.steps[1]?.status).toBe('VERIFIED');
+        expect(res).toMatchObject({
+          vendorType: 'AGENCY',
+          status: 'PENDING_REVIEW',
+          onboardingState: 'SUBMITTED',
+        });
+      });
+
+      it('runs the submission check only for a vendor that has not submitted', async () => {
+        vendorRow.findUniqueOrThrow.mockResolvedValue({
+          vendorType: 'FREELANCER',
+          verificationStatus: 'NOT_SUBMITTED',
+          verificationSteps: [],
+        });
+        const res = await service.verification(vendor);
+        expect(submissionCheck).toHaveBeenCalledWith(
+          prisma,
+          vendor.id,
+          'FREELANCER',
+        );
+        expect(res.submission).toEqual(checkOf());
+        vi.mocked(submissionCheck).mockClear();
+        vendorRow.findUniqueOrThrow.mockResolvedValue({
+          vendorType: 'FREELANCER',
+          verificationStatus: 'APPROVED',
+          verificationSteps: [],
+        });
+        expect((await service.verification(vendor)).submission).toBeNull();
+        expect(submissionCheck).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('submitForApproval', () => {
+      const approvalError = (): Promise<unknown> =>
+        service.submitForApproval(vendor).catch((e: unknown) => e);
+
+      it('is a 404 when the vendor row is archived or missing, and writes nothing', async () => {
+        queryRaw.mockResolvedValue([]);
+        await expect(service.submitForApproval(vendor)).rejects.toBeInstanceOf(
+          NotFoundException,
+        );
+        expect(vendorUpdate).not.toHaveBeenCalled();
+        expect(verificationEvent.create).not.toHaveBeenCalled();
+      });
+
+      it('locks the session vendor’s own row, live only', async () => {
+        queryRaw.mockResolvedValue(locked());
+        await service.submitForApproval(vendor);
+        const call = queryRaw.mock.calls[0] as unknown as [string[], string];
+        const sql = call[0].join('?');
+        expect(sql).toContain('"vendors"');
+        expect(sql).toContain('"archivedAt" IS NULL');
+        expect(sql).toContain('FOR UPDATE');
+        expect(call[1]).toBe(vendor.id);
+      });
+
+      it('is a 409 for a vendor already submitted, with no check and no write', async () => {
+        queryRaw.mockResolvedValue(locked('PENDING_REVIEW'));
+        const error = await approvalError();
+        expect(error).toBeInstanceOf(ConflictException);
+        expect((error as ConflictException).message).toBe(
+          'You have already submitted for approval.',
+        );
+        expect(submissionCheck).not.toHaveBeenCalled();
+        expect(vendorUpdate).not.toHaveBeenCalled();
+      });
+
+      it('runs the check for the type read under the lock', async () => {
+        queryRaw.mockResolvedValue([
+          { verificationStatus: 'NOT_SUBMITTED', vendorType: 'FREELANCER' },
+        ]);
+        await service.submitForApproval(vendor);
+        expect(submissionCheck).toHaveBeenCalledWith(
+          tx,
+          vendor.id,
+          'FREELANCER',
+        );
+      });
+
+      it('names every missing document, before it looks at the agreement or the identity', async () => {
+        queryRaw.mockResolvedValue(locked());
+        vi.mocked(submissionCheck).mockResolvedValue(
+          checkOf({
+            documents: [
+              { label: 'PAN card', ready: false },
+              { label: 'Cancelled cheque', ready: true },
+              { label: 'GST certificate', ready: false },
+            ],
+            agreementAccepted: false,
+            identity: [{ label: 'PAN number', ready: false }],
+          }),
+        );
+        const error = await approvalError();
+        expect(error).toBeInstanceOf(ConflictException);
+        expect((error as ConflictException).message).toBe(
+          'Upload PAN card, GST certificate before you submit for approval.',
+        );
+        expect(vendorUpdate).not.toHaveBeenCalled();
+      });
+
+      it('asks for the agreement next, before the identity numbers', async () => {
+        queryRaw.mockResolvedValue(locked());
+        vi.mocked(submissionCheck).mockResolvedValue(
+          checkOf({
+            agreementAccepted: false,
+            identity: [{ label: 'PAN number', ready: false }],
+          }),
+        );
+        const error = await approvalError();
+        expect(error).toBeInstanceOf(ConflictException);
+        expect((error as ConflictException).message).toBe(
+          VENDOR_AGREEMENT_REQUIRED,
+        );
+        expect(vendorUpdate).not.toHaveBeenCalled();
+      });
+
+      it('names every identity number still to type in', async () => {
+        queryRaw.mockResolvedValue(locked());
+        vi.mocked(submissionCheck).mockResolvedValue(
+          checkOf({
+            identity: [
+              { label: 'PAN number', ready: false },
+              { label: 'IFSC', ready: true },
+              { label: 'Bank account number', ready: false },
+            ],
+          }),
+        );
+        const error = await approvalError();
+        expect(error).toBeInstanceOf(ConflictException);
+        expect((error as ConflictException).message).toBe(
+          'Enter PAN number, Bank account number under Your details before you submit for approval.',
+        );
+        expect(vendorUpdate).not.toHaveBeenCalled();
+        expect(notifyVendorOnboarding).not.toHaveBeenCalled();
+      });
+
+      it('moves to Pending review, logs a SUBMITTED row with no actor, tells staff once and answers with the review', async () => {
+        queryRaw.mockResolvedValue(locked());
+        const res: PortalVerificationResponse =
+          await service.submitForApproval(vendor);
+        expect(vendorUpdate).toHaveBeenCalledWith({
+          where: { id: vendor.id },
+          data: { verificationStatus: 'PENDING_REVIEW' },
+        });
+        expect(verificationEvent.create).toHaveBeenCalledWith({
+          data: {
+            vendorId: vendor.id,
+            kind: 'SUBMITTED',
+            fromStatus: 'NOT_SUBMITTED',
+            toStatus: 'PENDING_REVIEW',
+            actorId: null,
+          },
+        });
+        expect(notifyVendorOnboarding).toHaveBeenCalledTimes(1);
+        expect(notifyVendorOnboarding).toHaveBeenCalledWith(
+          tx,
+          vendor.id,
+          'SUBMITTED',
+        );
+        expect(res).toMatchObject({ status: 'PENDING_REVIEW' });
+      });
+    });
+  });
+
+  describe('limits', () => {
+    it('reads the caps of the session vendor only', async () => {
+      const caps = { sentinel: true };
+      vi.mocked(vendorCaps).mockResolvedValue(caps as never);
+      await expect(service.limits(vendor)).resolves.toBe(caps);
+      expect(vendorCaps).toHaveBeenCalledWith(prisma, vendor.id);
     });
   });
 });

@@ -155,6 +155,7 @@ async function dueCountsByVendor(
   vendorIds: string[],
   today: string,
 ): Promise<Map<string, number>> {
+  if (vendorIds.length === 0) return new Map();
   const rows = await prisma.vendorDocument.groupBy({
     by: ['vendorId'],
     where: { vendorId: { in: vendorIds }, ...dueDocuments(today) },
@@ -173,6 +174,7 @@ async function filesWaitingByVendor(
   prisma: PrismaService,
   vendorIds: string[],
 ): Promise<Map<string, number>> {
+  if (vendorIds.length === 0) return new Map();
   const rows = await prisma.vendorDocumentRequest.groupBy({
     by: ['vendorId'],
     where: { vendorId: { in: vendorIds }, ...FILE_WAITING },

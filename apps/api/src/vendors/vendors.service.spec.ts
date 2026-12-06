@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { MANAGEMENT_ROLES } from '@fa/shared';
+import { vendorScope } from '../common/data-scope.js';
 import { VENDOR_LOGIN_IS_STAFF_EMAIL } from '../auth/login-identity.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -18,8 +19,12 @@ import {
   ownerIdFor,
   parseVendorCode,
   vendorListSql,
+  vendorListWhere,
   VendorsService,
 } from './vendors.service.js';
+
+const caps = vi.hoisted(() => ({ vendorCaps: vi.fn() }));
+vi.mock('./vendor-caps.js', () => ({ vendorCaps: caps.vendorCaps }));
 
 const boss = {
   agencyId: '00000000-0000-4000-8000-000000000001',
@@ -165,11 +170,13 @@ describe('VendorsService', () => {
   };
   const vendorVerificationEvent = { create: vi.fn() };
   const queryRaw = vi.fn();
+  const vendorWorkingLocation = { deleteMany: vi.fn(), createMany: vi.fn() };
   const tx = {
     vendor,
     vendorUser,
     vendorStatusChange,
     vendorVerificationEvent,
+    vendorWorkingLocation,
     $queryRaw: queryRaw,
   };
   const prisma = {
@@ -1096,6 +1103,572 @@ describe('VendorsService', () => {
         payoutDueCount: 0,
         payoutPaidPaise: 0,
       });
+    });
+  });
+  // Audit additions: filters, self-registration, insert order, update edges and response edges.
+  describe('list filters and empty pages', () => {
+    it('adds the specialty and verification filters to the base where with AND, scope first', async () => {
+      vendor.findMany.mockResolvedValue([]);
+      vendor.count.mockResolvedValue(0);
+      await service.list(
+        manager,
+        query({ specialty: 'IT', verification: 'PENDING_REVIEW' }),
+      );
+      const where = vendor.findMany.mock.calls[0][0].where;
+      expect(where).toEqual({
+        AND: [
+          { AND: [{ ownerId: manager.id }, { archivedAt: null }] },
+          { specialties: { has: 'IT' } },
+          { verificationStatus: 'PENDING_REVIEW' },
+        ],
+      });
+      expect(vendor.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('all four optional filters land in one AND list in a fixed order', async () => {
+      vendor.findMany.mockResolvedValue([]);
+      vendor.count.mockResolvedValue(0);
+      await service.list(
+        boss,
+        query({
+          specialty: 'BFSI',
+          verification: 'APPROVED',
+          reviewDue: true,
+          filesWaiting: true,
+        }),
+      );
+      const and = vendor.findMany.mock.calls[0][0].where.AND;
+      expect(and).toHaveLength(5);
+      expect(and.slice(1)).toEqual([
+        { specialties: { has: 'BFSI' } },
+        { verificationStatus: 'APPROVED' },
+        { documents: { some: { dueOn: { lte: expect.any(Date) } } } },
+        { documentRequests: { some: { status: 'SUBMITTED' } } },
+      ]);
+    });
+
+    it('without extra filters the where is the base where, unchanged', async () => {
+      vendor.findMany.mockResolvedValue([]);
+      vendor.count.mockResolvedValue(0);
+      await service.list(boss, query());
+      expect(vendor.findMany.mock.calls[0][0].where).toEqual({
+        AND: [{ agencyId: boss.agencyId }, { archivedAt: null }],
+      });
+    });
+
+    it('an empty page runs no per-vendor grouped query and answers no items', async () => {
+      vendor.findMany.mockResolvedValue([]);
+      vendor.count.mockResolvedValue(0);
+      const res = await service.list(boss, query({ page: 9 }));
+      expect(res).toEqual({ items: [], total: 0, page: 9, pageSize: 20 });
+      expect(vendorPayout.groupBy).not.toHaveBeenCalled();
+      expect(vendorDocument.groupBy).not.toHaveBeenCalled();
+      expect(vendorDocumentRequest.groupBy).not.toHaveBeenCalled();
+      expect(vendor.findMany.mock.calls[0][0].skip).toBe(160);
+    });
+
+    it('orders by the allow-listed sort, then id, so pages never overlap', async () => {
+      vendor.findMany.mockResolvedValue([]);
+      vendor.count.mockResolvedValue(0);
+      await service.list(boss, query({ sort: '-createdAt' }));
+      expect(vendor.findMany.mock.calls[0][0].orderBy).toEqual([
+        { createdAt: 'desc' },
+        { id: 'asc' },
+      ]);
+    });
+
+    it.each([
+      ['ab 12', false, null],
+      ['12', false, 12],
+      ['123', true, 123],
+      ['ABC123', false, null],
+      ['+91 98765-43210', true, null],
+      ['(022) 555.0101', true, null],
+    ])('search %j: phone term %s, code term %s', async (q, hasPhone, code) => {
+      vendor.findMany.mockResolvedValue([]);
+      vendor.count.mockResolvedValue(0);
+      await service.list(boss, query({ q }));
+      const or = vendor.findMany.mock.calls[0][0].where.AND[2].OR;
+      const text = JSON.stringify(or);
+      expect(text.includes('contactPhone')).toBe(hasPhone);
+      expect(text.includes('"code"')).toBe(code !== null);
+      if (code !== null) expect(or).toContainEqual({ code });
+    });
+  });
+
+  describe('parseVendorCode boundaries', () => {
+    it.each([
+      ['123456789', 123456789],
+      ['ven12', 12],
+      ['VEN 0001', 1],
+      ['VEN-0000', 0],
+    ])('reads %s as %i', (q, code) => {
+      expect(parseVendorCode(q)).toBe(code);
+    });
+
+    it.each(['VEN', 'VEN-', '', ' 12', '12 ', 'VEN--1', '1e3'])(
+      'does not read %j as a code',
+      (q) => {
+        expect(parseVendorCode(q)).toBeNull();
+      },
+    );
+  });
+
+  describe('caps', () => {
+    it('is 404 for a vendor outside the scope and counts nothing', async () => {
+      vendor.findFirst.mockResolvedValue(null);
+      await expect(service.caps(manager, 'v-9')).rejects.toThrow(
+        new NotFoundException('This vendor was not found.'),
+      );
+      expect(vendor.findFirst).toHaveBeenCalledWith({
+        where: { AND: [{ id: 'v-9' }, vendorScope(manager)] },
+        select: { id: true },
+      });
+      expect(caps.vendorCaps).not.toHaveBeenCalled();
+    });
+
+    it('hands a vendor in scope to vendorCaps and returns its answer as is', async () => {
+      const answer = { sentinel: true };
+      vendor.findFirst.mockResolvedValue({ id: 'v-1' });
+      caps.vendorCaps.mockResolvedValue(answer);
+      expect(await service.caps(boss, 'v-1')).toBe(answer);
+      expect(caps.vendorCaps).toHaveBeenCalledWith(prisma, 'v-1');
+    });
+  });
+
+  describe('statusChanges', () => {
+    it('is 404 outside the scope and reads no log', async () => {
+      vendor.findFirst.mockResolvedValue(null);
+      await expect(
+        service.statusChanges(manager, 'v-9', { page: 1, pageSize: 10 }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(vendorStatusChange.findMany).not.toHaveBeenCalled();
+    });
+
+    it('pages newest first for this vendor, with the same where for the count', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1' });
+      vendorStatusChange.findMany.mockResolvedValue([]);
+      vendorStatusChange.count.mockResolvedValue(0);
+      const res = await service.statusChanges(manager, 'v-1', {
+        page: 3,
+        pageSize: 10,
+      });
+      const args = vendorStatusChange.findMany.mock.calls[0][0];
+      expect(args.where).toEqual({ vendorId: 'v-1' });
+      expect(args.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'asc' }]);
+      expect(args.skip).toBe(20);
+      expect(args.take).toBe(10);
+      expect(vendorStatusChange.count).toHaveBeenCalledWith({
+        where: args.where,
+      });
+      expect(res).toEqual({ items: [], total: 0, page: 3, pageSize: 10 });
+    });
+
+    it('reads an archived vendor log too (no archivedAt term)', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1' });
+      vendorStatusChange.findMany.mockResolvedValue([]);
+      vendorStatusChange.count.mockResolvedValue(0);
+      await service.statusChanges(boss, 'v-1', { page: 1, pageSize: 10 });
+      expect(vendor.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [{ id: 'v-1' }, { agencyId: boss.agencyId }],
+      });
+    });
+  });
+
+  describe('self-registration (T-1905, T-2049, T-2067, D-2290)', () => {
+    const dto = {
+      name: 'Deepa Staffing',
+      city: 'Pune',
+      contactName: 'Deepa',
+      contactPhone: '9876543210',
+    } as CreateVendorDto;
+    const link = {
+      id: 'l-1',
+      agencyId: 'ag-link',
+      ownerId: 'mgr-1',
+      createdById: 'own-1',
+    };
+
+    beforeEach(() => {
+      vendor.create.mockResolvedValue({ ...row, code: 12 });
+      user.findFirst.mockResolvedValue({ id: 'mgr-1' });
+    });
+
+    it('a shared link stores its source, link, agency and owner, starts Not submitted, logs no review event and returns only the code', async () => {
+      const res = await service.registerThroughLink(link, dto);
+      expect(res).toEqual({ code: 12 });
+      expect(user.findFirst).toHaveBeenCalledWith({
+        where: {
+          id: 'mgr-1',
+          agencyId: 'ag-link',
+          role: { in: [...MANAGEMENT_ROLES] },
+          archivedAt: null,
+        },
+        select: { id: true },
+      });
+      expect(vendor.create.mock.calls[0][0].data).toMatchObject({
+        agencyId: 'ag-link',
+        ownerId: 'mgr-1',
+        createdById: 'own-1',
+        registrationSource: 'SHARED_LINK',
+        registrationLinkId: 'l-1',
+        verificationStatus: 'NOT_SUBMITTED',
+      });
+      expect(vendorVerificationEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('a shared link whose owner is not an active manager of its agency is 400 and writes nothing', async () => {
+      user.findFirst.mockResolvedValue(null);
+      await expect(service.registerThroughLink(link, dto)).rejects.toThrow(
+        new BadRequestException(
+          'Choose an active manager or the Owner to manage this vendor.',
+        ),
+      );
+      expect(vendor.create).not.toHaveBeenCalled();
+    });
+
+    it('the public page makes the agency Owner owner and actor, with no link', async () => {
+      const res = await service.registerPublicly(
+        { agencyId: 'ag-pub', ownerId: 'own-1' },
+        dto,
+      );
+      expect(res).toEqual({ code: 12 });
+      expect(vendor.create.mock.calls[0][0].data).toMatchObject({
+        agencyId: 'ag-pub',
+        ownerId: 'own-1',
+        createdById: 'own-1',
+        registrationSource: 'PUBLIC_LINK',
+        registrationLinkId: null,
+        verificationStatus: 'NOT_SUBMITTED',
+      });
+      expect(vendorVerificationEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('the agency comes from the link, never from the body', async () => {
+      await service.registerPublicly({ agencyId: 'ag-pub', ownerId: 'own-1' }, {
+        ...dto,
+        agencyId: 'ag-evil',
+      } as unknown as CreateVendorDto);
+      expect(vendor.create.mock.calls[0][0].data.agencyId).toBe('ag-pub');
+    });
+  });
+
+  describe('insert order and working locations', () => {
+    const dto = (extra: Partial<CreateVendorDto> = {}) =>
+      ({
+        name: 'Deepa Staffing',
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: '9876543210',
+        ...extra,
+      }) as CreateVendorDto;
+
+    beforeEach(() => {
+      user.findFirst.mockResolvedValue({ id: boss.id });
+      vendor.create.mockResolvedValue({ ...row, id: 'v-new' });
+    });
+
+    it('creates the row, then its documents, then the caller callback, all in one transaction', async () => {
+      const inTransaction = vi.fn().mockResolvedValue(undefined);
+      await service.create(boss, dto(), inTransaction);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(inTransaction).toHaveBeenCalledWith(tx, 'v-new');
+      expect(documents.ensure).toHaveBeenCalledWith(tx, 'v-new');
+      expect(vendor.create.mock.invocationCallOrder[0]).toBeLessThan(
+        documents.ensure.mock.invocationCallOrder[0],
+      );
+      expect(documents.ensure.mock.invocationCallOrder[0]).toBeLessThan(
+        inTransaction.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('a failing callback rejects the whole create', async () => {
+      const inTransaction = vi.fn().mockRejectedValue(new Error('draft gone'));
+      await expect(service.create(boss, dto(), inTransaction)).rejects.toThrow(
+        'draft gone',
+      );
+    });
+
+    it('stores no nested locations for an empty list and nested rows for a given one', async () => {
+      await service.create(boss, dto({ workingLocations: [] }));
+      expect(
+        vendor.create.mock.calls[0][0].data.workingLocations,
+      ).toBeUndefined();
+      await service.create(
+        boss,
+        dto({ workingLocations: [{ city: 'Pune', state: 'MH' }] }),
+      );
+      expect(vendor.create.mock.calls[1][0].data.workingLocations).toEqual({
+        create: [{ city: 'Pune', state: 'MH' }],
+      });
+    });
+
+    it('a staff add is created in the caller agency', async () => {
+      await service.create(manager, dto());
+      expect(vendor.create.mock.calls[0][0].data.agencyId).toBe(
+        manager.agencyId,
+      );
+    });
+  });
+
+  describe('update edges', () => {
+    beforeEach(() => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      queryRaw.mockResolvedValue([
+        { ownerId: manager.id, status: 'ACTIVE', gstin: '29ABCDE1234F1Z5' },
+      ]);
+      vendor.update.mockResolvedValue(row);
+    });
+
+    it('words the GST document change as removed or changed to the new number', async () => {
+      await service.update(manager, 'v-1', { gstin: null });
+      expect(documents.flagChanged).toHaveBeenLastCalledWith(
+        tx,
+        'v-1',
+        'GST',
+        manager.id,
+        'GSTIN removed.',
+      );
+      await service.update(manager, 'v-1', { gstin: '27AAPFU0939F1ZV' });
+      expect(documents.flagChanged).toHaveBeenLastCalledWith(
+        tx,
+        'v-1',
+        'GST',
+        manager.id,
+        'GSTIN changed to 27AAPFU0939F1ZV.',
+      );
+    });
+
+    it('flags the GST document after the vendor row is written, in the same transaction', async () => {
+      await service.update(manager, 'v-1', { gstin: null });
+      expect(vendor.update.mock.invocationCallOrder[0]).toBeLessThan(
+        documents.flagChanged.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('replaces the working locations only when the body carries them, and keeps them out of the column data', async () => {
+      await service.update(manager, 'v-1', {
+        workingLocations: [{ city: 'Pune', state: 'MH' }],
+      });
+      expect(vendorWorkingLocation.deleteMany).toHaveBeenCalledWith({
+        where: { vendorId: 'v-1' },
+      });
+      expect(vendorWorkingLocation.createMany).toHaveBeenCalledWith({
+        data: [{ vendorId: 'v-1', city: 'Pune', state: 'MH' }],
+      });
+      expect(vendor.update.mock.calls[0][0].data).not.toHaveProperty(
+        'workingLocations',
+      );
+    });
+
+    it('an empty list clears the locations; a body without them leaves them alone', async () => {
+      await service.update(manager, 'v-1', { workingLocations: [] });
+      expect(vendorWorkingLocation.deleteMany).toHaveBeenCalledTimes(1);
+      expect(vendorWorkingLocation.createMany).toHaveBeenCalledWith({
+        data: [],
+      });
+      vendorWorkingLocation.deleteMany.mockClear();
+      vendorWorkingLocation.createMany.mockClear();
+      await service.update(manager, 'v-1', { city: 'Delhi' });
+      expect(vendorWorkingLocation.deleteMany).not.toHaveBeenCalled();
+      expect(vendorWorkingLocation.createMany).not.toHaveBeenCalled();
+    });
+
+    it('the Owner naming the current manager needs no manager lookup', async () => {
+      await service.update(boss, 'v-1', { ownerId: manager.id });
+      expect(user.findFirst).not.toHaveBeenCalled();
+      expect(vendor.update.mock.calls[0][0].data.ownerId).toBe(manager.id);
+    });
+
+    it('a Manager naming another manager is 403 before anything is locked', async () => {
+      await expect(
+        service.update(manager, 'v-1', { ownerId: 'mgr-2' }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(queryRaw).not.toHaveBeenCalled();
+      expect(vendor.update).not.toHaveBeenCalled();
+    });
+
+    it('the Owner moving a vendor to someone who is not an active manager is 400', async () => {
+      user.findFirst.mockResolvedValue(null);
+      await expect(
+        service.update(boss, 'v-1', { ownerId: 'tl-1' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(queryRaw).not.toHaveBeenCalled();
+    });
+
+    it('the lock reads only a live vendor of this id', async () => {
+      await service.update(manager, 'v-1', { city: 'Delhi' });
+      const [strings, ...values] = queryRaw.mock.calls[0];
+      expect(strings.join('?')).toContain('"archivedAt" IS NULL');
+      expect(strings.join('?')).toContain('FOR UPDATE');
+      expect(values).toEqual(['v-1']);
+    });
+  });
+
+  describe('response edges', () => {
+    const suspension = {
+      reason: 'Duplicate submissions.',
+      fromStatus: 'ACTIVE' as const,
+      createdAt: new Date('2026-11-03T05:00:00.000Z'),
+      changedBy: row.owner,
+    };
+
+    it('shows a suspension only while the vendor is suspended', async () => {
+      vendor.findFirst.mockResolvedValue({
+        ...row,
+        status: 'ACTIVE',
+        statusChanges: [suspension],
+      });
+      expect((await service.findOne(boss, 'v-1')).suspension).toBeNull();
+    });
+
+    it('a suspended vendor with no log row has no suspension detail', async () => {
+      vendor.findFirst.mockResolvedValue({
+        ...row,
+        status: 'SUSPENDED',
+        statusChanges: [],
+      });
+      expect((await service.findOne(boss, 'v-1')).suspension).toBeNull();
+    });
+
+    it('a half-set agreement (no upload time) reads as no agreement', async () => {
+      vendor.findFirst.mockResolvedValue({
+        ...row,
+        agreementFileName: 'signed.pdf',
+        agreementMimeType: 'application/pdf',
+        agreementSizeBytes: 10,
+        agreementUploadedAt: null,
+      });
+      expect((await service.findOne(boss, 'v-1')).agreement).toBeNull();
+    });
+
+    it('a zero-byte agreement size still counts as an agreement', async () => {
+      vendor.findFirst.mockResolvedValue({
+        ...row,
+        agreementFileName: 'signed.pdf',
+        agreementMimeType: 'application/pdf',
+        agreementSizeBytes: 0,
+        agreementUploadedAt: new Date('2026-10-12T12:00:00.000Z'),
+      });
+      expect((await service.findOne(boss, 'v-1')).agreement).toMatchObject({
+        sizeBytes: 0,
+      });
+    });
+
+    it('answers the main login only, with an ISO time', async () => {
+      vendor.findFirst.mockResolvedValue({
+        ...row,
+        logins: [
+          {
+            email: 'v@agency.example',
+            createdAt: new Date('2026-10-15T10:00:00Z'),
+          },
+        ],
+      });
+      const res = await service.findOne(boss, 'v-1');
+      expect(res.login).toEqual({
+        email: 'v@agency.example',
+        createdAt: '2026-10-15T10:00:00.000Z',
+      });
+      expect(vendor.findFirst.mock.calls[0][0].select.logins).toEqual({
+        where: { isMain: true },
+        take: 1,
+        select: { email: true, createdAt: true },
+      });
+    });
+  });
+  describe('recruiter and unmapped filters, and a lock that finds no row', () => {
+    it('vendorListWhere adds the recruiter term after scope, archive and owner terms', () => {
+      const where = vendorListWhere(manager, {
+        ownerId: 'mgr-1',
+        recruiterId: 'R1',
+      });
+      expect(where).toEqual({
+        AND: [
+          vendorScope(manager),
+          { archivedAt: null },
+          { ownerId: 'mgr-1' },
+          { recruiterId: 'R1' },
+        ],
+      });
+    });
+
+    it('vendorListWhere builds unmapped and recruiterId together as written, after status', () => {
+      const where = vendorListWhere(boss, {
+        status: 'ACTIVE',
+        recruiterId: 'R1',
+        unmapped: true,
+      });
+      expect(where).toEqual({
+        AND: [
+          vendorScope(boss),
+          { archivedAt: null },
+          { status: 'ACTIVE' },
+          { recruiterId: 'R1' },
+          { recruiterId: null },
+        ],
+      });
+    });
+
+    it('vendorListWhere leaves unmapped false out', () => {
+      expect(vendorListWhere(boss, { unmapped: false })).toEqual({
+        AND: [vendorScope(boss), { archivedAt: null }],
+      });
+    });
+
+    it('vendorListSql binds the recruiter id as a parameter, never in the text', () => {
+      const sql = vendorListSql(boss, { recruiterId: 'R1-secret' });
+      expect(sql.sql).toContain('"recruiterId" =');
+      expect(sql.sql).not.toContain('R1-secret');
+      expect(sql.values).toContain('R1-secret');
+    });
+
+    it('vendorListSql unmapped adds IS NULL with no bound value, in the same order as the where', () => {
+      const sql = vendorListSql(boss, {
+        status: 'ACTIVE',
+        recruiterId: 'R1',
+        unmapped: true,
+        q: 'Deepa',
+      });
+      expect(sql.sql).toContain('"recruiterId" IS NULL');
+      const text = sql.sql;
+      expect(text.indexOf('"status"::text')).toBeLessThan(
+        text.indexOf('"recruiterId" ='),
+      );
+      expect(text.indexOf('"recruiterId" =')).toBeLessThan(
+        text.indexOf('"recruiterId" IS NULL'),
+      );
+      expect(text.indexOf('"recruiterId" IS NULL')).toBeLessThan(
+        text.indexOf('ILIKE'),
+      );
+      expect(sql.values.filter((v) => v === null)).toHaveLength(0);
+    });
+
+    it('vendorListSql scopes a Manager to their own vendors and a TL to none', () => {
+      expect(vendorListSql(manager, {}).values).toContain(manager.id);
+      expect(vendorListSql({ ...manager, role: 'TL' }, {}).sql).toContain(
+        'FALSE',
+      );
+    });
+
+    it('suspend is a 404 when the vendor was archived between the scope check and the lock', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      queryRaw.mockResolvedValue([]);
+      await expect(
+        service.suspend(manager, 'v-1', { reason: 'Duplicate submissions.' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(vendor.update).not.toHaveBeenCalled();
+      expect(vendorStatusChange.create).not.toHaveBeenCalled();
+      expect(vendorUser.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('reinstate is a 404 when the lock finds no row, writing nothing', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      queryRaw.mockResolvedValue([]);
+      await expect(
+        service.reinstate(manager, 'v-1', { reason: 'Resolved.' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(vendorStatusChange.create).not.toHaveBeenCalled();
     });
   });
 });

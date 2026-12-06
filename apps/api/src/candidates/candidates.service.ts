@@ -792,9 +792,8 @@ export class CandidatesService {
   }
 
   /**
-   * Stores the candidate's resume, replacing the one they had (D-023). The new file is
-   * written first, then the row is switched to it under a row lock, then the old file is
-   * deleted. A failed switch deletes the new file, so no row points at a missing file.
+   * Reads a resume's text and gives the fields it names, for the recruiter to check (T-1647). Nothing is stored.
+   * The upload interceptor stops a file over `RESUME_MAX_BYTES` before it is buffered.
    */
   async parseResume(
     file: UploadedResume | undefined,
@@ -823,6 +822,11 @@ export class CandidatesService {
     };
   }
 
+  /**
+   * Stores the candidate's resume, replacing the one they had (D-023). The new file is
+   * written first, then the row is switched to it under a row lock, then the old file is
+   * deleted. A failed switch deletes the new file, so no row points at a missing file.
+   */
   async uploadResume(
     caller: Caller,
     id: string,

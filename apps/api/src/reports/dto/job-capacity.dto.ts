@@ -35,7 +35,8 @@ export class SetJobCapacityDto {
     nullable: true,
     minimum: JOB_CAPACITY_MIN,
     maximum: JOB_CAPACITY_MAX,
-    description: "Open jobs at once. Null puts the person back on the agency's capacity.",
+    description:
+      "Open jobs at once. Null puts the person back on the agency's capacity.",
   })
   @ValidateIf((_, value) => value !== null)
   @IsInt({ message: 'Enter the capacity as a whole number.' })

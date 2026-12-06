@@ -9,14 +9,25 @@ import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { changeStage } from '../submissions/change-stage.js';
 import { notJoiningConfirmer } from '../submissions/submission-messages.js';
 import { onboardingOwnedClients } from '../clients/onboarding-owner.js';
-import { stageRequestWriteScope } from '../common/data-scope.js';
+import {
+  stageRequestScope,
+  stageRequestWriteScope,
+  submissionWriteScope,
+} from '../common/data-scope.js';
+import {
+  LIVE_SUBMISSION,
+  submissionSearch,
+} from '../common/live-submission.js';
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   ALREADY_PENDING,
   CONFIRM_JOINED_YOURSELF,
   NOT_JOINED_DECIDER,
   NOT_LINE_DECIDER,
+  NO_REQUEST,
   ONLY_JOINED_ASKED,
+  OUT_OF_DATE,
   approvedMoveNote,
   canDecideStageRequest,
   stageRequestAskedMessage,
@@ -855,6 +866,347 @@ describe('StageRequestsService', () => {
       await service.cancel(as('TL'), REQUEST, null);
       expect(tx.stageRequestStatusChange.create).toHaveBeenCalledWith({
         data: expect.objectContaining({ toStatus: 'CANCELLED' }),
+      });
+    });
+  });
+
+  describe('filters, writes and decisions (r2-23)', () => {
+    const tl = { ...as('TL'), reportsToId: MANAGER };
+
+    /** The notices `createNotifications` reads, with nobody told by a rule. */
+    const quietNotices = () =>
+      Object.assign(tx, {
+        user: {
+          findMany: fn().mockResolvedValue([]),
+          findUnique: fn().mockResolvedValue(null),
+        },
+        notification: { createMany: fn().mockResolvedValue({ count: 1 }) },
+        platformNotificationEvent: { findMany: fn().mockResolvedValue([]) },
+        notificationEventSetting: { findMany: fn().mockResolvedValue([]) },
+      }) as typeof tx & {
+        user: { findUnique: ReturnType<typeof vi.fn> };
+        notification: { createMany: ReturnType<typeof vi.fn> };
+      };
+
+    it('narrows the list to one status, with the scope and live-submission terms, and no to-decide term', async () => {
+      await service.list(tl, { page: 1, pageSize: 20, status: 'APPROVED' });
+      const where = prisma.stageChangeRequest.findMany.mock.calls[0][0].where;
+      expect(where.AND).toEqual([
+        stageRequestScope(tl),
+        { submission: LIVE_SUBMISSION },
+        { status: 'APPROVED' },
+      ]);
+      expect(prisma.stageChangeRequest.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('searches the list by candidate or requirement text and adds no status term', async () => {
+      await service.list(tl, { page: 2, pageSize: 5, q: 'Deepa' });
+      const args = prisma.stageChangeRequest.findMany.mock.calls[0][0];
+      expect(args.where.AND).toEqual([
+        stageRequestScope(tl),
+        { submission: LIVE_SUBMISSION },
+        { submission: submissionSearch('Deepa') },
+      ]);
+      expect(args.skip).toBe(5);
+      expect(args.take).toBe(5);
+      expect(args.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+    });
+
+    it('lists an empty page past the end with the total', async () => {
+      prisma.stageChangeRequest.findMany.mockResolvedValue([]);
+      prisma.stageChangeRequest.count.mockResolvedValue(3);
+      const out = await service.list(tl, { page: 9, pageSize: 20 });
+      expect(out).toEqual({ items: [], total: 3, page: 9, pageSize: 20 });
+    });
+
+    describe('create races and the stored request', () => {
+      const recruiter = { ...as('RECRUITER'), id: RECRUITER, reportsToId: ME };
+      const submission = {
+        id: SUBMISSION,
+        stage: 'SCREENING',
+        candidate: { name: 'Ravi' },
+        requirement: { client: ONBOARDED },
+      };
+      const ask = { submissionId: SUBMISSION, stage: 'SELECTED' } as const;
+
+      const raise = () => {
+        const t = quietNotices();
+        Object.assign(t, {
+          stageChangeRequest: {
+            ...t.stageChangeRequest,
+            findFirst: fn().mockResolvedValue(null),
+            create: fn().mockResolvedValue({ id: REQUEST }),
+          },
+        });
+        prisma.submission.findFirst.mockResolvedValueOnce(submission);
+        prisma.stageChangeRequest.findFirst
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(requestRow());
+        return t as typeof t & {
+          stageChangeRequest: { create: ReturnType<typeof vi.fn> };
+        };
+      };
+
+      it('looks the submission up inside the write scope of live submissions', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(null);
+        await expect(service.create(recruiter, ask)).rejects.toThrow(
+          NotFoundException,
+        );
+        expect(prisma.submission.findFirst.mock.calls[0][0].where).toEqual({
+          AND: [
+            { id: SUBMISSION },
+            submissionWriteScope(recruiter),
+            LIVE_SUBMISSION,
+          ],
+        });
+      });
+
+      it('answers 409 when two requests race to the pending index', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(submission);
+        prisma.stageChangeRequest.findFirst.mockResolvedValueOnce(null);
+        prisma.$transaction.mockRejectedValueOnce(
+          new Prisma.PrismaClientKnownRequestError('x', {
+            code: 'P2002',
+            clientVersion: '7',
+          }),
+        );
+        await expect(service.create(recruiter, ask)).rejects.toThrow(
+          new ConflictException(ALREADY_PENDING),
+        );
+      });
+
+      it('rethrows any other error from the transaction unchanged', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(submission);
+        prisma.stageChangeRequest.findFirst.mockResolvedValueOnce(null);
+        const boom = new Error('db down');
+        prisma.$transaction.mockRejectedValueOnce(boom);
+        await expect(service.create(recruiter, ask)).rejects.toBe(boom);
+      });
+
+      it('stores a null status when the request names none, and takes the requester from the session', async () => {
+        const t = raise();
+        await service.create(recruiter, { ...ask, note: 'Offer accepted.' });
+        expect(t.stageChangeRequest.create).toHaveBeenCalledWith({
+          data: {
+            submissionId: SUBMISSION,
+            requestedById: RECRUITER,
+            fromStage: 'SCREENING',
+            toStage: 'SELECTED',
+            toStatus: null,
+            rejectionReasonId: null,
+            statusChanges: {
+              create: {
+                fromStatus: null,
+                toStatus: 'PENDING',
+                changedById: RECRUITER,
+                note: 'Offer accepted.',
+              },
+            },
+          },
+          select: { id: true },
+        });
+      });
+    });
+
+    describe('decide', () => {
+      it('reads the request through the write scope, so a request out of reach is 404 before any role check', async () => {
+        prisma.stageChangeRequest.findFirst.mockResolvedValueOnce(null);
+        await expect(
+          service.decide(tl, REQUEST, 'APPROVED', null),
+        ).rejects.toThrow(new NotFoundException(NO_REQUEST));
+        expect(
+          prisma.stageChangeRequest.findFirst.mock.calls[0][0].where,
+        ).toEqual({
+          AND: [
+            { id: REQUEST },
+            stageRequestWriteScope(tl),
+            { submission: LIVE_SUBMISSION },
+          ],
+        });
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('is a 409 for an out-of-date request, writing nothing', async () => {
+        prisma.stageChangeRequest.findFirst.mockResolvedValueOnce(
+          requestRow('OUT_OF_DATE'),
+        );
+        await expect(
+          service.decide(as('TL'), REQUEST, 'APPROVED', null),
+        ).rejects.toThrow(new ConflictException(OUT_OF_DATE));
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('approves: guards the update by PENDING, logs the change, moves the stage and tells the requester', async () => {
+        const t = quietNotices();
+        vi.mocked(changeStage).mockClear();
+        prisma.stageChangeRequest.findFirst
+          .mockResolvedValueOnce(requestRow())
+          .mockResolvedValueOnce(requestRow('APPROVED'));
+        await service.decide(as('TL'), REQUEST, 'APPROVED', 'Go ahead.');
+        expect(t.stageChangeRequest.updateMany).toHaveBeenCalledWith({
+          where: { id: REQUEST, status: 'PENDING' },
+          data: { status: 'APPROVED' },
+        });
+        expect(t.stageRequestStatusChange.create).toHaveBeenCalledWith({
+          data: {
+            requestId: REQUEST,
+            fromStatus: 'PENDING',
+            toStatus: 'APPROVED',
+            changedById: ME,
+            note: 'Go ahead.',
+          },
+        });
+        expect(changeStage).toHaveBeenCalledWith(
+          t,
+          expect.objectContaining({
+            submissionId: SUBMISSION,
+            from: 'SCREENING',
+            to: 'SELECTED',
+            changedById: ME,
+            note: 'Approved request from Deepa: Offer accepted.',
+          }),
+        );
+        expect(t.notification.createMany).toHaveBeenCalledWith({
+          data: [
+            expect.objectContaining({
+              userId: RECRUITER,
+              kind: 'STAGE_CHANGE_DECIDED',
+              message: 'Deepa approved moving Ravi to Selected. Go ahead.',
+            }),
+          ],
+          skipDuplicates: undefined,
+        });
+      });
+
+      it('rejects without moving the stage or checking the move, and puts the note in the notice', async () => {
+        const t = quietNotices();
+        vi.mocked(changeStage).mockClear();
+        prisma.stageChangeRequest.findFirst
+          .mockResolvedValueOnce(requestRow())
+          .mockResolvedValueOnce(requestRow('REJECTED'));
+        await service.decide(as('TL'), REQUEST, 'REJECTED', 'No fit.');
+        expect(changeStage).not.toHaveBeenCalled();
+        expect(t.submission.findUniqueOrThrow).not.toHaveBeenCalled();
+        expect(t.stageRequestStatusChange.create.mock.calls[0][0].data).toEqual(
+          {
+            requestId: REQUEST,
+            fromStatus: 'PENDING',
+            toStatus: 'REJECTED',
+            changedById: ME,
+            note: 'No fit.',
+          },
+        );
+        expect(t.notification.createMany.mock.calls[0][0].data[0].message).toBe(
+          'Deepa rejected moving Ravi to Selected. No fit.',
+        );
+      });
+
+      it('answers 403 with the Joined sentence for a Team Lead who is not the onboarding owner', async () => {
+        prisma.stageChangeRequest.findFirst.mockResolvedValueOnce(
+          requestRow('PENDING', ME, 'JOINED'),
+        );
+        await expect(
+          service.decide(as('TL'), REQUEST, 'APPROVED', null),
+        ).rejects.toThrow(new ForbiddenException(NOT_JOINED_DECIDER));
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('cancel', () => {
+      const asker = { ...as('RECRUITER'), id: RECRUITER };
+
+      it('cancels the requester’s own pending request with no stage move and no notice', async () => {
+        const t = quietNotices();
+        vi.mocked(changeStage).mockClear();
+        prisma.stageChangeRequest.findFirst
+          .mockResolvedValueOnce(requestRow())
+          .mockResolvedValueOnce(requestRow('CANCELLED'));
+        const out = await service.cancel(asker, REQUEST, 'Changed my mind.');
+        expect(t.stageChangeRequest.updateMany).toHaveBeenCalledWith({
+          where: { id: REQUEST, status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        });
+        expect(t.stageRequestStatusChange.create).toHaveBeenCalledWith({
+          data: {
+            requestId: REQUEST,
+            fromStatus: 'PENDING',
+            toStatus: 'CANCELLED',
+            changedById: RECRUITER,
+            note: 'Changed my mind.',
+          },
+        });
+        expect(changeStage).not.toHaveBeenCalled();
+        expect(t.notification.createMany).not.toHaveBeenCalled();
+        expect(out.status).toBe('CANCELLED');
+      });
+
+      it('is a 409 for an already decided request, changing nothing', async () => {
+        prisma.stageChangeRequest.findFirst.mockResolvedValueOnce(
+          requestRow('APPROVED'),
+        );
+        await expect(service.cancel(asker, REQUEST, null)).rejects.toThrow(
+          new ConflictException('This request is already approved.'),
+        );
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('is a 404 for a request out of the write scope', async () => {
+        prisma.stageChangeRequest.findFirst.mockResolvedValueOnce(null);
+        await expect(service.cancel(asker, REQUEST, null)).rejects.toThrow(
+          NotFoundException,
+        );
+      });
+    });
+
+    describe('the response of a request', () => {
+      it('shows no decision while pending', async () => {
+        const [item] = (
+          await service.list(as('BOSS'), { page: 1, pageSize: 20 })
+        ).items;
+        expect(item).toMatchObject({
+          status: 'PENDING',
+          decidedBy: null,
+          decidedAt: null,
+          decisionNote: null,
+          note: 'Offer accepted.',
+          canDecide: true,
+          canCancel: false,
+          requestedAt: WHEN.toISOString(),
+        });
+      });
+
+      it('reports a cancel as the decision, with nobody left to decide', async () => {
+        const cancelled = requestRow('CANCELLED');
+        cancelled.statusChanges.push({
+          note: 'Changed my mind.',
+          createdAt: WHEN,
+          changedBy: cancelled.statusChanges[0].changedBy,
+        });
+        prisma.stageChangeRequest.findMany.mockResolvedValueOnce([cancelled]);
+        const [item] = (
+          await service.list(as('BOSS'), { page: 1, pageSize: 20 })
+        ).items;
+        expect(item).toMatchObject({
+          status: 'CANCELLED',
+          decidedBy: { id: RECRUITER },
+          decisionNote: 'Changed my mind.',
+          canDecide: false,
+          canCancel: false,
+        });
+      });
+
+      it('never lets a Recruiter decide, even when the request reports to them', async () => {
+        const mine = { ...as('RECRUITER'), id: ME };
+        const [item] = (await service.list(mine, { page: 1, pageSize: 20 }))
+          .items;
+        expect(item.canDecide).toBe(false);
+      });
+    });
+
+    it('adds no Joined branch to the to-decide rule when the caller owns no onboarding', () => {
+      expect(toDecideWhere(as('RECRUITER'))).toEqual({
+        toStage: { not: 'JOINED' },
+        requestedBy: { reportsToId: ME },
       });
     });
   });

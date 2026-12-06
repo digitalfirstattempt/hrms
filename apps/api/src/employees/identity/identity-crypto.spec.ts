@@ -208,3 +208,102 @@ describe('blindIndex', () => {
     expect(candidates).toContain(blindIndex(ring, 'x', 'c'));
   });
 });
+
+describe('identity-crypto gaps', () => {
+  const k = key();
+  const ring = parseKeyRing(`1:${k}`, '1');
+  // A ring built by hand, which `parseKeyRing` would never return: the writing key is missing.
+  const broken = {
+    keys: new Map([['1', Buffer.from(k, 'base64')]]),
+    writeKeyId: '2',
+  };
+
+  it('refuses to encrypt or index with a writing key that is not in the ring, saying nothing about the value', () => {
+    expect(() => encryptField(broken, PLAIN, AAD)).toThrow(
+      'The writing key is not in the key ring.',
+    );
+    expect(() => blindIndex(broken, PLAIN, 'ctx')).toThrow(
+      'The key is not in the key ring.',
+    );
+    for (const run of [
+      () => encryptField(broken, PLAIN, AAD),
+      () => blindIndex(broken, PLAIN, 'ctx'),
+    ]) {
+      try {
+        run();
+        expect.unreachable();
+      } catch (error) {
+        expect((error as Error).message).not.toContain(PLAIN);
+      }
+    }
+  });
+
+  it('refuses a stored value with three or five parts, with the generic message', () => {
+    for (const stored of ['1.a.b', '1.a.b.c.d']) {
+      try {
+        decryptField(ring, stored, AAD);
+        expect.unreachable();
+      } catch (error) {
+        expect(error).toBeInstanceOf(IdentityDecryptError);
+        expect((error as Error).message).toBe(
+          'A stored identity value could not be decrypted.',
+        );
+      }
+    }
+  });
+
+  it('refuses an IV of 11 bytes and a tag of 15 or 17 bytes, and takes the exact 12 and 16', () => {
+    const [id, iv, tag, body] = encryptField(ring, PLAIN, AAD).split('.') as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const bytes = (value: string) => Buffer.from(value, 'base64');
+    const b64 = (value: Buffer) => value.toString('base64');
+    expect(bytes(iv)).toHaveLength(12);
+    expect(bytes(tag)).toHaveLength(16);
+    const cases = [
+      [id, b64(bytes(iv).subarray(0, 11)), tag, body],
+      [id, b64(Buffer.concat([bytes(iv), Buffer.from([0])])), tag, body],
+      [id, iv, b64(bytes(tag).subarray(0, 15)), body],
+      [id, iv, b64(Buffer.concat([bytes(tag), Buffer.from([0])])), body],
+    ];
+    for (const parts of cases) {
+      expect(() => decryptField(ring, parts.join('.'), AAD)).toThrow(
+        IdentityDecryptError,
+      );
+    }
+    expect(decryptField(ring, [id, iv, tag, body].join('.'), AAD)).toBe(PLAIN);
+  });
+
+  it('refuses a key id that is not in the ring before any crypto work', () => {
+    const stored = encryptField(ring, PLAIN, AAD).split('.');
+    stored[0] = 'zz';
+    expect(() => decryptField(ring, stored.join('.'), AAD)).toThrow(
+      IdentityDecryptError,
+    );
+  });
+
+  it('keyIdOf and blindIndexKeyIdOf at the boundaries', () => {
+    expect(keyIdOf('1.a.b')).toBeNull();
+    expect(keyIdOf('.a.b.c')).toBeNull();
+    expect(keyIdOf('1.a.b.c')).toBe('1');
+    expect(keyIdOf('1.a.b.c.d')).toBeNull();
+    expect(blindIndexKeyIdOf('1.abcdef')).toBe('1');
+    expect(blindIndexKeyIdOf('a.b.c')).toBeNull();
+    expect(blindIndexKeyIdOf('.abc')).toBeNull();
+    expect(blindIndexKeyIdOf('abc')).toBeNull();
+  });
+
+  it('refuses a trailing comma and a key one byte short', () => {
+    expect(() => parseKeyRing(`1:${k},`, '1')).toThrow(
+      'FIELD_ENCRYPTION_KEYS must be a comma-separated list',
+    );
+    const short = randomBytes(31).toString('base64');
+    expect(() => parseKeyRing(`1:${short}`, '1')).toThrow(
+      'must be the base64 of exactly 32 bytes',
+    );
+    expect(() => parseKeyRing(`1:${short}`, '1')).not.toThrow(short);
+  });
+});

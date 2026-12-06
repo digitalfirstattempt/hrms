@@ -113,7 +113,12 @@ export async function storedScope(
         scopeUserId: null,
       };
     case 'DEPARTMENT': {
-      if (department === null || extra('department')) {
+      // A blank department would store a key no person has, so the rule could never apply.
+      if (
+        department === null ||
+        departmentKey(department) === '' ||
+        extra('department')
+      ) {
         throw new BadRequestException('Enter the department only.');
       }
       return {
@@ -148,6 +153,12 @@ export async function storedScope(
         scopeLabel: null,
         scopeUserId: person.id,
       };
+    }
+    default: {
+      // Fail closed: a kind this switch does not know must never be stored as a scope.
+      const unknownKind: never = kind;
+      void unknownKind;
+      throw new BadRequestException('Choose who the rules apply to.');
     }
   }
 }

@@ -362,7 +362,7 @@ export class ClientsService {
     caller: Pick<Caller, 'agencyId' | 'role'>,
     items: ClientResponse[],
   ): Promise<ClientResponse[]> {
-    if (caller.role === 'BOSS') return items;
+    if (isOwner(caller.role)) return items;
     const hidden = await hiddenFieldIds(
       this.prisma,
       caller.agencyId,
@@ -393,7 +393,7 @@ export class ClientsService {
         agencyId: caller.agencyId,
         entity: 'CLIENT',
         archivedAt: null,
-        ...(caller.role !== 'BOSS'
+        ...(!isOwner(caller.role)
           ? { NOT: { hiddenFromRoles: { has: caller.role } } }
           : {}),
       },

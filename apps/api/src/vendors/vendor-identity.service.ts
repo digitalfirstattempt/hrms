@@ -248,13 +248,7 @@ export class VendorIdentityService {
     vendorId: string,
     dto: UpdateVendorIdentityDto,
   ): Promise<VendorIdentityResponse> {
-    const vendor = await findVendorInScope(
-      this.prisma,
-      caller,
-      vendorId,
-      { vendorType: true },
-      true,
-    );
+    await findVendorInScope(this.prisma, caller, vendorId, { id: true }, true);
     const row = await this.prisma.$transaction(async (tx) => {
       const locked = await lockVendor(tx, vendorId);
       if (
@@ -266,7 +260,7 @@ export class VendorIdentityService {
       return this.apply(tx, {
         vendorId,
         agencyId: caller.agencyId,
-        vendorType: vendor.vendorType,
+        vendorType: locked.vendorType,
         dto,
         writer: { staffId: caller.id },
         kind: 'CHANGED',
@@ -382,7 +376,10 @@ export class VendorIdentityService {
     if (status === 'NOT_SUBMITTED') return null;
     if (status === 'APPROVED') return IDENTITY_LOCKED_APPROVED;
     if (status === 'REJECTED') return IDENTITY_LOCKED_REJECTED;
-    const documents = registrationDocumentsFor(vendorType);
+    // A KYC file of its type: any file of a named kind, and for OTHER the one the type sends (by label).
+    const kycFiles = registrationDocumentsFor(vendorType).map((d) =>
+      d.kind === 'OTHER' ? { kind: d.kind, label: d.label } : { kind: d.kind },
+    );
     const [failed, corrections] = await Promise.all([
       db.vendorVerificationStep.count({
         where: {
@@ -391,21 +388,11 @@ export class VendorIdentityService {
           status: 'FAILED',
         },
       }),
-      db.vendorDocumentRequest.findMany({
-        where: {
-          vendorId,
-          status: 'CORRECTION_NEEDED',
-          kind: { in: [...new Set(documents.map((d) => d.kind))] },
-        },
-        select: { kind: true, label: true },
-        take: 20,
+      db.vendorDocumentRequest.count({
+        where: { vendorId, status: 'CORRECTION_NEEDED', OR: kycFiles },
       }),
     ]);
-    const kycCorrection = corrections.some((r) =>
-      documents.some(
-        (d) => d.kind === r.kind && (d.kind !== 'OTHER' || d.label === r.label),
-      ),
-    );
+    const kycCorrection = corrections > 0;
     return failed > 0 || kycCorrection ? null : IDENTITY_LOCKED_IN_REVIEW;
   }
 
@@ -690,6 +677,7 @@ export class VendorIdentityService {
       for (const row of rows) {
         const data: Partial<Record<CipherColumn, string>> = {};
         const kept = new Set<string>();
+        const unreadable = new Set<VendorIdentitySecretField>();
         for (const field of VENDOR_IDENTITY_SECRET_FIELDS) {
           const column = CIPHER_COLUMN[field];
           const stored = row[column];
@@ -709,6 +697,7 @@ export class VendorIdentityService {
           } catch (error) {
             if (!(error instanceof IdentityDecryptError)) throw error;
             report.failed += 1;
+            unreadable.add(field);
             if (keyId !== null) kept.add(keyId);
             this.logger.error(
               `The ${field} value of vendor ${row.vendorId} could not be decrypted; it was left as it is.`,
@@ -738,6 +727,13 @@ export class VendorIdentityService {
             );
           } catch (error) {
             if (!(error instanceof IdentityDecryptError)) throw error;
+            // A value on the writing key is never decrypted above, so this is where it first shows as unreadable.
+            if (!unreadable.has(field)) {
+              report.failed += 1;
+              this.logger.error(
+                `The ${field} value of vendor ${row.vendorId} could not be decrypted to rebuild its blind index; it was left as it is.`,
+              );
+            }
           }
         }
         if (columns.length > 0 || Object.keys(blindData).length > 0) {

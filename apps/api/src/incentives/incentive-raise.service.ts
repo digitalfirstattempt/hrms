@@ -519,7 +519,7 @@ export class IncentiveRaiseService {
       }
     } catch (error) {
       this.logger.warn(
-        `Receipts incentives were not raised on payment; the next sweep raises them. ${String(error)}`,
+        `Receipts incentives were not raised on payment; the next sweep raises them. ${error instanceof Error ? error.name : 'unknown error'}`,
       );
     }
     return result;
@@ -1187,25 +1187,34 @@ export class IncentiveRaiseService {
     const firstMonth = fromDbDate(rule.activeFrom);
     const from = firstMonth > earliest ? firstMonth : earliest;
     if (from >= thisMonth) return { raised: 0, noFee: 0 };
-    const joinings = await this.prisma.joining.findMany({
-      where: {
-        AND: [
-          JOINED_JOINING,
-          { joiningDate: { gte: toDbDate(from), lt: toDbDate(thisMonth) } },
-          {
-            submission: {
-              requirement: { client: { agencyId: rule.agencyId } },
+    // A person's month must be counted whole, so every page is read before the months are grouped.
+    const joinings: JoiningRow[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await this.prisma.joining.findMany({
+        where: {
+          AND: [
+            JOINED_JOINING,
+            { joiningDate: { gte: toDbDate(from), lt: toDbDate(thisMonth) } },
+            {
+              submission: {
+                requirement: { client: { agencyId: rule.agencyId } },
+              },
             },
-          },
-          ...(rule.clientId
-            ? [{ submission: { requirement: { clientId: rule.clientId } } }]
-            : []),
-        ],
-      },
-      select: JOINING_SELECT,
-      orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
-      take: RAISE_BATCH,
-    });
+            ...(rule.clientId
+              ? [{ submission: { requirement: { clientId: rule.clientId } } }]
+              : []),
+          ],
+        },
+        select: JOINING_SELECT,
+        orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
+        take: RAISE_BATCH,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      joinings.push(...page);
+      if (page.length < RAISE_BATCH) break;
+      cursor = page[page.length - 1]?.id;
+    }
     /** A person's joinings in a month; the month waits until every one of them has matured. */
     const groups = new Map<
       string,

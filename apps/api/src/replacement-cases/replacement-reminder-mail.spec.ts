@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BadGatewayException,
   ConflictException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { joiningWriteScope } from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import {
   MAIL_NOT_SET_UP,
   MAIL_SEND_FAILED,
@@ -200,5 +203,200 @@ describe('ReplacementReminderMailService (T-1719)', () => {
     const { service, create } = make(row());
     create.mockRejectedValue(new Error('db down'));
     expect(await service.send(caller, 'c1')).toEqual({ recipients: 3 });
+  });
+});
+
+describe('ReplacementReminderMailService branches (r2-20)', () => {
+  const caller = {
+    id: 'u',
+    role: 'TL',
+    reportsToId: null,
+    agencyId: 'a',
+    recordScope: null,
+    branch: null,
+  } as const;
+  const row = (
+    over: {
+      vendor?: { contactEmail: string } | null;
+      manager?: { email: string; archivedAt: Date | null };
+    } = {},
+  ) => ({
+    id: 'c1',
+    status: 'OPEN',
+    deadlineOn: new Date('2026-11-20T00:00:00Z'),
+    originalJoining: {
+      submission: {
+        owner: { email: base.recruiterEmail },
+        candidate: {
+          name: 'Deepa',
+          vendor:
+            over.vendor === undefined
+              ? { contactEmail: base.vendorEmail }
+              : over.vendor,
+        },
+        requirement: {
+          client: {
+            name: 'Acme',
+            manager: over.manager ?? {
+              email: base.managerEmail,
+              archivedAt: null,
+            },
+          },
+        },
+      },
+    },
+  });
+  function make(found: unknown = row()) {
+    const findFirst = vi.fn().mockResolvedValue(found);
+    const send = vi.fn().mockResolvedValue({ messageId: 'm1' });
+    const create = vi.fn().mockResolvedValue({});
+    const service = new ReplacementReminderMailService(
+      {
+        replacementCase: { findFirst },
+        replacementReminderEmail: { create },
+      } as unknown as PrismaService,
+      { isSetUp: () => true, send } as unknown as MailService,
+    );
+    return { service, findFirst, send, create };
+  }
+  const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+  afterEach(() => warn.mockClear());
+
+  it('reads the case under the joining write scope and the live rule', async () => {
+    const { service, findFirst } = make();
+    await service.send(caller, 'c1');
+    expect(findFirst.mock.calls[0]![0].where).toEqual({
+      AND: [
+        { id: 'c1' },
+        {
+          originalJoining: {
+            AND: [joiningWriteScope(caller), { submission: LIVE_SUBMISSION }],
+          },
+        },
+      ],
+    });
+  });
+
+  it('sends without a vendor address when the candidate has no vendor', async () => {
+    const { service, send, create } = make(row({ vendor: null }));
+    expect(await service.send(caller, 'c1')).toEqual({ recipients: 2 });
+    expect(send.mock.calls[0]![0].to).toBe('rec@example.test');
+    expect(create.mock.calls[0]![0].data.toEmails).toBe('rec@example.test');
+  });
+
+  it('leaves an archived Manager out of CC and keeps an active one', async () => {
+    const archived = make(
+      row({ manager: { email: base.managerEmail, archivedAt: new Date() } }),
+    );
+    expect(await archived.service.send(caller, 'c1')).toEqual({
+      recipients: 2,
+    });
+    expect(archived.send.mock.calls[0]![0].cc).toEqual([]);
+    expect(archived.create.mock.calls[0]![0].data.ccEmails).toBe('');
+    const active = make();
+    await active.service.send(caller, 'c1');
+    expect(active.send.mock.calls[0]![0].cc).toEqual(['mgr@example.test']);
+    expect(active.create.mock.calls[0]![0].data.ccEmails).toBe(
+      'mgr@example.test',
+    );
+  });
+
+  it('counts the To list plus the CC list', async () => {
+    const both = make();
+    expect(await both.service.send(caller, 'c1')).toEqual({ recipients: 3 });
+    const recruiterOnly = make(
+      row({
+        vendor: null,
+        manager: { email: base.managerEmail, archivedAt: new Date() },
+      }),
+    );
+    expect(await recruiterOnly.service.send(caller, 'c1')).toEqual({
+      recipients: 1,
+    });
+  });
+
+  it('stores the SENT row with no error, and a null relay id when the relay gives none', async () => {
+    const withId = make();
+    await withId.service.send(caller, 'c1');
+    expect(withId.create.mock.calls[0]![0].data).toMatchObject({
+      status: 'SENT',
+      error: null,
+      providerMessageId: 'm1',
+      subject: expect.stringContaining('Deepa at Acme'),
+    });
+    const noId = make();
+    noId.send.mockResolvedValue({});
+    await noId.service.send(caller, 'c1');
+    expect(noId.create.mock.calls[0]![0].data.providerMessageId).toBeNull();
+    const noReply = make();
+    noReply.send.mockResolvedValue(undefined);
+    expect(await noReply.service.send(caller, 'c1')).toEqual({ recipients: 3 });
+    expect(noReply.create.mock.calls[0]![0].data.providerMessageId).toBeNull();
+  });
+
+  it('logs the relay reason, not the stored row, when the relay refuses', async () => {
+    const failing = make();
+    failing.send.mockRejectedValue(new MailSendError('relay down'));
+    await expect(failing.service.send(caller, 'c1')).rejects.toThrow(
+      new BadGatewayException('The email could not be sent. Try again later.'),
+    );
+    expect(warn).toHaveBeenCalledWith(
+      'Replacement reminder email failed: relay down',
+    );
+    const data = failing.create.mock.calls[0]![0].data;
+    expect(data).toMatchObject({
+      status: 'FAILED',
+      error: MAIL_SEND_FAILED,
+      providerMessageId: null,
+    });
+    expect(JSON.stringify(data)).not.toContain('relay down');
+  });
+
+  it('logs "unknown error" and still answers 502 for an error that is not a MailSendError', async () => {
+    const { service, send, create } = make();
+    send.mockRejectedValue(new Error('socket hang up'));
+    await expect(service.send(caller, 'c1')).rejects.toBeInstanceOf(
+      BadGatewayException,
+    );
+    expect(warn).toHaveBeenCalledWith(
+      'Replacement reminder email failed: unknown error',
+    );
+    expect(create.mock.calls[0]![0].data).toMatchObject({
+      status: 'FAILED',
+      error: MAIL_SEND_FAILED,
+    });
+    expect(JSON.stringify(create.mock.calls[0]![0].data)).not.toContain(
+      'socket hang up',
+    );
+  });
+
+  it('passes a Conflict from the mail service through, with no history row and no 502', async () => {
+    const { service, send, create } = make();
+    send.mockRejectedValue(new ConflictException(MAIL_NOT_SET_UP));
+    const error = await service.send(caller, 'c1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).message).toBe(MAIL_NOT_SET_UP);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('answers 502 even when the FAILED history row cannot be written, and logs it', async () => {
+    const { service, send, create } = make();
+    send.mockRejectedValue(new MailSendError('relay down'));
+    create.mockRejectedValue(new Error('db down'));
+    await expect(service.send(caller, 'c1')).rejects.toBeInstanceOf(
+      BadGatewayException,
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Replacement reminder send history not saved'),
+    );
+  });
+
+  it('writes no history row and sends nothing for a 404', async () => {
+    const { service, send, create } = make(null);
+    await expect(service.send(caller, 'c1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(send).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 });

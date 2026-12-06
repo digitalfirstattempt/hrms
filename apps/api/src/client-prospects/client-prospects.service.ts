@@ -1,4 +1,4 @@
-import { canManage, normalizePhone } from '@fa/shared';
+import { canManage, isOwner, normalizePhone } from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -265,7 +265,7 @@ export class ClientProspectsService {
           city: prospect.location,
           ...(prospect.clientType ? { serviceType: prospect.clientType } : {}),
           // A prospect a TL or Recruiter works (a routed inquiry, D-2250) gets the converting manager.
-          ...(caller.role === 'BOSS' && canManage(prospect.owner.role)
+          ...(isOwner(caller.role) && canManage(prospect.owner.role)
             ? { managerId: prospect.ownerId }
             : {}),
         },

@@ -357,13 +357,19 @@ export class VendorDocumentRequestsService {
     await this.assertVisible(caller, vendorId, id);
     const file = await openVersion(this.prisma, this.storage, id, fileId);
     // A vendor's KYC upload opened by staff (T-2154, D-22154b).
-    await recordSensitiveRead(
-      this.prisma,
-      caller.id,
-      'VENDOR_DOCUMENT',
-      { vendorId },
-      fileId,
-    );
+    try {
+      await recordSensitiveRead(
+        this.prisma,
+        caller.id,
+        'VENDOR_DOCUMENT',
+        { vendorId },
+        fileId,
+      );
+    } catch (error) {
+      // The caller never gets the stream, so it must not stay open on the file.
+      file.stream.destroy();
+      throw error;
+    }
     return file;
   }
 
@@ -380,6 +386,8 @@ export class VendorDocumentRequestsService {
     await this.assertWritable(caller, vendorId);
     await this.assertVisible(caller, vendorId, id);
     await this.prisma.$transaction(async (tx) => {
+      // The vendor row first, then the request (D-334): a rejection that commits after `assertWritable` is seen here.
+      await lockVendorOpen(tx, vendorId);
       const locked = await lockRequest(tx, id, vendorId);
       await run(tx, locked);
     });

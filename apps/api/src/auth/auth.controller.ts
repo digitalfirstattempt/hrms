@@ -112,8 +112,12 @@ export class AuthController {
   ): Promise<void> {
     const name = sessionCookieName(this.config, SESSION_COOKIE);
     const token: unknown = req.cookies?.[name];
-    if (typeof token === 'string') await this.auth.endSession(token);
-    res.clearCookie(name, sessionCookieOptions(this.config));
+    try {
+      if (typeof token === 'string') await this.auth.endSession(token);
+    } finally {
+      // The browser forgets the session even when the database could not end it; the error still reaches the caller.
+      res.clearCookie(name, sessionCookieOptions(this.config));
+    }
   }
 
   @Get('me')

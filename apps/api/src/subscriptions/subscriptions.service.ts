@@ -478,37 +478,44 @@ export class SubscriptionsService {
     });
     for (const { id, agencyId } of due) {
       try {
-        await this.prisma.$transaction(async (tx) => {
-          const row = await this.lock(tx, agencyId);
-          if (row.id !== id || row.currentPeriodEnd > now) return;
-          if (row.status === 'TRIALING') {
-            await this.apply(
-              tx,
-              row,
-              { status: 'EXPIRED' },
-              'TRIAL_EXPIRED',
-              null,
-            );
-            result.expired += 1;
-          } else if (row.status === 'ACTIVE' && row.cancelAtPeriodEnd) {
-            await this.apply(
-              tx,
-              row,
-              {
-                status: 'CANCELLED',
-                pendingPlanId: null,
-                pendingInterval: null,
-              },
-              'CANCELLED',
-              null,
-            );
-            result.ended += 1;
-          } else if (row.status === 'ACTIVE') {
-            await this.renewIn(tx, row, null);
-            result.renewed += 1;
-            renewedAgencies.push(agencyId);
-          }
-        });
+        // Counted only after the transaction commits, so a failed commit neither inflates the result nor invoices.
+        const outcome = await this.prisma.$transaction(
+          async (tx): Promise<'expired' | 'ended' | 'renewed' | null> => {
+            const row = await this.lock(tx, agencyId);
+            if (row.id !== id || row.currentPeriodEnd > now) return null;
+            if (row.status === 'TRIALING') {
+              await this.apply(
+                tx,
+                row,
+                { status: 'EXPIRED' },
+                'TRIAL_EXPIRED',
+                null,
+              );
+              return 'expired';
+            }
+            if (row.status === 'ACTIVE' && row.cancelAtPeriodEnd) {
+              await this.apply(
+                tx,
+                row,
+                {
+                  status: 'CANCELLED',
+                  pendingPlanId: null,
+                  pendingInterval: null,
+                },
+                'CANCELLED',
+                null,
+              );
+              return 'ended';
+            }
+            if (row.status === 'ACTIVE') {
+              await this.renewIn(tx, row, null);
+              return 'renewed';
+            }
+            return null;
+          },
+        );
+        if (outcome) result[outcome] += 1;
+        if (outcome === 'renewed') renewedAgencies.push(agencyId);
       } catch (error) {
         this.logger.error(
           `Subscription ${id} could not be settled: ${error instanceof Error ? error.name : 'unknown error'}`,

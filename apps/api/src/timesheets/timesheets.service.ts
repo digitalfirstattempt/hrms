@@ -233,6 +233,7 @@ export class TimesheetsService {
     const where: Prisma.EmployeeDeploymentWhereInput = {
       AND: [
         employeeDeploymentScope(caller),
+        { client: { archivedAt: null } },
         { startsOn: { lte: toDbDate(monthEndOf(first)) } },
         { OR: [{ endsOn: null }, { endsOn: { gte: month } }] },
         { timesheets: { none: { month, status: 'CLIENT_APPROVED' } } },
@@ -422,6 +423,7 @@ export class TimesheetsService {
         fromDbDate(row.startsOn),
         fromDbDate(row.endsOn),
       );
+      if (expected.length === 0) throw new ConflictException(NOT_IN_MONTH);
       if (expected.some((day) => day >= indiaDay(new Date()))) {
         throw new ConflictException(NOT_PAST);
       }
@@ -529,8 +531,12 @@ export class TimesheetsService {
       });
       return { ...row, createdAt: row.createdAt.toISOString() };
     } catch (error) {
-      // No row points at the file, so it would be an orphan.
-      await this.storage.remove(key);
+      // No row points at the file, so it would be an orphan. A failed cleanup must not replace the real error.
+      await this.storage.remove(key).catch((removeError: unknown) => {
+        this.logger.error(
+          `Timesheet evidence file ${key} was not removed: ${removeError instanceof Error ? removeError.name : 'unknown error'}.`,
+        );
+      });
       throw error;
     }
   }

@@ -97,6 +97,8 @@ export class SupportRequestsService {
     dto: RaiseSupportRequestDto,
   ): Promise<SupportRequestResponse> {
     const id = await this.prisma.$transaction(async (tx) => {
+      // The limit is counted and written under one lock on the agency row, so parallel raises cannot all pass it.
+      await tx.$queryRaw`SELECT "id" FROM "agencies" WHERE "id" = ${caller.agencyId} FOR UPDATE`;
       const live = await tx.supportRequest.count({
         where: {
           agencyId: caller.agencyId,

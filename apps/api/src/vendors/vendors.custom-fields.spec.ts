@@ -186,6 +186,23 @@ describe('VendorsService custom fields', () => {
       );
     });
 
+    it('an empty customFields object reads no definitions and still writes an empty value', async () => {
+      await service.create(boss, { ...createDto, customFields: {} });
+      expect(customField.findMany).not.toHaveBeenCalled();
+      expect(vendor.create.mock.calls[0][0].data.customFields).toEqual({});
+    });
+
+    it('a blank value is a clear: the vendor is stored without it', async () => {
+      customField.findMany.mockResolvedValue([
+        { id: 'f-req', label: 'Code', type: 'TEXT', options: [] },
+      ]);
+      await service.create(boss, {
+        ...createDto,
+        customFields: { 'f-req': '   ' },
+      });
+      expect(vendor.create.mock.calls[0][0].data.customFields).toEqual({});
+    });
+
     it('a Manager cannot write a field hidden from the Manager role', async () => {
       customField.findMany.mockResolvedValue(
         defs.filter((d) => d.id !== 'f-text'),
@@ -232,6 +249,15 @@ describe('VendorsService custom fields', () => {
         'customFields',
       );
       expect(customField.findMany).toHaveBeenCalledTimes(1); // only the response's hide lookup
+    });
+
+    it('an empty customFields object keeps the stored values as they are', async () => {
+      await service.update(boss, 'v-1', { customFields: {} });
+      expect(customField.findMany).not.toHaveBeenCalled(); // the Owner's response needs no hide lookup
+      expect(queryRaw).toHaveBeenCalledTimes(1);
+      expect(vendor.update.mock.calls[0][0].data.customFields).toEqual({
+        'f-pick': 'A',
+      });
     });
 
     it('an unknown id is a 400 and nothing is locked or written', async () => {

@@ -98,9 +98,11 @@ export function carriedNoteAmount(note: {
   excessPaise: number;
 }): number {
   if (note.kind === 'DEBIT') return note.subtotalPaise;
-  const taxable = Math.round(
-    (note.excessPaise * note.subtotalPaise) / note.totalPaise,
-  );
+  // A note with no total has no GST share to scale by: it carries the minimum, never NaN.
+  const taxable =
+    note.totalPaise > 0
+      ? Math.round((note.excessPaise * note.subtotalPaise) / note.totalPaise)
+      : 0;
   return -Math.max(1, taxable);
 }
 

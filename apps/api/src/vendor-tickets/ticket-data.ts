@@ -230,7 +230,12 @@ export async function addEvidence(
       });
     });
   } catch (error) {
-    await storage.remove(key);
+    // A file that cannot be removed is a stray; it must not hide why the upload was refused.
+    await storage.remove(key).catch((removeError: unknown) => {
+      logger.error(
+        `Evidence file was not removed after a refused upload: ${removeError instanceof Error ? removeError.name : 'unknown error'}`,
+      );
+    });
     throw error;
   }
 }
