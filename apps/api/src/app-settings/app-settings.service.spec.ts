@@ -286,3 +286,368 @@ describe('AppSettingsService.set', () => {
     expect(unset.tx.appSettingChange.create).not.toHaveBeenCalled();
   });
 });
+
+// ---- Added: lineup, changes history, prefix pair, per-key stored rows ----
+
+const LINEUP_KEY = 'interviews.lineupKeepHistory';
+const PREFIX = 'invoices.numberPrefix';
+const STAFF_PREFIX = 'invoices.staffingNumberPrefix';
+
+const EXTRA_DEFINITIONS: Record<string, SettingDefinition> = {
+  ...DEFINITIONS,
+  [LINEUP_KEY]: {
+    type: 'boolean',
+    default: true,
+    label: 'Keep',
+    description: 'Keep.',
+  },
+  [PREFIX]: {
+    type: 'text',
+    default: 'INV',
+    maxLength: 10,
+    multiline: false,
+    label: 'Prefix',
+    description: 'Prefix.',
+  },
+  [STAFF_PREFIX]: {
+    type: 'text',
+    default: 'STF',
+    maxLength: 10,
+    multiline: false,
+    label: 'Staffing prefix',
+    description: 'Staffing prefix.',
+  },
+};
+
+/** Like `setup`, but a stored row is looked up by key, so two keys can hold different values. */
+function setupByKey(stored: Record<string, unknown> = {}) {
+  const lookup = ({
+    where,
+  }: {
+    where: { agencyId_key: { key: string } };
+  }): Promise<ReturnType<typeof row> | null> => {
+    const key = where.agencyId_key.key;
+    return Promise.resolve(key in stored ? row(key, stored[key]) : null);
+  };
+  const tx = {
+    $executeRaw: vi.fn().mockResolvedValue(1),
+    appSetting: {
+      findUnique: vi.fn(lookup),
+      upsert: vi
+        .fn()
+        .mockImplementation(
+          ({ create }: { create: { key: string; value: unknown } }) =>
+            Promise.resolve(row(create.key, create.value)),
+        ),
+    },
+    appSettingChange: { create: vi.fn().mockResolvedValue({}) },
+  };
+  const prisma = {
+    appSetting: { findUnique: vi.fn(lookup), findMany: vi.fn() },
+    appSettingChange: { findMany: vi.fn(), count: vi.fn() },
+    $transaction: vi.fn(
+      (arg: ((t: typeof tx) => unknown) | Promise<unknown>[]) =>
+        typeof arg === 'function' ? arg(tx) : Promise.all(arg),
+    ),
+  };
+  const service = new AppSettingsService(
+    prisma as unknown as PrismaService,
+    EXTRA_DEFINITIONS,
+  );
+  return { service, prisma, tx };
+}
+
+describe('AppSettingsService.getLineup', () => {
+  it('returns only the Manager-editable keys, scoped to the agency', async () => {
+    const { service, prisma } = setupByKey();
+    prisma.appSetting.findMany.mockResolvedValue([]);
+    await expect(service.getLineup(MANAGER)).resolves.toEqual([
+      { key: LINEUP_KEY, value: true, updatedAt: null, updatedBy: null },
+    ]);
+    expect(prisma.appSetting.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { agencyId: AGENCY, key: { in: [LINEUP_KEY] } },
+      }),
+    );
+  });
+
+  it('shows the stored value with who set it', async () => {
+    const { service, prisma } = setupByKey();
+    prisma.appSetting.findMany.mockResolvedValue([row(LINEUP_KEY, false)]);
+    const [item] = await service.getLineup(MANAGER);
+    expect(item).toEqual({
+      key: LINEUP_KEY,
+      value: false,
+      updatedAt: '2026-10-17T06:00:00.000Z',
+      updatedBy: { id: OWNER.id, name: 'Deepa' },
+    });
+  });
+});
+
+describe('AppSettingsService.changes', () => {
+  const query = { page: 2, pageSize: 10 };
+
+  it('lists one setting history newest first for the Owner', async () => {
+    const { service, prisma } = setupByKey();
+    const at = new Date('2026-11-01T05:00:00Z');
+    prisma.appSettingChange.findMany.mockResolvedValue([
+      {
+        id: 'c1',
+        fromValue: 7,
+        toValue: { on: true },
+        createdAt: at,
+        changedBy: { id: OWNER.id, name: 'Deepa' },
+      },
+      {
+        id: 'c2',
+        fromValue: null,
+        toValue: 'team',
+        createdAt: at,
+        changedBy: { id: OWNER.id, name: 'Deepa' },
+      },
+    ]);
+    prisma.appSettingChange.count.mockResolvedValue(12);
+    const out = await service.changes(OWNER, 'test.days', query);
+    expect(prisma.appSettingChange.findMany).toHaveBeenCalledWith({
+      where: { agencyId: AGENCY, settingKey: 'test.days' },
+      select: {
+        id: true,
+        fromValue: true,
+        toValue: true,
+        createdAt: true,
+        changedBy: { select: { id: true, name: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      skip: 10,
+      take: 10,
+    });
+    expect(prisma.appSettingChange.count).toHaveBeenCalledWith({
+      where: { agencyId: AGENCY, settingKey: 'test.days' },
+    });
+    expect(out.total).toBe(12);
+    expect(out).toMatchObject({ page: 2, pageSize: 10 });
+    // Objects and null are shown as JSON text; scalars pass through.
+    expect(out.items[0]).toEqual({
+      id: 'c1',
+      fromValue: 7,
+      toValue: '{"on":true}',
+      changedBy: { id: OWNER.id, name: 'Deepa' },
+      createdAt: at.toISOString(),
+    });
+    expect(out.items[1]?.fromValue).toBe('null');
+    expect(out.items[1]?.toValue).toBe('team');
+  });
+
+  it('passes booleans through unchanged and returns an empty page', async () => {
+    const { service, prisma } = setupByKey();
+    prisma.appSettingChange.findMany.mockResolvedValueOnce([
+      {
+        id: 'c1',
+        fromValue: false,
+        toValue: true,
+        createdAt: new Date('2026-11-01T05:00:00Z'),
+        changedBy: { id: OWNER.id, name: 'Deepa' },
+      },
+    ]);
+    prisma.appSettingChange.count.mockResolvedValue(1);
+    const one = await service.changes(OWNER, 'test.flag', {
+      page: 1,
+      pageSize: 10,
+    });
+    expect(one.items[0]).toMatchObject({ fromValue: false, toValue: true });
+    prisma.appSettingChange.findMany.mockResolvedValue([]);
+    prisma.appSettingChange.count.mockResolvedValue(0);
+    const none = await service.changes(OWNER, 'test.flag', {
+      page: 1,
+      pageSize: 10,
+    });
+    expect(none).toEqual({ items: [], total: 0, page: 1, pageSize: 10 });
+  });
+
+  it('refuses a Manager with 403 before any read', async () => {
+    const { service, prisma } = setupByKey();
+    await expect(service.changes(MANAGER, 'test.days', query)).rejects.toThrow(
+      new ForbiddenException('You do not have permission to do this.'),
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.appSettingChange.findMany).not.toHaveBeenCalled();
+  });
+
+  it('is a 404 for an unknown key (Owner), but a Manager gets 403 first', async () => {
+    const { service, prisma } = setupByKey();
+    await expect(service.changes(OWNER, 'nope.nothing', query)).rejects.toThrow(
+      new NotFoundException('This setting does not exist.'),
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    await expect(
+      service.changes(MANAGER, 'nope.nothing', query),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('AppSettingsService.set (more)', () => {
+  it('accepts the exact bounds of an integer setting', async () => {
+    const { service, tx } = setupByKey();
+    await service.set(OWNER, 'test.days', 1);
+    await service.set(OWNER, 'test.days', 30);
+    const values = tx.appSetting.upsert.mock.calls.map(
+      (c) => (c[0] as { update: { value: number } }).update.value,
+    );
+    expect(values).toEqual([1, 30]);
+  });
+
+  it('checks the value after the permission check', async () => {
+    const { service, prisma } = setupByKey();
+    await expect(service.set(MANAGER, LINEUP_KEY, 'yes')).rejects.toThrow(
+      new BadRequestException('Choose on or off.'),
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('the two invoice prefixes may not match, stored or default', async () => {
+    const stored = setupByKey({ [STAFF_PREFIX]: 'XY' });
+    await expect(stored.service.set(OWNER, PREFIX, 'XY')).rejects.toThrow(
+      new BadRequestException(
+        'The placement and staffing invoice prefixes must be different.',
+      ),
+    );
+    expect(stored.tx.appSetting.upsert).not.toHaveBeenCalled();
+    expect(stored.tx.appSettingChange.create).not.toHaveBeenCalled();
+
+    // The other prefix is unset, so its default (STF) is the value in force.
+    const unset = setupByKey();
+    await expect(
+      unset.service.set(OWNER, PREFIX, 'STF'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(unset.tx.appSetting.upsert).not.toHaveBeenCalled();
+
+    // A different value succeeds, and the check works the other way round.
+    const ok = setupByKey({ [STAFF_PREFIX]: 'XY' });
+    await ok.service.set(OWNER, PREFIX, 'AB');
+    expect(ok.tx.appSetting.upsert).toHaveBeenCalledOnce();
+    const reverse = setupByKey({ [PREFIX]: 'AB' });
+    await expect(
+      reverse.service.set(OWNER, STAFF_PREFIX, 'AB'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('locks both prefix keys in sorted order and a plain key once', async () => {
+    const pair = setupByKey();
+    await pair.service.set(OWNER, STAFF_PREFIX, 'ZZ');
+    const locks = pair.tx.$executeRaw.mock.calls.map((c) => c[1] as string);
+    expect(locks).toEqual([
+      `app_settings:${AGENCY}:${PREFIX}`,
+      `app_settings:${AGENCY}:${STAFF_PREFIX}`,
+    ]);
+    const plain = setupByKey();
+    await plain.service.set(OWNER, 'test.days', 9);
+    expect(plain.tx.$executeRaw).toHaveBeenCalledOnce();
+    expect(plain.tx.$executeRaw.mock.calls[0]?.[1]).toBe(
+      `app_settings:${AGENCY}:test.days`,
+    );
+  });
+
+  it('treats a stored value that no longer fits as the default in the change log', async () => {
+    const { service, tx } = setupByKey({ 'test.days': 99 });
+    await service.set(OWNER, 'test.days', 14);
+    expect(tx.appSettingChange.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ fromValue: 7, toValue: 14 }),
+    });
+    const same = setupByKey({ 'test.days': 99 });
+    await same.service.set(OWNER, 'test.days', 7);
+    expect(same.tx.appSetting.upsert).not.toHaveBeenCalled();
+    expect(same.tx.appSettingChange.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('AppSettingsService.get (more)', () => {
+  it('warns once with the key for a stored value that no longer fits', async () => {
+    const { service } = setupByKey({ 'test.mode': 'everyone' });
+    const warn = vi
+      .spyOn(
+        (service as unknown as { log: { warn: (m: string) => void } }).log,
+        'warn',
+      )
+      .mockImplementation(() => undefined);
+    await expect(
+      service.get('test.mode' as AppSettingKey, AGENCY),
+    ).resolves.toBe('own');
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0][0]).toContain('test.mode');
+  });
+
+  it('does not warn for an unset key', async () => {
+    const { service } = setupByKey();
+    const warn = vi
+      .spyOn(
+        (service as unknown as { log: { warn: (m: string) => void } }).log,
+        'warn',
+      )
+      .mockImplementation(() => undefined);
+    await service.get('test.mode' as AppSettingKey, AGENCY);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('AppSettingsService (edges)', () => {
+  it('changes shows an array and an object value as JSON text', async () => {
+    const { service, prisma } = setupByKey();
+    prisma.appSettingChange.findMany.mockResolvedValue([
+      {
+        id: 'c1',
+        fromValue: { a: 1 },
+        toValue: [1, 2],
+        createdAt: new Date('2026-11-01T05:00:00Z'),
+        changedBy: { id: OWNER.id, name: 'Deepa' },
+      },
+    ]);
+    prisma.appSettingChange.count.mockResolvedValue(1);
+    const out = await service.changes(OWNER, 'test.days', {
+      page: 1,
+      pageSize: 10,
+    });
+    expect(out.items[0]).toMatchObject({
+      fromValue: '{"a":1}',
+      toValue: '[1,2]',
+    });
+  });
+
+  it('getLineup is empty when the registry has no line-up key, and still scopes the read', async () => {
+    const { service, prisma } = setup();
+    prisma.appSetting.findMany.mockResolvedValue([]);
+    await expect(service.getLineup(MANAGER)).resolves.toEqual([]);
+    expect(prisma.appSetting.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { agencyId: AGENCY, key: { in: [] } },
+      }),
+    );
+  });
+
+  it('a stored null answers the default from get and getAll, with no updatedAt', async () => {
+    const { service, prisma } = setup(row('test.days', null));
+    await expect(
+      service.get('test.days' as AppSettingKey, AGENCY),
+    ).resolves.toBe(7);
+    prisma.appSetting.findMany.mockResolvedValue([row('test.days', null)]);
+    const all = await service.getAll(OWNER);
+    expect(all.find((r) => r.key === 'test.days')).toEqual({
+      key: 'test.days',
+      value: 7,
+      updatedAt: null,
+      updatedBy: null,
+    });
+  });
+
+  it('setting the default over an invalid stored row writes nothing and answers the default as never set', async () => {
+    const { service, tx } = setupByKey({ 'test.days': 99 });
+    const out = await service.set(OWNER, 'test.days', 7);
+    expect(out).toEqual({
+      key: 'test.days',
+      value: 7,
+      updatedAt: null,
+      updatedBy: null,
+    });
+    expect(tx.appSetting.upsert).not.toHaveBeenCalled();
+    expect(tx.appSettingChange.create).not.toHaveBeenCalled();
+  });
+});

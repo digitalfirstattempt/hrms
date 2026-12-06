@@ -125,6 +125,8 @@ export class IntegrationsService {
     const secret = this.secrets.generate();
     const sealed = this.secrets.seal(id, secret);
     const row = await this.prisma.$transaction(async (tx) => {
+      // One lock per agency, so two parallel creates cannot both pass the cap check.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`integrations:${caller.agencyId}`}))`;
       const live = await tx.integration.count({
         where: { archivedAt: null, createdBy: inAgency(caller) },
       });
@@ -157,17 +159,21 @@ export class IntegrationsService {
     dto: UpdateIntegrationDto,
   ): Promise<IntegrationResponse> {
     if (dto.targetUrl !== undefined) this.assertTarget(dto.targetUrl);
+    const data = {
+      ...(dto.name !== undefined ? { name: dto.name } : {}),
+      ...(dto.targetUrl !== undefined ? { targetUrl: dto.targetUrl } : {}),
+      ...(dto.events !== undefined ? { events: dto.events } : {}),
+    };
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.integration.updateMany({
         where: { id, archivedAt: null, createdBy: inAgency(caller) },
-        data: {
-          ...(dto.name !== undefined ? { name: dto.name } : {}),
-          ...(dto.targetUrl !== undefined ? { targetUrl: dto.targetUrl } : {}),
-          ...(dto.events !== undefined ? { events: dto.events } : {}),
-        },
+        data,
       });
       if (count === 0) throw new NotFoundException(NOT_FOUND);
-      await this.log(tx, id, 'UPDATED', caller);
+      // A request that names no field changes nothing, so it writes no step (like a repeat pause).
+      if (Object.keys(data).length > 0) {
+        await this.log(tx, id, 'UPDATED', caller);
+      }
     });
     return this.read(caller, id);
   }
@@ -317,9 +323,14 @@ export class IntegrationsService {
           integrationId: id,
           integration: { createdBy: inAgency(caller) },
         },
-        select: { id: true },
+        select: { id: true, integration: { select: { archivedAt: true } } },
       });
       if (!found) throw new NotFoundException(DELIVERY_NOT_FOUND);
+      if (found.integration.archivedAt !== null) {
+        throw new ConflictException(
+          'This integration is archived. Its deliveries cannot be retried.',
+        );
+      }
       throw new ConflictException('Only a failed delivery can be retried.');
     }
     return this.prisma.webhookDelivery

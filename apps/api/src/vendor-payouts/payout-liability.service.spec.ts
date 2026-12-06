@@ -1,10 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { MAX_LIABILITY_NOTE } from '@fa/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { vendorPayoutScope } from '../common/data-scope.js';
+import { Prisma as PrismaNs } from '../generated/prisma/client.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { notifyLiabilityClawback } from './payout-liability-notices.js';
@@ -16,7 +19,11 @@ import {
   manualLiabilityRule,
   recordLiability,
 } from './payout-liability.service.js';
-import { DROP_HOLD_REASON, DROP_RULE_NOTE } from './payout-sync.js';
+import {
+  DROP_HOLD_REASON,
+  DROP_RULE_NOTE,
+  PAYOUT_CHANGED,
+} from './payout-sync.js';
 
 vi.mock('./payout-liability-notices.js', () => ({
   notifyLiabilityClawback: vi.fn().mockResolvedValue(undefined),
@@ -72,6 +79,9 @@ function fakeTx(row: Locked = locked()) {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     vendorPayoutPayment: { findFirst: vi.fn(), aggregate: vi.fn() },
+    vendorPayoutLiabilityOffset: {
+      create: vi.fn().mockResolvedValue({ id: 'off1' }),
+    },
   };
   return { tx: raw as unknown as Prisma.TransactionClient, raw };
 }
@@ -407,6 +417,846 @@ describe('PayoutLiabilityService', () => {
       await expect(
         service.approve(MANAGER, 'l1', {}, NOW),
       ).rejects.toMatchObject({ status: 403 });
+    });
+  });
+});
+
+describe('PayoutLiabilityService (rules and scope)', () => {
+  let tx: ReturnType<typeof fakeTx>;
+  let prisma: {
+    vendorPayout: {
+      findFirst: ReturnType<typeof vi.fn>;
+      findUniqueOrThrow: ReturnType<typeof vi.fn>;
+    };
+    vendorPayoutLiability: {
+      findFirst: ReturnType<typeof vi.fn>;
+      findUniqueOrThrow: ReturnType<typeof vi.fn>;
+    };
+    $transaction: ReturnType<typeof vi.fn>;
+  };
+  let service: PayoutLiabilityService;
+
+  const payout = (over: Record<string, unknown> = {}) => ({
+    status: 'DUE',
+    amountPaise: 900_000,
+    adjustmentPaise: 0,
+    replacementEndsOn: day('2027-01-30'),
+    joining: {
+      joiningDate: day('2026-11-01'),
+      submission: { requirement: { client: { dropPayoutRule: 'PRO_RATA' } } },
+    },
+    ...over,
+  });
+  const proposed = (over: Record<string, unknown> = {}) => ({
+    status: 'PROPOSED',
+    amountPaise: 600_000,
+    reason: 'DROPOUT',
+    recordedById: 'acc',
+    note: null,
+    ...over,
+  });
+
+  beforeEach(() => {
+    tx = fakeTx();
+    prisma = {
+      vendorPayout: {
+        findFirst: vi.fn().mockResolvedValue(payout()),
+        findUniqueOrThrow: vi.fn(),
+      },
+      vendorPayoutLiability: {
+        findFirst: vi.fn().mockResolvedValue({ payoutId: 'p1' }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 'l1' }),
+      },
+      $transaction: vi.fn((fn: (t: Prisma.TransactionClient) => unknown) =>
+        fn(tx.tx),
+      ),
+    };
+    service = new PayoutLiabilityService(prisma as unknown as PrismaService);
+  });
+
+  describe('record: rejected input', () => {
+    const dto = { reason: 'DROPOUT' as const, droppedOn: '2026-11-20' };
+
+    beforeEach(() => {
+      prisma.vendorPayoutLiability.findFirst.mockResolvedValue(null);
+    });
+
+    it('is a 409 for a cancelled payout and a 400 for one raised with no replacement period', async () => {
+      prisma.vendorPayout.findFirst.mockResolvedValue(
+        payout({ status: 'CANCELLED' }),
+      );
+      await expect(service.record(ACCOUNTS, 'p1', dto, NOW)).rejects.toThrow(
+        new ConflictException(
+          'This payout is cancelled, so it carries no liability.',
+        ),
+      );
+      prisma.vendorPayout.findFirst.mockResolvedValue(
+        payout({ replacementEndsOn: null }),
+      );
+      await expect(service.record(ACCOUNTS, 'p1', dto, NOW)).rejects.toThrow(
+        new BadRequestException(
+          'This payout was raised with no replacement period, so the vendor owes nothing back.',
+        ),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses a day before the joining and a day in the future (India day), before any write', async () => {
+      await expect(
+        service.record(
+          ACCOUNTS,
+          'p1',
+          { ...dto, droppedOn: '2026-10-31' },
+          NOW,
+        ),
+      ).rejects.toThrow(
+        new BadRequestException(
+          "The day they left can't be before the joining on 1 Nov 2026.",
+        ),
+      );
+      // 2026-11-26T20:00Z is already 27 Nov in India: 27 Nov is today, 28 Nov is the future.
+      const lateUtc = new Date('2026-11-26T20:00:00.000Z');
+      await expect(
+        service.record(
+          ACCOUNTS,
+          'p1',
+          { ...dto, droppedOn: '2026-11-28' },
+          lateUtc,
+        ),
+      ).rejects.toThrow(
+        new BadRequestException("The day they left can't be in the future."),
+      );
+      await service.record(
+        ACCOUNTS,
+        'p1',
+        { ...dto, droppedOn: '2026-11-27' },
+        lateUtc,
+      );
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('the joining day itself is accepted (day 0 serves nothing)', async () => {
+      await service.record(
+        ACCOUNTS,
+        'p1',
+        { ...dto, droppedOn: '2026-11-01' },
+        NOW,
+      );
+      expect(
+        tx.raw.vendorPayoutLiability.create.mock.calls[0]?.[0].data,
+      ).toMatchObject({ daysServed: 0, amountPaise: 900_000 });
+    });
+
+    it('looks for a live liability of this payout only (REJECTED ones do not count)', async () => {
+      await service.record(ACCOUNTS, 'p1', dto, NOW);
+      expect(prisma.vendorPayoutLiability.findFirst).toHaveBeenCalledWith({
+        where: { payoutId: 'p1', status: { not: 'REJECTED' } },
+        select: { id: true },
+      });
+    });
+
+    it('maps a unique violation on the write to the same 409 and rethrows anything else', async () => {
+      prisma.$transaction.mockRejectedValueOnce(
+        new PrismaNs.PrismaClientKnownRequestError('dup', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      await expect(service.record(ACCOUNTS, 'p1', dto, NOW)).rejects.toThrow(
+        new ConflictException(
+          'This payout already has a replacement liability waiting or approved.',
+        ),
+      );
+      const boom = new Error('db down');
+      prisma.$transaction.mockRejectedValueOnce(boom);
+      await expect(service.record(ACCOUNTS, 'p1', dto, NOW)).rejects.toBe(boom);
+    });
+
+    it('records the note (null when absent), the recorder and returns the re-read row', async () => {
+      prisma.vendorPayoutLiability.findUniqueOrThrow.mockResolvedValue({
+        id: 'l1',
+        amountPaise: 600_000,
+      });
+      const res = await service.record(
+        ACCOUNTS,
+        'p1',
+        { ...dto, note: 'Left on day 19' },
+        NOW,
+      );
+      const data = tx.raw.vendorPayoutLiability.create.mock.calls[0]?.[0].data;
+      expect(data).toMatchObject({
+        note: 'Left on day 19',
+        recordedById: 'acc',
+        droppedOn: day('2026-11-20'),
+      });
+      expect(res).toEqual({ id: 'l1', amountPaise: 600_000 });
+      expect(
+        prisma.vendorPayoutLiability.findUniqueOrThrow,
+      ).toHaveBeenCalledWith({ where: { id: 'l1' }, select: { id: true } });
+    });
+  });
+
+  describe('find (scope of every decision)', () => {
+    it('approve, reject, recover and net are a 404 for a liability outside the payout scope', async () => {
+      prisma.vendorPayoutLiability.findFirst.mockResolvedValue(null);
+      const calls = [
+        () => service.approve(MANAGER, 'l1', {}, NOW),
+        () => service.reject(MANAGER, 'l1', { note: 'No' }, NOW),
+        () => service.recover(MANAGER, 'l1', {}, NOW),
+        () => service.net(MANAGER, 'l1', { payoutId: 'p2' }, NOW),
+      ];
+      for (const call of calls) {
+        await expect(call()).rejects.toThrow(
+          new NotFoundException('This replacement liability was not found.'),
+        );
+      }
+      expect(prisma.vendorPayoutLiability.findFirst).toHaveBeenCalledWith({
+        where: { AND: [{ id: 'l1' }, { payout: vendorPayoutScope(MANAGER) }] },
+        select: { payoutId: true },
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('approve: money and settling', () => {
+    it('is a 409 when the liability is gone or no longer waiting, writing nothing', async () => {
+      for (const found of [
+        null,
+        proposed({ status: 'APPROVED' }),
+        proposed({ status: 'REJECTED' }),
+      ]) {
+        tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(found);
+        await expect(
+          service.approve(BOSS, 'l1', {}, NOW),
+        ).rejects.toMatchObject({
+          status: 409,
+        });
+      }
+      expect(tx.raw.vendorPayoutAdjustment.create).not.toHaveBeenCalled();
+      expect(tx.raw.vendorPayoutLiability.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('blocks a non-Owner recorder (Manager and Accounts) with a 403 and lets the Owner decide their own', async () => {
+      for (const caller of [MANAGER, ACCOUNTS]) {
+        tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
+          proposed({ recordedById: caller.id }),
+        );
+        await expect(service.approve(caller, 'l1', {}, NOW)).rejects.toThrow(
+          new ForbiddenException(
+            'Someone else has to decide a liability you recorded.',
+          ),
+        );
+      }
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
+        proposed({ recordedById: BOSS.id }),
+      );
+      await service.approve(BOSS, 'l1', {}, NOW);
+      expect(tx.raw.vendorPayoutLiability.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('is a 409 PAYOUT_CHANGED for a payout cancelled under the lock', async () => {
+      tx = fakeTx(locked({ status: 'CANCELLED' }));
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(proposed());
+      await expect(service.approve(BOSS, 'l1', {}, NOW)).rejects.toThrow(
+        new ConflictException(PAYOUT_CHANGED),
+      );
+    });
+
+    it('caps what is settled at what is owed now, and keeps that on the row and in the event', async () => {
+      tx = fakeTx(locked({ amountPaise: 900_000, adjustmentPaise: -400_000 }));
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
+        proposed({ amountPaise: 800_000 }),
+      );
+      await service.approve(BOSS, 'l1', {}, NOW);
+      expect(
+        tx.raw.vendorPayoutAdjustment.create.mock.calls[0]?.[0].data
+          .amountPaise,
+      ).toBe(-500_000);
+      expect(
+        tx.raw.vendorPayoutLiability.updateMany.mock.calls[0]?.[0].data,
+      ).toMatchObject({
+        amountPaise: 500_000,
+        reducedPaise: 500_000,
+        clawbackPaise: 0,
+      });
+      const note = tx.raw.vendorPayoutEvent.create.mock.calls.find(
+        (c) => c[0].data.kind === 'LIABILITY_APPROVED',
+      )?.[0].data.note;
+      expect(note).toContain('₹5,000 of ₹8,000 recorded');
+      expect(notifyLiabilityClawback).not.toHaveBeenCalled();
+    });
+
+    it('is a 409 when nothing is owed any more', async () => {
+      tx = fakeTx(locked({ amountPaise: 900_000, adjustmentPaise: -900_000 }));
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(proposed());
+      await expect(service.approve(BOSS, 'l1', {}, NOW)).rejects.toThrow(
+        new ConflictException(
+          'This liability changed while you were working. Reload and try again.',
+        ),
+      );
+      expect(tx.raw.vendorPayoutAdjustment.create).not.toHaveBeenCalled();
+    });
+
+    it('an unpaid payout holds back the amount and stays due, with no claw-back and no notice', async () => {
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
+        proposed({ amountPaise: 500_000 }),
+      );
+      await service.approve(BOSS, 'l1', { note: 'Agreed' }, NOW);
+      expect(
+        tx.raw.vendorPayoutAdjustment.create.mock.calls[0]?.[0].data,
+      ).toMatchObject({
+        payoutId: 'p1',
+        amountPaise: -500_000,
+        byId: 'boss',
+        reason: expect.stringMatching(/^Replacement liability: .*\.$/),
+      });
+      expect(tx.raw.vendorPayout.update).toHaveBeenCalledWith({
+        where: { id: 'p1' },
+        data: {
+          adjustmentPaise: -500_000,
+          approvedAt: null,
+          approvedById: null,
+        },
+        select: { id: true },
+      });
+      expect(
+        tx.raw.vendorPayoutLiability.updateMany.mock.calls[0]?.[0],
+      ).toEqual({
+        where: { id: 'l1', status: 'PROPOSED' },
+        data: {
+          status: 'APPROVED',
+          decidedById: 'boss',
+          decidedAt: NOW,
+          decisionNote: 'Agreed',
+          amountPaise: 500_000,
+          adjustmentId: 'adj1',
+          reducedPaise: 500_000,
+          clawbackPaise: 0,
+        },
+      });
+      expect(notifyLiabilityClawback).not.toHaveBeenCalled();
+      const events = tx.raw.vendorPayoutEvent.create.mock.calls.map(
+        (c) => c[0].data,
+      );
+      expect(events.map((e) => e.kind)).toEqual(['LIABILITY_APPROVED']);
+      expect(events[0]).toMatchObject({
+        fromStatus: 'DUE',
+        toStatus: 'DUE',
+        note: '₹5,000: ₹5,000 held back, ₹0 to recover. Agreed',
+      });
+    });
+
+    it('a part-paid payout where the liability exceeds the unpaid part holds that back, owes only what is paid, settles PAID and keeps the rest as a claw-back', async () => {
+      tx = fakeTx(locked({ paidPaise: 700_000 }));
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
+        proposed({ amountPaise: 500_000 }),
+      );
+      tx.raw.vendorPayoutPayment.findFirst.mockResolvedValue({
+        paidOn: day('2026-11-10'),
+        method: 'UPI',
+        reference: 'UTR9',
+        vendorInvoiceNo: null,
+        paidById: 'acc',
+      });
+      tx.raw.vendorPayoutPayment.aggregate.mockResolvedValue({
+        _sum: { tdsPaise: 7_000 },
+      });
+      await service.approve(BOSS, 'l1', {}, NOW);
+      // owed 9,000, paid 7,000, unpaid 2,000: 2,000 held back, 3,000 to recover.
+      expect(
+        tx.raw.vendorPayoutAdjustment.create.mock.calls[0]?.[0].data
+          .amountPaise,
+      ).toBe(-200_000);
+      expect(
+        tx.raw.vendorPayoutLiability.updateMany.mock.calls[0]?.[0].data,
+      ).toMatchObject({
+        amountPaise: 500_000,
+        reducedPaise: 200_000,
+        clawbackPaise: 300_000,
+      });
+      expect(notifyLiabilityClawback).toHaveBeenCalledWith(
+        tx.tx,
+        BOSS,
+        'l1',
+        'APPROVED',
+        300_000,
+      );
+      expect(tx.raw.vendorPayout.update.mock.calls[0]?.[0].data).toMatchObject({
+        status: 'PAID',
+        adjustmentPaise: -200_000,
+      });
+    });
+
+    it('unpaid exactly equal to the amount leaves no claw-back', async () => {
+      tx = fakeTx(locked({ paidPaise: 100_000 }));
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
+        proposed({ amountPaise: 800_000 }),
+      );
+      tx.raw.vendorPayoutPayment.findFirst.mockResolvedValue({
+        paidOn: day('2026-11-10'),
+        method: 'UPI',
+        reference: null,
+        vendorInvoiceNo: null,
+        paidById: 'acc',
+      });
+      tx.raw.vendorPayoutPayment.aggregate.mockResolvedValue({
+        _sum: { tdsPaise: null },
+      });
+      await service.approve(BOSS, 'l1', {}, NOW);
+      const data =
+        tx.raw.vendorPayoutLiability.updateMany.mock.calls[0]?.[0].data;
+      expect(data).toMatchObject({ reducedPaise: 800_000, clawbackPaise: 0 });
+      expect(data.decisionNote).toBeNull();
+    });
+
+    it('a fully paid payout has no adjustment and no payout update', async () => {
+      tx = fakeTx(locked({ status: 'PAID', paidPaise: 900_000 }));
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
+        proposed({ amountPaise: 900_000 }),
+      );
+      await service.approve(BOSS, 'l1', {}, NOW);
+      expect(tx.raw.vendorPayoutAdjustment.create).not.toHaveBeenCalled();
+      expect(tx.raw.vendorPayout.update).not.toHaveBeenCalled();
+      expect(
+        tx.raw.vendorPayoutLiability.updateMany.mock.calls[0]?.[0].data,
+      ).toMatchObject({
+        adjustmentId: null,
+        reducedPaise: 0,
+        clawbackPaise: 900_000,
+      });
+    });
+
+    it('cancels an unpaid payout when the liability takes everything, with the reason and a CANCELLED event', async () => {
+      tx = fakeTx(locked({ approvedAt: NOW }));
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
+        proposed({ amountPaise: 900_000 }),
+      );
+      await service.approve(BOSS, 'l1', {}, NOW);
+      expect(tx.raw.vendorPayout.update.mock.calls[0]?.[0].data).toEqual({
+        adjustmentPaise: -900_000,
+        approvedAt: null,
+        approvedById: null,
+        status: 'CANCELLED',
+        cancelledReason: 'Replacement liability: nothing is left to pay.',
+      });
+      const events = tx.raw.vendorPayoutEvent.create.mock.calls.map(
+        (c) => c[0].data,
+      );
+      // The approval is taken back first, then the status change, then the decision itself.
+      expect(events.map((e) => e.kind)).toEqual([
+        'APPROVAL_REVOKED',
+        'CANCELLED',
+        'LIABILITY_APPROVED',
+      ]);
+      expect(events[1]).toMatchObject({
+        fromStatus: 'DUE',
+        toStatus: 'CANCELLED',
+        note: 'Replacement liability settled what was owed.',
+      });
+      expect(events[2]).toMatchObject({
+        fromStatus: 'DUE',
+        toStatus: 'CANCELLED',
+      });
+    });
+
+    it('marks a part-paid payout PAID when what is left unpaid is held back, copying the latest payment and the TDS total', async () => {
+      tx = fakeTx(locked({ paidPaise: 700_000 }));
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
+        proposed({ amountPaise: 200_000 }),
+      );
+      tx.raw.vendorPayoutPayment.findFirst.mockResolvedValue({
+        paidOn: day('2026-11-10'),
+        method: 'UPI',
+        reference: 'UTR9',
+        vendorInvoiceNo: 'INV-1',
+        paidById: 'acc',
+      });
+      tx.raw.vendorPayoutPayment.aggregate.mockResolvedValue({
+        _sum: { tdsPaise: 7_000 },
+      });
+      await service.approve(BOSS, 'l1', {}, NOW);
+      expect(tx.raw.vendorPayoutPayment.findFirst).toHaveBeenCalledWith({
+        where: { payoutId: 'p1', reversedAt: null },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: {
+          paidOn: true,
+          method: true,
+          reference: true,
+          vendorInvoiceNo: true,
+          paidById: true,
+        },
+      });
+      expect(tx.raw.vendorPayout.update.mock.calls[0]?.[0].data).toMatchObject({
+        status: 'PAID',
+        paidOn: day('2026-11-10'),
+        method: 'UPI',
+        reference: 'UTR9',
+        vendorInvoiceNo: 'INV-1',
+        paidById: 'acc',
+        tdsPaise: 7_000,
+      });
+      expect(
+        tx.raw.vendorPayoutEvent.create.mock.calls.map((c) => c[0].data.kind),
+      ).toEqual(['PAID', 'LIABILITY_APPROVED']);
+    });
+
+    it('a PAID settle with no payment in force is a 409, and a null TDS sum is 0', async () => {
+      tx = fakeTx(locked({ paidPaise: 700_000 }));
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
+        proposed({ amountPaise: 200_000 }),
+      );
+      tx.raw.vendorPayoutPayment.findFirst.mockResolvedValue(null);
+      tx.raw.vendorPayoutPayment.aggregate.mockResolvedValue({
+        _sum: { tdsPaise: null },
+      });
+      await expect(service.approve(BOSS, 'l1', {}, NOW)).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(tx.raw.vendorPayout.update).not.toHaveBeenCalled();
+      tx.raw.vendorPayoutPayment.findFirst.mockResolvedValue({
+        paidOn: day('2026-11-10'),
+        method: 'UPI',
+        reference: null,
+        vendorInvoiceNo: null,
+        paidById: 'acc',
+      });
+      await service.approve(BOSS, 'l1', {}, NOW);
+      expect(tx.raw.vendorPayout.update.mock.calls[0]?.[0].data.tdsPaise).toBe(
+        0,
+      );
+    });
+
+    it('revokes the approval of an approved payout before the adjustment lands, only when it was approved', async () => {
+      tx = fakeTx(locked({ approvedAt: NOW }));
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(proposed());
+      await service.approve(BOSS, 'l1', {}, NOW);
+      expect(
+        tx.raw.vendorPayoutEvent.create.mock.calls.map((c) => c[0].data.kind),
+      ).toEqual(['APPROVAL_REVOKED', 'LIABILITY_APPROVED']);
+    });
+
+    it('is a 409 when the decision update matches nothing (the transaction rolls back)', async () => {
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(proposed());
+      tx.raw.vendorPayoutLiability.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.approve(BOSS, 'l1', {}, NOW)).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(notifyLiabilityClawback).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reject', () => {
+    it('locks the payout, writes REJECTED with the note and leaves the payout alone', async () => {
+      tx = fakeTx(locked({ status: 'PAID', paidPaise: 900_000 }));
+      await service.reject(MANAGER, 'l1', { note: 'Not our dropout' }, NOW);
+      expect(tx.raw.vendorPayoutLiability.updateMany).toHaveBeenCalledWith({
+        where: { id: 'l1', status: 'PROPOSED' },
+        data: {
+          status: 'REJECTED',
+          decidedById: 'mgr',
+          decidedAt: NOW,
+          decisionNote: 'Not our dropout',
+        },
+      });
+      expect(tx.raw.vendorPayoutEvent.create).toHaveBeenCalledWith({
+        data: {
+          payoutId: 'p1',
+          kind: 'LIABILITY_REJECTED',
+          fromStatus: 'PAID',
+          toStatus: 'PAID',
+          note: 'Not our dropout',
+          byId: 'mgr',
+        },
+        select: { id: true },
+      });
+      expect(tx.raw.vendorPayout.update).not.toHaveBeenCalled();
+      expect(tx.raw.vendorPayoutAdjustment.create).not.toHaveBeenCalled();
+    });
+
+    it('is a 409 with no event when the liability is no longer waiting', async () => {
+      tx.raw.vendorPayoutLiability.updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        service.reject(BOSS, 'l1', { note: 'No' }, NOW),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(tx.raw.vendorPayoutEvent.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('recover', () => {
+    it('marks the claw-back received by hand, naming what was still open after the offsets', async () => {
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue({
+        clawbackPaise: 500_000,
+        offsets: [{ offsetPaise: 200_000 }],
+      });
+      await service.recover(ACCOUNTS, 'l1', { note: 'Cheque' }, NOW);
+      expect(tx.raw.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(tx.raw.vendorPayoutLiability.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'l1',
+          status: 'APPROVED',
+          recoveredAt: null,
+          clawbackPaise: { gt: 0 },
+        },
+        data: {
+          recoveredAt: NOW,
+          recoveredById: 'acc',
+          recoveryNote: 'Cheque',
+        },
+      });
+      expect(tx.raw.vendorPayoutEvent.create).toHaveBeenCalledWith({
+        data: {
+          payoutId: 'p1',
+          kind: 'CLAWBACK_RECOVERED',
+          fromStatus: 'DUE',
+          toStatus: 'DUE',
+          note: 'Recovered ₹3,000 by hand. Cheque',
+          byId: 'acc',
+        },
+        select: { id: true },
+      });
+    });
+
+    it('the full claw-back when nothing was netted, a null note, and no trailing sentence', async () => {
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue({
+        clawbackPaise: 500_000,
+        offsets: [],
+      });
+      await service.recover(ACCOUNTS, 'l1', {}, NOW);
+      expect(
+        tx.raw.vendorPayoutLiability.updateMany.mock.calls[0]?.[0].data
+          .recoveryNote,
+      ).toBeNull();
+      expect(tx.raw.vendorPayoutEvent.create.mock.calls[0]?.[0].data.note).toBe(
+        'Recovered ₹5,000 by hand',
+      );
+    });
+
+    it('is a 409 with no event when there is no open claw-back', async () => {
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(null);
+      tx.raw.vendorPayoutLiability.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.recover(ACCOUNTS, 'l1', {}, NOW)).rejects.toThrow(
+        new ConflictException('There is no open claw-back on this liability.'),
+      );
+      expect(tx.raw.vendorPayoutEvent.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('net', () => {
+    const liability = (over: Record<string, unknown> = {}) => ({
+      status: 'APPROVED',
+      clawbackPaise: 500_000,
+      recoveredAt: null,
+      offsets: [],
+      ...over,
+    });
+
+    beforeEach(() => {
+      prisma.vendorPayout.findUniqueOrThrow.mockResolvedValue({
+        vendorId: 'v1',
+        code: 7,
+        status: 'PAID',
+      });
+      prisma.vendorPayout.findFirst.mockResolvedValue({
+        id: 'p2',
+        vendorId: 'v1',
+        code: 12,
+      });
+      tx = fakeTx(locked({ amountPaise: 900_000 }));
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(liability());
+    });
+
+    it('is a 404 for a target outside the caller scope, reading it through the scope', async () => {
+      prisma.vendorPayout.findFirst.mockResolvedValue(null);
+      await expect(
+        service.net(MANAGER, 'l1', { payoutId: 'p2' }, NOW),
+      ).rejects.toThrow(
+        new NotFoundException('This vendor payout was not found.'),
+      );
+      expect(prisma.vendorPayout.findFirst.mock.calls[0]?.[0].where).toEqual({
+        AND: [{ id: 'p2' }, vendorPayoutScope(MANAGER)],
+      });
+    });
+
+    it('is a 400 for a target of another vendor or the source itself', async () => {
+      const msg =
+        'A claw-back is netted against another payout of the same vendor.';
+      prisma.vendorPayout.findFirst.mockResolvedValue({
+        id: 'p2',
+        vendorId: 'v2',
+        code: 12,
+      });
+      await expect(
+        service.net(ACCOUNTS, 'l1', { payoutId: 'p2' }, NOW),
+      ).rejects.toThrow(new BadRequestException(msg));
+      prisma.vendorPayout.findFirst.mockResolvedValue({
+        id: 'p1',
+        vendorId: 'v1',
+        code: 7,
+      });
+      await expect(
+        service.net(ACCOUNTS, 'l1', { payoutId: 'p1' }, NOW),
+      ).rejects.toThrow(new BadRequestException(msg));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('is a 409 for a target that is not due, before the liability is read', async () => {
+      for (const status of ['PAID', 'CANCELLED'] as const) {
+        tx = fakeTx(locked({ status }));
+        await expect(
+          service.net(ACCOUNTS, 'l1', { payoutId: 'p2' }, NOW),
+        ).rejects.toThrow(
+          new ConflictException(
+            'Only a payout that is still due can take the claw-back.',
+          ),
+        );
+        expect(tx.raw.vendorPayoutLiability.findUnique).not.toHaveBeenCalled();
+      }
+    });
+
+    it('is a 409 when the liability has nothing open (missing, not approved, recovered, no claw-back, fully netted)', async () => {
+      const cases = [
+        null,
+        liability({ status: 'PROPOSED' }),
+        liability({ recoveredAt: NOW }),
+        liability({ clawbackPaise: 0 }),
+        liability({ clawbackPaise: null }),
+        liability({ offsets: [{ offsetPaise: 500_000 }] }),
+      ];
+      for (const row of cases) {
+        tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(row);
+        await expect(
+          service.net(ACCOUNTS, 'l1', { payoutId: 'p2' }, NOW),
+        ).rejects.toThrow(
+          new ConflictException(
+            'There is no open claw-back on this liability.',
+          ),
+        );
+      }
+      expect(tx.raw.vendorPayoutAdjustment.create).not.toHaveBeenCalled();
+    });
+
+    it('locks the target payout, then the liability, before it reads the liability', async () => {
+      await service.net(ACCOUNTS, 'l1', { payoutId: 'p2' }, NOW);
+      expect(tx.raw.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(tx.raw.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(
+        tx.raw.vendorPayoutLiability.findUnique.mock.invocationCallOrder[0] ??
+          0,
+      );
+    });
+
+    it('is a 409 naming what is owed when the target has no room (owes one paisa above paid)', async () => {
+      tx = fakeTx(locked({ amountPaise: 900_000, paidPaise: 899_999 }));
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(liability());
+      await expect(
+        service.net(ACCOUNTS, 'l1', { payoutId: 'p2' }, NOW),
+      ).rejects.toThrow(
+        new ConflictException(
+          'This payout owes nothing more than it has been paid (₹0.01 still owed), so it cannot take any of the ₹5,000 claw-back. Pick another payout or mark it recovered by hand.',
+        ),
+      );
+      expect(tx.raw.vendorPayoutAdjustment.create).not.toHaveBeenCalled();
+    });
+
+    it('takes what fits, keeps the claw-back open with the balance, revokes an approval and logs three events', async () => {
+      // owes 9,000, paid 6,000: room 2,999.99; remaining 5,000 -> takes 299,999 paise.
+      tx = fakeTx(
+        locked({ paidPaise: 600_000, adjustmentPaise: 0, approvedAt: NOW }),
+      );
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(liability());
+      await service.net(
+        ACCOUNTS,
+        'l1',
+        { payoutId: 'p2', note: 'Offset' },
+        NOW,
+      );
+      expect(tx.raw.vendorPayoutAdjustment.create).toHaveBeenCalledWith({
+        data: {
+          payoutId: 'p2',
+          amountPaise: -299_999,
+          reason: 'Claw-back netted from VPY-0007.',
+          byId: 'acc',
+        },
+        select: { id: true },
+      });
+      expect(tx.raw.vendorPayoutLiabilityOffset.create).toHaveBeenCalledWith({
+        data: {
+          liabilityId: 'l1',
+          payoutId: 'p2',
+          adjustmentId: 'adj1',
+          offsetPaise: 299_999,
+          balanceAfterPaise: 200_001,
+          byId: 'acc',
+        },
+        select: { id: true },
+      });
+      // The balance is not zero: the liability stays unrecovered.
+      expect(tx.raw.vendorPayoutLiability.updateMany).not.toHaveBeenCalled();
+      expect(tx.raw.vendorPayout.update).toHaveBeenCalledWith({
+        where: { id: 'p2' },
+        data: {
+          adjustmentPaise: -299_999,
+          approvedAt: null,
+          approvedById: null,
+        },
+        select: { id: true },
+      });
+      const events = tx.raw.vendorPayoutEvent.create.mock.calls.map(
+        (c) => c[0].data,
+      );
+      expect(events.map((e) => [e.payoutId, e.kind])).toEqual([
+        ['p2', 'APPROVAL_REVOKED'],
+        ['p2', 'ADJUSTED'],
+        ['p1', 'CLAWBACK_OFFSET'],
+      ]);
+      expect(events[1].note).toBe('-₹2,999.99: claw-back netted from VPY-0007');
+      expect(events[2]).toMatchObject({
+        fromStatus: 'PAID',
+        toStatus: 'PAID',
+        note: '₹2,999.99 netted against VPY-0012, ₹2,000.01 still to recover. Offset',
+      });
+    });
+
+    it('marks the claw-back recovered when the balance reaches zero, with the note cut to the limit', async () => {
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
+        liability({
+          clawbackPaise: 300_000,
+          offsets: [{ offsetPaise: 100_000 }],
+        }),
+      );
+      const long = 'x'.repeat(MAX_LIABILITY_NOTE);
+      await service.net(ACCOUNTS, 'l1', { payoutId: 'p2', note: long }, NOW);
+      const claimed =
+        tx.raw.vendorPayoutLiability.updateMany.mock.calls[0]?.[0];
+      expect(claimed.where).toEqual({
+        id: 'l1',
+        status: 'APPROVED',
+        recoveredAt: null,
+      });
+      expect(claimed.data).toMatchObject({
+        recoveredAt: NOW,
+        recoveredById: 'acc',
+      });
+      expect(claimed.data.recoveryNote).toHaveLength(MAX_LIABILITY_NOTE);
+      expect(
+        claimed.data.recoveryNote.startsWith(
+          'Netted ₹2,000 against VPY-0012. ',
+        ),
+      ).toBe(true);
+      // No approval to take back here.
+      expect(
+        tx.raw.vendorPayoutEvent.create.mock.calls.map((c) => c[0].data.kind),
+      ).toEqual(['ADJUSTED', 'CLAWBACK_OFFSET']);
+    });
+
+    it('is a 409 when the zero-balance claim matches nothing', async () => {
+      tx.raw.vendorPayoutLiability.updateMany.mockResolvedValue({ count: 0 });
+      tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
+        liability({ clawbackPaise: 100_000 }),
+      );
+      await expect(
+        service.net(ACCOUNTS, 'l1', { payoutId: 'p2' }, NOW),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(tx.raw.vendorPayout.update).not.toHaveBeenCalled();
     });
   });
 });

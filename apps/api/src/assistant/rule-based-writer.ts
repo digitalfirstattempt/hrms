@@ -46,7 +46,7 @@ export function ruleSuggestions(facts: FocusFacts): string[] {
         ? ` (${stale.candidateCodes.join(', ')})`
         : '';
     items.push(
-      `Follow up on ${plural(stale.count, 'candidate', 'candidates')} who have not moved for ${stale.notMovedForDays} days${codes}.`,
+      `Follow up on ${plural(stale.count, 'candidate', 'candidates')} who ${stale.count === 1 ? 'has' : 'have'} not moved for ${plural(stale.notMovedForDays, 'day', 'days')}${codes}.`,
     );
   }
   if (facts.overdueFollowUps > 0) {

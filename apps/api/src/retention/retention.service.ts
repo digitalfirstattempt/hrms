@@ -37,8 +37,8 @@ type Caller = Pick<SessionUser, 'id' | 'agencyId'>;
  * (`retention_policies`; no row = the shipped default) and the hourly `RetentionRunner` deletes what is older. Only the
  * classes in `RETENTION_CLASSES` are ever deleted, and only by age; business records are archived and never reach here.
  *
- * Every purge that deletes rows writes a `retention_runs` row in the same transaction as the delete, so a hard delete
- * always leaves who or what did it, how many and under which keep time. The Owner's "delete now" is the same code as the
+ * Every purge that deletes rows writes a `retention_runs` row right after its last batch (the deletes run one short transaction per
+ * batch, so the run row is a separate write), so a hard delete leaves who or what did it, how many and under which keep time. The Owner's "delete now" is the same code as the
  * job. Age is the database's `now()` (`retention.sql.ts`). `MIGRATION_OUTCOMES` (T-1060, D-560) is the one class that
  * clears a column of a row it keeps (`migration_runs.outcomes`) instead of deleting rows; its run row counts the runs cleared.
  */

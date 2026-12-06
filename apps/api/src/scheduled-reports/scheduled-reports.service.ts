@@ -9,6 +9,7 @@ import {
   REPORT_STATUS_FILTER,
   canOpenReport,
   canUseReportBuilder,
+  isOwner,
   type BuilderDataset,
   type Role,
   reportRecipientRoles,
@@ -150,7 +151,6 @@ export class ScheduledReportsService {
     };
   }
 
-  /** The people the caller may pick as recipients, a page by name (`q` matches the name). */
   /**
    * One page of the people the caller may mail a report to. With `kind`, only the people that report may go to
    * (T-2100: the same rule as `assertRecipients`, so the picker never offers someone the save would refuse).
@@ -390,7 +390,7 @@ export class ScheduledReportsService {
    * `{}` out of an `OR`.
    */
   private reach(user: Caller): Prisma.UserWhereInput {
-    return user.role === 'BOSS' ? inAgency(user) : peopleScope(user);
+    return isOwner(user.role) ? inAgency(user) : peopleScope(user);
   }
 
   /**

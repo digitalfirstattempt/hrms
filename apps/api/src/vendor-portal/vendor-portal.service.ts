@@ -790,6 +790,7 @@ export class VendorPortalService {
     const owner = await this.prisma.user.findFirst({
       where: {
         id: vendor.ownerId,
+        agencyId: vendor.agencyId,
         archivedAt: null,
         role: { in: [...MANAGEMENT_ROLES] },
       },
@@ -817,7 +818,7 @@ export class VendorPortalService {
    * The vendor-visible status history of one of the vendor's candidates (T-1903, D-1736): the stage log of the
    * candidate's latest live submission mapped by `vendorCandidateStatus`, steps with no vendor status left out and
    * a repeat of the same status folded in. No staff, job, client or note is selected. The log of one submission is
-   * short, so it is read whole (at most `HISTORY_READ_MAX` rows) and the page is cut from the mapped list.
+   * short, so it is read whole (the newest `HISTORY_READ_MAX` rows) and the page is cut from the mapped list.
    */
   async statusHistory(
     vendor: VendorSession,
@@ -837,7 +838,8 @@ export class VendorPortalService {
             stage: true,
             rejectionReason: { select: { vendorStatus: true } },
             stageChanges: {
-              orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+              // The newest rows, so a log past the cap loses its oldest steps and never the current one.
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
               take: HISTORY_READ_MAX,
               select: { toStage: true, createdAt: true },
             },
@@ -848,7 +850,7 @@ export class VendorPortalService {
     if (!candidate) throw new NotFoundException(NOT_FOUND);
     const submission = candidate.submissions[0];
     const steps: VendorStatusStep[] = [];
-    const changes = submission?.stageChanges ?? [];
+    const changes = [...(submission?.stageChanges ?? [])].reverse();
     changes.forEach((change, index) => {
       const isLast = index === changes.length - 1;
       const reason =

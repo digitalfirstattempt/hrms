@@ -1330,4 +1330,666 @@ describe('LeavesService flows', () => {
       ).rejects.toThrow('already rejected');
     });
   });
+
+  describe('gaps found by the r2-04 review', () => {
+    const aggregateOf = (n: number) => ({ _sum: { halfDays: n } });
+    const pageOf = (items: unknown[], total: number) => [items, total];
+    const leaveOnly = (rows: Array<ReturnType<typeof row>>) =>
+      pageOf(rows, rows.length);
+
+    describe('balances', () => {
+      const buildForBalances = () => {
+        const built = build(null);
+        built.prisma.leaveRequest.groupBy.mockResolvedValue([]);
+        return built;
+      };
+
+      it('reads the caller’s own employee type and lists only the active types of their agency that fit it', async () => {
+        const { prisma, leaves } = buildForBalances();
+        prisma.user.findUniqueOrThrow.mockResolvedValue({
+          employeeType: 'INTERN',
+          joiningDate: null,
+        });
+        prisma.$transaction.mockResolvedValueOnce([[], 0]);
+        await leaves.balances(as('RECRUITER'), { page: 3, pageSize: 5 }, NOW);
+        const where = {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          active: true,
+          OR: [
+            { appliesToEmployeeTypes: { isEmpty: true } },
+            { appliesToEmployeeTypes: { has: 'INTERN' } },
+          ],
+        };
+        expect(prisma.user.findUniqueOrThrow).toHaveBeenCalledWith({
+          where: { id: ME },
+          select: { employeeType: true, joiningDate: true },
+        });
+        expect(prisma.leaveType.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where,
+            skip: 10,
+            take: 5,
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          }),
+        );
+        expect(prisma.leaveType.count).toHaveBeenCalledWith({ where });
+      });
+
+      it('counts used leave by approved days that start in the India year of now, for the listed types only', async () => {
+        const { prisma, leaves } = buildForBalances();
+        prisma.$transaction.mockResolvedValueOnce([
+          [rules({ id: 'a', yearlyAllowanceDays: 5 })],
+          1,
+        ]);
+        await leaves.balances(
+          as('RECRUITER'),
+          { page: 1, pageSize: 20 },
+          // 00:30 on 1 Jan 2027 in India is still 31 Dec 2026 in UTC
+          new Date('2026-12-31T19:00:00Z'),
+        );
+        expect(prisma.leaveRequest.groupBy).toHaveBeenCalledWith({
+          by: ['leaveTypeId'],
+          where: {
+            userId: ME,
+            status: 'APPROVED',
+            leaveTypeId: { in: ['a'] },
+            startDate: {
+              gte: new Date('2027-01-01T00:00:00.000Z'),
+              lte: new Date('2027-12-31T00:00:00.000Z'),
+            },
+          },
+          _sum: { halfDays: true },
+        });
+      });
+
+      it('shows half days: 5 half days is 2.5 days used and never a negative remainder', async () => {
+        const { prisma, leaves } = buildForBalances();
+        prisma.$transaction.mockResolvedValueOnce([
+          [
+            rules({ id: 'a', yearlyAllowanceDays: 3 }),
+            rules({ id: 'b', yearlyAllowanceDays: 2 }),
+          ],
+          2,
+        ]);
+        prisma.leaveRequest.groupBy.mockResolvedValue([
+          { leaveTypeId: 'a', _sum: { halfDays: 5 } },
+          { leaveTypeId: 'b', _sum: { halfDays: 9 } },
+        ]);
+        const res = await leaves.balances(
+          as('RECRUITER'),
+          { page: 1, pageSize: 20 },
+          NOW,
+        );
+        expect(
+          res.items.map((i) => [i.allowanceDays, i.usedDays, i.remainingDays]),
+        ).toEqual([
+          [3, 2.5, 0.5],
+          [2, 4.5, 0],
+        ]);
+      });
+
+      it('gives a comp-off type the credits earned this year as its allowance, with nothing carried', async () => {
+        const { prisma, leaves } = buildForBalances();
+        const aggregate = vi
+          .fn()
+          .mockResolvedValueOnce(aggregateOf(5))
+          .mockResolvedValueOnce({ _sum: { halfDays: null } });
+        Object.assign(prisma, { compOffCredit: { aggregate } });
+        const compOff = rules({
+          id: 'co',
+          name: 'Comp-off',
+          compOff: true,
+          yearlyAllowanceDays: 30,
+          carryForwardDays: 5,
+        });
+        prisma.$transaction.mockResolvedValue([[compOff], 1]);
+        const first = await leaves.balances(
+          as('RECRUITER'),
+          { page: 1, pageSize: 20 },
+          NOW,
+        );
+        expect(first.items[0]).toMatchObject({
+          allowanceDays: 2.5,
+          carriedDays: 0,
+          usedDays: 0,
+          remainingDays: 2.5,
+        });
+        expect(aggregate).toHaveBeenCalledWith({
+          where: {
+            userId: ME,
+            day: {
+              gte: new Date('2026-01-01T00:00:00.000Z'),
+              lte: new Date('2026-12-31T00:00:00.000Z'),
+            },
+          },
+          _sum: { halfDays: true },
+        });
+        // no credits at all: a cap of zero, not "no cap"
+        const second = await leaves.balances(
+          as('RECRUITER'),
+          { page: 1, pageSize: 20 },
+          NOW,
+        );
+        expect(second.items[0]).toMatchObject({
+          allowanceDays: 0,
+          remainingDays: 0,
+        });
+      });
+
+      it('does not read comp-off credits when no listed type is comp-off', async () => {
+        const { prisma, leaves } = buildForBalances();
+        const aggregate = vi.fn();
+        Object.assign(prisma, { compOffCredit: { aggregate } });
+        prisma.$transaction.mockResolvedValueOnce([[rules({ id: 'a' })], 1]);
+        await leaves.balances(as('RECRUITER'), { page: 1, pageSize: 20 }, NOW);
+        expect(aggregate).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('list', () => {
+      const query = (over: Partial<ListLeavesQuery> = {}) =>
+        Object.assign({ page: 2, pageSize: 10 }, over) as ListLeavesQuery;
+
+      it('adds the scope and the archive-free person filter alone when only a person is asked for', async () => {
+        const { prisma, leaves } = build(null);
+        prisma.$transaction.mockResolvedValueOnce([[], 0]);
+        await leaves.list(as('MANAGER'), query({ userId: OTHER }), NOW);
+        const expected = {
+          AND: [
+            {
+              user: {
+                OR: [
+                  { id: ME },
+                  { reportsToId: ME },
+                  { reportsTo: { reportsToId: ME } },
+                ],
+              },
+            },
+            { userId: OTHER },
+          ],
+        };
+        expect(prisma.leaveRequest.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expected,
+            skip: 10,
+            take: 10,
+            orderBy: [{ startDate: 'desc' }, { code: 'desc' }],
+          }),
+        );
+        expect(prisma.leaveRequest.count).toHaveBeenCalledWith({
+          where: expected,
+        });
+      });
+
+      it('adds no search term for an empty search, and no status term without a status', async () => {
+        const { prisma, leaves } = build(null);
+        prisma.$transaction.mockResolvedValueOnce([[], 0]);
+        await leaves.list(as('RECRUITER'), query({ q: '' }), NOW);
+        const args = prisma.leaveRequest.findMany.mock.calls[0]?.[0] as {
+          where: { AND: unknown[] };
+        };
+        expect(args.where.AND).toEqual([{ user: { id: ME } }]);
+      });
+
+      it('scopes the Owner to their agency and adds no reports-to term for toDecide', async () => {
+        const { prisma, leaves } = build(null);
+        prisma.$transaction.mockResolvedValueOnce([[], 0]);
+        await leaves.list(as('BOSS'), query({ toDecide: true }), NOW);
+        const args = prisma.leaveRequest.findMany.mock.calls[0]?.[0] as {
+          where: { AND: unknown[] };
+        };
+        expect(args.where.AND).toEqual([
+          { user: { agencyId: '00000000-0000-4000-8000-000000000001' } },
+          { status: 'PENDING' },
+        ]);
+        expect(JSON.stringify(args.where)).not.toContain('reportsToId');
+      });
+
+      it('reads the cancel flag with today in India: leave starting today can no longer be cancelled', async () => {
+        const { prisma, leaves } = build(null);
+        const approved = row('APPROVED', { userId: ME });
+        prisma.$transaction.mockResolvedValue(leaveOnly([approved]));
+        // 19:00Z on 19 Oct is 00:30 on 20 Oct in India: the leave starts today
+        const started = await leaves.list(
+          as('RECRUITER'),
+          query(),
+          new Date('2026-10-19T19:00:00Z'),
+        );
+        expect(started.items[0]?.canCancel).toBe(false);
+        // 17:00Z on 19 Oct is 22:30 on 19 Oct in India: it starts tomorrow
+        const ahead = await leaves.list(
+          as('RECRUITER'),
+          query(),
+          new Date('2026-10-19T17:00:00Z'),
+        );
+        expect(ahead.items[0]?.canCancel).toBe(true);
+      });
+    });
+
+    describe('create', () => {
+      it('stores a one-day request with only the first half as half a day', async () => {
+        const { tx, leaves } = build(row('PENDING', { userId: ME }));
+        await leaves.create(
+          as('RECRUITER'),
+          {
+            ...ask,
+            startDate: '2026-10-20',
+            endDate: '2026-10-20',
+            startHalf: true,
+          },
+          NOW,
+        );
+        expect(tx.leaveRequest.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            halfDays: 1,
+            startHalf: true,
+            endHalf: false,
+          }) as unknown,
+          select: { id: true },
+        });
+        expect(tx.notification.createMany).toHaveBeenCalledWith({
+          data: [
+            expect.objectContaining({
+              message: 'Deepa asked for leave: 20 Oct 2026 (0.5 day)',
+            }) as unknown,
+          ],
+        });
+      });
+
+      it('words one full day as "1 day"', async () => {
+        const { tx, leaves } = build(row('PENDING', { userId: ME }));
+        await leaves.create(
+          as('RECRUITER'),
+          { ...ask, startDate: '2026-10-20', endDate: '2026-10-20' },
+          NOW,
+        );
+        expect(tx.notification.createMany).toHaveBeenCalledWith({
+          data: [
+            expect.objectContaining({
+              message: 'Deepa asked for leave: 20 Oct 2026 (1 day)',
+            }) as unknown,
+          ],
+        });
+      });
+
+      it('allows exactly the longest request and refuses one more calendar day', async () => {
+        const { tx, leaves } = build(row('PENDING', { userId: ME }));
+        tx.leaveType.findFirst.mockResolvedValue({
+          ...leaveType,
+          yearlyAllowanceDays: null,
+        });
+        // 1 to 31 January: 31 calendar days, 27 of them working days (four Sundays)
+        await leaves.create(
+          as('RECRUITER'),
+          { ...ask, startDate: '2026-01-01', endDate: '2026-01-31' },
+          NOW,
+        );
+        expect(tx.leaveRequest.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ halfDays: 54 }) as unknown,
+          }),
+        );
+        const over = build(null);
+        await expect(
+          over.leaves.create(
+            as('RECRUITER'),
+            { ...ask, startDate: '2026-01-01', endDate: '2026-02-01' },
+            NOW,
+          ),
+        ).rejects.toThrow('One request can cover at most 31 days.');
+        expect(over.prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('looks the leave type up in the caller agency, active only', async () => {
+        const { tx, leaves } = build(row('PENDING', { userId: ME }));
+        await leaves.create(as('RECRUITER'), ask, NOW);
+        expect(tx.leaveType.findFirst).toHaveBeenCalledWith({
+          where: {
+            id: TYPE,
+            agencyId: '00000000-0000-4000-8000-000000000001',
+            active: true,
+          },
+          select: expect.objectContaining({
+            id: true,
+            compOff: true,
+          }) as unknown,
+        });
+      });
+
+      it('locks the caller row, then checks the balance for the year the leave starts in', async () => {
+        const { tx, leaves, policy } = build(row('PENDING', { userId: ME }));
+        await leaves.create(
+          as('RECRUITER'),
+          { ...ask, startDate: '2026-12-30', endDate: '2026-12-31' },
+          NOW,
+        );
+        expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+        expect(tx.leaveRequest.aggregate).toHaveBeenCalledWith({
+          where: {
+            userId: ME,
+            leaveTypeId: TYPE,
+            status: 'APPROVED',
+            startDate: {
+              gte: new Date('2026-01-01T00:00:00.000Z'),
+              lte: new Date('2026-12-31T00:00:00.000Z'),
+            },
+          },
+          _sum: { halfDays: true },
+        });
+        expect(policy.rules).toHaveBeenCalledWith(
+          '00000000-0000-4000-8000-000000000001',
+          '2026-12-30',
+          '2026-12-31',
+          tx,
+          undefined,
+        );
+      });
+
+      it('checks overlap only against the caller’s own pending and approved leave', async () => {
+        const { tx, leaves } = build(row('PENDING', { userId: ME }));
+        await leaves.create(as('RECRUITER'), ask, NOW);
+        expect(tx.leaveRequest.findFirst).toHaveBeenCalledWith({
+          where: {
+            userId: ME,
+            status: { in: ['PENDING', 'APPROVED'] },
+            startDate: { lte: new Date('2026-10-21T00:00:00.000Z') },
+            endDate: { gte: new Date('2026-10-20T00:00:00.000Z') },
+          },
+          select: { id: true },
+        });
+      });
+
+      it('writes nothing when the request is refused for its balance', async () => {
+        const { tx, leaves } = build(null);
+        tx.leaveRequest.aggregate.mockResolvedValue(aggregateOf(22));
+        await expect(
+          leaves.create(as('RECRUITER'), ask, NOW),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(tx.leaveRequest.create).not.toHaveBeenCalled();
+        expect(tx.notification.createMany).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('decide', () => {
+      it('refuses a Manager whose person reports to someone else (403) and writes nothing', async () => {
+        const { tx, leaves, prisma } = build(
+          row('PENDING', { reportsToId: OTHER }),
+        );
+        await expect(
+          leaves.decide(as('MANAGER'), LEAVE, 'APPROVED', null, NOW),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(tx.leaveRequest.updateMany).not.toHaveBeenCalled();
+      });
+
+      it('finds the leave inside the caller’s scope only (404 otherwise, the same sentence)', async () => {
+        const { leaves, prisma } = build(null);
+        await expect(
+          leaves.decide(as('MANAGER'), LEAVE, 'REJECTED', null, NOW),
+        ).rejects.toThrow('This leave request was not found.');
+        expect(prisma.leaveRequest.findFirst).toHaveBeenCalledWith({
+          where: {
+            AND: [
+              { id: LEAVE },
+              {
+                user: {
+                  OR: [
+                    { id: ME },
+                    { reportsToId: ME },
+                    { reportsTo: { reportsToId: ME } },
+                  ],
+                },
+              },
+            ],
+          },
+          select: expect.objectContaining({ id: true }) as unknown,
+        });
+      });
+
+      it('a rejection takes no lock and reads no balance', async () => {
+        const { tx, leaves } = build(row('PENDING'));
+        await leaves.decide(as('TL'), LEAVE, 'REJECTED', null, NOW);
+        expect(tx.$queryRaw).not.toHaveBeenCalled();
+        expect(tx.leaveType.findUniqueOrThrow).not.toHaveBeenCalled();
+        expect(tx.leaveRequest.aggregate).not.toHaveBeenCalled();
+        expect(tx.leaveRequest.updateMany).toHaveBeenCalledWith({
+          where: { id: LEAVE, status: 'PENDING' },
+          data: { status: 'REJECTED' },
+        });
+      });
+
+      it('tells the person about a rejection without a reason, with no trailing note', async () => {
+        const { tx, leaves } = build(row('PENDING'));
+        await leaves.decide(as('TL'), LEAVE, 'REJECTED', null, NOW);
+        expect(tx.notification.createMany).toHaveBeenCalledWith({
+          data: [
+            {
+              userId: OTHER,
+              kind: 'LEAVE_DECIDED',
+              message: 'Deepa rejected your leave: 20 Oct 2026 to 21 Oct 2026',
+            },
+          ],
+        });
+        expect(tx.leaveStatusChange.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({ note: null }) as unknown,
+        });
+      });
+
+      it('lets the Owner decide anyone’s leave, whoever they report to, and tells the person', async () => {
+        const { tx, leaves } = build(row('PENDING', { reportsToId: MANAGER }));
+        await leaves.decide(as('BOSS'), LEAVE, 'REJECTED', 'Busy week', NOW);
+        expect(tx.notification.createMany).toHaveBeenCalledWith({
+          data: [
+            expect.objectContaining({
+              userId: OTHER,
+              message:
+                'Deepa rejected your leave: 20 Oct 2026 to 21 Oct 2026. Busy week',
+            }) as unknown,
+          ],
+        });
+      });
+
+      it('holds an approval of a comp-off leave to the credits earned: over them is 409, enough is fine', async () => {
+        const compOff = rules({
+          id: TYPE,
+          name: 'Comp-off',
+          compOff: true,
+          yearlyAllowanceDays: null,
+        });
+        const short = build(row('PENDING'));
+        short.tx.leaveType.findUniqueOrThrow.mockResolvedValue(compOff);
+        Object.assign(short.tx, {
+          compOffCredit: {
+            aggregate: vi.fn().mockResolvedValue(aggregateOf(2)),
+          },
+        });
+        // the leave is 4 half days (2 days); one day of credit was earned
+        await expect(
+          short.leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW),
+        ).rejects.toThrow(
+          'You have 1 of 1 days of Comp-off left for 2026, and this leave needs 2.',
+        );
+        expect(short.tx.leaveRequest.updateMany).not.toHaveBeenCalled();
+
+        const enough = build(row('PENDING'));
+        enough.tx.leaveType.findUniqueOrThrow.mockResolvedValue(compOff);
+        Object.assign(enough.tx, {
+          compOffCredit: {
+            aggregate: vi.fn().mockResolvedValue(aggregateOf(4)),
+          },
+        });
+        await enough.leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW);
+        expect(enough.tx.leaveRequest.updateMany).toHaveBeenCalled();
+      });
+
+      it('locks the leave person, not the approver, before it reads the balance', async () => {
+        const { tx, leaves } = build(row('PENDING'));
+        await leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW);
+        const call = tx.$queryRaw.mock.calls[0] as unknown[];
+        expect(call.slice(1)).toEqual([OTHER]);
+      });
+    });
+
+    describe('cancel', () => {
+      it('refuses a Manager cancelling a team member’s leave (403) and writes nothing', async () => {
+        const { tx, leaves, prisma } = build(row('PENDING'));
+        await expect(
+          leaves.cancel(as('MANAGER'), LEAVE, null, NOW),
+        ).rejects.toThrow('Only the person on leave can cancel it.');
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(tx.leaveStatusChange.create).not.toHaveBeenCalled();
+      });
+
+      it('is a 404 for leave outside the scope', async () => {
+        const { leaves } = build(null);
+        await expect(
+          leaves.cancel(as('RECRUITER'), LEAVE, null, NOW),
+        ).rejects.toThrow('This leave request was not found.');
+      });
+
+      it('names the status of leave that is already cancelled (409)', async () => {
+        const { leaves, prisma } = build(row('CANCELLED', { userId: ME }));
+        await expect(
+          leaves.cancel(as('RECRUITER'), LEAVE, null, NOW),
+        ).rejects.toThrow(ConflictException);
+        await expect(
+          leaves.cancel(as('RECRUITER'), LEAVE, null, NOW),
+        ).rejects.toThrow('This leave is already cancelled.');
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('cancels approved leave that has not started, guarding the write by that status', async () => {
+        const { tx, leaves, prisma } = build(
+          row('APPROVED', { userId: ME, reportsToId: MANAGER }),
+        );
+        prisma.user.findUnique.mockResolvedValue({
+          id: MANAGER,
+          archivedAt: null,
+        });
+        await leaves.cancel(as('RECRUITER'), LEAVE, 'Trip off', NOW);
+        expect(prisma.user.findUnique).toHaveBeenCalledWith({
+          where: { id: MANAGER },
+          select: { id: true, archivedAt: true },
+        });
+        expect(tx.leaveRequest.updateMany).toHaveBeenCalledWith({
+          where: { id: LEAVE, status: 'APPROVED' },
+          data: { status: 'CANCELLED' },
+        });
+        expect(tx.leaveStatusChange.create).toHaveBeenCalledWith({
+          data: {
+            leaveRequestId: LEAVE,
+            fromStatus: 'APPROVED',
+            toStatus: 'CANCELLED',
+            changedById: ME,
+            note: 'Trip off',
+          },
+        });
+        // the balance is not read for a cancel
+        expect(tx.leaveRequest.aggregate).not.toHaveBeenCalled();
+      });
+
+      it('is a 409 with the refresh sentence when the status moved meanwhile, and tells nobody', async () => {
+        const { tx, leaves, prisma } = build(
+          row('PENDING', { userId: ME, reportsToId: MANAGER }),
+        );
+        prisma.user.findUnique.mockResolvedValue({
+          id: MANAGER,
+          archivedAt: null,
+        });
+        tx.leaveRequest.updateMany.mockResolvedValue({ count: 0 });
+        await expect(
+          leaves.cancel(as('RECRUITER'), LEAVE, null, NOW),
+        ).rejects.toThrow(
+          'Someone else just changed this leave. Refresh to see it.',
+        );
+        expect(tx.leaveStatusChange.create).not.toHaveBeenCalled();
+        expect(tx.notification.createMany).not.toHaveBeenCalled();
+      });
+
+      it('words the manager’s notice for a single day without a range', async () => {
+        const one = {
+          ...row('PENDING', { userId: ME, reportsToId: MANAGER }),
+          endDate: new Date('2026-10-20T00:00:00.000Z'),
+        };
+        const { tx, leaves, prisma } = build(one);
+        prisma.user.findUnique.mockResolvedValue({
+          id: MANAGER,
+          archivedAt: null,
+        });
+        await leaves.cancel(as('RECRUITER'), LEAVE, null, NOW);
+        expect(tx.notification.createMany).toHaveBeenCalledWith({
+          data: [
+            {
+              userId: MANAGER,
+              kind: 'LEAVE_CANCELLED',
+              message: 'Deepa cancelled their leave: 20 Oct 2026',
+            },
+          ],
+        });
+      });
+    });
+  });
+
+  describe('empty sums: a person with no approved leave (r2-04)', () => {
+    it('an approval reads a null sum of approved days as zero and goes through', async () => {
+      const { tx, leaves } = build(row('PENDING'));
+      // Prisma answers a null sum, not 0, when no approved leave row matches
+      tx.leaveRequest.aggregate.mockResolvedValue({ _sum: { halfDays: null } });
+      await leaves.decide(as('TL'), LEAVE, 'APPROVED', null, NOW);
+      expect(tx.leaveRequest.aggregate).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          userId: OTHER,
+          leaveTypeId: TYPE,
+          status: 'APPROVED',
+        }),
+        _sum: { halfDays: true },
+      });
+      expect(tx.leaveRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: LEAVE, status: 'PENDING' },
+        data: { status: 'APPROVED' },
+      });
+    });
+
+    it('a request is created when the approved sum is null (nothing used yet)', async () => {
+      const { tx, leaves } = build(row('PENDING', { userId: ME }));
+      tx.leaveRequest.aggregate.mockResolvedValue({ _sum: { halfDays: null } });
+      await leaves.create(as('RECRUITER'), ask, NOW);
+      expect(tx.leaveRequest.create).toHaveBeenCalled();
+    });
+
+    it('carry-forward treats a null sum of last year as nothing used, so the full limit carries', async () => {
+      const { prisma, leaves } = build(null);
+      prisma.$transaction.mockResolvedValueOnce([
+        [rules({ id: 'a', yearlyAllowanceDays: 12, carryForwardDays: 5 })],
+        1,
+      ]);
+      prisma.user.findUniqueOrThrow.mockResolvedValue({
+        employeeType: 'FULL_TIME',
+        joiningDate: new Date('2020-01-01T00:00:00.000Z'),
+      });
+      prisma.leaveRequest.groupBy.mockImplementation(
+        (args: { where: { startDate: { gte: Date } } }) =>
+          Promise.resolve([
+            {
+              leaveTypeId: 'a',
+              _sum: {
+                halfDays:
+                  args.where.startDate.gte.getUTCFullYear() === 2026 ? 2 : null,
+              },
+            },
+          ]),
+      );
+      const res = await leaves.balances(
+        as('RECRUITER'),
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(res.items[0]).toMatchObject({
+        allowanceDays: 17,
+        carriedDays: 5,
+        usedDays: 1,
+        remainingDays: 16,
+      });
+    });
+  });
 });

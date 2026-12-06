@@ -139,6 +139,9 @@ export class DataBackupsService {
     scope: DataBackupScope = PLATFORM,
   ): Promise<DataBackupResponse> {
     this.assertScope(caller, scope);
+    // Read the setting first: a missing one must fail before a RUNNING row is written, or that row blocks every backup
+    // of the scope with a 409 until the stale window passes.
+    const dir = this.config.getOrThrow<string>('BACKUP_DIR');
     const started = await this.prisma.$transaction(async (tx) => {
       const lockKey =
         scope === AGENCY ? `data_backup:${caller.agencyId}` : 'data_backup';
@@ -176,7 +179,6 @@ export class DataBackupsService {
       });
     });
 
-    const dir = this.config.getOrThrow<string>('BACKUP_DIR');
     const fileName = `backup-${new Date().toISOString().replaceAll(':', '-')}-${started.id.slice(0, 8)}.ndjson.gz`;
     const path = join(dir, fileName);
     const partial = `${path}.part`;
@@ -214,7 +216,11 @@ export class DataBackupsService {
         `Backup ${started.id} failed`,
         error instanceof Error ? error.stack : String(error),
       );
-      await rm(partial, { force: true });
+      // The file may already be renamed when a later step fails: a FAILED row has no file, so none is left to count.
+      await Promise.all([
+        rm(partial, { force: true }),
+        rm(path, { force: true }),
+      ]);
       await this.prisma.dataBackup.update({
         where: { id: started.id },
         data: {
@@ -294,7 +300,8 @@ export class DataBackupsService {
     if (backup.status !== 'DONE' || !backup.fileName || !backup.sha256) {
       throw new ConflictException('Only a finished backup can be tested.');
     }
-    const manifest = backup.tables as TableManifest[];
+    const hasManifest = Array.isArray(backup.tables);
+    const manifest = hasManifest ? (backup.tables as TableManifest[]) : [];
     const path = join(
       this.config.getOrThrow<string>('BACKUP_DIR'),
       backup.fileName,
@@ -309,6 +316,8 @@ export class DataBackupsService {
       problems = [
         'The backup file has changed since it was written: its hash differs.',
       ];
+    } else if (!hasManifest) {
+      problems = ['The backup has no table list to check the file against.'];
     } else {
       try {
         await this.prisma.$transaction(

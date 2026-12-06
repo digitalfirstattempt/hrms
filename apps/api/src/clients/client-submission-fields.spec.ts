@@ -28,8 +28,8 @@ describe('submissionFieldEditOf', () => {
 
 describe('normalizeSubmissionFields', () => {
   it('drops repeats and unknown values and sorts by the allow-list', () => {
-    expect(normalizeSubmissionFields(['resume', 'x', 'resume', 'skills'])).toEqual(
-      ['skills', 'resume'],
-    );
+    expect(
+      normalizeSubmissionFields(['resume', 'x', 'resume', 'skills']),
+    ).toEqual(['skills', 'resume']);
   });
 });

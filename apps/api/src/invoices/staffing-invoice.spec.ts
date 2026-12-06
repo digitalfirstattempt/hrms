@@ -600,3 +600,772 @@ describe('planStaffingLines with site rates (T-2074, D-2231)', () => {
     expect(plan?.siteRates.map((r) => r.site)).toEqual(['Mumbai']);
   });
 });
+
+describe('planStaffingLines: supplementary invoice (T-1203)', () => {
+  const EXTRA: StaffingExtraInput = {
+    id: 'x1',
+    kind: 'OVERTIME',
+    description: 'Night shift',
+    employeeName: null,
+    costPaise: 10_000,
+    treatment: 'PASS_THROUGH',
+    markupBasisPoints: null,
+    pureAgent: false,
+  };
+
+  it('carries only the approved extra: no retainer line, no fee, no minimum', () => {
+    const plan = planStaffingLines(
+      { ...BASE, model: 'RETAINER', feePaise: 750_000 },
+      '2026-10',
+      [],
+      [],
+      NO_MINIMUM,
+      [EXTRA],
+      null,
+      null,
+      [],
+      true,
+    );
+    expect(plan?.lines.map((l) => l.lineKind)).toEqual(['STAFFING_EXTRA']);
+    expect(plan).toMatchObject({
+      serviceFeePaise: 0,
+      subtotalPaise: 10_000,
+      commitmentPaise: 0,
+      minimumTopUpPaise: 0,
+      quarterTrueUpPaise: 0,
+      minimum: null,
+      minimumDeferred: false,
+    });
+  });
+
+  it('still prices the retainer on a normal invoice of the same terms', () => {
+    const plan = planStaffingLines(
+      { ...BASE, model: 'RETAINER', feePaise: 750_000 },
+      '2026-10',
+      GROUPS,
+      [],
+      NO_MINIMUM,
+      [EXTRA],
+    );
+    expect(plan?.lines.map((l) => l.lineKind)).toEqual([
+      'STAFFING_FEE',
+      'STAFFING_EXTRA',
+    ]);
+    expect(plan?.subtotalPaise).toBe(760_000);
+  });
+});
+
+describe('planStaffingLines: unpriceable terms', () => {
+  it('is null when a rate part has a different fee model than the terms', () => {
+    const retainer: CommercialTerms = {
+      ...BASE,
+      model: 'RETAINER',
+      feePaise: 100,
+    };
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      GROUPS,
+      [],
+      NO_MINIMUM,
+      [],
+      null,
+      null,
+      [
+        { terms: BASE, days: 15, from: '2026-10-01' },
+        { terms: retainer, days: 16, from: '2026-10-16' },
+      ],
+    );
+    expect(plan).toBeNull();
+  });
+
+  it('is null when the subtotal passes the safe integer range', () => {
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      [],
+      [
+        { description: 'big', amountPaise: Number.MAX_SAFE_INTEGER },
+        { description: 'bigger', amountPaise: 10 },
+      ],
+    );
+    expect(plan).toBeNull();
+  });
+
+  it('prices a subtotal at exactly the safe integer limit', () => {
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      [],
+      [{ description: 'big', amountPaise: Number.MAX_SAFE_INTEGER }],
+    );
+    expect(plan?.subtotalPaise).toBe(Number.MAX_SAFE_INTEGER);
+  });
+});
+
+describe('planStaffingLines: fee line descriptions', () => {
+  const percent = (over: Partial<CommercialTerms>): CommercialTerms => ({
+    ...BASE,
+    feePaise: null,
+    feeBasisPoints: 500,
+    ...over,
+  });
+
+  it.each(['COST_PLUS', 'MARKUP'] as const)(
+    'cannot price a %s fee with no fee base (so the "of cost" wording is never printed)',
+    (model) => {
+      expect(
+        planStaffingLines(
+          percent({ model, feeBase: null }),
+          '2026-01',
+          GROUPS,
+          [],
+        ),
+      ).toBeNull();
+    },
+  );
+
+  it('describes a COST_PLUS fee as a margin on the employer cost', () => {
+    const plan = planStaffingLines(
+      percent({ model: 'COST_PLUS', feeBase: 'EMPLOYER_COST' }),
+      '2026-01',
+      GROUPS,
+      [],
+    );
+    const fee = plan?.lines.find((l) => l.lineKind === 'STAFFING_FEE');
+    expect(fee?.description).toBe(
+      'January 2026: margin 5% of gross pay plus employer contributions',
+    );
+  });
+
+  it('names the fee base in lower case on a markup', () => {
+    const plan = planStaffingLines(
+      percent({ model: 'MARKUP', feeBasisPoints: 1000, feeBase: 'GROSS_PAY' }),
+      '2026-10',
+      GROUPS,
+      [],
+    );
+    expect(plan?.lines[0]?.description).toBe(
+      'October 2026: markup 10% of gross pay',
+    );
+  });
+
+  it('says one person for a head count of one and 0 people for none', () => {
+    const one = planStaffingLines(
+      BASE,
+      '2026-10',
+      [{ ...GROUPS[0]!, headcount: 1 }],
+      [],
+    );
+    expect(one?.lines[0]?.description).toBe(
+      'October 2026: service fee per head, 1 person',
+    );
+    const none = planStaffingLines(
+      BASE,
+      '2026-10',
+      [{ ...GROUPS[0]!, headcount: 0 }],
+      [],
+    );
+    // A site of nobody is priced at zero, so it has no fee line at all.
+    expect(none?.lines).toEqual([]);
+    expect(none?.subtotalPaise).toBe(0);
+  });
+
+  it('lists a split month by the days each rate applied from', () => {
+    const later: CommercialTerms = { ...BASE, feePaise: 300_000 };
+    const plan = planStaffingLines(
+      later,
+      '2026-10',
+      [GROUPS[1]!],
+      [],
+      NO_MINIMUM,
+      [],
+      null,
+      null,
+      [
+        { terms: BASE, days: 15, from: '2026-10-01' },
+        { terms: later, days: 16, from: '2026-10-16' },
+      ],
+    );
+    expect(plan?.lines[0]?.description).toContain(
+      'rate changed from 16 Oct 2026, priced by days',
+    );
+  });
+});
+
+describe('planStaffingLines: site rates that change nothing', () => {
+  it('ignores a per-head rate on a markup contract: no site rate label and no siteRates entry', () => {
+    const markup: CommercialTerms = {
+      ...BASE,
+      model: 'MARKUP',
+      feePaise: null,
+      feeBasisPoints: 1000,
+      feeBase: 'GROSS_PAY',
+    };
+    const plan = planStaffingLines(
+      markup,
+      '2026-10',
+      [{ ...GROUPS[0]!, rate: { ratePaise: 1, rateBasisPoints: null } }],
+      [],
+    );
+    expect(plan?.siteRates).toEqual([]);
+    expect(plan?.lines[0]?.description).toBe(
+      'October 2026: markup 10% of gross pay',
+    );
+  });
+
+  it('still lists a site at its own rate when nobody is billable there', () => {
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      [
+        {
+          ...GROUPS[0]!,
+          headcount: 0,
+          grossPaise: 0,
+          employerContributionsPaise: 0,
+          rate: { ratePaise: 250_000, rateBasisPoints: null },
+        },
+      ],
+      [],
+    );
+    expect(plan?.lines).toEqual([]);
+    expect(plan?.siteRates).toEqual([
+      { site: 'Mumbai', ratePaise: 250_000, rateBasisPoints: null },
+    ]);
+  });
+});
+
+describe('planStaffingLines: minimum on one site of a split month', () => {
+  const MIN = { minMonthlyPaise: 3_000_000, minHeadcount: null };
+  const NASHIK = [GROUPS[1]!];
+  const split = (over: object) => ({
+    otherHeadcount: 3,
+    otherFeePaise: 600_000,
+    billedCommitmentPaise: 0,
+    billedTopUpPaise: 0,
+    settles: true,
+    ...over,
+  });
+
+  it('floors what an earlier invoice billed at zero, with no line, when it billed the whole top-up', () => {
+    // Whole month: 5 heads, fee 1,000,000, so the top-up to 3,000,000 is 2,000,000.
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      NASHIK,
+      [],
+      MIN,
+      [],
+      split({ billedTopUpPaise: 2_500_000 }),
+    );
+    expect(plan?.minimumTopUpPaise).toBe(0);
+    expect(plan?.lines.some((l) => l.title === 'Minimum monthly charge')).toBe(
+      false,
+    );
+    expect(plan?.minimumOverbilledPaise).toBe(500_000);
+  });
+
+  it('subtracts what earlier invoices billed of the top-up', () => {
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      NASHIK,
+      [],
+      MIN,
+      [],
+      split({ billedTopUpPaise: 500_000 }),
+    );
+    expect(plan?.minimumTopUpPaise).toBe(1_500_000);
+    expect(plan?.minimumOverbilledPaise).toBe(0);
+  });
+
+  it('reports no overbilling while the minimum is deferred, and no minimum block', () => {
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      NASHIK,
+      [],
+      MIN,
+      [],
+      split({ settles: false, billedTopUpPaise: 9_000_000 }),
+    );
+    expect(plan).toMatchObject({
+      minimumDeferred: true,
+      minimumOverbilledPaise: 0,
+      commitmentPaise: 0,
+      minimumTopUpPaise: 0,
+      minimum: null,
+    });
+  });
+
+  it('is not deferred, and shows no minimum block, when the client has no minimum', () => {
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      NASHIK,
+      [],
+      NO_MINIMUM,
+      [],
+      split({ settles: false }),
+    );
+    expect(plan?.minimumDeferred).toBe(false);
+    expect(plan?.minimum).toBeNull();
+  });
+
+  it('bills the head count commitment on the settling invoice less what was billed, never below zero', () => {
+    const heads = { minMonthlyPaise: null, minHeadcount: 10 };
+    // Whole month: 5 heads against 10, 5 short at 2,000 each = 1,000,000.
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      NASHIK,
+      [],
+      heads,
+      [],
+      split({ billedCommitmentPaise: 400_000 }),
+    );
+    expect(plan?.commitmentPaise).toBe(600_000);
+    expect(
+      plan?.lines.find((l) => l.title === 'Committed head count'),
+    ).toMatchObject({
+      amountPaise: 600_000,
+      headcount: 5,
+    });
+    const over = planStaffingLines(
+      BASE,
+      '2026-10',
+      NASHIK,
+      [],
+      heads,
+      [],
+      split({ billedCommitmentPaise: 1_500_000 }),
+    );
+    expect(over?.commitmentPaise).toBe(0);
+    expect(over?.lines.some((l) => l.title === 'Committed head count')).toBe(
+      false,
+    );
+  });
+
+  it('holds the quarter true-up on a site invoice that does not complete the month, and bills it on the one that does', () => {
+    const quarter = {
+      commitmentPaise: 9_000_000,
+      billedFeePaise: 0,
+      alreadyTrueUpPaise: 0,
+    };
+    const held = planStaffingLines(
+      BASE,
+      '2026-12',
+      NASHIK,
+      [],
+      NO_MINIMUM,
+      [],
+      split({ settles: false }),
+      quarter,
+    );
+    expect(held?.quarterTrueUpPaise).toBe(0);
+    expect(
+      held?.lines.some((l) => l.title === 'Quarterly minimum true-up'),
+    ).toBe(false);
+    const billed = planStaffingLines(
+      BASE,
+      '2026-12',
+      NASHIK,
+      [],
+      NO_MINIMUM,
+      [],
+      split({ settles: true }),
+      quarter,
+    );
+    // This site's fee is 400,000 of the 9,000,000 commitment.
+    expect(billed?.quarterTrueUpPaise).toBe(8_600_000);
+  });
+
+  it('adds the true-up line once, and no line when the quarter is covered', () => {
+    const quarter = {
+      commitmentPaise: 100_000,
+      billedFeePaise: 60_000,
+      alreadyTrueUpPaise: 0,
+    };
+    const plan = planStaffingLines(
+      BASE,
+      '2026-12',
+      [],
+      [],
+      NO_MINIMUM,
+      [],
+      null,
+      quarter,
+    );
+    expect(
+      plan?.lines.filter((l) => l.title === 'Quarterly minimum true-up'),
+    ).toEqual([
+      expect.objectContaining({
+        lineKind: 'STAFFING_MINIMUM',
+        amountPaise: 40_000,
+      }),
+    ]);
+    const covered = planStaffingLines(
+      BASE,
+      '2026-12',
+      [],
+      [],
+      NO_MINIMUM,
+      [],
+      null,
+      { ...quarter, billedFeePaise: 100_000 },
+    );
+    expect(covered?.lines).toEqual([]);
+  });
+});
+
+describe('planStaffingLines: extras and adjustments', () => {
+  const EXTRA: StaffingExtraInput = {
+    id: 'x1',
+    kind: 'REIMBURSEMENT',
+    description: 'Train fare',
+    employeeName: 'Deepa',
+    costPaise: 33_333,
+    treatment: 'MARKUP',
+    markupBasisPoints: 1250,
+    pureAgent: false,
+  };
+
+  it('describes a markup extra with the cost, the percentage and the markup, and the person', () => {
+    const plan = planStaffingLines(BASE, '2026-10', [], [], NO_MINIMUM, [
+      EXTRA,
+    ]);
+    // 12.5% of 33,333 = 4,166.625 -> 4,167 paise.
+    expect(plan?.lines[0]?.description).toBe(
+      'October 2026: Train fare, Deepa, cost INR 333.33 plus 12.5% markup INR 41.67',
+    );
+    expect(plan?.lines[0]).toMatchObject({
+      amountPaise: 33_333 + 4_167,
+      costPaise: 33_333,
+      markupBasisPoints: 1250,
+      pureAgent: false,
+    });
+    expect(plan?.extrasMarkupPaise).toBe(4_167);
+    expect(plan?.exemptPaise).toBe(0);
+  });
+
+  it('says at cost for a pass-through and names the pure agent, with no GST, when it is one', () => {
+    const at = {
+      ...EXTRA,
+      treatment: 'PASS_THROUGH' as const,
+      markupBasisPoints: null,
+      employeeName: null,
+    };
+    const plain = planStaffingLines(BASE, '2026-10', [], [], NO_MINIMUM, [at]);
+    expect(plain?.lines[0]?.description).toBe(
+      'October 2026: Train fare, at cost',
+    );
+    expect(plain?.lines[0]?.markupBasisPoints).toBe(0);
+    const agent = planStaffingLines(BASE, '2026-10', [], [], NO_MINIMUM, [
+      { ...at, pureAgent: true },
+    ]);
+    expect(agent?.lines[0]?.description).toBe(
+      'October 2026: Train fare, at cost, as a pure agent, no GST',
+    );
+    expect(agent?.exemptPaise).toBe(33_333);
+  });
+
+  it('titles an adjustment, and a carried note keeps its note id', () => {
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      [],
+      [
+        { description: 'Credit', amountPaise: -500 },
+        { description: 'Debit note carried', amountPaise: 900, noteId: 'n1' },
+      ],
+    );
+    expect(plan?.lines[0]).toMatchObject({
+      title: 'Adjustment',
+      lineKind: 'ADJUSTMENT',
+    });
+    expect(plan?.lines[0]).not.toHaveProperty('noteId');
+    expect(plan?.lines[1]).toMatchObject({
+      title: 'Note carried',
+      noteId: 'n1',
+    });
+    expect(plan?.adjustmentsPaise).toBe(400);
+    expect(plan?.subtotalPaise).toBe(400);
+  });
+});
+
+describe('percentText and the amounts it prints', () => {
+  it.each([
+    [1250, '12.5%'],
+    [500, '5%'],
+    [1, '0.01%'],
+    [12345, '123.45%'],
+    [0, '0%'],
+  ])('%i basis points is %s', (bp, text) => {
+    expect(percentText(bp)).toBe(text);
+  });
+});
+
+describe('carriedNoteAmount: boundaries', () => {
+  it('is -1, never 0, when the scaled excess rounds to nothing', () => {
+    expect(
+      carriedNoteAmount({
+        kind: 'CREDIT',
+        subtotalPaise: 1,
+        totalPaise: 118_000,
+        excessPaise: 1,
+      }),
+    ).toBe(-1);
+  });
+
+  it('scales a credit note excess back to taxable value', () => {
+    expect(
+      carriedNoteAmount({
+        kind: 'CREDIT',
+        subtotalPaise: 100_000,
+        totalPaise: 118_000,
+        excessPaise: 59_000,
+      }),
+    ).toBe(-50_000);
+  });
+
+  it('carries a debit note at its subtotal whatever the excess', () => {
+    expect(
+      carriedNoteAmount({
+        kind: 'DEBIT',
+        subtotalPaise: 50_000,
+        totalPaise: 59_000,
+        excessPaise: 0,
+      }),
+    ).toBe(50_000);
+  });
+});
+
+describe('planStaffingLines: unpriceable fee and minimum', () => {
+  it('is null when a retainer has no price to quote', () => {
+    expect(
+      planStaffingLines(
+        { ...BASE, model: 'RETAINER', feePaise: null },
+        '2026-10',
+        GROUPS,
+        [],
+      ),
+    ).toBeNull();
+  });
+
+  it('is null when a site has no price to quote', () => {
+    expect(
+      planStaffingLines({ ...BASE, feePaise: null }, '2026-10', GROUPS, []),
+    ).toBeNull();
+  });
+
+  it('is null when the head count commitment is too large to bill', () => {
+    expect(
+      planStaffingLines(
+        { ...BASE, feePaise: 2_000_000_000 },
+        '2026-10',
+        [
+          {
+            site: 'Mumbai',
+            headcount: 0,
+            grossPaise: 0,
+            employerContributionsPaise: 0,
+          },
+        ],
+        [],
+        { minMonthlyPaise: null, minHeadcount: 100_000 },
+      ),
+    ).toBeNull();
+  });
+
+  it('names the retainer paid apart when a minimum top-up nets it off', () => {
+    // 5 heads x 2,000 = 10,000 rupees fee; minimum 15,000 less the 3,000 retainer paid apart -> top-up 2,000.
+    const plan = planStaffingLines(BASE, '2026-10', GROUPS, [], {
+      minMonthlyPaise: 1_500_000,
+      minHeadcount: null,
+      retainerPaise: 300_000,
+    });
+    const top = plan?.lines.find((l) => l.title === 'Minimum monthly charge');
+    expect(top?.amountPaise).toBe(200_000);
+    expect(top?.description).toBe(
+      'October 2026: top-up to the minimum of INR 15,000, less the retainer of INR 3,000',
+    );
+    expect(plan?.minimumTopUpPaise).toBe(200_000);
+    expect(plan?.minimum?.retainerPaise).toBe(300_000);
+  });
+
+  it('prints no retainer text when none is netted off', () => {
+    const plan = planStaffingLines(BASE, '2026-10', GROUPS, [], {
+      minMonthlyPaise: 1_500_000,
+      minHeadcount: null,
+      retainerPaise: null,
+    });
+    const top = plan?.lines.find((l) => l.title === 'Minimum monthly charge');
+    expect(top?.description).not.toContain('retainer');
+  });
+
+  it('adds no top-up when the retainer alone reaches the minimum', () => {
+    const plan = planStaffingLines(BASE, '2026-10', GROUPS, [], {
+      minMonthlyPaise: 1_500_000,
+      minHeadcount: null,
+      retainerPaise: 5_000_000,
+    });
+    expect(plan?.minimumTopUpPaise).toBe(0);
+    expect(plan?.lines.some((l) => l.lineKind === 'STAFFING_MINIMUM')).toBe(
+      false,
+    );
+  });
+});
+
+describe('carriedNoteAmount: guards', () => {
+  const credit = (over: Partial<Parameters<typeof carriedNoteAmount>[0]>) => ({
+    kind: 'CREDIT' as const,
+    subtotalPaise: 10_000,
+    totalPaise: 11_800,
+    excessPaise: 1_180,
+    ...over,
+  });
+
+  it('never returns NaN for a credit note whose total is zero: it carries -1', () => {
+    const amount = carriedNoteAmount(
+      credit({ totalPaise: 0, subtotalPaise: 0, excessPaise: 0 }),
+    );
+    expect(Number.isNaN(amount)).toBe(false);
+    expect(amount).toBe(-1);
+  });
+
+  it('carries the whole subtotal, negative, when the excess is the whole total', () => {
+    expect(carriedNoteAmount(credit({ excessPaise: 11_800 }))).toBe(-10_000);
+  });
+
+  it('rounds a third of a paisa down and still carries -1', () => {
+    expect(
+      carriedNoteAmount(
+        credit({ excessPaise: 1, subtotalPaise: 1, totalPaise: 3 }),
+      ),
+    ).toBe(-1);
+  });
+
+  it('rounds a half paisa up', () => {
+    // 3 * 1 / 2 = 1.5 -> 2
+    expect(
+      carriedNoteAmount(
+        credit({ excessPaise: 3, subtotalPaise: 1, totalPaise: 2 }),
+      ),
+    ).toBe(-2);
+  });
+
+  it('takes a debit note at its subtotal even when its total is zero', () => {
+    expect(
+      carriedNoteAmount({
+        kind: 'DEBIT',
+        subtotalPaise: 10_000,
+        totalPaise: 0,
+        excessPaise: 0,
+      }),
+    ).toBe(10_000);
+  });
+});
+
+describe('planStaffingLines: description and price edges', () => {
+  const extra = (over: Partial<StaffingExtraInput>): StaffingExtraInput => ({
+    id: 'x',
+    kind: 'OVERTIME',
+    description: 'Night hours',
+    employeeName: null,
+    costPaise: 100_000,
+    treatment: 'MARKUP',
+    markupBasisPoints: null,
+    pureAgent: false,
+    ...over,
+  });
+
+  it('says at cost for a markup extra with no basis points, and not the markup wording', () => {
+    const plan = planStaffingLines(BASE, '2026-10', [], [], NO_MINIMUM, [
+      extra({}),
+    ]);
+    expect(plan?.lines[0]?.description).toBe(
+      'October 2026: Night hours, at cost',
+    );
+    expect(plan?.lines[0]?.markupBasisPoints).toBe(0);
+  });
+
+  it('prints a zero-markup basis-points extra with the markup wording when the treatment is MARKUP and points are 0', () => {
+    const plan = planStaffingLines(BASE, '2026-10', [], [], NO_MINIMUM, [
+      extra({ markupBasisPoints: 0 }),
+    ]);
+    expect(plan?.lines[0]?.description).toBe(
+      'October 2026: Night hours, cost INR 1,000 plus 0% markup INR 0',
+    );
+    expect(plan?.lines[0]?.amountPaise).toBe(100_000);
+  });
+
+  it('exempts only the pure-agent cost, not the markup of another extra', () => {
+    const plan = planStaffingLines(BASE, '2026-10', [], [], NO_MINIMUM, [
+      extra({ treatment: 'PASS_THROUGH', pureAgent: true, costPaise: 10_000 }),
+      extra({ id: 'y', markupBasisPoints: 1000, costPaise: 10_000 }),
+    ]);
+    expect(plan?.exemptPaise).toBe(10_000);
+    expect(plan?.extrasCostPaise).toBe(20_000);
+    expect(plan?.extrasMarkupPaise).toBe(1_000);
+    expect(plan?.subtotalPaise).toBe(21_000);
+  });
+
+  it('prices a month with one rate part exactly as a month with none', () => {
+    const one = planStaffingLines(
+      BASE,
+      '2026-10',
+      GROUPS,
+      [],
+      NO_MINIMUM,
+      [],
+      null,
+      null,
+      [{ terms: BASE, days: 31, from: '2026-10-01' }],
+    );
+    const none = planStaffingLines(BASE, '2026-10', GROUPS, []);
+    expect(one).toEqual(none);
+    expect(one?.lines[0]?.description).not.toContain('rate changed');
+  });
+
+  it('bills no fee line, and no subtotal, for a retainer of zero', () => {
+    const plan = planStaffingLines(
+      { ...BASE, model: 'RETAINER', feePaise: 0 },
+      '2026-10',
+      GROUPS,
+      [],
+    );
+    expect(plan?.lines).toEqual([]);
+    expect(plan?.serviceFeePaise).toBe(0);
+    expect(plan?.subtotalPaise).toBe(0);
+  });
+
+  it('is null for a flat model before any pricing, even with groups', () => {
+    expect(
+      planStaffingLines({ ...BASE, model: 'FLAT' }, '2026-10', GROUPS, []),
+    ).toBeNull();
+  });
+
+  it('says the quarter true-up needs a settling invoice: a site invoice that is not the last bills none', () => {
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      GROUPS,
+      [],
+      NO_MINIMUM,
+      [],
+      {
+        otherHeadcount: 1,
+        otherFeePaise: 0,
+        billedCommitmentPaise: 0,
+        billedTopUpPaise: 0,
+        settles: false,
+      },
+      { commitmentPaise: 90_000_000, billedFeePaise: 0, alreadyTrueUpPaise: 0 },
+    );
+    expect(plan?.quarterTrueUpPaise).toBe(0);
+    expect(
+      plan?.lines.some((l) => l.title === 'Quarterly minimum true-up'),
+    ).toBe(false);
+  });
+});

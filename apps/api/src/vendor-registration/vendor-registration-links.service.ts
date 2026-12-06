@@ -237,7 +237,8 @@ export class VendorRegistrationLinksService {
     });
     if (!found) throw new NotFoundException(NOT_FOUND);
     const { count } = await this.prisma.vendorRegistrationLink.updateMany({
-      where: { id, revokedAt: null },
+      // Open means not revoked and not past its expiry (`linkState`): an expired link is refused, not restamped as revoked.
+      where: { id, revokedAt: null, expiresAt: { gt: now } },
       data: { revokedAt: now, revokedById: caller.id },
     });
     if (count === 0) throw new ConflictException(NOT_REVOCABLE);

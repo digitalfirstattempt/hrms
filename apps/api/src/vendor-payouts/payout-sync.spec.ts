@@ -1110,3 +1110,41 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
     });
   });
 });
+
+describe('syncVendorPayout with a vendor payout kind and no days (invariant guard)', () => {
+  it('is a plain Error naming the vendor, writing no payout and sending no notice', async () => {
+    const tx = {
+      joining: {
+        findFirst: vi.fn().mockResolvedValue(
+          joining({
+            vendor: {
+              id: 'v-9',
+              name: 'Deepa Staffing',
+              payoutKind: 'FLAT',
+              payoutBasisPoints: null,
+              payoutFlatPaise: 500_000,
+              payoutDays: null,
+              replacementDays: null,
+              commercialAgreements: [],
+            },
+          }),
+        ),
+      },
+      $queryRaw: vi.fn().mockResolvedValue([{ id: 'v-9' }]),
+      vendorCommercialAgreement: { findMany: vi.fn().mockResolvedValue([]) },
+      requirementPayoutTerm: { findUnique: vi.fn().mockResolvedValue(null) },
+      vendorPayout: { findFirst: vi.fn(), create: vi.fn() },
+    };
+    told.mockClear();
+    const error: unknown = await syncVendorPayout(
+      tx as unknown as Prisma.TransactionClient,
+      { submissionId: 's-1', from: 'SELECTED', to: 'JOINED', userId: 'u-1' },
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe(
+      'Vendor v-9 has a payout kind and no days.',
+    );
+    expect(tx.vendorPayout.create).not.toHaveBeenCalled();
+    expect(told).not.toHaveBeenCalled();
+  });
+});

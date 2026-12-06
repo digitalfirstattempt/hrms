@@ -12,6 +12,7 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { emailHoldersFull } from '../auth/login-identity.js';
+import { indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -154,6 +155,10 @@ export class AgencyRegistrationsService {
     now = new Date(),
   ): Promise<AgencyRegistrationResponse> {
     this.assertPlatform(caller);
+    // Read before anything is written: a missing setting must not fail a request that is already approved.
+    const origin = this.config
+      .getOrThrow<string>('WEB_ORIGIN')
+      .replace(/\/$/, '');
     let response: AgencyRegistrationResponse;
     try {
       response = await this.prisma.$transaction(async (tx) => {
@@ -178,13 +183,8 @@ export class AgencyRegistrationsService {
             passwordHash: reg.passwordHash,
             role: 'BOSS',
             agencyId: agency.id,
-            joiningDate: new Date(
-              Date.UTC(
-                now.getUTCFullYear(),
-                now.getUTCMonth(),
-                now.getUTCDate(),
-              ),
-            ),
+            // The business day in India, not the UTC day: an approval just after midnight India time is still "yesterday" in UTC.
+            joiningDate: toDbDate(indiaDay(now)),
           },
           select: { id: true },
         });
@@ -225,9 +225,6 @@ export class AgencyRegistrationsService {
     }
     const r = response;
     await this.startTrial(r.code, r.agency?.id ?? null, now);
-    const origin = this.config
-      .getOrThrow<string>('WEB_ORIGIN')
-      .replace(/\/$/, '');
     await this.notify(
       r.code,
       approvedMail(r.email, r.ownerName, r.agencyName, `${origin}/login`),

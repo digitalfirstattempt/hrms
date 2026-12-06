@@ -181,3 +181,190 @@ describe('parseResumeText', () => {
     });
   });
 });
+
+describe('parseResumeText, more cases (T-1647)', () => {
+  const parse = (text: string, today = TODAY) => parseResumeText(text, today);
+
+  describe('name', () => {
+    it('reads a Name label, and trusts the label even when the value looks like a heading', () => {
+      expect(parse('Name: Deepa Sharma').name).toBe('Deepa Sharma');
+      // The label skips the heading filter (the person said "Name:"), so this is returned as written.
+      expect(parse('Name: Resume Builder').name).toBe('Resume Builder');
+    });
+
+    it('skips a heading line and takes the next plain-name line', () => {
+      expect(parse('Curriculum Vitae\nDeepa Sharma\nPune').name).toBe(
+        'Deepa Sharma',
+      );
+    });
+
+    it('skips lines with more than 4 words, a digit or over 60 characters', () => {
+      expect(parse('One two three four five\nDeepa Sharma').name).toBe(
+        'Deepa Sharma',
+      );
+      expect(parse('Deepa 2\nDeepa Sharma').name).toBe('Deepa Sharma');
+      expect(parse(`${'A'.repeat(61)}\nDeepa Sharma`).name).toBe(
+        'Deepa Sharma',
+      );
+    });
+
+    it('accepts exactly 4 words and exactly 60 characters', () => {
+      expect(parse('Deepa Anita Kumari Sharma').name).toBe(
+        'Deepa Anita Kumari Sharma',
+      );
+      expect(parse('A'.repeat(60)).name).toBe('A'.repeat(60));
+    });
+
+    it('only looks at the first 8 non-blank lines', () => {
+      const filler = Array.from({ length: 8 }, (_, i) => `Line ${i} 1`);
+      expect(parse([...filler, 'Deepa Sharma'].join('\n')).name).toBeNull();
+    });
+
+    it('is null for empty text', () => {
+      expect(parse('').name).toBeNull();
+    });
+  });
+
+  describe('phone and email', () => {
+    it('takes the first valid Indian mobile in the text', () => {
+      expect(parse('Ph: +91 98765-43210 alt 9123456789').phone).toBe(
+        '9876543210',
+      );
+    });
+
+    it('is null for a number that starts with 5 or 0 after the prefix', () => {
+      expect(parse('Call 5123456789').phone).toBeNull();
+      expect(parse('Call 0123456789').phone).toBeNull();
+    });
+
+    it('lower-cases the email and is null without one', () => {
+      expect(parse('Mail: Deepa.S@Example.COM').email).toBe(
+        'deepa.s@example.com',
+      );
+      expect(parse('no address here').email).toBeNull();
+    });
+  });
+
+  describe('date of birth', () => {
+    it('reads dd/mm/yyyy after a DOB label', () => {
+      expect(parse('DOB: 05/11/1995', '2026-12-06').dateOfBirth).toBe(
+        '1995-11-05',
+      );
+    });
+
+    it('accepts a birth year of exactly 14 and exactly 90 years before the current year', () => {
+      expect(parse('DOB: 01/01/2012', '2026-12-06').dateOfBirth).toBe(
+        '2012-01-01',
+      );
+      expect(parse('DOB: 01/01/1936', '2026-12-06').dateOfBirth).toBe(
+        '1936-01-01',
+      );
+    });
+
+    it('refuses a year under 14 or over 90 years back', () => {
+      expect(parse('DOB: 01/01/2013', '2026-12-06').dateOfBirth).toBeNull();
+      expect(parse('DOB: 01/01/1935', '2026-12-06').dateOfBirth).toBeNull();
+    });
+
+    it('refuses an impossible day and accepts a leap day', () => {
+      expect(parse('DOB 31/02/1995').dateOfBirth).toBeNull();
+      expect(parse('DOB 29/02/1997').dateOfBirth).toBeNull();
+      expect(parse('DOB: 29/02/2000').dateOfBirth).toBe('2000-02-29');
+    });
+
+    it('reads a word month and refuses an unknown one', () => {
+      expect(parse('Born on 5th Nov, 1995').dateOfBirth).toBe('1995-11-05');
+      expect(parse('Date of Birth: 12 December 1990').dateOfBirth).toBe(
+        '1990-12-12',
+      );
+      expect(parse('Born 5 Foo 1995').dateOfBirth).toBeNull();
+    });
+
+    it('is null without a birth label', () => {
+      expect(parse('Joined 05/11/1995').dateOfBirth).toBeNull();
+    });
+  });
+
+  describe('gender', () => {
+    it('reads male, female and other in any case', () => {
+      expect(parse('Gender: female').gender).toBe('FEMALE');
+      expect(parse('Sex - Other').gender).toBe('OTHER');
+      expect(parse('GENDER: MALE').gender).toBe('MALE');
+    });
+
+    it('is null for another word', () => {
+      expect(parse('Gender: unknown').gender).toBeNull();
+    });
+  });
+
+  describe('skills', () => {
+    it('stops at the next heading and removes repeats without regard to case', () => {
+      const text = 'Skills\nTally, excel, Excel\nExperience\nSales, CRM';
+      expect(parse(text).skills).toBe('Tally, excel');
+    });
+
+    it('drops items over 40 characters or over 4 words', () => {
+      const text = [
+        'Skills',
+        `Tally, ${'x'.repeat(41)}, one two three four five, GST`,
+      ].join('\n');
+      expect(parse(text).skills).toBe('Tally, GST');
+    });
+
+    it('keeps at most 30 items', () => {
+      const items = Array.from({ length: 40 }, (_, i) => `S${i}`);
+      const out = parse(`Skills: ${items.join(', ')}`).skills ?? '';
+      expect(out.split(', ')).toHaveLength(30);
+      expect(out.split(', ')[29]).toBe('S29');
+    });
+
+    it('stops before an item that would pass the length limit', () => {
+      const items = Array.from(
+        { length: 20 },
+        (_, i) => `${String(i).padStart(2, '0')}${'k'.repeat(30)}`,
+      );
+      const out = parse(`Skills: ${items.join(', ')}`).skills ?? '';
+      expect(out.length).toBeLessThanOrEqual(500);
+      // 32 chars each + ", " = 34 per extra item: 15 items need 32*15 + 2*14 = 508 > 500, so 14 fit.
+      expect(out.split(', ')).toHaveLength(14);
+    });
+
+    it('is null without a skills heading or with an empty body', () => {
+      expect(parse('Deepa Sharma\nTally').skills).toBeNull();
+      expect(parse('Skills:\nEducation\nB.Com').skills).toBeNull();
+    });
+  });
+
+  describe('education', () => {
+    it('picks the highest level, and the first in the text within it', () => {
+      expect(parse('B.Com 2015\nMBA 2017').education).toBe('MBA');
+      expect(parse('M.A. and B.A.').education).toBe('M.A.');
+      expect(parse('Ph.D in Economics\nMBA').education).toBe('Ph.D');
+    });
+
+    it('does not match short forms written in lower case without dots', () => {
+      expect(parse('ba in marketing').education).toBeNull();
+      expect(parse('be and ma').education).toBeNull();
+      expect(parse('B.A.').education).toBe('B.A.');
+    });
+
+    it('ignores a degree inside an email', () => {
+      expect(parse('x@mba.com').education).toBeNull();
+    });
+  });
+
+  describe('experience', () => {
+    it('tries the next experience line when the first one has no figure', () => {
+      expect(
+        parse('Experience: 2 years 14 months\nTotal experience: 3 years')
+          .experienceMonths,
+      ).toBe(36);
+    });
+
+    it('does not read "expected" as experience', () => {
+      expect(
+        parse('Expected CTC 12 LPA, expected joining 30 days').experienceMonths,
+      ).toBeNull();
+    });
+  });
+});

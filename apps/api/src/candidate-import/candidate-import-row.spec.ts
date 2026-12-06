@@ -1,7 +1,12 @@
 import { CANDIDATE_IMPORT_FIELD_KEYS } from '@fa/shared';
 import {
+  CellError,
   convertCustomCells,
   convertRow,
+  importDay,
+  importGender,
+  importSource,
+  wholeNumber,
   type ImportCells,
 } from './candidate-import-row.js';
 import type { FieldDef } from '../custom-fields/custom-fields.js';
@@ -169,5 +174,278 @@ describe('convertCustomCells', () => {
     expect(convertCustomCells(defs, { s: 'Z' })).toEqual({
       reason: 'Choose one of the listed options for Grade.',
     });
+  });
+});
+
+describe('convertRow, CTC and date edges', () => {
+  it('refuses a rupee CTC with more than nine whole digits, and accepts nine', async () => {
+    const over = await convertRow(cells({ ...base, currentCtc: '1234567890' }));
+    expect(over).toMatchObject({ code: 'INVALID' });
+    expect('reason' in over && over.reason).toMatch(/current CTC in rupees/);
+    // 9 whole digits pass the import's own check (the DTO decides the bound after that).
+    const nine = await convertRow(cells({ ...base, expectedCtc: '123456789' }));
+    expect('reason' in nine && nine.reason).not.toMatch(
+      /expected CTC in rupees/,
+    );
+  });
+
+  it('reads a rupee CTC to exact paise with integer maths', async () => {
+    const result = await convertRow(
+      cells({
+        ...base,
+        currentCtc: '450000.5',
+        expectedCtc: '₹ 4,50,000.05',
+      }),
+    );
+    if ('reason' in result) throw new Error(result.reason);
+    expect(result.dto.currentCtcPaise).toBe(45_000_050);
+    expect(result.dto.expectedCtcPaise).toBe(45_000_005);
+  });
+
+  it('pins that a rupee CTC with a trailing dot or three decimals is refused', async () => {
+    for (const bad of ['450000.', '450000.555']) {
+      const result = await convertRow(cells({ ...base, currentCtc: bad }));
+      expect(result).toMatchObject({ code: 'INVALID' });
+    }
+  });
+
+  it('refuses a whole-number experience over nine digits', async () => {
+    const result = await convertRow(
+      cells({ ...base, experienceMonths: '1234567890' }),
+    );
+    expect(result).toMatchObject({ code: 'INVALID' });
+    expect('reason' in result && result.reason).toMatch(/whole months/);
+  });
+
+  it('refuses a birth date that matches neither the ISO nor the Indian shape', async () => {
+    const result = await convertRow(
+      cells({ ...base, dateOfBirth: 'March 10 1995' }),
+    );
+    expect(result).toMatchObject({ code: 'INVALID' });
+    expect('reason' in result && result.reason).toMatch(/date of birth as/);
+  });
+
+  it.each([
+    ['10-03-1995', '1995-03-10'],
+    ['10.3.1995', '1995-03-10'],
+    ['1995-3-5', '1995-03-05'],
+  ])('reads the birth date %s as %s', async (typed, stored) => {
+    const result = await convertRow(cells({ ...base, dateOfBirth: typed }));
+    if ('reason' in result) throw new Error(result.reason);
+    expect(result.dto.dateOfBirth).toBe(stored);
+  });
+
+  it('accepts a past birth date and refuses one next year', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const ok = await convertRow(cells({ ...base, dateOfBirth: '1990-01-01' }));
+    expect('dto' in ok).toBe(true);
+    const future = await convertRow(
+      cells({ ...base, dateOfBirth: `${Number(today.slice(0, 4)) + 1}-01-01` }),
+    );
+    expect('reason' in future && future.reason).toMatch(
+      /cannot be in the future/,
+    );
+  });
+});
+
+describe('importDay', () => {
+  const msg = 'Enter the date of birth as YYYY-MM-DD or DD/MM/YYYY.';
+
+  it('returns undefined for an empty cell', () => {
+    expect(importDay('', msg)).toBeUndefined();
+  });
+
+  it.each([
+    ['5/3/1995', '1995-03-05'],
+    ['5.3.1995', '1995-03-05'],
+    ['5-3-1995', '1995-03-05'],
+    ['1995-03-05', '1995-03-05'],
+    ['29/02/2000', '2000-02-29'],
+  ])('reads %s as %s', (typed, stored) => {
+    expect(importDay(typed, msg)).toBe(stored);
+  });
+
+  it.each(['1995-02-30', '31/04/1995', '29/02/1999', '1995-13-01', '0/3/1995'])(
+    'refuses the calendar day %s with the given sentence',
+    (typed) => {
+      expect(() => importDay(typed, msg)).toThrow(new CellError(msg));
+    },
+  );
+
+  it('refuses text that matches neither shape with the sentence it was given', () => {
+    expect(() => importDay('March 5 1995', 'Custom sentence.')).toThrow(
+      new CellError('Custom sentence.'),
+    );
+  });
+
+  it('refuses a date after today with the future sentence, and accepts a past day', () => {
+    expect(() => importDay('2999-01-01', msg)).toThrow(
+      'The date of birth cannot be in the future.',
+    );
+    expect(importDay('1900-01-01', msg)).toBe('1900-01-01');
+  });
+});
+
+describe('importGender', () => {
+  const msg = 'Gender must be male, female or other.';
+
+  it.each([
+    ['Female', 'FEMALE'],
+    ['F', 'FEMALE'],
+    ['MALE', 'MALE'],
+    ['m', 'MALE'],
+    ['O', 'OTHER'],
+    ['Other', 'OTHER'],
+  ])('reads %s as %s regardless of case', (typed, stored) => {
+    expect(importGender(typed, msg)).toBe(stored);
+  });
+
+  it('returns undefined for an empty cell and refuses an unknown word', () => {
+    expect(importGender('', msg)).toBeUndefined();
+    expect(() => importGender('unknown', msg)).toThrow(new CellError(msg));
+  });
+});
+
+describe('importSource', () => {
+  it('reads the key form and the label form to the same source', () => {
+    expect(importSource('WALK_IN', 'x')).toBe('WALK_IN');
+    expect(importSource('Walk-in', 'x')).toBe('WALK_IN');
+    expect(importSource('walk in', 'x')).toBe('WALK_IN');
+    expect(importSource('PORTAL', 'x')).toBe('PORTAL');
+    expect(importSource('Job portal', 'x')).toBe('PORTAL');
+  });
+
+  it('returns undefined for an empty cell and refuses an unknown source with its sentence', () => {
+    expect(importSource('', 'x')).toBeUndefined();
+    expect(() => importSource('Newspaper', 'Pick a source.')).toThrow(
+      new CellError('Pick a source.'),
+    );
+  });
+});
+
+describe('wholeNumber', () => {
+  it('reads empty as not given, 0 and nine digits as numbers', () => {
+    expect(wholeNumber('', 'm')).toBeUndefined();
+    expect(wholeNumber('0', 'm')).toBe(0);
+    expect(wholeNumber('999999999', 'm')).toBe(999_999_999);
+  });
+
+  it.each(['-1', '1.5', 'abc', '1,000', '1234567890'])(
+    'refuses %s with the given sentence',
+    (typed) => {
+      expect(() => wholeNumber(typed, 'Whole please.')).toThrow(
+        new CellError('Whole please.'),
+      );
+    },
+  );
+});
+
+describe('convertRow, more cell edges', () => {
+  it('strips commas, spaces and the rupee sign from a CTC before reading it', async () => {
+    const result = await convertRow(
+      cells({ ...base, currentCtc: ' 4 50 000 ', expectedCtc: '₹4,50,000' }),
+    );
+    if ('reason' in result) throw new Error(result.reason);
+    expect(result.dto.currentCtcPaise).toBe(45_000_000);
+    expect(result.dto.expectedCtcPaise).toBe(45_000_000);
+  });
+
+  it('reads a zero CTC to zero paise, not to not-given', async () => {
+    const result = await convertRow(cells({ ...base, currentCtc: '0' }));
+    if ('reason' in result) throw new Error(result.reason);
+    expect(result.dto.currentCtcPaise).toBe(0);
+  });
+
+  it('refuses a ten-digit CTC with the exact CTC sentence', async () => {
+    expect(
+      await convertRow(cells({ ...base, expectedCtc: '1234567890' })),
+    ).toEqual({
+      reason: 'Enter the expected CTC in rupees a year, for example 450000.',
+      code: 'INVALID',
+    });
+  });
+
+  it('refuses a nine-digit CTC that is over the paise bound with the DTO sentence', async () => {
+    const result = await convertRow(
+      cells({ ...base, currentCtc: '999999999' }),
+    );
+    expect(result).toEqual({
+      reason: 'The current CTC is too large.',
+      code: 'INVALID',
+    });
+  });
+
+  it('leaves blank optional cells unset on the DTO so the defaults apply', async () => {
+    const result = await convertRow(cells(base));
+    if ('reason' in result) throw new Error(result.reason);
+    for (const key of [
+      'experienceMonths',
+      'currentCtcPaise',
+      'expectedCtcPaise',
+      'noticePeriodDays',
+      'ownsTwoWheeler',
+      'dateOfBirth',
+      'gender',
+      'source',
+    ]) {
+      expect(Reflect.get(result.dto, key)).toBeUndefined();
+    }
+    expect(result.consent).toBe(false);
+  });
+
+  it('records consent only for a yes word, in any case', async () => {
+    for (const word of ['YES', 'Y', 'yes']) {
+      const result = await convertRow(cells({ ...base, consent: word }));
+      expect(result).toMatchObject({ consent: true });
+    }
+  });
+});
+
+describe('convertCustomCells, more edges', () => {
+  const defs: FieldDef[] = [
+    { id: 'n', label: 'Shift hours', type: 'NUMBER', options: [] },
+    { id: 'b', label: 'Night shift', type: 'BOOLEAN', options: [] },
+    { id: 'm', label: 'Skills', type: 'MULTISELECT', options: ['A', 'B'] },
+  ];
+
+  it('answers a cell for a field that no longer exists with the field-gone sentence', () => {
+    expect(convertCustomCells(defs, { gone: 'x' })).toEqual({
+      reason: 'This field no longer exists.',
+    });
+  });
+
+  it('passes number text the pattern rejects (1e5, 1.) to the form rules as text', () => {
+    for (const typed of ['1e5', '1.', '.5', '1,5']) {
+      expect(convertCustomCells(defs, { n: typed })).toEqual({
+        reason: 'Enter a number for Shift hours.',
+      });
+    }
+  });
+
+  it('reads a negative and a zero number', () => {
+    expect(convertCustomCells(defs, { n: '-3.5' })).toEqual({
+      values: { n: -3.5 },
+    });
+    expect(convertCustomCells(defs, { n: '0' })).toEqual({ values: { n: 0 } });
+  });
+
+  it('reads yes and no words in any case to true and false and refuses other text', () => {
+    expect(convertCustomCells(defs, { b: 'YES' })).toEqual({
+      values: { b: true },
+    });
+    expect(convertCustomCells(defs, { b: 'NO' })).toEqual({
+      values: { b: false },
+    });
+    expect(convertCustomCells(defs, { b: 'maybe' })).toEqual({
+      reason: 'Night shift must be yes or no.',
+    });
+  });
+
+  it('turns a multi-select cell of only semicolons into no value', () => {
+    expect(convertCustomCells(defs, { m: ' ; ; ' })).toEqual({ values: {} });
+  });
+
+  it('returns no values for no cells', () => {
+    expect(convertCustomCells(defs, {})).toEqual({ values: {} });
   });
 });

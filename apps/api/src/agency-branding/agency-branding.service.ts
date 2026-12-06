@@ -183,10 +183,11 @@ export class AgencyBrandingService {
         return locked?.logoKey ?? null;
       });
     } catch (error) {
-      await this.storage.remove(key);
+      // The switch failed: the original error is what the caller needs, not a failed clean-up.
+      await this.discard(caller.agencyId, key);
       throw error;
     }
-    if (oldKey) await this.storage.remove(oldKey);
+    if (oldKey) await this.discard(caller.agencyId, oldKey);
     return this.get(caller);
   }
 
@@ -251,7 +252,21 @@ export class AgencyBrandingService {
       }
       return locked.logoKey;
     });
-    await this.storage.remove(oldKey);
+    await this.discard(agencyId, oldKey);
+  }
+
+  /**
+   * Deletes a logo file the database no longer points at. A failure is logged, never thrown: the row already switched, and
+   * the answer must not be a 500 for a change that took effect.
+   */
+  private async discard(agencyId: string, key: string): Promise<void> {
+    try {
+      await this.storage.remove(key);
+    } catch (error) {
+      this.logger.error(
+        `A logo file of agency ${agencyId} could not be deleted: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+    }
   }
 
   /** The logo file of the caller's agency; 404 when there is none. */

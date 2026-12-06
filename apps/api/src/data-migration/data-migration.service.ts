@@ -1,4 +1,5 @@
 import { inAgency } from '../common/agency.js';
+import { indiaDay } from '../common/date-only.js';
 import {
   CANDIDATE_IMPORT_SAMPLE_ROWS,
   MANAGEMENT_ROLES,
@@ -537,7 +538,7 @@ export class DataMigrationService {
     });
     if (!run) throw new NotFoundException(MIGRATION_NOT_FOUND);
     const outcomes = run.outcomes as unknown as StoredOutcome[];
-    const day = run.createdAt.toISOString().slice(0, 10);
+    const day = indiaDay(run.createdAt);
     const fileName = `migration-${DATA_MIGRATION_ENTITY_LABEL[run.entity].toLowerCase()}-${day}.csv`;
     if (run.outcomesPurgedAt) {
       return {

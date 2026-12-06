@@ -120,8 +120,8 @@ async function lineMoney(
     )
     SELECT ${ids === null ? Prisma.sql`NULL::text` : Prisma.sql`ln.sid`} AS sid,
       SUM(ln.fee) AS invoiced,
-      SUM(ln.wo * ln.cum / NULLIF(ln.subtotal, 0) - ln.wo * (ln.cum - ln.fee) / NULLIF(ln.subtotal, 0)) AS written_off,
-      SUM(ln.cn * ln.cum / NULLIF(ln.subtotal, 0) - ln.cn * (ln.cum - ln.fee) / NULLIF(ln.subtotal, 0)) AS credited
+      SUM(FLOOR(ln.wo * ln.cum / NULLIF(ln.subtotal, 0)) - FLOOR(ln.wo * (ln.cum - ln.fee) / NULLIF(ln.subtotal, 0))) AS written_off,
+      SUM(FLOOR(ln.cn * ln.cum / NULLIF(ln.subtotal, 0)) - FLOOR(ln.cn * (ln.cum - ln.fee) / NULLIF(ln.subtotal, 0))) AS credited
     FROM ln
     JOIN submissions s ON s.id = ln.sid
     JOIN candidates cd ON cd.id = s."candidateId"

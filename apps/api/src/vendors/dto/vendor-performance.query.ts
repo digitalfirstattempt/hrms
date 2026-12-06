@@ -9,6 +9,7 @@ import {
   ValidatorConstraint,
   type ValidatorConstraintInterface,
 } from 'class-validator';
+import { isRealDay } from '../../common/date-only.js';
 import { ListVendorsQuery, VENDOR_SORTS } from './list-vendors.query.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -34,7 +35,7 @@ class FromNotAfterTo implements ValidatorConstraintInterface {
   validate(from: unknown, args: ValidationArguments) {
     const { to } = args.object as VendorPerformanceQuery;
     if (typeof from !== 'string' || typeof to !== 'string') return true;
-    if (!DATE.test(from) || !DATE.test(to)) return true;
+    if (!isRealDay(from) || !isRealDay(to)) return true;
     return from <= to;
   }
 }

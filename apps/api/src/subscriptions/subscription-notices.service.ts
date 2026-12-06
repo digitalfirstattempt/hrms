@@ -158,6 +158,8 @@ export class SubscriptionNoticesService {
       })),
       { skipDuplicates: true },
     );
+    // Read before the claim: a missing setting must not leave a claim that no Owner is ever mailed for.
+    const link = `${this.config.getOrThrow<string>('WEB_ORIGIN')}/subscription`;
     const claimed = await this.prisma.subscriptionNotice.createMany({
       data: [
         {
@@ -170,7 +172,6 @@ export class SubscriptionNoticesService {
     });
     if (claimed.count === 0) return 0;
     const owners = people.filter((p) => p.role === 'BOSS');
-    const link = `${this.config.getOrThrow<string>('WEB_ORIGIN')}/subscription`;
     let delivered = 0;
     for (const owner of owners) {
       try {

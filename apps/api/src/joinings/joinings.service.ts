@@ -881,8 +881,10 @@ export class JoiningsService {
     const statusChanged =
       activeSince?.getTime() !== current.activeSince?.getTime() ||
       droppedOn?.getTime() !== current.droppedOn?.getTime();
+    // An empty remark is no remark: it clears like null, so no blank text is stored without a writer.
+    const finalRemark = dto.finalRemark === '' ? null : dto.finalRemark;
     const remarkChanged =
-      dto.finalRemark !== undefined && dto.finalRemark !== current.finalRemark;
+      finalRemark !== undefined && finalRemark !== current.finalRemark;
     const employeeCodeChanged =
       dto.employeeCode !== undefined &&
       dto.employeeCode !== current.employeeCode;
@@ -922,9 +924,9 @@ export class JoiningsService {
           // The writer and time go with the remark (T-2157); a cleared remark clears both.
           ...(remarkChanged
             ? {
-                finalRemark: dto.finalRemark ?? null,
-                finalRemarkById: dto.finalRemark ? caller.id : null,
-                finalRemarkAt: dto.finalRemark ? now : null,
+                finalRemark: finalRemark ?? null,
+                finalRemarkById: finalRemark ? caller.id : null,
+                finalRemarkAt: finalRemark ? now : null,
               }
             : {}),
         },

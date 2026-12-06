@@ -19,6 +19,7 @@ import {
 } from '../candidates/resume-file.js';
 import { isPlatformOperator } from '../common/agency.js';
 import { FileStorageService } from '../common/file-storage.service.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { StoredFile } from '../common/stored-file-download.js';
 import { AGREEMENT_MAX_BYTES, agreementType } from './agreement-file.js';
 import { AGREEMENT_TOO_LARGE } from './agreement-upload.interceptor.js';
@@ -286,29 +287,35 @@ export class VendorAgreementTermsService {
         'Only the main vendor login can accept the agreement.',
       );
     }
-    return this.prisma.$transaction(async (tx) => {
-      const agreement = await this.current(tx);
-      if (agreement.version !== version) {
-        throw new ConflictException(VENDOR_AGREEMENT_CHANGED);
-      }
-      const existing = await tx.vendorAgreementAcceptance.findUnique({
-        where: { vendorId_version: { vendorId: vendor.id, version } },
-        select: { id: true },
-      });
-      if (!existing) {
-        await tx.vendorAgreementAcceptance.create({
-          data: {
-            vendorId: vendor.id,
-            version,
-            bodySnapshot: agreement.body,
-            acceptanceMethod: 'VENDOR_PORTAL',
-            acceptedByVendorUserId: vendor.userId,
-            acceptedByName: `${vendor.contactName} <${vendor.email}>`,
-            acceptedAt: now,
-          },
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const agreement = await this.current(tx);
+        if (agreement.version !== version) {
+          throw new ConflictException(VENDOR_AGREEMENT_CHANGED);
+        }
+        const existing = await tx.vendorAgreementAcceptance.findUnique({
+          where: { vendorId_version: { vendorId: vendor.id, version } },
+          select: { id: true },
         });
-      }
-      return vendorAgreementStatus(tx, vendor.id);
-    });
+        if (!existing) {
+          await tx.vendorAgreementAcceptance.create({
+            data: {
+              vendorId: vendor.id,
+              version,
+              bodySnapshot: agreement.body,
+              acceptanceMethod: 'VENDOR_PORTAL',
+              acceptedByVendorUserId: vendor.userId,
+              acceptedByName: `${vendor.contactName} <${vendor.email}>`,
+              acceptedAt: now,
+            },
+          });
+        }
+        return vendorAgreementStatus(tx, vendor.id);
+      });
+    } catch (error) {
+      // A parallel accept of the same version won the unique key: the vendor has accepted, so this is the no-op.
+      if (!isUniqueViolation(error)) throw error;
+      return vendorAgreementStatus(this.prisma, vendor.id);
+    }
   }
 }

@@ -309,4 +309,261 @@ describe('TaxService', () => {
       expect(page.total).toBe(2);
     });
   });
+
+  describe('scope, branches and edges (T-r2-24)', () => {
+    const OTHER_AGENCY = '00000000-0000-4000-8000-000000000002';
+    const callerB = { ...caller, agencyId: OTHER_AGENCY };
+    const AT = new Date('2026-11-01T06:00:00Z');
+    const BY = { id: ME, name: 'Deepa' };
+    const changeRow = (extra: Record<string, unknown>) => ({
+      id: 'c1',
+      kind: 'CONFIG',
+      regime: 'NEW',
+      fromValue: null,
+      toValue: RULES,
+      createdAt: AT,
+      changedBy: BY,
+      user: null,
+      ...extra,
+    });
+
+    it('lists everyone active when no search and no regime are sent', async () => {
+      await service.people(caller, { page: 1, pageSize: 20 });
+      const where = { agencyId: caller.agencyId, archivedAt: null };
+      expect(prisma.user.findMany).toHaveBeenCalledWith({
+        where,
+        select: {
+          id: true,
+          name: true,
+          role: true,
+          employeeType: true,
+          taxRegime: true,
+        },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        skip: 0,
+        take: 20,
+      });
+      expect(prisma.user.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('filters by regime alone, with no search clause', async () => {
+      await service.people(caller, { page: 1, pageSize: 20, regime: 'NEW' });
+      const where = {
+        agencyId: caller.agencyId,
+        archivedAt: null,
+        taxRegime: 'NEW',
+      };
+      expect(prisma.user.findMany.mock.calls[0]?.[0].where).toEqual(where);
+      expect(prisma.user.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('adds no search clause for an empty or null search', async () => {
+      await service.people(caller, { page: 1, pageSize: 20, q: '' });
+      await service.people(caller, {
+        page: 1,
+        pageSize: 20,
+        q: null as unknown as string,
+      });
+      for (const call of prisma.user.count.mock.calls) {
+        expect(call[0].where).toEqual({
+          agencyId: caller.agencyId,
+          archivedAt: null,
+        });
+      }
+    });
+
+    it('pages past the end as an empty page, not an error', async () => {
+      const page = await service.people(caller, { page: 50, pageSize: 20 });
+      expect(prisma.user.findMany.mock.calls[0]?.[0]).toMatchObject({
+        skip: 980,
+        take: 20,
+      });
+      expect(page).toEqual({ items: [], total: 0, page: 50, pageSize: 20 });
+    });
+
+    it('reads only the rules of the callers agency', async () => {
+      await service.config(callerB);
+      expect(prisma.taxRegimeConfig.findMany.mock.calls[0]?.[0].where).toEqual({
+        agencyId: OTHER_AGENCY,
+      });
+    });
+
+    it('reads, writes and logs rules under the callers agency only', async () => {
+      await service.setConfig(callerB, 'OLD', DTO);
+      const key = {
+        agencyId_regime: { agencyId: OTHER_AGENCY, regime: 'OLD' },
+      };
+      expect(
+        prisma.taxRegimeConfig.findUnique.mock.calls[0]?.[0].where,
+      ).toEqual(key);
+      expect(prisma.taxRegimeConfig.upsert.mock.calls[0]?.[0]).toMatchObject({
+        where: key,
+        create: { agencyId: OTHER_AGENCY, regime: 'OLD' },
+      });
+      expect(
+        prisma.taxRegimeConfig.findUniqueOrThrow.mock.calls[0]?.[0].where,
+      ).toEqual(key);
+    });
+
+    it('lists a rules edit with the rules it replaced', async () => {
+      const from = { ...RULES, cessBasisPoints: 400 };
+      const to = { ...RULES, cessBasisPoints: 500 };
+      prisma.taxChange.findMany.mockResolvedValue([
+        changeRow({ fromValue: from, toValue: to }),
+      ]);
+      const page = await service.changes(caller, { page: 1, pageSize: 20 });
+      expect(page.items[0]).toMatchObject({
+        kind: 'CONFIG',
+        fromRules: from,
+        toRules: to,
+        fromRegime: null,
+        toRegime: null,
+      });
+    });
+
+    it('lists a regime change with no from value as null', async () => {
+      prisma.taxChange.findMany.mockResolvedValue([
+        changeRow({
+          kind: 'PERSON_REGIME',
+          regime: null,
+          fromValue: null,
+          toValue: { regime: 'OLD' },
+          user: { id: PERSON, name: 'Deepa' },
+        }),
+      ]);
+      const page = await service.changes(caller, { page: 1, pageSize: 20 });
+      expect(page.items[0]).toMatchObject({
+        fromRegime: null,
+        toRegime: 'OLD',
+        fromRules: null,
+        toRules: null,
+      });
+    });
+
+    it('lists a regime change stored without a regime key as null, without throwing', async () => {
+      prisma.taxChange.findMany.mockResolvedValue([
+        changeRow({
+          kind: 'PERSON_REGIME',
+          regime: null,
+          fromValue: {},
+          toValue: {},
+        }),
+      ]);
+      const page = await service.changes(caller, { page: 1, pageSize: 20 });
+      expect(page.items[0]).toMatchObject({ fromRegime: null, toRegime: null });
+    });
+
+    it('lists only the changes made by people of the callers agency, newest first', async () => {
+      await service.changes(callerB, { page: 3, pageSize: 10 });
+      const where = { changedBy: { agencyId: OTHER_AGENCY } };
+      expect(prisma.taxChange.findMany.mock.calls[0]?.[0]).toMatchObject({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: 20,
+        take: 10,
+      });
+      expect(prisma.taxChange.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('is a 404 for a person of another agency and writes nothing', async () => {
+      prisma.user.findFirst.mockResolvedValue(null);
+      await expect(
+        service.setPersonRegime(callerB, PERSON, { regime: 'OLD' }),
+      ).rejects.toThrow('This person was not found.');
+      expect(prisma.user.findFirst.mock.calls[0]?.[0].where).toEqual({
+        id: PERSON,
+        agencyId: OTHER_AGENCY,
+        archivedAt: null,
+      });
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.taxChange.create).not.toHaveBeenCalled();
+    });
+
+    it('locks only a row of the callers agency before it reads the person', async () => {
+      prisma.user.findFirst.mockResolvedValue(null);
+      await expect(
+        service.setPersonRegime(callerB, PERSON, { regime: 'OLD' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      const [strings, ...values] = prisma.$queryRaw.mock.calls[0] as [
+        string[],
+        ...unknown[],
+      ];
+      const sql = strings.join('?');
+      expect(sql).toMatch(/FROM\s+"?users"?/);
+      expect(sql).toMatch(/FOR UPDATE/);
+      expect(sql).toMatch(/"?agencyId"?\s*=/);
+      expect(values).toEqual([PERSON, OTHER_AGENCY]);
+    });
+
+    it('updates the person only after the scoped read found them', async () => {
+      const order: string[] = [];
+      prisma.$queryRaw.mockImplementation(() => order.push('lock'));
+      prisma.user.findFirst.mockImplementation(() => {
+        order.push('read');
+        return Promise.resolve({
+          id: PERSON,
+          name: 'Deepa',
+          role: 'RECRUITER',
+          employeeType: 'FULL_TIME',
+          taxRegime: 'NEW',
+        });
+      });
+      prisma.user.update.mockImplementation(() => order.push('update'));
+      prisma.taxChange.create.mockImplementation(() => order.push('log'));
+      await service.setPersonRegime(caller, PERSON, { regime: 'OLD' });
+      expect(order).toEqual(['lock', 'read', 'update', 'log']);
+    });
+
+    it('writes nothing when the same rules come in a different slab order', async () => {
+      prisma.taxRegimeConfig.findUnique.mockResolvedValue(ROW);
+      const result = await service.setConfig(caller, 'NEW', {
+        ...DTO,
+        slabs: [...RULES.slabs].reverse(),
+      });
+      expect(prisma.taxRegimeConfig.upsert).not.toHaveBeenCalled();
+      expect(prisma.taxSlab.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.taxSlab.createMany).not.toHaveBeenCalled();
+      expect(prisma.taxChange.create).not.toHaveBeenCalled();
+      expect(result).toEqual({ ...ROW, configured: true });
+    });
+
+    it('keeps money as integer paise at the edges (0 and 1)', async () => {
+      const rules = {
+        standardDeductionPaise: 0,
+        rebateLimitPaise: 1,
+        rebateMaxPaise: 1,
+        cessBasisPoints: 0,
+        slabs: [{ fromPaise: 0, rateBasisPoints: 0 }],
+      };
+      await service.setConfig(caller, 'NEW', rules);
+      expect(prisma.taxRegimeConfig.upsert.mock.calls[0]?.[0].create).toEqual({
+        regime: 'NEW',
+        agencyId: caller.agencyId,
+        standardDeductionPaise: 0,
+        rebateLimitPaise: 1,
+        rebateMaxPaise: 1,
+        cessBasisPoints: 0,
+      });
+      expect(prisma.taxChange.create.mock.calls[0]?.[0].data.toValue).toEqual(
+        rules,
+      );
+      for (const value of Object.values(rules).flat()) {
+        if (typeof value === 'number')
+          expect(Number.isInteger(value)).toBe(true);
+      }
+    });
+
+    it('refuses a rebate with a limit and no amount (or the reverse) with a 400 and takes no lock', async () => {
+      for (const odd of [
+        { rebateLimitPaise: 1, rebateMaxPaise: 0 },
+        { rebateLimitPaise: 0, rebateMaxPaise: 1 },
+      ]) {
+        await expect(
+          service.setConfig(caller, 'NEW', { ...DTO, ...odd }),
+        ).rejects.toThrow('Enter both the rebate');
+      }
+      expect(prisma.$executeRaw).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
 });

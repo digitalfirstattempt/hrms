@@ -79,6 +79,11 @@ export function shortfallRaisedMessage(
   return `${person} finished ${sentenceDay(day)} ${short} under the hours target. Approve it as a half day or reject it.`;
 }
 
+/** What a log line may say of an error: its name, never its message (a Prisma message holds the query arguments). */
+function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : 'unknown error';
+}
+
 const ALREADY_IN = 'You have already checked in today.';
 const ALREADY_ON_BREAK = 'You are already on a break.';
 
@@ -353,9 +358,7 @@ export class AttendanceService {
       if (onFullLeave(leave, day)) return;
       await this.writeCheckIn(caller, shift, now);
     } catch (error) {
-      this.logger.error(
-        `Automatic check-in failed: ${error instanceof Error ? error.name : 'unknown error'}`,
-      );
+      this.logger.error(`Automatic check-in failed: ${errorName(error)}`);
     }
   }
 
@@ -483,9 +486,7 @@ export class AttendanceService {
         });
       });
     } catch (error) {
-      this.logger.error(
-        `Sign-out check-out failed: ${error instanceof Error ? error.name : 'unknown error'}`,
-      );
+      this.logger.error(`Sign-out check-out failed: ${errorName(error)}`);
     }
   }
 
@@ -567,7 +568,9 @@ export class AttendanceService {
         workedMinutes(day.checkInAt, day.checkOutAt ?? now, day.breaks),
       );
     } catch (error) {
-      this.logger.error(`Could not raise a shortfall for ${dayId}`, error);
+      this.logger.error(
+        `Could not raise a shortfall for ${dayId}: ${errorName(error)}`,
+      );
     }
   }
 
@@ -626,8 +629,7 @@ export class AttendanceService {
           if (await this.writeShortfall(row, target, worked)) raised += 1;
         } catch (error) {
           this.logger.error(
-            `Could not sweep the shortfall of ${row.id}`,
-            error,
+            `Could not sweep the shortfall of ${row.id}: ${errorName(error)}`,
           );
         }
       }
@@ -662,7 +664,9 @@ export class AttendanceService {
         workedMinutes(day.checkInAt, day.checkOutAt ?? now, day.breaks),
       );
     } catch (error) {
-      this.logger.error(`Could not credit comp-off for ${dayId}`, error);
+      this.logger.error(
+        `Could not credit comp-off for ${dayId}: ${errorName(error)}`,
+      );
     }
   }
 
@@ -707,7 +711,9 @@ export class AttendanceService {
       }
       return credited;
     } catch (error) {
-      this.logger.error('Could not credit comp-off for imported days', error);
+      this.logger.error(
+        `Could not credit comp-off for imported days: ${errorName(error)}`,
+      );
       return 0;
     }
   }
@@ -822,7 +828,9 @@ export class AttendanceService {
         },
       ]);
     } catch (error) {
-      this.logger.error('Could not tell the manager of a shortfall', error);
+      this.logger.error(
+        `Could not tell the manager of a shortfall: ${errorName(error)}`,
+      );
     }
   }
 

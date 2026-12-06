@@ -225,7 +225,7 @@ export class OnboardingSubmissionsService {
   /**
    * Clients that look like the same company (T-830e, D-580): the same GSTIN (trimmed, upper case)
    * or the same company name (trimmed, inner spaces collapsed, case ignored). Exact only, no fuzzy
-   * search. The candidates come from SQL over every client, but only ids; what is returned is read
+   * search. The candidates come from SQL over the clients of the caller's agency, but only ids; what is returned is read
    * back through `clientScope`, so a client outside the caller's scope is never named. Archived
    * clients are included and marked. One more than `MAX_MATCHES` is read so the answer can say
    * the list was cut (`matchesTruncated`).
@@ -239,8 +239,9 @@ export class OnboardingSubmissionsService {
     const name = normalName(row.companyName);
     const candidates = await db.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "clients"
-      WHERE lower(regexp_replace(btrim("name"), '[[:space:]]+', ' ', 'g')) = ${name}
-         OR (${gstin}::text IS NOT NULL AND upper(btrim("gstin")) = ${gstin})`;
+      WHERE "agencyId" = ${caller.agencyId}
+        AND (lower(regexp_replace(btrim("name"), '[[:space:]]+', ' ', 'g')) = ${name}
+          OR (${gstin}::text IS NOT NULL AND upper(btrim("gstin")) = ${gstin}))`;
     if (candidates.length === 0) return NO_MATCHES;
     const clients = await db.client.findMany({
       where: {

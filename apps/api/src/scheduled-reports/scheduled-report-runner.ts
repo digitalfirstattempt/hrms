@@ -38,6 +38,11 @@ export const TICK_MS = 60_000;
 const STALE_PENDING_MS = 10 * 60_000;
 
 const PAGE = 100;
+
+/** The name of an error, for the log: a database error's message holds query arguments, so it is never logged. */
+function errorName(err: unknown): string {
+  return err instanceof Error ? err.name : 'unknown error';
+}
 const MAX_ERROR_LENGTH = 300;
 
 const SCHEDULE_SELECT = {
@@ -60,7 +65,15 @@ const SCHEDULE_SELECT = {
   sendMinute: true,
   activeFrom: true,
   owner: {
-    select: { id: true, role: true, reportsToId: true, agencyId: true },
+    // The record access too (T-865): the export runs under the owner's reach, not the role default.
+    select: {
+      id: true,
+      role: true,
+      reportsToId: true,
+      agencyId: true,
+      recordScope: true,
+      branch: true,
+    },
   },
   recipients: {
     select: { user: { select: { email: true, archivedAt: true, role: true } } },
@@ -113,9 +126,7 @@ export class ScheduledReportRunner implements OnModuleDestroy {
     try {
       await this.runDue(new Date());
     } catch (err) {
-      this.logger.error(
-        `Scheduled reports tick failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      this.logger.error(`Scheduled reports tick failed: ${errorName(err)}`);
     } finally {
       this.running = false;
     }
@@ -123,7 +134,7 @@ export class ScheduledReportRunner implements OnModuleDestroy {
 
   /** Runs every due schedule once. Returns how many runs this call claimed. */
   async runDue(now: Date): Promise<number> {
-    await this.closeStale();
+    await this.closeStale(now);
     let claimed = 0;
     let cursor: string | undefined;
     for (;;) {
@@ -154,11 +165,11 @@ export class ScheduledReportRunner implements OnModuleDestroy {
     }
   }
 
-  private async closeStale(): Promise<void> {
+  private async closeStale(now: Date): Promise<void> {
     await this.prisma.scheduledReportRun.updateMany({
       where: {
         status: 'PENDING',
-        updatedAt: { lt: new Date(Date.now() - STALE_PENDING_MS) },
+        updatedAt: { lt: new Date(now.getTime() - STALE_PENDING_MS) },
       },
       data: { status: 'FAILED', error: INTERRUPTED },
     });
@@ -179,14 +190,21 @@ export class ScheduledReportRunner implements OnModuleDestroy {
         recipientCount: null,
       }),
     );
-    await this.prisma.scheduledReportRun.updateMany({
-      where: {
-        scheduleId: schedule.id,
-        dueAt: due,
-        status: 'PENDING',
-      },
-      data: outcome,
-    });
+    try {
+      await this.prisma.scheduledReportRun.updateMany({
+        where: {
+          scheduleId: schedule.id,
+          dueAt: due,
+          status: 'PENDING',
+        },
+        data: outcome,
+      });
+    } catch (err) {
+      // The run stays PENDING and `closeStale` ends it as FAILED; the other schedules of the page still go out.
+      this.logger.error(
+        `A scheduled report run could not be recorded: ${errorName(err)}`,
+      );
+    }
   }
 
   private async send(
@@ -283,9 +301,7 @@ export class ScheduledReportRunner implements OnModuleDestroy {
       this.logger.warn(`A scheduled report email failed: ${err.message}`);
       return MAIL_SEND_FAILED;
     }
-    this.logger.error(
-      `A scheduled report failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    this.logger.error(`A scheduled report failed: ${errorName(err)}`);
     return UNKNOWN;
   }
 }

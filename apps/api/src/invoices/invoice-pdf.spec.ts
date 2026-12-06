@@ -517,3 +517,277 @@ describe('invoicePdf with agency branding (T-827)', () => {
     ).toHaveLength(pages);
   });
 });
+
+/** Every text the PDF draws, with the y of its baseline (the content stream writes `x y Td (text) Tj`). */
+function drawn(pdf: string) {
+  return [...pdf.matchAll(/ ([\d.]+) ([\d.]+) Td \((.*?)\) Tj ET/g)].map(
+    (m) => ({
+      x: Number(m[1]),
+      y: Number(m[2]),
+      text: m[3] ?? '',
+    }),
+  );
+}
+
+const FOOTER_TEXT =
+  /^(Page \d+ of \d+|This is a computer-generated invoice.*)$/;
+
+describe('invoicePdf layout edges', () => {
+  it('prints an invoice with no lines: heading, totals of zero and the page footer', () => {
+    const pdf = text(
+      invoice({
+        lines: [],
+        lineCount: 0,
+        firstLine: null,
+        subtotalPaise: 0,
+        cgstPaise: 0,
+        sgstPaise: 0,
+        totalPaise: 0,
+      }),
+    );
+    expect(pageCount(pdf)).toBe(1);
+    expect(pdf).toContain('(TAX INVOICE)');
+    expect(pdf).toContain('(Subtotal)');
+    expect(pdf).toContain('(Total)');
+    expect(pdf).toContain('(INR 0.00)');
+    expect(pdf).toContain('(Page 1 of 1)');
+    expect(pdf).not.toContain('(1)');
+  });
+
+  it('prints the stored paise with two decimals, a single paisa included', () => {
+    const pdf = text(
+      invoice({
+        lines: [
+          { ...line(1), feePaise: 1 },
+          { ...line(2), feePaise: 0 },
+        ],
+        lineCount: 2,
+      }),
+    );
+    expect(pdf).toContain('(INR 0.01)');
+    expect(pdf).toContain('(INR 0.00)');
+  });
+
+  it.each([
+    ['every line has a submission', [true, true], 'Selected on'],
+    ['some lines have a submission', [true, false], 'Date'],
+    ['no line has a submission', [false, false], 'Joined on'],
+  ])('titles the date column by the lines: %s', (_n, flags, title) => {
+    const lines = flags.map((withSubmission, i) => ({
+      ...line(i + 1),
+      submissionId: withSubmission
+        ? `00000000-0000-4000-a000-00000000000${i}`
+        : null,
+      joiningId: withSubmission ? null : line(i + 1).joiningId,
+      selectedOn: withSubmission ? '2026-10-02' : null,
+    }));
+    const pdf = text(invoice({ lines, lineCount: 2 }));
+    expect(pdf).toContain(`(${title})`);
+  });
+
+  it('prints the selection day on a line with no joining date', () => {
+    const pdf = text(
+      invoice({
+        lines: [
+          {
+            ...line(1),
+            joiningId: null,
+            joiningDate: null,
+            submissionId: '00000000-0000-4000-a000-000000000001',
+            selectedOn: '2026-10-02',
+          },
+        ],
+      }),
+    );
+    expect(pdf).toContain('(2 Oct 2026)');
+  });
+
+  it('prints the billing month on each staffing line, and the line date when a staffing invoice has no month', () => {
+    const staffing = text(
+      invoice({
+        kind: 'STAFFING',
+        billingMonth: '2026-09-01',
+        lines: [line(1), line(2)],
+        lineCount: 2,
+      }),
+    );
+    expect(staffing).toContain('(Month)');
+    expect(staffing.match(/\(September 2026\)/g)).toHaveLength(2);
+    const noMonth = text(invoice({ kind: 'STAFFING', billingMonth: null }));
+    expect(noMonth).toContain('(Joined on)');
+    expect(noMonth).toContain('(5 Oct 2026)');
+  });
+
+  it('does not print the epoch for a line with neither a joining date nor a selection day', () => {
+    const pdf = text(
+      invoice({ lines: [{ ...line(1), joiningDate: null, selectedOn: null }] }),
+    );
+    expect(pdf).not.toContain('1970');
+    expect(pdf).toContain('(Deepa 1)');
+  });
+
+  it('prints the void line with the Kolkata day of the void (19:00 UTC is already the next day)', () => {
+    const pdf = text(
+      invoice({
+        status: 'VOID',
+        voided: {
+          voidedAt: '2026-10-13T19:00:00.000Z',
+          voidedBy: PERSON,
+          reason: 'Wrong month',
+        },
+      }),
+    );
+    expect(pdf).toContain(
+      '(VOID. Voided on 14 Oct 2026 by Deepa: Wrong month)',
+    );
+  });
+
+  it('colours the heading but draws no image for a branding with an accent and no logo', () => {
+    const pdf = invoicePdf(invoice(), {
+      logo: null,
+      accentColor: '#FF0000',
+      tagline: null,
+      footerNote: null,
+    }).toString('latin1');
+    expect(pdf).toContain('1 0 0 rg');
+    expect(pdf).not.toContain('/XObject');
+  });
+
+  it('prints the pure-agent amount and the taxable value before the tax rows', () => {
+    const pdf = text(
+      invoice({
+        subtotalPaise: 100_000,
+        exemptPaise: 20_000,
+        cgstPaise: 7_200,
+        sgstPaise: 7_200,
+        totalPaise: 114_400,
+        lines: [{ ...line(1), feePaise: 100_000 }],
+      }),
+    );
+    expect(pdf).toContain('(Pure-agent reimbursement, no GST)');
+    expect(pdf).toContain('(INR 200.00)');
+    expect(pdf).toContain('(Taxable value)');
+    expect(pdf).toContain('(INR 800.00)');
+    expect(pdf).toContain('(CGST 9%)');
+    expect(pdf).toContain('(SGST 9%)');
+  });
+
+  it('prints GST 0% only for an untaxed invoice, even when it is inter-state', () => {
+    const pdf = text(
+      invoice({
+        taxTreatment: 'EXEMPT',
+        interState: true,
+        cgstPaise: 0,
+        sgstPaise: 0,
+        igstPaise: 0,
+        totalPaise: 3_600_000,
+      }),
+    );
+    expect(pdf).toContain('(GST 0%)');
+    expect(pdf).not.toContain('(IGST');
+    expect(pdf).not.toContain('(CGST');
+  });
+
+  it('halves the rate for CGST and SGST and prints a half percent exactly', () => {
+    const pdf = text(invoice({ gstRatePercent: 5 }));
+    expect(pdf).toContain('(CGST 2.5%)');
+    expect(pdf).toContain('(SGST 2.5%)');
+    const inter = text(
+      invoice({ gstRatePercent: 5, interState: true, igstPaise: 1 }),
+    );
+    expect(inter).toContain('(IGST 5%)');
+  });
+
+  it('prints the unsigned notice on every page when there is no signatory, and on none when there is', () => {
+    const many = Array.from({ length: 60 }, (_, i) => line(i + 1));
+    const unsigned = text(invoice({ lines: many, lineCount: 60 }));
+    const pages = pageCount(unsigned);
+    expect(pages).toBeGreaterThan(1);
+    expect(
+      unsigned.match(/\(This is a computer-generated invoice/g),
+    ).toHaveLength(pages);
+    for (let n = 1; n <= pages; n++)
+      expect(unsigned).toContain(`(Page ${n} of ${pages})`);
+    const signed = text(
+      invoice({ lines: many, lineCount: 60, statutory: STATUTORY }),
+    );
+    expect(signed).not.toContain('computer-generated');
+  });
+
+  it('leaves a bank row out when its value is empty, not just null', () => {
+    const pdf = text(
+      invoice({
+        statutory: { ...STATUTORY, bankAccountNumber: '', bankBranch: null },
+      }),
+    );
+    expect(pdf).toContain('(PAY TO)');
+    expect(pdf).not.toContain('(Account number)');
+    expect(pdf).not.toContain('(Branch)');
+    expect(pdf).toContain('(IFSC)');
+  });
+
+  it('moves a block that does not fit to the next page whole (the pay-to rows stay with their heading)', () => {
+    for (let n = 1; n <= 40; n++) {
+      const pdf = text(
+        invoice({
+          lines: Array.from({ length: n }, (_, i) => line(i + 1)),
+          lineCount: n,
+          statutory: STATUTORY,
+        }),
+      );
+      const parts = pdf.split(/\/Type \/Page /).slice(1);
+      const withHeading = parts.findIndex((p) => p.includes('(PAY TO)'));
+      expect(withHeading, `n=${n}`).toBeGreaterThanOrEqual(0);
+      for (const label of ['Bank', 'Account number', 'IFSC']) {
+        expect(
+          parts.filter((p) => p.includes(`(${label})`)),
+          `n=${n} ${label}`,
+        ).toHaveLength(1);
+        expect(parts[withHeading], `n=${n} ${label}`).toContain(`(${label})`);
+      }
+    }
+  });
+
+  it('keeps the totals on one page, clear of the footer band, whatever the line count', () => {
+    for (let n = 0; n <= 45; n++) {
+      const pdf = text(
+        invoice({
+          lines: Array.from({ length: n }, (_, i) => line(i + 1)),
+          lineCount: n,
+          exemptPaise: 1000,
+          notes: 'n\n'.repeat(n % 7),
+        }),
+      );
+      const parts = pdf.split(/\/Type \/Page /).slice(1);
+      const holders = parts.filter((p) => p.includes('(Subtotal)'));
+      expect(holders, `n=${n}`).toHaveLength(1);
+      for (const label of ['Subtotal', 'Total', 'CGST 9%', 'SGST 9%']) {
+        const where = parts.filter((p) => p.includes(`(${label})`));
+        expect(where, `n=${n} ${label}`).toHaveLength(1);
+        expect(where[0], `n=${n} ${label}`).toBe(holders[0]);
+      }
+      for (const t of drawn(pdf)) {
+        if (FOOTER_TEXT.test(t.text)) continue;
+        expect(t.y, `n=${n} ${t.text}`).toBeGreaterThanOrEqual(64);
+      }
+    }
+  });
+
+  it('keeps every line of long notes across pages, clear of the footer band', () => {
+    const notes = Array.from(
+      { length: 60 },
+      (_, i) => `Note line ${i + 1}`,
+    ).join('\n');
+    const pdf = text(invoice({ notes }));
+    expect(pageCount(pdf)).toBeGreaterThan(1);
+    for (let i = 1; i <= 60; i++) {
+      expect(
+        pdf.match(new RegExp(`\\(Note line ${i}\\)`, 'g')),
+        `line ${i}`,
+      ).toHaveLength(1);
+    }
+    for (const t of drawn(pdf)) {
+      if (!FOOTER_TEXT.test(t.text)) expect(t.y).toBeGreaterThanOrEqual(64);
+    }
+  });
+});

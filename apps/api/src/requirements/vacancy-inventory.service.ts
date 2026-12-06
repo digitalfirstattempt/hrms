@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { requirementScope } from '../common/data-scope.js';
+import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -26,7 +27,7 @@ const CHUNK = 500;
  * total and per client. Read-only and derived from the requirement's status, openings and Joined candidates
  * (`JOINED_LIVE`, the same count as `joinedCount`), so it never disagrees with the Requirements list. Archived
  * requirements are left out. The sum reads the requirements in keyset chunks inside one repeatable-read
- * transaction; only the page of clients is returned.
+ * transaction; only the page of clients is read from the database.
  */
 @Injectable()
 export class VacancyInventoryService {
@@ -88,17 +89,16 @@ export class VacancyInventoryService {
         where: { id: { in: [...byClient.keys()] } },
         select: { id: true, code: true, name: true },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
       });
-      const start = (query.page - 1) * query.pageSize;
-      const items: VacancyClientRow[] = clients
-        .slice(start, start + query.pageSize)
-        .map((client) => ({
-          client,
-          ...(byClient.get(client.id) ?? emptyCounts()),
-        }));
+      const items: VacancyClientRow[] = clients.map((client) => ({
+        client,
+        ...(byClient.get(client.id) ?? emptyCounts()),
+      }));
       return {
         items,
-        total: clients.length,
+        // Every requirement has a client, so the clients with a requirement are the keys of the sums.
+        total: byClient.size,
         page: query.page,
         pageSize: query.pageSize,
         totals,

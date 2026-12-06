@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException, Logger, NotFoundException } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import {
   attendancePeopleScope,
@@ -1208,6 +1208,619 @@ describe('shortfallRaisedMessage (ORG-060)', () => {
     );
     expect(shortfallRaisedMessage('Deepa', '2026-10-13', 120)).toContain(
       '2h under',
+    );
+  });
+});
+
+describe('AttendanceService.checkIn: a day closed by sign-out (T-2043, D-2160)', () => {
+  const AWAY = new Date('2026-10-13T03:30:00Z');
+  const closed = (over: Record<string, unknown> = {}) =>
+    ({
+      id: 'a1',
+      checkOutAt: AWAY,
+      checkOutBySignOut: true,
+      shortfall: null,
+      compOffCredit: null,
+      ...over,
+    }) as { id: string; checkOutAt: Date };
+
+  it('opens the day again and records the time away as a signed-out break', async () => {
+    const prisma = mock({ existing: closed() });
+    const out = await service(prisma).checkIn(caller(), NOW);
+    expect(out.day).toBe('2026-10-13');
+    expect(prisma.attendanceDay.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'a1',
+        checkOutAt: AWAY,
+        checkOutBySignOut: true,
+        shortfall: null,
+        compOffCredit: null,
+      },
+      data: { checkOutAt: null, checkOutBySignOut: false },
+    });
+    expect(prisma.attendanceBreak.create).toHaveBeenCalledWith({
+      data: {
+        attendanceDayId: 'a1',
+        startedAt: AWAY,
+        endedAt: NOW,
+        auto: true,
+        signedOut: true,
+      },
+      select: { id: true },
+    });
+    expect(prisma.attendanceDay.create).not.toHaveBeenCalled();
+  });
+
+  it('never ends the break before it started', async () => {
+    const later = new Date('2026-10-13T05:00:00Z');
+    const prisma = mock({ existing: closed({ checkOutAt: later }) });
+    await service(prisma).checkIn(caller(), NOW);
+    expect(prisma.attendanceBreak.create.mock.calls[0]?.[0].data).toMatchObject(
+      { startedAt: later, endedAt: later },
+    );
+  });
+
+  it.each([
+    ['a manual check-out', { checkOutBySignOut: false }],
+    ['a shortfall', { shortfall: { id: 's1' } }],
+    ['a comp-off credit', { compOffCredit: { id: 'c1' } }],
+    ['no check-out', { checkOutAt: null }],
+  ])('is 409 with %s, and opens nothing', async (_name, over) => {
+    const prisma = mock({ existing: closed(over) });
+    await expect(service(prisma).checkIn(caller(), NOW)).rejects.toThrow(
+      new ConflictException('You have already checked in today.'),
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.attendanceBreak.create).not.toHaveBeenCalled();
+  });
+
+  it('is 409 when a racing sign-in opened it first, with no second break', async () => {
+    const prisma = mock({ existing: closed(), updated: 0 });
+    await expect(service(prisma).checkIn(caller(), NOW)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(prisma.attendanceBreak.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('AttendanceService.autoCheckIn: failure logging', () => {
+  it('logs the error name only', async () => {
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    const prisma = mock();
+    prisma.leaveRequest.findFirst.mockRejectedValue(
+      new TypeError('secret args'),
+    );
+    await expect(
+      service(prisma).autoCheckIn(caller(), NOW),
+    ).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledWith('Automatic check-in failed: TypeError');
+    expect(prisma.attendanceDay.create).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+});
+
+describe('AttendanceService.closeOnSignOut (T-2043, D-2160)', () => {
+  const OPEN = { id: 'a1', checkInAt: new Date('2026-10-13T03:45:00Z') };
+  function setup(
+    over: {
+      live?: number;
+      open?: unknown;
+      updated?: number;
+      shift?: Shift | null;
+    } = {},
+  ) {
+    const prisma = mock({ shift: over.shift, updated: over.updated });
+    prisma.attendanceDay.findFirst.mockReset();
+    prisma.attendanceDay.findFirst.mockResolvedValue(
+      over.open === undefined ? OPEN : over.open,
+    );
+    Object.assign(prisma, {
+      userSession: { count: vi.fn().mockResolvedValue(over.live ?? 0) },
+    });
+    return prisma as typeof prisma & {
+      userSession: { count: ReturnType<typeof vi.fn> };
+    };
+  }
+
+  it('does nothing while another session was in use in the last 15 minutes', async () => {
+    const prisma = setup({ live: 1 });
+    await service(prisma).closeOnSignOut(ME, NOW);
+    expect(prisma.userSession.count).toHaveBeenCalledWith({
+      where: {
+        userId: ME,
+        revokedAt: null,
+        expiresAt: { gt: NOW },
+        lastSeenAt: { gt: new Date(NOW.getTime() - 900_000) },
+      },
+    });
+    expect(prisma.attendanceDay.findFirst).not.toHaveBeenCalled();
+    expect(prisma.attendanceDay.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('closes the open row at now, marked as sign-out, and ends its open break', async () => {
+    const prisma = setup();
+    await service(prisma).closeOnSignOut(ME, NOW);
+    const find = prisma.attendanceDay.findFirst.mock.calls[0]?.[0];
+    expect(find.where.checkOutAt).toBeNull();
+    expect(find.where.userId).toBe(ME);
+    expect(find.orderBy).toEqual({ day: 'desc' });
+    expect(prisma.attendanceDay.updateMany).toHaveBeenCalledWith({
+      where: { id: 'a1', checkOutAt: null },
+      data: { checkOutAt: NOW, checkOutBySignOut: true },
+    });
+    expect(prisma.attendanceBreak.updateMany).toHaveBeenCalledWith({
+      where: { attendanceDayId: 'a1', endedAt: null },
+      data: { endedAt: NOW },
+    });
+  });
+
+  it('does nothing without an open row or with a check-in in the future', async () => {
+    const none = setup({ open: null });
+    await service(none).closeOnSignOut(ME, NOW);
+    expect(none.attendanceDay.updateMany).not.toHaveBeenCalled();
+    const future = setup({
+      open: { id: 'a1', checkInAt: new Date('2026-10-13T05:00:00Z') },
+    });
+    await service(future).closeOnSignOut(ME, NOW);
+    expect(future.attendanceDay.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('leaves the break alone when a racing check-out already closed the row', async () => {
+    const prisma = setup({ updated: 0 });
+    await service(prisma).closeOnSignOut(ME, NOW);
+    expect(prisma.attendanceBreak.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('logs the error name and goes on for an archived person', async () => {
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    const prisma = setup({ shift: null });
+    await expect(
+      service(prisma).closeOnSignOut(ME, NOW),
+    ).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledWith(
+      'Sign-out check-out failed: NotFoundException',
+    );
+    expect(prisma.attendanceDay.updateMany).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+});
+
+describe('AttendanceService.sweepShortfalls (T-2042, T-2190)', () => {
+  // 13 Oct 2026, 19:30 India: the 09:30-18:30 shift is over (it ended at 13:00 UTC).
+  const LATE = new Date('2026-10-13T14:00:00Z');
+  const MANAGER = '3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d';
+  const user = (over: Record<string, unknown> = {}) => ({
+    id: ME,
+    department: null,
+    employeeType: null,
+    name: 'Deepa',
+    agencyId: caller().agencyId,
+    shiftStartMinute: DAY_SHIFT.shiftStartMinute,
+    shiftEndMinute: DAY_SHIFT.shiftEndMinute,
+    reportsTo: { id: MANAGER, archivedAt: null },
+    ...over,
+  });
+  const dayRow = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    day: new Date('2026-10-13T00:00:00.000Z'),
+    checkInAt: new Date('2026-10-13T04:00:00Z'),
+    checkOutAt: new Date('2026-10-13T08:00:00Z') as Date | null,
+    checkOutBySignOut: false,
+    breaks: [] as { startedAt: Date; endedAt: Date | null }[],
+    compOffCredit: null,
+    user: user(),
+    ...over,
+  });
+
+  function setup(
+    pages: unknown[][],
+    opts: {
+      target?: number;
+      holidays?: [string, { name: string; departments: string[] }][];
+      create?: ReturnType<typeof vi.fn>;
+    } = {},
+  ) {
+    const prisma = mock();
+    for (const page of pages)
+      prisma.attendanceDay.findMany.mockResolvedValueOnce(page);
+    const create = opts.create ?? vi.fn().mockResolvedValue({ id: 's1' });
+    const createMany = vi.fn().mockResolvedValue({ count: 1 });
+    const notify = vi.fn().mockResolvedValue({ count: 1 });
+    Object.assign(prisma, {
+      attendanceShortfall: { create },
+      compOffCredit: { createMany },
+      notification: { createMany: notify },
+      platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
+    });
+    prisma.user.findMany.mockResolvedValue([
+      { id: MANAGER, mutedNotificationKinds: [] },
+    ]);
+    const agencyRules = vi.fn().mockResolvedValue({
+      weeklyOffs: [],
+      holidays: new Map(opts.holidays ?? []),
+    });
+    const svc = new AttendanceService(
+      prisma as unknown as PrismaService,
+      { agencyRules } as unknown as LeavePolicyService,
+      { get: vi.fn() } as unknown as AppSettingsService,
+      rulesOf(opts.target ?? 480),
+    );
+    return { prisma, svc, create, createMany, notify, agencyRules };
+  }
+
+  it('reads the last three India days of live people without a shortfall, in id pages', async () => {
+    const { prisma, svc } = setup([[]]);
+    expect(await svc.sweepShortfalls(LATE)).toBe(0);
+    const args = prisma.attendanceDay.findMany.mock.calls[0]?.[0];
+    expect(args.where).toEqual({
+      day: {
+        gte: new Date('2026-10-11T00:00:00.000Z'),
+        lte: new Date('2026-10-13T00:00:00.000Z'),
+      },
+      shortfall: null,
+      user: { archivedAt: null },
+    });
+    expect(args.orderBy).toEqual({ id: 'asc' });
+    expect(args.take).toBe(500);
+  });
+
+  it('raises a shortfall of the missing minutes for a closed day and tells the manager', async () => {
+    const { svc, create, notify } = setup([[dayRow('d1')]]);
+    expect(await svc.sweepShortfalls(LATE)).toBe(1);
+    // 04:00 to 08:00 UTC is 240 minutes against 480.
+    expect(create).toHaveBeenCalledWith({
+      data: { attendanceDayId: 'd1', targetMinutes: 480, shortMinutes: 240 },
+      select: { id: true },
+    });
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(notify.mock.calls[0]?.[0])).toContain(MANAGER);
+  });
+
+  it('counts an open day only to the shift end and takes its breaks out', async () => {
+    const { svc, create } = setup([
+      [
+        dayRow('d1', {
+          checkInAt: new Date('2026-10-13T08:00:00Z'),
+          checkOutAt: null,
+          breaks: [
+            {
+              startedAt: new Date('2026-10-13T09:00:00Z'),
+              endedAt: new Date('2026-10-13T09:30:00Z'),
+            },
+            // still open: counted only to the shift end at 13:00 UTC
+            { startedAt: new Date('2026-10-13T12:30:00Z'), endedAt: null },
+          ],
+        }),
+      ],
+    ]);
+    await svc.sweepShortfalls(LATE);
+    // 08:00 to 13:00 is 300 minutes, less 30 and 30 of breaks.
+    expect(create.mock.calls[0]?.[0].data.shortMinutes).toBe(480 - 240);
+  });
+
+  it('skips a day whose shift is not over, and an open day checked in after the shift end', async () => {
+    const early = setup([[dayRow('d1')]]);
+    expect(await early.svc.sweepShortfalls(NOW)).toBe(0);
+    expect(early.create).not.toHaveBeenCalled();
+    const after = setup([
+      [
+        dayRow('d2', {
+          checkInAt: new Date('2026-10-13T13:30:00Z'),
+          checkOutAt: null,
+        }),
+      ],
+    ]);
+    expect(await after.svc.sweepShortfalls(LATE)).toBe(0);
+    expect(after.create).not.toHaveBeenCalled();
+  });
+
+  it('raises nothing on a met target or when the target is off', async () => {
+    const met = setup([
+      [dayRow('d1', { checkOutAt: new Date('2026-10-13T12:00:00Z') })],
+    ]);
+    expect(await met.svc.sweepShortfalls(LATE)).toBe(0);
+    expect(met.create).not.toHaveBeenCalled();
+    const off = setup([[dayRow('d1')]], { target: 0 });
+    expect(await off.svc.sweepShortfalls(LATE)).toBe(0);
+    expect(off.create).not.toHaveBeenCalled();
+  });
+
+  it('pages by id and stops after a short page, summing what it raised', async () => {
+    const full = Array.from({ length: 500 }, (_, i) =>
+      dayRow(`d${i}`, { checkOutAt: new Date('2026-10-13T12:00:00Z') }),
+    );
+    const { prisma, svc } = setup([full, [dayRow('tail')]]);
+    expect(await svc.sweepShortfalls(LATE)).toBe(1);
+    const calls = prisma.attendanceDay.findMany.mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.[0].cursor).toEqual({ id: 'd499' });
+    expect(calls[1]?.[0].skip).toBe(1);
+    const short = setup([full.slice(0, 499)]);
+    await short.svc.sweepShortfalls(LATE);
+    expect(short.prisma.attendanceDay.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not count or announce a day that already has a shortfall (unique violation)', async () => {
+    const { svc, notify } = setup([[dayRow('d1')]], {
+      create: vi.fn().mockRejectedValue(prismaError('P2002')),
+    });
+    expect(await svc.sweepShortfalls(LATE)).toBe(0);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('logs one failing day by name only and still sweeps the next', async () => {
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    const create = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('secret args'))
+      .mockResolvedValue({ id: 's2' });
+    const { svc } = setup([[dayRow('d1'), dayRow('d2')]], { create });
+    expect(await svc.sweepShortfalls(LATE)).toBe(1);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0]).toEqual([
+      'Could not sweep the shortfall of d1: TypeError',
+    ]);
+    error.mockRestore();
+  });
+
+  describe('comp-off on a holiday', () => {
+    const holiday: [string, { name: string; departments: string[] }][] = [
+      ['2026-10-13', { name: 'Founders day', departments: [] }],
+    ];
+
+    it('credits a closed holiday day: two half days for a full day, one under the threshold', async () => {
+      const full = setup(
+        [[dayRow('d1', { checkOutAt: new Date('2026-10-13T12:00:00Z') })]],
+        { holidays: holiday },
+      );
+      await full.svc.sweepShortfalls(LATE);
+      expect(full.createMany.mock.calls[0]?.[0].data[0]).toMatchObject({
+        attendanceDayId: 'd1',
+        holidayName: 'Founders day',
+        halfDays: 2,
+        workedMinutes: 480,
+      });
+      // 200 worked minutes is under the 270 minute (half the 9 hour shift) threshold.
+      const short = setup(
+        [[dayRow('d1', { checkOutAt: new Date('2026-10-13T07:20:00Z') })]],
+        { holidays: holiday },
+      );
+      await short.svc.sweepShortfalls(LATE);
+      expect(short.createMany.mock.calls[0]?.[0].data[0]).toMatchObject({
+        halfDays: 1,
+        workedMinutes: 200,
+      });
+    });
+
+    it('credits nothing for zero worked minutes', async () => {
+      const { svc, createMany } = setup(
+        [
+          [
+            dayRow('d1', {
+              checkOutAt: new Date('2026-10-13T04:00:00Z'),
+            }),
+          ],
+        ],
+        { holidays: holiday },
+      );
+      await svc.sweepShortfalls(LATE);
+      expect(createMany).not.toHaveBeenCalled();
+    });
+
+    it('waits for the check-out of an open holiday day, and for the next day on a sign-out close', async () => {
+      const open = setup([[dayRow('d1', { checkOutAt: null })]], {
+        holidays: holiday,
+      });
+      await open.svc.sweepShortfalls(LATE);
+      expect(open.createMany).not.toHaveBeenCalled();
+      const signedOut = setup([[dayRow('d1', { checkOutBySignOut: true })]], {
+        holidays: holiday,
+      });
+      await signedOut.svc.sweepShortfalls(LATE);
+      expect(signedOut.createMany).not.toHaveBeenCalled();
+      // The next morning the day is no longer the person's attendance day, so the sign-out close is final.
+      const nextDay = setup([[dayRow('d1', { checkOutBySignOut: true })]], {
+        holidays: holiday,
+      });
+      await nextDay.svc.sweepShortfalls(new Date('2026-10-14T05:00:00Z'));
+      expect(nextDay.createMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips a day that already has a credit, and counts no credit twice', async () => {
+      const { svc, createMany } = setup(
+        [[dayRow('d1', { compOffCredit: { id: 'c1' } })]],
+        { holidays: holiday },
+      );
+      await svc.sweepShortfalls(LATE);
+      expect(createMany).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('AttendanceService.checkOut: failure logging', () => {
+  it('logs the error name only when the shortfall check fails, and still checks out', async () => {
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    const prisma = mock({ existing: { id: 'a1', checkOutAt: null } });
+    const svc = new AttendanceService(
+      prisma as unknown as PrismaService,
+      {
+        rules: vi
+          .fn()
+          .mockResolvedValue({ weeklyOffs: [], holidays: new Map() }),
+      } as unknown as LeavePolicyService,
+      { get: vi.fn() } as unknown as AppSettingsService,
+      {
+        rulesOf: vi
+          .fn()
+          .mockRejectedValueOnce(new TypeError('secret args'))
+          .mockResolvedValue(await rulesOf(10).rulesOf('a', 'b')),
+      } as unknown as AttendanceRulesService,
+    );
+    // dayView reads the rules once for the response, after the failing shortfall read.
+    await expect(svc.checkOut(caller(), NOW)).resolves.toBeDefined();
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0]).toEqual([
+      'Could not raise a shortfall for a1: TypeError',
+    ]);
+    error.mockRestore();
+  });
+});
+
+describe('AttendanceService.today: half-day leave (T-760)', () => {
+  it('shows the half-day leave beside the record, the status from the record', async () => {
+    const prisma = mock({ todayRecord: row() });
+    prisma.leaveRequest.findFirst.mockResolvedValue({
+      startDate: new Date('2026-10-13T00:00:00.000Z'),
+      endDate: new Date('2026-10-13T00:00:00.000Z'),
+      startHalf: true,
+      endHalf: false,
+    });
+    prisma.attendanceDay.findFirst.mockReset();
+    prisma.attendanceDay.findFirst.mockResolvedValue(row());
+    const out = await service(prisma).today(caller(), NOW);
+    expect(out.leaveHalf).toBe(true);
+    expect(out.status).toBe('CHECKED_IN');
+  });
+});
+
+describe('AttendanceService: logged failures name the error, never its message', () => {
+  const error = () =>
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+
+  it('logs a comp-off credit failure on check-out by name', async () => {
+    const log = error();
+    const prisma = mock({ existing: { id: 'a1', checkOutAt: null } });
+    prisma.attendanceDay.findFirst.mockImplementation(
+      (args: { select?: object }) => {
+        if (args.select && 'compOffCredit' in args.select) {
+          return Promise.reject(new TypeError('secret args'));
+        }
+        return Promise.resolve(null);
+      },
+    );
+    await service(prisma).checkOut(caller(), NOW);
+    expect(log).toHaveBeenCalledWith(
+      'Could not credit comp-off for a1: TypeError',
+    );
+    log.mockRestore();
+  });
+
+  it('logs an imported comp-off failure by name and returns 0', async () => {
+    const log = error();
+    const prisma = mock();
+    prisma.attendanceDay.findMany.mockRejectedValue(
+      new TypeError('secret args'),
+    );
+    expect(
+      await service(prisma).creditImportedCompOff([
+        { userId: ME, day: '2026-10-13' },
+      ]),
+    ).toBe(0);
+    expect(log.mock.calls[0]).toEqual([
+      'Could not credit comp-off for imported days: TypeError',
+    ]);
+    log.mockRestore();
+  });
+
+  it('logs a failed manager notice by name and keeps the shortfall', async () => {
+    const log = error();
+    const MANAGER = '3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d';
+    const prisma = mock();
+    prisma.attendanceDay.findMany.mockResolvedValueOnce([
+      {
+        id: 'd1',
+        day: new Date('2026-10-13T00:00:00.000Z'),
+        checkInAt: new Date('2026-10-13T04:00:00Z'),
+        checkOutAt: new Date('2026-10-13T08:00:00Z'),
+        checkOutBySignOut: false,
+        breaks: [],
+        compOffCredit: null,
+        user: {
+          id: ME,
+          department: null,
+          employeeType: null,
+          name: 'Deepa',
+          agencyId: caller().agencyId,
+          ...DAY_SHIFT,
+          reportsTo: { id: MANAGER, archivedAt: null },
+        },
+      },
+    ]);
+    const create = vi.fn().mockResolvedValue({ id: 's1' });
+    Object.assign(prisma, {
+      attendanceShortfall: { create },
+      compOffCredit: { createMany: vi.fn() },
+    });
+    // The notice reads the manager through the user table: make it fail.
+    prisma.user.findMany.mockRejectedValue(new TypeError('secret args'));
+    const svc = new AttendanceService(
+      prisma as unknown as PrismaService,
+      {
+        agencyRules: vi
+          .fn()
+          .mockResolvedValue({ weeklyOffs: [], holidays: new Map() }),
+      } as unknown as LeavePolicyService,
+      { get: vi.fn() } as unknown as AppSettingsService,
+      rulesOf(480),
+    );
+    expect(await svc.sweepShortfalls(new Date('2026-10-13T14:00:00Z'))).toBe(1);
+    expect(log.mock.calls).toEqual([
+      ['Could not tell the manager of a shortfall: TypeError'],
+    ]);
+    log.mockRestore();
+  });
+});
+
+describe('AttendanceService.month: leaves and holidays of the person', () => {
+  it("caps the leave read at 40 and reads the holidays of the person's department", async () => {
+    const prisma = mock();
+    prisma.user.findFirst.mockResolvedValue({
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: OTHER,
+      name: 'Deepa',
+      role: 'RECRUITER',
+      department: 'Sales',
+      employeeType: null,
+      ...DAY_SHIFT,
+    });
+    const policyRules = vi
+      .fn()
+      .mockResolvedValue({ weeklyOffs: [], holidays: new Map() });
+    const svc = new AttendanceService(
+      prisma as unknown as PrismaService,
+      { rules: policyRules } as unknown as LeavePolicyService,
+      { get: vi.fn() } as unknown as AppSettingsService,
+      rulesOf(10),
+    );
+    await svc.month(
+      caller('BOSS'),
+      { userId: OTHER, month: '2026-10' } as MonthAttendanceQuery,
+      NOW,
+    );
+    expect(prisma.leaveRequest.findMany.mock.calls[0]?.[0]).toMatchObject({
+      where: {
+        userId: OTHER,
+        status: 'APPROVED',
+        startDate: { lte: new Date('2026-10-31T00:00:00.000Z') },
+        endDate: { gte: new Date('2026-10-01T00:00:00.000Z') },
+      },
+      take: 40,
+    });
+    expect(policyRules).toHaveBeenCalledWith(
+      caller('BOSS').agencyId,
+      '2026-10-01',
+      '2026-10-31',
+      undefined,
+      'Sales',
     );
   });
 });

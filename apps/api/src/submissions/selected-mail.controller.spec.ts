@@ -146,13 +146,11 @@ describe('StageRequestsController.approve: Selected email (T-2364)', () => {
   it('sends nothing on a reject', async () => {
     const d = deps();
     const service = {
-      decide: vi
-        .fn()
-        .mockResolvedValue({
-          id: REQ,
-          toStage: 'SELECTED',
-          submission: { id: ID },
-        }),
+      decide: vi.fn().mockResolvedValue({
+        id: REQ,
+        toStage: 'SELECTED',
+        submission: { id: ID },
+      }),
     } as unknown as StageRequestsService;
     const ctrl = new StageRequestsController(
       service,

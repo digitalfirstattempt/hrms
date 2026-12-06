@@ -32,7 +32,7 @@ export function payComponentFieldsError(
 export function parsePayComponentFields(
   json: Prisma.JsonValue,
 ): PayComponentFields {
-  const raw = json as Partial<PayComponentFields>;
+  const raw = (json ?? {}) as Partial<PayComponentFields>;
   return {
     name: raw.name ?? '',
     kind: raw.kind ?? 'FLAT_PAISE',

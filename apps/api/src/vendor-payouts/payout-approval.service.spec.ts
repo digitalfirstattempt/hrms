@@ -323,3 +323,80 @@ describe('VendorPayoutsService.markPaid approval gate', () => {
     ).rejects.toThrow('on hold');
   });
 });
+
+describe('VendorPayoutsService approval steps: the re-read after the write', () => {
+  const row = {
+    id: PAYOUT,
+    code: 12,
+    vendor: { id: 'vendor-1', code: 'VEN-1', name: 'Deepa Staffing' },
+    joining: {
+      joiningDate: new Date('2026-09-01T00:00:00.000Z'),
+      invoiceLines: [] as object[],
+      _count: { invoiceLines: 1 },
+      submission: {
+        candidate: { id: 'c-1', code: 'CAND-1', name: 'Deepa' },
+        invoiceLines: [] as object[],
+        _count: { invoiceLines: 0 },
+      },
+    },
+    agreement: null,
+    kind: 'FLAT',
+    basisPoints: null,
+    flatPaise: 100_000,
+    ctcPaise: null,
+    amountPaise: 100_000,
+    adjustmentPaise: 0,
+    paidPaise: 0,
+    dueOn: new Date('2026-10-01T00:00:00.000Z'),
+    replacementEndsOn: null,
+    seatEligibleOn: null,
+    needsClientPaid: true,
+    droppedInPeriodOn: null,
+    status: 'DUE',
+    paidOn: null,
+    method: null,
+    reference: null,
+    tdsPaise: null,
+    vendorInvoiceNo: null,
+    paidBy: null,
+    cancelledReason: null,
+    liabilities: [] as object[],
+    _count: { liabilities: 0 },
+    approvedAt: NOW,
+    approvedBy: null,
+    heldAt: null,
+    heldBy: null,
+    holdReason: null,
+    createdAt: new Date('2026-09-01T06:00:00.000Z'),
+  };
+
+  it('answers with the payout as the caller reads it, found through the scope, after approving', async () => {
+    const { tx } = setup({ status: 'DUE' });
+    const findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'DUE' })
+      .mockResolvedValue(row);
+    const prisma = {
+      vendorPayout: { findFirst },
+      vendorPayoutLiability: { findMany: vi.fn().mockResolvedValue([]) },
+      invoice: { fields: {} },
+      $transaction: vi.fn((run: (t: object) => unknown) => run(tx)),
+    };
+    const service = new VendorPayoutsService(
+      prisma as unknown as PrismaService,
+    );
+    const res = await service.approve(MANAGER, PAYOUT, NOW);
+    expect(res).toMatchObject({
+      id: PAYOUT,
+      status: 'DUE',
+      approvedAt: NOW.toISOString(),
+      heldAt: null,
+    });
+    // Both reads go through the caller's payout scope, the second one for the response.
+    expect(findFirst).toHaveBeenCalledTimes(2);
+    expect(findFirst.mock.calls[1]?.[0].where.AND[0]).toEqual({ id: PAYOUT });
+    expect(findFirst.mock.calls[1]?.[0].where).toEqual(
+      findFirst.mock.calls[0]?.[0].where,
+    );
+  });
+});

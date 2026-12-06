@@ -46,7 +46,8 @@ export class PortalAgreementResponse {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'When the version in force was published; null for the built-in first version.',
+    description:
+      'When the version in force was published; null for the built-in first version.',
   })
   effectiveFrom: string | null;
 

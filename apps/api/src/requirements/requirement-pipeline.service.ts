@@ -164,6 +164,8 @@ export class RequirementPipelineService {
         joining: { select: { submissionId: true } },
         invoice: { select: { id: true, number: true } },
       },
+      // Oldest first: when a submission has two live lines the newest one is set last and wins, on every read.
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     const bySubmission = new Map<string, PipelineBilling>();
     for (const line of lines) {

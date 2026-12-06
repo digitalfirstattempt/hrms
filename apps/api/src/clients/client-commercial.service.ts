@@ -16,7 +16,6 @@ import {
   siteKeyOf,
   siteTerms,
   staffingFeeParts,
-  type CommercialTerms,
   type SiteRate,
   type StaffingFeeQuote,
 } from '@fa/shared';
@@ -27,6 +26,7 @@ import {
   fromDbDate,
   addDays,
   indiaDay,
+  indiaDayStart,
   monthEndOf,
   toDbDate,
 } from '../common/date-only.js';
@@ -266,7 +266,7 @@ export class ClientCommercialService {
     // Deployments of the month for the people at this client, so a person moved between clients is
     // split by days (T-997, D-1102); status comes from the log, not today's row. Read in pages of
     // people (rule 4), only the log up to the month's end, and summed as integers per person.
-    const logEnd = new Date(`${addDays(monthLast, 1)}T00:00:00+05:30`);
+    const logEnd = indiaDayStart(addDays(monthLast, 1));
     const overlaps = {
       startsOn: { lte: last },
       OR: [{ endsOn: null }, { endsOn: { gte: first } }],

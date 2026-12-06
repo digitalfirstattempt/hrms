@@ -91,7 +91,11 @@ const earlierOf = (rows: EarlierRow[], key: string): EarlierSiteRate[] =>
       ratePaise: r.ratePaise,
       rateBasisPoints: r.rateBasisPoints,
     }))
-    .sort((a, b) => ((a.fromMonth ?? '') < (b.fromMonth ?? '') ? -1 : 1));
+    .sort((a, b) => {
+      const x = a.fromMonth ?? '';
+      const y = b.fromMonth ?? '';
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
 
 /**
  * The full GSTIN rule (state code and check character, D-22441) for a site GSTIN that is new or changed; null when it

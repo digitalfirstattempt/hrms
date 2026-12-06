@@ -1,4 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { COST_SHEET_EXPORT_MAX_ROWS, costSheetTotal } from '@fa/shared';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { ExportPayrollProfitabilityQuery } from './dto/export-payroll-profitability.query.js';
 import type { ListPayrollProfitabilityQuery } from './dto/list-payroll-profitability.query.js';
@@ -7,6 +9,12 @@ import {
   profitabilityFigures,
 } from './payroll-profitability.service.js';
 
+const ACCOUNTS = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'a',
+  role: 'ACCOUNTS' as const,
+  reportsToId: 'm',
+};
 const BOSS = {
   agencyId: '00000000-0000-4000-8000-000000000001',
   id: 'b',
@@ -215,5 +223,400 @@ describe('PayrollProfitabilityService', () => {
       await service.export(MANAGER, exportQuery('CSV'));
       expect(JSON.stringify(queryRaw.mock.calls[0][0])).toContain('managerId');
     });
+  });
+});
+
+/** The captured tagged-template call: its text and its bound values. */
+const sqlOf = (call: unknown) => call as { sql: string; values: unknown[] };
+
+describe('profitabilityFigures edge cases', () => {
+  const zero = {
+    headcount: 0,
+    payslipCount: 0,
+    invoicedPaise: 0,
+    writtenOffPaise: 0,
+    noteAdjustmentPaise: 0,
+    expectedFeePaise: 0,
+    grossPaise: 0,
+    benefitsPaise: 0,
+    adjustmentsPaise: 0,
+    employerCostPaise: 0,
+    outstandingPaise: 0,
+    extrasCostPaise: 0,
+    extrasBilledPaise: 0,
+  };
+
+  it('has a negative extras markup when the billed extra is below its cost, and the margin takes the whole cost', () => {
+    const f = profitabilityFigures({
+      ...zero,
+      invoicedPaise: 1000,
+      extrasBilledPaise: 100,
+      extrasCostPaise: 150,
+    });
+    expect(f.extrasMarkupPaise).toBe(-50);
+    expect(f.feeMarginPaise).toBe(1000 - 150);
+  });
+
+  it('turns bigint and numeric-string sums into numbers', () => {
+    const f = profitabilityFigures({
+      ...zero,
+      headcount: 3n,
+      invoicedPaise: '100000' as unknown as number,
+      grossPaise: 5n,
+    });
+    expect(f.headcount).toBe(3);
+    expect(f.invoicedPaise).toBe(100_000);
+    expect(f.revenuePaise).toBe(100_000);
+    expect(f.feeMarginPaise).toBe(100_000 - 5);
+  });
+
+  it('leaves the employer contribution out of the payroll cost but in the margin', () => {
+    const f = profitabilityFigures({
+      ...zero,
+      grossPaise: 100_000,
+      benefitsPaise: 20_000,
+      adjustmentsPaise: -5_000,
+      employerCostPaise: 10_000,
+    });
+    const total = costSheetTotal({
+      grossPaise: 100_000,
+      benefitsPaise: 20_000,
+      adjustmentsPaise: -5_000,
+      employerContributionsPaise: 10_000,
+    });
+    expect(f.payrollCostPaise).toBe(total - 10_000);
+    expect(f.feeMarginPaise).toBe(0 - total);
+  });
+});
+
+describe('PayrollProfitabilityService queries', () => {
+  const empty = { ...raw, groups: 0n };
+
+  it('binds the client id and the escaped search as values and adds both filters', async () => {
+    const { service, queryRaw } = setup(empty, []);
+    await service.list(BOSS, query({ clientId: 'c1', q: 'Acme_%' }));
+    const page = sqlOf(queryRaw.mock.calls[1][0]);
+    expect(page.sql).toContain('c."id" =');
+    expect(page.sql).toContain('c."name" ILIKE');
+    expect(page.values).toContain('c1');
+    expect(page.values).toContain('%Acme\\_\\%%');
+  });
+
+  it('adds no client or search filter when none is given', async () => {
+    const { service, queryRaw } = setup(empty, []);
+    await service.list(BOSS, query());
+    const page = sqlOf(queryRaw.mock.calls[1][0]);
+    expect(page.sql).not.toContain('c."id" =');
+    expect(page.sql).not.toContain('ILIKE');
+  });
+
+  it('binds the first day of the month and the caller agency', async () => {
+    const { service, queryRaw } = setup(empty, []);
+    await service.list(BOSS, query({ month: '2026-12' }));
+    const { values } = sqlOf(queryRaw.mock.calls[1][0]);
+    expect(values).toContainEqual(new Date('2026-12-01T00:00:00.000Z'));
+    expect(values).toContain(BOSS.agencyId);
+  });
+
+  it('limits and offsets from the page, inside a repeatable-read transaction', async () => {
+    const setupped = setup(empty, []);
+    await setupped.service.list(BOSS, query({ page: 3, pageSize: 20 }));
+    const { values, sql } = sqlOf(setupped.queryRaw.mock.calls[1][0]);
+    expect(sql).toContain('LIMIT');
+    expect(values.slice(-2)).toEqual([20, 40]);
+  });
+
+  it('runs the read in the repeatable-read transaction', async () => {
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValueOnce([empty])
+      .mockResolvedValueOnce([]);
+    const transaction = vi.fn(
+      (fn: (tx: unknown) => unknown, _options?: unknown) =>
+        fn({ $queryRaw: queryRaw }),
+    );
+    const service = new PayrollProfitabilityService({
+      $transaction: transaction,
+    } as unknown as PrismaService);
+    await service.list(BOSS, query());
+    expect(transaction.mock.calls[0][1]).toBe(READ_TRANSACTION);
+  });
+
+  it('uses the per-site CTEs when bySite is set and fills the site, blank when null', async () => {
+    const { service, queryRaw } = setup({ ...raw, groups: 2n }, [
+      {
+        ...raw,
+        clientId: 'c1',
+        clientName: 'Deepa Ltd',
+        clientCode: 7n,
+        sites: 'Pune',
+        siteCount: 1n,
+        site: 'Pune',
+      },
+      {
+        ...raw,
+        clientId: 'c1',
+        clientName: 'Deepa Ltd',
+        clientCode: 7n,
+        sites: null,
+        siteCount: 1n,
+        site: null,
+      },
+    ]);
+    const page = await service.list(BOSS, query({ bySite: true }));
+    expect(sqlOf(queryRaw.mock.calls[1][0]).sql).toContain('site_cost');
+    expect(page.items.map((i) => i.site)).toEqual(['Pune', '']);
+    expect(page.items[1]?.sites).toBe('');
+    expect(page.items[0]?.clientCode).toBe(7);
+  });
+
+  it('uses the per-client CTEs without bySite and gives a null site on every row', async () => {
+    const { service, queryRaw } = setup({ ...raw, groups: 1n }, [
+      {
+        ...raw,
+        clientId: 'c1',
+        clientName: 'Deepa Ltd',
+        clientCode: 7,
+        sites: null,
+        siteCount: 0,
+      },
+    ]);
+    const page = await service.list(BOSS, query({ bySite: false }));
+    expect(sqlOf(queryRaw.mock.calls[1][0]).sql).not.toContain('site_cost');
+    expect(page.items[0]?.site).toBeNull();
+    expect(page.items[0]?.sites).toBe('');
+  });
+
+  it('returns zero totals and no margin ratio when there are no groups', async () => {
+    const zeroTotals = {
+      groups: 0,
+      headcount: 0,
+      payslipCount: 0,
+      invoicedPaise: 0,
+      writtenOffPaise: 0,
+      noteAdjustmentPaise: 0,
+      expectedFeePaise: 0,
+      grossPaise: 0,
+      benefitsPaise: 0,
+      adjustmentsPaise: 0,
+      employerCostPaise: 0,
+      outstandingPaise: 0,
+      extrasCostPaise: 0,
+      extrasBilledPaise: 0,
+    };
+    const { service } = setup(zeroTotals, []);
+    const page = await service.list(BOSS, query({ page: 9 }));
+    expect(page.total).toBe(0);
+    expect(page.items).toEqual([]);
+    expect(page.totals.revenuePaise).toBe(0);
+    expect(page.totals.feeMarginPaise).toBe(0);
+    expect(page.totals.marginBasisPoints).toBeNull();
+  });
+
+  it('keeps the total of every client when the page is past the end', async () => {
+    const { service } = setup({ ...raw, groups: 3n }, []);
+    const page = await service.list(BOSS, query({ page: 50 }));
+    expect(page.items).toEqual([]);
+    expect(page.total).toBe(3);
+  });
+
+  it('binds an Accounts caller to the agency, and a Manager also to their own clients', async () => {
+    const a = setup(empty, []);
+    await a.service.list(ACCOUNTS, query());
+    const accounts = sqlOf(a.queryRaw.mock.calls[1][0]);
+    expect(accounts.sql).toContain('c."agencyId" =');
+    expect(accounts.sql).not.toContain('c."managerId"');
+    const m = setup(empty, []);
+    await m.service.list(MANAGER, query());
+    const manager = sqlOf(m.queryRaw.mock.calls[1][0]);
+    expect(manager.sql).toContain('c."managerId" =');
+    expect(manager.values).toContain(MANAGER.id);
+  });
+
+  it('refuses a Recruiter before any query', async () => {
+    const { service, queryRaw } = setup(empty, []);
+    await expect(
+      service.list({ ...TL, role: 'RECRUITER' }, query()),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(queryRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe('PayrollProfitabilityService export boundaries', () => {
+  const rawRow = {
+    ...raw,
+    clientId: 'c1',
+    clientName: 'Deepa Ltd',
+    clientCode: 7,
+    sites: 'Pune',
+    siteCount: 1n,
+  };
+  const exportQuery = (format: 'CSV' | 'XLSX', month = '2026-11') =>
+    ({ month, format }) as ExportPayrollProfitabilityQuery;
+
+  it('refuses one group above the cap, with the count and the cap in the message', async () => {
+    const { service } = setup(
+      { ...raw, groups: BigInt(COST_SHEET_EXPORT_MAX_ROWS + 1) },
+      [rawRow],
+    );
+    await expect(service.export(BOSS, exportQuery('CSV'))).rejects.toThrow(
+      `This report has ${COST_SHEET_EXPORT_MAX_ROWS + 1} clients and a file holds at most ${COST_SHEET_EXPORT_MAX_ROWS}.`,
+    );
+  });
+
+  it('allows exactly the cap', async () => {
+    const { service } = setup(
+      { ...raw, groups: BigInt(COST_SHEET_EXPORT_MAX_ROWS) },
+      [rawRow],
+    );
+    await expect(
+      service.export(BOSS, exportQuery('CSV')),
+    ).resolves.toMatchObject({ fileName: 'payroll-profitability-2026-11.csv' });
+  });
+
+  it('asks for the first cap + 1 rows from the start', async () => {
+    const { service, queryRaw } = setup({ ...raw, groups: 1n }, [rawRow]);
+    await service.export(BOSS, exportQuery('CSV'));
+    const { values } = sqlOf(queryRaw.mock.calls[1][0]);
+    expect(values.slice(-2)).toEqual([COST_SHEET_EXPORT_MAX_ROWS + 1, 0]);
+  });
+
+  it('writes a UTF-8 CSV and a spreadsheet with the right types and names', async () => {
+    const csv = setup({ ...raw, groups: 1n }, [rawRow]);
+    const csvOut = await csv.service.export(BOSS, exportQuery('CSV'));
+    expect(csvOut.type).toBe('text/csv; charset=utf-8');
+    expect(csvOut.bytes.toString('utf8')).toContain('Deepa Ltd');
+    const xlsx = setup({ ...raw, groups: 1n }, [rawRow]);
+    const xlsxOut = await xlsx.service.export(
+      BOSS,
+      exportQuery('XLSX', '2026-12'),
+    );
+    expect(xlsxOut.fileName).toBe('payroll-profitability-2026-12.xlsx');
+    expect(xlsxOut.type).toBe(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+  });
+});
+
+describe('PayrollProfitabilityService per-site report scope and filters (r2-22)', () => {
+  const empty = { ...raw, groups: 0n };
+  const pageSql = (queryRaw: { mock: { calls: unknown[][] } }) =>
+    sqlOf(queryRaw.mock.calls[1][0]);
+
+  it('binds the client id and the escaped search in the per-site query', async () => {
+    const { service, queryRaw } = setup(empty, []);
+    await service.list(
+      BOSS,
+      query({ bySite: true, clientId: 'c1', q: 'Acme_%' }),
+    );
+    const page = pageSql(queryRaw);
+    expect(page.sql).toContain('site_cost');
+    expect(page.sql).toContain('AND c."id" =');
+    expect(page.sql).toContain('c."name" ILIKE');
+    expect(page.values).toContain('c1');
+    expect(page.values).toContain('%Acme\\_\\%%');
+  });
+
+  it('adds no client or search filter to the per-site query when none is given', async () => {
+    const { service, queryRaw } = setup(empty, []);
+    await service.list(BOSS, query({ bySite: true }));
+    const page = pageSql(queryRaw);
+    expect(page.sql).not.toContain('AND c."id" =');
+    expect(page.sql).not.toContain('ILIKE');
+  });
+
+  it('applies the same filters to the count query as to the page query', async () => {
+    const { service, queryRaw } = setup(empty, []);
+    await service.list(
+      MANAGER,
+      query({ bySite: true, clientId: 'c1', q: 'Acme' }),
+    );
+    const count = sqlOf(queryRaw.mock.calls[0][0]);
+    const page = pageSql(queryRaw);
+    expect(count.sql).toContain('AND c."id" =');
+    expect(count.sql).toContain('c."managerId" =');
+    expect(count.values).toContain('c1');
+    expect(count.values).toContain(MANAGER.id);
+    expect(count.sql).not.toContain('LIMIT');
+    expect(page.sql).toContain('LIMIT');
+  });
+
+  it('limits a Manager to the clients they run on the per-site report', async () => {
+    const { service, queryRaw } = setup(empty, []);
+    await service.list(MANAGER, query({ bySite: true }));
+    const page = pageSql(queryRaw);
+    expect(page.sql).toContain('c."agencyId" =');
+    expect(page.sql).toContain('c."managerId" =');
+    expect(page.values).toContain(MANAGER.id);
+    expect(page.values).toContain(MANAGER.agencyId);
+  });
+
+  it('gives Accounts every client of the agency but no manager filter on the per-site report', async () => {
+    const { service, queryRaw } = setup(empty, []);
+    await service.list(ACCOUNTS, query({ bySite: true }));
+    const page = pageSql(queryRaw);
+    expect(page.sql).toContain('c."agencyId" =');
+    expect(page.sql).not.toContain('c."managerId"');
+    expect(page.values).toContain(ACCOUNTS.agencyId);
+  });
+
+  it('refuses a Team Lead and a Recruiter on the per-site report before any transaction', async () => {
+    const { service, queryRaw } = setup(empty, []);
+    const transaction = (
+      service as unknown as {
+        prisma: { $transaction: ReturnType<typeof vi.fn> };
+      }
+    ).prisma.$transaction;
+    await expect(
+      service.list(TL, query({ bySite: true })),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.list({ ...TL, role: 'RECRUITER' }, query({ bySite: true })),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(transaction).not.toHaveBeenCalled();
+    expect(queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('refuses a Team Lead on export before any transaction', async () => {
+    const { service, queryRaw } = setup(empty, []);
+    await expect(
+      service.export(TL, {
+        month: '2026-10',
+        format: 'CSV',
+      } as ExportPayrollProfitabilityQuery),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('binds the first of February as a UTC date, per client and per site', async () => {
+    const feb = new Date('2026-02-01T00:00:00.000Z');
+    const perClient = setup(empty, []);
+    await perClient.service.list(BOSS, query({ month: '2026-02' }));
+    expect(sqlOf(perClient.queryRaw.mock.calls[1][0]).values).toContainEqual(
+      feb,
+    );
+    const perSite = setup(empty, []);
+    await perSite.service.list(BOSS, query({ month: '2026-02', bySite: true }));
+    expect(sqlOf(perSite.queryRaw.mock.calls[1][0]).values).toContainEqual(feb);
+    // the last day of the month is the 28th in 2026: no 29 February date is bound
+    expect(sqlOf(perSite.queryRaw.mock.calls[1][0]).values).not.toContainEqual(
+      new Date('2026-02-29T00:00:00.000Z'),
+    );
+  });
+
+  it('has no margin ratio, and a negative fee margin, for a site with cost but no revenue', () => {
+    const f = profitabilityFigures({
+      ...raw,
+      invoicedPaise: 0n,
+      writtenOffPaise: 0n,
+      noteAdjustmentPaise: 0n,
+      grossPaise: 100_000n,
+      benefitsPaise: 0n,
+      adjustmentsPaise: 0n,
+      employerCostPaise: 0n,
+    });
+    expect(f.revenuePaise).toBe(0);
+    expect(f.marginBasisPoints).toBeNull();
+    expect(f.feeMarginPaise).toBe(-100_000);
   });
 });

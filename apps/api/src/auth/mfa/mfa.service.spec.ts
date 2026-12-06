@@ -14,7 +14,7 @@ import {
   TooManyLoginAttemptsException,
 } from '../login-throttle.js';
 import { BOOTSTRAP_AGENCY_ID } from '../../common/agency.js';
-import { hashPassword } from '../password.js';
+import { hashPassword, verifyPassword } from '../password.js';
 import { MfaService, WrongMfaCodeError } from './mfa.service.js';
 import { codeForStep, stepOf } from './totp.js';
 
@@ -795,6 +795,491 @@ describe('MfaService', () => {
           role: 'TL',
         }),
       ).resolves.toMatchObject({ enabled: false });
+    });
+  });
+});
+
+describe('MfaService rules', () => {
+  const OWNER = {
+    id: 'u1',
+    email: 'owner@example.com',
+    agencyId: BOOTSTRAP_AGENCY_ID,
+  };
+
+  describe('challenge token', () => {
+    it('is typed mfa, lives five minutes and carries ver only after a password change', async () => {
+      const { service, jwt } = build();
+      const changed = new Date('2026-11-01T08:00:00.000Z');
+      const plain = jwt.decode(await service.challenge('u1', null)) as Record<
+        string,
+        unknown
+      >;
+      expect(plain).toMatchObject({ sub: 'u1', typ: 'mfa' });
+      expect(plain).not.toHaveProperty('ver');
+      expect((plain.exp as number) - (plain.iat as number)).toBe(300);
+      const versioned = jwt.decode(
+        await service.challenge('u1', changed),
+      ) as Record<string, unknown>;
+      expect(versioned.ver).toBe(changed.getTime());
+    });
+
+    it('reads a ver that is not a number as absent', async () => {
+      const { service, jwt } = build();
+      const token = await jwt.signAsync({ sub: 'u1', typ: 'mfa', ver: 'abc' });
+      await expect(service.userOfChallenge(token)).resolves.toEqual({
+        userId: 'u1',
+        ver: undefined,
+      });
+    });
+  });
+
+  describe('pending secret hold', () => {
+    it('refuses at 59 999 ms and allows at exactly 60 000 ms', async () => {
+      const ctx = build();
+      ctx.user.updateMany.mockResolvedValue({ count: 1 });
+      await ctx.service.beginChallengeEnrolment(USER, IP, 2_000_000);
+      await expect(
+        ctx.service.beginChallengeEnrolment(USER, IP, 2_059_999),
+      ).rejects.toThrow(ConflictException);
+      await expect(
+        ctx.service.beginChallengeEnrolment(USER, IP, 2_060_000),
+      ).resolves.toHaveProperty('secret');
+    });
+
+    it('prunes expired holds and then evicts the oldest at the cap', async () => {
+      const ctx = build();
+      ctx.user.updateMany.mockResolvedValue({ count: 1 });
+      const held = (
+        ctx.service as unknown as { pendingIssuedAt: Map<string, number> }
+      ).pendingIssuedAt;
+      const now = 9_000_000;
+      for (let i = 0; i < 10_000; i++) held.set(`old-${i}`, now - 120_000);
+      await ctx.service.beginChallengeEnrolment(
+        { id: 'fresh', email: 'fresh@example.com' },
+        IP,
+        now,
+      );
+      expect(held.size).toBe(1);
+      expect(held.has('fresh')).toBe(true);
+
+      held.clear();
+      for (let i = 0; i < 10_000; i++) held.set(`live-${i}`, now - 1_000);
+      await ctx.service.beginChallengeEnrolment(
+        { id: 'newer', email: 'newer@example.com' },
+        IP,
+        now,
+      );
+      expect(held.size).toBe(10_000);
+      expect(held.has('live-0')).toBe(false);
+      expect(held.has('live-1')).toBe(true);
+      expect(held.has('newer')).toBe(true);
+    });
+
+    it('clears the hold when the setup write fails, so a retry is allowed', async () => {
+      const ctx = build();
+      ctx.user.updateMany.mockRejectedValueOnce(new Error('db down'));
+      await expect(
+        ctx.service.beginChallengeEnrolment(USER, IP, 3_000_000),
+      ).rejects.toThrow('db down');
+      ctx.user.updateMany.mockResolvedValueOnce({ count: 1 });
+      await expect(
+        ctx.service.beginChallengeEnrolment(USER, IP, 3_000_010),
+      ).resolves.toHaveProperty('secret');
+    });
+  });
+
+  describe('beginEnrolment', () => {
+    it('returns an otpauth link for the issuer and the email and writes a fresh step', async () => {
+      const ctx = build();
+      ctx.user.updateMany.mockResolvedValue({ count: 1 });
+      const { secret, otpauthUrl } = await ctx.service.beginEnrolment(USER);
+      expect(otpauthUrl).toContain('otpauth://totp/');
+      expect(otpauthUrl).toContain(encodeURIComponent('First Attempt HRMS'));
+      expect(otpauthUrl).toContain(encodeURIComponent(USER.email));
+      expect(otpauthUrl).toContain(secret);
+      expect(ctx.user.updateMany.mock.calls[0]?.[0].data).toMatchObject({
+        mfaLastStep: null,
+      });
+    });
+  });
+
+  describe('code checks', () => {
+    async function withFactor() {
+      const ctx = build();
+      const { secret, cipher } = await enrolled(ctx);
+      ctx.user.updateMany.mockReset();
+      ctx.user.findFirst.mockResolvedValue({
+        mfaSecretEnc: cipher,
+        mfaLastStep: null,
+      });
+      return { ...ctx, secret };
+    }
+
+    it('reads only an active person whose factor is on', async () => {
+      const ctx = await withFactor();
+      await expect(ctx.service.checkCode(USER, '000000', IP)).rejects.toThrow(
+        WrongMfaCodeError,
+      );
+      expect(ctx.user.findFirst).toHaveBeenCalledWith({
+        where: { id: 'u1', archivedAt: null, mfaEnabledAt: { not: null } },
+        select: { mfaSecretEnc: true, mfaLastStep: true },
+      });
+    });
+
+    it('does not read the recovery codes for text that is neither six digits nor a recovery code', async () => {
+      const ctx = await withFactor();
+      for (const junk of ['abc!', '12345', '1234567', '']) {
+        await expect(ctx.service.checkCode(USER, junk, IP)).rejects.toThrow(
+          WrongMfaCodeError,
+        );
+      }
+      expect(ctx.mfaRecoveryCode.findMany).not.toHaveBeenCalled();
+    });
+
+    it('reads only the unused recovery codes of the person', async () => {
+      const ctx = await withFactor();
+      await expect(
+        ctx.service.checkCode(USER, 'ABCDE-FGHJK', IP),
+      ).rejects.toThrow(WrongMfaCodeError);
+      expect(ctx.mfaRecoveryCode.findMany).toHaveBeenCalledWith({
+        where: { userId: 'u1', usedAt: null },
+        select: { id: true, codeHash: true },
+      });
+      expect(ctx.mfaRecoveryCode.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('accepts a six-digit code with spaces around it', async () => {
+      const ctx = await withFactor();
+      ctx.user.updateMany.mockResolvedValue({ count: 1 });
+      const code = codeForStep(ctx.secret, stepOf(new Date()));
+      await expect(ctx.service.checkCode(USER, ` ${code} `, IP)).resolves.toBe(
+        'TOTP',
+      );
+    });
+
+    it('hashes each recovery code without its dash, so the code a person types verifies', async () => {
+      const ctx = build();
+      const { secret, cipher } = await enrolled(ctx);
+      ctx.user.findFirst.mockResolvedValue({
+        mfaSecretEnc: cipher,
+        mfaEnabledAt: null,
+      });
+      ctx.user.updateMany.mockResolvedValue({ count: 1 });
+      const codes = await ctx.service.confirmEnrolment(
+        'u1',
+        codeForStep(secret, stepOf(NOW)),
+        NOW,
+      );
+      const stored = ctx.mfaRecoveryCode.createMany.mock.calls[0]?.[0].data as {
+        codeHash: string;
+      }[];
+      expect(codes).toHaveLength(MFA_RECOVERY_CODE_COUNT);
+      expect(new Set(codes).size).toBe(MFA_RECOVERY_CODE_COUNT);
+      const [first] = codes ?? [];
+      expect(first).toMatch(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/);
+      expect(
+        await verifyPassword(stored[0].codeHash, first.replace('-', '')),
+      ).toBe(true);
+      expect(await verifyPassword(stored[0].codeHash, first)).toBe(false);
+    });
+
+    it('writes nothing for a confirmation that loses the race (409) and replaces no codes', async () => {
+      const ctx = build();
+      const { secret, cipher } = await enrolled(ctx);
+      ctx.user.findFirst.mockResolvedValue({
+        mfaSecretEnc: cipher,
+        mfaEnabledAt: null,
+      });
+      ctx.user.updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        ctx.service.confirmEnrolment(
+          'u1',
+          codeForStep(secret, stepOf(NOW)),
+          NOW,
+        ),
+      ).rejects.toThrow(new ConflictException('Try again.'));
+      expect(ctx.mfaRecoveryCode.deleteMany).not.toHaveBeenCalled();
+      expect(ctx.mfaRecoveryCode.createMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('own account', () => {
+    it('enableOwn passes a 409 through and does not count it as a wrong code', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue({
+        mfaSecretEnc: 'x',
+        mfaEnabledAt: new Date(),
+      });
+      for (let i = 0; i < 8; i++) {
+        await expect(ctx.service.enableOwn(USER, '000000', IP)).rejects.toThrow(
+          ConflictException,
+        );
+      }
+    });
+
+    it('renewOwn replaces nothing for a wrong code', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue(null);
+      await expect(ctx.service.renewOwn(USER, '000000', IP)).rejects.toThrow(
+        new BadRequestException('That code is not correct.'),
+      );
+      expect(ctx.mfaRecoveryCode.deleteMany).not.toHaveBeenCalled();
+      expect(ctx.mfaRecoveryCode.createMany).not.toHaveBeenCalled();
+      expect(ctx.mfaEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('disableOwn is refused for a required role before the password is read or the throttle used', async () => {
+      const ctx = build('true');
+      await expect(
+        ctx.service.disableOwn({ ...USER, role: 'BOSS' }, 'x', '123456', IP),
+      ).rejects.toThrow(
+        new ForbiddenException('Your role must keep two-step verification on.'),
+      );
+      expect(ctx.user.findFirst).not.toHaveBeenCalled();
+      expect(() =>
+        ctx.throttle.assertAllowed(ctx.service.throttleKey(USER.email), IP),
+      ).not.toThrow();
+    });
+
+    it('disableOwn with a wrong password counts a failure and never reads the factor', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue({
+        passwordHash: await hashPassword('right-pass'),
+      });
+      await expect(
+        ctx.service.disableOwn(USER, 'wrong', '123456', IP),
+      ).rejects.toThrow('Your current password is incorrect.');
+      expect(ctx.user.findFirst).toHaveBeenCalledTimes(1);
+      expect(ctx.user.findFirst).toHaveBeenCalledWith({
+        where: { id: 'u1', archivedAt: null },
+        select: { passwordHash: true },
+      });
+      expect(ctx.user.update).not.toHaveBeenCalled();
+    });
+
+    it('disableOwn with the right password and a wrong code keeps the factor on', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockImplementation(
+        (args: { select: Record<string, boolean> }) =>
+          Promise.resolve(
+            args.select.passwordHash
+              ? { passwordHash: 'unused' }
+              : { mfaSecretEnc: null, mfaLastStep: null },
+          ),
+      );
+      vi.spyOn(ctx.service, 'verifyPasswordOf').mockResolvedValue(true);
+      await expect(
+        ctx.service.disableOwn(USER, 'right-pass', '000000', IP),
+      ).rejects.toThrow(new BadRequestException('That code is not correct.'));
+      expect(ctx.user.update).not.toHaveBeenCalled();
+      expect(ctx.mfaEvent.create).not.toHaveBeenCalled();
+      expect(ctx.mfaRecoveryCode.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('verifyPasswordOf is false for an archived or unknown person and reads only active ones', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue(null);
+      await expect(ctx.service.verifyPasswordOf('u1', 'x')).resolves.toBe(
+        false,
+      );
+      expect(ctx.user.findFirst).toHaveBeenCalledWith({
+        where: { id: 'u1', archivedAt: null },
+        select: { passwordHash: true },
+      });
+      ctx.user.findFirst.mockResolvedValue({
+        passwordHash: await hashPassword('right-pass'),
+      });
+      await expect(
+        ctx.service.verifyPasswordOf('u1', 'right-pass'),
+      ).resolves.toBe(true);
+      await expect(ctx.service.verifyPasswordOf('u1', 'nope')).resolves.toBe(
+        false,
+      );
+    });
+
+    it('status reads the required flag from the role and counts only unused codes', async () => {
+      const ctx = build('true');
+      ctx.user.findFirst.mockResolvedValue({ mfaEnabledAt: new Date() });
+      ctx.mfaRecoveryCode.count.mockResolvedValue(0);
+      await expect(
+        ctx.service.status({ id: 'u1', role: 'TL' }),
+      ).resolves.toEqual({
+        enabled: true,
+        required: false,
+        recoveryCodesLeft: 0,
+      });
+      expect(ctx.user.findFirst).toHaveBeenCalledWith({
+        where: { id: 'u1' },
+        select: { mfaEnabledAt: true },
+      });
+    });
+  });
+
+  describe('Owner reset', () => {
+    it('looks the person up inside the Owner agency, active only, and 404s for another agency before any code check', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue(null);
+      await expect(
+        ctx.service.resetAs(OWNER, 'other-agency-user', '123456', IP),
+      ).rejects.toThrow(new NotFoundException('Person not found.'));
+      expect(ctx.user.findFirst).toHaveBeenCalledTimes(1);
+      expect(ctx.user.findFirst).toHaveBeenCalledWith({
+        where: {
+          id: 'other-agency-user',
+          archivedAt: null,
+          agencyId: BOOTSTRAP_AGENCY_ID,
+        },
+        select: { id: true },
+      });
+      expect(ctx.user.update).not.toHaveBeenCalled();
+      expect(ctx.mfaEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('resets a person of the agency: clears the factor, ends their sessions, logs the Owner as actor', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockImplementation((args: { where: { id: string } }) =>
+        Promise.resolve(
+          args.where.id === 'u2' ? { id: 'u2' } : { mfaEnabledAt: null },
+        ),
+      );
+      await ctx.service.resetAs(OWNER, 'u2', undefined, IP);
+      expect(ctx.user.findFirst).toHaveBeenNthCalledWith(2, {
+        where: { id: 'u1', archivedAt: null },
+        select: { mfaEnabledAt: true },
+      });
+      expect(ctx.mfaRecoveryCode.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'u2' },
+      });
+      expect(ctx.userSession.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'u2', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+      expect(ctx.mfaEvent.create).toHaveBeenCalledWith({
+        data: { userId: 'u2', actorId: 'u1', kind: 'RESET' },
+      });
+    });
+
+    it('asks for the Owner code when the Owner has a factor on, without counting a missing code', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockImplementation((args: { where: { id: string } }) =>
+        Promise.resolve(
+          args.where.id === 'u2' ? { id: 'u2' } : { mfaEnabledAt: new Date() },
+        ),
+      );
+      for (let i = 0; i < 8; i++) {
+        await expect(
+          ctx.service.resetAs(OWNER, 'u2', undefined, IP),
+        ).rejects.toThrow(
+          new BadRequestException(
+            'Enter your current two-step verification code.',
+          ),
+        );
+      }
+      expect(ctx.user.update).not.toHaveBeenCalled();
+      expect(ctx.userSession.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('reset without an agency applies no agency filter (the caller must be trusted)', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue({ id: 'u2' });
+      await ctx.service.reset('u2', 'owner1');
+      expect(ctx.user.findFirst).toHaveBeenCalledWith({
+        where: { id: 'u2', archivedAt: null },
+        select: { id: true },
+      });
+      await ctx.service.reset('u2', 'owner1', BOOTSTRAP_AGENCY_ID);
+      expect(ctx.user.findFirst).toHaveBeenLastCalledWith({
+        where: { id: 'u2', archivedAt: null, agencyId: BOOTSTRAP_AGENCY_ID },
+        select: { id: true },
+      });
+    });
+  });
+
+  describe('r2-13 gaps', () => {
+    const ownerRow = (owner: unknown) => (args: { where: { id: string } }) =>
+      Promise.resolve(args.where.id === 'u2' ? { id: 'u2' } : owner);
+
+    it('resetAs skips the code check when the Owner own row is not found, and clears', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockImplementation(ownerRow(null));
+      const check = vi.spyOn(ctx.service, 'checkCode');
+      await ctx.service.resetAs(OWNER, 'u2', '123456', IP);
+      expect(check).not.toHaveBeenCalled();
+      expect(ctx.mfaEvent.create).toHaveBeenCalledWith({
+        data: { userId: 'u2', actorId: 'u1', kind: 'RESET' },
+      });
+    });
+
+    it('resetAs ignores a code from an Owner with no second factor and reserves no throttle slot', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockImplementation(ownerRow({ mfaEnabledAt: null }));
+      const reserve = vi.spyOn(ctx.throttle, 'reserve');
+      const check = vi.spyOn(ctx.service, 'checkCode');
+      await ctx.service.resetAs(OWNER, 'u2', '123456', IP);
+      expect(check).not.toHaveBeenCalled();
+      expect(reserve).not.toHaveBeenCalled();
+      expect(ctx.mfaEvent.create).toHaveBeenCalledWith({
+        data: { userId: 'u2', actorId: 'u1', kind: 'RESET' },
+      });
+    });
+
+    it('reset with an empty agency id applies no agency filter, like an omitted one', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue({ id: 'u2' });
+      await ctx.service.reset('u2', 'owner1', '');
+      expect(ctx.user.findFirst).toHaveBeenCalledWith({
+        where: { id: 'u2', archivedAt: null },
+        select: { id: true },
+      });
+    });
+
+    it('lets the error of the clear write through when the row vanished, and writes no event', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue({ id: 'u2' });
+      const gone = new Error('Record to update not found.');
+      ctx.user.update.mockRejectedValue(gone);
+      await expect(ctx.service.reset('u2', 'owner1')).rejects.toBe(gone);
+      expect(ctx.mfaEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses a code whose step equals the stored last step and writes nothing', async () => {
+      const ctx = build();
+      const { secret, cipher } = await enrolled(ctx);
+      ctx.user.updateMany.mockReset();
+      const step = stepOf(NOW);
+      ctx.user.findFirst.mockResolvedValue({
+        mfaSecretEnc: cipher,
+        mfaLastStep: step,
+      });
+      await expect(
+        ctx.service.checkCode(USER, codeForStep(secret, step), IP, NOW),
+      ).rejects.toThrow(WrongMfaCodeError);
+      expect(ctx.user.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('disableOwn with a right password and no factor on is a 400 on the code and clears nothing', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue(null);
+      vi.spyOn(ctx.service, 'verifyPasswordOf').mockResolvedValue(true);
+      const disable = vi.spyOn(ctx.service, 'disable');
+      await expect(
+        ctx.service.disableOwn(USER, 'right-pass', '123456', IP),
+      ).rejects.toThrow(new BadRequestException('That code is not correct.'));
+      expect(disable).not.toHaveBeenCalled();
+      expect(ctx.user.update).not.toHaveBeenCalled();
+    });
+
+    it('status reads only the person by id and counts nothing for someone with no row', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue(null);
+      await expect(
+        ctx.service.status({ id: 'gone', role: 'RECRUITER' }),
+      ).resolves.toEqual({
+        enabled: false,
+        required: false,
+        recoveryCodesLeft: 0,
+      });
+      expect(ctx.mfaRecoveryCode.count).not.toHaveBeenCalled();
     });
   });
 });

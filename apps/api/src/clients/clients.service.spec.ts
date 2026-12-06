@@ -4,11 +4,20 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { APP_SETTINGS, MANAGEMENT_ROLES, type AppSettingKey } from '@fa/shared';
+import {
+  APP_SETTINGS,
+  CLIENT_NOT_APPROVED_MESSAGE,
+  MANAGEMENT_ROLES,
+  clientFieldRefusal,
+  commercialModelRefusal,
+  type AppSettingKey,
+} from '@fa/shared';
+import { clientScope, clientWriteScope } from '../common/data-scope.js';
 import { COMMERCIAL_CHANGE_APPROVAL_REASON } from './client-commercial-edits.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { ClientContactsService } from './client-contacts.service.js';
+import { decidablePendingRevision } from './fee-revisions.js';
 import {
   ClientsService,
   managerIdFor,
@@ -1254,4 +1263,1380 @@ describe('ClientsService: the drop payout rule (T-2367)', () => {
       'FULL',
     );
   });
+});
+
+describe('ClientsService: approval, history roles, starting terms and fee edits', () => {
+  const CLIENT = id(10);
+  const TL = { ...MANAGER, id: id(3), role: 'TL' as const };
+  const RECRUITER = { ...MANAGER, id: id(4), role: 'RECRUITER' as const };
+  const ACCOUNTS = { ...MANAGER, id: id(6), role: 'ACCOUNTS' as const };
+  const q = (over: Record<string, unknown> = {}) =>
+    ({ page: 1, pageSize: 20, ...over }) as never;
+
+  const DUE = {
+    approvalStatus: 'PENDING' as const,
+    status: 'ON_HOLD' as const,
+    managerId: id(5),
+    contractStartsOn: new Date('2026-10-01T00:00:00Z'),
+    contractEndsOn: null,
+  };
+  const FEE_COLUMNS = {
+    feePaise: null as number | null,
+    sourcingFeePaise: null as number | null,
+    sourcingFeeBasisPoints: null,
+    sourcingFeeCtcBasis: null,
+    feeCtcBasis: null,
+  };
+  const COMMERCIAL_BEFORE = {
+    serviceType: 'RECRUITMENT',
+    feeModel: 'PER_JOINING',
+    feePaise: null,
+    sourcingFeePaise: null,
+    sourcingFeeBasisPoints: null,
+    sourcingFeeCtcBasis: null,
+    feeCtcBasis: null,
+    billingDays: null,
+    creditDays: null,
+    replacementDeadlineDays: null,
+    replacementConditions: null,
+    billingCycle: null,
+    dropPayoutRule: 'PRO_RATA',
+    targetJoinings: null,
+  };
+  const TERMS_ROW = {
+    commercialModel: 'FLAT',
+    feePaise: 800000,
+    feeBasisPoints: null,
+    minFeePaise: null,
+    feeBase: null,
+    feeRules: null,
+  };
+
+  let tx: ReturnType<typeof makeTx>;
+  let prisma: ReturnType<typeof makePrisma>;
+  let revisions: {
+    ensureBaseline: ReturnType<typeof vi.fn>;
+    recordApprovedToday: ReturnType<typeof vi.fn>;
+    cancelPending: ReturnType<typeof vi.fn>;
+    inForce: ReturnType<typeof vi.fn>;
+    createPending: ReturnType<typeof vi.fn>;
+  };
+  let service: ClientsService;
+  let locked: Record<string, unknown>;
+  let updated: Record<string, unknown>;
+
+  /** The `data` of the first `client.update` of the edit under test. */
+  const updateData = () =>
+    (
+      tx.client.update.mock.calls as unknown as {
+        data: { feePaise?: number };
+      }[][]
+    )[0]?.[0]?.data ?? {};
+
+  function makeTx() {
+    return {
+      client: {
+        findFirst: vi.fn().mockResolvedValue(DUE),
+        findUniqueOrThrow: vi.fn(
+          (args: { select: Record<string, unknown> }) => {
+            const keys = Object.keys(args.select);
+            if (keys.includes('manager')) return Promise.resolve(updated);
+            if (keys.includes('approvalStatus'))
+              return Promise.resolve({ approvalStatus: 'PENDING' });
+            if (keys.includes('serviceType'))
+              return Promise.resolve(COMMERCIAL_BEFORE);
+            return Promise.resolve(TERMS_ROW);
+          },
+        ),
+        create: vi.fn().mockResolvedValue(row),
+        update: vi.fn(() => Promise.resolve(updated)),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      clientApprovalChange: {
+        create: vi.fn().mockResolvedValue({ id: 'ap1' }),
+        count: vi.fn().mockResolvedValue(1),
+      },
+      clientChange: { create: vi.fn() },
+      clientLocation: { deleteMany: vi.fn(), createMany: vi.fn() },
+      clientFeeEdit: { create: vi.fn() },
+      clientCommercialEdit: { createMany: vi.fn() },
+      onboardingOwnerChange: { create: vi.fn() },
+      clientCommercialSnapshot: {
+        aggregate: vi.fn().mockResolvedValue({ _max: { version: null } }),
+        create: vi.fn(),
+      },
+      $queryRaw: vi.fn(() => Promise.resolve([locked])),
+    };
+  }
+
+  function makePrisma() {
+    return {
+      customField: { findMany: vi.fn().mockResolvedValue([]) },
+      client: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: CLIENT,
+          managerId: id(5),
+          serviceType: 'RECRUITMENT',
+        }),
+      },
+      user: { findFirst: vi.fn().mockResolvedValue({ id: BOSS.id }) },
+      clientApprovalChange: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      clientFeeEdit: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      clientCommercialEdit: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      $transaction: vi.fn((fn: unknown) =>
+        typeof fn === 'function' ? fn(tx) : Promise.all(fn as unknown[]),
+      ),
+    };
+  }
+
+  beforeEach(() => {
+    locked = {
+      ...LOCKED,
+      ...FEE_COLUMNS,
+      managerId: id(5),
+      customFields: {},
+    };
+    updated = { ...row, ...FEE_COLUMNS, dropPayoutRule: 'PRO_RATA' };
+    tx = makeTx();
+    prisma = makePrisma();
+    revisions = {
+      ensureBaseline: vi.fn().mockResolvedValue(undefined),
+      recordApprovedToday: vi.fn().mockResolvedValue(undefined),
+      cancelPending: vi.fn().mockResolvedValue(undefined),
+      inForce: vi.fn().mockResolvedValue(null),
+      createPending: vi.fn().mockResolvedValue(undefined),
+    };
+    service = new ClientsService(
+      prisma as unknown as PrismaService,
+      settings,
+      revisions as unknown as FeeRevisionsService,
+    );
+  });
+
+  describe('decideApproval', () => {
+    it('is a 404 for a client outside the write scope, before anything is written', async () => {
+      prisma.client.findFirst.mockResolvedValue(null);
+      await expect(
+        service.decideApproval(MANAGER, CLIENT, { decision: 'APPROVED' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.client.findFirst.mock.calls[0]?.[0].where).toEqual({
+        AND: [{ id: CLIENT }, { archivedAt: null }, clientWriteScope(MANAGER)],
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, ''])(
+      'a rejection with reason %j is a 400 and opens no transaction',
+      async (reason) => {
+        await expect(
+          service.decideApproval(BOSS, CLIENT, {
+            decision: 'REJECTED',
+            reason,
+          }),
+        ).rejects.toThrow('Say why the client is rejected.');
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it('is a 404 when the client is archived under the transaction', async () => {
+      tx.client.findFirst.mockResolvedValue(null);
+      await expect(
+        service.decideApproval(BOSS, CLIENT, { decision: 'APPROVED' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(tx.client.findFirst.mock.calls[0]?.[0].where).toEqual({
+        id: CLIENT,
+        archivedAt: null,
+      });
+      expect(tx.client.updateMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['APPROVED', 'This client is already approved.'],
+      ['REJECTED', 'This client is already rejected.'],
+    ] as const)(
+      'deciding %s on a client already in that state is a 409',
+      async (decision, message) => {
+        tx.client.findFirst.mockResolvedValue({
+          ...DUE,
+          approvalStatus: decision,
+        });
+        await expect(
+          service.decideApproval(BOSS, CLIENT, { decision, reason: 'x' }),
+        ).rejects.toThrow(new ConflictException(message));
+        expect(tx.client.updateMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it('a decision that lost the compare-and-set is a 409 and writes no trail row', async () => {
+      tx.client.updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        service.decideApproval(BOSS, CLIENT, { decision: 'APPROVED' }),
+      ).rejects.toThrow(
+        'This client was changed by someone else. Reload and try again.',
+      );
+      expect(tx.clientApprovalChange.create).not.toHaveBeenCalled();
+      expect(tx.client.update).not.toHaveBeenCalled();
+    });
+
+    it('an approval keeps no reason and logs one trail row', async () => {
+      tx.client.findFirst.mockResolvedValue({ ...DUE, status: 'ACTIVE' });
+      await service.decideApproval(BOSS, CLIENT, {
+        decision: 'APPROVED',
+        reason: 'ok',
+      });
+      expect(tx.client.updateMany).toHaveBeenCalledWith({
+        where: { id: CLIENT, archivedAt: null, approvalStatus: 'PENDING' },
+        data: {
+          approvalStatus: 'APPROVED',
+          approvalDecidedById: BOSS.id,
+          approvalDecidedAt: expect.any(Date),
+          approvalReason: null,
+        },
+      });
+      expect(tx.clientApprovalChange.create).toHaveBeenCalledWith({
+        data: {
+          clientId: CLIENT,
+          fromStatus: 'PENDING',
+          toStatus: 'APPROVED',
+          reason: null,
+          changedById: BOSS.id,
+        },
+      });
+    });
+
+    it('a rejection keeps its reason on the client and the trail', async () => {
+      await service.decideApproval(BOSS, CLIENT, {
+        decision: 'REJECTED',
+        reason: 'Missing GST',
+      });
+      expect(tx.client.updateMany.mock.calls[0]?.[0].data).toMatchObject({
+        approvalStatus: 'REJECTED',
+        approvalReason: 'Missing GST',
+      });
+      expect(
+        tx.clientApprovalChange.create.mock.calls[0]?.[0].data,
+      ).toMatchObject({
+        toStatus: 'REJECTED',
+        reason: 'Missing GST',
+      });
+      expect(tx.client.update).not.toHaveBeenCalled();
+    });
+
+    it('the first approval of an On hold client activates it and logs the status change', async () => {
+      await service.decideApproval(BOSS, CLIENT, { decision: 'APPROVED' });
+      expect(tx.clientApprovalChange.count).toHaveBeenCalledWith({
+        where: {
+          clientId: CLIENT,
+          OR: [{ toStatus: 'APPROVED' }, { fromStatus: 'APPROVED' }],
+        },
+      });
+      expect(tx.client.update).toHaveBeenCalledWith({
+        where: { id: CLIENT },
+        data: { status: 'ACTIVE' },
+      });
+      expect(tx.clientChange.create).toHaveBeenCalledWith({
+        data: {
+          clientId: CLIENT,
+          fromManagerId: id(5),
+          toManagerId: id(5),
+          fromStatus: 'ON_HOLD',
+          toStatus: 'ACTIVE',
+          fromContractStartsOn: DUE.contractStartsOn,
+          toContractStartsOn: DUE.contractStartsOn,
+          fromContractEndsOn: null,
+          toContractEndsOn: null,
+          changedById: BOSS.id,
+        },
+      });
+    });
+
+    it('a client approved before keeps its On hold status', async () => {
+      tx.clientApprovalChange.count.mockResolvedValue(2);
+      await service.decideApproval(BOSS, CLIENT, { decision: 'APPROVED' });
+      expect(tx.client.update).not.toHaveBeenCalled();
+      expect(tx.clientChange.create).not.toHaveBeenCalled();
+    });
+
+    it('an Active client is not touched and the history is not counted', async () => {
+      tx.client.findFirst.mockResolvedValue({ ...DUE, status: 'ACTIVE' });
+      await service.decideApproval(BOSS, CLIENT, { decision: 'APPROVED' });
+      expect(tx.clientApprovalChange.count).not.toHaveBeenCalled();
+      expect(tx.client.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('approvalChanges', () => {
+    const trail = {
+      id: 'a1',
+      fromStatus: 'APPROVED',
+      toStatus: 'PENDING',
+      reason: 'Commercial terms changed. Approve the client again.',
+      changedBy: { id: BOSS.id, name: 'Deepa' },
+      createdAt: new Date('2026-12-01T05:00:00Z'),
+      commercialEdits: [{ field: 'feePaise', fromValue: '1', toValue: '2' }],
+    };
+
+    it('is a 404 out of scope before the trail is read', async () => {
+      prisma.client.findFirst.mockResolvedValue(null);
+      await expect(
+        service.approvalChanges(MANAGER, CLIENT, q()),
+      ).rejects.toThrow('This client was not found.');
+      expect(prisma.client.findFirst.mock.calls[0]?.[0].where).toEqual({
+        AND: [{ id: CLIENT }, clientScope(MANAGER)],
+      });
+      expect(prisma.clientApprovalChange.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each([BOSS, ACCOUNTS, MANAGER])(
+      'shows the commercial diff to %s',
+      async (caller) => {
+        prisma.clientApprovalChange.findMany.mockResolvedValue([trail]);
+        prisma.clientApprovalChange.count.mockResolvedValue(1);
+        const out = await service.approvalChanges(
+          caller,
+          CLIENT,
+          q({ page: 2 }),
+        );
+        expect(out.items[0]?.changes).toEqual(trail.commercialEdits);
+        expect(out.items[0]?.createdAt).toBe('2026-12-01T05:00:00.000Z');
+        expect(out).toMatchObject({ total: 1, page: 2, pageSize: 20 });
+        expect(prisma.clientApprovalChange.findMany).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            where: { clientId: CLIENT },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            skip: 20,
+            take: 20,
+          }),
+        );
+      },
+    );
+
+    it.each([TL, RECRUITER])(
+      'hides the commercial diff from %s',
+      async (caller) => {
+        prisma.clientApprovalChange.findMany.mockResolvedValue([trail]);
+        const out = await service.approvalChanges(caller, CLIENT, q());
+        expect(out.items[0]?.changes).toEqual([]);
+      },
+    );
+  });
+
+  describe.each([
+    [
+      'feeEdits',
+      'clientFeeEdit',
+      'The fee history is for the Owner, Managers and Accounts.',
+    ],
+    [
+      'commercialEdits',
+      'clientCommercialEdit',
+      'The commercial change log is for the Owner, Managers and Accounts.',
+    ],
+  ] as const)('%s', (method, delegate, forbidden) => {
+    it.each([RECRUITER, TL])(
+      'is a 403 for %s before any read',
+      async (caller) => {
+        await expect(service[method](caller, CLIENT, q())).rejects.toThrow(
+          new ForbiddenException(forbidden),
+        );
+        expect(prisma.client.findFirst).not.toHaveBeenCalled();
+      },
+    );
+
+    it('is a 404 for a client out of scope', async () => {
+      prisma.client.findFirst.mockResolvedValue(null);
+      await expect(
+        service[method](ACCOUNTS, CLIENT, q()),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma[delegate].findMany).not.toHaveBeenCalled();
+    });
+
+    it.each([BOSS, MANAGER, ACCOUNTS])(
+      'pages newest first for %s with ISO dates',
+      async (caller) => {
+        prisma[delegate].findMany.mockResolvedValue([
+          { id: 'e1', createdAt: new Date('2026-12-02T03:00:00Z') },
+        ]);
+        prisma[delegate].count.mockResolvedValue(21);
+        const out = await service[method](caller, CLIENT, q({ page: 2 }));
+        expect(out).toMatchObject({ total: 21, page: 2, pageSize: 20 });
+        expect(out.items[0]?.createdAt).toBe('2026-12-02T03:00:00.000Z');
+        expect(prisma[delegate].findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { clientId: CLIENT },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            skip: 20,
+            take: 20,
+          }),
+        );
+        expect(prisma[delegate].count).toHaveBeenCalledWith({
+          where: { clientId: CLIENT },
+        });
+      },
+    );
+  });
+
+  describe('create', () => {
+    const create = (
+      caller: typeof BOSS | typeof MANAGER,
+      dto: Record<string, unknown>,
+      imported = false,
+    ) =>
+      service.create(
+        caller,
+        { name: 'Deepa Textiles', ...dto } as never,
+        undefined,
+        imported,
+      );
+
+    it('refuses Active for a new client before any lookup', async () => {
+      await expect(create(BOSS, { status: 'ACTIVE' })).rejects.toThrow(
+        new ConflictException(CLIENT_NOT_APPROVED_MESSAGE),
+      );
+      expect(prisma.user.findFirst).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('an imported client may be Active, starts approved and leaves one trail row', async () => {
+      await create(BOSS, { status: 'ACTIVE' }, true);
+      const data = tx.client.create.mock.calls[0]?.[0].data;
+      expect(data).toMatchObject({
+        approvalStatus: 'APPROVED',
+        approvalDecidedById: BOSS.id,
+        status: 'ACTIVE',
+        agencyId: BOSS.agencyId,
+        createdById: BOSS.id,
+      });
+      expect(tx.clientApprovalChange.create).toHaveBeenCalledWith({
+        data: {
+          clientId: row.id,
+          fromStatus: 'PENDING',
+          toStatus: 'APPROVED',
+          reason: 'Imported from the old system, already working.',
+          changedById: BOSS.id,
+        },
+      });
+    });
+
+    it('a Manager cannot set starting terms', async () => {
+      await expect(
+        create(MANAGER, { commercial: { model: 'FLAT', feePaise: 600000 } }),
+      ).rejects.toThrow(
+        new ForbiddenException(
+          'Only the Owner can set commercial terms. Create the client without them.',
+        ),
+      );
+      expect(tx.client.create).not.toHaveBeenCalled();
+    });
+
+    it('the Owner sets the fee once: a different bare fee is a 400', async () => {
+      await expect(
+        create(BOSS, {
+          feePaise: 500000,
+          commercial: { model: 'FLAT', feePaise: 600000 },
+        }),
+      ).rejects.toThrow('Set the fee in the commercial terms only, not twice.');
+    });
+
+    it('invalid starting terms and a model the service type refuses are 400s', async () => {
+      await expect(
+        create(BOSS, { commercial: { model: 'FLAT', feePaise: 0 } }),
+      ).rejects.toThrow('Set a fee amount above zero.');
+      const refusal = commercialModelRefusal('FLAT', 'PAYROLL_STAFFING');
+      expect(refusal).toBeTruthy();
+      await expect(
+        create(BOSS, {
+          serviceType: 'PAYROLL_STAFFING',
+          commercial: { model: 'FLAT', feePaise: 600000 },
+        }),
+      ).rejects.toThrow(refusal as string);
+      expect(tx.client.create).not.toHaveBeenCalled();
+    });
+
+    it('starting terms are written to the row, snapshotted and baselined', async () => {
+      await create(BOSS, { commercial: { model: 'FLAT', feePaise: 600000 } });
+      expect(tx.client.create.mock.calls[0]?.[0].data).toMatchObject({
+        commercialModel: 'FLAT',
+        feePaise: 600000,
+        feeBasisPoints: null,
+      });
+      expect(tx.clientCommercialSnapshot.create).toHaveBeenCalledTimes(1);
+      expect(revisions.ensureBaseline).toHaveBeenCalledWith(tx, row.id);
+    });
+
+    it('a recruitment client without terms is snapshotted but not baselined', async () => {
+      await create(BOSS, {});
+      expect(tx.clientCommercialSnapshot.create).toHaveBeenCalledTimes(1);
+      expect(revisions.ensureBaseline).not.toHaveBeenCalled();
+    });
+
+    it('a Payroll Staffing client without terms holds the placeholder model and no snapshot', async () => {
+      await create(BOSS, { serviceType: 'PAYROLL_STAFFING' });
+      expect(tx.client.create.mock.calls[0]?.[0].data.commercialModel).toBe(
+        'PER_HEAD',
+      );
+      expect(tx.clientCommercialSnapshot.create).not.toHaveBeenCalled();
+      expect(revisions.ensureBaseline).not.toHaveBeenCalled();
+    });
+
+    it('a bare fee on a Payroll Staffing client without terms is a 400', async () => {
+      await expect(
+        create(BOSS, { serviceType: 'PAYROLL_STAFFING', feePaise: 500000 }),
+      ).rejects.toThrow(
+        'A Payroll Staffing fee is set in its commercial terms. Leave the fee empty, or set the commercial terms.',
+      );
+      expect(tx.client.create).not.toHaveBeenCalled();
+    });
+
+    it('a recruitment-only field on a Payroll Staffing client is a 400', async () => {
+      await expect(
+        create(BOSS, {
+          serviceType: 'PAYROLL_STAFFING',
+          replacementDeadlineDays: 30,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('a sourcing fee is an amount or a percentage, and a basis needs the percentage', async () => {
+      await expect(
+        create(BOSS, { sourcingFeePaise: 100, sourcingFeeBasisPoints: 100 }),
+      ).rejects.toThrow(
+        'Set the sourcing fee as an amount or a percentage, not both.',
+      );
+      await expect(
+        create(BOSS, { sourcingFeeCtcBasis: 'MONTHLY_CTC' }),
+      ).rejects.toThrow(
+        'Set a percentage sourcing fee before choosing what it is a share of.',
+      );
+      expect(tx.client.create).not.toHaveBeenCalled();
+    });
+
+    it('the Both service type is a 400 while the setting is off', async () => {
+      await expect(create(BOSS, { serviceType: 'BOTH' })).rejects.toThrow(
+        'The Both services type is off. Ask the Owner to turn it on in Configuration.',
+      );
+    });
+
+    it('logs the onboarding owner from none, only when one is named', async () => {
+      await create(BOSS, {});
+      expect(tx.onboardingOwnerChange.create).not.toHaveBeenCalled();
+      tx.client.create.mockResolvedValueOnce({
+        ...row,
+        onboardingOwner: { id: id(7), name: 'Deepa' },
+      });
+      await create(BOSS, {});
+      expect(tx.onboardingOwnerChange.create).toHaveBeenCalledWith({
+        data: {
+          agencyId: BOSS.agencyId,
+          clientId: row.id,
+          toOwnerId: id(7),
+          changedById: BOSS.id,
+        },
+      });
+    });
+  });
+
+  describe('update', () => {
+    it('a Manager fee change waits as a pending revision and the column is not written', async () => {
+      locked.feePaise = 800000;
+      updated.feePaise = 800000;
+      await service.update(MANAGER, CLIENT, { feePaise: 900000 } as never);
+      expect(updateData().feePaise).toBeUndefined();
+      expect(revisions.ensureBaseline).not.toHaveBeenCalled();
+      expect(revisions.createPending).toHaveBeenCalledWith(
+        tx,
+        MANAGER,
+        CLIENT,
+        { ...TERMS_ROW_TERMS(), feePaise: 900000 },
+        expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        'Asked on the client record.',
+      );
+      expect(revisions.recordApprovedToday).not.toHaveBeenCalled();
+    });
+
+    it('a Manager fee request with invalid terms is a 400 and asks for nothing', async () => {
+      locked.feePaise = 800000;
+      updated.feePaise = 800000;
+      await expect(
+        service.update(MANAGER, CLIENT, { feePaise: 0 } as never),
+      ).rejects.toThrow('Set a fee amount above zero.');
+      expect(revisions.createPending).not.toHaveBeenCalled();
+    });
+
+    it('a Manager who sends the fee already stored asks for nothing', async () => {
+      locked.feePaise = 800000;
+      updated.feePaise = 800000;
+      await service.update(MANAGER, CLIENT, { feePaise: 800000 } as never);
+      expect(revisions.createPending).not.toHaveBeenCalled();
+      expect(revisions.ensureBaseline).toHaveBeenCalledWith(tx, CLIENT);
+    });
+
+    it('prefers the terms in force today over the stored row when a Manager asks', async () => {
+      locked.feePaise = 800000;
+      revisions.inForce.mockResolvedValue({
+        terms: { ...TERMS_ROW_TERMS(), feePaise: 850000 },
+      });
+      await service.update(MANAGER, CLIENT, { feePaise: 900000 } as never);
+      expect(revisions.createPending.mock.calls[0]?.[3]).toEqual({
+        ...TERMS_ROW_TERMS(),
+        feePaise: 900000,
+      });
+    });
+
+    it('an Owner fee change writes the baseline first, then a snapshot, cancels the waiting request and records today', async () => {
+      locked.feePaise = 800000;
+      updated.feePaise = 900000;
+      await service.update(BOSS, CLIENT, { feePaise: 900000 } as never);
+      expect(updateData().feePaise).toBe(900000);
+      expect(revisions.ensureBaseline.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.client.update.mock.invocationCallOrder[0] ?? 0,
+      );
+      expect(tx.clientCommercialSnapshot.create).toHaveBeenCalledTimes(1);
+      expect(revisions.cancelPending).toHaveBeenCalledWith(
+        tx,
+        BOSS,
+        CLIENT,
+        "Replaced by the Owner's change on the client record.",
+      );
+      expect(revisions.recordApprovedToday).toHaveBeenCalledWith(
+        tx,
+        CLIENT,
+        TERMS_ROW_TERMS(),
+        BOSS,
+        'Changed on the client record.',
+      );
+    });
+
+    it('an Owner who sends the stored fee writes no snapshot and cancels nothing', async () => {
+      locked.feePaise = 800000;
+      updated.feePaise = 800000;
+      await service.update(BOSS, CLIENT, { feePaise: 800000 } as never);
+      expect(tx.clientCommercialSnapshot.create).not.toHaveBeenCalled();
+      expect(revisions.cancelPending).not.toHaveBeenCalled();
+    });
+
+    it('replaces the locations as a whole, and leaves them when none are sent', async () => {
+      await service.update(BOSS, CLIENT, {
+        locations: [
+          { city: 'Pune' },
+          { city: 'Nashik', state: 'MH', address: null },
+        ],
+      } as never);
+      expect(tx.clientLocation.deleteMany).toHaveBeenCalledWith({
+        where: { clientId: CLIENT },
+      });
+      expect(tx.clientLocation.createMany).toHaveBeenCalledWith({
+        data: [
+          { clientId: CLIENT, city: 'Pune', state: null, address: null },
+          { clientId: CLIENT, city: 'Nashik', state: 'MH', address: null },
+        ],
+      });
+      tx.clientLocation.deleteMany.mockClear();
+      await service.update(BOSS, CLIENT, { industry: 'IT' } as never);
+      expect(tx.clientLocation.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('an unapproved client cannot be made Active', async () => {
+      locked.status = 'ON_HOLD';
+      await expect(
+        service.update(BOSS, CLIENT, { status: 'ACTIVE' } as never),
+      ).rejects.toThrow(new ConflictException(CLIENT_NOT_APPROVED_MESSAGE));
+      expect(tx.client.update).not.toHaveBeenCalled();
+    });
+
+    it('re-reads the whole client when a commercial edit sent it back to pending', async () => {
+      const reread = { ...updated, name: 'Re-read' };
+      tx.client.findUniqueOrThrow.mockImplementation(
+        (args: { select: Record<string, unknown> }) =>
+          Promise.resolve(
+            'manager' in args.select
+              ? reread
+              : 'serviceType' in args.select
+                ? { ...COMMERCIAL_BEFORE, dropPayoutRule: 'ZERO' }
+                : TERMS_ROW,
+          ),
+      );
+      tx.client.updateMany.mockResolvedValue({ count: 1 });
+      tx.clientApprovalChange.create.mockResolvedValue({ id: 'ap9' });
+      const out = await service.update(BOSS, CLIENT, {
+        dropPayoutRule: 'PRO_RATA',
+      } as never);
+      expect(out.name).toBe('Re-read');
+    });
+
+    it('logs an onboarding owner change only when the owner moved', async () => {
+      locked.onboardingOwnerId = id(8);
+      updated.onboardingOwner = { id: id(9), name: 'Deepa' };
+      await service.update(BOSS, CLIENT, { industry: 'IT' } as never);
+      expect(tx.onboardingOwnerChange.create).toHaveBeenCalledWith({
+        data: {
+          agencyId: BOSS.agencyId,
+          clientId: CLIENT,
+          fromOwnerId: id(8),
+          toOwnerId: id(9),
+          changedById: BOSS.id,
+        },
+      });
+      tx.onboardingOwnerChange.create.mockClear();
+      updated.onboardingOwner = { id: id(8), name: 'Deepa' };
+      await service.update(BOSS, CLIENT, { industry: 'IT' } as never);
+      expect(tx.onboardingOwnerChange.create).not.toHaveBeenCalled();
+    });
+
+    it('logs a cleared onboarding owner as null', async () => {
+      locked.onboardingOwnerId = id(8);
+      updated.onboardingOwner = null;
+      await service.update(BOSS, CLIENT, { industry: 'IT' } as never);
+      expect(
+        tx.onboardingOwnerChange.create.mock.calls[0]?.[0].data,
+      ).toMatchObject({
+        fromOwnerId: id(8),
+        toOwnerId: null,
+      });
+    });
+
+    it('writes a fee-edit row with the reason only when a sourcing fee changed', async () => {
+      await service.update(BOSS, CLIENT, { industry: 'IT' } as never);
+      expect(tx.clientFeeEdit.create).not.toHaveBeenCalled();
+      updated.sourcingFeePaise = 100000;
+      await service.update(BOSS, CLIENT, {
+        sourcingFeePaise: 100000,
+        feeChangeReason: 'Renegotiated',
+      } as never);
+      expect(tx.clientFeeEdit.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          clientId: CLIENT,
+          fromSourcingFeePaise: null,
+          toSourcingFeePaise: 100000,
+          reason: 'Renegotiated',
+          changedById: BOSS.id,
+        }),
+      });
+      updated.sourcingFeePaise = 200000;
+      locked.sourcingFeePaise = 100000;
+      await service.update(BOSS, CLIENT, { sourcingFeePaise: 200000 } as never);
+      expect(tx.clientFeeEdit.create.mock.calls[1]?.[0].data.reason).toBeNull();
+    });
+
+    it('checks a new manager only when it differs from the current one', async () => {
+      await service.update(BOSS, CLIENT, { managerId: id(5) } as never);
+      expect(prisma.user.findFirst).not.toHaveBeenCalled();
+      prisma.user.findFirst.mockResolvedValue(null);
+      await expect(
+        service.update(BOSS, CLIENT, { managerId: id(9) } as never),
+      ).rejects.toThrow(
+        'Choose an active manager or the Owner to run this client.',
+      );
+      expect(prisma.user.findFirst.mock.calls[0]?.[0].where).toEqual({
+        id: id(9),
+        agencyId: BOSS.agencyId,
+        role: { in: [...MANAGEMENT_ROLES] },
+        archivedAt: null,
+      });
+    });
+
+    it('the Both service type is a 400 while off, but an existing Both client saves unchanged', async () => {
+      await expect(
+        service.update(BOSS, CLIENT, { serviceType: 'BOTH' } as never),
+      ).rejects.toThrow('The Both services type is off.');
+      prisma.client.findFirst.mockResolvedValue({
+        id: CLIENT,
+        managerId: id(5),
+        serviceType: 'BOTH',
+      });
+      tx.client.findUniqueOrThrow.mockImplementation(
+        (args: { select: Record<string, unknown> }) =>
+          Promise.resolve(
+            'manager' in args.select
+              ? updated
+              : 'serviceType' in args.select
+                ? { ...COMMERCIAL_BEFORE, serviceType: 'BOTH' }
+                : TERMS_ROW,
+          ),
+      );
+      await expect(
+        service.update(BOSS, CLIENT, { serviceType: 'BOTH' } as never),
+      ).resolves.toBeDefined();
+    });
+  });
+
+  describe('archive', () => {
+    it('re-checks the write scope and a second archive is a 404', async () => {
+      prisma.client.findFirst.mockResolvedValue(null);
+      await expect(service.archive(MANAGER, CLIENT)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(prisma.client.findFirst.mock.calls[0]?.[0].where).toEqual({
+        AND: [{ id: CLIENT }, { archivedAt: null }, clientWriteScope(MANAGER)],
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('gap cases (r2-05)', () => {
+    /** Reads of the commercial columns before the edit, with the given overrides, for `update`. */
+    const commercialBefore = (over: Record<string, unknown>) =>
+      tx.client.findUniqueOrThrow.mockImplementation(
+        (args: { select: Record<string, unknown> }) =>
+          Promise.resolve(
+            'manager' in args.select
+              ? updated
+              : 'approvalStatus' in args.select
+                ? { approvalStatus: 'PENDING' }
+                : 'serviceType' in args.select
+                  ? { ...COMMERCIAL_BEFORE, ...over }
+                  : TERMS_ROW,
+          ),
+      );
+    const bothSetting = (on: boolean) =>
+      ({
+        get: vi.fn((key: AppSettingKey) =>
+          Promise.resolve(
+            key === 'clients.allowBothServiceType'
+              ? on
+              : APP_SETTINGS[key].default,
+          ),
+        ),
+      }) as unknown as AppSettingsService;
+    const withSettings = (s: AppSettingsService) =>
+      new ClientsService(
+        prisma as unknown as PrismaService,
+        s,
+        revisions as unknown as FeeRevisionsService,
+      );
+
+    describe('list filters', () => {
+      let findMany: ReturnType<typeof vi.fn>;
+      let count: ReturnType<typeof vi.fn>;
+      beforeEach(() => {
+        findMany = vi.fn().mockResolvedValue([]);
+        count = vi.fn().mockResolvedValue(0);
+        Object.assign(prisma.client, { findMany, count });
+      });
+      const firstWhere = () => {
+        const [[arg]] = findMany.mock.calls as unknown as [
+          [{ where: { AND: Record<string, unknown>[] } }],
+        ];
+        return arg.where;
+      };
+      const andOf = () => firstWhere().AND;
+
+      it('always applies the scope and hides archived clients, and counts with the same where', async () => {
+        await service.list(MANAGER, q({ sort: 'name' }));
+        expect(andOf()).toEqual([clientScope(MANAGER), { archivedAt: null }]);
+        expect(count).toHaveBeenCalledWith({ where: firstWhere() });
+      });
+
+      it('filters by approval status, service type, status and manager', async () => {
+        await service.list(
+          BOSS,
+          q({
+            sort: 'name',
+            approvalStatus: 'PENDING',
+            serviceType: 'PAYROLL_STAFFING',
+            status: 'ON_HOLD',
+            managerId: id(5),
+          }),
+        );
+        expect(andOf()).toEqual(
+          expect.arrayContaining([
+            { status: 'ON_HOLD' },
+            { approvalStatus: 'PENDING' },
+            { serviceType: 'PAYROLL_STAFFING' },
+            { managerId: id(5) },
+          ]),
+        );
+      });
+
+      it('filters by the fee revisions the caller may decide: the Owner any pending, a Manager not their own', async () => {
+        await service.list(BOSS, q({ sort: 'name', feeRevision: 'PENDING' }));
+        expect(andOf()).toContainEqual({
+          feeRevisions: { some: decidablePendingRevision(BOSS) },
+        });
+        expect(decidablePendingRevision(BOSS)).toEqual({
+          AND: [{ status: 'PENDING' }, {}],
+        });
+        findMany.mockClear();
+        await service.list(
+          MANAGER,
+          q({ sort: 'name', feeRevision: 'PENDING' }),
+        );
+        expect(andOf()).toContainEqual({
+          feeRevisions: { some: decidablePendingRevision(MANAGER) },
+        });
+        expect(decidablePendingRevision(MANAGER)).toEqual({
+          AND: [{ status: 'PENDING' }, { requestedById: { not: MANAGER.id } }],
+        });
+      });
+
+      it('adds no revision filter when feeRevision is not asked', async () => {
+        await service.list(BOSS, q({ sort: 'name' }));
+        expect(JSON.stringify(andOf())).not.toContain('feeRevisions');
+      });
+
+      it('shows no fee model for a Payroll Staffing client, and keeps it for a recruitment client', async () => {
+        findMany.mockResolvedValue([
+          { ...row, serviceType: 'PAYROLL_STAFFING', feeModel: 'PER_JOINING' },
+          { ...row, id: id(11), serviceType: 'RECRUITMENT' },
+        ]);
+        count.mockResolvedValue(2);
+        const res = await service.list(BOSS, q({ sort: 'name' }));
+        expect(res.items.map((i) => i.feeModel)).toEqual([null, 'PER_JOINING']);
+        expect(res.total).toBe(2);
+      });
+
+      it('returns no items and the real total for a page past the end', async () => {
+        count.mockResolvedValue(42);
+        await expect(
+          service.list(BOSS, q({ sort: 'name', page: 9 })),
+        ).resolves.toMatchObject({ items: [], total: 42, page: 9 });
+        expect(findMany.mock.calls[0]?.[0]).toMatchObject({
+          skip: 160,
+          take: 20,
+        });
+      });
+    });
+
+    describe('create', () => {
+      const create = (
+        caller: typeof BOSS | typeof MANAGER,
+        dto: Record<string, unknown>,
+      ) => service.create(caller, { name: 'Deepa Textiles', ...dto } as never);
+
+      it('gives a Payroll Staffing client without terms the payroll placeholder model and no snapshot or baseline', async () => {
+        await create(BOSS, { serviceType: 'PAYROLL_STAFFING' });
+        const data = tx.client.create.mock.calls[0]?.[0].data;
+        expect(data.commercialModel).toBe('PER_HEAD');
+        expect(data.feePaise).toBeUndefined();
+        expect(tx.clientCommercialSnapshot.create).not.toHaveBeenCalled();
+        expect(revisions.ensureBaseline).not.toHaveBeenCalled();
+      });
+
+      it('refuses a bare fee on a Payroll Staffing client without terms and writes nothing', async () => {
+        await expect(
+          create(BOSS, { serviceType: 'PAYROLL_STAFFING', feePaise: 100 }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(tx.client.create).not.toHaveBeenCalled();
+      });
+
+      it('writes the starting terms, a snapshot and the baseline revision for a recruitment client with terms', async () => {
+        await create(BOSS, {
+          commercial: { model: 'FLAT', feePaise: 500000 },
+        });
+        const data = tx.client.create.mock.calls[0]?.[0].data;
+        expect(data).toMatchObject({
+          commercialModel: 'FLAT',
+          feePaise: 500000,
+        });
+        expect(tx.clientCommercialSnapshot.create).toHaveBeenCalledTimes(1);
+        expect(revisions.ensureBaseline).toHaveBeenCalledWith(tx, row.id);
+      });
+
+      it('writes the locations only when the list is not empty', async () => {
+        await create(BOSS, { locations: [{ city: 'Pune' }] });
+        expect(tx.client.create.mock.calls[0]?.[0].data.locations).toEqual({
+          create: [{ city: 'Pune', state: null, address: null }],
+        });
+        tx.client.create.mockClear();
+        await create(BOSS, { locations: [] });
+        expect(
+          tx.client.create.mock.calls[0]?.[0].data.locations,
+        ).toBeUndefined();
+      });
+
+      it('refuses a sourcing fee as an amount and a percentage, and a basis without a percentage, writing nothing', async () => {
+        await expect(
+          create(BOSS, { sourcingFeePaise: 100, sourcingFeeBasisPoints: 500 }),
+        ).rejects.toThrow(
+          'Set the sourcing fee as an amount or a percentage, not both.',
+        );
+        await expect(
+          create(BOSS, {
+            sourcingFeeCtcBasis: 'ANNUAL_CTC',
+            sourcingFeeBasisPoints: null,
+          }),
+        ).rejects.toThrow(
+          'Set a percentage sourcing fee before choosing what it is a share of.',
+        );
+        expect(tx.client.create).not.toHaveBeenCalled();
+      });
+
+      it('creates a Both client when the setting is on, and refuses it with nothing written when off', async () => {
+        await withSettings(bothSetting(true)).create(BOSS, {
+          name: 'Deepa Textiles',
+          serviceType: 'BOTH',
+        } as never);
+        expect(tx.client.create).toHaveBeenCalledTimes(1);
+        tx.client.create.mockClear();
+        await expect(
+          withSettings(bothSetting(false)).create(BOSS, {
+            name: 'Deepa Textiles',
+            serviceType: 'BOTH',
+          } as never),
+        ).rejects.toThrow(
+          'The Both services type is off. Ask the Owner to turn it on in Configuration.',
+        );
+        expect(tx.client.create).not.toHaveBeenCalled();
+      });
+
+      it('reads the Both setting of the caller agency', async () => {
+        const s = bothSetting(true);
+        await withSettings(s).create(BOSS, {
+          name: 'Deepa Textiles',
+          serviceType: 'BOTH',
+        } as never);
+        expect(s.get).toHaveBeenCalledWith(
+          'clients.allowBothServiceType',
+          BOSS.agencyId,
+        );
+      });
+
+      it('does not read the setting for another service type', async () => {
+        const s = bothSetting(false);
+        await withSettings(s).create(BOSS, {
+          name: 'Deepa Textiles',
+          serviceType: 'RECRUITMENT',
+        } as never);
+        expect(s.get).not.toHaveBeenCalledWith(
+          'clients.allowBothServiceType',
+          expect.anything(),
+        );
+      });
+    });
+
+    describe('update to Active', () => {
+      const approvalLookups = () =>
+        (
+          tx.client.findUniqueOrThrow.mock.calls as unknown as {
+            select: object;
+          }[][]
+        ).filter((c) => 'approvalStatus' in (c[0]?.select ?? {}));
+      const withApproval = (approvalStatus: string) =>
+        tx.client.findUniqueOrThrow.mockImplementation(
+          (args: { select: Record<string, unknown> }) =>
+            Promise.resolve(
+              'manager' in args.select
+                ? updated
+                : 'approvalStatus' in args.select
+                  ? { approvalStatus }
+                  : 'serviceType' in args.select
+                    ? COMMERCIAL_BEFORE
+                    : TERMS_ROW,
+            ),
+        );
+
+      it('refuses Active for a client that is not approved, and writes nothing', async () => {
+        locked.status = 'ON_HOLD';
+        for (const status of ['PENDING', 'REJECTED']) {
+          withApproval(status);
+          await expect(
+            service.update(BOSS, CLIENT, { status: 'ACTIVE' } as never),
+          ).rejects.toThrow(new ConflictException(CLIENT_NOT_APPROVED_MESSAGE));
+        }
+        expect(tx.client.update).not.toHaveBeenCalled();
+      });
+
+      it('allows Active once the client is approved', async () => {
+        locked.status = 'ON_HOLD';
+        withApproval('APPROVED');
+        await service.update(BOSS, CLIENT, { status: 'ACTIVE' } as never);
+        expect(tx.client.update).toHaveBeenCalledTimes(1);
+        expect(updateData()).toMatchObject({ status: 'ACTIVE' });
+      });
+
+      it('does not look the approval up for a client that is already Active', async () => {
+        locked.status = 'ACTIVE';
+        await service.update(BOSS, CLIENT, { status: 'ACTIVE' } as never);
+        expect(approvalLookups()).toHaveLength(0);
+      });
+    });
+
+    describe('update', () => {
+      it('turns the Both type on when the setting is on, from a non-Both client', async () => {
+        await withSettings(bothSetting(true)).update(BOSS, CLIENT, {
+          serviceType: 'BOTH',
+        } as never);
+        expect(tx.client.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not read the setting for a client already on Both', async () => {
+        prisma.client.findFirst.mockResolvedValue({
+          id: CLIENT,
+          managerId: id(5),
+          serviceType: 'BOTH',
+        });
+        commercialBefore({ serviceType: 'BOTH' });
+        const s = bothSetting(false);
+        await withSettings(s).update(BOSS, CLIENT, {
+          serviceType: 'BOTH',
+        } as never);
+        expect(s.get).not.toHaveBeenCalledWith(
+          'clients.allowBothServiceType',
+          expect.anything(),
+        );
+      });
+
+      it('checks the stored recruitment fields a move to Payroll Staffing leaves in place', async () => {
+        const cases: [string, Record<string, unknown>][] = [
+          ['targetJoinings', { targetJoinings: 4 }],
+          ['replacementDeadlineDays', { replacementDeadlineDays: 30 }],
+          [
+            'replacementConditions',
+            { replacementConditions: 'Free replacement' },
+          ],
+        ];
+        for (const [field, stored] of cases) {
+          commercialBefore(stored);
+          tx.client.update.mockClear();
+          await expect(
+            service.update(BOSS, CLIENT, {
+              serviceType: 'PAYROLL_STAFFING',
+            } as never),
+          ).rejects.toThrow(
+            new BadRequestException(
+              clientFieldRefusal(field as 'targetJoinings'),
+            ),
+          );
+          expect(tx.client.update).not.toHaveBeenCalled();
+        }
+      });
+
+      it('lets the body clear the stored recruitment fields in the same move to Payroll Staffing', async () => {
+        commercialBefore({
+          targetJoinings: 4,
+          replacementDeadlineDays: 30,
+          replacementConditions: 'Free replacement',
+        });
+        await service.update(BOSS, CLIENT, {
+          serviceType: 'PAYROLL_STAFFING',
+          targetJoinings: null,
+          replacementDeadlineDays: null,
+          replacementConditions: null,
+        } as never);
+        expect(tx.client.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not trip on stored recruitment values in an unrelated edit of a client already on Payroll Staffing', async () => {
+        commercialBefore({
+          serviceType: 'PAYROLL_STAFFING',
+          targetJoinings: 4,
+        });
+        await service.update(BOSS, CLIENT, { name: 'Deepa Textiles' } as never);
+        expect(tx.client.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('refuses a recruitment-only value in the body of a Payroll Staffing client', async () => {
+        commercialBefore({ serviceType: 'PAYROLL_STAFFING' });
+        await expect(
+          service.update(BOSS, CLIENT, { targetJoinings: 3 } as never),
+        ).rejects.toThrow(clientFieldRefusal('targetJoinings'));
+      });
+
+      it('checks a sent sourcing fee against the stored other kind, and lets a send clear the stored one', async () => {
+        locked.sourcingFeePaise = 100000;
+        await expect(
+          service.update(BOSS, CLIENT, {
+            sourcingFeeBasisPoints: 500,
+          } as never),
+        ).rejects.toThrow(
+          'Set the sourcing fee as an amount or a percentage, not both.',
+        );
+        expect(tx.client.update).not.toHaveBeenCalled();
+        await service.update(BOSS, CLIENT, {
+          sourcingFeePaise: null,
+          sourcingFeeBasisPoints: 500,
+        } as never);
+        expect(tx.client.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('checks the stored basis when the percentage is cleared, and a sent basis against the stored percentage', async () => {
+        locked.sourcingFeeBasisPoints = 500;
+        locked.sourcingFeeCtcBasis = 'ANNUAL_CTC';
+        await expect(
+          service.update(BOSS, CLIENT, {
+            sourcingFeeBasisPoints: null,
+          } as never),
+        ).rejects.toThrow(
+          'Set a percentage sourcing fee before choosing what it is a share of.',
+        );
+        tx.client.update.mockClear();
+        locked.sourcingFeeBasisPoints = null;
+        locked.sourcingFeeCtcBasis = null;
+        await expect(
+          service.update(BOSS, CLIENT, {
+            sourcingFeeCtcBasis: 'ANNUAL_CTC',
+          } as never),
+        ).rejects.toThrow(
+          'Set a percentage sourcing fee before choosing what it is a share of.',
+        );
+        expect(tx.client.update).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('fee columns by role and caller transactions (r2-05)', () => {
+    const WITH_FEES = {
+      ...row,
+      feePaise: 350050,
+      sourcingFeePaise: 100000,
+      sourcingFeeBasisPoints: 500,
+      sourcingFeeCtcBasis: 'ANNUAL_CTC',
+      feeCtcBasis: 'ANNUAL_CTC',
+    };
+    const FEE_KEYS = [
+      'feePaise',
+      'sourcingFeePaise',
+      'sourcingFeeBasisPoints',
+      'sourcingFeeCtcBasis',
+      'feeCtcBasis',
+    ] as const;
+    const feesOf = (item: Record<string, unknown>) =>
+      Object.fromEntries(FEE_KEYS.map((k) => [k, item[k]]));
+
+    beforeEach(() => {
+      Object.assign(prisma.client, {
+        findMany: vi.fn().mockResolvedValue([WITH_FEES]),
+        count: vi.fn().mockResolvedValue(1),
+        findFirst: vi.fn().mockResolvedValue(WITH_FEES),
+      });
+    });
+
+    it.each([
+      ['the Owner', BOSS],
+      ['a Manager', MANAGER],
+      ['Accounts', ACCOUNTS],
+    ])(
+      '%s reads every fee column in a list and on one client',
+      async (_n, caller) => {
+        const page = await service.list(caller, q({ sort: 'name' }));
+        expect(feesOf(page.items[0] as never)).toEqual({
+          feePaise: 350050,
+          sourcingFeePaise: 100000,
+          sourcingFeeBasisPoints: 500,
+          sourcingFeeCtcBasis: 'ANNUAL_CTC',
+          feeCtcBasis: 'ANNUAL_CTC',
+        });
+        const one = await service.findOne(caller, row.id);
+        expect(one.feePaise).toBe(350050);
+        expect(one.sourcingFeeBasisPoints).toBe(500);
+      },
+    );
+
+    it.each([
+      ['a TL', TL],
+      ['a Recruiter', RECRUITER],
+    ])(
+      '%s gets every fee column as null in a list and on one client',
+      async (_n, caller) => {
+        const nulls = {
+          feePaise: null,
+          sourcingFeePaise: null,
+          sourcingFeeBasisPoints: null,
+          sourcingFeeCtcBasis: null,
+          feeCtcBasis: null,
+        };
+        const page = await service.list(caller, q({ sort: 'name' }));
+        expect(feesOf(page.items[0] as never)).toEqual(nulls);
+        const one = await service.findOne(caller, row.id);
+        expect(feesOf(one as never)).toEqual(nulls);
+      },
+    );
+
+    it('create with the caller transaction writes into it and opens none', async () => {
+      const db = {
+        ...makeTx(),
+        customField: { findMany: vi.fn().mockResolvedValue([]) },
+      };
+      const out = await service
+        .create(
+          BOSS,
+          { name: 'Deepa Textiles', customFields: { x: 1 } } as never,
+          db as never,
+        )
+        .catch((e: unknown) => e);
+      // The custom value `x` names no live field of the agency, so it is refused, read through the caller's client.
+      expect(out).toBeInstanceOf(BadRequestException);
+      expect(db.customField.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(db.client.create).not.toHaveBeenCalled();
+
+      await service.create(
+        BOSS,
+        { name: 'Deepa Textiles' } as never,
+        db as never,
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(db.client.create).toHaveBeenCalledTimes(1);
+      expect(db.clientChange.create).toHaveBeenCalledTimes(1);
+      expect(tx.client.create).not.toHaveBeenCalled();
+    });
+
+    it('create keeps an explicit non-Active status and defaults a missing one to On hold', async () => {
+      await service.create(BOSS, {
+        name: 'Deepa Textiles',
+        status: 'INACTIVE',
+      } as never);
+      expect(tx.client.create.mock.calls[0]?.[0].data).toMatchObject({
+        status: 'INACTIVE',
+        approvalStatus: 'PENDING',
+      });
+      await service.create(BOSS, { name: 'Deepa Textiles' } as never);
+      expect(tx.client.create.mock.calls[1]?.[0].data).toMatchObject({
+        status: 'ON_HOLD',
+        approvalStatus: 'PENDING',
+      });
+    });
+
+    it('update writes a null reason on the fee edit and the commercial edit when the reason is empty', async () => {
+      updated.sourcingFeePaise = 100000;
+      updated.dropPayoutRule = 'ZERO';
+      await service.update(BOSS, CLIENT, {
+        sourcingFeePaise: 100000,
+        dropPayoutRule: 'ZERO',
+        feeChangeReason: '',
+      } as never);
+      expect(tx.clientFeeEdit.create.mock.calls[0]?.[0].data.reason).toBeNull();
+      expect(
+        tx.clientCommercialEdit.createMany.mock.calls[0]?.[0].data[0].reason,
+      ).toBeNull();
+    });
+
+    it('update keeps a given reason on both edit rows', async () => {
+      updated.sourcingFeePaise = 100000;
+      updated.dropPayoutRule = 'ZERO';
+      await service.update(BOSS, CLIENT, {
+        sourcingFeePaise: 100000,
+        dropPayoutRule: 'ZERO',
+        feeChangeReason: 'Renegotiated',
+      } as never);
+      expect(tx.clientFeeEdit.create.mock.calls[0]?.[0].data.reason).toBe(
+        'Renegotiated',
+      );
+      expect(
+        tx.clientCommercialEdit.createMany.mock.calls[0]?.[0].data[0].reason,
+      ).toBe('Renegotiated');
+    });
+  });
+
+  /** The terms `TERMS_ROW` reads back as. */
+  function TERMS_ROW_TERMS() {
+    return {
+      model: 'FLAT',
+      feePaise: 800000,
+      feeBasisPoints: null,
+      minFeePaise: null,
+      feeBase: null,
+      slabs: [],
+      milestones: [],
+    };
+  }
 });

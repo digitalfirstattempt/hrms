@@ -3,7 +3,7 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { isOwner } from '@fa/shared';
+import { isManager, isOwner } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { inAgency } from '../common/agency.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -52,7 +52,8 @@ export class OnboardingOwnerService {
         },
         select: { id: true },
       });
-      if (!person) throw new BadRequestException(NOT_A_DEFAULT_ONBOARDING_OWNER);
+      if (!person)
+        throw new BadRequestException(NOT_A_DEFAULT_ONBOARDING_OWNER);
     }
     // Locked so two changes at once each log the owner they replaced (T-2103, D-2262).
     await this.prisma.$transaction(async (tx) => {
@@ -85,8 +86,12 @@ export class OnboardingOwnerService {
     caller: Caller,
     query: OnboardingOwnerOptionsQuery,
   ): Promise<OnboardingOwnerOptionPage> {
-    if (!isOwner(caller.role) && query.managerId !== caller.id) {
-      throw new ForbiddenException('You can only list the people for your own clients.');
+    // Only the Owner, or a Manager asking about themselves (the route is Owner and Manager; this is the second lock).
+    const asksForSelf = isManager(caller.role) && query.managerId === caller.id;
+    if (!isOwner(caller.role) && !asksForSelf) {
+      throw new ForbiddenException(
+        'You can only list the people for your own clients.',
+      );
     }
     const who: Prisma.UserWhereInput = query.managerId
       ? {

@@ -310,6 +310,8 @@ export class EmployeeIdentityService {
       const rows = await tx.employeeIdentity.findMany({
         where: {
           userId: { in: [...employeeIds] },
+          // Inside the caller's agency only (T-822, D-600): a person of another agency is left out.
+          user: inAgency(caller),
           bankAccountCipher: { not: null },
           ifsc: { not: null },
         },
@@ -362,6 +364,7 @@ export class EmployeeIdentityService {
       const rows = await tx.employeeIdentity.findMany({
         where: {
           userId: { in: [...employeeIds] },
+          user: inAgency(caller),
           OR: [
             { uanCipher: { not: null } },
             { esicNumberCipher: { not: null } },

@@ -288,6 +288,8 @@ export class PrivacyRequestsService {
       customFields,
       agencyId,
       dateOfBirth,
+      // Always null here (an erased candidate was refused above); not part of the export.
+      erasedAt: _erasedAt,
       ...rest
     } = c;
     const hidden = await hiddenFieldIds(

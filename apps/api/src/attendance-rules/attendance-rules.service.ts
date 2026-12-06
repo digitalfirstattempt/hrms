@@ -173,14 +173,8 @@ export class AttendanceRulesService {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
         const scope = await storedScope(tx, caller, dto);
-        const live = await tx.attendanceRuleOverride.count({
-          where: { agencyId: caller.agencyId, archivedAt: null },
-        });
-        if (live >= ATTENDANCE_RULE_OVERRIDES_MAX) {
-          throw new ConflictException(
-            `An agency can hold at most ${ATTENDANCE_RULE_OVERRIDES_MAX} rule sets. Remove one first.`,
-          );
-        }
+        // Archive the scope's own live set first: replacing it does not grow the count, so a full agency can still
+        // replace a set and is refused only for a new scope. The throw below rolls the archive back.
         await tx.attendanceRuleOverride.updateMany({
           where: {
             agencyId: caller.agencyId,
@@ -190,6 +184,14 @@ export class AttendanceRulesService {
           },
           data: { archivedAt: new Date(), archivedById: caller.id },
         });
+        const live = await tx.attendanceRuleOverride.count({
+          where: { agencyId: caller.agencyId, archivedAt: null },
+        });
+        if (live >= ATTENDANCE_RULE_OVERRIDES_MAX) {
+          throw new ConflictException(
+            `An agency can hold at most ${ATTENDANCE_RULE_OVERRIDES_MAX} rule sets. Remove one first.`,
+          );
+        }
         return tx.attendanceRuleOverride.create({
           data: {
             agencyId: caller.agencyId,

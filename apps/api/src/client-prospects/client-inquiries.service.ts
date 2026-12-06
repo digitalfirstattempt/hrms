@@ -608,7 +608,7 @@ export class ClientInquiriesService {
       const active = await this.activeEmployee(caller, rule.assigneeId);
       if (active) return active;
     }
-    if (caller.role === 'BOSS') return caller.id;
+    if (isOwner(caller.role)) return caller.id;
     const owner = await this.prisma.user.findFirst({
       where: { ...inAgency(caller), role: 'BOSS', archivedAt: null },
       orderBy: { createdAt: 'asc' },

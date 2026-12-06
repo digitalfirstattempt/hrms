@@ -62,9 +62,7 @@ export class ClientSubmissionFieldEditResponse {
   createdAt: string;
 }
 
-export class ClientSubmissionFieldEditPage
-  implements Page<ClientSubmissionFieldEditResponse>
-{
+export class ClientSubmissionFieldEditPage implements Page<ClientSubmissionFieldEditResponse> {
   @ApiProperty({ type: [ClientSubmissionFieldEditResponse] })
   items: ClientSubmissionFieldEditResponse[];
 

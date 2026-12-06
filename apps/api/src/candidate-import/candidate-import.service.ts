@@ -267,6 +267,11 @@ export class CandidateImportService {
           reject(error.message, 'NOT_SUBMITTED');
           continue;
         }
+        // A 400 from the candidate create (a date of birth in the future, say) says what to fix: keep its sentence.
+        if (error instanceof BadRequestException) {
+          reject(error.message, 'INVALID');
+          continue;
+        }
         if (error instanceof ConflictException) {
           const reason = error.message;
           reject(

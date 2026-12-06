@@ -268,13 +268,14 @@ export class AutomationRunnerService implements OnModuleInit {
     if (creator.archivedAt !== null || !canManageAutomation(creator.role)) {
       return fail('The person who made the rule can no longer run rules.');
     }
-    const person = await this.prisma.user.findFirst({
-      where: { id: action.userId, ...inAgency(creator), archivedAt: null },
-      select: { id: true },
-    });
-    if (!person) return fail('That person is no longer active.');
     const text = withContext(action.text, context);
     try {
+      // Inside the try, so a database error is this action's result and the run still ends with its outcome.
+      const person = await this.prisma.user.findFirst({
+        where: { id: action.userId, ...inAgency(creator), archivedAt: null },
+        select: { id: true },
+      });
+      if (!person) return fail('That person is no longer active.');
       switch (action.type) {
         case 'NOTIFY':
           await createNotifications(this.prisma, [

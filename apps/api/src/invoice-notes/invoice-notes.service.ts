@@ -8,7 +8,6 @@ import {
   INVOICE_NOTE_KIND_LABEL,
   reasonsForKind,
   type InvoiceNoteKind,
-  type InvoiceNoteReason,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { invoiceScope } from '../common/data-scope.js';
@@ -382,13 +381,15 @@ export class InvoiceNotesService {
         'A debit note can only correct an invoice.',
       );
     }
+    // The DTO's `@IsOptional()` lets `null` through, so `null` is "left out" as well.
+    const hasAmount = typeof dto.amountPaise === 'number';
     if (dto.reason === 'CANCELLATION') {
-      if (dto.amountPaise !== undefined) {
+      if (hasAmount) {
         throw new BadRequestException(
           'A cancellation credits the whole invoice; leave the amount out.',
         );
       }
-    } else if (dto.amountPaise === undefined) {
+    } else if (!hasAmount) {
       throw new BadRequestException('Enter the amount before tax.');
     }
   }

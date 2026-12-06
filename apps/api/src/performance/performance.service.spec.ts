@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { APP_SETTINGS, type AppSettingKey } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { peopleScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type {
   LeaderboardQuery,
@@ -554,5 +555,401 @@ describe('PerformanceService.setTarget', () => {
       NotFoundException,
     );
     expect(db.performanceTarget.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('PerformanceService edge cases (R2-15)', () => {
+  const people = [
+    { id: ANN, name: 'Deepa A', reportsTo: null },
+    { id: BEA, name: 'Deepa B', reportsTo: null },
+  ];
+
+  describe('leaderboard', () => {
+    it('reads recruiters in the caller’s scope, active only, ordered by name then id, one past the limit', async () => {
+      const { db, service } = setup();
+      await service.leaderboard(manager, leaderboardQuery(), NOW);
+      expect(db.user.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            peopleScope(manager),
+            { role: 'RECRUITER' },
+            { archivedAt: null },
+          ],
+        },
+        select: {
+          id: true,
+          name: true,
+          reportsTo: { select: { id: true, name: true } },
+        },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        take: LEADERBOARD_MAX_PEOPLE + 1,
+      });
+    });
+
+    it('reads the team lead setting for the caller’s own agency', async () => {
+      const { settings, service } = setup(true);
+      await service.leaderboard(manager, leaderboardQuery({ role: 'TL' }), NOW);
+      expect(settings.get).toHaveBeenCalledWith(
+        'performance.teamLeadTargets',
+        manager.agencyId,
+      );
+    });
+
+    it('ranks exactly the limit of people without refusing', async () => {
+      const { db, service } = setup();
+      db.user.findMany.mockResolvedValue(
+        Array.from({ length: LEADERBOARD_MAX_PEOPLE }, (_, i) => ({
+          id: `u${i}`,
+          name: `Deepa ${String(i).padStart(4, '0')}`,
+          reportsTo: null,
+        })),
+      );
+      const res = await service.leaderboard(manager, leaderboardQuery(), NOW);
+      expect(res.total).toBe(LEADERBOARD_MAX_PEOPLE);
+      expect(db.submission.groupBy).toHaveBeenCalled();
+    });
+
+    it('gives an empty group an empty page, not an error', async () => {
+      const { service } = setup();
+      const res = await service.leaderboard(manager, leaderboardQuery(), NOW);
+      expect(res).toMatchObject({ items: [], total: 0, month: '2026-10' });
+    });
+
+    it('answers a page past the end with no rows and the group total', async () => {
+      const { db, service } = setup();
+      db.user.findMany.mockResolvedValue(people);
+      const res = await service.leaderboard(
+        manager,
+        leaderboardQuery({ page: 9999 }),
+        NOW,
+      );
+      expect(res.items).toEqual([]);
+      expect(res.total).toBe(2);
+    });
+
+    it('reads this month’s goals for today’s India day, whatever month the page shows', async () => {
+      const { db, service } = setup();
+      db.user.findMany.mockResolvedValue(people);
+      // 19:00 UTC on 31 Oct is 1 Nov in India.
+      const late = new Date('2026-10-31T19:00:00Z');
+      await service.leaderboard(
+        manager,
+        leaderboardQuery({ month: '2026-10' }),
+        late,
+      );
+      const [monthTargets, dayTargets] =
+        db.performanceTarget.findMany.mock.calls.map(
+          (c) => (c[0] as { where: { month: Date } }).where.month,
+        );
+      expect(monthTargets).toEqual(new Date('2026-10-01T00:00:00.000Z'));
+      expect(dayTargets).toEqual(new Date('2026-11-01T00:00:00.000Z'));
+    });
+
+    it('defaults the month to the India month', async () => {
+      const { service } = setup();
+      const res = await service.leaderboard(
+        manager,
+        leaderboardQuery(),
+        new Date('2026-10-31T19:00:00Z'),
+      );
+      expect(res.month).toBe('2026-11');
+    });
+
+    it('lets the Owner rank team leads with the setting on, searching only that role', async () => {
+      const { db, service } = setup(true);
+      const owner = { ...manager, role: 'BOSS' as const };
+      await service.leaderboard(owner, leaderboardQuery({ role: 'TL' }), NOW);
+      expect(db.user.findMany.mock.calls[0]?.[0].where).toEqual({
+        AND: [peopleScope(owner), { role: 'TL' }, { archivedAt: null }],
+      });
+    });
+  });
+
+  describe('mine', () => {
+    const recruiter = {
+      agencyId: manager.agencyId,
+      id: ANN,
+      role: 'RECRUITER' as const,
+      reportsToId: TL as string | null,
+    };
+    const query = (month?: string) => ({ month }) as MyPerformanceQuery;
+
+    it('gives zeros, no badges and rank 1 of 1 when nobody is in the group', async () => {
+      const { db, service } = setup();
+      db.user.findMany.mockResolvedValue([]);
+      const res = await service.mine(recruiter, query(), NOW);
+      expect(res).toMatchObject({
+        submissions: 0,
+        joinings: 0,
+        interviews: 0,
+        selections: 0,
+        score: 0,
+        badges: [],
+        rank: 1,
+        outOf: 1,
+      });
+    });
+
+    it('limits the group read to the same team lead’s active people of the same role, bounded', async () => {
+      const { db, service } = setup();
+      db.user.findMany.mockResolvedValue([{ id: ANN, name: 'Deepa A' }]);
+      await service.mine(recruiter, query(), NOW);
+      expect(db.user.findMany).toHaveBeenCalledWith({
+        where: { role: 'RECRUITER', archivedAt: null, reportsToId: TL },
+        select: { id: true, name: true },
+        orderBy: { id: 'asc' },
+        take: LEADERBOARD_MAX_PEOPLE,
+      });
+    });
+
+    it('reads the caller’s own target row for the month, by the session id', async () => {
+      const { db, service } = setup();
+      await service.mine(
+        { ...recruiter, reportsToId: null },
+        query('2026-09'),
+        NOW,
+      );
+      expect(db.performanceTarget.findUnique).toHaveBeenCalledWith({
+        where: {
+          userId_month: {
+            userId: ANN,
+            month: new Date('2026-09-01T00:00:00.000Z'),
+          },
+        },
+        select: { submissionsTarget: true, joiningsTarget: true },
+      });
+    });
+
+    it('with no team lead counts only the caller and reads the saved target', async () => {
+      const { db, service } = setup();
+      db.submission.groupBy
+        .mockResolvedValueOnce([{ ownerId: ANN, _count: { _all: 7 } }])
+        .mockResolvedValueOnce([{ ownerId: ANN, _count: { _all: 2 } }]);
+      db.performanceTarget.findUnique.mockResolvedValue({
+        submissionsTarget: 30,
+        joiningsTarget: 4,
+      });
+      const res = await service.mine(
+        { ...recruiter, reportsToId: null },
+        query(),
+        NOW,
+      );
+      expect(db.user.findMany).not.toHaveBeenCalled();
+      expect(res).toMatchObject({
+        submissions: 7,
+        joinings: 2,
+        submissionsTarget: 30,
+        joiningsTarget: 4,
+        rank: 1,
+        outOf: 1,
+      });
+      expect(db.submission.groupBy.mock.calls[0]?.[0].where.AND[0]).toEqual({
+        ownerId: { in: [ANN] },
+      });
+    });
+
+    it('asks the team lead setting for the caller’s own agency', async () => {
+      const { db, settings, service } = setup(true);
+      db.user.findMany.mockResolvedValue([{ id: TL, name: 'Deepa Lead' }]);
+      await service.mine(
+        { ...recruiter, id: TL, role: 'TL', reportsToId: ME },
+        query(),
+        NOW,
+      );
+      expect(settings.get).toHaveBeenCalledWith(
+        'performance.teamLeadTargets',
+        recruiter.agencyId,
+      );
+    });
+
+    it('zero fallbacks for today: no counts and no daily goal row', async () => {
+      const { service } = setup();
+      const res = await service.mine(
+        { ...recruiter, reportsToId: null },
+        query(),
+        NOW,
+      );
+      expect(res).toMatchObject({
+        todaySubmissions: 0,
+        todayJoinings: 0,
+        dailySubmissionsTarget: 0,
+        dailyJoiningsTarget: 0,
+      });
+    });
+  });
+
+  describe('setTarget', () => {
+    const dto = {
+      userId: ANN,
+      month: '2026-10',
+      submissionsTarget: 40,
+      joiningsTarget: 3,
+    } as SetTargetDto;
+    const saved = {
+      userId: ANN,
+      submissionsTarget: 40,
+      joiningsTarget: 3,
+      dailySubmissionsTarget: 0,
+      dailyJoiningsTarget: 0,
+      setBy: { id: ME, name: 'Deepa' },
+      updatedAt: new Date('2026-10-09T04:30:00Z'),
+    };
+
+    function ready(teamLeadsRanked = false) {
+      const ctx = setup(teamLeadsRanked);
+      ctx.db.performanceTarget.upsert.mockResolvedValue(saved);
+      return ctx;
+    }
+
+    it('finds the person in scope, active, with the recruiter role only when the setting is off', async () => {
+      const { db, service } = ready();
+      await service.setTarget(manager, dto, NOW);
+      expect(db.user.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: ANN },
+            peopleScope(manager),
+            { role: { in: ['RECRUITER'] } },
+            { archivedAt: null },
+          ],
+        },
+        select: { id: true },
+      });
+    });
+
+    it('reads the team lead setting for the caller’s agency, for a Manager', async () => {
+      const { settings, service } = ready(true);
+      await service.setTarget(manager, dto, NOW);
+      expect(settings.get).toHaveBeenCalledWith(
+        'performance.teamLeadTargets',
+        manager.agencyId,
+      );
+    });
+
+    it('keeps the saved daily goals when they are left out, and writes them when sent', async () => {
+      const { db, service } = ready();
+      await service.setTarget(manager, dto, NOW);
+      const left = db.performanceTarget.upsert.mock.calls[0]?.[0];
+      expect(left.update.dailySubmissionsTarget).toBeUndefined();
+      expect(left.update.dailyJoiningsTarget).toBeUndefined();
+      expect(left.create.dailySubmissionsTarget).toBeUndefined();
+
+      await service.setTarget(
+        manager,
+        { ...dto, dailySubmissionsTarget: 5, dailyJoiningsTarget: 0 },
+        NOW,
+      );
+      const sent = db.performanceTarget.upsert.mock.calls[1]?.[0];
+      // A zero daily goal is a real value, not "left out".
+      expect(sent.update).toEqual({
+        submissionsTarget: 40,
+        joiningsTarget: 3,
+        setById: ME,
+        dailySubmissionsTarget: 5,
+        dailyJoiningsTarget: 0,
+      });
+      expect(sent.create).toMatchObject({
+        userId: ANN,
+        dailySubmissionsTarget: 5,
+        dailyJoiningsTarget: 0,
+      });
+    });
+
+    it('writes a zero monthly target as 0', async () => {
+      const { db, service } = ready();
+      await service.setTarget(
+        manager,
+        { ...dto, submissionsTarget: 0, joiningsTarget: 0 },
+        NOW,
+      );
+      expect(
+        db.performanceTarget.upsert.mock.calls[0]?.[0].update,
+      ).toMatchObject({ submissionsTarget: 0, joiningsTarget: 0 });
+    });
+
+    it('judges the month by the India day: 19:00 UTC on 31 Oct is already November', async () => {
+      const { db, service } = ready();
+      const late = new Date('2026-10-31T19:00:00Z');
+      await expect(
+        service.setTarget(manager, { ...dto, month: '2026-10' }, late),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(db.user.findFirst).not.toHaveBeenCalled();
+      await expect(
+        service.setTarget(manager, { ...dto, month: '2026-11' }, late),
+      ).resolves.toMatchObject({ month: '2026-11' });
+    });
+
+    it('uses the setting-free recruiter filter, and never reads the setting, for a TL', async () => {
+      const { settings, service } = ready(true);
+      await service.setTarget(
+        { ...manager, role: 'TL', reportsToId: ME },
+        dto,
+        NOW,
+      );
+      expect(settings.get).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('PerformanceService gaps (r2-15)', () => {
+  const people = [
+    { id: ANN, name: 'Deepa A', reportsTo: { id: TL, name: 'Lead' } },
+    { id: BEA, name: 'Deepa B', reportsTo: null },
+  ];
+
+  it('treats an empty q as no search: every ranked person stays, with reportsTo null kept as null', async () => {
+    const { db, service } = setup();
+    db.user.findMany.mockResolvedValue(people);
+    const res = await service.leaderboard(
+      manager,
+      leaderboardQuery({ q: '' }),
+      NOW,
+    );
+    expect(res.total).toBe(2);
+    expect(res.items.map((i) => i.userId)).toEqual([ANN, BEA]);
+    expect(res.items[0]?.reportsTo).toEqual({ id: TL, name: 'Lead' });
+    expect(res.items[1]?.reportsTo).toBeNull();
+  });
+
+  it('matches a search on a name whatever its case', async () => {
+    const { db, service } = setup();
+    db.user.findMany.mockResolvedValue(people);
+    const res = await service.leaderboard(
+      manager,
+      leaderboardQuery({ q: 'dEEpa A' }),
+      NOW,
+    );
+    expect(res.items.map((i) => i.userId)).toEqual([ANN]);
+    expect(res.total).toBe(1);
+  });
+
+  it('gives a person with no target row zero targets and no activity row zero activity', async () => {
+    const { db, service } = setup();
+    db.user.findMany.mockResolvedValue(people);
+    const res = await service.leaderboard(manager, leaderboardQuery(), NOW);
+    for (const item of res.items) {
+      expect(item).toMatchObject({
+        submissionsTarget: 0,
+        joiningsTarget: 0,
+        activity: { calls: 0, lineups: 0, interviews: 0, selections: 0 },
+      });
+    }
+  });
+
+  it('mine: a group of two ranks the caller against the other and reports the group size', async () => {
+    const { db, service } = setup();
+    const recruiter = {
+      agencyId: manager.agencyId,
+      id: ANN,
+      role: 'RECRUITER' as const,
+      reportsToId: TL as string | null,
+    };
+    db.user.findMany.mockResolvedValue([
+      { id: ANN, name: 'Deepa A' },
+      { id: BEA, name: 'Deepa B' },
+    ]);
+    const res = await service.mine(recruiter, {} as MyPerformanceQuery, NOW);
+    // No activity for either: equal keys share rank 1, group of 2.
+    expect(res).toMatchObject({ rank: 1, outOf: 2 });
   });
 });

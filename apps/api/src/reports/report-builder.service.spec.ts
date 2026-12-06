@@ -1,12 +1,20 @@
 import {
   BUILDER_EXPORT_MAX_ROWS,
   BUILDER_PDF_MAX_COLUMNS,
+  STAGE_LABEL,
   type Role,
 } from '@fa/shared';
 import { BadRequestException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { BuilderQuery, ExportBuilderQuery } from './dto/builder.query.js';
+import { reportPdf } from './report-pdf.js';
 import { ReportBuilderService } from './report-builder.service.js';
+
+// The real PDF writer, wrapped in a spy so a test can read the detail line it was given.
+vi.mock('./report-pdf.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./report-pdf.js')>();
+  return { ...actual, reportPdf: vi.fn(actual.reportPdf) };
+});
 
 const NOW = new Date('2026-10-14T19:00:00Z'); // 00:30 on 15 Oct in India
 const caller = (role: Role) => ({
@@ -436,6 +444,292 @@ describe('ReportBuilderService', () => {
           service.preview(caller('BOSS'), 'CLIENTS', query([bad]), NOW),
         ).rejects.toBeInstanceOf(BadRequestException);
       }
+    });
+  });
+
+  describe('search, filters and row text (T-r2-24)', () => {
+    const A_COLUMN_LIMIT = [
+      'code',
+      'name',
+      'recruiter',
+      'vendor',
+      'currentCompany',
+      'currentLocation',
+      'experienceMonths',
+      'noticePeriodDays',
+    ];
+    const pdfDetail = () =>
+      vi.mocked(reportPdf).mock.calls.at(-1)?.[0].detail as string;
+
+    beforeEach(() => {
+      vi.mocked(reportPdf).mockClear();
+    });
+
+    it('treats a blank search as no search', async () => {
+      const { service, db } = setup();
+      const body = await service.preview(
+        caller('BOSS'),
+        'CANDIDATES',
+        query(['name'], { q: '' }),
+        NOW,
+      );
+      const where = JSON.stringify(db.candidate.count.mock.calls[0][0]);
+      expect(where).not.toContain('contains');
+      expect(where).toContain('"archivedAt":null');
+      expect(where).toContain(
+        '"agencyId":"00000000-0000-4000-8000-000000000001"',
+      );
+      expect(body.from).toBe('2026-10-01');
+      expect(body.to).toBe('2026-10-15');
+    });
+
+    it('searches candidates by name, and by code when the search looks like one', async () => {
+      const { service, db } = setup();
+      await service.preview(
+        caller('BOSS'),
+        'CANDIDATES',
+        query(['name'], { q: 'Deepa' }),
+        NOW,
+      );
+      const where = JSON.stringify(db.candidate.count.mock.calls[0][0]);
+      expect(where).toContain('"name":{"contains":"Deepa"');
+      expect(db.candidate.findMany.mock.calls[0][0].where).toEqual(
+        db.candidate.count.mock.calls[0][0].where,
+      );
+    });
+
+    it('carries the search term into the PDF detail line', async () => {
+      const { service } = setup();
+      await service.export(
+        caller('BOSS'),
+        'CANDIDATES',
+        exportQuery(['name'], { format: 'PDF', q: 'Deepa' }),
+        NOW,
+      );
+      expect(pdfDetail()).toBe(
+        'Date added: 1 Oct 2026 to 15 Oct 2026 - search: Deepa - 0 rows - made 15 Oct 2026',
+      );
+    });
+
+    it('leaves the search out of the detail line when none was typed', async () => {
+      const { service } = setup();
+      await service.export(
+        caller('BOSS'),
+        'CANDIDATES',
+        exportQuery(['name'], { format: 'PDF', q: '' }),
+        NOW,
+      );
+      expect(pdfDetail()).not.toContain('search');
+    });
+
+    it('names the stage filter in the PDF detail line', async () => {
+      const { service, db } = setup();
+      await service.export(
+        caller('BOSS'),
+        'SUBMISSIONS',
+        exportQuery(['candidate'], { format: 'PDF', filter: 'JOINED' }),
+        NOW,
+      );
+      expect(pdfDetail()).toContain(`stage: ${STAGE_LABEL.JOINED}`);
+      expect(JSON.stringify(db.submission.count.mock.calls[0][0])).toContain(
+        '"stage":"JOINED"',
+      );
+    });
+
+    it('names no filter in the detail line when none was chosen', async () => {
+      const { service } = setup();
+      await service.export(
+        caller('BOSS'),
+        'SUBMISSIONS',
+        exportQuery(['candidate'], { format: 'PDF' }),
+        NOW,
+      );
+      expect(pdfDetail()).not.toContain('stage:');
+    });
+
+    it('reads 0 rows, 1 row and 2 rows in the PDF detail line', async () => {
+      const row = (id: string) => ({
+        id,
+        code: 1,
+        name: 'Deepa',
+        currentCompany: null,
+        currentLocation: null,
+        experienceMonths: null,
+        noticePeriodDays: null,
+        education: null,
+        createdAt: new Date('2026-10-10T00:00:00Z'),
+        customFields: null,
+        owner: { name: 'Deepa' },
+        vendor: null,
+      });
+      for (const [rows, text] of [
+        [[], '0 rows'],
+        [[row('c1')], '1 row'],
+        [[row('c1'), row('c2')], '2 rows'],
+      ] as const) {
+        const { service, db } = setup(rows.length);
+        db.candidate.findMany.mockResolvedValue([...rows]);
+        await service.export(
+          caller('BOSS'),
+          'CANDIDATES',
+          exportQuery(['name'], { format: 'PDF' }),
+          NOW,
+        );
+        expect(pdfDetail()).toBe(
+          `Date added: 1 Oct 2026 to 15 Oct 2026 - ${text} - made 15 Oct 2026`,
+        );
+      }
+    });
+
+    it('makes a missing cell value null in the preview and the file', async () => {
+      const { service, db } = setup(1);
+      db.candidate.findMany.mockResolvedValue([
+        {
+          id: 'c1',
+          code: 3,
+          name: 'Deepa',
+          currentCompany: null,
+          currentLocation: null,
+          experienceMonths: null,
+          noticePeriodDays: null,
+          education: null,
+          createdAt: new Date('2026-10-10T00:00:00Z'),
+          customFields: null,
+          owner: { name: 'Deepa' },
+          vendor: null,
+        },
+      ]);
+      const body = await service.preview(
+        caller('BOSS'),
+        'CANDIDATES',
+        query(['name', 'vendor', 'currentCompany']),
+        NOW,
+      );
+      expect(body.items).toEqual([{ id: 'c1', cells: ['Deepa', null, null] }]);
+      const file = await service.csv(
+        caller('BOSS'),
+        'CANDIDATES',
+        { columns: ['name', 'vendor'] },
+        NOW,
+      );
+      expect(file.csv).toBe('\uFEFFName,Vendor\r\nDeepa,\r\n');
+      expect(file.rowCount).toBe(1);
+    });
+
+    it('does not refuse an Excel file for many columns, and accepts a PDF at exactly the limit', async () => {
+      const { service, prisma } = setup();
+      const many = [...A_COLUMN_LIMIT, 'education'];
+      expect(many.length).toBeGreaterThan(BUILDER_PDF_MAX_COLUMNS);
+      const xlsx = await service.export(
+        caller('BOSS'),
+        'CANDIDATES',
+        exportQuery(many, { format: 'XLSX' }),
+        NOW,
+      );
+      expect(xlsx.fileName).toBe('candidates-2026-10-01-to-2026-10-15.xlsx');
+      expect(A_COLUMN_LIMIT).toHaveLength(BUILDER_PDF_MAX_COLUMNS);
+      prisma.$transaction.mockClear();
+      const pdf = await service.export(
+        caller('BOSS'),
+        'CANDIDATES',
+        exportQuery(A_COLUMN_LIMIT, { format: 'PDF' }),
+        NOW,
+      );
+      expect(pdf.fileName).toBe('candidates-2026-10-01-to-2026-10-15.pdf');
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('writes an export with no matching rows, reading with skip 0 and the cap', async () => {
+      const { service, db } = setup(0);
+      const file = await service.export(
+        caller('BOSS'),
+        'CANDIDATES',
+        exportQuery(['name']),
+        NOW,
+      );
+      expect(file.bytes.length).toBeGreaterThan(0);
+      expect(db.candidate.findMany.mock.calls[0][0]).toMatchObject({
+        skip: 0,
+        take: BUILDER_EXPORT_MAX_ROWS,
+      });
+    });
+
+    it('answers an empty column list with no columns and no cells (the DTO demands one)', async () => {
+      const { service, db } = setup(1);
+      db.candidate.findMany.mockResolvedValue([
+        {
+          id: 'c1',
+          code: 3,
+          name: 'Deepa',
+          currentCompany: null,
+          currentLocation: null,
+          experienceMonths: null,
+          noticePeriodDays: null,
+          education: null,
+          createdAt: new Date('2026-10-10T00:00:00Z'),
+          customFields: null,
+          owner: { name: 'Deepa' },
+          vendor: null,
+        },
+      ]);
+      const body = await service.preview(
+        caller('BOSS'),
+        'CANDIDATES',
+        query([]),
+        NOW,
+      );
+      expect(body.columns).toEqual([]);
+      expect(body.items).toEqual([{ id: 'c1', cells: [] }]);
+    });
+
+    it('refuses a CSV one row over the cap with the exact sentence for the Owner', async () => {
+      const { service, db } = setup(BUILDER_EXPORT_MAX_ROWS + 1);
+      await expect(
+        service.csv(caller('BOSS'), 'CANDIDATES', { columns: ['name'] }, NOW),
+      ).rejects.toThrow(
+        `This report has ${BUILDER_EXPORT_MAX_ROWS + 1} rows and a download holds at most ${BUILDER_EXPORT_MAX_ROWS}. Narrow the dates or filters, then download again.`,
+      );
+      expect(db.candidate.findMany).not.toHaveBeenCalled();
+    });
+
+    it('stops a CSV with an inverted window with a 400 before any read', async () => {
+      const { service, prisma } = setup();
+      await expect(
+        service.csv(
+          caller('BOSS'),
+          'CANDIDATES',
+          { columns: ['name'], from: '2026-10-20', to: '2026-10-10' },
+          NOW,
+        ),
+      ).rejects.toThrow('The from date must be on or before the to date.');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('neutralises a name that starts like a formula in the CSV', async () => {
+      const { service, db } = setup(1);
+      db.candidate.findMany.mockResolvedValue([
+        {
+          id: 'c1',
+          code: 3,
+          name: '=HYPERLINK("x")',
+          currentCompany: null,
+          currentLocation: null,
+          experienceMonths: null,
+          noticePeriodDays: null,
+          education: null,
+          createdAt: new Date('2026-10-10T00:00:00Z'),
+          customFields: null,
+          owner: { name: 'Deepa' },
+          vendor: null,
+        },
+      ]);
+      const file = await service.csv(
+        caller('BOSS'),
+        'CANDIDATES',
+        { columns: ['name'] },
+        NOW,
+      );
+      expect(file.csv).toBe('\uFEFFName\r\n"\'=HYPERLINK(""x"")"\r\n');
     });
   });
 });

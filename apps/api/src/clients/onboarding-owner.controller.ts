@@ -36,7 +36,9 @@ export class OnboardingOwnerController {
   @Put()
   @Roles(...APP_SETTINGS_ROLES)
   @ApiOkResponse({ type: DefaultOnboardingOwnerResponse })
-  @ApiBadRequestResponse({ description: 'Not an active Owner, Manager or Team Lead.' })
+  @ApiBadRequestResponse({
+    description: 'Not an active Owner, Manager or Team Lead.',
+  })
   setDefault(
     @CurrentUser() user: SessionUser,
     @Body() body: SetDefaultOnboardingOwnerDto,
@@ -47,7 +49,9 @@ export class OnboardingOwnerController {
   @Get('options')
   @Roles(...MANAGEMENT_ROLES)
   @ApiOkResponse({ type: OnboardingOwnerOptionPage })
-  @ApiForbiddenResponse({ description: "A Manager asking for another Manager's people." })
+  @ApiForbiddenResponse({
+    description: "A Manager asking for another Manager's people.",
+  })
   options(
     @CurrentUser() user: SessionUser,
     @Query() query: OnboardingOwnerOptionsQuery,

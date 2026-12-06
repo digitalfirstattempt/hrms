@@ -67,7 +67,7 @@ function dateOfBirthOf(text: string, today: string): string | null {
     );
   if (!label) return null;
   const tail = label[1];
-  const numeric = /(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})/.exec(tail);
+  const numeric = /(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/.exec(tail);
   if (numeric) {
     return realBirthDay(
       Number(numeric[3]),

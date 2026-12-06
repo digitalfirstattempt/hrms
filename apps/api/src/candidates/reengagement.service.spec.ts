@@ -1,0 +1,613 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { REENGAGE_COOLDOWN_DAYS, REENGAGE_MAX_RETRIES } from '@fa/shared';
+import { Prisma } from '../generated/prisma/client.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { candidateScope, candidateWriteScope } from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
+import { ListReengagementQuery } from './dto/list-reengagement.query.js';
+import { NO_CANDIDATE } from './candidate-visible.js';
+import {
+  ALREADY_REVERSED,
+  blockReason,
+  NO_CONTACT,
+  ReengagementService,
+} from './reengagement.service.js';
+import {
+  cappedCandidateIds,
+  contactBlock,
+  reengagementWhere,
+} from './reengagement.js';
+
+const AGENCY = '00000000-0000-4000-8000-000000000001';
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const CAND = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
+const CONTACT = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+const caller = {
+  id: ME,
+  role: 'BOSS' as const,
+  reportsToId: null,
+  agencyId: AGENCY,
+};
+
+function contactRow(extra: Record<string, unknown> = {}) {
+  return {
+    id: CONTACT,
+    channel: 'CALL',
+    outcome: 'INTERESTED',
+    note: null,
+    createdAt: new Date('2026-12-01T05:00:00.000Z'),
+    contactedBy: { id: ME, name: 'Deepa' },
+    reversal: null,
+    ...extra,
+  };
+}
+
+function build() {
+  const tx = {
+    $queryRaw: vi.fn(async () => [{ id: CAND }] as { id: string }[]),
+    candidate: {
+      findUnique: vi.fn(
+        async () =>
+          ({ archivedAt: null, vendorId: null }) as {
+            archivedAt: Date | null;
+            vendorId: string | null;
+          },
+      ),
+    },
+    submission: { findFirst: vi.fn(async () => null) },
+    candidateContact: {
+      findFirst: vi.fn(async () => null as unknown),
+      create: vi.fn(async () => contactRow()),
+      groupBy: vi.fn(async () => [] as { candidateId: string }[]),
+    },
+  };
+  const prisma = {
+    candidate: {
+      findFirst: vi.fn(async () => ({ id: CAND })),
+      findMany: vi.fn(async () => [] as unknown[]),
+      count: vi.fn(async () => 0),
+      findUnique: tx.candidate.findUnique,
+    },
+    submission: tx.submission,
+    candidateContact: {
+      findMany: vi.fn(async () => [] as unknown[]),
+      count: vi.fn(async () => 0),
+      findFirst: tx.candidateContact.findFirst,
+      groupBy: tx.candidateContact.groupBy,
+      findUniqueOrThrow: vi.fn(async () => contactRow()),
+    },
+    candidateContactReversal: { create: vi.fn(async () => ({})) },
+    $transaction: vi.fn(async (arg: unknown) => {
+      if (typeof arg === 'function') return arg(tx);
+      return Promise.all(arg as Promise<unknown>[]);
+    }),
+  };
+  const service = new ReengagementService(prisma as unknown as PrismaService);
+  return { prisma, tx, service };
+}
+
+const page = { page: 1, pageSize: 20 };
+
+function candidateRow(id: string, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    code: 'CAND-0001',
+    name: 'Deepa',
+    phone: '9876543210',
+    email: null,
+    currentCompany: null,
+    currentLocation: 'Pune',
+    experienceMonths: 24,
+    noticePeriodDays: 30,
+    owner: { id: ME, name: 'Deepa' },
+    submissions: [],
+    contacts: [],
+    _count: { contacts: 0 },
+    ...extra,
+  };
+}
+
+describe('ReengagementService.list', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-06T06:00:00.000Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('skips the block and cap queries when the page has no rows', async () => {
+    const { prisma, service } = build();
+    const out = await service.list(
+      caller,
+      Object.assign(new ListReengagementQuery(), page),
+    );
+    expect(out).toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
+    expect(prisma.candidateContact.findMany).not.toHaveBeenCalled();
+    // Only the global capped lookup ran (no `among`), none for the page.
+    expect(prisma.candidateContact.groupBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the page and count in one read transaction with the scoped where, oldest first', async () => {
+    const { prisma, service } = build();
+    const q = Object.assign(new ListReengagementQuery(), {
+      page: 3,
+      pageSize: 10,
+    });
+    await service.list(caller, q);
+    const now = new Date('2026-12-06T06:00:00.000Z');
+    const where = reengagementWhere(caller, q, now, []);
+    expect(prisma.candidate.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: 20,
+        take: 10,
+      }),
+    );
+    expect(prisma.candidate.count).toHaveBeenCalledWith({ where });
+    expect(prisma.$transaction).toHaveBeenCalledWith(
+      expect.any(Array),
+      READ_TRANSACTION,
+    );
+    expect(JSON.stringify(where)).toContain(
+      JSON.stringify({ archivedAt: null, vendorId: null }),
+    );
+  });
+
+  it('maps the last submission and contact, and marks a blocked candidate as not contactable', async () => {
+    const { prisma, service } = build();
+    prisma.candidate.findMany.mockResolvedValue([
+      candidateRow('c1', {
+        submissions: [
+          {
+            stage: 'REJECTED',
+            updatedAt: new Date('2026-11-01T00:00:00.000Z'),
+            rejectionReason: null,
+            requirement: { title: 'Accountant', client: { name: 'Acme' } },
+          },
+        ],
+        contacts: [
+          {
+            channel: 'CALL',
+            outcome: 'INTERESTED',
+            contactedBy: { id: ME, name: 'Deepa' },
+            createdAt: new Date('2026-12-01T05:00:00.000Z'),
+          },
+        ],
+        _count: { contacts: 2 },
+      }),
+    ] as never);
+    prisma.candidate.count.mockResolvedValue(1);
+    prisma.candidateContact.findMany.mockResolvedValue([{ candidateId: 'c1' }]);
+    const out = await service.list(
+      caller,
+      Object.assign(new ListReengagementQuery(), page),
+    );
+    expect(prisma.candidateContact.findMany).toHaveBeenCalledWith({
+      where: {
+        candidateId: { in: ['c1'] },
+        ...contactBlock(new Date('2026-12-06T06:00:00.000Z')),
+      },
+      select: { candidateId: true },
+      distinct: ['candidateId'],
+    });
+    expect(out.items).toHaveLength(1);
+    expect(out.items[0]).toMatchObject({
+      id: 'c1',
+      lastSubmission: {
+        requirementTitle: 'Accountant',
+        clientName: 'Acme',
+        stage: 'REJECTED',
+        rejectionReason: null,
+        updatedAt: '2026-11-01T00:00:00.000Z',
+      },
+      lastContact: {
+        channel: 'CALL',
+        outcome: 'INTERESTED',
+        createdAt: '2026-12-01T05:00:00.000Z',
+      },
+      contactCount: 2,
+      canContact: false,
+    });
+    // The relation arrays and count never leak into the item.
+    expect(out.items[0]).not.toHaveProperty('submissions');
+    expect(out.items[0]).not.toHaveProperty('_count');
+  });
+
+  it('gives nulls and canContact true when there is no submission, contact or block', async () => {
+    const { prisma, service } = build();
+    prisma.candidate.findMany.mockResolvedValue([candidateRow('c1')] as never);
+    const out = await service.list(
+      caller,
+      Object.assign(new ListReengagementQuery(), page),
+    );
+    expect(out.items[0]).toMatchObject({
+      lastSubmission: null,
+      lastContact: null,
+      contactCount: 0,
+      canContact: true,
+    });
+  });
+
+  it('uses the rejection reason label when there is one', async () => {
+    const { prisma, service } = build();
+    prisma.candidate.findMany.mockResolvedValue([
+      candidateRow('c1', {
+        submissions: [
+          {
+            stage: 'REJECTED',
+            updatedAt: new Date('2026-11-01T00:00:00.000Z'),
+            rejectionReason: { label: 'Salary too high' },
+            requirement: { title: 'A', client: { name: 'B' } },
+          },
+        ],
+      }),
+    ] as never);
+    const out = await service.list(
+      caller,
+      Object.assign(new ListReengagementQuery(), page),
+    );
+    expect(out.items[0]?.lastSubmission?.rejectionReason).toBe(
+      'Salary too high',
+    );
+  });
+
+  it('marks a candidate capped on this page as not contactable, and leaves the others', async () => {
+    const { prisma, service } = build();
+    prisma.candidate.findMany.mockResolvedValue([
+      candidateRow('c1'),
+      candidateRow('c2'),
+    ] as never);
+    // 1st groupBy: global capped ids for the where; 2nd: capped among the page.
+    prisma.candidateContact.groupBy
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ candidateId: 'c2' }]);
+    const out = await service.list(
+      caller,
+      Object.assign(new ListReengagementQuery(), page),
+    );
+    expect(prisma.candidateContact.groupBy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ candidateId: { in: ['c1', 'c2'] } }),
+      }),
+    );
+    expect(out.items.map((i) => [i.id, i.canContact])).toEqual([
+      ['c1', true],
+      ['c2', false],
+    ]);
+  });
+});
+
+describe('ReengagementService.contacts', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-06T06:00:00.000Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('returns the log newest first with canContact true when nothing blocks', async () => {
+    const { prisma, service } = build();
+    prisma.candidateContact.findMany.mockResolvedValue([
+      contactRow(),
+      contactRow({
+        id: 'x2',
+        outcome: 'DO_NOT_CONTACT',
+        reversal: { createdAt: new Date('2026-12-02T00:00:00.000Z') },
+      }),
+    ]);
+    prisma.candidateContact.count.mockResolvedValue(2);
+    const out = await service.contacts(caller, CAND, { page: 2, pageSize: 5 });
+    expect(prisma.candidate.findFirst).toHaveBeenCalledWith({
+      where: { AND: [{ id: CAND }, candidateScope(caller), {}] },
+      select: { id: true },
+    });
+    expect(prisma.candidateContact.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { candidateId: CAND },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: 5,
+        take: 5,
+      }),
+    );
+    expect(out.canContact).toBe(true);
+    expect(out.blockedReason).toBeNull();
+    expect(out.total).toBe(2);
+    expect(out.items[0]).toMatchObject({
+      createdAt: '2026-12-01T05:00:00.000Z',
+      reversedAt: null,
+    });
+    expect(out.items[0]).not.toHaveProperty('reversal');
+    expect(out.items[1]?.reversedAt).toBe('2026-12-02T00:00:00.000Z');
+  });
+
+  it('returns the block sentence when a block applies', async () => {
+    const { prisma, service } = build();
+    prisma.candidate.findUnique.mockResolvedValue({
+      archivedAt: null,
+      vendorId: 'v1',
+    } as never);
+    const out = await service.contacts(caller, CAND, page);
+    expect(out.canContact).toBe(false);
+    expect(out.blockedReason).toBe(
+      'This candidate belongs to a partner agency. Approach them through the vendor.',
+    );
+  });
+
+  it('is 404 for an out-of-scope candidate and reads no contacts', async () => {
+    const { prisma, service } = build();
+    prisma.candidate.findFirst.mockResolvedValue(null as never);
+    await expect(service.contacts(caller, CAND, page)).rejects.toThrow(
+      new NotFoundException(NO_CANDIDATE),
+    );
+    expect(prisma.candidateContact.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReengagementService.log', () => {
+  it('locks the candidate row then writes the contact as the caller', async () => {
+    const { prisma, tx, service } = build();
+    const out = await service.log(caller, CAND, {
+      channel: 'CALL',
+      outcome: 'INTERESTED',
+      note: 'Open to move',
+    });
+    expect(prisma.candidate.findFirst).toHaveBeenCalledWith({
+      where: {
+        AND: [{ id: CAND }, candidateWriteScope(caller), { archivedAt: null }],
+      },
+      select: { id: true },
+    });
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.candidateContact.create).toHaveBeenCalledWith({
+      data: {
+        candidateId: CAND,
+        contactedById: ME,
+        channel: 'CALL',
+        outcome: 'INTERESTED',
+        note: 'Open to move',
+      },
+      select: expect.any(Object),
+    });
+    expect(out.reversedAt).toBeNull();
+    expect(out.createdAt).toBe('2026-12-01T05:00:00.000Z');
+  });
+
+  it('stores a missing note as null', async () => {
+    const { tx, service } = build();
+    await service.log(caller, CAND, {
+      channel: 'CALL',
+      outcome: 'NO_RESPONSE',
+    });
+    expect(tx.candidateContact.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ note: null }),
+      }),
+    );
+  });
+
+  it('is 404 and writes nothing when the lock finds no live candidate', async () => {
+    const { tx, service } = build();
+    tx.$queryRaw.mockResolvedValue([]);
+    await expect(
+      service.log(caller, CAND, { channel: 'CALL', outcome: 'INTERESTED' }),
+    ).rejects.toThrow(new NotFoundException(NO_CANDIDATE));
+    expect(tx.candidateContact.create).not.toHaveBeenCalled();
+  });
+
+  it('is 404 before any lock when the candidate is out of write scope', async () => {
+    const { prisma, tx, service } = build();
+    prisma.candidate.findFirst.mockResolvedValue(null as never);
+    await expect(
+      service.log(caller, CAND, { channel: 'CALL', outcome: 'INTERESTED' }),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('is 409 with the block sentence and writes nothing when a block applies', async () => {
+    const { tx, service } = build();
+    tx.candidate.findUnique.mockResolvedValue({
+      archivedAt: null,
+      vendorId: 'v1',
+    });
+    await expect(
+      service.log(caller, CAND, { channel: 'CALL', outcome: 'INTERESTED' }),
+    ).rejects.toThrow(
+      new ConflictException(
+        'This candidate belongs to a partner agency. Approach them through the vendor.',
+      ),
+    );
+    expect(tx.candidateContact.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('blockReason', () => {
+  const NOW = new Date('2026-12-06T06:00:00.000Z');
+
+  it('is NO_CANDIDATE for a missing or an archived candidate', async () => {
+    const { tx } = build();
+    tx.candidate.findUnique.mockResolvedValueOnce(null as never);
+    expect(await blockReason(tx as never, CAND, NOW)).toBe(NO_CANDIDATE);
+    tx.candidate.findUnique.mockResolvedValueOnce({
+      archivedAt: new Date(),
+      vendorId: null,
+    } as never);
+    expect(await blockReason(tx as never, CAND, NOW)).toBe(NO_CANDIDATE);
+    expect(tx.submission.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('refuses a partner agency candidate before looking at the pipeline', async () => {
+    const { tx } = build();
+    tx.candidate.findUnique.mockResolvedValue({
+      archivedAt: null,
+      vendorId: 'v1',
+    });
+    expect(await blockReason(tx as never, CAND, NOW)).toContain(
+      'partner agency',
+    );
+    expect(tx.submission.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('refuses a candidate in a live pipeline outside Dropped', async () => {
+    const { tx } = build();
+    tx.submission.findFirst.mockResolvedValue({ id: 's1' } as never);
+    expect(await blockReason(tx as never, CAND, NOW)).toBe(
+      'This candidate is in a live pipeline. Work them through their requirement.',
+    );
+    expect(tx.submission.findFirst).toHaveBeenCalledWith({
+      where: {
+        candidateId: CAND,
+        AND: [LIVE_SUBMISSION, { stage: { not: 'DROPPED' } }],
+      },
+      select: { id: true },
+    });
+  });
+
+  it('names who and when for a cooldown block, with the India day', async () => {
+    const { tx } = build();
+    // 18:30Z on 5 Dec is 00:00 on 6 Dec in India.
+    tx.candidateContact.findFirst.mockResolvedValue({
+      outcome: 'INTERESTED',
+      createdAt: new Date('2026-12-05T18:30:00.000Z'),
+      contactedBy: { name: 'Deepa' },
+    } as never);
+    const text = await blockReason(tx as never, CAND, NOW);
+    expect(text).toBe(
+      `Deepa contacted this candidate on 6 Dec 2026. Wait ${REENGAGE_COOLDOWN_DAYS} days after an interested or not interested contact.`,
+    );
+    expect(tx.candidateContact.findFirst).toHaveBeenCalledWith({
+      where: { candidateId: CAND, ...contactBlock(NOW) },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        outcome: true,
+        createdAt: true,
+        contactedBy: { select: { name: true } },
+      },
+    });
+  });
+
+  it('uses the previous India day one minute before India midnight', async () => {
+    const { tx } = build();
+    tx.candidateContact.findFirst.mockResolvedValue({
+      outcome: 'INTERESTED',
+      createdAt: new Date('2026-12-05T18:29:00.000Z'),
+      contactedBy: { name: 'Deepa' },
+    } as never);
+    expect(await blockReason(tx as never, CAND, NOW)).toContain(
+      'on 5 Dec 2026.',
+    );
+  });
+
+  it('says only the Owner can reverse a do-not-contact', async () => {
+    const { tx } = build();
+    tx.candidateContact.findFirst.mockResolvedValue({
+      outcome: 'DO_NOT_CONTACT',
+      createdAt: new Date('2026-12-05T18:30:00.000Z'),
+      contactedBy: { name: 'Deepa' },
+    } as never);
+    expect(await blockReason(tx as never, CAND, NOW)).toBe(
+      'This candidate was marked do not contact by Deepa on 6 Dec 2026. Only the Owner can reverse it.',
+    );
+  });
+
+  it('refuses a candidate tried too often without an answer', async () => {
+    const { tx } = build();
+    tx.candidateContact.groupBy.mockResolvedValue([{ candidateId: CAND }]);
+    expect(await blockReason(tx as never, CAND, NOW)).toBe(
+      `This candidate was tried ${REENGAGE_MAX_RETRIES} times in ${REENGAGE_COOLDOWN_DAYS} days without an answer. Wait before trying again.`,
+    );
+    expect(await cappedCandidateIds(tx as never, NOW, [CAND])).toEqual([CAND]);
+  });
+
+  it('is null for a clean candidate', async () => {
+    const { tx } = build();
+    expect(await blockReason(tx as never, CAND, NOW)).toBeNull();
+  });
+});
+
+describe('ReengagementService.reverse', () => {
+  const dto = { reason: 'Candidate asked to be called again' };
+
+  it('writes a reversal row and returns the contact with reversedAt', async () => {
+    const { prisma, service } = build();
+    prisma.candidateContact.findFirst.mockResolvedValue({
+      id: CONTACT,
+      reversal: null,
+    } as never);
+    prisma.candidateContact.findUniqueOrThrow.mockResolvedValue(
+      contactRow({
+        outcome: 'DO_NOT_CONTACT',
+        reversal: { createdAt: new Date('2026-12-06T07:00:00.000Z') },
+      }),
+    );
+    const out = await service.reverse(caller, CAND, CONTACT, dto);
+    expect(prisma.candidateContact.findFirst).toHaveBeenCalledWith({
+      where: { id: CONTACT, candidateId: CAND, outcome: 'DO_NOT_CONTACT' },
+      select: { id: true, reversal: { select: { id: true } } },
+    });
+    expect(prisma.candidateContactReversal.create).toHaveBeenCalledWith({
+      data: { contactId: CONTACT, reversedById: ME, reason: dto.reason },
+    });
+    expect(out.reversedAt).toBe('2026-12-06T07:00:00.000Z');
+  });
+
+  it('is 404 for another outcome, another candidate or an unknown contact', async () => {
+    const { prisma, service } = build();
+    prisma.candidateContact.findFirst.mockResolvedValue(null);
+    await expect(service.reverse(caller, CAND, CONTACT, dto)).rejects.toThrow(
+      new NotFoundException(NO_CONTACT),
+    );
+    expect(prisma.candidateContactReversal.create).not.toHaveBeenCalled();
+  });
+
+  it('is 409 before any write when already reversed', async () => {
+    const { prisma, service } = build();
+    prisma.candidateContact.findFirst.mockResolvedValue({
+      id: CONTACT,
+      reversal: { id: 'r1' },
+    } as never);
+    await expect(service.reverse(caller, CAND, CONTACT, dto)).rejects.toThrow(
+      new ConflictException(ALREADY_REVERSED),
+    );
+    expect(prisma.candidateContactReversal.create).not.toHaveBeenCalled();
+  });
+
+  it('is 409 when a second reversal loses the race on the unique index', async () => {
+    const { prisma, service } = build();
+    prisma.candidateContact.findFirst.mockResolvedValue({
+      id: CONTACT,
+      reversal: null,
+    } as never);
+    prisma.candidateContactReversal.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('unique', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    await expect(service.reverse(caller, CAND, CONTACT, dto)).rejects.toThrow(
+      new ConflictException(ALREADY_REVERSED),
+    );
+  });
+
+  it('rethrows any other database error unchanged', async () => {
+    const { prisma, service } = build();
+    prisma.candidateContact.findFirst.mockResolvedValue({
+      id: CONTACT,
+      reversal: null,
+    } as never);
+    const boom = new Error('connection lost');
+    prisma.candidateContactReversal.create.mockRejectedValue(boom);
+    await expect(service.reverse(caller, CAND, CONTACT, dto)).rejects.toBe(
+      boom,
+    );
+  });
+
+  it('is 404 for a candidate outside scope and reads no contact', async () => {
+    const { prisma, service } = build();
+    prisma.candidate.findFirst.mockResolvedValue(null as never);
+    await expect(service.reverse(caller, CAND, CONTACT, dto)).rejects.toThrow(
+      new NotFoundException(NO_CANDIDATE),
+    );
+    expect(prisma.candidateContact.findFirst).not.toHaveBeenCalled();
+  });
+});

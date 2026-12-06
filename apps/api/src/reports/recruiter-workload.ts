@@ -134,7 +134,10 @@ async function overCapacityCount(
     where,
     _min: { jobCapacity: true },
   });
-  const floor = Math.min(agencyCapacity, lowest._min.jobCapacity ?? agencyCapacity);
+  const floor = Math.min(
+    agencyCapacity,
+    lowest._min.jobCapacity ?? agencyCapacity,
+  );
   const busy = await db.requirementAssignment.groupBy({
     by: ['userId'],
     where: { user: where, ...assigned },

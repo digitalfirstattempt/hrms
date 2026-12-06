@@ -97,8 +97,10 @@ export class PlatformAdminsService {
   ): Promise<PlatformAdminResponse> {
     assertPlatform(caller);
     return this.prisma.$transaction(async (tx) => {
-      const admins = await tx.$queryRaw<{ id: string }[]>`
-        SELECT "id" FROM "users" WHERE "platformAdmin" = true FOR UPDATE`;
+      const admins = await tx.$queryRaw<
+        { id: string; archivedAt: Date | null }[]
+      >`
+        SELECT "id", "archivedAt" FROM "users" WHERE "platformAdmin" = true ORDER BY "id" FOR UPDATE`;
       const target = await tx.user.findFirst({
         where: { id: userId, agencyId: PLATFORM_AGENCY_ID },
         select: { ...SELECT, role: true, archivedAt: true },
@@ -114,7 +116,8 @@ export class PlatformAdminsService {
       if (body.platformAdmin) {
         if (target.role !== 'BOSS' || target.archivedAt)
           throw new ConflictException(NOT_OWNER);
-      } else if (admins.length <= 1) {
+      } else if (!admins.some((a) => a.id !== userId && !a.archivedAt)) {
+        // An archived admin cannot operate the platform, so only another active admin counts as "one remains".
         throw new ConflictException(LAST_ADMIN);
       }
       await tx.user.update({

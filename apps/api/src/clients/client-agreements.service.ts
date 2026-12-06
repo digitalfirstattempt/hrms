@@ -607,13 +607,19 @@ export class ClientAgreementsService {
       throw new NotFoundException(VERSION_NOT_FOUND);
     }
     // A client agreement file downloaded (T-2211f, D-22211f): the version row in `recordId`.
-    await recordSensitiveRead(
-      this.prisma,
-      caller.id,
-      'CLIENT_AGREEMENT',
-      { clientId },
-      row.id,
-    );
+    try {
+      await recordSensitiveRead(
+        this.prisma,
+        caller.id,
+        'CLIENT_AGREEMENT',
+        { clientId },
+        row.id,
+      );
+    } catch (error) {
+      // The audit row failed, so the file is not served: close the stream rather than leak the open handle.
+      file.stream.destroy();
+      throw error;
+    }
     return {
       stream: file.stream,
       fileName: row.fileName,

@@ -242,6 +242,14 @@ export class BillingDisputesService {
     }
     const row = await this.prisma.$transaction(async (tx) => {
       await this.lockInvoice(tx, dto.invoiceId);
+      // The status read above was taken before the lock; a void that committed in between must still refuse.
+      const stillIssued = await tx.invoice.findFirst({
+        where: { id: dto.invoiceId, status: 'ISSUED' },
+        select: { id: true },
+      });
+      if (!stillIssued) {
+        throw new ConflictException(`${invoice.number} is void.`);
+      }
       return tx.billingDispute.create({
         data: {
           invoiceId: dto.invoiceId,
@@ -292,6 +300,17 @@ export class BillingDisputesService {
     }
     const row = await this.prisma.$transaction(async (tx) => {
       await this.lockInvoice(tx, found.invoiceId);
+      if (dto.outcome !== 'NO_CHANGE') {
+        const stillIssued = await tx.invoice.findFirst({
+          where: { id: found.invoiceId, status: 'ISSUED' },
+          select: { id: true },
+        });
+        if (!stillIssued) {
+          throw new ConflictException(
+            `${found.invoice.number} is void; a credit or debit can not be raised on it.`,
+          );
+        }
+      }
       const { count } = await tx.billingDispute.updateMany({
         where: { id, status: 'OPEN' },
         data: {
@@ -328,6 +347,11 @@ export class BillingDisputesService {
   ): Promise<BillingDisputeResponse> {
     const found = await this.visible(caller, id);
     this.assertNotOwnProposal(caller, found);
+    // Only a waiting proposal can be approved; anything else would reach `raiseNote` with no proposal (a 500) or
+    // raise a note the guarded update then rolls back.
+    if (found.status !== 'PENDING_APPROVAL') {
+      throw new ConflictException('This dispute is not waiting for approval.');
+    }
     const note = dto.note ?? null;
     const to = found.proposedOutcome === 'NO_CHANGE' ? 'UPHELD' : 'RESOLVED';
     const row = await this.prisma.$transaction(async (tx) => {

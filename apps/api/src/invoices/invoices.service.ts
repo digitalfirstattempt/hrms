@@ -81,7 +81,6 @@ import {
 import { type BillableRef, billablePage } from './billable-page.js';
 import { billingDuePage } from './billing-due-page.js';
 import {
-  clientSourcing,
   creditDaysFor,
   expectedAmount,
   expectedInvoice,
@@ -91,7 +90,7 @@ import {
   missingFeeInputMessage,
   REQUIREMENT_FEE_SELECT,
 } from './expected-invoice.js';
-import { commercialFor, overrideApproved } from './rate-snapshot.js';
+import { overrideApproved } from './rate-snapshot.js';
 import { receivablesAgingPage } from './receivables-aging.js';
 import type { AccountingExportQuery } from './dto/accounting-export.query.js';
 import { accountingCsv } from './accounting-export.js';
@@ -1838,7 +1837,7 @@ export class InvoicesService {
       throw new ConflictException('This invoice is already void.');
     }
     await this.prisma.$transaction(async (tx) => {
-      const at = new Date();
+      const at = now;
       // A site's invoice settles the month with its sibling invoices (D-406), and a raise of another site reads them under
       // this lock: take it first, as the raise does. Not `lockClient`, which refuses an archived client: a void must still work.
       if (current.siteKey) {

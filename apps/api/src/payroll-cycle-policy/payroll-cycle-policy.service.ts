@@ -18,7 +18,12 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { inAgency } from '../common/agency.js';
 import { POLICY_SUBJECT_SELECT, storedScope } from '../common/policy-scope.js';
-import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import {
+  fromDbDate,
+  indiaDay,
+  isRealDay,
+  toDbDate,
+} from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -194,7 +199,7 @@ export class PayrollCyclePolicyService {
     dto: CreatePayrollCyclePolicyDto,
     now = new Date(),
   ): Promise<PayrollCyclePolicyResponse> {
-    if (fromDbDate(toDbDate(dto.effectiveFrom)) !== dto.effectiveFrom) {
+    if (!isRealDay(dto.effectiveFrom)) {
       throw new BadRequestException('Enter a real effective date.');
     }
     if (dto.effectiveFrom < indiaDay(now)) {

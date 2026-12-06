@@ -108,22 +108,34 @@ const ENTITIES: Record<string, string> = {
   apos: "'",
 };
 
+/** The character a numeric reference names, or the reference as written when it names none (0 or past U+10FFFF). */
+function charOf(whole: string, code: number): string {
+  return Number.isInteger(code) && code > 0 && code <= 0x10ffff
+    ? String.fromCodePoint(code)
+    : whole;
+}
+
 function decodeXml(text: string): string {
   return text.replace(
     /&(#x[0-9a-fA-F]+|#\d+|[a-z]+);/g,
     (whole, name: string) => {
-      if (name.startsWith('#x'))
-        return String.fromCodePoint(parseInt(name.slice(2), 16));
+      if (name.startsWith('#x')) {
+        return charOf(whole, parseInt(name.slice(2), 16));
+      }
       if (name.startsWith('#'))
-        return String.fromCodePoint(parseInt(name.slice(1), 10));
-      return ENTITIES[name] ?? whole;
+        return charOf(whole, parseInt(name.slice(1), 10));
+      return Object.hasOwn(ENTITIES, name) ? ENTITIES[name] : whole;
     },
   );
 }
 
 /** All `<t>` text inside one element, joined (rich text splits a string into runs). */
 const textOf = (xml: string) =>
-  [...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
+  [
+    ...xml
+      .replace(/<rPh\b[^>]*>[\s\S]*?<\/rPh>/g, '')
+      .matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g),
+  ]
     .map((m) => decodeXml(m[1]))
     .join('');
 
@@ -138,6 +150,7 @@ function columnOf(ref: string): number {
 
 /** A number cell as Excel would show it for a whole number (no exponent), else the stored text. */
 function numberText(raw: string): string {
+  if (raw.trim() === '') return '';
   const value = Number(raw);
   return Number.isFinite(value) && Number.isSafeInteger(value)
     ? String(value)
@@ -172,8 +185,8 @@ export function readXlsx(
 
   const sharedXml = unpack(parts, 'xl/sharedStrings.xml');
   const shared = sharedXml
-    ? [...sharedXml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map((m) =>
-        textOf(m[1]),
+    ? [...sharedXml.matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)].map(
+        (m) => textOf(m[1] ?? ''),
       )
     : [];
 

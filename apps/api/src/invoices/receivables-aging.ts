@@ -39,6 +39,7 @@ function unpaid(caller: Caller, query: ReceivablesAgingQuery): Prisma.Sql {
         AND n."kind" = 'DEBIT' AND n."paidAt" IS NULL
     ) d ON TRUE
     WHERE ${invoiceClientSql(caller)}
+      AND i."agencyId" = ${caller.agencyId}
       AND i."status" = 'ISSUED'
       AND (i."settledPaise" < i."totalPaise" OR COALESCE(d."owed", 0) > 0)
       ${client} ${search}`;

@@ -760,9 +760,15 @@ export class JobApplicationsService {
       throw new NotFoundException(NO_APPLICATION_RESUME);
     }
     // An applicant's resume is personal data like a candidate's (T-2154, D-22154b).
-    await recordSensitiveRead(this.prisma, caller.id, 'APPLICATION_RESUME', {
-      jobApplicationId: id,
-    });
+    try {
+      await recordSensitiveRead(this.prisma, caller.id, 'APPLICATION_RESUME', {
+        jobApplicationId: id,
+      });
+    } catch (error) {
+      // The file is open but never handed out: close it so the handle is not left until garbage collection.
+      file.stream.destroy();
+      throw error;
+    }
     return {
       stream: file.stream,
       fileName: resumeFileName,

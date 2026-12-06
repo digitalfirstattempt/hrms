@@ -90,7 +90,17 @@ export class SlaEscalationService {
     if (!canReadSla(caller.role)) return;
     const last = this.checkedAt.get(caller.id);
     if (last !== undefined && now.getTime() - last < CHECK_EVERY_MS) return;
+    // Set before the first await so two polls at once run one check; a failed check clears it, so the next poll retries.
     this.checkedAt.set(caller.id, now.getTime());
+    try {
+      await this.raise(caller, now);
+    } catch (error) {
+      this.checkedAt.delete(caller.id);
+      throw error;
+    }
+  }
+
+  private async raise(caller: Caller, now: Date): Promise<void> {
     const level = isOwner(caller.role) || isManager(caller.role) ? 2 : 1;
     const targets = await slaTargets(this.settings, caller.agencyId);
     for (const clock of SLA_CLOCKS) {

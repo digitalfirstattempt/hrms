@@ -350,3 +350,524 @@ describe('ReplacementNoticesService vendor reminders (T-2153, D-22153)', () => {
     );
   });
 });
+
+describe('ReplacementNoticesService edge cases (T-1719, T-2153)', () => {
+  const NOW = new Date('2026-11-15T06:00:00Z');
+  const TODAY = indiaDay(NOW);
+  const day = (days: number) => toDbDate(addDays(TODAY, days));
+  const staffCase = (id: string, days: number) => ({
+    id,
+    deadlineOn: day(days),
+    originalJoining: {
+      submission: {
+        candidate: { name: 'Deepa' },
+        requirement: { client: { name: 'Acme' } },
+      },
+    },
+  });
+  const vendorCase = (id: string, days: number, vendorId: string | null) => ({
+    id,
+    deadlineOn: day(days),
+    originalJoining: {
+      submission: {
+        candidate: { name: 'Deepa', vendorId },
+        requirement: {
+          id: 'r1',
+          title: 'Telecaller',
+          publishedToVendors: false,
+        },
+      },
+    },
+  });
+  const manyStaff = (n: number, from = 0) =>
+    Array.from({ length: n }, (_, i) =>
+      staffCase(`case-${String(from + i).padStart(3, '0')}`, 1),
+    );
+  const manyVendor = (n: number, from = 0) =>
+    Array.from({ length: n }, (_, i) =>
+      vendorCase(`case-${String(from + i).padStart(3, '0')}`, 1, 'v1'),
+    );
+  function withVendors() {
+    const createManyAndReturn = vi.fn(
+      ({
+        data,
+      }: {
+        data: { documentKey: string }[];
+        skipDuplicates?: boolean;
+      }) => Promise.resolve(data),
+    );
+    const made = make({
+      vendor: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { id: 'v1', agencyId: 'a', archivedAt: null, logins: [] },
+          ]),
+      },
+      vendorNotification: { createManyAndReturn },
+      notificationEmail: { createMany: vi.fn() },
+    });
+    return { ...made, createManyAndReturn };
+  }
+
+  describe('raiseDue', () => {
+    it('asks for open cases due within 3 days of the India day, and reads no staff when there are none', async () => {
+      const { prisma, service } = make();
+      await service.raiseDue(NOW);
+      expect(prisma.replacementCase.findFirst).toHaveBeenCalledWith({
+        where: { status: 'OPEN', deadlineOn: { lte: day(3) } },
+        select: { id: true },
+      });
+      expect(prisma.user.findMany).not.toHaveBeenCalled();
+    });
+
+    it('measures the window from the India day, not the UTC day', async () => {
+      const { prisma, service } = make();
+      // 20:00 UTC on 15 Nov is 16 Nov in India.
+      await service.raiseDue(new Date('2026-11-15T20:00:00Z'));
+      const where = prisma.replacementCase.findFirst.mock.calls[0]![0].where;
+      expect(where.deadlineOn.lte).toEqual(toDbDate('2026-11-19'));
+    });
+
+    it('walks the staff 100 at a time with a cursor, until a short page', async () => {
+      const { prisma, service } = make();
+      prisma.replacementCase.findFirst.mockResolvedValue({ id: 'c' });
+      const first = Array.from({ length: 100 }, (_, i) => ({
+        id: `u${String(i).padStart(3, '0')}`,
+        role: 'ACCOUNTS',
+        agencyId: 'a',
+      }));
+      prisma.user.findMany
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce([
+          { id: 'u200', role: 'ACCOUNTS', agencyId: 'a' },
+        ]);
+      await service.raiseDue(NOW);
+      const calls = prisma.user.findMany.mock.calls;
+      expect(calls).toHaveLength(2);
+      expect(calls[0]![0]).toMatchObject({ take: 100 });
+      expect(calls[0]![0]).not.toHaveProperty('cursor');
+      expect(calls[1]![0]).toMatchObject({
+        take: 100,
+        cursor: { id: 'u099' },
+        skip: 1,
+      });
+    });
+
+    it('gives a person whose role may not read cases no query', async () => {
+      const { prisma, service } = make();
+      prisma.replacementCase.findFirst.mockResolvedValue({ id: 'c' });
+      prisma.user.findMany.mockResolvedValue([
+        { id: 'acc', role: 'ACCOUNTS', agencyId: 'a' },
+      ]);
+      expect(await service.raiseDue(NOW)).toBe(0);
+      // Only the vendor sweep read cases.
+      expect(prisma.replacementCase.findMany).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('raiseVendors', () => {
+    it('narrows to vendors with a candidate when no ids are given', async () => {
+      const { prisma, service } = withVendors();
+      await service.raiseVendors(NOW);
+      const where = prisma.replacementCase.findMany.mock.calls[0]![0].where;
+      expect(where.status).toBe('OPEN');
+      expect(where.originalJoining.submission.AND[1]).toEqual({
+        candidate: { vendorId: { not: null } },
+      });
+    });
+
+    it('narrows to the vendors named', async () => {
+      const { prisma, service } = withVendors();
+      await service.raiseVendors(NOW, ['v1', 'v2']);
+      const where = prisma.replacementCase.findMany.mock.calls[0]![0].where;
+      expect(where.originalJoining.submission.AND[1]).toEqual({
+        candidate: { vendorId: { in: ['v1', 'v2'] } },
+      });
+    });
+
+    it('pages 50 at a time with the last case as cursor and stops after a short page', async () => {
+      const { prisma, service, createManyAndReturn } = withVendors();
+      prisma.replacementCase.findMany
+        .mockResolvedValueOnce(manyVendor(50))
+        .mockResolvedValueOnce(manyVendor(4, 50));
+      expect(await service.raiseVendors(NOW)).toBe(54);
+      const calls = prisma.replacementCase.findMany.mock.calls;
+      expect(calls).toHaveLength(2);
+      expect(calls[0]![0]).toMatchObject({ take: 50 });
+      expect(calls[0]![0]).not.toHaveProperty('cursor');
+      expect(calls[1]![0]).toMatchObject({
+        cursor: { id: 'case-049' },
+        skip: 1,
+      });
+      expect(createManyAndReturn).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops after one page that is exactly empty', async () => {
+      const { prisma, service, createManyAndReturn } = withVendors();
+      expect(await service.raiseVendors(NOW)).toBe(0);
+      expect(prisma.replacementCase.findMany).toHaveBeenCalledTimes(1);
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it('skips a case whose candidate has no vendor and still tells the others', async () => {
+      const { prisma, service, createManyAndReturn } = withVendors();
+      prisma.replacementCase.findMany.mockResolvedValue([
+        vendorCase('case-1', 1, null),
+        vendorCase('case-2', 1, 'v1'),
+      ]);
+      expect(await service.raiseVendors(NOW)).toBe(1);
+      const data = createManyAndReturn.mock.calls[0]![0].data as {
+        documentKey: string;
+      }[];
+      expect(data.map((d) => d.documentKey)).toEqual(['replacement:case-2:1']);
+    });
+
+    it('skips a case beyond the 3 day window', async () => {
+      const { prisma, service, createManyAndReturn } = withVendors();
+      prisma.replacementCase.findMany.mockResolvedValue([
+        vendorCase('case-1', 10, 'v1'),
+      ]);
+      expect(await service.raiseVendors(NOW)).toBe(0);
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it('returns the count the write reports, not the number of notices built', async () => {
+      const { prisma, service, createManyAndReturn } = withVendors();
+      prisma.replacementCase.findMany.mockResolvedValue(manyVendor(3));
+      // One of the three was already told: the unique key skips it.
+      createManyAndReturn.mockImplementation(
+        ({ data }: { data: { documentKey: string }[] }) =>
+          Promise.resolve(data.slice(1)),
+      );
+      expect(await service.raiseVendors(NOW)).toBe(2);
+      expect(createManyAndReturn.mock.calls[0]![0].skipDuplicates).toBe(true);
+    });
+
+    it('tells an overdue case once, at level 0, with no overdue twin', async () => {
+      const { prisma, service, createManyAndReturn } = withVendors();
+      prisma.replacementCase.findMany.mockResolvedValue([
+        vendorCase('case-1', -30, 'v1'),
+      ]);
+      await service.raiseVendors(NOW);
+      expect(createManyAndReturn.mock.calls[0]![0].data).toEqual([
+        expect.objectContaining({
+          vendorId: 'v1',
+          kind: 'VENDOR_REPLACEMENT_DEADLINE',
+          documentKey: 'replacement:case-1:0',
+        }),
+      ]);
+    });
+
+    it('measures a deadline from the India day', async () => {
+      const { prisma, service, createManyAndReturn } = withVendors();
+      // 16 Nov in India: a deadline on 16 Nov is due today (level 0), not 1 day out.
+      prisma.replacementCase.findMany.mockResolvedValue([
+        {
+          ...vendorCase('case-1', 0, 'v1'),
+          deadlineOn: toDbDate('2026-11-16'),
+        },
+      ]);
+      await service.raiseVendors(new Date('2026-11-15T20:00:00Z'));
+      expect(createManyAndReturn.mock.calls[0]![0].data[0].documentKey).toBe(
+        'replacement:case-1:0',
+      );
+    });
+  });
+
+  describe('raiseFor', () => {
+    const MANAGER = { id: 'mgr', agencyId: 'a', role: 'MANAGER' as const };
+
+    it('pages 50 at a time with a cursor, writing once per page, and stops after a short page', async () => {
+      const { prisma, service } = make();
+      prisma.replacementCase.findMany
+        .mockResolvedValueOnce(manyStaff(50))
+        .mockResolvedValueOnce(manyStaff(3, 50));
+      prisma.notification.createMany
+        .mockResolvedValueOnce({ count: 50 })
+        .mockResolvedValueOnce({ count: 3 });
+      expect(await service.raiseFor(MANAGER, NOW)).toBe(53);
+      const calls = prisma.replacementCase.findMany.mock.calls;
+      expect(calls).toHaveLength(2);
+      expect(calls[0]![0]).toMatchObject({ take: 50 });
+      expect(calls[0]![0]).not.toHaveProperty('cursor');
+      expect(calls[1]![0]).toMatchObject({
+        cursor: { id: 'case-049' },
+        skip: 1,
+      });
+      expect(prisma.notification.createMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads open cases inside the window, live submissions only, ordered by deadline then id', async () => {
+      const { prisma, service } = make();
+      await service.raiseFor(MANAGER, NOW);
+      const arg = prisma.replacementCase.findMany.mock.calls[0]![0];
+      expect(arg.where.status).toBe('OPEN');
+      expect(arg.where.deadlineOn).toEqual({ lte: day(3) });
+      expect(arg.where.originalJoining.AND[0]).toEqual(joiningScope(MANAGER));
+      expect(arg.where.originalJoining.AND[1]).toHaveProperty('submission');
+      expect(arg.orderBy).toEqual([{ deadlineOn: 'asc' }, { id: 'asc' }]);
+    });
+
+    it('writes nothing for an empty page', async () => {
+      const { prisma, service } = make();
+      expect(await service.raiseFor(MANAGER, NOW)).toBe(0);
+      expect(prisma.notification.createMany).not.toHaveBeenCalled();
+    });
+
+    it('counts a deadline on the India day: due today at 01:30 IST on 16 Nov', async () => {
+      const { prisma, service } = make();
+      prisma.replacementCase.findMany.mockResolvedValue([
+        { ...staffCase('case-1', 0), deadlineOn: toDbDate('2026-11-16') },
+      ]);
+      await service.raiseFor(MANAGER, new Date('2026-11-15T20:00:00Z'));
+      const data = prisma.notification.createMany.mock.calls[0]![0].data as {
+        kind: string;
+        documentKey: string;
+        message: string;
+      }[];
+      // Level 0 and no overdue alert: it is due today, not overdue.
+      expect(data.map((d) => d.documentKey)).toEqual(['replacement:case-1:0']);
+      expect(data[0]!.message).toContain('due today or overdue');
+    });
+
+    it('alerts the Owner of a long-missed deadline once, keyed without a level', async () => {
+      const { prisma, service } = make();
+      prisma.replacementCase.findMany.mockResolvedValue([
+        staffCase('case-1', -30),
+      ]);
+      await service.raiseFor({ id: 'boss', agencyId: 'a', role: 'BOSS' }, NOW);
+      const data = prisma.notification.createMany.mock.calls[0]![0].data as {
+        userId: string;
+        kind: string;
+        documentKey: string;
+        message: string;
+      }[];
+      expect(data).toEqual([
+        expect.objectContaining({
+          userId: 'boss',
+          kind: 'REPLACEMENT_DEADLINE',
+          documentKey: 'replacement:case-1:0',
+        }),
+        {
+          userId: 'boss',
+          kind: 'REPLACEMENT_OVERDUE',
+          documentKey: 'replacement-overdue:case-1',
+          message:
+            'Replacement for Deepa at Acme missed its deadline. Decide whether the vendor owes a liability on the payout.',
+        },
+      ]);
+    });
+
+    it('skips a case beyond the window without writing', async () => {
+      const { prisma, service } = make();
+      prisma.replacementCase.findMany.mockResolvedValue([
+        staffCase('case-1', 4),
+      ]);
+      expect(await service.raiseFor(MANAGER, NOW)).toBe(0);
+      expect(prisma.notification.createMany).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('ReplacementNoticesService, gaps (r2-11)', () => {
+  const NOW = new Date('2026-11-15T06:00:00Z');
+  const TODAY = indiaDay(NOW);
+  const day = (days: number) => toDbDate(addDays(TODAY, days));
+  /** A case row that both sweeps can read: the vendor's candidate and the staff's client. */
+  const bothCase = (id: string, days: number, published = false) => ({
+    id,
+    deadlineOn: day(days),
+    originalJoining: {
+      submission: {
+        candidate: { name: 'Deepa', vendorId: 'v1' },
+        requirement: {
+          id: 'r1',
+          title: 'Telecaller',
+          publishedToVendors: published,
+          client: { name: 'Acme' },
+        },
+      },
+    },
+  });
+  function withVendor(archivedAt: Date | null = null) {
+    const createManyAndReturn = vi.fn(({ data }: { data: object[] }) =>
+      Promise.resolve(data),
+    );
+    const made = make({
+      vendor: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { id: 'v1', agencyId: 'a', archivedAt, logins: [] },
+          ]),
+      },
+      vendorNotification: { createManyAndReturn },
+      notificationEmail: { createMany: vi.fn() },
+    });
+    return { ...made, createManyAndReturn };
+  }
+
+  describe('raiseDue', () => {
+    it('adds the vendor notices and the staff notices into one count', async () => {
+      const { prisma, service, createManyAndReturn } = withVendor();
+      prisma.replacementCase.findFirst.mockResolvedValue({ id: 'case-1' });
+      prisma.replacementCase.findMany.mockResolvedValue([
+        bothCase('case-1', 1),
+      ]);
+      prisma.user.findMany.mockResolvedValue([
+        { id: 'mgr', role: 'MANAGER', agencyId: 'a' },
+      ]);
+      prisma.notification.createMany.mockResolvedValue({ count: 1 });
+      expect(await service.raiseDue(NOW)).toBe(2);
+      expect(createManyAndReturn).toHaveBeenCalledTimes(1);
+      expect(prisma.notification.createMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs neither the vendor sweep nor the staff walk when no case is open inside the window', async () => {
+      const { prisma, service } = make();
+      prisma.replacementCase.findFirst.mockResolvedValue(null);
+      expect(await service.raiseDue(NOW)).toBe(0);
+      expect(prisma.replacementCase.findMany).not.toHaveBeenCalled();
+      expect(prisma.user.findMany).not.toHaveBeenCalled();
+    });
+
+    it('looks for an open case due within 3 days with the same bound as the sweeps', async () => {
+      const { prisma, service } = make();
+      await service.raiseDue(NOW);
+      expect(prisma.replacementCase.findFirst).toHaveBeenCalledWith({
+        where: { status: 'OPEN', deadlineOn: { lte: day(3) } },
+        select: { id: true },
+      });
+    });
+  });
+
+  describe('raiseVendors', () => {
+    it('reads no job visibility override when no candidate job is published to vendors', async () => {
+      const { prisma, service, createManyAndReturn } = withVendor();
+      prisma.replacementCase.findMany.mockResolvedValue([
+        bothCase('case-1', 1, false),
+      ]);
+      await service.raiseVendors(NOW);
+      expect(prisma.vendorVisibilityOverride.findMany).not.toHaveBeenCalled();
+      const data = createManyAndReturn.mock.calls[0]![0].data as {
+        message: string;
+      }[];
+      expect(data[0]!.message).not.toContain('Telecaller');
+    });
+
+    it('reads the override and names the job when the job is published and not held back', async () => {
+      const { prisma, service, createManyAndReturn } = withVendor();
+      prisma.replacementCase.findMany.mockResolvedValue([
+        bothCase('case-1', 1, true),
+      ]);
+      await service.raiseVendors(NOW);
+      expect(prisma.vendorVisibilityOverride.findMany).toHaveBeenCalledTimes(1);
+      const data = createManyAndReturn.mock.calls[0]![0].data as {
+        message: string;
+      }[];
+      expect(data[0]!.message).toContain('the Telecaller placement');
+    });
+
+    it('narrows an empty vendor list to nothing', async () => {
+      const { prisma, service, createManyAndReturn } = withVendor();
+      expect(await service.raiseVendors(NOW, [])).toBe(0);
+      const where = prisma.replacementCase.findMany.mock.calls[0]![0].where;
+      expect(where.originalJoining.submission.AND[1]).toEqual({
+        candidate: { vendorId: { in: [] } },
+      });
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it('keeps reading after a full page whose cases are all outside the window', async () => {
+      const { prisma, service, createManyAndReturn } = withVendor();
+      const far = Array.from({ length: 50 }, (_, i) =>
+        bothCase(`case-${String(i).padStart(3, '0')}`, 10),
+      );
+      prisma.replacementCase.findMany
+        .mockResolvedValueOnce(far)
+        .mockResolvedValueOnce([]);
+      expect(await service.raiseVendors(NOW)).toBe(0);
+      expect(prisma.replacementCase.findMany).toHaveBeenCalledTimes(2);
+      expect(prisma.replacementCase.findMany.mock.calls[1]![0]).toMatchObject({
+        cursor: { id: 'case-049' },
+        skip: 1,
+      });
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+    });
+
+    it('writes no notice for an archived vendor', async () => {
+      const { prisma, service, createManyAndReturn } = withVendor(
+        new Date('2026-11-01T00:00:00Z'),
+      );
+      prisma.replacementCase.findMany.mockResolvedValue([
+        bothCase('case-1', 1),
+      ]);
+      expect(await service.raiseVendors(NOW)).toBe(0);
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('raiseFor', () => {
+    const MANAGER = { id: 'mgr', agencyId: 'a', role: 'MANAGER' as const };
+
+    it('writes level 0 and no overdue alert at 00:00 IST on the due day', async () => {
+      const { prisma, service } = make();
+      // 18:30 UTC on 15 Nov is 00:00 IST on 16 Nov; the deadline is 16 Nov.
+      prisma.replacementCase.findMany.mockResolvedValue([
+        { ...bothCase('case-1', 0), deadlineOn: toDbDate('2026-11-16') },
+      ]);
+      await service.raiseFor(MANAGER, new Date('2026-11-15T18:30:00Z'));
+      const data = prisma.notification.createMany.mock.calls[0]![0].data as {
+        documentKey: string;
+      }[];
+      expect(data.map((d) => d.documentKey)).toEqual(['replacement:case-1:0']);
+    });
+
+    it('is still one day out one minute before 00:00 IST', async () => {
+      const { prisma, service } = make();
+      prisma.replacementCase.findMany.mockResolvedValue([
+        { ...bothCase('case-1', 0), deadlineOn: toDbDate('2026-11-16') },
+      ]);
+      await service.raiseFor(MANAGER, new Date('2026-11-15T18:29:00Z'));
+      const data = prisma.notification.createMany.mock.calls[0]![0].data as {
+        documentKey: string;
+      }[];
+      expect(data.map((d) => d.documentKey)).toEqual(['replacement:case-1:1']);
+    });
+
+    it("binds a Recruiter's read and write to their own joinings", async () => {
+      const { prisma, service } = make();
+      const rec = { id: 'rec', agencyId: 'a', role: 'RECRUITER' as const };
+      prisma.replacementCase.findMany.mockResolvedValue([
+        bothCase('case-1', 1),
+      ]);
+      await service.raiseFor(rec, NOW);
+      const where = prisma.replacementCase.findMany.mock.calls[0]![0].where;
+      expect(where.originalJoining.AND[0]).toEqual(joiningScope(rec));
+      expect(JSON.stringify(where.originalJoining.AND[0])).toContain(
+        '"ownerId":"rec"',
+      );
+      const arg = prisma.notification.createMany.mock.calls[0]![0];
+      expect(arg.data).toEqual([
+        expect.objectContaining({
+          userId: 'rec',
+          kind: 'REPLACEMENT_DEADLINE',
+        }),
+      ]);
+    });
+
+    it('keeps reading after a full page whose cases are all outside the window', async () => {
+      const { prisma, service } = make();
+      const far = Array.from({ length: 50 }, (_, i) =>
+        bothCase(`case-${String(i).padStart(3, '0')}`, 10),
+      );
+      prisma.replacementCase.findMany
+        .mockResolvedValueOnce(far)
+        .mockResolvedValueOnce([]);
+      expect(await service.raiseFor(MANAGER, NOW)).toBe(0);
+      expect(prisma.replacementCase.findMany).toHaveBeenCalledTimes(2);
+      expect(prisma.notification.createMany).not.toHaveBeenCalled();
+    });
+  });
+});

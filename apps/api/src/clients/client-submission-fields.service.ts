@@ -36,7 +36,9 @@ export class ClientSubmissionFieldsService {
       select: { requiredSubmissionFields: true },
     });
     if (!client) throw new NotFoundException(CLIENT_NOT_FOUND);
-    return { fields: normalizeSubmissionFields(client.requiredSubmissionFields) };
+    return {
+      fields: normalizeSubmissionFields(client.requiredSubmissionFields),
+    };
   }
 
   async set(

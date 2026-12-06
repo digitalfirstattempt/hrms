@@ -17,6 +17,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
 import { createNotifications } from '../common/create-notifications.js';
 import {
+  addDays,
   daysBetween,
   fromDbDate,
   indiaDay,
@@ -634,7 +635,7 @@ export class FeeRevisionsService {
   ): Promise<SyncDueResult> {
     const today = indiaDay(now);
     const pageSize = options.pageSize ?? SYNC_PAGE_SIZE;
-    const from = new Date(toDbDate(today).getTime() - 86_400_000);
+    const from = toDbDate(addDays(today, -1));
     const result: SyncDueResult = { updated: 0, failed: 0 };
     let after: string | undefined;
     for (;;) {

@@ -1,9 +1,6 @@
 import type { CommercialTerms } from '@fa/shared';
 import { fromDbDate, monthEndOf, toDbDate } from '../common/date-only.js';
-import type {
-  ClientServiceType,
-  Prisma,
-} from '../generated/prisma/client.js';
+import type { ClientServiceType, Prisma } from '../generated/prisma/client.js';
 
 type Db = Pick<Prisma.TransactionClient, 'clientAgreement'>;
 

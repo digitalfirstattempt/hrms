@@ -28,6 +28,11 @@ const DELIVERY_SELECT = {
   integration: { select: { id: true, targetUrl: true, secretCipher: true } },
 } as const;
 type Due = Prisma.WebhookDeliveryGetPayload<{ select: typeof DELIVERY_SELECT }>;
+/** How one send went: a 2xx answer, a failure worth retrying, or one that ends the delivery at once. */
+type TryResult =
+  | { kind: 'delivered'; status: number }
+  | { kind: 'retry'; status: number | null; message: string }
+  | { kind: 'final'; message: string };
 
 /** Something else that reacts to an event once `emit` has queued it (workflow automation, T-871, D-319). */
 export type EventListener = (
@@ -110,16 +115,16 @@ export class WebhookDeliveryService {
           `Webhook queue full for ${full.size} integration(s); dropped ${event}.`,
         );
       }
+      const open = ids.filter((id) => !full.has(id));
+      if (open.length === 0) return;
       const now = new Date();
       await this.prisma.webhookDelivery.createMany({
-        data: ids
-          .filter((id) => !full.has(id))
-          .map((integrationId) => ({
-            integrationId,
-            event,
-            payload: data,
-            nextAttemptAt: now,
-          })),
+        data: open.map((integrationId) => ({
+          integrationId,
+          event,
+          payload: data,
+          nextAttemptAt: now,
+        })),
       });
     } catch (error) {
       this.logger.error(
@@ -192,47 +197,55 @@ export class WebhookDeliveryService {
     });
     if (claimed.count === 0) return false;
     const attempts = row.attempts + 1;
-    try {
-      const { status } = await this.send(row, now);
-      if (status >= 200 && status < 300) {
-        await this.finish(row.id, attempts, {
-          status: 'DELIVERED',
-          lastStatusCode: status,
-          lastError: null,
-          deliveredAt: new Date(),
-        });
-      } else {
-        await this.fail(
-          row.id,
-          attempts,
-          now,
-          status,
-          `The receiver answered ${status}.`,
-        );
-      }
-    } catch (error) {
-      if (error instanceof SecretUnreadable) {
-        await this.finish(row.id, attempts, {
-          status: 'FAILED',
-          lastStatusCode: null,
-          lastError: error.message,
-        });
-      } else if (error instanceof TransportError) {
-        await this.fail(row.id, attempts, now, null, error.message);
-      } else {
-        this.logger.error(
-          `Webhook try failed: ${error instanceof Error ? error.name : 'unknown error'}`,
-        );
-        await this.fail(
-          row.id,
-          attempts,
-          now,
-          null,
-          'The delivery could not be sent.',
-        );
-      }
+    const result = await this.tryOnce(row, now);
+    // Recording happens outside the try that sends: a database error while saving a 2xx answer must not be treated as a
+    // failed try (it would schedule a second send of a delivery the receiver already has). The row is left claimed and a
+    // saving error reaches `runDue`, which logs it.
+    if (result.kind === 'delivered') {
+      await this.finish(row.id, attempts, {
+        status: 'DELIVERED',
+        lastStatusCode: result.status,
+        lastError: null,
+        deliveredAt: new Date(),
+      });
+    } else if (result.kind === 'final') {
+      await this.finish(row.id, attempts, {
+        status: 'FAILED',
+        lastStatusCode: null,
+        lastError: result.message,
+      });
+    } else {
+      await this.fail(row.id, attempts, now, result.status, result.message);
     }
     return true;
+  }
+
+  /** Sends once and says how it went. Never throws: every send failure becomes a result. */
+  private async tryOnce(row: Due, now: Date): Promise<TryResult> {
+    try {
+      const { status } = await this.send(row, now);
+      if (status >= 200 && status < 300) return { kind: 'delivered', status };
+      return {
+        kind: 'retry',
+        status,
+        message: `The receiver answered ${status}.`,
+      };
+    } catch (error) {
+      if (error instanceof SecretUnreadable) {
+        return { kind: 'final', message: error.message };
+      }
+      if (error instanceof TransportError) {
+        return { kind: 'retry', status: null, message: error.message };
+      }
+      this.logger.error(
+        `Webhook try failed: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+      return {
+        kind: 'retry',
+        status: null,
+        message: 'The delivery could not be sent.',
+      };
+    }
   }
 
   private async send(row: Due, now: Date): Promise<{ status: number }> {
