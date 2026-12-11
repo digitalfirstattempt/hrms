@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { answerGets, apiOk, apiRefused, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
+import { answerGets, apiOk, apiRefused, openPickers, pageOf, pickerText, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
 import { AssignAssetForm } from "./assign-asset-form";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -52,10 +52,11 @@ describe("AssignAssetForm asset picker", () => {
     answerGets(api.GET, { "/assets": (q) => apiOk(q.q ? pageOf([asset(42)], 1, 1) : pageOf([asset(1)], 1, 1)) });
     renderForm();
     fireEvent.click(await screen.findByRole("button", { name: /LAP-1/ }));
+    openPickers();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "lap-42" } });
     await screen.findByRole("button", { name: /LAP-42/ });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("LAP-1");
-    expect((screen.getByRole("button", { name: "Assign" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(pickerText()).toContain("LAP-1");
+    expect((screen.getByRole("button", { name: "Assign", hidden: true }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("says nothing is in stock on an empty list, and nothing matches on an empty search", async () => {

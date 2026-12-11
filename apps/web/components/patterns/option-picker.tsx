@@ -1,12 +1,13 @@
 "use client";
 
 import type { ClientFeeCtcBasis } from "@fa/shared";
-import { Check, Search } from "lucide-react";
+import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
@@ -89,9 +90,11 @@ export function useLoadWhenVisible(target: HTMLElement | null, enabled: boolean,
 }
 
 /**
- * A search box with its matches as a list of choices; the chosen one is marked, and stays named under the list when the
- * loaded page doesn't hold it. With `onLoadMore` the list scrolls and asks for the next page when its end comes into view
- * (or on "Show more"), so every row of a `Page<T>` list is reachable (T-2444, D-22444).
+ * A drop-down search (T-2454, D-22454): the field shows the chosen option (or the placeholder) like a select; opening it shows
+ * a search box and the matches below it, a page at a time with the next page on scroll (or "Show more"), so every row of a
+ * `Page<T>` list is reachable (T-2444, D-22444). Choosing a row closes it. Keys: Down from the search box moves into the
+ * matches and Up/Down walk them, Enter in the search box takes the first match, Escape closes. The search text is cleared when
+ * it closes, so the next open starts from the full list.
  */
 export function OptionPicker({
   id,
@@ -129,74 +132,119 @@ export function OptionPicker({
   /** The next page is on its way. */
   isLoadingMore?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
   const [moreButton, setMoreButton] = useState<HTMLButtonElement | null>(null);
+  const list = useRef<HTMLUListElement | null>(null);
   const canLoadMore = hasMore && onLoadMore !== undefined && !isLoadingMore;
   useLoadWhenVisible(moreButton, canLoadMore, onLoadMore);
+
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) onType("");
+  };
+  const choose = (option: PickerOption) => {
+    onSelect(option);
+    onOpenChange(false);
+  };
+  /** The match buttons in the list, in order, for the arrow keys. */
+  const rows = () => [...(list.current?.querySelectorAll<HTMLButtonElement>("button[data-option]") ?? [])];
+  const onSearchKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    // The picker usually sits in a longer form: Enter in the search box must not submit it.
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const first = options?.[0];
+      if (first) choose(first);
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      rows()[0]?.focus();
+    }
+  };
+  const onRowKey = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const all = rows();
+    all[event.key === "ArrowDown" ? Math.min(index + 1, all.length - 1) : Math.max(index - 1, 0)]?.focus();
+  };
+
   return (
     <Field id={id} label={label} required={required} error={error}>
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          id={id}
-          type="search"
-          value={typed}
-          onChange={(e) => onType(e.target.value)}
-          // The picker usually sits in a longer form: Enter in the search box must not submit it.
-          onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
-          placeholder={placeholder}
-          className="pl-8"
-          {...invalidProps(id, error ?? null)}
-        />
-      </div>
-      {loadError ? (
-        <ErrorNote size="xs">
-          {errorMessage(loadError)}
-        </ErrorNote>
-      ) : isPending ? (
-        <div className="grid gap-1">
-          <Skeleton className="h-10" />
-          <Skeleton className="h-10" />
-        </div>
-      ) : !options || options.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{emptyHint}</p>
-      ) : (
-        <div className="grid max-h-80 gap-1 overflow-y-auto">
-        <ul aria-label={`${label} matches`} className="grid gap-1">
-          {options.map((option) => {
-            const isSelected = selected?.id === option.id;
-            return (
-              <li key={option.id}>
-                <button
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => onSelect(option)}
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
-                    isSelected && "border-primary bg-primary-soft hover:bg-primary-soft",
-                  )}
-                >
-                  <span className="grid min-w-0 flex-1">
-                    <span className="truncate text-sm font-medium">{option.title}</span>
-                    <span className="truncate text-xs text-muted-foreground">{option.detail}</span>
-                  </span>
-                  {isSelected && <Check className="size-4 shrink-0 text-primary" aria-hidden />}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        {hasMore && onLoadMore && (
-          <Button ref={setMoreButton} type="button" variant="ghost" size="sm" disabled={isLoadingMore} onClick={() => onLoadMore()}>
-            {isLoadingMore ? "Loading more…" : "Show more"}
+      <Popover open={open} onOpenChange={onOpenChange} modal>
+        <PopoverTrigger asChild>
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            role="combobox"
+            data-option-picker=""
+            aria-expanded={open}
+            aria-haspopup="listbox"
+            className="h-auto min-h-9 w-full justify-between gap-2 px-3 py-2 text-left font-normal"
+            {...invalidProps(id, error ?? null)}
+          >
+            {selected ? (
+              <span className="grid min-w-0">
+                <span className="truncate text-sm font-medium">{selected.title}</span>
+                <span className="truncate text-xs text-muted-foreground">{selected.detail}</span>
+              </span>
+            ) : (
+              <span className="truncate text-muted-foreground">{placeholder}</span>
+            )}
+            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </Button>
-        )}
-        </div>
-      )}
-      {selected && !options?.some((o) => o.id === selected.id) && (
-        <p className="text-xs text-muted-foreground">
-          Chosen: <span className="font-medium text-foreground">{selected.title}</span> · {selected.detail}
-        </p>
-      )}
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 gap-0 p-0">
+          <div className="relative border-b p-2">
+            <Search className="pointer-events-none absolute top-1/2 left-4.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" aria-label={`Search ${label}`} value={typed} onChange={(e) => onType(e.target.value)} onKeyDown={onSearchKey} placeholder={placeholder} className="pl-8" />
+          </div>
+          <div className="max-h-60 overflow-y-auto p-1">
+            {loadError ? (
+              <ErrorNote size="xs">{errorMessage(loadError)}</ErrorNote>
+            ) : isPending ? (
+              <div className="grid gap-1">
+                <Skeleton className="h-10" />
+                <Skeleton className="h-10" />
+              </div>
+            ) : !options || options.length === 0 ? (
+              <p className="p-2 text-xs text-muted-foreground">{emptyHint}</p>
+            ) : (
+              <>
+                <ul ref={list} aria-label={`${label} matches`} className="grid gap-0.5">
+                  {options.map((option, index) => {
+                    const isSelected = selected?.id === option.id;
+                    return (
+                      <li key={option.id}>
+                        <button
+                          type="button"
+                          data-option
+                          aria-pressed={isSelected}
+                          onClick={() => choose(option)}
+                          onKeyDown={(event) => onRowKey(event, index)}
+                          className={cn(
+                            "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50",
+                            isSelected && "bg-primary-soft hover:bg-primary-soft",
+                          )}
+                        >
+                          <span className="grid min-w-0 flex-1">
+                            <span className="truncate text-sm font-medium">{option.title}</span>
+                            <span className="truncate text-xs text-muted-foreground">{option.detail}</span>
+                          </span>
+                          {isSelected && <Check className="size-4 shrink-0 text-primary" aria-hidden />}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {hasMore && onLoadMore && (
+                  <Button ref={setMoreButton} type="button" variant="ghost" size="sm" className="mt-1 w-full" disabled={isLoadingMore} onClick={() => onLoadMore()}>
+                    {isLoadingMore ? "Loading more…" : "Show more"}
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
     </Field>
   );
 }

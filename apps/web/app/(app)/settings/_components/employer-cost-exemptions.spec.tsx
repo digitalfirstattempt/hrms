@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { answerGets, apiOk, apiRefused, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
+import { answerGets, apiOk, apiRefused, openPickers, pageOf, pickerText, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
 import { EmployerCostExemptions } from "./employer-cost-exemptions";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -51,9 +51,10 @@ describe("EmployerCostExemptions person picker", () => {
     answerGets(api.GET, { "/employees": (q) => apiOk(q.q ? pageOf([person(42)], 1, 1) : pageOf([person(1)], 1, 1)) });
     renderWithQuery(<EmployerCostExemptions canEdit />);
     fireEvent.click(await screen.findByRole("button", { name: /Deepa 1/ }));
+    openPickers();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "deepa 42" } });
     await screen.findByRole("button", { name: /Deepa 42/ });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa 1");
+    expect(pickerText()).toContain("Deepa 1");
   });
 
   it("shows no picker to a reader who may not edit", async () => {

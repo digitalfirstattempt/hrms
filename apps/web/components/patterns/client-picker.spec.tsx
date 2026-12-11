@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
+import { openPickers, pickerText } from "@/lib/testing/paged-picker";
 import { ClientPicker } from "./client-picker";
 import type { PickerOption } from "./option-picker";
 
@@ -22,6 +23,7 @@ function renderPicker(selected: PickerOption | null = null) {
       <ClientPicker selected={selected} onSelect={onSelect} />
     </QueryClientProvider>,
   );
+  openPickers();
   return { onSelect };
 }
 
@@ -71,7 +73,7 @@ describe("ClientPicker", () => {
     api.GET.mockResolvedValue(ok(page(1, 300, [1, 2])));
     renderPicker({ id: "c250", title: "Deepa Client 250", detail: "Retail · Pune" });
     await screen.findByRole("button", { name: /Deepa Client 1/ });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa Client 250");
+    expect(pickerText()).toContain("Deepa Client 250");
   });
 
   it("passes the chosen client with its fee basis", async () => {

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { answerGets, apiOk, apiRefused, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
+import { answerGets, apiOk, apiRefused, openPickers, pageOf, pickerText, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
 import { AutomationPersonPicker } from "./automation-person-picker";
 
 const api = vi.hoisted(() => ({ GET: vi.fn() }));
@@ -56,7 +56,7 @@ describe("AutomationPersonPicker", () => {
     answerGets(api.GET, { "/employees": () => apiOk(pageOf([person(1)], 1, 300)) });
     renderPicker({ id: "u250", title: "Deepa 250", detail: "Team lead" });
     await screen.findByRole("button", { name: /Deepa 1/ });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa 250");
+    expect(pickerText()).toContain("Deepa 250");
   });
 
   it("passes the chosen person", async () => {

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
+import { openPickers, pickerText } from "@/lib/testing/paged-picker";
 import type { PickerOption } from "./option-picker";
 import { RequirementPicker } from "./requirement-picker";
 
@@ -22,6 +23,7 @@ function renderPicker(props: { clientId?: string; selected?: PickerOption | null
       <RequirementPicker selected={props.selected ?? null} onSelect={onSelect} clientId={props.clientId} />
     </QueryClientProvider>,
   );
+  openPickers();
   return { onSelect };
 }
 
@@ -71,7 +73,7 @@ describe("RequirementPicker", () => {
     api.GET.mockResolvedValue(ok(page(1, 50, [1])));
     renderPicker({ selected: { id: "r40", title: "Deepa Role 40", detail: "REQ-0040 · Deepa Traders" } });
     await screen.findByRole("button", { name: /Deepa Role 1/ });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa Role 40");
+    expect(pickerText()).toContain("Deepa Role 40");
   });
 
   it("shows the client-specific empty hint and the general one", async () => {

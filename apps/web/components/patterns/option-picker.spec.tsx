@@ -3,13 +3,14 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
+import { openPickers, pickerText } from "@/lib/testing/paged-picker";
 import { OptionPicker, nextPickerPage, pagedPicker, useSettledSearch, type PickerOption } from "./option-picker";
 
 const deepa: PickerOption = { id: "c1", title: "Deepa Traders", detail: "Retail · Pune" };
 const other: PickerOption = { id: "c2", title: "Deepa Foods", detail: "Food · Delhi" };
 
 type Props = Partial<Parameters<typeof OptionPicker>[0]>;
-function renderPicker(props: Props = {}) {
+function renderPicker(props: Props = {}, { open = true }: { open?: boolean } = {}) {
   const onSelect = vi.fn();
   const onType = vi.fn();
   const utils = render(
@@ -28,6 +29,7 @@ function renderPicker(props: Props = {}) {
       {...props}
     />,
   );
+  if (open) openPickers();
   return { ...utils, onSelect, onType };
 }
 
@@ -132,14 +134,40 @@ describe("useSettledSearch", () => {
   });
 });
 
-describe("OptionPicker", () => {
-  it("lists the options and marks the chosen one", () => {
-    const { onSelect } = renderPicker({ selected: deepa });
-    expect(screen.getByRole("button", { name: /Deepa Traders/ }).getAttribute("aria-pressed")).toBe("true");
+describe("OptionPicker as a drop-down (T-2454)", () => {
+  it("is closed to begin with: the field shows the placeholder and no matches", () => {
+    renderPicker({}, { open: false });
+    const field = screen.getByRole("combobox", { name: /Client/ });
+    expect(field.textContent).toContain("Search");
+    expect(field.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("opens on a click with the search box and the matches under the field", () => {
+    renderPicker({}, { open: false });
+    fireEvent.click(screen.getByRole("combobox", { name: /Client/ }));
+    expect(screen.getByRole("searchbox", { name: "Search Client" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Client matches" })).toBeTruthy();
+    // An open drop-down hides the rest of the page from the accessibility tree, the field included.
+    expect(screen.getByRole("combobox", { name: /Client/, hidden: true }).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("shows the chosen option on the field, and marks it in the list", () => {
+    renderPicker({ selected: deepa });
+    expect(pickerText()).toContain("Deepa Traders");
+    expect(pickerText()).toContain("Retail · Pune");
+    expect(screen.getByRole("button", { name: /Deepa Traders/, hidden: true, pressed: true })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Deepa Foods/ }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("choosing a match selects it and closes the drop-down", () => {
+    const { onSelect, onType } = renderPicker();
     fireEvent.click(screen.getByRole("button", { name: /Deepa Foods/ }));
     expect(onSelect).toHaveBeenCalledWith(other);
-    expect(screen.queryByText(/Chosen:/)).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    // The search text is cleared on close, so the next open lists everything again.
+    expect(onType).toHaveBeenCalledWith("");
   });
 
   it("passes typing to onType and keeps Enter from submitting the form", () => {
@@ -152,26 +180,71 @@ describe("OptionPicker", () => {
     expect(enter.defaultPrevented).toBe(true);
   });
 
+  it("Enter in the search box takes the first match", () => {
+    const { onSelect } = renderPicker();
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith(deepa);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
+  it("Enter with no matches selects nothing and keeps it open", () => {
+    const { onSelect } = renderPicker({ options: [] });
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+  });
+
+  it("Down from the search box moves into the matches, and Up and Down walk them, stopping at both ends", () => {
+    renderPicker();
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "ArrowDown" });
+    const traders = screen.getByRole("button", { name: /Deepa Traders/ });
+    const foods = screen.getByRole("button", { name: /Deepa Foods/ });
+    expect(document.activeElement).toBe(traders);
+    fireEvent.keyDown(traders, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(traders);
+    fireEvent.keyDown(traders, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(foods);
+    fireEvent.keyDown(foods, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(foods);
+    fireEvent.keyDown(foods, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(traders);
+  });
+
+  it("other keys on a match do nothing", () => {
+    renderPicker();
+    const traders = screen.getByRole("button", { name: /Deepa Traders/ });
+    traders.focus();
+    fireEvent.keyDown(traders, { key: "a" });
+    expect(document.activeElement).toBe(traders);
+  });
+
+  it("Escape closes it and clears the search text", () => {
+    const { onType } = renderPicker();
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(onType).toHaveBeenCalledWith("");
+  });
+
   it("names the chosen value when the loaded page doesn't hold it", () => {
     const far: PickerOption = { id: "c999", title: "Deepa Logistics", detail: "Transport · Chennai" };
     renderPicker({ selected: far });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa Logistics");
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Transport · Chennai");
+    expect(pickerText()).toContain("Deepa Logistics");
+    expect(pickerText()).toContain("Transport · Chennai");
   });
 
   it("names the chosen value while the list is empty or still loading", () => {
     const { rerender } = renderPicker({ selected: deepa, options: [] });
     expect(screen.getByText("Nothing matches.")).toBeTruthy();
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa Traders");
+    expect(pickerText()).toContain("Deepa Traders");
     rerender(
       <OptionPicker id="clientId" label="Client" placeholder="Search" selected={deepa} onSelect={vi.fn()} typed="" onType={vi.fn()} loadError={null} isPending options={undefined} emptyHint="Nothing matches." />,
     );
-    expect(screen.getByText(/Chosen:/)).toBeTruthy();
+    expect(pickerText()).toContain("Deepa Traders");
   });
 
   it("shows skeletons while the first page loads", () => {
-    const { container } = renderPicker({ isPending: true, options: undefined });
-    expect(container.querySelectorAll("[data-slot='skeleton']").length).toBe(2);
+    renderPicker({ isPending: true, options: undefined });
+    expect(document.querySelectorAll("[data-slot='skeleton']").length).toBe(2);
     expect(screen.queryByRole("list")).toBeNull();
   });
 
@@ -187,6 +260,14 @@ describe("OptionPicker", () => {
     expect(screen.queryByRole("list")).toBeNull();
   });
 
+  it("marks the field invalid and shows the error sentence", () => {
+    renderPicker({ error: "Choose the client." }, { open: false });
+    expect(screen.getByRole("combobox", { name: /Client/ }).getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Choose the client.")).toBeTruthy();
+  });
+});
+
+describe("OptionPicker paging", () => {
   it("offers Show more only when there are more rows and a loader", () => {
     const onLoadMore = vi.fn();
     const { rerender } = renderPicker({ hasMore: false, onLoadMore });

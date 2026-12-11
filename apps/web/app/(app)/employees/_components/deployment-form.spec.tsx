@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clientCode } from "@/lib/codes";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { answerGets, apiOk, apiRefused, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
+import { answerGets, apiOk, apiRefused, openPickers, pageOf, pickerText, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
 import { DeploymentForm } from "./deployment-form";
 import type { Deployment } from "./queries";
 
@@ -54,9 +54,10 @@ describe("DeploymentForm client picker", () => {
     answerGets(api.GET, { "/clients": (q) => apiOk(q.q ? pageOf([client(42)], 1, 1) : pageOf([client(1)], 1, 1)) });
     renderForm();
     fireEvent.click(await screen.findByRole("button", { name: /Deepa Client 1/ }));
+    openPickers();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "deepa 42" } });
     await screen.findByRole("button", { name: /Deepa Client 42/ });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa Client 1");
+    expect(pickerText()).toContain("Deepa Client 1");
     expect(api.GET).toHaveBeenCalledWith("/clients/{clientId}/agreements", { params: { path: { clientId: "c1" }, query: { page: 1 } } });
   });
 

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { answerGets, apiOk, apiRefused, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
+import { answerGets, apiOk, apiRefused, openPickers, pageOf, pickerText, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
 import { RequirementVisibilityAccess } from "./requirement-visibility-access";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), POST: vi.fn() }));
@@ -24,6 +24,7 @@ async function openVendorPicker() {
   await user.click(await screen.findByRole("button", { name: "Add an override" }));
   await user.click(screen.getByRole("combobox", { name: "Applies to" }));
   await user.click(await screen.findByRole("option", { name: "One vendor" }));
+  openPickers();
 }
 
 beforeEach(() => {
@@ -71,9 +72,10 @@ describe("RequirementVisibilityAccess vendor picker", () => {
     answer((q) => apiOk(q.q ? pageOf([vendor(42)], 1, 1) : pageOf([vendor(1)], 1, 1)));
     await openVendorPicker();
     fireEvent.click(await screen.findByRole("button", { name: /Deepa Vendor 1/ }));
+    openPickers();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "deepa 42" } });
     await screen.findByRole("button", { name: /Deepa Vendor 42/ });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa Vendor 1");
+    expect(pickerText()).toContain("Deepa Vendor 1");
   });
 
   it("says no vendor matches on an empty page", async () => {

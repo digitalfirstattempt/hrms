@@ -1,12 +1,13 @@
 "use client";
 
 import { ROLE_LABEL } from "@fa/shared";
-import { X } from "lucide-react";
+import { ChevronsUpDown, Search, X } from "lucide-react";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { pagedPicker, useLoadWhenVisible, useSettledSearch } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { vendorCode } from "@/lib/codes";
@@ -104,6 +105,11 @@ function VendorChoice({ chosen, onToggle }: { chosen: Chosen; onToggle: (id: str
   );
 }
 
+/**
+ * One multi-select drop-down (T-2454, D-22454): the field says how many are chosen; opening it shows a search box and the
+ * matches as ticks, a page at a time with the next page on scroll or "Show more". It stays open while people are ticked, and
+ * clears the search text when it closes. Everyone ticked also shows as a chip under the fields (`ChosenChips`).
+ */
 function CheckList({
   legend,
   searchLabel,
@@ -131,45 +137,63 @@ function CheckList({
   isLoadingMore: boolean;
   emptyHint: string;
 }) {
+  const [open, setOpen] = useState(false);
   const [moreButton, setMoreButton] = useState<HTMLButtonElement | null>(null);
   useLoadWhenVisible(moreButton, hasMore && !isLoadingMore, onLoadMore);
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) onType("");
+  };
   return (
-    <fieldset className="grid gap-2">
-      <legend className="mb-1 text-sm font-medium">
-        {legend} <span className="font-normal text-muted-foreground">({chosen.size} chosen)</span>
-      </legend>
-      <Input type="search" aria-label={searchLabel} placeholder={searchLabel} value={typed} onChange={(e) => onType(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
-      {error ? (
-        <ErrorNote variant="plain" size="xs">
-          {errorMessage(error)}
-        </ErrorNote>
-      ) : choices === undefined ? (
-        <Skeleton className="h-20" />
-      ) : choices.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{emptyHint}</p>
-      ) : (
-        <div className="grid max-h-64 gap-1 overflow-y-auto">
-          <ul className="grid gap-1">
-            {choices.map((c) => (
-              <li key={c.id}>
-                <label className="flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm has-[:checked]:bg-muted">
-                  <input type="checkbox" className="size-4 accent-primary" checked={chosen.has(c.id)} onChange={() => onToggle(c.id, c.label)} />
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{c.label}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{c.detail}</span>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-          {hasMore && (
-            <Button ref={setMoreButton} type="button" variant="ghost" size="sm" disabled={isLoadingMore} onClick={() => onLoadMore()}>
-              {isLoadingMore ? "Loading more…" : "Show more"}
-            </Button>
-          )}
-        </div>
-      )}
-    </fieldset>
+    <div role="group" aria-label={legend} className="grid gap-2">
+      <p className="text-sm font-medium">{legend}</p>
+      <Popover open={open} onOpenChange={onOpenChange} modal>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" role="combobox" data-recipient-picker="" aria-label={chosen.size === 0 ? legend : `${legend}, ${chosen.size} chosen`} aria-expanded={open} aria-haspopup="listbox" className="h-9 w-full justify-between gap-2 px-3 font-normal">
+            <span className={chosen.size === 0 ? "truncate text-muted-foreground" : "truncate"}>{chosen.size === 0 ? searchLabel : `${chosen.size} chosen`}</span>
+            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64 gap-0 p-0">
+          <div className="relative border-b p-2">
+            <Search className="pointer-events-none absolute top-1/2 left-4.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" aria-label={searchLabel} placeholder={searchLabel} value={typed} onChange={(e) => onType(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} className="pl-8" />
+          </div>
+          <div className="max-h-60 overflow-y-auto p-1">
+            {error ? (
+              <ErrorNote variant="plain" size="xs">
+                {errorMessage(error)}
+              </ErrorNote>
+            ) : choices === undefined ? (
+              <Skeleton className="h-20" />
+            ) : choices.length === 0 ? (
+              <p className="p-2 text-xs text-muted-foreground">{emptyHint}</p>
+            ) : (
+              <>
+                <ul aria-label={`${legend} choices`} className="grid gap-0.5">
+                  {choices.map((c) => (
+                    <li key={c.id}>
+                      <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted has-[:checked]:bg-muted">
+                        <input type="checkbox" className="size-4 accent-primary" checked={chosen.has(c.id)} onChange={() => onToggle(c.id, c.label)} />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">{c.label}</span>
+                          <span className="block truncate text-xs text-muted-foreground">{c.detail}</span>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                {hasMore && (
+                  <Button ref={setMoreButton} type="button" variant="ghost" size="sm" className="mt-1 w-full" disabled={isLoadingMore} onClick={() => onLoadMore()}>
+                    {isLoadingMore ? "Loading more…" : "Show more"}
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }
 

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { answerGets, apiOk, apiRefused, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
+import { answerGets, apiOk, apiRefused, openPickers, pageOf, pickerText, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
 import { AssigneePicker } from "./assignee-picker";
 
 const api = vi.hoisted(() => ({ GET: vi.fn() }));
@@ -96,7 +96,7 @@ describe("AssigneePicker (T-2454, T-2444aa)", () => {
     answer(() => people(1, 2));
     renderPicker({ selected: { id: "r250", title: "Deepa 250", detail: "Recruiter" } });
     await screen.findByRole("button", { name: /Deepa 1(?!\d)/ });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa 250");
+    expect(pickerText()).toContain("Deepa 250");
   });
 
   it("says no one is left with no search, and nothing matches with one", async () => {

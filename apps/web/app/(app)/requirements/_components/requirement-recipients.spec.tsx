@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { answerGets, apiOk, apiRefused, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
+import { answerGets, apiOk, apiRefused, closeDropdown, openRecipientPicker, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
 import { RecipientChooser, toggled, type Chosen } from "./requirement-recipients";
 
 const api = vi.hoisted(() => ({ GET: vi.fn() }));
@@ -54,39 +54,67 @@ describe("toggled", () => {
   });
 });
 
+const PEOPLE_GROUP = /Team leads and recruiters/;
+const VENDORS_GROUP = /^Vendors/;
+const checks = (list: string) => within(screen.getByRole("list", { name: list })).getAllByRole("checkbox");
+
 describe("RecipientChooser (T-2454)", () => {
-  it("reads 8 people a page, leaving out those already on the requirement, and 8 active vendors", async () => {
+  it("starts closed: each field says what to choose, and no list has been read", async () => {
     renderWithQuery(<Harness />);
+    expect(screen.getByRole("combobox", { name: "Team leads and recruiters" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("combobox", { name: "Vendors" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("reads 8 people a page, leaving out those already on the requirement, when opened", async () => {
+    renderWithQuery(<Harness />);
+    openRecipientPicker(PEOPLE_GROUP);
     await screen.findByRole("checkbox", { name: /Deepa 1(?!\d)/ });
     expect(queriesTo(api.GET, PEOPLE)).toEqual([{ q: undefined, excludeRequirementId: "req-1", page: 1, pageSize: 8 }]);
+    expect(checks("Team leads and recruiters choices")).toHaveLength(8);
+  });
+
+  it("reads 8 active vendors a page when opened", async () => {
+    renderWithQuery(<Harness />);
+    openRecipientPicker(VENDORS_GROUP);
     await screen.findByRole("checkbox", { name: /Deepa Staffing 1(?!\d)/ });
     expect(queriesTo(api.GET, "/vendors")).toEqual([{ q: undefined, status: "ACTIVE", page: 1, pageSize: 8 }]);
-    const people = screen.getByRole("group", { name: /Team leads and recruiters/ });
-    expect(within(people).getAllByRole("checkbox")).toHaveLength(8);
   });
 
   it("asks for no exclusion while a requirement is being added", async () => {
     renderWithQuery(<Harness adding />);
+    openRecipientPicker(PEOPLE_GROUP);
     await screen.findByRole("checkbox", { name: /Deepa 1(?!\d)/ });
     expect(queriesTo(api.GET, PEOPLE)[0]?.excludeRequirementId).toBeUndefined();
   });
 
   it("loads the next page of people on Show more, and the last page has no button", async () => {
     renderWithQuery(<Harness canShareVendors={false} />);
-    const people = await screen.findByRole("group", { name: /Team leads and recruiters/ });
-    fireEvent.click(await within(people).findByRole("button", { name: "Show more" }));
-    await within(people).findByRole("checkbox", { name: /Deepa 12/ });
-    expect(within(people).getAllByRole("checkbox")).toHaveLength(12);
+    openRecipientPicker(PEOPLE_GROUP);
+    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    await screen.findByRole("checkbox", { name: /Deepa 12/ });
+    expect(checks("Team leads and recruiters choices")).toHaveLength(12);
     expect(queriesTo(api.GET, PEOPLE).map((q) => q.page)).toEqual([1, 2]);
-    expect(within(people).queryByRole("button", { name: "Show more" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 
   it("loads the next page of vendors on Show more", async () => {
     renderWithQuery(<Harness showPeople={false} />);
-    const vendors = await screen.findByRole("group", { name: /Vendors/ });
-    fireEvent.click(await within(vendors).findByRole("button", { name: "Show more" }));
-    await within(vendors).findByRole("checkbox", { name: /Deepa Staffing 10/ });
+    openRecipientPicker(VENDORS_GROUP);
+    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    await screen.findByRole("checkbox", { name: /Deepa Staffing 10/ });
     expect(queriesTo(api.GET, "/vendors").map((q) => q.page)).toEqual([1, 2]);
+  });
+
+  it("stays open while people are ticked, says how many are chosen, and closes on Escape", async () => {
+    renderWithQuery(<Harness canShareVendors={false} />);
+    openRecipientPicker(PEOPLE_GROUP);
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Deepa 1(?!\d)/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Deepa 2/ }));
+    expect(screen.getByRole("searchbox", { name: "Search people" })).toBeTruthy();
+    closeDropdown();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Team leads and recruiters, 2 chosen" }).textContent).toBe("2 chosen");
   });
 
   it("searches people on the server and keeps what was ticked before the search", async () => {
@@ -95,53 +123,63 @@ describe("RecipientChooser (T-2454)", () => {
       "/vendors": pageAnswer([]),
     });
     renderWithQuery(<Harness canShareVendors={false} />);
+    openRecipientPicker(PEOPLE_GROUP);
     fireEvent.click(await screen.findByRole("checkbox", { name: /Deepa 1(?!\d)/ }));
     fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), { target: { value: "deepa 4" } });
     await screen.findByRole("checkbox", { name: /Deepa 40/ });
     expect(queriesTo(api.GET, PEOPLE).at(-1)).toMatchObject({ q: "deepa 4", page: 1 });
-    const chips = screen.getByRole("list", { name: "Chosen" });
-    expect(within(chips).getByText("Deepa 1")).toBeTruthy();
+    closeDropdown();
+    expect(within(screen.getByRole("list", { name: "Chosen" })).getByText("Deepa 1")).toBeTruthy();
   });
 
   it("a chip's remove button unticks the person", async () => {
     renderWithQuery(<Harness canShareVendors={false} />);
+    openRecipientPicker(PEOPLE_GROUP);
     fireEvent.click(await screen.findByRole("checkbox", { name: /Deepa 2/ }));
-    expect(screen.getByText("(1 chosen)")).toBeTruthy();
+    closeDropdown();
+    expect(screen.getByRole("combobox", { name: "Team leads and recruiters, 1 chosen" })).toBeTruthy();
     fireEvent.click(within(screen.getByRole("list", { name: "Chosen" })).getByRole("button", { name: "Remove Deepa 2" }));
-    expect(screen.getByText("(0 chosen)")).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Team leads and recruiters" })).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Chosen" })).toBeNull();
   });
 
-  it("without the vendors permission asks for no vendors and shows no vendor list", async () => {
+  it("without the vendors permission shows no vendor field and asks for no vendors", async () => {
     renderWithQuery(<Harness canShareVendors={false} />);
+    openRecipientPicker(PEOPLE_GROUP);
     await screen.findByRole("checkbox", { name: /Deepa 1(?!\d)/ });
     expect(screen.queryByRole("group", { name: /Vendors/ })).toBeNull();
     expect(queriesTo(api.GET, "/vendors")).toHaveLength(0);
   });
 
-  it("without people to choose (no requirements assign) asks for no people", async () => {
+  it("without people to choose (no requirements assign) shows no people field and asks for no people", async () => {
     renderWithQuery(<Harness showPeople={false} />);
+    openRecipientPicker(VENDORS_GROUP);
     await screen.findByRole("checkbox", { name: /Deepa Staffing 1(?!\d)/ });
-    expect(screen.queryByRole("group", { name: /Team leads/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: PEOPLE_GROUP })).toBeNull();
     expect(queriesTo(api.GET, PEOPLE)).toHaveLength(0);
   });
 
-  it("names the caller's own row with (you), and shows the empty hints", async () => {
+  it("names the caller's own row with (you), and shows the vendor empty hint", async () => {
     answerGets(api.GET, { [PEOPLE]: pageAnswer([{ ...person(1), id: "me", name: "Deepa Me" }]), "/vendors": pageAnswer([]) });
     renderWithQuery(<Harness />);
+    openRecipientPicker(PEOPLE_GROUP);
     expect(await screen.findByRole("checkbox", { name: /Deepa Me \(you\)/ })).toBeTruthy();
+    closeDropdown();
+    openRecipientPicker(VENDORS_GROUP);
     expect(await screen.findByText("No active vendors.")).toBeTruthy();
   });
 
   it("says no one is left when the list is empty with no search", async () => {
     answerGets(api.GET, { [PEOPLE]: pageAnswer([]), "/vendors": pageAnswer([]) });
     renderWithQuery(<Harness />);
+    openRecipientPicker(PEOPLE_GROUP);
     expect(await screen.findByText("No one left to assign.")).toBeTruthy();
   });
 
   it("shows the API's sentence when a list fails", async () => {
     answerGets(api.GET, { [PEOPLE]: () => apiRefused(403, "You can't list people."), "/vendors": pageAnswer([]) });
     renderWithQuery(<Harness />);
+    openRecipientPicker(PEOPLE_GROUP);
     expect(await screen.findByText("You can't list people.")).toBeTruthy();
   });
 });

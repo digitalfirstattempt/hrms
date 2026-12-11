@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { answerGets, apiOk, apiRefused, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
+import { answerGets, apiOk, apiRefused, openPickers, pageOf, pickerText, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
 import { EmployerCostPreviewCard } from "./employer-cost-preview";
 
 const api = vi.hoisted(() => ({ GET: vi.fn() }));
@@ -54,9 +54,10 @@ describe("EmployerCostPreviewCard person picker", () => {
     renderWithQuery(<EmployerCostPreviewCard />);
     fireEvent.click(await screen.findByRole("button", { name: /Deepa 1/ }));
     expect(await screen.findByText(/No employer cost is in force for Deepa 1/)).toBeTruthy();
+    openPickers();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "deepa 42" } });
     await screen.findByRole("button", { name: /Deepa 42/ });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa 1");
+    expect(pickerText()).toContain("Deepa 1");
   });
 
   it("shows the API's sentence when the people list fails", async () => {

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
+import { closeDropdown, openRecipientPicker } from "@/lib/testing/paged-picker";
 import type { Requirement } from "./queries";
 import { RequirementSendDialog } from "./requirement-send-dialog";
 
@@ -48,6 +49,15 @@ const requirement = {
   assignments: [{ user: { id: "u3", name: "Deepa Already", role: "RECRUITER" } }],
 } as unknown as Requirement;
 
+const PEOPLE = /Team leads and recruiters/;
+const VENDORS = /^Vendors/;
+/** Opens one drop-down, ticks one row and closes it again: only one drop-down is open at a time. */
+async function tick(group: RegExp, name: RegExp) {
+  openRecipientPicker(group);
+  fireEvent.click(await screen.findByRole("checkbox", { name }));
+  closeDropdown();
+}
+
 function show(canShareVendors = true) {
   const onOpenChange = vi.fn();
   render(<RequirementSendDialog requirement={requirement} open onOpenChange={onOpenChange} canShareVendors={canShareVendors} />);
@@ -77,10 +87,10 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("RequirementSendDialog", () => {
-  it("asks for the people not on this requirement yet (the API leaves them out) and lists them", () => {
+  it("asks for the people not on this requirement yet (the API leaves them out) and lists them when opened", () => {
     show();
-    const people = screen.getByRole("group", { name: /Team leads and recruiters/ });
-    expect(within(people).getByRole("checkbox", { name: /Deepa One/ })).toBeTruthy();
+    openRecipientPicker(PEOPLE);
+    expect(within(screen.getByRole("list", { name: "Team leads and recruiters choices" })).getByRole("checkbox", { name: /Deepa One/ })).toBeTruthy();
     expect(mocks.peopleHook).toHaveBeenCalledWith(true, "", "q1");
   });
 
@@ -88,33 +98,38 @@ describe("RequirementSendDialog", () => {
     mocks.hasMorePeople = true;
     mocks.hasMoreVendors = true;
     const { user } = show();
-    const people = screen.getByRole("group", { name: /Team leads and recruiters/ });
-    await user.click(within(people).getByRole("button", { name: "Show more" }));
+    openRecipientPicker(PEOPLE);
+    await user.click(screen.getByRole("button", { name: "Show more" }));
     expect(mocks.morePeople).toHaveBeenCalledTimes(1);
     expect(mocks.moreVendors).not.toHaveBeenCalled();
-    await user.click(within(screen.getByRole("group", { name: /Vendors/ })).getByRole("button", { name: "Show more" }));
+    closeDropdown();
+    openRecipientPicker(VENDORS);
+    await user.click(screen.getByRole("button", { name: "Show more" }));
     expect(mocks.moreVendors).toHaveBeenCalledTimes(1);
   });
 
   it("shows no Show more on the last page", () => {
     show();
+    openRecipientPicker(PEOPLE);
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 
   it("keeps what is ticked when a search changes the list", async () => {
     const { user } = show();
-    await user.click(screen.getByRole("checkbox", { name: /Deepa One/ }));
+    await tick(PEOPLE, /Deepa One/);
     mocks.people = [{ id: "u9", name: "Deepa Nine", role: "RECRUITER" }];
+    openRecipientPicker(PEOPLE);
     await user.type(screen.getByRole("searchbox", { name: "Search people" }), "9");
     await screen.findByRole("checkbox", { name: /Deepa Nine/ });
+    closeDropdown();
     expect(within(screen.getByRole("list", { name: "Chosen" })).getByText("Deepa One")).toBeTruthy();
   });
 
   it("sends the ticked people and vendors in one request with both lists", async () => {
     const { user } = show();
-    await user.click(screen.getByRole("checkbox", { name: /Deepa One/ }));
-    await user.click(screen.getByRole("checkbox", { name: /Deepa Two/ }));
-    await user.click(screen.getByRole("checkbox", { name: /Deepa Staffing/ }));
+    await tick(PEOPLE, /Deepa One/);
+    await tick(PEOPLE, /Deepa Two/);
+    await tick(VENDORS, /Deepa Staffing/);
     await user.click(screen.getByRole("button", { name: /^Send$/ }));
     expect(mocks.mutate).toHaveBeenCalledTimes(1);
     expect(mocks.mutate.mock.calls[0][0]).toEqual({ userIds: ["u1", "u2"], vendorIds: ["v1"] });
@@ -122,8 +137,8 @@ describe("RequirementSendDialog", () => {
 
   it("shows chips of the chosen and a chip's remove button unticks it", async () => {
     const { user } = show();
-    await user.click(screen.getByRole("checkbox", { name: /Deepa One/ }));
-    await user.click(screen.getByRole("checkbox", { name: /Deepa Hire/ }));
+    await tick(PEOPLE, /Deepa One/);
+    await tick(VENDORS, /Deepa Hire/);
     const chips = screen.getByRole("list", { name: "Chosen" });
     expect(within(chips).getByText("Deepa One")).toBeTruthy();
     await user.click(within(chips).getByRole("button", { name: "Remove Deepa One" }));
@@ -135,7 +150,7 @@ describe("RequirementSendDialog", () => {
     const { user } = show(false);
     expect(screen.queryByRole("group", { name: /Vendors/ })).toBeNull();
     expect(mocks.vendorHook).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("checkbox", { name: /Deepa One/ }));
+    await tick(PEOPLE, /Deepa One/);
     await user.click(screen.getByRole("button", { name: /^Send$/ }));
     expect(mocks.mutate.mock.calls[0][0]).toEqual({ userIds: ["u1"], vendorIds: [] });
   });
@@ -144,9 +159,9 @@ describe("RequirementSendDialog", () => {
     const { user } = show();
     const send = screen.getByRole("button", { name: /^Send$/ });
     expect(send).toHaveProperty("disabled", true);
-    await user.click(screen.getByRole("checkbox", { name: /Deepa One/ }));
+    await tick(PEOPLE, /Deepa One/);
     expect(send).toHaveProperty("disabled", false);
-    await user.click(screen.getByRole("checkbox", { name: /Deepa One/ }));
+    await tick(PEOPLE, /Deepa One/);
     expect(send).toHaveProperty("disabled", true);
   });
 
@@ -170,7 +185,7 @@ describe("RequirementSendDialog", () => {
       options.onSuccess({ addedUserIds: ["u1"], skippedUserIds: [], addedVendorIds: ["v1", "v2"], skippedVendorIds: ["v9"] }),
     );
     const { user, onOpenChange } = show();
-    await user.click(screen.getByRole("checkbox", { name: /Deepa One/ }));
+    await tick(PEOPLE, /Deepa One/);
     await user.click(screen.getByRole("button", { name: /^Send$/ }));
     expect(mocks.success).toHaveBeenCalledWith("Sent to 1 person and 2 vendors. 1 already on it.");
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -181,7 +196,7 @@ describe("RequirementSendDialog", () => {
       options.onSuccess({ addedUserIds: [], skippedUserIds: ["u1"], addedVendorIds: [], skippedVendorIds: [] }),
     );
     const { user } = show();
-    await user.click(screen.getByRole("checkbox", { name: /Deepa One/ }));
+    await tick(PEOPLE, /Deepa One/);
     await user.click(screen.getByRole("button", { name: /^Send$/ }));
     expect(mocks.success).toHaveBeenCalledWith("Nothing new to send. 1 already on it.");
   });
@@ -190,7 +205,10 @@ describe("RequirementSendDialog", () => {
     mocks.people = [];
     mocks.vendors = [];
     show();
+    openRecipientPicker(PEOPLE);
     expect(screen.getByText("No one left to assign.")).toBeTruthy();
+    closeDropdown();
+    openRecipientPicker(VENDORS);
     expect(screen.getByText("No active vendors.")).toBeTruthy();
   });
 });

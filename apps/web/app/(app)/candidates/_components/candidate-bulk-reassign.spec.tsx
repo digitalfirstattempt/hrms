@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { errorMessage } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
+import { openPickers } from "@/lib/testing/paged-picker";
 import { CandidateBulkReassign } from "./candidate-bulk-reassign";
 import type { Candidate } from "./queries";
 
@@ -40,6 +41,7 @@ function setup(candidates: readonly Candidate[] = ROWS) {
 }
 
 async function pickAndSubmit(user: ReturnType<typeof userEvent.setup>, label: string) {
+  openPickers();
   await user.click(screen.getByText("Deepa Recruiter"));
   await user.click(screen.getByRole("button", { name: label }));
 }

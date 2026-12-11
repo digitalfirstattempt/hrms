@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { answerGets, apiOk, apiRefused, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
+import { answerGets, apiOk, apiRefused, openPickers, pageOf, pickerText, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
 import { PermissionsSection } from "./permissions-section";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn() }));
@@ -18,6 +18,7 @@ async function openPersonPicker() {
   renderWithQuery(<PermissionsSection />);
   await user.click(screen.getByRole("combobox", { name: "Set permissions for" }));
   await user.click(await screen.findByRole("option", { name: "One person" }));
+  openPickers();
 }
 
 beforeEach(() => {
@@ -56,7 +57,7 @@ describe("PermissionsSection person picker", () => {
     expect(matches().getAllByRole("listitem")).toHaveLength(9);
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
     fireEvent.click(ninth);
-    await screen.findByRole("button", { name: /Deepa 9/, pressed: true });
+    await vi.waitFor(() => expect(pickerText()).toContain("Deepa 9"));
     expect(queriesTo(api.GET, "/permissions").at(-1)).toMatchObject({ userId: "u9" });
   });
 
@@ -64,9 +65,10 @@ describe("PermissionsSection person picker", () => {
     answerGets(api.GET, { "/employees": (q) => apiOk(q.q ? pageOf([person(42)], 1, 1) : pageOf([person(1)], 1, 1)) });
     await openPersonPicker();
     fireEvent.click(await screen.findByRole("button", { name: /Deepa 1/ }));
+    openPickers();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "deepa 42" } });
     await screen.findByRole("button", { name: /Deepa 42/ });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa 1");
+    expect(pickerText()).toContain("Deepa 1");
   });
 
   it("shows the API's sentence when the people list fails", async () => {

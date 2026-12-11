@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { answerGets, apiOk, apiRefused, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
+import { answerGets, apiOk, apiRefused, openPickers, pageOf, pickerText, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
 import { RecordReceiptSheet } from "./record-receipt-sheet";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -53,9 +53,10 @@ describe("RecordReceiptSheet client picker", () => {
     answerGets(api.GET, { "/clients": (q) => apiOk(q.q ? pageOf([client(42)], 1, 1) : pageOf([client(1)], 1, 1)) });
     renderSheet();
     fireEvent.click(await screen.findByRole("button", { name: /Deepa Client 1/ }));
+    openPickers();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "deepa 42" } });
     await screen.findByRole("button", { name: /Deepa Client 42/ });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa Client 1");
+    expect(pickerText()).toContain("Deepa Client 1");
   });
 
   it("asks for the client when none is chosen on save", async () => {
@@ -63,7 +64,8 @@ describe("RecordReceiptSheet client picker", () => {
     renderSheet();
     await screen.findByRole("button", { name: /Deepa Client 1/ });
     fireEvent.change(screen.getByLabelText(/Amount received/), { target: { value: "5000" } });
-    fireEvent.click(screen.getByRole("button", { name: "Record receipt" }));
+    // The open client drop-down hides the rest of the sheet from the accessibility tree.
+    fireEvent.click(screen.getByRole("button", { name: "Record receipt", hidden: true }));
     expect(await screen.findByText("Choose the client who paid.")).toBeTruthy();
     expect(api.POST).not.toHaveBeenCalled();
   });

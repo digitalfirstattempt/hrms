@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { answerGets, apiOk, apiRefused, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
+import { answerGets, apiOk, apiRefused, openPickers, pageOf, pickerText, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
 import { DeploymentTransferForm } from "./deployment-transfer-form";
 import type { Deployment } from "./queries";
 
@@ -33,7 +33,7 @@ describe("DeploymentTransferForm client picker", () => {
     renderForm();
     await screen.findByRole("button", { name: /Deepa Client 1/ });
     expect(queriesTo(api.GET, "/clients")[0]).toEqual({ q: undefined, page: 1, pageSize: 8 });
-    expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa Client 250");
+    expect(pickerText()).toContain("Deepa Client 250");
   });
 
   it("searches on the server with q from page 1", async () => {
@@ -60,8 +60,9 @@ describe("DeploymentTransferForm client picker", () => {
     renderForm();
     fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
     fireEvent.click(await screen.findByRole("button", { name: /Deepa Client 9/ }));
-    expect(screen.getByRole("button", { name: /Deepa Client 9/, pressed: true })).toBeTruthy();
-    expect(screen.queryByText(/Chosen:/)).toBeNull();
+    // Choosing closes the drop-down; the field now names the client.
+    await vi.waitFor(() => expect(pickerText()).toContain("Deepa Client 9"));
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("shows the API's sentence when the client list fails", async () => {

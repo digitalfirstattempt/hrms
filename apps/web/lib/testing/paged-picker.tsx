@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { Mock } from "vitest";
 
@@ -34,8 +34,39 @@ export function queriesTo(get: Mock, path: string): Record<string, unknown>[] {
   return get.mock.calls.filter(([p]) => p === path).map(([, init]) => (init as { params?: { query?: Record<string, unknown> } })?.params?.query ?? {});
 }
 
-/** Renders `ui` inside a fresh query client with no retries. */
+/**
+ * Opens every drop-down picker (`OptionPicker`, T-2454) that is closed, so a spec can read its search box and matches.
+ * A picker closes itself when a match is chosen, so call it again to open it a second time.
+ */
+export function openPickers() {
+  for (const trigger of document.querySelectorAll<HTMLElement>("button[data-option-picker][aria-expanded=false]")) fireEvent.click(trigger);
+}
+
+/**
+ * Opens one multi-select recipient drop-down (`RecipientChooser`, T-2454) by its group's name, e.g. `/Vendors/`. Only one
+ * drop-down is open at a time, as for a person: close it with `closeDropdown` before opening the next.
+ */
+export function openRecipientPicker(group: RegExp) {
+  const field = [...document.querySelectorAll<HTMLElement>("[role=group]")].find((g) => group.test(g.getAttribute("aria-label") ?? ""));
+  const trigger = field?.querySelector<HTMLElement>("button[data-recipient-picker]");
+  if (!trigger) throw new Error(`No recipient drop-down named ${group}`);
+  fireEvent.click(trigger);
+}
+
+/** Presses Escape, which closes the open drop-down. */
+export function closeDropdown() {
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+}
+
+/** The text on a drop-down picker's field: the chosen option's title and detail, or its placeholder (T-2454). */
+export function pickerText(index = 0): string {
+  return document.querySelectorAll("button[data-option-picker]")[index]?.textContent ?? "";
+}
+
+/** Renders `ui` inside a fresh query client with no retries, with its drop-down pickers open. */
 export function renderWithQuery(ui: ReactNode) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+  const utils = render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+  openPickers();
+  return utils;
 }

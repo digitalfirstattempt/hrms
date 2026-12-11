@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
+import { openPickers } from "@/lib/testing/paged-picker";
 import { CandidateReassign } from "./candidate-reassign";
 
 const queries = vi.hoisted(() => ({
@@ -58,6 +59,7 @@ describe("Reassign on the candidate detail", () => {
   it("lists exactly the people the API offers, with their role", async () => {
     const user = setup("MANAGER");
     await user.click(screen.getByRole("button", { name: "Reassign" }));
+    openPickers();
     expect(screen.getByText("Deepa Recruiter")).toBeTruthy();
     expect(screen.getByText("Deepa Lead")).toBeTruthy();
     expect(screen.getByText("Recruiter")).toBeTruthy();
@@ -69,6 +71,7 @@ describe("Reassign on the candidate detail", () => {
     await user.click(screen.getByRole("button", { name: "Reassign" }));
     const submit = screen.getByRole("button", { name: "Reassign candidate" });
     expect((submit as HTMLButtonElement).disabled).toBe(true);
+    openPickers();
     await user.click(screen.getByText("Deepa Lead"));
     expect((submit as HTMLButtonElement).disabled).toBe(false);
     await user.click(submit);
@@ -95,6 +98,7 @@ describe("Reassign on the candidate detail", () => {
     const user = setup("MANAGER");
     queries.useReassignOptions.mockReturnValue({ data: { items: [], total: 0, page: 1, pageSize: 100 }, error: null, isPending: false });
     await user.click(screen.getByRole("button", { name: "Reassign" }));
+    openPickers();
     expect(screen.getByText("No one you can hand this candidate to matches.")).toBeTruthy();
   });
 });
