@@ -48,6 +48,11 @@ const KOLKATA_TIME = new Intl.DateTimeFormat('en-IN', {
   minute: '2-digit',
 });
 
+/** A meeting's start as a notice reads it: day, month and time in Asia/Kolkata. */
+export function meetingTimeLabel(startsAt: Date): string {
+  return KOLKATA_TIME.format(startsAt);
+}
+
 /** The notification sentence for a new attendee, with the start time in Asia/Kolkata. */
 export function invitedMessage(by: string, title: string, startsAt: Date) {
   return `${by} invited you to ${title} on ${KOLKATA_TIME.format(startsAt)}`;

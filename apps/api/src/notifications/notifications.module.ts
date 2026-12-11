@@ -10,6 +10,7 @@ import { ExpectedInvoiceNoticesService } from './expected-invoice-notices.servic
 import { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.js';
 import { VendorDocumentNoticesService } from './vendor-document-notices.service.js';
 import { VendorPayoutNoticesService } from './vendor-payout-notices.service.js';
+import { DueDateNoticesService } from './due-date-notices.service.js';
 import { IncentiveNoticesService } from './incentive-notices.service.js';
 import { ReplacementNoticesService } from './replacement-notices.service.js';
 import { ReplacementNoticeRunner } from './replacement-notice-runner.js';
@@ -27,6 +28,7 @@ import { NotificationsService } from './notifications.service.js';
     VendorDocumentNoticesService,
     VendorPayoutNoticesService,
     IncentiveNoticesService,
+    DueDateNoticesService,
     ReplacementNoticesService,
     ReplacementNoticeRunner,
     PlanLimitNoticesService,

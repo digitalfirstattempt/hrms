@@ -117,6 +117,13 @@ const NOTIFICATION_KIND_DEFS = {
   CANDIDATE_DROPPED_AFTER_JOINING: { label: "Candidate dropped after joining", href: "/joinings?view=dropped" },
   REPLACEMENT_CASE_OPENED: { label: "Replacement case opened", href: "/joinings?view=replacements", required: "A candidate dropped inside the replacement period and a replacement must be found." },
   CANDIDATE_REASSIGNED: { label: "Candidate reassigned", href: "/candidates" },
+  CLIENT_CONTRACT_ENDING: { label: "Client contract ending", href: "/clients" },
+  CLIENT_DEPOSIT_EXPIRY: { label: "Client deposit expiring", href: "/invoices/deposits" },
+  DEPLOYMENT_ENDING: { label: "Deployment ending", href: "/timesheets" },
+  TASK_DUE: { label: "Task or follow-up due", href: "/tasks" },
+  TASK_OVERDUE: { label: "Task or follow-up overdue", href: "/tasks" },
+  JOINING_UPCOMING: { label: "Joining coming up", href: "/joinings" },
+  MEETING_SOON: { label: "Meeting starting soon", href: "/tasks?view=meetings" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

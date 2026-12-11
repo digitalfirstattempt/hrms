@@ -49,7 +49,7 @@ export function contractEndsInDays(
 }
 
 /** The same rule as `contractEndsInDays`, as a Prisma filter. */
-function contractAlertWhere(
+export function contractAlertWhere(
   today: string,
   alertDays: number,
 ): Prisma.ClientWhereInput {

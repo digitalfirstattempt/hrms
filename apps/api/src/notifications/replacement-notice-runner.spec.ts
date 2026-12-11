@@ -4,6 +4,7 @@ import {
   REPLACEMENT_NOTICE_TICK_MS,
   ReplacementNoticeRunner,
 } from './replacement-notice-runner.js';
+import type { DueDateNoticesService } from './due-date-notices.service.js';
 import type { IncentiveNoticesService } from './incentive-notices.service.js';
 import type { ReplacementNoticesService } from './replacement-notices.service.js';
 import type { VendorPayoutNoticesService } from './vendor-payout-notices.service.js';
@@ -12,11 +13,13 @@ function runner(
   raiseDue: ReturnType<typeof vi.fn>,
   payoutRaiseDue: ReturnType<typeof vi.fn> = vi.fn().mockResolvedValue(0),
   incentiveRaiseDue: ReturnType<typeof vi.fn> = vi.fn().mockResolvedValue(0),
+  dueDateRaiseDue: ReturnType<typeof vi.fn> = vi.fn().mockResolvedValue(0),
 ) {
   return new ReplacementNoticeRunner(
     { raiseDue } as unknown as ReplacementNoticesService,
     { raiseDue: payoutRaiseDue } as unknown as VendorPayoutNoticesService,
     { raiseDue: incentiveRaiseDue } as unknown as IncentiveNoticesService,
+    { raiseDue: dueDateRaiseDue } as unknown as DueDateNoticesService,
   );
 }
 
@@ -90,6 +93,39 @@ describe('ReplacementNoticeRunner (T-1719)', () => {
       ).tick(),
     ).toBe(4);
     expect(incentives).toHaveBeenCalledTimes(1);
+  });
+
+  it('also runs the due-date sweep each tick and adds what it wrote (T-2451)', async () => {
+    const dueDates = vi.fn().mockResolvedValue(6);
+    const total = await runner(
+      vi.fn().mockResolvedValue(3),
+      vi.fn().mockResolvedValue(2),
+      vi.fn().mockResolvedValue(4),
+      dueDates,
+    ).tick();
+    expect(total).toBe(15);
+    expect(dueDates).toHaveBeenCalledTimes(1);
+  });
+
+  it('a rejecting due-date sweep never stops the others, and the reverse (T-2451)', async () => {
+    const replacement = vi.fn().mockResolvedValue(3);
+    expect(
+      await runner(
+        replacement,
+        vi.fn().mockResolvedValue(0),
+        vi.fn().mockResolvedValue(0),
+        vi.fn().mockRejectedValue(new Error('w')),
+      ).tick(),
+    ).toBe(3);
+    const dueDates = vi.fn().mockResolvedValue(6);
+    expect(
+      await runner(
+        vi.fn().mockRejectedValue(new Error('a')),
+        vi.fn().mockRejectedValue(new Error('b')),
+        vi.fn().mockRejectedValue(new Error('c')),
+        dueDates,
+      ).tick(),
+    ).toBe(6);
   });
 
   describe('start()', () => {

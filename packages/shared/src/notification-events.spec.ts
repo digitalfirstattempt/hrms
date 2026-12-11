@@ -135,8 +135,8 @@ describe("popup notification kinds", () => {
 });
 
 describe("CANDIDATE_REASSIGNED (T-2446a)", () => {
-  it("is the last kind, mutable, in-app only and not a finance kind", () => {
-    expect(NOTIFICATION_KINDS.at(-1)).toBe("CANDIDATE_REASSIGNED");
+  it("is a kind, mutable, in-app only and not a finance kind", () => {
+    expect(NOTIFICATION_KINDS).toContain("CANDIDATE_REASSIGNED");
     expect(NOTIFICATION_KIND_LABEL.CANDIDATE_REASSIGNED).toBe("Candidate reassigned");
     expect(notificationKindHref("CANDIDATE_REASSIGNED")).toBe("/candidates");
     expect(isRequiredNotificationKind("CANDIDATE_REASSIGNED")).toBe(false);
@@ -171,5 +171,30 @@ describe("the Owner sees every business event (T-2450)", () => {
   it("a kind added later is seen by the Owner unless it is listed", () => {
     const seen = NOTIFICATION_KINDS.filter(ownerSeesNotificationKind);
     expect(seen.length + OWNER_UNSEEN_NOTIFICATION_KINDS.length).toBe(NOTIFICATION_KINDS.length);
+  });
+});
+
+describe("expiry and due-date kinds (T-2451)", () => {
+  const KINDS = ["CLIENT_CONTRACT_ENDING", "CLIENT_DEPOSIT_EXPIRY", "DEPLOYMENT_ENDING", "TASK_DUE", "TASK_OVERDUE", "JOINING_UPCOMING", "MEETING_SOON"] as const;
+
+  it("are the last kinds in order, each with a label and a page, mutable, in-app only and no finance kind", () => {
+    expect(NOTIFICATION_KINDS.slice(-KINDS.length)).toEqual([...KINDS]);
+    for (const kind of KINDS) {
+      expect(NOTIFICATION_KIND_LABEL[kind]).not.toBe("");
+      expect(notificationKindHref(kind)).toMatch(/^\//);
+      expect(isRequiredNotificationKind(kind)).toBe(false);
+      expect(isPopupNotificationKind(kind)).toBe(false);
+      expect([...NOTIFICATION_FINANCE_KINDS]).not.toContain(kind);
+      expect(mayReceiveNotificationCopy(kind, "RECRUITER")).toBe(true);
+    }
+  });
+
+  it("copies the business ones to the Owner and leaves out a person's own task and meeting alerts", () => {
+    for (const kind of ["CLIENT_CONTRACT_ENDING", "CLIENT_DEPOSIT_EXPIRY", "DEPLOYMENT_ENDING", "JOINING_UPCOMING"] as const) {
+      expect(ownerSeesNotificationKind(kind)).toBe(true);
+    }
+    for (const kind of ["TASK_DUE", "TASK_OVERDUE", "MEETING_SOON"] as const) {
+      expect(ownerSeesNotificationKind(kind)).toBe(false);
+    }
   });
 });

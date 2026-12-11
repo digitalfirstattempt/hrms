@@ -22858,7 +22858,14 @@
                 "VENDOR_PORTAL_PAYOUT_PAID",
                 "CANDIDATE_DROPPED_AFTER_JOINING",
                 "REPLACEMENT_CASE_OPENED",
-                "CANDIDATE_REASSIGNED"
+                "CANDIDATE_REASSIGNED",
+                "CLIENT_CONTRACT_ENDING",
+                "CLIENT_DEPOSIT_EXPIRY",
+                "DEPLOYMENT_ENDING",
+                "TASK_DUE",
+                "TASK_OVERDUE",
+                "JOINING_UPCOMING",
+                "MEETING_SOON"
               ]
             }
           },
@@ -22960,7 +22967,14 @@
                   "VENDOR_PORTAL_PAYOUT_PAID",
                   "CANDIDATE_DROPPED_AFTER_JOINING",
                   "REPLACEMENT_CASE_OPENED",
-                  "CANDIDATE_REASSIGNED"
+                  "CANDIDATE_REASSIGNED",
+                  "CLIENT_CONTRACT_ENDING",
+                  "CLIENT_DEPOSIT_EXPIRY",
+                  "DEPLOYMENT_ENDING",
+                  "TASK_DUE",
+                  "TASK_OVERDUE",
+                  "JOINING_UPCOMING",
+                  "MEETING_SOON"
                 ]
               }
             }
@@ -36697,7 +36711,14 @@
                   "VENDOR_PORTAL_PAYOUT_PAID",
                   "CANDIDATE_DROPPED_AFTER_JOINING",
                   "REPLACEMENT_CASE_OPENED",
-                  "CANDIDATE_REASSIGNED"
+                  "CANDIDATE_REASSIGNED",
+                  "CLIENT_CONTRACT_ENDING",
+                  "CLIENT_DEPOSIT_EXPIRY",
+                  "DEPLOYMENT_ENDING",
+                  "TASK_DUE",
+                  "TASK_OVERDUE",
+                  "JOINING_UPCOMING",
+                  "MEETING_SOON"
                 ]
               }
             }
@@ -46473,7 +46494,14 @@
                 "VENDOR_PORTAL_PAYOUT_PAID",
                 "CANDIDATE_DROPPED_AFTER_JOINING",
                 "REPLACEMENT_CASE_OPENED",
-                "CANDIDATE_REASSIGNED"
+                "CANDIDATE_REASSIGNED",
+                "CLIENT_CONTRACT_ENDING",
+                "CLIENT_DEPOSIT_EXPIRY",
+                "DEPLOYMENT_ENDING",
+                "TASK_DUE",
+                "TASK_OVERDUE",
+                "JOINING_UPCOMING",
+                "MEETING_SOON"
               ],
               "type": "string"
             }
@@ -46666,7 +46694,14 @@
                 "VENDOR_PORTAL_PAYOUT_PAID",
                 "CANDIDATE_DROPPED_AFTER_JOINING",
                 "REPLACEMENT_CASE_OPENED",
-                "CANDIDATE_REASSIGNED"
+                "CANDIDATE_REASSIGNED",
+                "CLIENT_CONTRACT_ENDING",
+                "CLIENT_DEPOSIT_EXPIRY",
+                "DEPLOYMENT_ENDING",
+                "TASK_DUE",
+                "TASK_OVERDUE",
+                "JOINING_UPCOMING",
+                "MEETING_SOON"
               ]
             }
           },
@@ -46824,7 +46859,14 @@
                 "VENDOR_PORTAL_PAYOUT_PAID",
                 "CANDIDATE_DROPPED_AFTER_JOINING",
                 "REPLACEMENT_CASE_OPENED",
-                "CANDIDATE_REASSIGNED"
+                "CANDIDATE_REASSIGNED",
+                "CLIENT_CONTRACT_ENDING",
+                "CLIENT_DEPOSIT_EXPIRY",
+                "DEPLOYMENT_ENDING",
+                "TASK_DUE",
+                "TASK_OVERDUE",
+                "JOINING_UPCOMING",
+                "MEETING_SOON"
               ],
               "type": "string"
             }
@@ -72033,7 +72075,14 @@
               "VENDOR_PORTAL_PAYOUT_PAID",
               "CANDIDATE_DROPPED_AFTER_JOINING",
               "REPLACEMENT_CASE_OPENED",
-              "CANDIDATE_REASSIGNED"
+              "CANDIDATE_REASSIGNED",
+              "CLIENT_CONTRACT_ENDING",
+              "CLIENT_DEPOSIT_EXPIRY",
+              "DEPLOYMENT_ENDING",
+              "TASK_DUE",
+              "TASK_OVERDUE",
+              "JOINING_UPCOMING",
+              "MEETING_SOON"
             ]
           },
           "message": {
@@ -89346,7 +89395,14 @@
               "VENDOR_PORTAL_PAYOUT_PAID",
               "CANDIDATE_DROPPED_AFTER_JOINING",
               "REPLACEMENT_CASE_OPENED",
-              "CANDIDATE_REASSIGNED"
+              "CANDIDATE_REASSIGNED",
+              "CLIENT_CONTRACT_ENDING",
+              "CLIENT_DEPOSIT_EXPIRY",
+              "DEPLOYMENT_ENDING",
+              "TASK_DUE",
+              "TASK_OVERDUE",
+              "JOINING_UPCOMING",
+              "MEETING_SOON"
             ]
           },
           "label": {
@@ -99251,7 +99307,14 @@
               "VENDOR_PORTAL_PAYOUT_PAID",
               "CANDIDATE_DROPPED_AFTER_JOINING",
               "REPLACEMENT_CASE_OPENED",
-              "CANDIDATE_REASSIGNED"
+              "CANDIDATE_REASSIGNED",
+              "CLIENT_CONTRACT_ENDING",
+              "CLIENT_DEPOSIT_EXPIRY",
+              "DEPLOYMENT_ENDING",
+              "TASK_DUE",
+              "TASK_OVERDUE",
+              "JOINING_UPCOMING",
+              "MEETING_SOON"
             ]
           },
           "label": {
@@ -99419,7 +99482,14 @@
               "VENDOR_PORTAL_PAYOUT_PAID",
               "CANDIDATE_DROPPED_AFTER_JOINING",
               "REPLACEMENT_CASE_OPENED",
-              "CANDIDATE_REASSIGNED"
+              "CANDIDATE_REASSIGNED",
+              "CLIENT_CONTRACT_ENDING",
+              "CLIENT_DEPOSIT_EXPIRY",
+              "DEPLOYMENT_ENDING",
+              "TASK_DUE",
+              "TASK_OVERDUE",
+              "JOINING_UPCOMING",
+              "MEETING_SOON"
             ]
           },
           "label": {
@@ -99599,7 +99669,14 @@
               "VENDOR_PORTAL_PAYOUT_PAID",
               "CANDIDATE_DROPPED_AFTER_JOINING",
               "REPLACEMENT_CASE_OPENED",
-              "CANDIDATE_REASSIGNED"
+              "CANDIDATE_REASSIGNED",
+              "CLIENT_CONTRACT_ENDING",
+              "CLIENT_DEPOSIT_EXPIRY",
+              "DEPLOYMENT_ENDING",
+              "TASK_DUE",
+              "TASK_OVERDUE",
+              "JOINING_UPCOMING",
+              "MEETING_SOON"
             ]
           },
           "label": {

@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { DueDateNoticesService } from './due-date-notices.service.js';
 import { IncentiveNoticesService } from './incentive-notices.service.js';
 import { ReplacementNoticesService } from './replacement-notices.service.js';
 import { VendorPayoutNoticesService } from './vendor-payout-notices.service.js';
@@ -11,7 +12,8 @@ export const REPLACEMENT_NOTICE_TICK_MS = 60 * 60_000;
  * nobody signed in. Since T-2342 (D-22342) the same tick runs `VendorPayoutNoticesService.raiseDue()`, the staff and
  * vendor payout-due reminders, in its own try so one failing sweep never stops the others. Since T-2435 (CH-07, D-22435)
  * it also runs `IncentiveNoticesService.raiseDue()`, the incentive due and overdue notices of the Owner, Accounts and
- * Managers, which before only came from the bell poll. `start()` is called from
+ * Managers, which before only came from the bell poll. Since T-2451 (CH-13, D-22451) it also runs
+ * `DueDateNoticesService.raiseDue()`: contract, deposit and deployment ends, task and joining dates, meetings about to start. `start()` is called from
  * `main.ts` only, so no test app writes notices by itself. The notice keys are unique per person or vendor, so a second
  * API instance, or two runs, only finds everything already told. A failed sweep is logged and the next tick tries again.
  */
@@ -24,6 +26,7 @@ export class ReplacementNoticeRunner implements OnModuleDestroy {
     private readonly notices: ReplacementNoticesService,
     private readonly payoutNotices: VendorPayoutNoticesService,
     private readonly incentiveNotices: IncentiveNoticesService,
+    private readonly dueDateNotices: DueDateNoticesService,
   ) {}
 
   start(): void {
@@ -41,12 +44,13 @@ export class ReplacementNoticeRunner implements OnModuleDestroy {
     this.timer = undefined;
   }
 
-  /** One run of the three sweeps, each in its own try; never throws. Returns notices written. */
+  /** One run of the four sweeps, each in its own try; never throws. Returns notices written. */
   async tick(): Promise<number> {
     return (
       (await this.sweep('Replacement', () => this.notices.raiseDue())) +
       (await this.sweep('Vendor payout', () => this.payoutNotices.raiseDue())) +
-      (await this.sweep('Incentive', () => this.incentiveNotices.raiseDue()))
+      (await this.sweep('Incentive', () => this.incentiveNotices.raiseDue())) +
+      (await this.sweep('Due date', () => this.dueDateNotices.raiseDue()))
     );
   }
 
