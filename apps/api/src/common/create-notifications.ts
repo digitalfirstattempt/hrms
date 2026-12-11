@@ -5,11 +5,13 @@ import {
   isPopupNotificationKind,
   isRequiredNotificationKind,
   mayReceiveNotificationCopyOf,
+  ownerSeesNotificationKind,
   seesCopiedNotificationMoney,
   type NotificationKind,
   type Role,
 } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
+import { currentActorId } from './request-actor.js';
 
 /** The delegates `createNotifications` needs; pass the caller's transaction client. */
 export type NotificationDb = Pick<
@@ -112,8 +114,16 @@ export async function createNotifications(
     },
     select: RULE_SELECT,
   });
-  // A popup kind with no rule is still emailed (T-2343, D-22343), so it takes the rule path with the default rule.
-  if (rules.length > 0 || open.some((row) => isPopupNotificationKind(row.kind)))
+  // A popup kind with no rule is still emailed (T-2343, D-22343), and every kind the Owner sees is copied to the
+  // Owner (T-2450, D-22450), so both take the rule path with the default rule.
+  if (
+    rules.length > 0 ||
+    open.some(
+      (row) =>
+        isPopupNotificationKind(row.kind) ||
+        ownerSeesNotificationKind(row.kind),
+    )
+  )
     return withRules(db, open, rules, options);
   const { count } = await db.notification.createMany({
     data: open,
@@ -123,23 +133,36 @@ export async function createNotifications(
 }
 
 /**
- * The rule an agency without a stored row gets for a popup kind (T-2343, D-22343): in-app on, email to the person,
- * no extra recipients, no CC. Any other kind without a row has no rule (in-app only).
+ * The rule an agency without a stored row gets (T-2343, D-22343; T-2450, D-22450): in-app on, no CC, and each active
+ * Owner as a recipient of every kind the Owner sees. A popup kind is also emailed to the person. A kind that is
+ * neither has no rule (in-app only, no copy).
  */
 export function defaultRule(
   agencyId: string,
   kind: NotificationKind,
 ): Rule | undefined {
-  if (!isPopupNotificationKind(kind)) return undefined;
+  const popup = isPopupNotificationKind(kind);
+  const owner = ownerSeesNotificationKind(kind);
+  if (!popup && !owner) return undefined;
   return {
     agencyId,
     kind,
     inApp: true,
-    email: true,
-    recipientRoles: [],
+    email: popup,
+    recipientRoles: owner ? ['BOSS'] : [],
     recipientUserIds: [],
     ccEmails: [],
   };
+}
+
+/** A stored rule still copies the Owner on a kind the Owner sees; the Owner switches a kind off with in-app off. */
+function withOwner(rule: Rule): Rule {
+  if (
+    !ownerSeesNotificationKind(rule.kind) ||
+    rule.recipientRoles.includes('BOSS')
+  )
+    return rule;
+  return { ...rule, recipientRoles: [...rule.recipientRoles, 'BOSS'] };
 }
 
 /** The rule path: extra recipients, in-app switch and the email queue (T-2148, D-2148). */
@@ -149,14 +172,23 @@ async function withRules(
   rules: readonly Rule[],
   options: { skipDuplicates?: boolean },
 ): Promise<number> {
-  const ruleOf = new Map(rules.map((r) => [`${r.agencyId}:${r.kind}`, r]));
+  const ruleOf = new Map(
+    rules.map((r) => [`${r.agencyId}:${r.kind}`, withOwner(r)]),
+  );
   const extra = rules.filter(
     (r) => r.recipientRoles.length > 0 || r.recipientUserIds.length > 0,
   );
+  const rowUserIds = [...new Set(open.map((row) => row.userId))];
   const people: Person[] = await db.user.findMany({
     where: {
       OR: [
-        { id: { in: [...new Set(open.map((row) => row.userId))] } },
+        { id: { in: rowUserIds } },
+        // The Owners of every agency a row is for, who may get the Owner's copy (T-2450, D-22450).
+        {
+          role: 'BOSS',
+          archivedAt: null,
+          agency: { users: { some: { id: { in: rowUserIds } } } },
+        },
         ...extra.map((r) => ({
           agencyId: r.agencyId,
           archivedAt: null,
@@ -202,11 +234,18 @@ async function withRules(
     people.some((p) => isManager(p.role) && !p.archivedAt),
   );
   const copies: Row[] = [];
+  // The person whose request this is never gets a copy of their own action (T-2450, D-22450).
+  const actorId = currentActorId();
   for (const { row, rule: r } of events.values()) {
     const original = told.get(`${r.agencyId}:${row.kind}`);
     const to = personOf.get(row.userId)?.name ?? 'someone';
     for (const p of people) {
-      if (original?.has(p.id) || p.agencyId !== r.agencyId || p.archivedAt) {
+      if (
+        original?.has(p.id) ||
+        p.id === actorId ||
+        p.agencyId !== r.agencyId ||
+        p.archivedAt
+      ) {
         continue;
       }
       if (
@@ -240,6 +279,24 @@ async function withRules(
       // In-app off: the row is kept hidden only when an email needs it, so a repeat raise is still told once.
       return r.email ? [{ ...row, hidden: true }] : [];
     });
+
+  // No stored rule and no emailed kind in the call: nothing to queue, so the rows are written as before, with the
+  // Owner's copies (T-2450, D-22450) next to them.
+  if (
+    rules.length === 0 &&
+    !open.some((row) => isPopupNotificationKind(row.kind))
+  ) {
+    const { count } = await db.notification.createMany({
+      data: wanted(open),
+      skipDuplicates: options.skipDuplicates,
+    });
+    if (copies.length === 0) return count;
+    const added = await db.notification.createMany({
+      data: wanted(copies),
+      skipDuplicates: true,
+    });
+    return count + added.count;
+  }
 
   const select = { id: true, userId: true, kind: true, message: true } as const;
   const written = [

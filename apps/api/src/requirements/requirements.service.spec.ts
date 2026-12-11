@@ -1979,7 +1979,7 @@ describe('RequirementsService more rules (r2-01)', () => {
     const prisma = {
       client: { findFirst: vi.fn() },
       customField: { findMany: vi.fn(async () => [] as unknown[]) },
-      user: { findFirst: vi.fn() },
+      user: { findFirst: vi.fn(), findMany: vi.fn(async () => []) },
       notification: { createMany: vi.fn(async () => ({ count: 1 })) },
       notificationEventSetting: { findMany: vi.fn(async () => []) },
       platformNotificationEvent: { findMany: vi.fn(async () => []) },

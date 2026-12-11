@@ -1,4 +1,5 @@
 import { createNotifications } from './create-notifications.js';
+import { runAsActor } from './request-actor.js';
 
 const A = '00000000-0000-4000-8000-000000000001';
 const B = '00000000-0000-4000-8000-000000000002';
@@ -472,5 +473,238 @@ describe('createNotifications (T-788, D-124)', () => {
         expect(invoices).not.toHaveBeenCalled();
       });
     });
+  });
+});
+
+describe('createNotifications: the Owner sees every business event (T-2450, D-22450)', () => {
+  const AGENCY = 'agency-1';
+  const OWNER = '00000000-0000-4000-8000-0000000000a1';
+  const OWNER_2 = '00000000-0000-4000-8000-0000000000a2';
+  const RECRUITER = '00000000-0000-4000-8000-0000000000b1';
+  const person = (id: string, role: string, over: object = {}) => ({
+    id,
+    name: `Deepa ${id.slice(-2)}`,
+    agencyId: AGENCY,
+    role,
+    archivedAt: null,
+    ...over,
+  });
+  const joined = {
+    userId: RECRUITER,
+    kind: 'CANDIDATE_JOINED' as const,
+    message: 'Deepa joined Acme Textiles.',
+  };
+
+  function build(people: object[], stored: object[] = []) {
+    const userFindMany = vi.fn().mockResolvedValue(people);
+    const createMany = vi.fn().mockResolvedValue({ count: 1 });
+    const createManyAndReturn = vi.fn(
+      ({ data }: { data: { userId: string }[] }) =>
+        Promise.resolve(data.map((row, i) => ({ id: `n${i}`, ...row }))),
+    );
+    const emails = vi.fn().mockResolvedValue({ count: 0 });
+    const db = {
+      user: { findMany: userFindMany },
+      client: { findMany: vi.fn().mockResolvedValue([]) },
+      invoice: { findMany: vi.fn().mockResolvedValue([]) },
+      notification: { createMany, createManyAndReturn },
+      platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue(stored) },
+      notificationEmail: { createMany: emails },
+    } as unknown as Parameters<typeof createNotifications>[0];
+    return { db, userFindMany, createMany, createManyAndReturn, emails };
+  }
+
+  it('copies a joined notice to every active Owner of the agency, naming who it was for', async () => {
+    const { db, createMany } = build([
+      person(RECRUITER, 'RECRUITER'),
+      person(OWNER, 'BOSS'),
+      person(OWNER_2, 'BOSS'),
+    ]);
+    await expect(createNotifications(db, [joined])).resolves.toBe(2);
+    expect(createMany).toHaveBeenNthCalledWith(1, {
+      data: [joined],
+      skipDuplicates: undefined,
+    });
+    expect(createMany).toHaveBeenNthCalledWith(2, {
+      data: [
+        {
+          ...joined,
+          userId: OWNER,
+          message: `Copy of a notice to Deepa b1: ${joined.message}`,
+        },
+        {
+          ...joined,
+          userId: OWNER_2,
+          message: `Copy of a notice to Deepa b1: ${joined.message}`,
+        },
+      ],
+      skipDuplicates: true,
+    });
+  });
+
+  it('reads only the Owners of the agencies the rows are for, active ones', async () => {
+    const { db, userFindMany } = build([person(RECRUITER, 'RECRUITER')]);
+    await createNotifications(db, [joined]);
+    expect(userFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            { id: { in: [RECRUITER] } },
+            {
+              role: 'BOSS',
+              archivedAt: null,
+              agency: { users: { some: { id: { in: [RECRUITER] } } } },
+            },
+          ],
+        },
+      }),
+    );
+  });
+
+  it('does not copy to an Owner the call already tells, an archived Owner or an Owner of another agency', async () => {
+    const { db, createMany } = build([
+      person(RECRUITER, 'RECRUITER'),
+      person(OWNER, 'BOSS', { archivedAt: new Date() }),
+      person(OWNER_2, 'BOSS', { agencyId: 'agency-2' }),
+    ]);
+    await expect(createNotifications(db, [joined])).resolves.toBe(1);
+    expect(createMany).toHaveBeenCalledTimes(1);
+
+    const told = build([person(OWNER, 'BOSS')]);
+    await createNotifications(told.db, [{ ...joined, userId: OWNER }]);
+    expect(told.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('never copies to the person whose request it is (the Owner moving a candidate)', async () => {
+    const { db, createMany } = build([
+      person(RECRUITER, 'RECRUITER'),
+      person(OWNER, 'BOSS'),
+      person(OWNER_2, 'BOSS'),
+    ]);
+    await runAsActor(OWNER, () => createNotifications(db, [joined]));
+    const copies = createMany.mock.calls[1]![0] as {
+      data: { userId: string }[];
+    };
+    expect(copies.data.map((r) => r.userId)).toEqual([OWNER_2]);
+  });
+
+  it.each([
+    'PAYSLIP_READY',
+    'LEAVE_DECIDED',
+    'TASK_ASSIGNED',
+    'MEETING_INVITED',
+    'PLATFORM_INVOICE_OVERDUE',
+  ] as const)('does not copy a %s notice to the Owner', async (kind) => {
+    const { db, userFindMany, createMany } = build([person(OWNER, 'BOSS')]);
+    await createNotifications(db, [{ userId: RECRUITER, kind, message: 'm' }]);
+    expect(userFindMany).not.toHaveBeenCalled();
+    expect(createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads money as written for the Owner, who is a money role', async () => {
+    const { db, createMany } = build([
+      person(RECRUITER, 'ACCOUNTS'),
+      person(OWNER, 'BOSS'),
+    ]);
+    const receipt = {
+      userId: RECRUITER,
+      kind: 'RECEIPT_POSTED' as const,
+      message: 'Receipt of ₹1,200 posted.',
+    };
+    await createNotifications(db, [receipt]);
+    const copies = createMany.mock.calls[1]![0] as {
+      data: { message: string }[];
+    };
+    expect(copies.data[0]!.message).toBe(
+      'Copy of a notice to Deepa b1: Receipt of ₹1,200 posted.',
+    );
+  });
+
+  it('copies one event once however many people it tells', async () => {
+    const { db, createMany } = build([
+      person(RECRUITER, 'RECRUITER'),
+      person('00000000-0000-4000-8000-0000000000b2', 'TL'),
+      person(OWNER, 'BOSS'),
+    ]);
+    await createNotifications(db, [
+      joined,
+      { ...joined, userId: '00000000-0000-4000-8000-0000000000b2' },
+    ]);
+    const copies = createMany.mock.calls[1]![0] as { data: unknown[] };
+    expect(copies.data).toHaveLength(1);
+  });
+
+  it('keeps the copy when the agency stored a rule that names no Owner', async () => {
+    const { db, createManyAndReturn } = build(
+      [person(RECRUITER, 'RECRUITER'), person(OWNER, 'BOSS')],
+      [
+        {
+          agencyId: AGENCY,
+          kind: 'CANDIDATE_JOINED',
+          inApp: true,
+          email: false,
+          recipientRoles: ['TL'],
+          recipientUserIds: [],
+          ccEmails: [],
+        },
+      ],
+    );
+    await createNotifications(db, [joined]);
+    const copies = createManyAndReturn.mock.calls[1]![0] as {
+      data: { userId: string }[];
+    };
+    expect(copies.data.map((r) => r.userId)).toEqual([OWNER]);
+  });
+
+  it('writes no copy when the Owner switched the kind off in-app', async () => {
+    const { db, createManyAndReturn } = build(
+      [person(RECRUITER, 'RECRUITER'), person(OWNER, 'BOSS')],
+      [
+        {
+          agencyId: AGENCY,
+          kind: 'CANDIDATE_JOINED',
+          inApp: false,
+          email: false,
+          recipientRoles: [],
+          recipientUserIds: [],
+          ccEmails: [],
+        },
+      ],
+    );
+    await expect(createNotifications(db, [joined])).resolves.toBe(0);
+    expect(createManyAndReturn).not.toHaveBeenCalled();
+  });
+
+  it('copies a popup kind through the default rule, emailed like the original', async () => {
+    const { db, createManyAndReturn, emails } = build([
+      person(RECRUITER, 'ACCOUNTS'),
+      person(OWNER, 'BOSS'),
+    ]);
+    await createNotifications(db, [
+      { userId: RECRUITER, kind: 'INCENTIVE_DUE', message: 'Incentive due.' },
+    ]);
+    const copies = createManyAndReturn.mock.calls[1]![0] as {
+      data: { userId: string }[];
+    };
+    expect(copies.data.map((r) => r.userId)).toEqual([OWNER]);
+    expect(emails).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({ userId: RECRUITER, kind: 'INCENTIVE_DUE' }),
+        expect.objectContaining({ userId: OWNER, kind: 'INCENTIVE_DUE' }),
+      ],
+    });
+  });
+
+  it('never copies a joining handoff, which asks one person to act', async () => {
+    const { db, userFindMany } = build([person(OWNER, 'BOSS')]);
+    await createNotifications(db, [
+      { userId: RECRUITER, kind: 'JOINING_HANDOFF', message: 'm' },
+    ]);
+    // A popup kind still takes the rule path (its email), but the Owner is not a recipient.
+    const people = userFindMany.mock.calls[0]![0] as {
+      where: { OR: unknown[] };
+    };
+    expect(people.where.OR).toHaveLength(2);
   });
 });

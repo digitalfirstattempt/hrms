@@ -114,6 +114,52 @@ export function mayReceiveNotificationCopyOf(kind: NotificationKind, role: Role,
   return isManager(role) && managesClient && isClientFinanceNotificationKind(kind);
 }
 
+/**
+ * Kinds the Owner is not copied on (T-2450, D-22450, assumed default; the Owner may revise). Every other kind, today's
+ * and any added later, reaches each active Owner of the agency as a copy, so the Owner sees every business event
+ * without setting a delivery rule per kind. These stay out because they are one person's own business (pay, leave,
+ * expense and hours decisions, rewards, personal task and meeting alerts, reminders to the person who owns the work),
+ * a broadcast the Owner usually wrote, a job cover between two people, or about the platform or the vendor portal.
+ */
+export const OWNER_UNSEEN_NOTIFICATION_KINDS = [
+  "PAYSLIP_READY",
+  "INCENTIVE_APPROVED",
+  "REWARD_GIVEN",
+  "REWARD_CLAIMED",
+  "LEAVE_DECIDED",
+  "EXPENSE_DECIDED",
+  "SHORTFALL_DECIDED",
+  "TASK_ASSIGNED",
+  "FOLLOW_UP_ASSIGNED",
+  "MEETING_INVITED",
+  "MEETING_RESCHEDULED",
+  "MEETING_CANCELLED",
+  "INTERVIEW_REMINDER",
+  "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+  "INTERVIEW_PENDING_OUTCOME",
+  "JOINING_HANDOFF",
+  "POLICY_PUBLISHED",
+  "ANNOUNCEMENT_POSTED",
+  "REQUIREMENT_COVER",
+  "CLIENT_COVER",
+  "VENDOR_COVER",
+  "PLAN_LIMIT_NOTICE",
+  "SUBSCRIPTION_EXPIRY",
+  "SUBSCRIPTION_EXPIRY_INFO",
+  "PLATFORM_INVOICE_ISSUED",
+  "PLATFORM_INVOICE_OVERDUE",
+  "AGENCY_REQUEST_PENDING",
+  "SUPPORT_REQUEST_RAISED",
+  "SUPPORT_REQUEST_UPDATED",
+  "VENDOR_PORTAL_PAYOUT_DUE",
+  "VENDOR_PORTAL_PAYOUT_PAID",
+] as const satisfies readonly NotificationKind[];
+
+/** Whether each active Owner of the agency gets a copy of a notice of this kind (T-2450, D-22450). */
+export function ownerSeesNotificationKind(kind: NotificationKind): boolean {
+  return !OWNER_UNSEEN_NOTIFICATION_KINDS.some((k) => k === kind);
+}
+
 /** What a hidden amount reads as. */
 export const HIDDEN_AMOUNT = "₹ (hidden)";
 

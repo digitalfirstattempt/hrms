@@ -342,8 +342,10 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
       const staff = prisma.notification.createManyAndReturn.mock.calls.flatMap(
         (call) => (call[0] as { data: { userId: string }[] }).data,
       );
-      expect(staff.map((n) => n.userId).sort()).toEqual(['u1', 'u2']);
-      expect(written).toBe(3);
+      // u2's notice is also copied to the Owner u1 (T-2450); the database drops it on the unique `(userId, documentKey)`
+      // the Owner's own notice holds, which this mock does not enforce.
+      expect(staff.map((n) => n.userId).sort()).toEqual(['u1', 'u1', 'u2']);
+      expect(written).toBe(4);
       // Popup kinds are emailed with no rule (T-2343): the vendor main login and the staff.
       expect(prisma.notificationEmail.createMany).toHaveBeenCalled();
       const whereUsers = prisma.user.findMany.mock.calls[0]![0].where as {

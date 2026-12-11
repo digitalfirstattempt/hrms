@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AttendanceModule } from '../attendance/attendance.module.js';
+import { RequestActorInterceptor } from '../common/request-actor.js';
 import { AgencyAccessGuard } from '../subscriptions/agency-access.js';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module.js';
 import { PresenceModule } from '../presence/presence.module.js';
@@ -57,6 +58,7 @@ import { VendorAuthService } from './vendor-auth.service.js';
     { provide: APP_GUARD, useClass: AgencyAccessGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },
+    { provide: APP_INTERCEPTOR, useClass: RequestActorInterceptor },
   ],
 })
 export class AuthModule {}

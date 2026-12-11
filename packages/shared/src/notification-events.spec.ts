@@ -3,6 +3,7 @@ import {
   HIDDEN_AMOUNT,
   NOTIFICATION_CLIENT_FINANCE_KINDS,
   NOTIFICATION_FINANCE_KINDS,
+  OWNER_UNSEEN_NOTIFICATION_KINDS,
   POPUP_NOTIFICATION_KINDS,
   VENDOR_POPUP_NOTIFICATION_KINDS,
   canManageNotificationEvents,
@@ -10,6 +11,7 @@ import {
   isPopupNotificationKind,
   mayReceiveNotificationCopy,
   mayReceiveNotificationCopyOf,
+  ownerSeesNotificationKind,
   seesCopiedNotificationMoney,
   seesNotificationMoney,
 } from "./notification-events.js";
@@ -145,5 +147,29 @@ describe("CANDIDATE_REASSIGNED (T-2446a)", () => {
 
   it("may be copied to any role, since it carries no amount", () => {
     expect(ROLES.filter((r) => mayReceiveNotificationCopy("CANDIDATE_REASSIGNED", r))).toEqual([...ROLES]);
+  });
+});
+
+describe("the Owner sees every business event (T-2450)", () => {
+  it("copies business kinds to the Owner", () => {
+    for (const kind of ["CANDIDATE_JOINED", "CANDIDATE_SELECTED", "INVOICE_OVERDUE", "REQUIREMENT_AUTO_STATUS", "LEAVE_ASKED", "VENDOR_APPROVAL_ASKED"] as const) {
+      expect(ownerSeesNotificationKind(kind)).toBe(true);
+    }
+  });
+
+  it("leaves out personal, broadcast, cover, reminder and platform kinds", () => {
+    for (const kind of ["PAYSLIP_READY", "LEAVE_DECIDED", "TASK_ASSIGNED", "MEETING_INVITED", "ANNOUNCEMENT_POSTED", "CLIENT_COVER", "INTERVIEW_REMINDER", "SUBSCRIPTION_EXPIRY", "SUPPORT_REQUEST_RAISED"] as const) {
+      expect(ownerSeesNotificationKind(kind)).toBe(false);
+    }
+  });
+
+  it("lists each excluded kind once and every one is a real kind", () => {
+    expect(new Set(OWNER_UNSEEN_NOTIFICATION_KINDS).size).toBe(OWNER_UNSEEN_NOTIFICATION_KINDS.length);
+    for (const kind of OWNER_UNSEEN_NOTIFICATION_KINDS) expect(NOTIFICATION_KINDS).toContain(kind);
+  });
+
+  it("a kind added later is seen by the Owner unless it is listed", () => {
+    const seen = NOTIFICATION_KINDS.filter(ownerSeesNotificationKind);
+    expect(seen.length + OWNER_UNSEEN_NOTIFICATION_KINDS.length).toBe(NOTIFICATION_KINDS.length);
   });
 });
