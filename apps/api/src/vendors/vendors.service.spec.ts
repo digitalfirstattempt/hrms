@@ -22,6 +22,9 @@ import {
   vendorListWhere,
   VendorsService,
 } from './vendors.service.js';
+import { notifyActivity } from '../common/activity-notice.js';
+
+vi.mock('../common/activity-notice.js', () => ({ notifyActivity: vi.fn() }));
 
 const caps = vi.hoisted(() => ({ vendorCaps: vi.fn() }));
 vi.mock('./vendor-caps.js', () => ({ vendorCaps: caps.vendorCaps }));
@@ -1380,6 +1383,20 @@ describe('VendorsService', () => {
       expect(documents.ensure.mock.invocationCallOrder[0]).toBeLessThan(
         inTransaction.mock.invocationCallOrder[0],
       );
+    });
+
+    it('tells the Owners and the vendor manager of a staff add, in the same transaction (T-2452)', async () => {
+      vi.mocked(notifyActivity).mockClear();
+      await service.create(boss, dto());
+      expect(notifyActivity).toHaveBeenCalledTimes(1);
+      const [db, actor, notice] = vi.mocked(notifyActivity).mock.calls[0]!;
+      expect(db).toBe(tx);
+      expect(actor).toBe(boss);
+      expect(notice).toMatchObject({
+        kind: 'VENDOR_CREATED',
+        userIds: [expect.any(String)],
+      });
+      expect(notice.message('Tina')).toMatch(/^Tina added the vendor /);
     });
 
     it('a failing callback rejects the whole create', async () => {

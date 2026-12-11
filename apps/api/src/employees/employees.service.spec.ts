@@ -21,6 +21,9 @@ import {
   type LineManager,
 } from './employees.service.js';
 import type { PresenceService } from '../presence/presence.service.js';
+import { notifyActivity } from '../common/activity-notice.js';
+
+vi.mock('../common/activity-notice.js', () => ({ notifyActivity: vi.fn() }));
 
 /** The directory's presence is covered in `presence.service.spec.ts`; these specs need none. */
 const noLimits = {
@@ -355,6 +358,36 @@ describe('EmployeesService rules', () => {
     };
     expect(data).not.toHaveProperty('password');
     expect(String(data.passwordHash)).toMatch(/^\$argon2id\$/);
+  });
+
+  it('tells the Owners and the new reporting manager, never the caller, of the new person (T-2452)', async () => {
+    vi.mocked(notifyActivity).mockClear();
+    findFirst
+      .mockResolvedValueOnce(null) // email free
+      .mockResolvedValueOnce({ ...manager('TL'), reportsToId: id(2) })
+      .mockResolvedValueOnce({ reportsToId: id(1) })
+      .mockResolvedValueOnce({ reportsToId: null });
+    await service.create(BOSS, newRecruiter);
+    expect(notifyActivity).toHaveBeenCalledTimes(1);
+    const [, actor, notice] = vi.mocked(notifyActivity).mock.calls[0]!;
+    expect(actor).toBe(BOSS);
+    expect(notice).toMatchObject({
+      kind: 'EMPLOYEE_CREATED',
+      userIds: [newRecruiter.reportsToId],
+    });
+    expect(notice.message('Tina')).toMatch(/^Tina added .+ as /);
+  });
+
+  it('tells nobody when the email race is lost (T-2452)', async () => {
+    vi.mocked(notifyActivity).mockClear();
+    findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ ...manager('TL'), reportsToId: id(2) })
+      .mockResolvedValueOnce({ reportsToId: id(1) })
+      .mockResolvedValueOnce({ reportsToId: null });
+    create.mockRejectedValueOnce(uniqueViolation());
+    await expect(service.create(BOSS, newRecruiter)).rejects.toThrow();
+    expect(notifyActivity).not.toHaveBeenCalled();
   });
 
   it('loses an email race on create with the same clear 409', async () => {

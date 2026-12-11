@@ -65,6 +65,7 @@ import type { ClientSort, ListClientsQuery } from './dto/list-clients.query.js';
 import type { DecideClientApprovalDto } from './dto/decide-client-approval.dto.js';
 import type { UpdateClientDto } from './dto/update-client.dto.js';
 import { assertMayOwnOnboarding } from './onboarding-owner.js';
+import { notifyActivity } from '../common/activity-notice.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 /** An edit may ask for a fee revision, whose notice names the asker. */
@@ -605,6 +606,13 @@ export class ClientsService {
       if (!payrollNoTerms) await recordSnapshot(tx, created.id, caller.id);
       // Given terms are billed from the first day: the baseline revision holds them from the creation day (T-2344, D-337).
       if (terms) await this.revisions.ensureBaseline(tx, created.id);
+      // The Owners and the client's Manager are told of the new client (T-2452, D-22452).
+      await notifyActivity(tx, caller, {
+        kind: 'CLIENT_CREATED',
+        message: (by) => `${by} added the client ${created.name}.`,
+        userIds: [managerId],
+        clientId: created.id,
+      });
       return created;
     };
     const row = db ? await write(db) : await this.prisma.$transaction(write);

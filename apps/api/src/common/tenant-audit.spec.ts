@@ -61,6 +61,7 @@ const AUDITED: Record<string, number> = {
   'clients/onboarding-owner.ts': 1,
   'clients/rate-escalation-notices.service.ts': 1,
   'collections/collections.service.ts': 1,
+  'common/activity-notice.ts': 1,
   'common/create-notifications.ts': 2,
   'common/create-vendor-notifications.ts': 1,
   'common/policy-scope.ts': 1,

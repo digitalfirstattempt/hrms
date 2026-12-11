@@ -68,6 +68,7 @@ import type { SalaryRuleResponse } from './dto/salary-rule.response.js';
 import type { SetRecordAccessDto } from './dto/set-record-access.dto.js';
 import type { SetSalaryDto } from './dto/set-salary.dto.js';
 import type { UpdateEmployeeDto } from './dto/update-employee.dto.js';
+import { notifyActivity } from '../common/activity-notice.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -526,7 +527,7 @@ export class EmployeesService {
       // The seat is counted and the person written in one transaction under the agency lock (T-824, D-732).
       const row = await this.prisma.$transaction(async (tx) => {
         await this.limits.assertWithin(tx, caller.agencyId, 'SEATS');
-        return tx.user.create({
+        const created = await tx.user.create({
           data: {
             ...fields,
             ...shift,
@@ -537,6 +538,14 @@ export class EmployeesService {
           },
           select: employeeSelect(caller),
         });
+        // The Owners and the new person's manager are told (T-2452, D-22452).
+        await notifyActivity(tx, caller, {
+          kind: 'EMPLOYEE_CREATED',
+          message: (by) =>
+            `${by} added ${created.name} as ${ROLE_LABEL[created.role]}.`,
+          userIds: [dto.reportsToId],
+        });
+        return created;
       });
       return toResponse(row);
     } catch (error) {

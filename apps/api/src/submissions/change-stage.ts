@@ -12,6 +12,7 @@ import { lapseIncentives } from '../incentives/incentive-sync.js';
 import { syncVendorPayout } from '../vendor-payouts/payout-sync.js';
 import { snapshotRate } from '../invoices/rate-snapshot.js';
 import { applyFilledRule } from '../requirements/filled-rule.js';
+import { notifyStageMoved } from './activity-notices.js';
 import { notifyJoined } from './joined-notice.js';
 import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 import { moveStage } from './stage-move.js';
@@ -206,6 +207,7 @@ export async function changeStage(
   });
   await snapshotRate(tx, change);
   await notifyJoined(tx, change);
+  await notifyStageMoved(tx, change);
   // A drop after joining opens the replacement case inside the period and tells the line (T-2365, D-22365).
   if (change.from === 'JOINED' && change.to === 'DROPPED') {
     await onDropAfterJoining(tx, {

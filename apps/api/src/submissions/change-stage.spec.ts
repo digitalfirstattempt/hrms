@@ -37,6 +37,9 @@ import {
   notJoiningConfirmer,
   statusNotInStage,
 } from './submission-messages.js';
+import { notifyStageMoved } from './activity-notices.js';
+
+vi.mock('./activity-notices.js', () => ({ notifyStageMoved: vi.fn() }));
 
 vi.mock('./stage-move.js', () => ({ moveStage: vi.fn() }));
 vi.mock('../vendor-payouts/payout-sync.js', () => ({
@@ -162,6 +165,23 @@ describe('changeStage: the full chain (T-2365, T-887)', () => {
     expect(snapshotRate).toHaveBeenCalledWith(chainTx, move);
     expect(notifyJoined).toHaveBeenCalledWith(chainTx, move);
     expect(findUniqueOrThrow).not.toHaveBeenCalled();
+  });
+
+  it('tells the Owners and the line of a stage move through the one writer, after the Joined notice (T-2452)', async () => {
+    vi.mocked(notifyStageMoved).mockClear();
+    const move = change('SCREENING', 'INTERVIEW_SCHEDULED');
+    await changeStage(chainTx, move);
+    expect(notifyStageMoved).toHaveBeenCalledTimes(1);
+    expect(notifyStageMoved).toHaveBeenCalledWith(chainTx, move);
+    expect(vi.mocked(notifyJoined).mock.invocationCallOrder.at(-1)).toBeLessThan(
+      vi.mocked(notifyStageMoved).mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('does not call the stage notice for a change within the same stage (T-2452)', async () => {
+    vi.mocked(notifyStageMoved).mockClear();
+    await changeStage(chainTx, change('SCREENING', 'SCREENING'));
+    expect(notifyStageMoved).not.toHaveBeenCalled();
   });
 
   it('applies the filled rule as JOINED for a move into Joined, reading the requirement', async () => {

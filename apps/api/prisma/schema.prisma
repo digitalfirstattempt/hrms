@@ -4087,6 +4087,13 @@ enum NotificationKind {
   TASK_OVERDUE
   JOINING_UPCOMING
   MEETING_SOON
+  STAGE_MOVED
+  INTERVIEW_SCHEDULED
+  INTERVIEW_RESULT
+  CLIENT_CREATED
+  VENDOR_CREATED
+  EMPLOYEE_CREATED
+  REQUIREMENT_CREATED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

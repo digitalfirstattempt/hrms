@@ -1,0 +1,107 @@
+import { STAGE_LABEL, type Stage } from '@fa/shared';
+import { notifyActivity } from '../common/activity-notice.js';
+import { indiaDay, sentenceDay } from '../common/date-only.js';
+import type { Prisma } from '../generated/prisma/client.js';
+
+type Tx = Prisma.TransactionClient;
+
+/** The people and names a notice about one placement needs: the recruiter, their Team Lead and the client's Manager. */
+async function lineOf(tx: Tx, submissionId: string) {
+  const s = await tx.submission.findUniqueOrThrow({
+    where: { id: submissionId },
+    select: {
+      owner: {
+        select: { id: true, reportsTo: { select: { id: true, role: true } } },
+      },
+      candidate: { select: { name: true } },
+      requirement: {
+        select: {
+          client: {
+            select: { id: true, name: true, managerId: true, agencyId: true },
+          },
+        },
+      },
+    },
+  });
+  const { client } = s.requirement;
+  return {
+    candidate: s.candidate.name,
+    client,
+    userIds: [
+      s.owner.id,
+      s.owner.reportsTo?.role === 'TL' ? s.owner.reportsTo.id : null,
+      client.managerId,
+    ],
+  };
+}
+
+/** The moves that have a notice of their own: Selected and Joined (`notifyJoined`) and a drop after joining. */
+function toldElsewhere(from: Stage, to: Stage): boolean {
+  return (
+    from === to || to === 'SELECTED' || to === 'JOINED' || from === 'JOINED'
+  );
+}
+
+/**
+ * Tells the Owners, the recruiter's line and the client's Manager that a candidate's stage changed (T-2452, D-22452),
+ * in the move's transaction. Moves to Selected or Joined and a drop after joining already tell their own audience, and
+ * a change of status within one stage is no move, so none of them writes here. Never the person who moved.
+ */
+export async function notifyStageMoved(
+  tx: Tx,
+  move: { submissionId: string; from: Stage; to: Stage; changedById: string },
+): Promise<void> {
+  if (toldElsewhere(move.from, move.to)) return;
+  const line = await lineOf(tx, move.submissionId);
+  await notifyActivity(
+    tx,
+    { id: move.changedById, agencyId: line.client.agencyId },
+    {
+      kind: 'STAGE_MOVED',
+      message: (by) =>
+        `${by} moved ${line.candidate} from ${STAGE_LABEL[move.from]} to ${STAGE_LABEL[move.to]} at ${line.client.name}.`,
+      userIds: line.userIds,
+      clientId: line.client.id,
+    },
+  );
+}
+
+/** Tells the same people that an interview round was scheduled, with the day in India time. */
+export async function notifyInterviewScheduled(
+  tx: Tx,
+  actorId: string,
+  interview: { submissionId: string; scheduledAt: Date },
+): Promise<void> {
+  const line = await lineOf(tx, interview.submissionId);
+  await notifyActivity(
+    tx,
+    { id: actorId, agencyId: line.client.agencyId },
+    {
+      kind: 'INTERVIEW_SCHEDULED',
+      message: (by) =>
+        `${by} scheduled an interview for ${line.candidate} at ${line.client.name} on ${sentenceDay(indiaDay(interview.scheduledAt))}.`,
+      userIds: line.userIds,
+      clientId: line.client.id,
+    },
+  );
+}
+
+/** Tells the same people the result recorded for an interview (`label` is the result as the app words it). */
+export async function notifyInterviewResult(
+  tx: Tx,
+  actorId: string,
+  interview: { submissionId: string; label: string },
+): Promise<void> {
+  const line = await lineOf(tx, interview.submissionId);
+  await notifyActivity(
+    tx,
+    { id: actorId, agencyId: line.client.agencyId },
+    {
+      kind: 'INTERVIEW_RESULT',
+      message: (by) =>
+        `${by} recorded the interview result of ${line.candidate} at ${line.client.name}: ${interview.label}.`,
+      userIds: line.userIds,
+      clientId: line.client.id,
+    },
+  );
+}

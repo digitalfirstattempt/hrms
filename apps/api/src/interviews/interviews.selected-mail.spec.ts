@@ -6,6 +6,8 @@ import type { SelectedConfirmationService } from '../mail/selected-confirmation.
 import { InterviewsService } from './interviews.service.js';
 import type { UpdateInterviewDto } from './dto/update-interview.dto.js';
 
+vi.mock('../submissions/activity-notices.js', () => ({ notifyInterviewScheduled: vi.fn(), notifyInterviewResult: vi.fn() }));
+
 // The pipeline checks and the move itself have their own specs; here only whether the Selected email follows.
 vi.mock('../pipeline-config/pipeline-rules.js', () => ({
   assertMoveAllowed: vi.fn().mockResolvedValue(undefined),

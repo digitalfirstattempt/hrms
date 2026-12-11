@@ -24,6 +24,9 @@ import {
   requirementSelect,
   RequirementsService,
 } from './requirements.service.js';
+import { notifyActivity } from '../common/activity-notice.js';
+
+vi.mock('../common/activity-notice.js', () => ({ notifyActivity: vi.fn() }));
 
 // Keeps the real rule but lets a spec see when an edit runs it again.
 vi.mock('./filled-rule.js', async (importOriginal) => {
@@ -2123,8 +2126,39 @@ describe('RequirementsService more rules (r2-01)', () => {
     const dto = { clientId: id(30), title: 'Deepa', openings: 1 };
     const approved = (days: number | null) => ({
       id: id(30),
+      name: 'Deepa Traders',
+      managerId: id(2),
       approvalStatus: 'APPROVED',
       replacementDeadlineDays: days,
+    });
+
+    it('tells the Owners and the client Manager of the new job, in the same transaction (T-2452)', async () => {
+      vi.mocked(notifyActivity).mockClear();
+      const { prisma, service } = build();
+      prisma.client.findFirst.mockResolvedValue(approved(null));
+      await service.create(caller('MANAGER'), dto);
+      expect(notifyActivity).toHaveBeenCalledTimes(1);
+      const [, actor, notice] = vi.mocked(notifyActivity).mock.calls[0]!;
+      expect(actor).toEqual(caller('MANAGER'));
+      expect(notice).toMatchObject({
+        kind: 'REQUIREMENT_CREATED',
+        userIds: [id(2)],
+        clientId: id(30),
+      });
+      expect(notice.message('Tina')).toMatch(
+        /^Tina added the job .+ for Deepa Traders\.$/,
+      );
+    });
+
+    it('tells nobody when the client is not approved (T-2452)', async () => {
+      vi.mocked(notifyActivity).mockClear();
+      const { prisma, service } = build();
+      prisma.client.findFirst.mockResolvedValue({
+        ...approved(null),
+        approvalStatus: 'PENDING',
+      });
+      await expect(service.create(caller('BOSS'), dto)).rejects.toThrow();
+      expect(notifyActivity).not.toHaveBeenCalled();
     });
 
     it('copies the client replacement days when the body leaves them out', async () => {
@@ -2165,6 +2199,8 @@ describe('RequirementsService more rules (r2-01)', () => {
         },
         select: {
           id: true,
+          name: true,
+          managerId: true,
           approvalStatus: true,
           replacementDeadlineDays: true,
         },

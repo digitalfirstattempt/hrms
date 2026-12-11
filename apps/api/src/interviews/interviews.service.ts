@@ -81,6 +81,10 @@ import type {
   InterviewResponse,
 } from './dto/interview.response.js';
 import type { UpdateInterviewDto } from './dto/update-interview.dto.js';
+import {
+  notifyInterviewResult,
+  notifyInterviewScheduled,
+} from '../submissions/activity-notices.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 /** Where a result takes the candidate: moved now, or asked for through a stage-change request (T-2128). */
@@ -777,8 +781,8 @@ export class InterviewsService {
     if (submission.stage === 'DROPPED') throw new BadRequestException(DROPPED);
     const time = interviewTime(dto.scheduledAt);
 
-    const id = await this.prisma.$transaction((tx) =>
-      scheduleRound(tx, {
+    const id = await this.prisma.$transaction(async (tx) => {
+      const scheduled = await scheduleRound(tx, {
         submissionId: submission.id,
         scheduledAt: time.at,
         timeSet: time.timeSet,
@@ -788,8 +792,13 @@ export class InterviewsService {
         interviewerName: dto.interviewerName,
         notes: dto.notes,
         createdById: caller.id,
-      }),
-    );
+      });
+      await notifyInterviewScheduled(tx, caller.id, {
+        submissionId: submission.id,
+        scheduledAt: time.at,
+      });
+      return scheduled;
+    });
     return this.findOne(caller, id);
   }
 
@@ -1005,6 +1014,12 @@ export class InterviewsService {
           ...detailChangeData(edited, current, dto),
         },
       });
+      if (resultChanged && result) {
+        await notifyInterviewResult(tx, caller.id, {
+          submissionId: current.submission.id,
+          label: INTERVIEW_RESULT_LABEL[result],
+        });
+      }
       if (resultMove?.kind === 'ASK') {
         // A Recruiter's dropping or selecting result, or No show (T-2357), asks for the move (T-2128, D-2371); the
         // round is still marked.

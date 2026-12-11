@@ -8,6 +8,8 @@ import { UpdateVendorDto } from './dto/update-vendor.dto.js';
 import type { VendorDocumentsService } from './vendor-documents.service.js';
 import { VendorsService } from './vendors.service.js';
 
+vi.mock('../common/activity-notice.js', () => ({ notifyActivity: vi.fn() }));
+
 const AGENCY = '00000000-0000-4000-8000-000000000001';
 const boss = { agencyId: AGENCY, id: 'boss-1', role: 'BOSS' as const };
 const manager = { agencyId: AGENCY, id: 'mgr-1', role: 'MANAGER' as const };

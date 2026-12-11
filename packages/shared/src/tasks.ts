@@ -124,6 +124,13 @@ const NOTIFICATION_KIND_DEFS = {
   TASK_OVERDUE: { label: "Task or follow-up overdue", href: "/tasks" },
   JOINING_UPCOMING: { label: "Joining coming up", href: "/joinings" },
   MEETING_SOON: { label: "Meeting starting soon", href: "/tasks?view=meetings" },
+  STAGE_MOVED: { label: "Candidate stage changed", href: "/candidates" },
+  INTERVIEW_SCHEDULED: { label: "Interview scheduled", href: "/interviews" },
+  INTERVIEW_RESULT: { label: "Interview result", href: "/interviews" },
+  CLIENT_CREATED: { label: "Client added", href: "/clients" },
+  VENDOR_CREATED: { label: "Vendor added", href: "/vendors" },
+  EMPLOYEE_CREATED: { label: "Employee added", href: "/employees" },
+  REQUIREMENT_CREATED: { label: "Job added", href: "/requirements" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

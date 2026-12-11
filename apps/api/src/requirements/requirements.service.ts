@@ -76,6 +76,7 @@ import {
   slabsJson,
   statusAfterEdit,
 } from './requirement-commercial.js';
+import { notifyActivity } from '../common/activity-notice.js';
 
 /** `name` words the approval notice; a caller without one (a job) is named "Someone". */
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'> & {
@@ -547,7 +548,13 @@ export class RequirementsService {
       where: {
         AND: [{ id: dto.clientId }, clientScope(caller), { archivedAt: null }],
       },
-      select: { id: true, approvalStatus: true, replacementDeadlineDays: true },
+      select: {
+        id: true,
+        name: true,
+        managerId: true,
+        approvalStatus: true,
+        replacementDeadlineDays: true,
+      },
     });
     if (!client) {
       throw new BadRequestException(
@@ -626,6 +633,13 @@ export class RequirementsService {
         await askOverrideApproval(db, proposer(caller), row.id);
       }
     }
+    // The Owners and the client's Manager are told of the new job (T-2452, D-22452).
+    await notifyActivity(db, caller, {
+      kind: 'REQUIREMENT_CREATED',
+      message: (by) => `${by} added the job ${row.title} for ${client.name}.`,
+      userIds: [client.managerId],
+      clientId: client.id,
+    });
     return (await this.hide(db, caller, [toResponse(row, caller)]))[0];
   }
 

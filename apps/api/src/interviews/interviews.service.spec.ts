@@ -75,6 +75,12 @@ import {
   ALREADY_PENDING,
   raiseStageRequest,
 } from '../stage-requests/raise-stage-request.js';
+import {
+  notifyInterviewResult,
+  notifyInterviewScheduled,
+} from '../submissions/activity-notices.js';
+
+vi.mock('../submissions/activity-notices.js', () => ({ notifyInterviewScheduled: vi.fn(), notifyInterviewResult: vi.fn() }));
 
 // The move a No show makes (T-2357) goes through the shared move helpers; they are spied on here and
 // tested in their own specs. The other helpers of those modules stay real.
@@ -786,6 +792,20 @@ describe('InterviewsService.create', () => {
       },
     });
     expect(data.scheduledAt).toEqual(T1);
+  });
+
+  it('tells the line that a round was scheduled, in the create transaction, by the caller (T-2452)', async () => {
+    vi.mocked(notifyInterviewScheduled).mockClear();
+    const { prisma, tx } = mock();
+    await service(prisma).create(
+      caller(),
+      createDto({ scheduledAt: T1.toISOString() }),
+    );
+    expect(notifyInterviewScheduled).toHaveBeenCalledTimes(1);
+    expect(notifyInterviewScheduled).toHaveBeenCalledWith(tx, ME, {
+      submissionId: expect.any(String),
+      scheduledAt: T1,
+    });
   });
 
   it('marks the first change row of a day-only interview as having no time (T-2241)', async () => {
@@ -2007,6 +2027,30 @@ describe('InterviewsService.update: a result (T-2059, D-2282)', () => {
       status: 'COMPLETED',
     } as UpdateDto);
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the line the result in the update transaction, by the caller (T-2452)', async () => {
+    vi.mocked(notifyInterviewResult).mockClear();
+    const { prisma, tx } = mock({ pipeline: { stage: 'INTERVIEW_COMPLETED' } });
+    await service(prisma).update(caller('BOSS'), INTERVIEW, {
+      result: 'SELECTED',
+      status: 'COMPLETED',
+    } as UpdateDto);
+    expect(notifyInterviewResult).toHaveBeenCalledTimes(1);
+    expect(notifyInterviewResult).toHaveBeenCalledWith(tx, expect.any(String), {
+      submissionId: expect.any(String),
+      label: 'Selected',
+    });
+  });
+
+  it('tells nobody a result when the update records none (T-2452)', async () => {
+    vi.mocked(notifyInterviewResult).mockClear();
+    const { prisma } = mock();
+    await service(prisma).update(caller('BOSS'), INTERVIEW, {
+      status: 'CANCELLED',
+      note: 'Candidate asked to cancel',
+    } as UpdateDto);
+    expect(notifyInterviewResult).not.toHaveBeenCalled();
   });
 
   it.each(['REJECTED', 'NOT_INTERESTED', 'HOLD'] as const)(

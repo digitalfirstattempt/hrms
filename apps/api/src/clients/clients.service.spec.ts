@@ -24,6 +24,9 @@ import {
   parseClientCode,
 } from './clients.service.js';
 import type { FeeRevisionsService } from './fee-revisions.service.js';
+import { notifyActivity } from '../common/activity-notice.js';
+
+vi.mock('../common/activity-notice.js', () => ({ notifyActivity: vi.fn() }));
 
 /** Settings at their registry defaults, like an Owner who changed nothing. */
 const settings = {
@@ -258,6 +261,29 @@ describe('ClientsService rules', () => {
         changedById: MANAGER.id,
       },
     });
+  });
+
+  it('tells the Owners and the client Manager of the new client, stamped with the client (T-2452)', async () => {
+    vi.mocked(notifyActivity).mockClear();
+    userFindFirst.mockResolvedValueOnce({ id: MANAGER.id });
+    await service.create(MANAGER, { name: 'Deepa Textiles' });
+    expect(notifyActivity).toHaveBeenCalledTimes(1);
+    const [, actor, notice] = vi.mocked(notifyActivity).mock.calls[0]!;
+    expect(actor).toBe(MANAGER);
+    expect(notice).toMatchObject({
+      kind: 'CLIENT_CREATED',
+      userIds: [MANAGER.id],
+      clientId: id(10),
+    });
+    expect(notice.message('Tina')).toMatch(/^Tina added the client /);
+  });
+
+  it('tells nobody when the create is refused (T-2452)', async () => {
+    vi.mocked(notifyActivity).mockClear();
+    await expect(
+      service.create(MANAGER, { name: 'Deepa Textiles', status: 'ACTIVE' }),
+    ).rejects.toThrow();
+    expect(notifyActivity).not.toHaveBeenCalled();
   });
 
   it('writes the first commercial snapshot with the client, and another when the fee changes (T-893)', async () => {

@@ -5,6 +5,8 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { ClientsService } from './clients.service.js';
 import type { FeeRevisionsService } from './fee-revisions.service.js';
 
+vi.mock('../common/activity-notice.js', () => ({ notifyActivity: vi.fn() }));
+
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const AGENCY = id(1);

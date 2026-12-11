@@ -3,6 +3,8 @@ import type { Role } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { RequirementsService } from './requirements.service.js';
 
+vi.mock('../common/activity-notice.js', () => ({ notifyActivity: vi.fn() }));
+
 const AGENCY = '00000000-0000-4000-8000-000000000001';
 const REQ = '00000000-0000-4000-8000-000000000020';
 const CLIENT = '00000000-0000-4000-8000-000000000030';

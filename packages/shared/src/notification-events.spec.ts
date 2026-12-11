@@ -177,8 +177,8 @@ describe("the Owner sees every business event (T-2450)", () => {
 describe("expiry and due-date kinds (T-2451)", () => {
   const KINDS = ["CLIENT_CONTRACT_ENDING", "CLIENT_DEPOSIT_EXPIRY", "DEPLOYMENT_ENDING", "TASK_DUE", "TASK_OVERDUE", "JOINING_UPCOMING", "MEETING_SOON"] as const;
 
-  it("are the last kinds in order, each with a label and a page, mutable, in-app only and no finance kind", () => {
-    expect(NOTIFICATION_KINDS.slice(-KINDS.length)).toEqual([...KINDS]);
+  it("are kinds, each with a label and a page, mutable, in-app only and no finance kind", () => {
+    for (const kind of KINDS) expect(NOTIFICATION_KINDS).toContain(kind);
     for (const kind of KINDS) {
       expect(NOTIFICATION_KIND_LABEL[kind]).not.toBe("");
       expect(notificationKindHref(kind)).toMatch(/^\//);
@@ -195,6 +195,23 @@ describe("expiry and due-date kinds (T-2451)", () => {
     }
     for (const kind of ["TASK_DUE", "TASK_OVERDUE", "MEETING_SOON"] as const) {
       expect(ownerSeesNotificationKind(kind)).toBe(false);
+    }
+  });
+});
+
+describe("small-event kinds (T-2452)", () => {
+  const KINDS = ["STAGE_MOVED", "INTERVIEW_SCHEDULED", "INTERVIEW_RESULT", "CLIENT_CREATED", "VENDOR_CREATED", "EMPLOYEE_CREATED", "REQUIREMENT_CREATED"] as const;
+
+  it("are the last kinds in order, each with a label and a page, mutable, in-app only, no finance kind, and seen by the Owner", () => {
+    expect(NOTIFICATION_KINDS.slice(-KINDS.length)).toEqual([...KINDS]);
+    for (const kind of KINDS) {
+      expect(NOTIFICATION_KIND_LABEL[kind]).not.toBe("");
+      expect(notificationKindHref(kind)).toMatch(/^\//);
+      expect(isRequiredNotificationKind(kind)).toBe(false);
+      expect(isPopupNotificationKind(kind)).toBe(false);
+      expect([...NOTIFICATION_FINANCE_KINDS]).not.toContain(kind);
+      expect(ownerSeesNotificationKind(kind)).toBe(true);
+      expect(mayReceiveNotificationCopy(kind, "RECRUITER")).toBe(true);
     }
   });
 });

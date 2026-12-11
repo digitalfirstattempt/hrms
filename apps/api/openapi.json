@@ -22865,7 +22865,14 @@
                 "TASK_DUE",
                 "TASK_OVERDUE",
                 "JOINING_UPCOMING",
-                "MEETING_SOON"
+                "MEETING_SOON",
+                "STAGE_MOVED",
+                "INTERVIEW_SCHEDULED",
+                "INTERVIEW_RESULT",
+                "CLIENT_CREATED",
+                "VENDOR_CREATED",
+                "EMPLOYEE_CREATED",
+                "REQUIREMENT_CREATED"
               ]
             }
           },
@@ -22974,7 +22981,14 @@
                   "TASK_DUE",
                   "TASK_OVERDUE",
                   "JOINING_UPCOMING",
-                  "MEETING_SOON"
+                  "MEETING_SOON",
+                  "STAGE_MOVED",
+                  "INTERVIEW_SCHEDULED",
+                  "INTERVIEW_RESULT",
+                  "CLIENT_CREATED",
+                  "VENDOR_CREATED",
+                  "EMPLOYEE_CREATED",
+                  "REQUIREMENT_CREATED"
                 ]
               }
             }
@@ -36718,7 +36732,14 @@
                   "TASK_DUE",
                   "TASK_OVERDUE",
                   "JOINING_UPCOMING",
-                  "MEETING_SOON"
+                  "MEETING_SOON",
+                  "STAGE_MOVED",
+                  "INTERVIEW_SCHEDULED",
+                  "INTERVIEW_RESULT",
+                  "CLIENT_CREATED",
+                  "VENDOR_CREATED",
+                  "EMPLOYEE_CREATED",
+                  "REQUIREMENT_CREATED"
                 ]
               }
             }
@@ -46501,7 +46522,14 @@
                 "TASK_DUE",
                 "TASK_OVERDUE",
                 "JOINING_UPCOMING",
-                "MEETING_SOON"
+                "MEETING_SOON",
+                "STAGE_MOVED",
+                "INTERVIEW_SCHEDULED",
+                "INTERVIEW_RESULT",
+                "CLIENT_CREATED",
+                "VENDOR_CREATED",
+                "EMPLOYEE_CREATED",
+                "REQUIREMENT_CREATED"
               ],
               "type": "string"
             }
@@ -46701,7 +46729,14 @@
                 "TASK_DUE",
                 "TASK_OVERDUE",
                 "JOINING_UPCOMING",
-                "MEETING_SOON"
+                "MEETING_SOON",
+                "STAGE_MOVED",
+                "INTERVIEW_SCHEDULED",
+                "INTERVIEW_RESULT",
+                "CLIENT_CREATED",
+                "VENDOR_CREATED",
+                "EMPLOYEE_CREATED",
+                "REQUIREMENT_CREATED"
               ]
             }
           },
@@ -46866,7 +46901,14 @@
                 "TASK_DUE",
                 "TASK_OVERDUE",
                 "JOINING_UPCOMING",
-                "MEETING_SOON"
+                "MEETING_SOON",
+                "STAGE_MOVED",
+                "INTERVIEW_SCHEDULED",
+                "INTERVIEW_RESULT",
+                "CLIENT_CREATED",
+                "VENDOR_CREATED",
+                "EMPLOYEE_CREATED",
+                "REQUIREMENT_CREATED"
               ],
               "type": "string"
             }
@@ -72082,7 +72124,14 @@
               "TASK_DUE",
               "TASK_OVERDUE",
               "JOINING_UPCOMING",
-              "MEETING_SOON"
+              "MEETING_SOON",
+              "STAGE_MOVED",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_RESULT",
+              "CLIENT_CREATED",
+              "VENDOR_CREATED",
+              "EMPLOYEE_CREATED",
+              "REQUIREMENT_CREATED"
             ]
           },
           "message": {
@@ -89402,7 +89451,14 @@
               "TASK_DUE",
               "TASK_OVERDUE",
               "JOINING_UPCOMING",
-              "MEETING_SOON"
+              "MEETING_SOON",
+              "STAGE_MOVED",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_RESULT",
+              "CLIENT_CREATED",
+              "VENDOR_CREATED",
+              "EMPLOYEE_CREATED",
+              "REQUIREMENT_CREATED"
             ]
           },
           "label": {
@@ -99314,7 +99370,14 @@
               "TASK_DUE",
               "TASK_OVERDUE",
               "JOINING_UPCOMING",
-              "MEETING_SOON"
+              "MEETING_SOON",
+              "STAGE_MOVED",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_RESULT",
+              "CLIENT_CREATED",
+              "VENDOR_CREATED",
+              "EMPLOYEE_CREATED",
+              "REQUIREMENT_CREATED"
             ]
           },
           "label": {
@@ -99489,7 +99552,14 @@
               "TASK_DUE",
               "TASK_OVERDUE",
               "JOINING_UPCOMING",
-              "MEETING_SOON"
+              "MEETING_SOON",
+              "STAGE_MOVED",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_RESULT",
+              "CLIENT_CREATED",
+              "VENDOR_CREATED",
+              "EMPLOYEE_CREATED",
+              "REQUIREMENT_CREATED"
             ]
           },
           "label": {
@@ -99676,7 +99746,14 @@
               "TASK_DUE",
               "TASK_OVERDUE",
               "JOINING_UPCOMING",
-              "MEETING_SOON"
+              "MEETING_SOON",
+              "STAGE_MOVED",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_RESULT",
+              "CLIENT_CREATED",
+              "VENDOR_CREATED",
+              "EMPLOYEE_CREATED",
+              "REQUIREMENT_CREATED"
             ]
           },
           "label": {

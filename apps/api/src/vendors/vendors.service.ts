@@ -53,6 +53,7 @@ import type {
   VendorPage,
   VendorResponse,
 } from './dto/vendor.response.js';
+import { notifyActivity } from '../common/activity-notice.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -474,8 +475,8 @@ export class VendorsService {
     const changes = customFields
       ? await this.customChanges(this.prisma, caller, customFields)
       : null;
-    const row = await this.prisma.$transaction((tx) =>
-      this.insert(tx, columns, {
+    const row = await this.prisma.$transaction(async (tx) => {
+      const created = await this.insert(tx, columns, {
         customFields: changes && applyCustomChanges({}, changes),
         agencyId: caller.agencyId,
         ownerId,
@@ -483,8 +484,15 @@ export class VendorsService {
         source: 'STAFF',
         registrationLinkId: null,
         inTransaction,
-      }),
-    );
+      });
+      // The Owners and the vendor's manager are told of a staff add (T-2452, D-22452).
+      await notifyActivity(tx, caller, {
+        kind: 'VENDOR_CREATED',
+        message: (by) => `${by} added the vendor ${created.name}.`,
+        userIds: [ownerId],
+      });
+      return created;
+    });
     return this.respond(caller, row);
   }
 
