@@ -1,10 +1,9 @@
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, type Role, type Stage } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, type Stage } from "@fa/shared";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PICKER_PAGE_SIZE, nextPickerPage } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
-import { assignableMatches } from "./format";
 
 export type VacancyInventory = components["schemas"]["VacancyInventoryPage"];
 export type Requirement = components["schemas"]["RequirementResponse"];
@@ -126,35 +125,38 @@ export function useStaffName(id: string | undefined) {
   });
 }
 
-/** One page (`MAX_PAGE_SIZE`) of active people of one role matching `q` (`GET /employees?role=…`, sorted by name). */
-function useStaff(role: "TL" | "RECRUITER", q: string, enabled: boolean) {
-  return useQuery({
-    queryKey: [REQUIREMENTS, "staff", role, q],
-    queryFn: () => unwrap(api.GET("/employees", { params: { query: { role, q: q || undefined, pageSize: MAX_PAGE_SIZE } } })),
+export type AssignablePerson = components["schemas"]["AssignablePersonResponse"];
+
+/**
+ * The active team leads and recruiters the caller may put on a requirement, matching `q`, a small page at a time with the
+ * next page on scroll (`GET /reports/workload/assignable-people`, T-2454). The API applies the caller's line (D-015), sorts
+ * by name, leaves out whoever is already on `excludeRequirementId`, and returns each person's load. Pair it with `pagedPicker`.
+ */
+export function useAssignablePeopleOptions(enabled: boolean, q: string, excludeRequirementId?: string) {
+  return useInfiniteQuery({
+    queryKey: [REQUIREMENTS, "assignable-people", q, excludeRequirementId ?? null],
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET("/reports/workload/assignable-people", {
+          params: { query: { q: q || undefined, excludeRequirementId, page: pageParam, pageSize: PICKER_PAGE_SIZE } },
+        }),
+      ),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     enabled,
     placeholderData: keepPreviousData,
   });
 }
 
-/**
- * Active team leads and recruiters matching `q` that `me` may put on a requirement, for the assignee
- * filter and the assign picker (T-719). The API can't filter by reporting line, so each role's first
- * `MAX_PAGE_SIZE` matches load and `assignableMatches` narrows them; `truncated` says a role has more
- * matches than that, so the caller offers a search box. A Manager's recruiters can report to a team
- * lead that `q` doesn't match, so while a Manager searches the unfiltered team leads load too, to
- * resolve who is in their line. `people` is undefined until all of it has loaded. The API still decides.
- */
-export function useAssignablePeople(me: { id: string; role: Role }, enabled: boolean, q: string) {
-  const tls = useStaff("TL", q, enabled);
-  const recruiters = useStaff("RECRUITER", q, enabled);
-  const needsLine = q !== "" && me.role === "MANAGER";
-  const line = useStaff("TL", "", enabled && needsLine);
-  const people: Employee[] | undefined =
-    tls.data && recruiters.data && (!needsLine || line.data)
-      ? assignableMatches(me, [...tls.data.items, ...recruiters.data.items], line.data?.items ?? [])
-      : undefined;
-  const truncated = [tls.data, recruiters.data].some((page) => page !== undefined && page.total > page.items.length);
-  return { people, truncated, error: tls.error ?? recruiters.error ?? line.error };
+/** Every client in the caller's scope matching `q`, a small page at a time, for the list's client filter (`GET /clients`, T-2454). */
+export function useClientFilterOptions(q: string) {
+  return useInfiniteQuery({
+    queryKey: [REQUIREMENTS, "client-filter", q],
+    queryFn: ({ pageParam }) => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
+    placeholderData: keepPreviousData,
+  });
 }
 
 /**
@@ -310,6 +312,21 @@ export function useAssignMany(requirementId: string) {
   });
 }
 
+/**
+ * Takes many team leads, recruiters and vendors off a requirement in one request (`POST /requirements/:id/assignments/bulk-remove`,
+ * T-2454). All or nothing; anyone not on it comes back as skipped. Refreshes the requirement and every vendor's shared list.
+ */
+export function useUnassignMany(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BulkAssignBody) => unwrap(api.POST("/requirements/{id}/assignments/bulk-remove", { params: { path: { id: requirementId } }, body })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] });
+      void queryClient.invalidateQueries({ queryKey: ["vendors", "requirements"] });
+    },
+  });
+}
+
 /** Takes someone off a requirement (`DELETE /requirements/:id/assignments/:userId`). */
 export function useUnassign(requirementId: string) {
   const queryClient = useQueryClient();
@@ -395,16 +412,6 @@ export function useVisibilityOverride(id: string) {
     onSuccess: done,
   });
   return { set, clear };
-}
-
-/** Active vendors the caller may override, by name or code (`GET /vendors`, one small page), for the override form's picker. */
-export function useVendorOptions(enabled: boolean, q: string) {
-  return useQuery({
-    queryKey: [REQUIREMENTS, "vendor-options", q],
-    queryFn: () => unwrap(api.GET("/vendors", { params: { query: { q: q || undefined, status: "ACTIVE", pageSize: PICKER_SIZE } } })),
-    enabled,
-    placeholderData: keepPreviousData,
-  });
 }
 
 /** The same active vendors for the override form's picker, a small page at a time with the next page on scroll (T-2444a). */

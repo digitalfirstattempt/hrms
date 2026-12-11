@@ -2,43 +2,34 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { answerGets, apiOk, apiRefused, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
+import { answerGets, apiOk, apiRefused, pageOf, queriesTo, renderWithQuery } from "@/lib/testing/paged-picker";
 import { AssigneePicker } from "./assignee-picker";
 
 const api = vi.hoisted(() => ({ GET: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "me", role: "BOSS" }) }));
 
-type Person = { id: string; name: string; role: "TL" | "RECRUITER"; reportsToId: string | null };
-const recruiter = (n: number): Person => ({ id: `r${n}`, name: `Deepa ${n}`, role: "RECRUITER", reportsToId: null });
-const recruiters = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => recruiter(from + i));
+const PATH = "/reports/workload/assignable-people";
+type Person = { id: string; name: string; role: "TL" | "RECRUITER"; designation: null; openJobs: number; capacity: number; level: "OK" };
+const person = (n: number, openJobs = 1): Person => ({ id: `r${n}`, name: n === 0 ? "Deepa (me)" : `Deepa ${n}`, role: "RECRUITER", designation: null, openJobs, capacity: 5, level: "OK" });
+const people = (from: number, to: number, openJobs: Record<number, number> = {}) =>
+  Array.from({ length: to - from + 1 }, (_, i) => person(from + i, openJobs[from + i] ?? 1));
 const matches = () => within(screen.getByRole("list", { name: "Assign a team lead or recruiter matches" }));
 
-/** Answers the two role lists (`tls`, `recs` per search term) and the load lookup (`openJobs` per id, capacity 5). */
-function answer({
-  tls = () => [] as Person[],
-  recs,
-  total,
-  openJobs = {},
-}: {
-  tls?: (q: unknown) => Person[];
-  recs: (q: unknown) => Person[];
-  total?: number;
-  openJobs?: Record<string, number>;
-}) {
+/** Answers the people endpoint 8 rows a page out of `all` (per search term), the way the API pages it. */
+function answer(all: (q: unknown) => Person[]) {
   answerGets(api.GET, {
-    "/employees": (query) => {
-      const items = query.role === "TL" ? tls(query.q) : recs(query.q);
-      return apiOk({ items, page: 1, pageSize: 100, total: query.role === "RECRUITER" && total !== undefined ? total : items.length });
+    [PATH]: (query) => {
+      const rows = all(query.q);
+      const page = Number(query.page ?? 1);
+      return apiOk(pageOf(rows.slice((page - 1) * 8, page * 8), page, rows.length));
     },
-    "/reports/workload/assignees": (query) =>
-      apiOk({ items: (query.userIds as string[]).map((userId) => ({ userId, openJobs: openJobs[userId] ?? 1, capacity: 5 })) }),
   });
 }
 
-function renderPicker({ assigned = [] as string[], selected = null as { id: string; title: string; detail: string } | null } = {}) {
+function renderPicker({ selected = null as { id: string; title: string; detail: string } | null } = {}) {
   const onSelect = vi.fn();
-  renderWithQuery(<AssigneePicker selected={selected} onSelect={onSelect} assignedIds={new Set(assigned)} />);
+  renderWithQuery(<AssigneePicker selected={selected} onSelect={onSelect} requirementId="req-1" />);
   return { onSelect };
 }
 
@@ -48,98 +39,84 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-describe("AssigneePicker", () => {
-  it("reads each role's matches from the server with no search term and shows the first 8", async () => {
-    answer({ recs: () => recruiters(1, 12) });
+describe("AssigneePicker (T-2454, T-2444aa)", () => {
+  it("reads the first page from the server, 8 rows, leaving out people already on the requirement", async () => {
+    answer(() => people(1, 12));
     renderPicker();
     await screen.findByRole("button", { name: /Deepa 1(?!\d)/ });
-    expect(queriesTo(api.GET, "/employees")).toEqual([
-      { role: "TL", q: undefined, pageSize: 100 },
-      { role: "RECRUITER", q: undefined, pageSize: 100 },
-    ]);
+    expect(queriesTo(api.GET, PATH)).toEqual([{ q: undefined, excludeRequirementId: "req-1", page: 1, pageSize: 8 }]);
     expect(matches().getAllByRole("listitem")).toHaveLength(8);
     expect(screen.getByRole("button", { name: "Show more" })).toBeTruthy();
   });
 
-  it("shows the next 8 ranked rows on Show more without asking the API again, and stops at the end", async () => {
-    answer({ recs: () => recruiters(1, 12) });
+  it("asks the API for the next page on Show more, and stops at the last one", async () => {
+    answer(() => people(1, 12));
     renderPicker();
     fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
     await screen.findByRole("button", { name: /Deepa 12/ });
     expect(matches().getAllByRole("listitem")).toHaveLength(12);
-    expect(queriesTo(api.GET, "/employees")).toHaveLength(2);
+    expect(queriesTo(api.GET, PATH).map((q) => q.page)).toEqual([1, 2]);
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 
-  it("ranks the whole loaded list by load, so the person with the most room is first and Suggested", async () => {
-    answer({ recs: () => recruiters(1, 12), openJobs: { r11: 0 } });
+  it("shows each person's load and suggests the one with the most room among the rows shown", async () => {
+    answer(() => people(1, 5, { 4: 0 }));
     renderPicker();
-    const first = await screen.findByRole("button", { name: /Deepa 11/ });
-    expect(matches().getAllByRole("listitem")[0]?.textContent).toContain("Deepa 11");
-    expect(first.textContent).toContain("Suggested");
-    expect(first.textContent).toContain("0 of 5 open jobs");
+    const suggested = await screen.findByRole("button", { name: /Deepa 4/ });
+    expect(suggested.textContent).toContain("Suggested");
+    expect(suggested.textContent).toContain("0 of 5 open jobs");
+    expect(screen.getAllByText(/Suggested/)).toHaveLength(1);
   });
 
-  it("marks no one Suggested when the first has no room left", async () => {
-    answer({ recs: () => recruiters(1, 2), openJobs: { r1: 5, r2: 5 } });
+  it("marks no one Suggested when everyone is at their capacity", async () => {
+    answer(() => people(1, 2, { 1: 5, 2: 5 }));
     renderPicker();
     await screen.findByRole("button", { name: /Deepa 1(?!\d)/ });
     expect(screen.queryByText(/Suggested/)).toBeNull();
   });
 
-  it("searches on the server with q and starts again at 8 rows", async () => {
-    answer({ recs: (q) => (q ? recruiters(40, 52) : recruiters(1, 12)) });
+  it("names the caller's own row with (you)", async () => {
+    answer(() => [{ ...person(1), id: "me", name: "Deepa Me" }]);
+    renderPicker();
+    expect(await screen.findByRole("button", { name: /Deepa Me \(you\)/ })).toBeTruthy();
+  });
+
+  it("searches on the server with q and starts again at page 1", async () => {
+    answer((q) => (q ? people(40, 52) : people(1, 12)));
     renderPicker();
     fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
     await screen.findByRole("button", { name: /Deepa 12/ });
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "deepa 4" } });
     await screen.findByRole("button", { name: /Deepa 40/ });
-    expect(queriesTo(api.GET, "/employees").slice(-2)).toEqual([
-      { role: "TL", q: "deepa 4", pageSize: 100 },
-      { role: "RECRUITER", q: "deepa 4", pageSize: 100 },
-    ]);
+    expect(queriesTo(api.GET, PATH).at(-1)).toEqual({ q: "deepa 4", excludeRequirementId: "req-1", page: 1, pageSize: 8 });
     expect(matches().getAllByRole("listitem")).toHaveLength(8);
   });
 
-  it("leaves out people already on the requirement", async () => {
-    answer({ recs: () => recruiters(1, 2) });
-    renderPicker({ assigned: ["r1"] });
-    await screen.findByRole("button", { name: /Deepa 2/ });
-    expect(screen.queryByRole("button", { name: /Deepa 1(?!\d)/ })).toBeNull();
-  });
-
   it("names the chosen person when the list doesn't hold them", async () => {
-    answer({ recs: () => recruiters(1, 2) });
+    answer(() => people(1, 2));
     renderPicker({ selected: { id: "r250", title: "Deepa 250", detail: "Recruiter" } });
     await screen.findByRole("button", { name: /Deepa 1(?!\d)/ });
     expect(screen.getByText(/Chosen:/).textContent).toContain("Deepa 250");
   });
 
-  it("asks for a search when a role has more matches than one page", async () => {
-    answer({ recs: () => [], total: 150 });
+  it("says no one is left with no search, and nothing matches with one", async () => {
+    answer(() => []);
     renderPicker();
-    expect(await screen.findByText("There are too many people to list. Search by name.")).toBeTruthy();
-  });
-
-  it("says no one is left when everyone is assigned, and nothing matches on an empty search", async () => {
-    answer({ recs: (q) => (q ? [] : recruiters(1, 1)) });
-    renderPicker({ assigned: ["r1"] });
     expect(await screen.findByText("No one left to assign.")).toBeTruthy();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
     expect(await screen.findByText("No one you can assign matches.")).toBeTruthy();
   });
 
-  it("shows the API's sentence when a role list fails", async () => {
-    answerGets(api.GET, { "/employees": () => apiRefused(403, "You can't list people.") });
-    renderPicker();
-    expect(await screen.findByText("You can't list people.")).toBeTruthy();
+  it("selects the person clicked", async () => {
+    answer(() => people(1, 2));
+    const { onSelect } = renderPicker();
+    fireEvent.click(await screen.findByRole("button", { name: /Deepa 2/ }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "r2", title: "Deepa 2" }));
   });
 
-  it("never asks the API for a page past the loaded ones", async () => {
-    answer({ recs: () => recruiters(1, 9) });
+  it("shows the API's sentence when the list fails", async () => {
+    answerGets(api.GET, { [PATH]: () => apiRefused(403, "You can't list people.") });
     renderPicker();
-    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
-    await screen.findByRole("button", { name: /Deepa 9/ });
-    expect(queriesTo(api.GET, "/employees").every((q) => q.page === undefined)).toBe(true);
+    expect(await screen.findByText("You can't list people.")).toBeTruthy();
   });
 });

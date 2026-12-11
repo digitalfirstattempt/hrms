@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { resolvePermission, type Role } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import type { PermissionsService } from '../permissions/permissions.service.js';
@@ -52,6 +53,110 @@ describe('RequirementsController.assignMany', () => {
       expect(assignMany).toHaveBeenCalledWith(user, id(20), body, false);
     },
   );
+});
+
+/** `POST /requirements/:id/assignments/bulk-remove` (T-2454): the same vendors permission as the bulk send. */
+describe('RequirementsController.unassignMany', () => {
+  const unassignMany = vi.fn().mockResolvedValue({ ok: true });
+  const can = vi.fn();
+  const unused = undefined as never;
+  const controller = new RequirementsController(
+    { unassignMany } as unknown as RequirementsService,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    { can } as unknown as PermissionsService,
+  );
+
+  beforeEach(() => {
+    unassignMany.mockClear();
+    can.mockReset();
+  });
+
+  it.each([true, false])(
+    'passes the vendors assign permission (%s) when vendors are named',
+    async (allowed) => {
+      can.mockResolvedValueOnce(allowed);
+      const body = { userIds: [id(5)], vendorIds: [id(40)] };
+      await controller.unassignMany(user, id(20), body);
+      expect(can).toHaveBeenCalledWith(user, 'vendors', 'assign');
+      expect(unassignMany).toHaveBeenCalledWith(user, id(20), body, allowed);
+    },
+  );
+
+  it('does not read the permission when only people are named', async () => {
+    const body = { userIds: [id(5)] };
+    await controller.unassignMany(user, id(20), body);
+    expect(can).not.toHaveBeenCalled();
+    expect(unassignMany).toHaveBeenCalledWith(user, id(20), body, false);
+  });
+});
+
+/** `POST /requirements` with people and vendors to send it to (T-2454): each part needs its own assign permission. */
+describe('RequirementsController.create with targets', () => {
+  const create = vi.fn().mockResolvedValue({ id: id(20) });
+  const can = vi.fn();
+  const unused = undefined as never;
+  const controller = new RequirementsController(
+    { create } as unknown as RequirementsService,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    { can } as unknown as PermissionsService,
+  );
+  const base = { clientId: id(30), title: 'Deepa', openings: 1 };
+
+  beforeEach(() => {
+    create.mockClear();
+    can.mockReset();
+  });
+
+  it('reads no permission and shares with nobody when none are named', async () => {
+    await controller.create(user, base);
+    expect(can).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledWith(user, base, undefined, false);
+  });
+
+  it('refuses people without the requirements assign permission (403), and adds nothing', async () => {
+    can.mockResolvedValueOnce(false);
+    await expect(
+      controller.create(user, { ...base, userIds: [id(5)] }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(can).toHaveBeenCalledWith(user, 'requirements', 'assign');
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    'passes the vendors assign permission (%s) when vendors are named',
+    async (allowed) => {
+      can.mockResolvedValueOnce(allowed);
+      const body = { ...base, vendorIds: [id(40)] };
+      await controller.create(user, body);
+      expect(can).toHaveBeenCalledWith(user, 'vendors', 'assign');
+      expect(create).toHaveBeenCalledWith(user, body, undefined, allowed);
+    },
+  );
+
+  it('people and vendors: both permissions are read, in that order', async () => {
+    can.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+    const body = { ...base, userIds: [id(5)], vendorIds: [id(40)] };
+    await controller.create(user, body);
+    expect(can).toHaveBeenNthCalledWith(1, user, 'requirements', 'assign');
+    expect(can).toHaveBeenNthCalledWith(2, user, 'vendors', 'assign');
+    expect(create).toHaveBeenCalledWith(user, body, undefined, true);
+  });
 });
 
 /** The default role matrix the bulk route stands on (D-22445): the route is requirements assign, vendors need vendors assign. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { ROLE_LABEL, assignWouldExceed, isOwner } from "@fa/shared";
-import { ArrowLeftRight, UserMinus, UserPlus, Users } from "lucide-react";
+import { ArrowLeftRight, UserMinus, UserPlus, UserRoundMinus, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -12,8 +12,9 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { AssigneePicker } from "./assignee-picker";
-import { useAssign, useAssignablePeople, useAssigneeLoad, useActiveCovers, useUnassign, type Requirement } from "./queries";
+import { useAssign, useAssigneeLoad, useActiveCovers, useUnassign, type Requirement } from "./queries";
 import { CoverDialog } from "./requirement-covers";
+import { RequirementRemoveDialog } from "./requirement-remove-dialog";
 import { RequirementSendDialog } from "./requirement-send-dialog";
 
 type Assignment = Requirement["assignments"][number];
@@ -39,14 +40,16 @@ export function RequirementAssignments({
   canShareVendors?: boolean;
 }) {
   const me = useCurrentUser();
-  // Who the caller may assign (first page), to know whose row gets a remove button; the picker below searches its own.
-  const { people, truncated } = useAssignablePeople(me, canAssign, "");
+  // Which assignees the caller may remove (the API leaves out anyone outside their line): only their rows get a remove button.
+  const assigneeIds = requirement.assignments.map((a) => a.user.id);
+  const reach = useAssigneeLoad(canAssign ? assigneeIds : []);
   const assign = useAssign(requirement.id);
   const unassign = useUnassign(requirement.id);
   const [person, setPerson] = useState<PickerOption | null>(null);
   const [removing, setRemoving] = useState<Assignment | null>(null);
   const [covering, setCovering] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [removingMany, setRemovingMany] = useState(false);
   // Who covers whom now: every running cover, not only the newest page (T-2131; the API lists them only to people who may assign).
   const covers = useActiveCovers(requirement.id, canAssign).data?.items ?? [];
   const coverOf = new Map(covers.map((c) => [c.toUser.id, c]));
@@ -54,10 +57,10 @@ export function RequirementAssignments({
   const chosenLoad = useAssigneeLoad(person ? [person.id] : []).data?.items.find((l) => l.userId === person?.id);
   const pastCapacity = chosenLoad !== undefined && assignWouldExceed(chosenLoad.openJobs, chosenLoad.capacity);
 
-  const assignableIds = new Set(people?.map((p) => p.id));
-  const assignedIds = new Set(requirement.assignments.map((a) => a.user.id));
-  // With more people than one page the list can't say who is out of reach, so every row gets the button and the API decides.
-  const canRemove = (userId: string) => isOwner(me.role) || truncated || assignableIds.has(userId);
+  const reachable = new Set(reach.data?.items.map((l) => l.userId));
+  // The Owner reaches everyone. Others reach only who the load lookup lists; until it answers every row gets the button and the API decides.
+  const canRemove = (userId: string) => isOwner(me.role) || reach.data === undefined || reachable.has(userId);
+  const removable = new Set(assigneeIds.filter(canRemove));
   const full = requirement.assignments.length >= MAX_ASSIGNEES;
 
   const nameOf = (user: { id: string; name: string }) => (user.id === me.id ? `${user.name} (you)` : user.name);
@@ -131,7 +134,7 @@ export function RequirementAssignments({
           {full ? (
             <p className="text-xs text-muted-foreground">A requirement can have at most {MAX_ASSIGNEES} people assigned.</p>
           ) : (
-            <AssigneePicker selected={person} onSelect={setPerson} assignedIds={assignedIds} />
+            <AssigneePicker selected={person} onSelect={setPerson} requirementId={requirement.id} />
           )}
           {person && pastCapacity && chosenLoad && (
             <ErrorNote tone="warning" size="xs">
@@ -146,10 +149,16 @@ export function RequirementAssignments({
             <Button type="button" variant="outline" onClick={() => setSending(true)}>
               <Users /> Send to many
             </Button>
+            {requirement.assignments.length > 1 && (
+              <Button type="button" variant="outline" onClick={() => setRemovingMany(true)}>
+                <UserRoundMinus /> Remove many
+              </Button>
+            )}
           </div>
         </form>
       )}
       {canAssign && <RequirementSendDialog requirement={requirement} open={sending} onOpenChange={setSending} canShareVendors={canShareVendors} />}
+      {canAssign && <RequirementRemoveDialog requirement={requirement} removable={removable} open={removingMany} onOpenChange={setRemovingMany} />}
       {covering && <CoverDialog requirement={requirement} fromUserId={covering} onClose={() => setCovering(null)} />}
       <Dialog open={removing !== null} onOpenChange={(isOpen) => !isOpen && setRemoving(null)}>
         <DialogContent>

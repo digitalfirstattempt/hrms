@@ -1,15 +1,18 @@
 "use client";
 
 import { FilterSelect } from "@/components/patterns/filter-select";
-import { useSettledSearch } from "@/components/patterns/option-picker";
-import { useClientName, useClientOptions } from "./queries";
+import { pagedPicker, useSettledSearch } from "@/components/patterns/option-picker";
+import { useClientFilterOptions, useClientName } from "./queries";
 
-/** The list's client filter. Searchable once the caller has more clients than one page (T-719); the chosen client stays choosable. */
+/**
+ * The list's client filter: a small page at a time, the next page as the open list scrolls (T-2454). Searchable once the
+ * caller has more clients than one page (T-719); the chosen client stays choosable.
+ */
 export function ClientFilter({ value, onChange }: { value: string | undefined; onChange: (value: string | undefined) => void }) {
   const search = useSettledSearch();
-  const clients = useClientOptions(true, search.q);
-  const options = clients.data?.items.map((c) => ({ id: c.id, label: c.name }));
-  // Look the client up by id only when the page lacks it (it came from the URL, or the search hides it).
+  const { items: clients, props: paging } = pagedPicker(useClientFilterOptions(search.q));
+  const options = clients?.map((c) => ({ id: c.id, label: c.name }));
+  // Look the client up by id only when the loaded pages lack it (it came from the URL, or the search hides it).
   const onPage = value === undefined || options === undefined || options.some((o) => o.id === value);
   const chosen = useClientName(onPage ? undefined : value);
   return (
@@ -21,7 +24,9 @@ export function ClientFilter({ value, onChange }: { value: string | undefined; o
       noun="client"
       className="w-full"
       options={options}
-      hasMore={clients.data !== undefined && clients.data.total > clients.data.items.length}
+      hasMore={paging.hasMore}
+      onLoadMore={paging.onLoadMore}
+      isLoadingMore={paging.isLoadingMore}
       typed={search.typed}
       onType={search.setTyped}
       selected={chosen.data && { id: chosen.data.id, label: chosen.data.name }}

@@ -185,6 +185,8 @@ function RequirementDetail({
         <RequirementFeeTerms requirement={req} archived={archived} />
         {/* The edit log carries the fee, so only the roles that see the fee get it (D-067, D-022). */}
         {canSeeRequirementHistory(me.role) && <RequirementChanges requirementId={req.id} />}
+        {/* Assigned before Approval (T-2454, CH-23). */}
+        <RequirementAssignments requirement={req} canAssign={canAssign} canCover={canAssignRequirements(me.role) && canManage(me.role) && !archived} canShareVendors={canShareVendors} />
         <RequirementApproval requirement={req} canSubmit={canWrite} archived={archived} />
         {canWrite && <RequirementStatusRequests requirement={req} archived={archived} />}
         {(canWrite || canAskReplacementDays(me.role)) && <RequirementReplacementDays requirement={req} archived={archived} />}
@@ -193,7 +195,6 @@ function RequirementDetail({
         {canManageJobApplications(me.role) && <RequirementApplyLink requirementId={req.id} canEdit={!archived} />}
         <RequirementVendorResponses requirementId={req.id} />
         <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />
-        <RequirementAssignments requirement={req} canAssign={canAssign} canCover={canAssignRequirements(me.role) && canManage(me.role) && !archived} canShareVendors={canShareVendors} />
         {req.assignments.some((a) => a.user.id === me.id) && !archived && <RequirementReminderButton requirementId={req.id} />}
         {canAssignRequirements(me.role) && <RequirementCovers requirement={req} canSet={canManage(me.role) && !archived} />}
         <RequirementPayoutTerms requirement={req} canEdit={canManage(me.role) && !archived} />

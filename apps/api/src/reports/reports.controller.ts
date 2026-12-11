@@ -35,6 +35,8 @@ import { RecruiterWorkloadResponse } from './dto/workload.response.js';
 import { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import { ReportResponse } from './dto/report.response.js';
 import {
+  AssignablePeopleQuery,
+  AssignablePeoplePage,
   AssigneeLoadQuery,
   AssigneeLoadResponse,
   JobCapacityResponse,
@@ -97,6 +99,17 @@ export class ReportsController {
     @Query() query: AssigneeLoadQuery,
   ): Promise<AssigneeLoadResponse> {
     return this.capacity.assigneeLoad(user, query.userIds);
+  }
+
+  /** One page of the people the caller may assign, with their load (T-2454): the assign pickers read it a page at a time. */
+  @Get('workload/assignable-people')
+  @RequirePermission('requirements', 'assign')
+  @ApiOkResponse({ type: AssignablePeoplePage })
+  assignablePeople(
+    @CurrentUser() user: SessionUser,
+    @Query() query: AssignablePeopleQuery,
+  ): Promise<AssignablePeoplePage> {
+    return this.capacity.assignablePeople(user, query);
   }
 
   @Put('workload/:userId/capacity')

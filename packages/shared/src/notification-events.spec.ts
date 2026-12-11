@@ -203,7 +203,8 @@ describe("small-event kinds (T-2452)", () => {
   const KINDS = ["STAGE_MOVED", "INTERVIEW_SCHEDULED", "INTERVIEW_RESULT", "CLIENT_CREATED", "VENDOR_CREATED", "EMPLOYEE_CREATED", "REQUIREMENT_CREATED"] as const;
 
   it("are the last kinds in order, each with a label and a page, mutable, in-app only, no finance kind, and seen by the Owner", () => {
-    expect(NOTIFICATION_KINDS.slice(-KINDS.length)).toEqual([...KINDS]);
+    // Followed only by REQUIREMENT_ASSIGNED (T-2454).
+    expect(NOTIFICATION_KINDS.slice(-KINDS.length - 1, -1)).toEqual([...KINDS]);
     for (const kind of KINDS) {
       expect(NOTIFICATION_KIND_LABEL[kind]).not.toBe("");
       expect(notificationKindHref(kind)).toMatch(/^\//);
@@ -213,5 +214,21 @@ describe("small-event kinds (T-2452)", () => {
       expect(ownerSeesNotificationKind(kind)).toBe(true);
       expect(mayReceiveNotificationCopy(kind, "RECRUITER")).toBe(true);
     }
+  });
+});
+
+describe("REQUIREMENT_ASSIGNED (T-2454)", () => {
+  it("is the last kind, with a label and a page, mutable, in-app only, not a finance kind", () => {
+    expect(NOTIFICATION_KINDS.at(-1)).toBe("REQUIREMENT_ASSIGNED");
+    expect(NOTIFICATION_KIND_LABEL.REQUIREMENT_ASSIGNED).toBe("Job assigned");
+    expect(notificationKindHref("REQUIREMENT_ASSIGNED")).toBe("/requirements");
+    expect(isRequiredNotificationKind("REQUIREMENT_ASSIGNED")).toBe(false);
+    expect(isPopupNotificationKind("REQUIREMENT_ASSIGNED")).toBe(false);
+    expect([...NOTIFICATION_FINANCE_KINDS]).not.toContain("REQUIREMENT_ASSIGNED");
+  });
+
+  it("is the person's own notice: the Owner is not copied, anyone may receive it", () => {
+    expect(ownerSeesNotificationKind("REQUIREMENT_ASSIGNED")).toBe(false);
+    expect(ROLES.filter((r) => mayReceiveNotificationCopy("REQUIREMENT_ASSIGNED", r))).toEqual([...ROLES]);
   });
 });

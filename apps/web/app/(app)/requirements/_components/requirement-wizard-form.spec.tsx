@@ -15,6 +15,34 @@ const mocks = vi.hoisted(() => ({
   draft: vi.fn(),
 }));
 const picked = vi.hoisted(() => ({ feeCtcBasis: undefined as "MONTHLY_CTC" | "TAKE_HOME" | null | undefined }));
+// What the caller may do beyond the role: the permissions the "Send to" part reads (T-2454).
+const perms = vi.hoisted(() => ({ assignRequirements: true, assignVendors: true }));
+vi.mock("@/lib/permissions", () => ({
+  useCan: (module: string) => (module === "vendors" ? perms.assignVendors : perms.assignRequirements),
+}));
+// The chooser has its own spec; here it is two buttons that tick one person and one vendor.
+vi.mock("./requirement-recipients", () => ({
+  toggled: (chosen: Map<string, string>, id: string, label: string) => {
+    const next = new Map(chosen);
+    if (next.has(id)) next.delete(id);
+    else next.set(id, label);
+    return next;
+  },
+  RecipientChooser: ({ showPeople, canShareVendors, onPerson, onVendor }: { showPeople?: boolean; canShareVendors: boolean; onPerson: (id: string, label: string) => void; onVendor: (id: string, label: string) => void }) => (
+    <div data-testid="chooser">
+      {showPeople && (
+        <button type="button" onClick={() => onPerson("u9", "Deepa Nine")}>
+          Tick person
+        </button>
+      )}
+      {canShareVendors && (
+        <button type="button" onClick={() => onVendor("v9", "Deepa Staffing")}>
+          Tick vendor
+        </button>
+      )}
+    </div>
+  ),
+}));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", name: "Deepa", role: "BOSS" }) }));
 vi.mock("@/components/patterns/client-picker", () => ({
   ClientPicker: ({ onSelect }: { onSelect: (option: { id: string; title: string; detail: string; feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null }) => void }) => (
@@ -79,6 +107,8 @@ function setup(requirement: Requirement | null = REQUIREMENT) {
 beforeEach(() => {
   installDomPolyfills();
   for (const fn of [...Object.values(mocks), onSaved, onBack, onDirty]) fn.mockReset();
+  perms.assignRequirements = true;
+  perms.assignVendors = true;
 });
 afterEach(cleanup);
 
@@ -315,5 +345,80 @@ describe("RequirementWizardForm in add mode", () => {
     expect(saving.disabled).toBe(true);
     fireEvent.submit(saving.closest("form") as HTMLFormElement);
     expect(mocks.create).toHaveBeenCalledOnce();
+  });
+});
+
+describe("RequirementWizardForm Send to (T-2454, D-22454)", () => {
+  /** Adds a requirement up to the Commercials step: client, title, openings, then Continue twice. */
+  async function toCommercials() {
+    const user = setup(null);
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    await user.type(screen.getByLabelText(/Job title/), "Support executive");
+    await user.type(screen.getByLabelText(/Openings/), "2");
+    for (let i = 0; i < 2; i += 1) await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    return user;
+  }
+
+  it("offers people and vendors to send it to when adding", async () => {
+    await toCommercials();
+    expect(screen.getByRole("heading", { name: "Send to" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tick person" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tick vendor" })).toBeTruthy();
+  });
+
+  it("sends the ticked people and vendors with the create, once each", async () => {
+    const user = await toCommercials();
+    await user.click(screen.getByRole("button", { name: "Tick person" }));
+    await user.click(screen.getByRole("button", { name: "Tick vendor" }));
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    expect(screen.getByText("Deepa Nine")).toBeTruthy();
+    expect(screen.getByText("Deepa Staffing")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add requirement" }));
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ clientId: "c1", title: "Support executive", userIds: ["u9"], vendorIds: ["v9"] });
+  });
+
+  it("a second tick of the same person takes them off again", async () => {
+    const user = await toCommercials();
+    await user.click(screen.getByRole("button", { name: "Tick person" }));
+    await user.click(screen.getByRole("button", { name: "Tick person" }));
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    await user.click(screen.getByRole("button", { name: "Add requirement" }));
+    expect(mocks.create.mock.calls[0]?.[0]).not.toHaveProperty("userIds");
+  });
+
+  it("sends neither list when nobody is ticked", async () => {
+    const user = await toCommercials();
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    await user.click(screen.getByRole("button", { name: "Add requirement" }));
+    expect(mocks.create.mock.calls[0]?.[0]).not.toHaveProperty("userIds");
+    expect(mocks.create.mock.calls[0]?.[0]).not.toHaveProperty("vendorIds");
+  });
+
+  it("without the vendors assign permission shows only people, and sends no vendors", async () => {
+    perms.assignVendors = false;
+    await toCommercials();
+    expect(screen.getByRole("button", { name: "Tick person" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tick vendor" })).toBeNull();
+  });
+
+  it("without the requirements assign permission shows only vendors", async () => {
+    perms.assignRequirements = false;
+    await toCommercials();
+    expect(screen.queryByRole("button", { name: "Tick person" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Tick vendor" })).toBeTruthy();
+  });
+
+  it("without either permission shows no Send to part at all", async () => {
+    perms.assignRequirements = false;
+    perms.assignVendors = false;
+    await toCommercials();
+    expect(screen.queryByRole("heading", { name: "Send to" })).toBeNull();
+    expect(screen.queryByTestId("chooser")).toBeNull();
+  });
+
+  it("an edit has no Send to part", () => {
+    setup();
+    expect(screen.queryByTestId("chooser")).toBeNull();
   });
 });

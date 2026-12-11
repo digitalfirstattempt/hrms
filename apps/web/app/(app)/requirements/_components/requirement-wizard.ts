@@ -54,7 +54,7 @@ export const REQUIREMENT_WIZARD_STEPS = [
   {
     key: "commercials",
     label: "Commercials & sharing",
-    fields: ["feePaise", "feePercentBp", "replacementDays", "feeCtcBasis", "paymentTermsDays", "feeSlabs", "showClientName", "publishOnWebsite"],
+    fields: ["feePaise", "feePercentBp", "replacementDays", "feeCtcBasis", "paymentTermsDays", "feeSlabs", "showClientName", "publishOnWebsite", "userIds", "vendorIds"],
   },
 ] as const;
 
@@ -230,7 +230,13 @@ export const REQUIREMENT_STEP_SUBTITLE: Record<(typeof REQUIREMENT_WIZARD_STEPS)
 };
 
 /** What the review reads besides the form: the client's name and the JD file chosen (adding only). */
-export type RequirementReviewInput = RequirementFormInput & { clientName: string | null; jdFileName: string | null };
+export type RequirementReviewInput = RequirementFormInput & {
+  clientName: string | null;
+  jdFileName: string | null;
+  /** The names ticked on the add form's "Send to" part (T-2454); none when editing. */
+  sentPeople?: string[];
+  sentVendors?: string[];
+};
 
 /** Typed rupees in words ("₹25,000"); empty is `null`; text that is not an amount stays as typed (the step check says why). */
 export function rupeesText(typed: string): string | null {
@@ -254,6 +260,9 @@ const years = (n: string) => `${n} ${n === "1" ? "year" : "years"}`;
 const yearsTyped = (min: string, max: string) =>
   min.trim() !== "" && max.trim() !== "" && min.trim() !== max.trim() ? `${min.trim()} to ${max.trim()} years` : typedRange(min, max, years);
 const yesNo = (value: boolean) => (value ? "Yes" : "No");
+
+/** Names in one line, in the order given; `null` when there are none. */
+const namesText = (names: string[]) => (names.length === 0 ? null : names.join(", "));
 
 /** The long description read back short: its first 160 characters, spaces folded; `null` when empty. */
 export function descriptionPreview(description: string): string | null {
@@ -326,6 +335,13 @@ export function requirementReviewSections(input: RequirementReviewInput): Review
         : []),
       { label: "Confidential client", value: input.confidential ? "Yes, the name is hidden" : "No, the name is shown" },
       ...(input.canPublish ? [{ label: "Publish on website", value: yesNo(input.publish) }] : []),
+      // Only the add form sends it on (T-2454): an edit has no "Send to" part.
+      ...(input.editing === null
+        ? [
+            { label: "Send to people", value: namesText(input.sentPeople ?? []) },
+            { label: "Send to vendors", value: namesText(input.sentVendors ?? []) },
+          ]
+        : []),
     ],
   };
   return [role, profile, commercials];

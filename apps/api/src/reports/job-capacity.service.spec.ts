@@ -1,7 +1,8 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { Role } from '@fa/shared';
+import { workloadLevel, type Role } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { assignableScope } from '../requirements/requirements.service.js';
 import { JobCapacityService } from './job-capacity.service.js';
 
 const caller = (role: Role) => ({
@@ -101,5 +102,180 @@ describe('JobCapacityService (T-2070)', () => {
       { userId: 'b', openJobs: 2, capacity: 2, level: 'FULL' },
       { userId: 'a', openJobs: 0, capacity: 4, level: 'AVAILABLE' },
     ]);
+  });
+});
+
+describe('JobCapacityService.assignablePeople (T-2454, T-2444aa)', () => {
+  /** A query as the pipe makes it: page 1 of 8, with any extra filter. */
+  const page = (extra: Record<string, unknown> = {}) =>
+    ({ page: 1, pageSize: 8, ...extra }) as never;
+
+  function build(
+    people: {
+      id: string;
+      name: string;
+      role: string;
+      designation: string | null;
+      jobCapacity: number | null;
+    }[],
+    total = people.length,
+  ) {
+    const prisma = {
+      $transaction: vi.fn((work: Promise<unknown>[]) => Promise.all(work)),
+      user: {
+        findMany: vi.fn().mockResolvedValue(people),
+        count: vi.fn().mockResolvedValue(total),
+      },
+      requirementAssignment: {
+        groupBy: vi
+          .fn()
+          .mockResolvedValue([{ userId: 'b', _count: { _all: 3 } }]),
+      },
+    };
+    const settings = { get: vi.fn().mockResolvedValue(4) };
+    const service = new JobCapacityService(
+      prisma as unknown as PrismaService,
+      settings as unknown as AppSettingsService,
+    );
+    return { prisma, settings, service };
+  }
+  const rows = [
+    {
+      id: 'a',
+      name: 'Deepa A',
+      role: 'RECRUITER',
+      designation: null,
+      jobCapacity: null,
+    },
+    {
+      id: 'b',
+      name: 'Deepa B',
+      role: 'TL',
+      designation: 'Lead',
+      jobCapacity: 3,
+    },
+  ];
+
+  it('lists active people in the caller scope by name, one page, with the same where for the count', async () => {
+    const { prisma, service } = build(rows, 12);
+    const who = caller('MANAGER');
+    const out = await service.assignablePeople(who, page());
+    const where = { AND: [{ archivedAt: null }, assignableScope(who)] };
+    expect(prisma.user.findMany).toHaveBeenCalledWith({
+      where,
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        designation: true,
+        jobCapacity: true,
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      skip: 0,
+      take: 8,
+    });
+    expect(prisma.user.count).toHaveBeenCalledWith({ where });
+    expect(out.total).toBe(12);
+    expect(out.page).toBe(1);
+    expect(out.pageSize).toBe(8);
+  });
+
+  it('counts open jobs for the page only and reads capacity: own, else the agency', async () => {
+    const { prisma, service } = build(rows);
+    const out = await service.assignablePeople(caller('BOSS'), page());
+    expect(prisma.requirementAssignment.groupBy).toHaveBeenCalledWith({
+      by: ['userId'],
+      where: {
+        userId: { in: ['a', 'b'] },
+        requirement: { status: 'OPEN', archivedAt: null },
+      },
+      _count: { _all: true },
+    });
+    expect(out.items).toEqual([
+      {
+        id: 'a',
+        name: 'Deepa A',
+        role: 'RECRUITER',
+        designation: null,
+        openJobs: 0,
+        capacity: 4,
+        level: workloadLevel(0, 4),
+      },
+      {
+        id: 'b',
+        name: 'Deepa B',
+        role: 'TL',
+        designation: 'Lead',
+        openJobs: 3,
+        capacity: 3,
+        level: workloadLevel(3, 3),
+      },
+    ]);
+  });
+
+  it('searches name, email and designation, case-insensitively', async () => {
+    const { prisma, service } = build(rows);
+    await service.assignablePeople(caller('BOSS'), page({ q: 'dee' }));
+    const contains = { contains: 'dee', mode: 'insensitive' };
+    expect(prisma.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            { archivedAt: null },
+            assignableScope(caller('BOSS')),
+            {
+              OR: [
+                { name: contains },
+                { email: contains },
+                { designation: contains },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+  });
+
+  it('leaves out people already on the named requirement', async () => {
+    const { prisma, service } = build(rows);
+    await service.assignablePeople(
+      caller('BOSS'),
+      page({ excludeRequirementId: 'req-1' }),
+    );
+    expect(prisma.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            { archivedAt: null },
+            assignableScope(caller('BOSS')),
+            { requirementAssignments: { none: { requirementId: 'req-1' } } },
+          ],
+        },
+      }),
+    );
+  });
+
+  it('skips page two by the page size, and asks for no load on an empty page', async () => {
+    const { prisma, settings, service } = build([], 3);
+    const out = await service.assignablePeople(caller('TL'), {
+      page: 3,
+      pageSize: 8,
+    } as never);
+    expect(prisma.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ skip: 16, take: 8 }),
+    );
+    expect(prisma.requirementAssignment.groupBy).not.toHaveBeenCalled();
+    expect(settings.get).not.toHaveBeenCalled();
+    expect(out).toEqual({ items: [], total: 3, page: 3, pageSize: 8 });
+  });
+
+  it('a Recruiter or Accounts gets the match-nothing scope', async () => {
+    const { prisma, service } = build([]);
+    await service.assignablePeople(caller('RECRUITER'), page());
+    expect(prisma.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { AND: [{ archivedAt: null }, { id: { in: [] } }] },
+      }),
+    );
   });
 });

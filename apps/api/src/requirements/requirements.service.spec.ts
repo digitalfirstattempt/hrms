@@ -1507,6 +1507,11 @@ describe('RequirementsService.assignMany (T-2445, D-22445)', () => {
       service as unknown as { read: () => Promise<unknown> },
       'read',
     ).mockResolvedValue(done);
+    // The notice to each person added has its own cases below ("notice to the people put on").
+    vi.spyOn(
+      service as unknown as { notifyAssigned: () => Promise<void> },
+      'notifyAssigned',
+    ).mockResolvedValue(undefined);
   });
 
   it.each<Role>(['BOSS', 'MANAGER', 'TL'])(
@@ -2148,6 +2153,97 @@ describe('RequirementsService more rules (r2-01)', () => {
       expect(notice.message('Tina')).toMatch(
         /^Tina added the job .+ for Deepa Traders\.$/,
       );
+    });
+
+    describe('sends it to people and vendors while adding it (T-2454, D-22454)', () => {
+      type Targets = {
+        checkTargets: (...a: unknown[]) => Promise<void>;
+        writeTargets: (...a: unknown[]) => Promise<unknown>;
+      };
+      const arrange = () => {
+        const { prisma, service } = build();
+        prisma.client.findFirst.mockResolvedValue(approved(null));
+        const priv = service as unknown as Targets;
+        const check = vi.spyOn(priv, 'checkTargets').mockResolvedValue();
+        const write = vi.spyOn(priv, 'writeTargets').mockResolvedValue({});
+        return { prisma, service, check, write };
+      };
+
+      it('checks the targets, then writes them on the new row, once each (repeats dropped)', async () => {
+        const { prisma, service, check, write } = arrange();
+        const who = caller('MANAGER');
+        await service.create(
+          who,
+          { ...dto, userIds: [id(5), id(5), id(6)], vendorIds: [id(40)] },
+          undefined,
+          true,
+        );
+        expect(check).toHaveBeenCalledWith(
+          prisma,
+          who,
+          [id(5), id(6)],
+          [id(40)],
+        );
+        expect(write).toHaveBeenCalledWith(
+          prisma,
+          who,
+          baseRow.id,
+          [id(5), id(6)],
+          [id(40)],
+        );
+        expect(check.mock.invocationCallOrder[0]).toBeGreaterThan(
+          prisma.requirement.create.mock.invocationCallOrder[0]!,
+        );
+      });
+
+      it('with nobody named it still runs the writer with empty lists (it does nothing)', async () => {
+        const { prisma, service, write } = arrange();
+        await service.create(caller('MANAGER'), dto);
+        expect(write).toHaveBeenCalledWith(
+          prisma,
+          caller('MANAGER'),
+          baseRow.id,
+          [],
+          [],
+        );
+      });
+
+      it('vendors without the vendors assign permission are 403 and nothing is inserted', async () => {
+        const { prisma, service, check } = arrange();
+        await expect(
+          service.create(
+            caller('MANAGER'),
+            { ...dto, vendorIds: [id(40)] },
+            undefined,
+            false,
+          ),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.client.findFirst).not.toHaveBeenCalled();
+        expect(prisma.requirement.create).not.toHaveBeenCalled();
+        expect(check).not.toHaveBeenCalled();
+      });
+
+      it('a person or vendor out of reach refuses the add (the transaction rolls the insert back)', async () => {
+        const { service, check, write } = arrange();
+        check.mockRejectedValueOnce(new BadRequestException('no'));
+        await expect(
+          service.create(caller('TL'), { ...dto, userIds: [id(5)] }),
+        ).rejects.toThrow(BadRequestException);
+        expect(write).not.toHaveBeenCalled();
+      });
+
+      it('tells nobody of the targets when the client is not approved', async () => {
+        const { prisma, service, check, write } = arrange();
+        prisma.client.findFirst.mockResolvedValue({
+          ...approved(null),
+          approvalStatus: 'PENDING',
+        });
+        await expect(
+          service.create(caller('MANAGER'), { ...dto, userIds: [id(5)] }),
+        ).rejects.toThrow(ConflictException);
+        expect(check).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
+      });
     });
 
     it('tells nobody when the client is not approved (T-2452)', async () => {

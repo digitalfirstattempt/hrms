@@ -5,14 +5,17 @@ import {
   WORKLOAD_LEVELS,
   type WorkloadLevel,
 } from '@fa/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import type { Page } from '@fa/shared';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
+import { PaginationQuery } from '../../common/pagination.query.js';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   ArrayUnique,
   IsArray,
   IsInt,
+  IsOptional,
   IsUUID,
   Max,
   Min,
@@ -101,4 +104,56 @@ export class AssigneeLoadResponse {
   /** The asked-for people the caller may assign, in the order asked; anyone else is left out. */
   @ApiProperty({ type: [AssigneeLoadRow] })
   items: AssigneeLoadRow[];
+}
+
+/**
+ * `GET /reports/workload/assignable-people` (T-2454, T-2444aa): one page of the active team leads and recruiters the caller
+ * may put on a requirement, searched by name, email or designation.
+ */
+export class AssignablePeopleQuery extends PaginationQuery {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Leave out the people already on this requirement.',
+  })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a requirement.' })
+  excludeRequirementId?: string;
+}
+
+/** One assignable person with the load the picker shows next to the name. */
+export class AssignablePersonResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ enum: ['TL', 'RECRUITER'] })
+  role: 'TL' | 'RECRUITER';
+
+  @ApiProperty({ type: String, nullable: true })
+  designation: string | null;
+
+  @ApiProperty()
+  openJobs: number;
+
+  @ApiProperty()
+  capacity: number;
+
+  @ApiProperty({ enum: WORKLOAD_LEVELS })
+  level: WorkloadLevel;
+}
+
+export class AssignablePeoplePage implements Page<AssignablePersonResponse> {
+  @ApiProperty({ type: [AssignablePersonResponse] })
+  items: AssignablePersonResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
 }

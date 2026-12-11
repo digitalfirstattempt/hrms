@@ -32,6 +32,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { RequirementTargetsDto } from './requirement-targets.dto.js';
 import { FeeSlabDto } from '../../clients/dto/set-client-commercial.dto.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
@@ -46,7 +47,7 @@ const unlessUndefined = ValidateIf(
   (_: object, value: unknown) => value !== undefined,
 );
 
-export class CreateRequirementDto {
+export class CreateRequirementDto extends RequirementTargetsDto {
   /** The client the opening is for. A Manager may use only their own clients. */
   @ApiProperty({ format: 'uuid' })
   @IsUUID('all', { message: 'Choose a client.' })

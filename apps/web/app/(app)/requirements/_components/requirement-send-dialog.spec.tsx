@@ -10,20 +10,36 @@ import { RequirementSendDialog } from "./requirement-send-dialog";
 const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   send: { isPending: false, error: null as unknown },
-  people: [] as { id: string; name: string; role: string }[] | undefined,
-  vendors: undefined as { items: { id: string; name: string; code: number }[]; total: number } | undefined,
-  useVendorOptions: vi.fn(),
+  people: [] as { id: string; name: string; role: string }[],
+  vendors: [] as { id: string; name: string; code: number }[],
+  peopleHook: vi.fn(),
+  vendorHook: vi.fn(),
+  morePeople: vi.fn(),
+  moreVendors: vi.fn(),
+  hasMorePeople: false,
+  hasMoreVendors: false,
   success: vi.fn(),
 }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "me", role: "MANAGER" }) }));
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: vi.fn() } }));
+/** A paged query as `pagedPicker` reads it: one page of `items`, and whether another follows. */
+const paged = (items: unknown[], hasNextPage: boolean, fetchNextPage: () => void) => ({
+  data: { pages: [{ items }] },
+  error: null,
+  isPending: false,
+  hasNextPage,
+  fetchNextPage,
+  isFetchingNextPage: false,
+});
 vi.mock("./queries", () => ({
-  PICKER_SIZE: 8,
   useAssignMany: () => ({ mutate: mocks.mutate, ...mocks.send }),
-  useAssignablePeople: () => ({ people: mocks.people, truncated: false, error: null }),
-  useVendorOptions: (enabled: boolean, q: string) => {
-    mocks.useVendorOptions(enabled, q);
-    return { data: mocks.vendors, error: null };
+  useAssignablePeopleOptions: (enabled: boolean, q: string, requirementId?: string) => {
+    mocks.peopleHook(enabled, q, requirementId);
+    return paged(mocks.people, mocks.hasMorePeople, mocks.morePeople);
+  },
+  useVendorPickerOptions: (enabled: boolean, q: string) => {
+    mocks.vendorHook(enabled, q);
+    return paged(mocks.vendors, mocks.hasMoreVendors, mocks.moreVendors);
   },
 }));
 
@@ -42,29 +58,56 @@ beforeEach(() => {
   installDomPolyfills();
   mocks.mutate.mockReset();
   mocks.success.mockReset();
-  mocks.useVendorOptions.mockReset();
+  mocks.peopleHook.mockReset();
+  mocks.vendorHook.mockReset();
+  mocks.morePeople.mockReset();
+  mocks.moreVendors.mockReset();
+  mocks.hasMorePeople = false;
+  mocks.hasMoreVendors = false;
   mocks.send = { isPending: false, error: null };
   mocks.people = [
     { id: "u1", name: "Deepa One", role: "RECRUITER" },
     { id: "u2", name: "Deepa Two", role: "TL" },
-    { id: "u3", name: "Deepa Already", role: "RECRUITER" },
   ];
-  mocks.vendors = {
-    items: [
-      { id: "v1", name: "Deepa Staffing", code: 1 },
-      { id: "v2", name: "Deepa Hire", code: 2 },
-    ],
-    total: 2,
-  };
+  mocks.vendors = [
+    { id: "v1", name: "Deepa Staffing", code: 1 },
+    { id: "v2", name: "Deepa Hire", code: 2 },
+  ];
 });
 afterEach(cleanup);
 
 describe("RequirementSendDialog", () => {
-  it("lists only people not on the requirement yet", () => {
+  it("asks for the people not on this requirement yet (the API leaves them out) and lists them", () => {
     show();
     const people = screen.getByRole("group", { name: /Team leads and recruiters/ });
     expect(within(people).getByRole("checkbox", { name: /Deepa One/ })).toBeTruthy();
-    expect(within(people).queryByRole("checkbox", { name: /Deepa Already/ })).toBeNull();
+    expect(mocks.peopleHook).toHaveBeenCalledWith(true, "", "q1");
+  });
+
+  it("shows Show more under a list with another page and loads it, for people and for vendors", async () => {
+    mocks.hasMorePeople = true;
+    mocks.hasMoreVendors = true;
+    const { user } = show();
+    const people = screen.getByRole("group", { name: /Team leads and recruiters/ });
+    await user.click(within(people).getByRole("button", { name: "Show more" }));
+    expect(mocks.morePeople).toHaveBeenCalledTimes(1);
+    expect(mocks.moreVendors).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("group", { name: /Vendors/ })).getByRole("button", { name: "Show more" }));
+    expect(mocks.moreVendors).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no Show more on the last page", () => {
+    show();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("keeps what is ticked when a search changes the list", async () => {
+    const { user } = show();
+    await user.click(screen.getByRole("checkbox", { name: /Deepa One/ }));
+    mocks.people = [{ id: "u9", name: "Deepa Nine", role: "RECRUITER" }];
+    await user.type(screen.getByRole("searchbox", { name: "Search people" }), "9");
+    await screen.findByRole("checkbox", { name: /Deepa Nine/ });
+    expect(within(screen.getByRole("list", { name: "Chosen" })).getByText("Deepa One")).toBeTruthy();
   });
 
   it("sends the ticked people and vendors in one request with both lists", async () => {
@@ -91,7 +134,7 @@ describe("RequirementSendDialog", () => {
   it("hides the vendor list and sends no vendors without the vendors assign permission", async () => {
     const { user } = show(false);
     expect(screen.queryByRole("group", { name: /Vendors/ })).toBeNull();
-    expect(mocks.useVendorOptions).not.toHaveBeenCalled();
+    expect(mocks.vendorHook).not.toHaveBeenCalled();
     await user.click(screen.getByRole("checkbox", { name: /Deepa One/ }));
     await user.click(screen.getByRole("button", { name: /^Send$/ }));
     expect(mocks.mutate.mock.calls[0][0]).toEqual({ userIds: ["u1"], vendorIds: [] });
@@ -145,7 +188,7 @@ describe("RequirementSendDialog", () => {
 
   it("shows the empty hints when nothing is left to choose", () => {
     mocks.people = [];
-    mocks.vendors = { items: [], total: 0 };
+    mocks.vendors = [];
     show();
     expect(screen.getByText("No one left to assign.")).toBeTruthy();
     expect(screen.getByText("No active vendors.")).toBeTruthy();

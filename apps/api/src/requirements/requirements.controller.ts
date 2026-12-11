@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   Param,
@@ -45,8 +46,14 @@ import {
   RequirementCoverResponse,
 } from './dto/requirement-cover.dto.js';
 import { AssignRequirementDto } from './dto/assign-requirement.dto.js';
-import { BulkAssignRequirementDto } from './dto/bulk-assign-requirement.dto.js';
-import { BulkAssignRequirementResponse } from './dto/bulk-assign-requirement.response.js';
+import {
+  BulkAssignRequirementDto,
+  BulkUnassignRequirementDto,
+} from './dto/bulk-assign-requirement.dto.js';
+import {
+  BulkAssignRequirementResponse,
+  BulkUnassignRequirementResponse,
+} from './dto/bulk-assign-requirement.response.js';
 import { PermissionsService } from '../permissions/permissions.service.js';
 import { CreateRequirementDto } from './dto/create-requirement.dto.js';
 import { ListRequirementsQuery } from './dto/list-requirements.query.js';
@@ -322,12 +329,29 @@ export class RequirementsController {
   @Post()
   @RequirePermission('requirements', 'create')
   @ApiCreatedResponse({ type: RequirementResponse })
-  @ApiBadRequestResponse({ description: 'Invalid input or client.' })
-  create(
+  @ApiBadRequestResponse({
+    description:
+      'Invalid input or client, or a person or vendor you cannot send it to.',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'People without the requirements assign permission, or vendors without the vendors assign permission.',
+  })
+  async create(
     @CurrentUser() user: SessionUser,
     @Body() body: CreateRequirementDto,
   ): Promise<RequirementResponse> {
-    return this.requirements.create(user, body);
+    // Sending it on while adding it needs the same permissions as sending it later (T-2454, D-22454).
+    if (
+      (body.userIds?.length ?? 0) > 0 &&
+      !(await this.permissions.can(user, 'requirements', 'assign'))
+    ) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
+    const canShareVendors =
+      (body.vendorIds?.length ?? 0) > 0 &&
+      (await this.permissions.can(user, 'vendors', 'assign'));
+    return this.requirements.create(user, body, undefined, canShareVendors);
   }
 
   @Patch(':id')
@@ -629,6 +653,29 @@ export class RequirementsController {
       (body.vendorIds?.length ?? 0) > 0 &&
       (await this.permissions.can(user, 'vendors', 'assign'));
     return this.requirements.assignMany(user, id, body, canShareVendors);
+  }
+
+  /** Takes many team leads, recruiters and vendors off the requirement at once (T-2454, D-22454). */
+  @Post(':id/assignments/bulk-remove')
+  @RequirePermission('requirements', 'assign')
+  @HttpCode(200)
+  @ApiOkResponse({ type: BulkUnassignRequirementResponse })
+  @ApiBadRequestResponse({
+    description: 'Nothing chosen, or a target you cannot remove (code, ids).',
+  })
+  @ApiForbiddenResponse({
+    description: 'Vendors without the vendors assign permission.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  async unassignMany(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: BulkUnassignRequirementDto,
+  ): Promise<BulkUnassignRequirementResponse> {
+    const canShareVendors =
+      (body.vendorIds?.length ?? 0) > 0 &&
+      (await this.permissions.can(user, 'vendors', 'assign'));
+    return this.requirements.unassignMany(user, id, body, canShareVendors);
   }
 
   @Delete(':id/assignments/:userId')

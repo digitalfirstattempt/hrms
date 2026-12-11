@@ -73,7 +73,7 @@ export function pagedPicker<T>(query: PagedPickerQuery<T>) {
 }
 
 /** Loads the next page when `target` scrolls into view inside the list; does nothing without `IntersectionObserver`. */
-function useLoadWhenVisible(target: HTMLElement | null, enabled: boolean, onVisible: (() => void) | undefined) {
+export function useLoadWhenVisible(target: HTMLElement | null, enabled: boolean, onVisible: (() => void) | undefined) {
   const latest = useRef(onVisible);
   useEffect(() => {
     latest.current = onVisible;

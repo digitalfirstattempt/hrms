@@ -48,8 +48,14 @@ import { newApplyToken } from '../job-applications/apply-token.js';
 import { applyFilledRule, JOINED_LIVE } from './filled-rule.js';
 import type { AssignmentChangePage } from './dto/assignment-change.response.js';
 import type { AssignRequirementDto } from './dto/assign-requirement.dto.js';
-import type { BulkAssignRequirementDto } from './dto/bulk-assign-requirement.dto.js';
-import type { BulkAssignRequirementResponse } from './dto/bulk-assign-requirement.response.js';
+import type {
+  BulkAssignRequirementDto,
+  BulkUnassignRequirementDto,
+} from './dto/bulk-assign-requirement.dto.js';
+import type {
+  BulkAssignRequirementResponse,
+  BulkUnassignRequirementResponse,
+} from './dto/bulk-assign-requirement.response.js';
 import { assertVendorApproved } from '../vendors/vendor-verification.service.js';
 import type { CreateRequirementDto } from './dto/create-requirement.dto.js';
 import type { ListRequirementsQuery } from './dto/list-requirements.query.js';
@@ -77,6 +83,7 @@ import {
   statusAfterEdit,
 } from './requirement-commercial.js';
 import { notifyActivity } from '../common/activity-notice.js';
+import { audienceIds } from '../common/notification-audience.js';
 
 /** `name` words the approval notice; a caller without one (a job) is named "Someone". */
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'> & {
@@ -533,17 +540,27 @@ export class RequirementsService {
     caller: Caller,
     dto: CreateRequirementDto,
     db?: Prisma.TransactionClient,
+    canShareVendors = false,
   ): Promise<RequirementResponse> {
     return db
-      ? this.createIn(db, caller, dto)
-      : this.prisma.$transaction((tx) => this.createIn(tx, caller, dto));
+      ? this.createIn(db, caller, dto, canShareVendors)
+      : this.prisma.$transaction((tx) =>
+          this.createIn(tx, caller, dto, canShareVendors),
+        );
   }
 
   private async createIn(
     db: Prisma.TransactionClient,
     caller: Caller,
     dto: CreateRequirementDto,
+    canShareVendors: boolean,
   ): Promise<RequirementResponse> {
+    // People and vendors to send it to (T-2454, D-22454): checked before the insert, so a bad one refuses the whole add.
+    const userIds = [...new Set(dto.userIds ?? [])];
+    const vendorIds = [...new Set(dto.vendorIds ?? [])];
+    if (vendorIds.length > 0 && !canShareVendors) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
     const client = await db.client.findFirst({
       where: {
         AND: [{ id: dto.clientId }, clientScope(caller), { archivedAt: null }],
@@ -602,6 +619,8 @@ export class RequirementsService {
       commercialStatus,
       customFields: changes ? applyCustomChanges({}, changes) : undefined,
     });
+    await this.checkTargets(db, caller, userIds, vendorIds);
+    await this.writeTargets(db, caller, row.id, userIds, vendorIds);
     const addedIds = changes ? this.changedCustomIds({}, changes) : [];
     if (addedIds.length > 0) {
       await db.requirementChange.create({
@@ -1285,6 +1304,7 @@ export class RequirementsService {
             changedById: caller.id,
           },
         });
+        await this.notifyAssigned(tx, caller, id, [user.id]);
       } catch (error) {
         // The same person assigned twice at once: the unique (requirement, user) index stops it.
         if (isUniqueViolation(error)) {
@@ -1302,7 +1322,7 @@ export class RequirementsService {
    * with a `code` and the ids). Targets already on the requirement are skipped (no second row, no trail row). People get
    * the same `assignableScope` and `MAX_ASSIGNEES` rules and `ASSIGNED` trail row as `assign`; vendors the same
    * `vendorScope`, active and approved rules as `VendorRequirementsService.assign`, and only with `canShareVendors` (the
-   * caller's vendors assign permission, read by the controller), else 403. Neither single assign sends a notice; nor does this.
+   * caller's vendors assign permission, read by the controller), else 403. Each person added is told (T-2454, D-22454).
    */
   async assignMany(
     caller: Caller,
@@ -1319,8 +1339,31 @@ export class RequirementsService {
       throw new ForbiddenException('You do not have permission to do this.');
     }
     await this.editable(caller, id);
+    await this.checkTargets(this.prisma, caller, userIds, vendorIds);
+    const result = await this.prisma.$transaction(async (tx) => {
+      // The same row lock as `assign`, so a single assign at the same time cannot pass `MAX_ASSIGNEES` with this one.
+      const [locked] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "requirements"
+        WHERE "id" = ${id} AND "archivedAt" IS NULL
+        FOR UPDATE`;
+      if (!locked) throw new NotFoundException(NOT_FOUND);
+      return this.writeTargets(tx, caller, id, userIds, vendorIds);
+    });
+    return { requirement: await this.read(caller, id), ...result };
+  }
+
+  /**
+   * Checks every person and vendor named before anything is written (`assignMany` and a new requirement): people in
+   * `assignableScope` and active, vendors in `vendorScope`, active and approved. A bad one refuses the whole request.
+   */
+  private async checkTargets(
+    db: Pick<Prisma.TransactionClient, 'user' | 'vendor'>,
+    caller: Caller,
+    userIds: string[],
+    vendorIds: string[],
+  ): Promise<void> {
     if (userIds.length > 0) {
-      const users = await this.prisma.user.findMany({
+      const users = await db.user.findMany({
         where: {
           AND: [
             { id: { in: userIds } },
@@ -1342,7 +1385,7 @@ export class RequirementsService {
       }
     }
     if (vendorIds.length > 0) {
-      const vendors = await this.prisma.vendor.findMany({
+      const vendors = await db.vendor.findMany({
         where: {
           AND: [
             { id: { in: vendorIds } },
@@ -1365,7 +1408,7 @@ export class RequirementsService {
       const unapproved: string[] = [];
       for (const vendorId of vendorIds) {
         try {
-          await assertVendorApproved(this.prisma, vendorId);
+          await assertVendorApproved(db, vendorId);
         } catch (error) {
           if (!(error instanceof ConflictException)) throw error;
           unapproved.push(vendorId);
@@ -1380,8 +1423,185 @@ export class RequirementsService {
         );
       }
     }
+  }
+
+  /**
+   * Writes checked targets onto a requirement in the caller's transaction: skips those already on it, enforces
+   * `MAX_ASSIGNEES`, writes the rows and `ASSIGNED` trail rows, and tells each person added (never the caller).
+   */
+  private async writeTargets(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    id: string,
+    userIds: string[],
+    vendorIds: string[],
+  ): Promise<{
+    addedUserIds: string[];
+    skippedUserIds: string[];
+    addedVendorIds: string[];
+    skippedVendorIds: string[];
+  }> {
+    const onUsers =
+      userIds.length > 0
+        ? await tx.requirementAssignment.findMany({
+            where: { requirementId: id, userId: { in: userIds } },
+            select: { userId: true },
+          })
+        : [];
+    const onVendors =
+      vendorIds.length > 0
+        ? await tx.vendorRequirement.findMany({
+            where: { requirementId: id, vendorId: { in: vendorIds } },
+            select: { vendorId: true },
+          })
+        : [];
+    const hasUser = new Set(onUsers.map((a) => a.userId));
+    const hasVendor = new Set(onVendors.map((a) => a.vendorId));
+    const addedUserIds = userIds.filter((u) => !hasUser.has(u));
+    const addedVendorIds = vendorIds.filter((v) => !hasVendor.has(v));
+    if (addedUserIds.length > 0) {
+      const assignees = await tx.requirementAssignment.count({
+        where: { requirementId: id },
+      });
+      if (assignees + addedUserIds.length > MAX_ASSIGNEES) {
+        throw new BadRequestException(
+          `A requirement can have at most ${MAX_ASSIGNEES} people assigned.`,
+        );
+      }
+    }
+    try {
+      if (addedUserIds.length > 0) {
+        await tx.requirementAssignment.createMany({
+          data: addedUserIds.map((userId) => ({
+            requirementId: id,
+            userId,
+            assignedById: caller.id,
+          })),
+        });
+        await tx.requirementAssignmentChange.createMany({
+          data: addedUserIds.map((userId) => ({
+            requirementId: id,
+            userId,
+            action: 'ASSIGNED' as const,
+            changedById: caller.id,
+          })),
+        });
+      }
+      if (addedVendorIds.length > 0) {
+        await tx.vendorRequirement.createMany({
+          data: addedVendorIds.map((vendorId) => ({
+            requirementId: id,
+            vendorId,
+            assignedById: caller.id,
+          })),
+        });
+      }
+    } catch (error) {
+      // A vendor share from the vendor page is not under the requirement lock: it can land in between.
+      if (isUniqueViolation(error)) throw new ConflictException(BULK_RACE);
+      throw error;
+    }
+    await this.notifyAssigned(tx, caller, id, addedUserIds);
+    return {
+      addedUserIds,
+      skippedUserIds: userIds.filter((u) => hasUser.has(u)),
+      addedVendorIds,
+      skippedVendorIds: vendorIds.filter((v) => hasVendor.has(v)),
+    };
+  }
+
+  /**
+   * Tells each person put on a requirement (T-2454, D-22454): one `REQUIREMENT_ASSIGNED` row each, never the caller,
+   * an archived person or another agency (`audienceIds`). Runs in the transaction of the assignment.
+   */
+  private async notifyAssigned(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    id: string,
+    userIds: string[],
+  ): Promise<void> {
+    if (userIds.length === 0) return;
+    const ids = await audienceIds(tx, caller, { id: { in: userIds } });
+    if (ids.length === 0) return;
+    const [job, by] = await Promise.all([
+      tx.requirement.findUniqueOrThrow({
+        where: { id },
+        select: {
+          title: true,
+          clientId: true,
+          client: { select: { name: true } },
+        },
+      }),
+      tx.user.findUniqueOrThrow({
+        where: { id: caller.id },
+        select: { name: true },
+      }),
+    ]);
+    await createNotifications(
+      tx,
+      ids.map((userId) => ({
+        userId,
+        kind: 'REQUIREMENT_ASSIGNED' as const,
+        clientId: job.clientId,
+        message: `${by.name} put you on the job ${job.title} (${job.client.name}).`,
+      })),
+    );
+  }
+
+  /**
+   * Takes many team leads, recruiters and vendors off a requirement in one request (T-2454, D-22454). People must be in
+   * `assignableScope` and vendors in `vendorScope` (needs `canShareVendors`, else 403); one out of reach refuses the
+   * whole request (400, `code` and `ids`). Anyone not on it is skipped. Each removal writes the `REMOVED` trail row and
+   * clears the payout term, as the single removals do.
+   */
+  async unassignMany(
+    caller: Caller,
+    id: string,
+    dto: BulkUnassignRequirementDto,
+    canShareVendors: boolean,
+  ): Promise<BulkUnassignRequirementResponse> {
+    const userIds = [...new Set(dto.userIds ?? [])];
+    const vendorIds = [...new Set(dto.vendorIds ?? [])];
+    if (userIds.length === 0 && vendorIds.length === 0) {
+      throw bulkRefusal(NOTHING_CHOSEN, 'NOTHING_CHOSEN', 'userIds', []);
+    }
+    if (vendorIds.length > 0 && !canShareVendors) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
+    await this.editable(caller, id);
+    if (vendorIds.length > 0) {
+      const vendors = await this.prisma.vendor.findMany({
+        where: { AND: [{ id: { in: vendorIds } }, vendorScope(caller)] },
+        select: { id: true },
+      });
+      const found = new Set(vendors.map((v) => v.id));
+      const bad = vendorIds.filter((vendorId) => !found.has(vendorId));
+      if (bad.length > 0) {
+        throw bulkRefusal(
+          VENDOR_UNAVAILABLE,
+          'VENDOR_UNAVAILABLE',
+          'vendorIds',
+          bad,
+        );
+      }
+    }
+    if (userIds.length > 0) {
+      const users = await this.prisma.user.findMany({
+        where: { AND: [{ id: { in: userIds } }, assignableScope(caller)] },
+        select: { id: true },
+      });
+      const found = new Set(users.map((u) => u.id));
+      const bad = userIds.filter((userId) => !found.has(userId));
+      if (bad.length > 0) {
+        throw bulkRefusal(
+          notAssignable(caller),
+          'NOT_ASSIGNABLE',
+          'userIds',
+          bad,
+        );
+      }
+    }
     const result = await this.prisma.$transaction(async (tx) => {
-      // The same row lock as `assign`, so a single assign at the same time cannot pass `MAX_ASSIGNEES` with this one.
       const [locked] = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "requirements"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
@@ -1401,57 +1621,39 @@ export class RequirementsService {
               select: { vendorId: true },
             })
           : [];
-      const hasUser = new Set(onUsers.map((a) => a.userId));
-      const hasVendor = new Set(onVendors.map((a) => a.vendorId));
-      const addedUserIds = userIds.filter((u) => !hasUser.has(u));
-      const addedVendorIds = vendorIds.filter((v) => !hasVendor.has(v));
-      if (addedUserIds.length > 0) {
-        const assignees = await tx.requirementAssignment.count({
-          where: { requirementId: id },
+      const hadUser = new Set(onUsers.map((a) => a.userId));
+      const hadVendor = new Set(onVendors.map((a) => a.vendorId));
+      const removedUserIds = userIds.filter((u) => hadUser.has(u));
+      const removedVendorIds = vendorIds.filter((v) => hadVendor.has(v));
+      if (removedUserIds.length > 0) {
+        await tx.requirementAssignment.deleteMany({
+          where: { requirementId: id, userId: { in: removedUserIds } },
         });
-        if (assignees + addedUserIds.length > MAX_ASSIGNEES) {
-          throw new BadRequestException(
-            `A requirement can have at most ${MAX_ASSIGNEES} people assigned.`,
-          );
-        }
+        await tx.requirementAssignmentChange.createMany({
+          data: removedUserIds.map((userId) => ({
+            requirementId: id,
+            userId,
+            action: 'REMOVED' as const,
+            changedById: caller.id,
+          })),
+        });
       }
-      try {
-        if (addedUserIds.length > 0) {
-          await tx.requirementAssignment.createMany({
-            data: addedUserIds.map((userId) => ({
-              requirementId: id,
-              userId,
-              assignedById: caller.id,
-            })),
-          });
-          await tx.requirementAssignmentChange.createMany({
-            data: addedUserIds.map((userId) => ({
-              requirementId: id,
-              userId,
-              action: 'ASSIGNED' as const,
-              changedById: caller.id,
-            })),
-          });
-        }
-        if (addedVendorIds.length > 0) {
-          await tx.vendorRequirement.createMany({
-            data: addedVendorIds.map((vendorId) => ({
-              requirementId: id,
-              vendorId,
-              assignedById: caller.id,
-            })),
-          });
-        }
-      } catch (error) {
-        // A vendor share from the vendor page is not under the requirement lock: it can land in between.
-        if (isUniqueViolation(error)) throw new ConflictException(BULK_RACE);
-        throw error;
+      if (removedVendorIds.length > 0) {
+        await tx.vendorRequirement.deleteMany({
+          where: { requirementId: id, vendorId: { in: removedVendorIds } },
+        });
+      }
+      for (const userId of removedUserIds) {
+        await clearPayoutTermIn(tx, id, { userId }, caller.id);
+      }
+      for (const vendorId of removedVendorIds) {
+        await clearPayoutTermIn(tx, id, { vendorId }, caller.id);
       }
       return {
-        addedUserIds,
-        skippedUserIds: userIds.filter((u) => hasUser.has(u)),
-        addedVendorIds,
-        skippedVendorIds: vendorIds.filter((v) => hasVendor.has(v)),
+        removedUserIds,
+        skippedUserIds: userIds.filter((u) => !hadUser.has(u)),
+        removedVendorIds,
+        skippedVendorIds: vendorIds.filter((v) => !hadVendor.has(v)),
       };
     });
     return { requirement: await this.read(caller, id), ...result };

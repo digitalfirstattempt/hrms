@@ -7,8 +7,12 @@ import { canManage, jobCapacityOf, workloadLevel } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { pageArgs } from '../common/pagination.query.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { assignableScope } from '../requirements/requirements.service.js';
 import type {
+  AssignablePeopleQuery,
+  AssignablePeoplePage,
   AssigneeLoadResponse,
   JobCapacityResponse,
 } from './dto/job-capacity.dto.js';
@@ -125,5 +129,86 @@ export class JobCapacityService {
         };
       });
     return { items };
+  }
+
+  /**
+   * One page of the active team leads and recruiters the caller may assign (`assignableScope`), by name, with each one's
+   * open jobs against capacity (T-2454, T-2444aa). `excludeRequirementId` leaves out the people already on that job, so
+   * the picker lists only who can still be added. The load is counted for the page only, not the whole list.
+   */
+  async assignablePeople(
+    caller: Caller,
+    query: AssignablePeopleQuery,
+  ): Promise<AssignablePeoplePage> {
+    const filters: Prisma.UserWhereInput[] = [
+      { archivedAt: null },
+      assignableScope(caller),
+    ];
+    if (query.q) {
+      const contains = { contains: query.q, mode: 'insensitive' } as const;
+      filters.push({
+        OR: [
+          { name: contains },
+          { email: contains },
+          { designation: contains },
+        ],
+      });
+    }
+    if (query.excludeRequirementId) {
+      filters.push({
+        requirementAssignments: {
+          none: { requirementId: query.excludeRequirementId },
+        },
+      });
+    }
+    const where: Prisma.UserWhereInput = { AND: filters };
+    const [people, total] = await this.prisma.$transaction([
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          name: true,
+          role: true,
+          designation: true,
+          jobCapacity: true,
+        },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    const [jobs, agency] =
+      people.length === 0
+        ? [[], 0]
+        : await Promise.all([
+            this.prisma.requirementAssignment.groupBy({
+              by: ['userId'],
+              where: {
+                userId: { in: people.map((p) => p.id) },
+                requirement: { status: 'OPEN', archivedAt: null },
+              },
+              _count: { _all: true },
+            }),
+            this.agencyCapacity(caller.agencyId),
+          ]);
+    const jobsOf = new Map(jobs.map((r) => [r.userId, r._count._all]));
+    return {
+      items: people.map((p) => {
+        const openJobs = jobsOf.get(p.id) ?? 0;
+        const capacity = jobCapacityOf(p.jobCapacity, agency);
+        return {
+          id: p.id,
+          name: p.name,
+          role: p.role as 'TL' | 'RECRUITER',
+          designation: p.designation,
+          openJobs,
+          capacity,
+          level: workloadLevel(openJobs, capacity),
+        };
+      }),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 }

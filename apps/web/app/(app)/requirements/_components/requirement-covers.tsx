@@ -104,7 +104,6 @@ export function CoverDialog({ requirement, fromUserId = "", onClose }: { require
   const [to, setTo] = useState<PickerOption | null>(null);
   const [startsOn, setStartsOn] = useState(today);
   const [endsOn, setEndsOn] = useState(today);
-  const assignedIds = new Set(requirement.assignments.map((a) => a.user.id));
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -144,7 +143,7 @@ export function CoverDialog({ requirement, fromUserId = "", onClose }: { require
               </SelectContent>
             </Select>
           </Field>
-          <AssigneePicker label="Person who covers" selected={to} onSelect={setTo} assignedIds={assignedIds} />
+          <AssigneePicker label="Person who covers" selected={to} onSelect={setTo} requirementId={requirement.id} />
           <div className="grid grid-cols-2 gap-3">
             <Field id="startsOn" label="First day" required>
               <Input id="startsOn" type="date" required min={today} value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />

@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { useLoadWhenVisible } from "@/components/patterns/option-picker";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -14,7 +16,8 @@ const ALL = "all";
  * loads; when the list has more than that (`hasMore`) or a search is typed, a search
  * box shows above the `Select` and narrows the choices on the server (T-719). The current choice stays
  * in the list even when the search hides it: `selected` names it when it isn't in `options`. `pinned`
- * choices (a "Me" row) always lead the list. Pair it with `useSettledSearch` and a hook that takes `q`.
+ * choices (a "Me" row) always lead the list. Pair it with `useSettledSearch` and a hook that takes `q`. With `onLoadMore`
+ * (a paged hook's `fetchNextPage`) the list asks for the next page when its end scrolls into view (T-2454, D-22444).
  */
 export function FilterSelect({
   value,
@@ -30,6 +33,8 @@ export function FilterSelect({
   selected,
   unavailable = false,
   pinned = [],
+  onLoadMore,
+  isLoadingMore = false,
 }: {
   value: string | undefined;
   onChange: (value: string | undefined) => void;
@@ -51,7 +56,12 @@ export function FilterSelect({
   /** Looking up the current choice failed (archived, out of scope): it shows as "Unavailable" so the filter isn't blank. */
   unavailable?: boolean;
   pinned?: FilterChoice[];
+  /** Fetch the next page of matches; called when the end of the open list comes into view while `hasMore`. */
+  onLoadMore?: () => void;
+  isLoadingMore?: boolean;
 }) {
+  const [end, setEnd] = useState<HTMLElement | null>(null);
+  useLoadWhenVisible(end, hasMore && onLoadMore !== undefined && !isLoadingMore, onLoadMore);
   const searchable = typed !== "" || hasMore;
   const listed = new Set([...pinned, ...(options ?? [])].map((o) => o.id));
   const lookedUp = unavailable && value !== undefined ? { id: value, label: "Unavailable" } : selected;
@@ -80,6 +90,11 @@ export function FilterSelect({
               {choice.label}
             </SelectItem>
           ))}
+          {hasMore && onLoadMore && (
+            <div ref={setEnd} role="status" className="px-2 py-1.5 text-xs text-muted-foreground">
+              {isLoadingMore ? "Loading more…" : "Scroll for more"}
+            </div>
+          )}
         </SelectContent>
       </Select>
     </div>

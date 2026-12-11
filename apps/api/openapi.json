@@ -8645,7 +8645,10 @@
             }
           },
           "400": {
-            "description": "Invalid input or client."
+            "description": "Invalid input or client, or a person or vendor you cannot send it to."
+          },
+          "403": {
+            "description": "People without the requirements assign permission, or vendors without the vendors assign permission."
           }
         },
         "tags": [
@@ -9900,6 +9903,55 @@
           },
           "409": {
             "description": "Changed at the same time; try again."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/assignments/bulk-remove": {
+      "post": {
+        "operationId": "RequirementsController_unassignMany",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkUnassignRequirementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkUnassignRequirementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Nothing chosen, or a target you cannot remove (code, ids)."
+          },
+          "403": {
+            "description": "Vendors without the vendors assign permission."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
           }
         },
         "tags": [
@@ -22872,7 +22924,8 @@
                 "CLIENT_CREATED",
                 "VENDOR_CREATED",
                 "EMPLOYEE_CREATED",
-                "REQUIREMENT_CREATED"
+                "REQUIREMENT_CREATED",
+                "REQUIREMENT_ASSIGNED"
               ]
             }
           },
@@ -22988,7 +23041,8 @@
                   "CLIENT_CREATED",
                   "VENDOR_CREATED",
                   "EMPLOYEE_CREATED",
-                  "REQUIREMENT_CREATED"
+                  "REQUIREMENT_CREATED",
+                  "REQUIREMENT_ASSIGNED"
                 ]
               }
             }
@@ -36739,7 +36793,8 @@
                   "CLIENT_CREATED",
                   "VENDOR_CREATED",
                   "EMPLOYEE_CREATED",
-                  "REQUIREMENT_CREATED"
+                  "REQUIREMENT_CREATED",
+                  "REQUIREMENT_ASSIGNED"
                 ]
               }
             }
@@ -40589,6 +40644,69 @@
           },
           "400": {
             "description": "The people are not valid."
+          }
+        },
+        "tags": [
+          "Reports"
+        ]
+      }
+    },
+    "/reports/workload/assignable-people": {
+      "get": {
+        "operationId": "ReportsController_assignablePeople",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "excludeRequirementId",
+            "required": false,
+            "in": "query",
+            "description": "Leave out the people already on this requirement.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignablePeoplePage"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -46529,7 +46647,8 @@
                 "CLIENT_CREATED",
                 "VENDOR_CREATED",
                 "EMPLOYEE_CREATED",
-                "REQUIREMENT_CREATED"
+                "REQUIREMENT_CREATED",
+                "REQUIREMENT_ASSIGNED"
               ],
               "type": "string"
             }
@@ -46736,7 +46855,8 @@
                 "CLIENT_CREATED",
                 "VENDOR_CREATED",
                 "EMPLOYEE_CREATED",
-                "REQUIREMENT_CREATED"
+                "REQUIREMENT_CREATED",
+                "REQUIREMENT_ASSIGNED"
               ]
             }
           },
@@ -46908,7 +47028,8 @@
                 "CLIENT_CREATED",
                 "VENDOR_CREATED",
                 "EMPLOYEE_CREATED",
-                "REQUIREMENT_CREATED"
+                "REQUIREMENT_CREATED",
+                "REQUIREMENT_ASSIGNED"
               ],
               "type": "string"
             }
@@ -57669,6 +57790,22 @@
       "CreateRequirementDto": {
         "type": "object",
         "properties": {
+          "userIds": {
+            "description": "Team leads and recruiters to put on the requirement.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "vendorIds": {
+            "description": "Vendors to share the requirement with. Needs the vendors assign permission.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "clientId": {
             "type": "string",
             "format": "uuid"
@@ -58434,6 +58571,70 @@
           "addedUserIds",
           "skippedUserIds",
           "addedVendorIds",
+          "skippedVendorIds"
+        ]
+      },
+      "BulkUnassignRequirementDto": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "description": "Team leads and recruiters to put on the requirement.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "vendorIds": {
+            "description": "Vendors to share the requirement with. Needs the vendors assign permission.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "BulkUnassignRequirementResponse": {
+        "type": "object",
+        "properties": {
+          "requirement": {
+            "$ref": "#/components/schemas/RequirementResponse"
+          },
+          "removedUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "skippedUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "removedVendorIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "skippedVendorIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "requirement",
+          "removedUserIds",
+          "skippedUserIds",
+          "removedVendorIds",
           "skippedVendorIds"
         ]
       },
@@ -72131,7 +72332,8 @@
               "CLIENT_CREATED",
               "VENDOR_CREATED",
               "EMPLOYEE_CREATED",
-              "REQUIREMENT_CREATED"
+              "REQUIREMENT_CREATED",
+              "REQUIREMENT_ASSIGNED"
             ]
           },
           "message": {
@@ -89458,7 +89660,8 @@
               "CLIENT_CREATED",
               "VENDOR_CREATED",
               "EMPLOYEE_CREATED",
-              "REQUIREMENT_CREATED"
+              "REQUIREMENT_CREATED",
+              "REQUIREMENT_ASSIGNED"
             ]
           },
           "label": {
@@ -93340,6 +93543,78 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "AssignablePersonResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "TL",
+              "RECRUITER"
+            ]
+          },
+          "designation": {
+            "type": "string",
+            "nullable": true
+          },
+          "openJobs": {
+            "type": "number"
+          },
+          "capacity": {
+            "type": "number"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "FULL",
+              "OVER"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "designation",
+          "openJobs",
+          "capacity",
+          "level"
+        ]
+      },
+      "AssignablePeoplePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssignablePersonResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "SetJobCapacityDto": {
@@ -99377,7 +99652,8 @@
               "CLIENT_CREATED",
               "VENDOR_CREATED",
               "EMPLOYEE_CREATED",
-              "REQUIREMENT_CREATED"
+              "REQUIREMENT_CREATED",
+              "REQUIREMENT_ASSIGNED"
             ]
           },
           "label": {
@@ -99559,7 +99835,8 @@
               "CLIENT_CREATED",
               "VENDOR_CREATED",
               "EMPLOYEE_CREATED",
-              "REQUIREMENT_CREATED"
+              "REQUIREMENT_CREATED",
+              "REQUIREMENT_ASSIGNED"
             ]
           },
           "label": {
@@ -99753,7 +100030,8 @@
               "CLIENT_CREATED",
               "VENDOR_CREATED",
               "EMPLOYEE_CREATED",
-              "REQUIREMENT_CREATED"
+              "REQUIREMENT_CREATED",
+              "REQUIREMENT_ASSIGNED"
             ]
           },
           "label": {

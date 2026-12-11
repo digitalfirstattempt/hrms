@@ -4094,6 +4094,7 @@ enum NotificationKind {
   VENDOR_CREATED
   EMPLOYEE_CREATED
   REQUIREMENT_CREATED
+  REQUIREMENT_ASSIGNED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

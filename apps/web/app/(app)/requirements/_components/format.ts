@@ -7,7 +7,6 @@ import {
   type RequirementStatus,
   type Role,
 } from "@fa/shared";
-import type { Employee } from "./queries";
 
 /**
  * Who may add, edit and archive requirements: the Owner and Managers (D-015). This only hides
@@ -20,38 +19,6 @@ export function canWriteRequirements(role: Role) {
 /** Who may assign team leads and recruiters to a requirement: Owner, Managers and TLs (D-015). */
 export function canAssignRequirements(role: Role) {
   return canSchedule(role);
-}
-
-/**
- * The people `me` may put on a requirement, mirroring the API's `assignableScope` (D-015) so the
- * picker doesn't offer someone the API will refuse. Owner: any TL or recruiter. Manager: their
- * direct reports and their reports' reports. TL: themselves and their direct reports. Cosmetic only.
- */
-export function assignableFor(me: { id: string; role: Role }, staff: Employee[]): Employee[] {
-  switch (me.role) {
-    case "BOSS":
-      return staff;
-    case "MANAGER": {
-      const direct = new Set(staff.filter((p) => p.reportsTo?.id === me.id).map((p) => p.id));
-      return staff.filter((p) => p.reportsTo && (p.reportsTo.id === me.id || direct.has(p.reportsTo.id)));
-    }
-    case "TL":
-      return staff.filter((p) => p.id === me.id || p.reportsTo?.id === me.id);
-    default:
-      return [];
-  }
-}
-
-/**
- * `assignableFor` for people a search found: `matches` are the team leads and recruiters it
- * returned, `line` more team leads that settle a Manager's reporting line when the search didn't
- * return them (a matching recruiter can report to a team lead that doesn't match). Returns only the
- * people in `matches` that `me` may assign, in the order given.
- */
-export function assignableMatches(me: { id: string; role: Role }, matches: Employee[], line: Employee[]): Employee[] {
-  const matched = new Set(matches.map((p) => p.id));
-  const pool = [...matches, ...line.filter((p) => !matched.has(p.id))];
-  return assignableFor(me, pool).filter((p) => matched.has(p.id));
 }
 
 /** The filled rule in a sentence for the detail sheet (D-162): what it does, whether it may reopen, and whether it set the status now. */
@@ -79,19 +46,21 @@ export function clientNameText(showClientName: boolean): "Shown" | "Confidential
   return showClientName ? "Shown" : "Confidential";
 }
 
-/** One person's load as `GET /reports/workload/assignees` gives it (T-2070). */
-export type AssigneeLoad = { userId: string; openJobs: number; capacity: number };
+/** One person's load as the assign endpoints give it (T-2070, T-2454). */
+export type AssigneeLoad = { openJobs: number; capacity: number };
 
 /**
- * People ordered by load, most room first (open jobs as a share of their capacity), keeping the given order on a tie.
- * Someone with no load row (not looked up yet) goes last. The assign picker suggests the first (T-2070).
+ * The person to suggest: the one with the most room (open jobs as a share of their capacity) who still has some, the first
+ * of them on a tie. Reads the people already loaded, so it suggests among the rows shown (T-2070, T-2454). Undefined when
+ * everyone is at or past capacity.
  */
-export function rankByLoad<T extends { id: string }>(people: T[], loads: AssigneeLoad[]): T[] {
-  const share = new Map(loads.map((l) => [l.userId, l.openJobs / l.capacity]));
-  return people
-    .map((person, index) => ({ person, index, share: share.get(person.id) ?? Number.POSITIVE_INFINITY }))
-    .sort((a, b) => a.share - b.share || a.index - b.index)
-    .map((row) => row.person);
+export function suggestedAssignee<T extends { id: string } & AssigneeLoad>(people: T[]): T | undefined {
+  let best: T | undefined;
+  for (const person of people) {
+    if (person.openJobs >= person.capacity) continue;
+    if (!best || person.openJobs / person.capacity < best.openJobs / best.capacity) best = person;
+  }
+  return best;
 }
 
 /** "3 of 5 open jobs": a person's load in the assign picker. */

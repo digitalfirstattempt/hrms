@@ -41,14 +41,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { basisPointsToPercentInput, paiseToRupeeInput } from "@/lib/money";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { ClientPicker } from "@/components/patterns/client-picker";
 import { JobDescriptionWriter, type JobDescriptionSource } from "./job-description-writer";
-import { statusChoices, statusNeedsRequest } from "./format";
+import { canAssignRequirements, statusChoices, statusNeedsRequest } from "./format";
 import { JdFeeSlabs } from "./jd-fee-slabs";
 import { slabRowsOf, type SlabRow } from "./jd-fields";
 import { useAskStatus, useCreateRequirement, useUpdateRequirement, useUploadJdFile, type Requirement } from "./queries";
 import { JD_FILE_ACCEPT, jdFileProblem } from "./requirement-jd-file";
+import { RecipientChooser, toggled, type Chosen } from "./requirement-recipients";
 import {
   autoReopenOf,
   confidentialOf,
@@ -103,6 +105,12 @@ export function RequirementWizardForm({
   // T-2151 (FLOW-012): the add form takes the JD file and uploads it once the create returns the id.
   const [jdFile, setJdFile] = useState<File | null>(null);
   const role = useCurrentUser().role;
+  // Send it on while adding it (T-2454): people need requirements assign, vendors need vendors assign; an edit has no such part.
+  const canSendPeople = useCan("requirements", "assign") && canAssignRequirements(role);
+  const canSendVendors = useCan("vendors", "assign");
+  const showSendTo = requirement === null && (canSendPeople || canSendVendors);
+  const [sendPeople, setSendPeople] = useState<Chosen>(new Map());
+  const [sendVendors, setSendVendors] = useState<Chosen>(new Map());
   // On hold and Closed need the Owner's approval, so for a Manager they become a request with a reason (T-1734).
   const [reason, setReason] = useState("");
   // A requirement never moves to another client, so only the add form picks one (D-015).
@@ -216,7 +224,13 @@ export function RequirementWizardForm({
     // The review reads the form as it is now; Edit on a card comes back here through the tabs or Continue.
     if (next === REQUIREMENT_REVIEW_STEP) {
       setReview({
-        sections: requirementReviewSections({ ...input, clientName: requirement?.client.name ?? client?.title ?? null, jdFileName: jdFile?.name ?? null }),
+        sections: requirementReviewSections({
+          ...input,
+          clientName: requirement?.client.name ?? client?.title ?? null,
+          jdFileName: jdFile?.name ?? null,
+          sentPeople: [...sendPeople.values()],
+          sentVendors: [...sendVendors.values()],
+        }),
         missing: "problems" in result ? reviewMissing(result.problems) : [],
       });
     }
@@ -297,7 +311,14 @@ export function RequirementWizardForm({
     if (!requirement && !client) return;
     submitting.current = true;
     if (requirement) update.mutate({ id: requirement.id, body: fields }, { onSuccess: onUpdated, onError });
-    else if (client) create.mutate({ clientId: client.id, ...fields }, { onSuccess: onCreated, onError });
+    else if (client) {
+      const userIds = showSendTo && canSendPeople ? [...sendPeople.keys()] : [];
+      const vendorIds = showSendTo && canSendVendors ? [...sendVendors.keys()] : [];
+      create.mutate(
+        { clientId: client.id, ...fields, ...(userIds.length > 0 ? { userIds } : {}), ...(vendorIds.length > 0 ? { vendorIds } : {}) },
+        { onSuccess: onCreated, onError },
+      );
+    }
   };
 
   const problem = (name: string) => problems[name] ?? null;
@@ -673,6 +694,22 @@ export function RequirementWizardForm({
                   </SelectContent>
                 </Select>
               </Field>
+            )}
+            {showSendTo && (
+              <div className="grid gap-2 border-t pt-4">
+                <h3 className="text-sm font-semibold">Send to</h3>
+                <p className="text-xs text-muted-foreground">
+                  Optional. Whoever you choose gets the job as soon as it is added. You can send it to more people and vendors later.
+                </p>
+                <RecipientChooser
+                  people={sendPeople}
+                  vendors={sendVendors}
+                  onPerson={(id, label) => setSendPeople((prev) => toggled(prev, id, label))}
+                  onVendor={(id, label) => setSendVendors((prev) => toggled(prev, id, label))}
+                  showPeople={canSendPeople}
+                  canShareVendors={canSendVendors}
+                />
+              </div>
             )}
           </section>
 

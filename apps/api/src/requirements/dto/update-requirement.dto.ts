@@ -8,6 +8,6 @@ import { CreateRequirementDto } from './create-requirement.dto.js';
  * submissions and the Manager's scope belong to that client.
  */
 export class UpdateRequirementDto extends PartialType(
-  OmitType(CreateRequirementDto, ['clientId'] as const),
+  OmitType(CreateRequirementDto, ['clientId', 'userIds', 'vendorIds'] as const),
   { skipNullProperties: false },
 ) {}

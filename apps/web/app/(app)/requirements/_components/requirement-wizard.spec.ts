@@ -97,6 +97,8 @@ const FORM_FIELDS = [
   "feeSlabs",
   "description",
   "jdFile",
+  "userIds",
+  "vendorIds",
 ];
 
 describe("REQUIREMENT_WIZARD_STEPS", () => {
@@ -116,7 +118,7 @@ describe("REQUIREMENT_WIZARD_STEPS", () => {
     for (const name of ["experienceMinYears", "salaryMaxPaise", "qualification", "ageMin", "gender", "industry", "description", "jdFile"]) {
       expect(stepOfField(name)).toBe(1);
     }
-    for (const name of ["feePaise", "feePercentBp", "feeSlabs", "showClientName", "publishOnWebsite", "paymentTermsDays"]) expect(stepOfField(name)).toBe(2);
+    for (const name of ["feePaise", "feePercentBp", "feeSlabs", "showClientName", "publishOnWebsite", "paymentTermsDays", "userIds", "vendorIds"]) expect(stepOfField(name)).toBe(2);
   });
 
   it("maps every key of a full request body to a step", () => {
@@ -592,6 +594,18 @@ describe("requirementReviewSections", () => {
     expect(terms["Publish on website"]).toBe("Yes");
   });
 
+  it("reads who the job is sent to, adding only (T-2454)", () => {
+    const sent = rowsOf(reviewInput({}, { sentPeople: ["Deepa One", "Deepa Two"], sentVendors: ["Deepa Staffing"] }), 2);
+    expect(sent["Send to people"]).toBe("Deepa One, Deepa Two");
+    expect(sent["Send to vendors"]).toBe("Deepa Staffing");
+    const none = rowsOf(reviewInput(), 2);
+    expect(none["Send to people"]).toBeNull();
+    expect(none["Send to vendors"]).toBeNull();
+    const editing = rowsOf(reviewInput({}, { editing: { status: "OPEN" }, sentPeople: ["Deepa One"] }), 2);
+    expect("Send to people" in editing).toBe(false);
+    expect("Send to vendors" in editing).toBe(false);
+  });
+
   it("says slabs in the plural", () => {
     const rows = [
       { upTo: "500000", kind: "FLAT" as const, value: "25000" },
@@ -602,7 +616,8 @@ describe("requirementReviewSections", () => {
 
   it("hides the fee terms from a role without fees and Publish from a role that cannot publish", () => {
     const terms = rowsOf(reviewInput({}, { withCommercials: false, canPublish: false }), 2);
-    expect(Object.keys(terms)).toEqual(["Fee", "Confidential client"]);
+    // The two "Send to" rows follow while adding (T-2454).
+    expect(Object.keys(terms)).toEqual(["Fee", "Confidential client", "Send to people", "Send to vendors"]);
   });
 });
 
