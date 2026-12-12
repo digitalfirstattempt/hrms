@@ -608,7 +608,10 @@ export class PayrollService {
       take: PAYROLL_RUN_MAX + 1,
     });
     if (payslips.length > PAYROLL_RUN_MAX) {
-      throw new BadRequestException(
+      this.logger.warn(
+        `Statutory export refused: more than ${PAYROLL_RUN_MAX} payslips (read ${payslips.length}).`,
+      );
+      throw new UnprocessableEntityException(
         `This month has more than ${PAYROLL_RUN_MAX} payslips and an export holds at most that many.`,
       );
     }

@@ -111,7 +111,7 @@ const SAVEPOINTS = {
 } as const;
 
 /** Runs `work` in a savepoint of the caller's transaction; `keep` decides whether its writes stay. */
-async function inSavepoint<T>(
+export async function inSavepoint<T>(
   tx: Prisma.TransactionClient,
   name: keyof typeof SAVEPOINTS,
   work: () => Promise<T>,
@@ -124,7 +124,8 @@ async function inSavepoint<T>(
     await (keep(result) ? savepoint.release(tx) : savepoint.rollback(tx));
     return result;
   } catch (error) {
-    await savepoint.rollback(tx);
+    // A failed rollback must never replace the error that got us here.
+    await savepoint.rollback(tx).catch(() => undefined);
     throw error;
   }
 }

@@ -2129,9 +2129,16 @@ describe('PayrollService', () => {
           employerContributions: [],
         })),
       );
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
       await expect(
         service.statutoryReturn(as('BOSS'), '2026-10'),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(String(PAYROLL_RUN_MAX)),
+      );
+      warn.mockRestore();
       expect(prisma.payslip.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ take: PAYROLL_RUN_MAX + 1 }),
       );
@@ -3084,7 +3091,7 @@ describe('PayrollService', () => {
       );
     });
 
-    it('lets exactly the cap through and refuses one more with 400 and no read row', async () => {
+    it('lets exactly the cap through and refuses one more with 422 and no read row', async () => {
       const many = (n: number) =>
         Array.from({ length: n }, () =>
           statRow(PERSON, 'Deepa', { employerContributions: [] }),
@@ -3095,9 +3102,13 @@ describe('PayrollService', () => {
       ).resolves.toMatchObject({ fileName: 'statutory-returns-2026-10.csv' });
       prisma.sensitiveRead.create.mockClear();
       prisma.payslip.findMany.mockResolvedValue(many(PAYROLL_RUN_MAX + 1));
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
       await expect(
         withIdentity.statutoryReturn(as('BOSS'), '2026-10'),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      warn.mockRestore();
       expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
     });
 

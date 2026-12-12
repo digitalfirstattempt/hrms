@@ -254,6 +254,29 @@ export class ClientCoversService {
   }
 
   /**
+   * Called inside the archive transaction of a client (it already holds the client row lock): cancels every pending
+   * cover and ends every active one, handing the client and its prospects back, so no cover is left that the runner
+   * could never process for an archived client.
+   */
+  async endAllForArchive(tx: Tx, clientId: string): Promise<void> {
+    const live = await tx.clientCover.findMany({
+      where: { clientId, status: { in: ['PENDING', 'ACTIVE'] } },
+      select: { id: true, status: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    for (const { id, status } of live) {
+      if (status === 'PENDING') {
+        await tx.clientCover.updateMany({
+          where: { id, status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        });
+      } else {
+        await this.end(tx, id, 'CANCELLED');
+      }
+    }
+  }
+
+  /**
    * The runner's tick: hands back every client whose cover ended before today and starts every cover whose first
    * day has come. Safe to run twice (each step claims its row with a guarded update).
    */
@@ -273,7 +296,8 @@ export class ClientCoversService {
     });
     let done = 0;
     for (const { id, clientId } of ending) {
-      if (await this.tick(id, clientId, (tx) => this.end(tx, id, 'ENDED'))) done += 1;
+      if (await this.tick(id, clientId, (tx) => this.end(tx, id, 'ENDED')))
+        done += 1;
     }
     for (const { id, clientId } of starting) {
       if (await this.tick(id, clientId, (tx) => this.start(tx, id))) done += 1;

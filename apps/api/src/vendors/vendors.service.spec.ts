@@ -11,6 +11,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateVendorDto } from './dto/create-vendor.dto.js';
 import type { ListVendorsQuery } from './dto/list-vendors.query.js';
+import type { VendorCoversService } from './vendor-covers.service.js';
 import type { VendorDocumentsService } from './vendor-documents.service.js';
 import {
   LOGIN_EMAIL_TAKEN,
@@ -198,6 +199,7 @@ describe('VendorsService', () => {
       typeof arg === 'function' ? arg(tx) : Promise.all(arg),
     ),
   } as unknown as PrismaService;
+  const covers = { endAllForArchive: vi.fn() };
   let service: VendorsService;
 
   beforeEach(() => {
@@ -208,9 +210,11 @@ describe('VendorsService', () => {
     vendorDocumentRequest.groupBy.mockResolvedValue([]);
     vendorAgreementTerm.findFirst.mockResolvedValue(null);
     vendorAgreementAcceptance.groupBy.mockResolvedValue([]);
+    covers.endAllForArchive.mockResolvedValue(undefined);
     service = new VendorsService(
       prisma,
       documents as unknown as VendorDocumentsService,
+      covers as unknown as VendorCoversService,
     );
   });
 
@@ -354,6 +358,11 @@ describe('VendorsService', () => {
         data: { archivedAt: expect.any(Date) },
       });
       expect(vendor.update).not.toHaveBeenCalled();
+      // Its covers end in the same transaction (the callback form, handed the tx).
+      expect(covers.endAllForArchive).toHaveBeenCalledWith(
+        expect.objectContaining({ vendor: expect.anything() }),
+        'v-1',
+      );
     });
 
     it('a vendor archived in between (a second archive at once) is a 404 and is not re-read', async () => {
@@ -362,6 +371,15 @@ describe('VendorsService', () => {
       await expect(service.archive(manager, 'v-1')).rejects.toThrow(
         NotFoundException,
       );
+      expect(vendor.findUniqueOrThrow).not.toHaveBeenCalled();
+      expect(covers.endAllForArchive).not.toHaveBeenCalled();
+    });
+
+    it('a cover that cannot end rolls the archive back: the error reaches the caller and nothing is re-read', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+      vendor.updateMany.mockResolvedValue({ count: 1 });
+      covers.endAllForArchive.mockRejectedValue(new Error('boom'));
+      await expect(service.archive(manager, 'v-1')).rejects.toThrow('boom');
       expect(vendor.findUniqueOrThrow).not.toHaveBeenCalled();
     });
   });

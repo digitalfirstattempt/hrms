@@ -1,9 +1,12 @@
 import {
   ConflictException,
+  Logger,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { COUNTED_JOINING, INCENTIVE_CHANGED } from './incentive-sync.js';
 import type { Prisma } from '../generated/prisma/client.js';
+
+const logger = new Logger('IncentivePayroll');
 
 /** The name of the one payslip earning line that carries a person's incentives. */
 export const INCENTIVE_LINE_NAME = 'Incentives';
@@ -42,6 +45,9 @@ export async function payableIncentives(
     take: PAYABLE_INCENTIVES_MAX + 1,
   });
   if (rows.length > PAYABLE_INCENTIVES_MAX) {
+    logger.warn(
+      `Payable incentives refused: more than ${PAYABLE_INCENTIVES_MAX} rows (read ${rows.length}).`,
+    );
     throw new UnprocessableEntityException(
       'Too many approved incentives to pay at once.',
     );

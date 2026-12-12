@@ -9,6 +9,7 @@ import {
 import { isOwner, type WriteOffStatus } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { createNotifications } from '../common/create-notifications.js';
+import { LIVE_DISPUTE_WHERE } from '../billing-disputes/dispute-totals.js';
 import { invoiceScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -161,6 +162,7 @@ export class WriteOffsService {
             `The write-off can not be more than the ${formatRupees(owed)} ${locked.number} still owes.`,
           );
         }
+        await this.refuseWhenDisputed(tx, dto.invoiceId, locked.number);
         const open = await tx.invoiceWriteOff.findFirst({
           where: { invoiceId: dto.invoiceId, status: 'PENDING' },
           select: { id: true },
@@ -271,6 +273,7 @@ export class WriteOffsService {
             `${locked.number} is void; reject this write-off.`,
           );
         }
+        await this.refuseWhenDisputed(tx, found.invoiceId, locked.number);
         const owed = locked.totalPaise - locked.settledPaise;
         if (found.amountPaise > owed) {
           throw new ConflictException(
@@ -315,6 +318,22 @@ export class WriteOffsService {
       return updated;
     });
     return respond(row);
+  }
+
+  /** A live dispute pauses collections (D-935); the amount is still contested, so it can not be written off meanwhile. */
+  private async refuseWhenDisputed(
+    tx: Prisma.TransactionClient,
+    invoiceId: string,
+    number: string,
+  ) {
+    const disputed = await tx.invoice.count({
+      where: { AND: [{ id: invoiceId }, LIVE_DISPUTE_WHERE] },
+    });
+    if (disputed > 0) {
+      throw new ConflictException(
+        `${number} is disputed. It can not be written off until the dispute ends.`,
+      );
+    }
   }
 
   /** Tells the Owners and the client's Manager (never the caller) that a write-off waits for a decision. */

@@ -26,6 +26,10 @@ type Caller = Pick<
 
 const NOT_FOUND = 'This replacement case was not found.';
 const CLOSED = 'This replacement case is already closed.';
+const TOO_SOON =
+  'A reminder for this case was sent a moment ago. Wait a few minutes before sending another.';
+/** A case gets at most one reminder in this window, keyed off the send history. */
+export const REMINDER_WINDOW_MS = 5 * 60 * 1000;
 const FAILED = 'The email could not be sent. Try again later.';
 
 /**
@@ -90,6 +94,15 @@ export class ReplacementReminderMailService {
     if (!row) throw new NotFoundException(NOT_FOUND);
     if (row.status !== 'OPEN') throw new ConflictException(CLOSED);
     if (!this.mail.isSetUp()) throw new ConflictException(MAIL_NOT_SET_UP);
+    const recent = await this.prisma.replacementReminderEmail.findFirst({
+      where: {
+        replacementCaseId: row.id,
+        status: 'SENT',
+        createdAt: { gte: new Date(Date.now() - REMINDER_WINDOW_MS) },
+      },
+      select: { id: true },
+    });
+    if (recent) throw new ConflictException(TOO_SOON);
     const s = row.originalJoining.submission;
     const { client } = s.requirement;
     const message = replacementReminderMail({
@@ -104,10 +117,9 @@ export class ReplacementReminderMailService {
     try {
       sent = await this.mail.send(message);
     } catch (err) {
-      if (err instanceof ConflictException) throw err;
-      const reason =
-        err instanceof MailSendError ? err.message : 'unknown error';
-      this.logger.warn(`Replacement reminder email failed: ${reason}`);
+      // Only a MailSendError is a mail failure; anything else is a bug and must surface.
+      if (!(err instanceof MailSendError)) throw err;
+      this.logger.warn(`Replacement reminder email failed: ${err.message}`);
       // The reason stays in the log; the history staff read holds only the plain sentence (T-2414).
       await this.record(caller.id, row.id, message, 'FAILED', {
         error: MAIL_SEND_FAILED,

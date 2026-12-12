@@ -84,14 +84,15 @@ describe('ReplacementReminderMailService (T-1719)', () => {
     const findFirst = vi.fn().mockResolvedValue(found);
     const send = vi.fn().mockResolvedValue({ messageId: 'm1' });
     const create = vi.fn().mockResolvedValue({});
+    const recent = vi.fn().mockResolvedValue(null);
     const service = new ReplacementReminderMailService(
       {
         replacementCase: { findFirst },
-        replacementReminderEmail: { create },
+        replacementReminderEmail: { create, findFirst: recent },
       } as unknown as PrismaService,
       { isSetUp: () => setUp, send } as unknown as MailService,
     );
-    return { service, findFirst, send, create };
+    return { service, findFirst, send, create, recent };
   }
 
   it('sends and counts the addresses', async () => {
@@ -199,6 +200,25 @@ describe('ReplacementReminderMailService (T-1719)', () => {
     expect(c.create).not.toHaveBeenCalled();
   });
 
+  it('rejects a second reminder inside the window with 409 and sends nothing (dedupe)', async () => {
+    const { service, send, create, recent } = make(row());
+    recent.mockResolvedValue({ id: 'h1' });
+    const error = await service.send(caller, 'c1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(send).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    const where = recent.mock.calls[0]![0].where;
+    expect(where).toMatchObject({ replacementCaseId: 'c1', status: 'SENT' });
+    expect(where.createdAt.gte).toBeInstanceOf(Date);
+  });
+
+  it('rethrows a non-mail error unrecorded instead of answering 502', async () => {
+    const { service, send, create } = make(row());
+    send.mockRejectedValue(new TypeError('bug'));
+    await expect(service.send(caller, 'c1')).rejects.toThrow('bug');
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('still sends the answer when the log row cannot be written', async () => {
     const { service, create } = make(row());
     create.mockRejectedValue(new Error('db down'));
@@ -250,14 +270,15 @@ describe('ReplacementReminderMailService branches (r2-20)', () => {
     const findFirst = vi.fn().mockResolvedValue(found);
     const send = vi.fn().mockResolvedValue({ messageId: 'm1' });
     const create = vi.fn().mockResolvedValue({});
+    const recent = vi.fn().mockResolvedValue(null);
     const service = new ReplacementReminderMailService(
       {
         replacementCase: { findFirst },
-        replacementReminderEmail: { create },
+        replacementReminderEmail: { create, findFirst: recent },
       } as unknown as PrismaService,
       { isSetUp: () => true, send } as unknown as MailService,
     );
-    return { service, findFirst, send, create };
+    return { service, findFirst, send, create, recent };
   }
   const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
   afterEach(() => warn.mockClear());
@@ -352,22 +373,11 @@ describe('ReplacementReminderMailService branches (r2-20)', () => {
     expect(JSON.stringify(data)).not.toContain('relay down');
   });
 
-  it('logs "unknown error" and still answers 502 for an error that is not a MailSendError', async () => {
+  it('rethrows an error that is not a MailSendError and writes no history row', async () => {
     const { service, send, create } = make();
     send.mockRejectedValue(new Error('socket hang up'));
-    await expect(service.send(caller, 'c1')).rejects.toBeInstanceOf(
-      BadGatewayException,
-    );
-    expect(warn).toHaveBeenCalledWith(
-      'Replacement reminder email failed: unknown error',
-    );
-    expect(create.mock.calls[0]![0].data).toMatchObject({
-      status: 'FAILED',
-      error: MAIL_SEND_FAILED,
-    });
-    expect(JSON.stringify(create.mock.calls[0]![0].data)).not.toContain(
-      'socket hang up',
-    );
+    await expect(service.send(caller, 'c1')).rejects.toThrow('socket hang up');
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('passes a Conflict from the mail service through, with no history row and no 502', async () => {

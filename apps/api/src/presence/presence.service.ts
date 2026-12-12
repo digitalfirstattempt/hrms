@@ -95,6 +95,7 @@ export class PresenceService {
   private readonly logger = new Logger(PresenceService.name);
   /** Last write per person, so most requests cost no query. One API instance (like the login throttle). */
   private readonly lastWrite = new Map<string, number>();
+  private lastSweepAt = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -111,6 +112,7 @@ export class PresenceService {
     if (last !== undefined && now.getTime() - last < ACTIVITY_WRITE_EVERY_MS) {
       return;
     }
+    this.sweep(now.getTime());
     this.lastWrite.set(userId, now.getTime());
     try {
       await this.prisma.userPresence.upsert({
@@ -124,6 +126,19 @@ export class PresenceService {
       this.logger.warn(
         `Could not record activity: ${error instanceof Error ? error.name : 'unknown error'}`,
       );
+    }
+  }
+
+  /**
+   * Drops people whose last write is older than the write interval: they would be written again anyway, so
+   * forgetting them changes nothing and keeps the map to the people active in the last interval. Runs at most
+   * once per interval.
+   */
+  private sweep(nowMs: number): void {
+    if (nowMs - this.lastSweepAt < ACTIVITY_WRITE_EVERY_MS) return;
+    this.lastSweepAt = nowMs;
+    for (const [id, at] of this.lastWrite) {
+      if (nowMs - at >= ACTIVITY_WRITE_EVERY_MS) this.lastWrite.delete(id);
     }
   }
 

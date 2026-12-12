@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Observable } from 'rxjs';
+import { isOneFileError } from '../common/upload-file-count-error.js';
 import { LEAD_IMPORT_TOO_LARGE } from './lead-csv.js';
 
 export const LEAD_IMPORT_ONE_FILE = 'Send one CSV file in the "file" field.';
@@ -37,7 +38,7 @@ export class LeadImportInterceptor extends FileInterceptor('file', {
       if (error instanceof PayloadTooLargeException) {
         throw new BadRequestException(LEAD_IMPORT_TOO_LARGE);
       }
-      if (error instanceof BadRequestException) {
+      if (isOneFileError(error)) {
         throw new BadRequestException(LEAD_IMPORT_ONE_FILE);
       }
       throw error;

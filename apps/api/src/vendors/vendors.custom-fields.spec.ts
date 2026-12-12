@@ -5,6 +5,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { RegisterVendorDto } from '../vendor-registration/dto/vendor-registration.dto.js';
 import { CreateVendorDto } from './dto/create-vendor.dto.js';
 import { UpdateVendorDto } from './dto/update-vendor.dto.js';
+import type { VendorCoversService } from './vendor-covers.service.js';
 import type { VendorDocumentsService } from './vendor-documents.service.js';
 import { VendorsService } from './vendors.service.js';
 
@@ -86,6 +87,7 @@ describe('VendorsService custom fields', () => {
   const service = new VendorsService(
     prisma as unknown as PrismaService,
     documents as unknown as VendorDocumentsService,
+    {} as unknown as VendorCoversService,
   );
   const createDto = {
     name: 'Deepa Staffing',

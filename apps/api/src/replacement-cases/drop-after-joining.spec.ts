@@ -9,6 +9,7 @@ import {
   applyDropPayoutRule,
   caseOpenedMessage,
   droppedMessage,
+  inSavepoint,
   dropRecipientIds,
   onDropAfterJoining,
   type DropAfterJoining,
@@ -823,5 +824,27 @@ describe('onDropAfterJoining: the client drop payout rule (T-2367)', () => {
       payout: { status: 'PROPOSED', liabilityId: 'l1' },
       incentives: { lapsed: 1, reduced: 0, released: 0 },
     });
+  });
+});
+
+describe('inSavepoint rollback failure', () => {
+  it('surfaces the original error when the rollback itself throws', async () => {
+    const { tx } = fakeTx();
+    (tx.$executeRaw as ReturnType<typeof vi.fn>).mockImplementation(
+      async (parts: TemplateStringsArray) => {
+        if (parts.join('').startsWith('ROLLBACK')) {
+          throw new Error('connection lost');
+        }
+        return 0;
+      },
+    );
+    await expect(
+      inSavepoint(
+        tx,
+        'drop_payout',
+        () => Promise.reject(new Error('original')),
+        () => true,
+      ),
+    ).rejects.toThrow('original');
   });
 });

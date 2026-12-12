@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import {
   GSTIN_CHECKSUM_MESSAGE,
   GSTIN_STATE_MESSAGE,
@@ -9,6 +13,7 @@ import { BOOTSTRAP_AGENCY_ID } from '../common/agency.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   ClientSiteBillingService,
+  MAX_EARLIER_RATES,
   siteGstinError,
 } from './client-site-billing.service.js';
 import type { FeeRevisionsService } from './fee-revisions.service.js';
@@ -261,8 +266,42 @@ describe('ClientSiteBillingService.get', () => {
       }),
     );
     expect(db.clientSiteRate.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { clientId: CLIENT } }),
+      expect.objectContaining({
+        where: { clientId: CLIENT },
+        take: MAX_EARLIER_RATES + 1,
+      }),
     );
+    expect(db.clientBillingSite.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 50 }),
+    );
+  });
+
+  it('is 422 when the earlier-rate history passes the cap, and reads nothing further', async () => {
+    const { db, service } = setupFull({
+      earlier: Array.from({ length: MAX_EARLIER_RATES + 1 }, () => ({
+        siteKey: 'a',
+        fromMonth: null,
+        ratePaise: 1,
+        rateBasisPoints: null,
+      })),
+    });
+    await expect(service.get(OWNER, CLIENT, NOW)).rejects.toBeInstanceOf(
+      UnprocessableEntityException,
+    );
+  });
+
+  it('accepts a history exactly at the cap', async () => {
+    const { service } = setupFull({
+      earlier: Array.from({ length: MAX_EARLIER_RATES }, () => ({
+        siteKey: 'a',
+        fromMonth: null,
+        ratePaise: 1,
+        rateBasisPoints: null,
+      })),
+    });
+    await expect(service.get(OWNER, CLIENT, NOW)).resolves.toMatchObject({
+      sites: [],
+    });
   });
 
   it('is 404 for a client outside the caller scope before any read', async () => {
@@ -887,7 +926,7 @@ describe('ClientSiteBillingService unscoped helpers', () => {
       rows,
     );
     expect(s.db.clientBillingSite.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { clientId: CLIENT } }),
+      expect.objectContaining({ where: { clientId: CLIENT }, take: 50 }),
     );
     const none = setupFull();
     await expect(
@@ -944,6 +983,20 @@ describe('ClientSiteBillingService unscoped helpers', () => {
       expect(out.get('a')).toEqual({ ratePaise: 1500, rateBasisPoints: null });
       expect(out.get('b')).toEqual({ ratePaise: 900, rateBasisPoints: null });
       expect(out.has('c')).toBe(false);
+    });
+
+    it('is 422 when the earlier-rate history passes the cap', async () => {
+      const s = setupFull({
+        earlier: Array.from({ length: MAX_EARLIER_RATES + 1 }, () => ({
+          siteKey: 'a',
+          fromMonth: null,
+          ratePaise: 1,
+          rateBasisPoints: null,
+        })),
+      });
+      await expect(
+        s.service.ratesForMonth(CLIENT, '2026-07', s.db as never),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
     });
 
     it('returns an empty map for a client with no sites', async () => {

@@ -101,7 +101,7 @@ describe('WriteOffsService', () => {
           .fn()
           .mockResolvedValue({ client: { managerId: MANAGER } }),
         update: vi.fn().mockResolvedValue({}),
-        count: vi.fn(),
+        count: vi.fn().mockResolvedValue(0),
       },
       user: { findMany: vi.fn().mockResolvedValue([]) },
       invoiceWriteOff: {
@@ -287,6 +287,24 @@ describe('WriteOffsService', () => {
       await expect(service.request(as('BOSS'), dto)).resolves.toMatchObject({
         id: WRITE_OFF,
       });
+    });
+
+    it('refuses an invoice with a live dispute (409) before any write', async () => {
+      tx.invoice.count.mockResolvedValue(1);
+      await expect(service.request(as('MANAGER'), dto)).rejects.toThrow(
+        new ConflictException(
+          'INV-0009 is disputed. It can not be written off until the dispute ends.',
+        ),
+      );
+      expect(tx.invoice.count).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: INVOICE },
+            expect.objectContaining({ billingDisputes: expect.anything() }),
+          ],
+        },
+      });
+      expect(tx.invoiceWriteOff.create).not.toHaveBeenCalled();
     });
 
     it('refuses a second pending write-off on the invoice (409)', async () => {
@@ -489,6 +507,36 @@ describe('WriteOffsService', () => {
       );
       expect(tx.invoice.update).not.toHaveBeenCalled();
       expect(tx.invoiceWriteOffChange.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses to approve while a dispute is live (409), writing no invoice change', async () => {
+      tx.invoice.count.mockResolvedValue(1);
+      await expect(
+        service.approve(as('BOSS'), WRITE_OFF, {} as never),
+      ).rejects.toThrow(
+        new ConflictException(
+          'INV-0009 is disputed. It can not be written off until the dispute ends.',
+        ),
+      );
+      expect(tx.invoice.update).not.toHaveBeenCalled();
+      expect(tx.invoiceWriteOffChange.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects despite a live dispute', async () => {
+      tx.invoice.count.mockResolvedValue(1);
+      await service.reject(as('BOSS'), WRITE_OFF, { note: 'No' } as never);
+      expect(tx.invoice.count).not.toHaveBeenCalled();
+    });
+
+    it('reports already decided, not void, when approve loses the race on a void invoice', async () => {
+      tx.$queryRaw.mockResolvedValue([lockedInvoice({ status: 'VOID' })]);
+      tx.invoiceWriteOff.updateMany.mockResolvedValue({ count: 0 });
+      await expect(
+        service.approve(as('BOSS'), WRITE_OFF, {} as never),
+      ).rejects.toThrow(
+        new ConflictException('This write-off is already decided.'),
+      );
+      expect(tx.invoice.update).not.toHaveBeenCalled();
     });
 
     it('refuses to approve against a void invoice and says to reject (409)', async () => {

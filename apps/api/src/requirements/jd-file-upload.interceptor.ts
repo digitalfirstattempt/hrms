@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Observable } from 'rxjs';
+import { isOneFileError } from '../common/upload-file-count-error.js';
 import { RESUME_MAX_BYTES } from '../candidates/resume-file.js';
 
 export const JD_FILE_TOO_LARGE = 'The JD file must be 2 MB or smaller.';
@@ -32,7 +33,7 @@ export class JdFileUploadInterceptor extends FileInterceptor('file', {
       if (error instanceof PayloadTooLargeException) {
         throw new BadRequestException(JD_FILE_TOO_LARGE);
       }
-      if (error instanceof BadRequestException) {
+      if (isOneFileError(error)) {
         throw new BadRequestException(JD_FILE_ONE_FILE);
       }
       throw error;

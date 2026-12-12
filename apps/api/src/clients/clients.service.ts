@@ -50,6 +50,7 @@ import {
 } from './client-commercial-edits.js';
 import { feeEditOf } from './client-fee-edits.js';
 import { lockClient } from './lock-client.js';
+import { ClientCoversService } from './client-covers.service.js';
 import { decidablePendingRevision } from './fee-revisions.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
 import { assertContractOrder, contractEndsInDays } from './contract-expiry.js';
@@ -337,6 +338,7 @@ export class ClientsService {
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
     private readonly revisions: FeeRevisionsService,
+    private readonly covers: ClientCoversService,
   ) {}
 
   /** One client as the API sends it: the contract alert follows the Owner's setting. */
@@ -1235,16 +1237,20 @@ export class ClientsService {
 
   /**
    * Archives a client (never deletes), recording who did it in the same write (T-461, D-068).
-   * Its contacts stay as they are. Archived in between (a second archive at once) is a 404, so
+   * Its contacts stay as they are; its pending covers are cancelled and its active ones end in the same transaction. Archived in between (a second archive at once) is a 404, so
    * the first archive's time and person are never overwritten.
    */
   async archive(caller: Caller, id: string): Promise<ClientResponse> {
     await this.editable(caller, id);
-    const { count } = await this.prisma.client.updateMany({
-      where: { id, archivedAt: null },
-      data: { archivedAt: new Date(), archivedById: caller.id },
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.client.updateMany({
+        where: { id, archivedAt: null },
+        data: { archivedAt: new Date(), archivedById: caller.id },
+      });
+      if (count === 0) throw new NotFoundException(NOT_FOUND);
+      // Its manager covers end with it: the runner skips an archived client for good.
+      await this.covers.endAllForArchive(tx, id);
     });
-    if (count === 0) throw new NotFoundException(NOT_FOUND);
     const row = await this.prisma.client.findUniqueOrThrow({
       where: { id },
       select: CLIENT_SELECT,

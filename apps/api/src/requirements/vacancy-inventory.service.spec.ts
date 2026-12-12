@@ -1,10 +1,13 @@
+import { UnprocessableEntityException } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import { requirementScope } from '../common/data-scope.js';
-import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { VacancyInventoryQuery } from './dto/vacancy-inventory.query.js';
 import { JOINED_LIVE } from './filled-rule.js';
-import { VacancyInventoryService } from './vacancy-inventory.service.js';
+import {
+  MAX_INVENTORY_REQUIREMENTS,
+  VacancyInventoryService,
+} from './vacancy-inventory.service.js';
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -50,9 +53,7 @@ function setup() {
     requirement: { findMany: vi.fn().mockResolvedValue([]) },
     client: { findMany: vi.fn().mockResolvedValue([]) },
   };
-  const prisma = {
-    $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
-  };
+  const prisma = { ...tx, $transaction: vi.fn() };
   const service = new VacancyInventoryService(
     prisma as unknown as PrismaService,
   );
@@ -60,13 +61,10 @@ function setup() {
 }
 
 describe('VacancyInventoryService (T-838)', () => {
-  it('runs in one repeatable-read transaction', async () => {
+  it('holds no transaction: every read is its own short query', async () => {
     const { service, prisma } = setup();
     await service.inventory(caller(), query());
-    expect(prisma.$transaction).toHaveBeenCalledExactlyOnceWith(
-      expect.any(Function) as unknown,
-      READ_TRANSACTION,
-    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   describe('where', () => {
@@ -346,6 +344,39 @@ describe('VacancyInventoryService (T-838)', () => {
         cancelled: 0,
       });
       expect(page.total).toBe(1);
+    });
+  });
+
+  describe('cap', () => {
+    const many = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        dbRow(job(from + i, 1, { openings: 1 })),
+      );
+
+    it('exactly the cap is summed', async () => {
+      const { service, tx } = setup();
+      const chunks = MAX_INVENTORY_REQUIREMENTS / 500;
+      for (let i = 0; i < chunks; i++) {
+        tx.requirement.findMany.mockResolvedValueOnce(many(i * 500, 500));
+      }
+      tx.requirement.findMany.mockResolvedValueOnce([]);
+      const page = await service.inventory(caller(), query());
+      expect(page.totals.jobs).toBe(MAX_INVENTORY_REQUIREMENTS);
+    });
+
+    it('one past the cap is refused with a 422 and no client read', async () => {
+      const { service, tx } = setup();
+      const chunks = MAX_INVENTORY_REQUIREMENTS / 500;
+      for (let i = 0; i < chunks; i++) {
+        tx.requirement.findMany.mockResolvedValueOnce(many(i * 500, 500));
+      }
+      tx.requirement.findMany.mockResolvedValueOnce(many(900000, 1));
+      const err = await service
+        .inventory(caller(), query())
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UnprocessableEntityException);
+      expect((err as UnprocessableEntityException).getStatus()).toBe(422);
+      expect(tx.client.findMany).not.toHaveBeenCalled();
     });
   });
 });

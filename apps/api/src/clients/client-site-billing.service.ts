@@ -1,9 +1,12 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
+  MAX_BILLING_SITES,
   gstinProblem,
   siteBillingError,
   siteKeyOf,
@@ -58,6 +61,9 @@ const EARLIER_SELECT = {
   ratePaise: true,
   rateBasisPoints: true,
 } as const;
+
+/** Most earlier-rate rows read for one client: a rate change per site per month for years (T-2111). */
+export const MAX_EARLIER_RATES = MAX_BILLING_SITES * 120;
 
 /** What a site's invoice carries, found by `siteKeyOf` (D-405, D-407). */
 export interface SiteDetails {
@@ -136,10 +142,31 @@ function toSiteResponse(
  */
 @Injectable()
 export class ClientSiteBillingService {
+  private readonly logger = new Logger(ClientSiteBillingService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly revisions: FeeRevisionsService,
   ) {}
+
+  /** The client's earlier site rates, capped; over the cap is logged and refused rather than priced on a partial history. */
+  private async earlierRates(clientId: string, db: Db): Promise<EarlierRow[]> {
+    const rows = await db.clientSiteRate.findMany({
+      where: { clientId },
+      select: EARLIER_SELECT,
+      orderBy: [{ siteKey: 'asc' }, { fromMonth: 'asc' }],
+      take: MAX_EARLIER_RATES + 1,
+    });
+    if (rows.length > MAX_EARLIER_RATES) {
+      this.logger.warn(
+        `Client ${clientId} has more than ${MAX_EARLIER_RATES} earlier site rates; refusing to read them.`,
+      );
+      throw new UnprocessableEntityException(
+        'This client has too many earlier site rates to show. Contact support.',
+      );
+    }
+    return rows;
+  }
 
   async get(
     caller: Caller,
@@ -160,11 +187,9 @@ export class ClientSiteBillingService {
         where: { clientId },
         select: SITE_SELECT,
         orderBy: [{ siteKey: 'asc' }],
+        take: MAX_BILLING_SITES,
       }),
-      this.prisma.clientSiteRate.findMany({
-        where: { clientId },
-        select: EARLIER_SELECT,
-      }),
+      this.earlierRates(clientId, this.prisma),
     ]);
     const mode: SiteBillingMode = row?.mode ?? 'CONSOLIDATED';
     // The fee model may have changed after PER_SITE was saved (to a retainer); say so rather than hide it (D-406).
@@ -234,11 +259,9 @@ export class ClientSiteBillingService {
       const current = await tx.clientBillingSite.findMany({
         where: { clientId },
         select: SITE_SELECT,
+        take: MAX_BILLING_SITES,
       });
-      const earlierRows = await tx.clientSiteRate.findMany({
-        where: { clientId },
-        select: EARLIER_SELECT,
-      });
+      const earlierRows = await this.earlierRates(clientId, tx);
       const was: SiteBillingMode = row?.mode ?? 'CONSOLIDATED';
       if (was !== dto.mode) {
         await tx.clientSiteBilling.upsert({
@@ -427,6 +450,7 @@ export class ClientSiteBillingService {
     return db.clientBillingSite.findMany({
       where: { clientId },
       select: SITE_SELECT,
+      take: MAX_BILLING_SITES,
     });
   }
 
@@ -448,11 +472,9 @@ export class ClientSiteBillingService {
         rateBasisPoints: true,
         rateFrom: true,
       },
+      take: MAX_BILLING_SITES,
     });
-    const earlier = await db.clientSiteRate.findMany({
-      where: { clientId },
-      select: EARLIER_SELECT,
-    });
+    const earlier = await this.earlierRates(clientId, db);
     const out = new Map<string, SiteRate>();
     for (const s of sites) {
       const rate = siteRateInMonth(

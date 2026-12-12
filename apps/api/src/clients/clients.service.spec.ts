@@ -23,6 +23,7 @@ import {
   managerIdFor,
   parseClientCode,
 } from './clients.service.js';
+import type { ClientCoversService } from './client-covers.service.js';
 import type { FeeRevisionsService } from './fee-revisions.service.js';
 import { notifyActivity } from '../common/activity-notice.js';
 
@@ -84,6 +85,11 @@ const noRevisions = {
   inForce: () => Promise.resolve(null),
   createPending: () => Promise.resolve(),
 } as unknown as FeeRevisionsService;
+
+/** The cover service is not under test here; its own spec covers `endAllForArchive`. */
+const noCovers = {
+  endAllForArchive: vi.fn().mockResolvedValue(undefined),
+} as unknown as ClientCoversService;
 
 describe('parseClientCode', () => {
   it.each([
@@ -179,7 +185,7 @@ describe('ClientsService rules', () => {
         return Promise.resolve(fn);
       }),
     } as unknown as PrismaService;
-    service = new ClientsService(prisma, settings, noRevisions);
+    service = new ClientsService(prisma, settings, noRevisions, noCovers);
   });
 
   it('sets the manager and creator from the session for a Manager', async () => {
@@ -626,7 +632,7 @@ describe('ClientsService queries and archive', () => {
       }),
     } as unknown as PrismaService;
 
-    service = new ClientsService(prisma, settings, noRevisions);
+    service = new ClientsService(prisma, settings, noRevisions, noCovers);
   });
 
   describe('list', () => {
@@ -861,6 +867,11 @@ describe('ClientsService queries and archive', () => {
         where: { id: id(10), archivedAt: null },
         data: { archivedAt: expect.any(Date), archivedById: BOSS.id },
       });
+      // Covers end in the same transaction as the archive (inside the tx, not after it).
+      expect(noCovers.endAllForArchive).toHaveBeenCalledWith(
+        expect.anything(),
+        id(10),
+      );
       expect(result.archivedAt).toBe(archivedDate.toISOString());
       expect(result.archivedBy).toEqual({ id: BOSS.id, name: 'Boss' });
     });
@@ -881,9 +892,12 @@ describe('ClientsService queries and archive', () => {
       });
       clientUpdateMany.mockResolvedValueOnce({ count: 0 });
 
+      vi.mocked(noCovers.endAllForArchive).mockClear();
+
       await expect(service.archive(BOSS, id(10))).rejects.toThrow(
         NotFoundException,
       );
+      expect(noCovers.endAllForArchive).not.toHaveBeenCalled();
     });
 
     it('validates client archiving preserves open requirements and existing contacts without deletion', async () => {
@@ -931,7 +945,7 @@ describe('ClientsService list, findOne, archive and history', () => {
       },
     } as unknown as PrismaService;
 
-    const s = new ClientsService(prisma, settings, noRevisions);
+    const s = new ClientsService(prisma, settings, noRevisions, noCovers);
     const res = await s.list(BOSS, {
       page: 1,
       pageSize: 20,
@@ -957,7 +971,7 @@ describe('ClientsService list, findOne, archive and history', () => {
       },
     } as unknown as PrismaService;
 
-    const s = new ClientsService(prisma, settings, noRevisions);
+    const s = new ClientsService(prisma, settings, noRevisions, noCovers);
     const found = await s.findOne(BOSS, id(10));
     expect(found.id).toBe(id(10));
 
@@ -966,6 +980,7 @@ describe('ClientsService list, findOne, archive and history', () => {
 
   it('archive sets archivedAt and returns the archived client', async () => {
     const prisma = {
+      $transaction: vi.fn((fn: (t: unknown) => unknown) => fn(prisma)),
       client: {
         findFirst: vi.fn().mockResolvedValue({ id: id(10), managerId: id(5) }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -976,20 +991,21 @@ describe('ClientsService list, findOne, archive and history', () => {
       },
     } as unknown as PrismaService;
 
-    const s = new ClientsService(prisma, settings, noRevisions);
+    const s = new ClientsService(prisma, settings, noRevisions, noCovers);
     const archived = await s.archive(BOSS, id(10));
     expect(archived.archivedAt).toBeTruthy();
   });
 
   it('archive throws 404 when client is already archived concurrently', async () => {
     const prisma = {
+      $transaction: vi.fn((fn: (t: unknown) => unknown) => fn(prisma)),
       client: {
         findFirst: vi.fn().mockResolvedValue({ id: id(10), managerId: id(5) }),
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
     } as unknown as PrismaService;
 
-    const s = new ClientsService(prisma, settings, noRevisions);
+    const s = new ClientsService(prisma, settings, noRevisions, noCovers);
     await expect(s.archive(BOSS, id(10))).rejects.toThrow(NotFoundException);
   });
 
@@ -1018,7 +1034,7 @@ describe('ClientsService list, findOne, archive and history', () => {
       $transaction: vi.fn().mockResolvedValue([[changeRow], 1]),
     } as unknown as PrismaService;
 
-    const s = new ClientsService(prisma, settings, noRevisions);
+    const s = new ClientsService(prisma, settings, noRevisions, noCovers);
     const history = await s.changes(BOSS, id(10), { page: 1, pageSize: 10 });
     expect(history.total).toBe(1);
     expect(history.items[0]?.toStatus).toBe('ACTIVE');
@@ -1202,7 +1218,7 @@ describe('ClientsService: the drop payout rule (T-2367)', () => {
         typeof fn === 'function' ? fn(tx) : Promise.all(fn as unknown[]),
       ),
     } as unknown as PrismaService;
-    service = new ClientsService(prisma, settings, noRevisions);
+    service = new ClientsService(prisma, settings, noRevisions, noCovers);
   });
 
   it.each([MANAGER, BOSS])(
@@ -1445,6 +1461,7 @@ describe('ClientsService: approval, history roles, starting terms and fee edits'
       prisma as unknown as PrismaService,
       settings,
       revisions as unknown as FeeRevisionsService,
+      noCovers,
     );
   });
 
@@ -2180,6 +2197,7 @@ describe('ClientsService: approval, history roles, starting terms and fee edits'
         prisma as unknown as PrismaService,
         s,
         revisions as unknown as FeeRevisionsService,
+        noCovers,
       );
 
     describe('list filters', () => {

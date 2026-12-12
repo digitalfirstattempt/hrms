@@ -246,6 +246,28 @@ export class VendorCoversService {
   }
 
   /**
+   * Called inside the archive transaction of a vendor (it already holds the vendor row lock): cancels every pending
+   * cover and ends every active one, handing the vendor back, so no cover is left that the runner could never process.
+   */
+  async endAllForArchive(tx: Tx, vendorId: string): Promise<void> {
+    const live = await tx.vendorCover.findMany({
+      where: { vendorId, status: { in: ['PENDING', 'ACTIVE'] } },
+      select: { id: true, status: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    for (const { id, status } of live) {
+      if (status === 'PENDING') {
+        await tx.vendorCover.updateMany({
+          where: { id, status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        });
+      } else {
+        await this.end(tx, id, 'CANCELLED');
+      }
+    }
+  }
+
+  /**
    * The runner's tick: hands back every vendor whose cover ended before today and starts every cover whose first day
    * has come. Safe to run twice (each step claims its row with a guarded update).
    */
@@ -265,7 +287,8 @@ export class VendorCoversService {
     });
     let done = 0;
     for (const { id, vendorId } of ending) {
-      if (await this.tick(id, vendorId, (tx) => this.end(tx, id, 'ENDED'))) done += 1;
+      if (await this.tick(id, vendorId, (tx) => this.end(tx, id, 'ENDED')))
+        done += 1;
     }
     for (const { id, vendorId } of starting) {
       if (await this.tick(id, vendorId, (tx) => this.start(tx, id))) done += 1;

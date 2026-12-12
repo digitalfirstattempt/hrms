@@ -22,6 +22,7 @@ import { normalizePhone, type VendorAgreementState } from '@fa/shared';
 import { vendorAgreementStates } from './vendor-agreement-gate.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { VendorCoversService } from './vendor-covers.service.js';
 import { VendorDocumentsService } from './vendor-documents.service.js';
 import {
   assertPayoutTerms,
@@ -391,6 +392,7 @@ export class VendorsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly documents: VendorDocumentsService,
+    private readonly covers: VendorCoversService,
   ) {}
 
   /** Active vendors in the caller's scope. */
@@ -711,11 +713,15 @@ export class VendorsService {
    */
   async archive(caller: Caller, id: string): Promise<VendorResponse> {
     await this.editable(caller, id);
-    const { count } = await this.prisma.vendor.updateMany({
-      where: { id, archivedAt: null },
-      data: { archivedAt: new Date() },
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.vendor.updateMany({
+        where: { id, archivedAt: null },
+        data: { archivedAt: new Date() },
+      });
+      if (count === 0) throw new NotFoundException(NOT_FOUND);
+      // Its recruiter covers end with it: the runner skips an archived vendor for good.
+      await this.covers.endAllForArchive(tx, id);
     });
-    if (count === 0) throw new NotFoundException(NOT_FOUND);
     const row = await this.prisma.vendor.findUniqueOrThrow({
       where: { id },
       select: VENDOR_SELECT,

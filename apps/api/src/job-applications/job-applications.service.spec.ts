@@ -562,6 +562,36 @@ describe('T-1712: views, notices, resume and conversion', () => {
     });
   });
 
+  it('a failing view counter write never fails the public page', async () => {
+    const { service, prisma, requirementFindFirst } = setup(0);
+    prisma.requirement.updateMany.mockRejectedValue(new Error('db down'));
+    requirementFindFirst.mockResolvedValue({
+      title: 'Telecaller',
+      showClientName: false,
+      client: { name: 'Deepa Traders' },
+    });
+    await expect(service.publicJob('t')).resolves.toMatchObject({
+      title: 'Telecaller',
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(prisma.requirement.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('a synchronously throwing counter write still returns the job', async () => {
+    const { service, prisma, requirementFindFirst } = setup(0);
+    prisma.requirement.updateMany.mockImplementation(() => {
+      throw new Error('boom');
+    });
+    requirementFindFirst.mockResolvedValue({
+      title: 'Telecaller',
+      showClientName: false,
+      client: { name: 'Deepa Traders' },
+    });
+    await expect(service.publicJob('t')).resolves.toMatchObject({
+      title: 'Telecaller',
+    });
+  });
+
   it('a stored form tells each active person assigned to the job, in its transaction', async () => {
     const { service, assigned, notify } = setup(0);
     assigned.mockResolvedValue([{ userId: 'u-r' }]);

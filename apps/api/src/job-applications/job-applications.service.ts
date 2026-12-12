@@ -201,10 +201,20 @@ export class JobApplicationsService {
 
   /** The job, and one more page view on it (T-1712): counted only while the page is live. */
   async publicJob(token: string): Promise<PublicJobResponse> {
-    await this.prisma.requirement.updateMany({
-      where: { applyToken: token, ...OPEN_JOB },
-      data: { applyPageViews: { increment: 1 } },
-    });
+    // Best effort and not awaited: a failed counter write never fails or slows the public page. The route is already
+    // throttled per IP by `JobApplyThrottleGuard`, which bounds these writes.
+    void Promise.resolve()
+      .then(() =>
+        this.prisma.requirement.updateMany({
+          where: { applyToken: token, ...OPEN_JOB },
+          data: { applyPageViews: { increment: 1 } },
+        }),
+      )
+      .catch((error: unknown) =>
+        this.logger.warn(
+          `Page view not counted: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      );
     const job = await this.prisma.requirement.findFirst({
       where: { applyToken: token, ...OPEN_JOB },
       select: {

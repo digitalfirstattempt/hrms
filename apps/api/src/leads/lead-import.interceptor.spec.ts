@@ -62,14 +62,22 @@ describe('LeadImportInterceptor', () => {
     );
   });
 
-  it('converts BadRequestException to a user-facing single file requirement sentence', async () => {
-    superIntercept.mockRejectedValueOnce(
-      new BadRequestException('Unexpected field or multiple files'),
-    );
+  it.each(['Unexpected file field', 'Too many files'])(
+    'converts the multer "%s" 400 to the one-file sentence',
+    async (message) => {
+      superIntercept.mockRejectedValueOnce(new BadRequestException(message));
 
-    await expect(interceptor.intercept(context, next)).rejects.toThrow(
-      new BadRequestException(LEAD_IMPORT_ONE_FILE),
-    );
+      await expect(interceptor.intercept(context, next)).rejects.toThrow(
+        new BadRequestException(LEAD_IMPORT_ONE_FILE),
+      );
+    },
+  );
+
+  it('rethrows any other 400 with its own message', async () => {
+    const error = new BadRequestException('Too many fields');
+    superIntercept.mockRejectedValueOnce(error);
+
+    await expect(interceptor.intercept(context, next)).rejects.toBe(error);
   });
 
   it('rethrows any other error unchanged', async () => {

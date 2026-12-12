@@ -11,6 +11,8 @@ import { ClientCoversService } from './client-covers.service.js';
 export class ClientCoverRunner implements OnModuleDestroy {
   private readonly logger = new Logger(ClientCoverRunner.name);
   private timer: NodeJS.Timeout | undefined;
+  /** A slow tick is not overlapped by the next one. */
+  private running = false;
 
   constructor(private readonly covers: ClientCoversService) {}
 
@@ -27,12 +29,16 @@ export class ClientCoverRunner implements OnModuleDestroy {
   }
 
   private async tick(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
     try {
       await this.covers.processDue();
     } catch (error) {
       this.logger.error(
         `Client cover tick failed: ${error instanceof Error ? error.name : 'unknown error'}`,
       );
+    } finally {
+      this.running = false;
     }
   }
 }
