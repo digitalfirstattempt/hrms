@@ -17625,6 +17625,15 @@
             }
           },
           {
+            "name": "customStageId",
+            "required": false,
+            "in": "query",
+            "description": "A custom stage id, or `none` for the base column.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "candidateId",
             "required": false,
             "in": "query",
@@ -26273,6 +26282,196 @@
                 }
               }
             }
+          }
+        },
+        "tags": [
+          "PipelineConfig"
+        ]
+      }
+    },
+    "/pipeline-config/custom-stages": {
+      "get": {
+        "operationId": "PipelineConfigController_listCustomStages",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomStageListResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PipelineConfig"
+        ]
+      },
+      "post": {
+        "operationId": "PipelineConfigController_createCustomStage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustomStageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomStageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner adds them."
+          },
+          "409": {
+            "description": "The stage has one with this name."
+          },
+          "422": {
+            "description": "Too many custom stages."
+          }
+        },
+        "tags": [
+          "PipelineConfig"
+        ]
+      }
+    },
+    "/pipeline-config/custom-stages/reorder": {
+      "post": {
+        "operationId": "PipelineConfigController_reorderCustomStages",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderCustomStagesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomStageListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The list is not every live custom stage of the stage."
+          },
+          "403": {
+            "description": "Only the Owner orders them."
+          }
+        },
+        "tags": [
+          "PipelineConfig"
+        ]
+      }
+    },
+    "/pipeline-config/custom-stages/{id}": {
+      "patch": {
+        "operationId": "PipelineConfigController_renameCustomStage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameCustomStageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomStageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner renames them."
+          },
+          "404": {
+            "description": "This custom stage was not found."
+          },
+          "409": {
+            "description": "The stage has one with this name."
+          }
+        },
+        "tags": [
+          "PipelineConfig"
+        ]
+      }
+    },
+    "/pipeline-config/custom-stages/{id}/archive": {
+      "post": {
+        "operationId": "PipelineConfigController_archiveCustomStage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomStageResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner archives them."
+          },
+          "404": {
+            "description": "This custom stage was not found."
+          },
+          "409": {
+            "description": "Candidates still sit in it (code CUSTOM_STAGE_IN_USE)."
           }
         },
         "tags": [
@@ -66735,6 +66934,22 @@
           "rejected"
         ]
       },
+      "CustomStageRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
       "SubmissionRejectionReason": {
         "type": "object",
         "properties": {
@@ -66915,6 +67130,15 @@
             ],
             "nullable": true
           },
+          "customStage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomStageRef"
+              }
+            ]
+          },
           "rejectionReason": {
             "nullable": true,
             "type": "object",
@@ -66961,6 +67185,7 @@
           "id",
           "stage",
           "status",
+          "customStage",
           "rejectionReason",
           "stageSince",
           "candidate",
@@ -67150,6 +67375,24 @@
             ],
             "nullable": true
           },
+          "fromCustomStage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomStageRef"
+              }
+            ]
+          },
+          "toCustomStage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomStageRef"
+              }
+            ]
+          },
           "note": {
             "type": "string",
             "nullable": true
@@ -67171,6 +67414,8 @@
           "toStage",
           "fromStatus",
           "toStatus",
+          "fromCustomStage",
+          "toCustomStage",
           "note",
           "editCount",
           "changedBy",
@@ -67265,6 +67510,24 @@
             ],
             "nullable": true
           },
+          "fromCustomStage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomStageRef"
+              }
+            ]
+          },
+          "toCustomStage": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomStageRef"
+              }
+            ]
+          },
           "note": {
             "type": "string",
             "nullable": true
@@ -67297,6 +67560,8 @@
           "toStage",
           "fromStatus",
           "toStatus",
+          "fromCustomStage",
+          "toCustomStage",
           "note",
           "editCount",
           "changedBy",
@@ -67621,6 +67886,11 @@
               "NOT_INTERESTED",
               "NO_SHOW"
             ],
+            "nullable": true
+          },
+          "customStageId": {
+            "type": "string",
+            "format": "uuid",
             "nullable": true
           },
           "interviewAt": {
@@ -76507,6 +76777,117 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "Stage": {
+        "type": "string",
+        "enum": [
+          "INTERESTED",
+          "CV_SUBMITTED",
+          "SCREENING",
+          "INTERVIEW_SCHEDULED",
+          "INTERVIEW_COMPLETED",
+          "SELECTED",
+          "JOINED",
+          "DROPPED"
+        ]
+      },
+      "CustomStageResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Stage"
+              }
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "position": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "position"
+        ]
+      },
+      "CustomStageListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomStageResponse"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CreateCustomStageDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Stage"
+              }
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "kind"
+        ]
+      },
+      "ReorderCustomStagesDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Stage"
+              }
+            ]
+          },
+          "ids": {
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "ids"
+        ]
+      },
+      "RenameCustomStageDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "label"
         ]
       },
       "UpdatePipelineStageDto": {

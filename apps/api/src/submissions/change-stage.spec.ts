@@ -139,6 +139,23 @@ describe('changeStage: the full chain (T-2365, T-887)', () => {
     expect(findUniqueOrThrow).not.toHaveBeenCalled();
   });
 
+  it('passes the custom stage to the move and stops there for a change between one stage’s columns (T-2456)', async () => {
+    const move = { ...change('SCREENING', 'SCREENING'), customStageId: 'c1' };
+    await changeStage(chainTx, move);
+    expect(moveStage).toHaveBeenCalledWith(chainTx, move);
+    expect(calls).toEqual(['moveStage']);
+  });
+
+  it('passes the custom stage through on a move to another stage, with every side effect', async () => {
+    const move = {
+      ...change('INTERVIEW_SCHEDULED', 'SELECTED'),
+      customStageId: 'c2',
+    };
+    await changeStage(chainTx, move);
+    expect(moveStage).toHaveBeenCalledWith(chainTx, move);
+    expect(calls).toContain('syncVendorPayout');
+  });
+
   it('runs the side effects in order for an ordinary stage move, without the drop or filled rule', async () => {
     const move = change('INTERVIEW_SCHEDULED', 'SELECTED');
     await changeStage(chainTx, move);
@@ -173,9 +190,9 @@ describe('changeStage: the full chain (T-2365, T-887)', () => {
     await changeStage(chainTx, move);
     expect(notifyStageMoved).toHaveBeenCalledTimes(1);
     expect(notifyStageMoved).toHaveBeenCalledWith(chainTx, move);
-    expect(vi.mocked(notifyJoined).mock.invocationCallOrder.at(-1)).toBeLessThan(
-      vi.mocked(notifyStageMoved).mock.invocationCallOrder[0]!,
-    );
+    expect(
+      vi.mocked(notifyJoined).mock.invocationCallOrder.at(-1),
+    ).toBeLessThan(vi.mocked(notifyStageMoved).mock.invocationCallOrder[0]!);
   });
 
   it('does not call the stage notice for a change within the same stage (T-2452)', async () => {

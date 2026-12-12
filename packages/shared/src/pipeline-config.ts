@@ -1,5 +1,5 @@
 import type { Role } from "./roles.js";
-import { STAGE_LABEL, type Stage } from "./stages.js";
+import { STAGE_LABEL, STAGES, type Stage } from "./stages.js";
 
 /**
  * What an agency may require before a candidate is moved into a stage (T-836, F-103, D-662). `NOTE` is the move
@@ -107,3 +107,58 @@ export function pipelineRulesProblem(rules: readonly PipelineStageRule[]): strin
     ? `${stageName(rules, stranded.stage)} can only be reached from stages that are switched off or that need it first. Allow another stage first.`
     : null;
 }
+
+/** The most live custom stages one agency keeps across every kind (T-2456, D-22456). */
+export const CUSTOM_STAGES_MAX = 30;
+
+/** The longest name of a custom stage (the same as a stage's own name). */
+export const CUSTOM_STAGE_LABEL_MAX = PIPELINE_STAGE_LABEL_MAX;
+
+/**
+ * An agency's own board column inside one fixed stage (T-2456, D-22456). `kind` is the `Stage` it belongs to, so
+ * everything that reads a stage (invoices, payouts, incentives, interviews) keeps working; `position` orders the
+ * custom stages of one kind. `archivedAt` set = no longer offered.
+ */
+export type CustomStage = {
+  id: string;
+  kind: Stage;
+  label: string;
+  position: number;
+  archivedAt?: string | null;
+};
+
+/** One board column: a fixed stage's base column (`customStageId` null) or one of its custom stages. */
+export type BoardColumn = {
+  stage: Stage;
+  customStageId: string | null;
+  label: string;
+};
+
+/**
+ * The pipeline board's columns (T-2456, D-22456): the fixed `STAGES` order; each stage's base column unless the
+ * agency switched the stage off, then that kind's live custom stages by `position` (ties by label). Archived custom
+ * stages are left out.
+ */
+export function boardColumns(
+  rules: readonly Pick<PipelineStageRule, "stage" | "label" | "enabled">[] | undefined,
+  customStages: readonly CustomStage[] | undefined,
+): BoardColumn[] {
+  const live = (customStages ?? [])
+    .filter((c) => !c.archivedAt)
+    .slice()
+    .sort((a, b) => a.position - b.position || a.label.localeCompare(b.label));
+  return STAGES.flatMap((stage) => {
+    const enabled = rules?.find((r) => r.stage === stage)?.enabled ?? true;
+    const base: BoardColumn[] = enabled ? [{ stage, customStageId: null, label: stageName(rules, stage) }] : [];
+    const custom = live
+      .filter((c) => c.kind === stage)
+      .map((c): BoardColumn => ({ stage, customStageId: c.id, label: c.label }));
+    return [...base, ...custom];
+  });
+}
+
+/** The 409 `code` of an archive refused while live submissions sit in the custom stage (T-2456). */
+export const CUSTOM_STAGE_IN_USE = "CUSTOM_STAGE_IN_USE";
+
+/** The `customStageId` list filter value for a stage's base column (no custom stage), T-2456. */
+export const CUSTOM_STAGE_BASE = "none";

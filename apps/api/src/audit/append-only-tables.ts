@@ -20,6 +20,7 @@ export const APPEND_ONLY_TABLES = [
   'daily_count_changes',
   'client_changes',
   'custom_field_changes',
+  'pipeline_custom_stage_changes',
   'candidate_custom_value_changes',
   'candidate_owner_changes',
   'client_submission_field_edits',

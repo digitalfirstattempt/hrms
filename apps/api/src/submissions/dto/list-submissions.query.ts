@@ -1,4 +1,5 @@
 import {
+  CUSTOM_STAGE_BASE,
   STAGES,
   SUBMISSION_ORIGINS,
   SUBMISSION_STATUSES,
@@ -7,12 +8,12 @@ import {
   type SubmissionStatus,
 } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsUUID } from 'class-validator';
+import { IsIn, IsOptional, IsUUID, ValidateIf } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 /**
  * `q` matches the candidate's name, the requirement's title or the client's name (any case).
- * `stage` gives one board column; `status` keeps one status within a stage (T-1904). `candidateId` gives one candidate's submissions (T-038).
+ * `stage` gives one board column (`customStageId` one of its columns, `none` the base one, T-2456); `status` keeps one status within a stage (T-1904). `candidateId` gives one candidate's submissions (T-038).
  * `origin` keeps vendor-sent (`VENDOR`: the candidate has a vendor) or staff (`STAFF`) submissions (T-2339, D-22339).
  * Most recently changed first.
  */
@@ -26,6 +27,16 @@ export class ListSubmissionsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(SUBMISSION_STATUSES, { message: 'Choose a valid status.' })
   status?: SubmissionStatus;
+
+  /** One board column inside `stage` (T-2456, D-22456): a custom stage's id, or `none` for the base column. */
+  @ApiPropertyOptional({
+    type: String,
+    description: 'A custom stage id, or `none` for the base column.',
+  })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== CUSTOM_STAGE_BASE)
+  @IsUUID('all', { message: 'Choose a valid custom stage.' })
+  customStageId?: string;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()

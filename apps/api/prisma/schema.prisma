@@ -96,6 +96,8 @@ model Agency {
   incentiveRules                 IncentiveRule[]
   permissionOverrides            PermissionOverride[]
   pipelineStageRules             PipelineStageRule[]
+  pipelineCustomStages           PipelineCustomStage[]
+  pipelineCustomStageChanges     PipelineCustomStageChange[]
   billingChanges                 AgencyBillingChange[]
 
   /// Who the platform bills (T-825, F-092, D-740). All optional: without a GSTIN the agency is billed as unregistered, in
@@ -1193,6 +1195,9 @@ model User {
   companySettingsEdits                  CompanySettings[]                     @relation("CompanySettingsUpdatedBy")
   companySettingsChanges                CompanySettingsChange[]               @relation("CompanySettingsChangeBy")
   customFieldChanges                    CustomFieldChange[]                   @relation("CustomFieldChangeBy")
+  pipelineCustomStagesCreated           PipelineCustomStage[]                 @relation("PipelineCustomStageCreatedBy")
+  pipelineCustomStagesUpdated           PipelineCustomStage[]                 @relation("PipelineCustomStageUpdatedBy")
+  pipelineCustomStageChanges            PipelineCustomStageChange[]           @relation("PipelineCustomStageChangeBy")
   candidateCustomValueChanges           CandidateCustomValueChange[]          @relation("CandidateCustomValueChangeBy")
   platformSellerEdits                   PlatformSellerProfile[]               @relation("PlatformSellerUpdatedBy")
   platformAccessSettingEdits            PlatformAccessSetting[]               @relation("PlatformAccessSettingUpdatedBy")
@@ -1735,6 +1740,10 @@ model Client {
   onboardingOwnerChanges OnboardingOwnerChange[]
   managerCovers          ClientCover[]
 
+  /// Values of the agency's CLIENT custom fields (T-2421, D-22407): `{ [custom_fields.id]: value }`.
+  /// Written only through `ClientsService` after it checked each value against its field; CHECK it is an object.
+  customFields Json @default("{}")
+
   @@index([managerId])
   @@index([onboardingOwnerId])
   @@index([createdById])
@@ -1744,10 +1753,6 @@ model Client {
   @@index([approvalDecidedById])
   @@index([agencyId])
   @@map("clients")
-
-  /// Values of the agency's CLIENT custom fields (T-2421, D-22407): `{ [custom_fields.id]: value }`.
-  /// Written only through `ClientsService` after it checked each value against its field; CHECK it is an object.
-  customFields Json @default("{}")
 }
 
 /// The client's commercial terms as they stood after each change (T-893, D-268). Append-only: the rate a past placement was priced on is a row here, never recomputed from the live client.
@@ -2944,10 +2949,10 @@ model Candidate {
   consentEvents   CandidateConsentEvent[]
   privacyRequests CandidatePrivacyRequest[]
 
-  owner                 User               @relation("CandidateOwner", fields: [ownerId], references: [id])
-  vendor                Vendor?            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
-  submittedByVendorUser VendorUser?        @relation("CandidateSubmittedByVendorUser", fields: [submittedByVendorUserId], references: [id], onDelete: Restrict)
-  vendorRecruiter       User?              @relation("CandidateVendorRecruiter", fields: [vendorRecruiterId], references: [id])
+  owner                 User                   @relation("CandidateOwner", fields: [ownerId], references: [id])
+  vendor                Vendor?                @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  submittedByVendorUser VendorUser?            @relation("CandidateSubmittedByVendorUser", fields: [submittedByVendorUserId], references: [id], onDelete: Restrict)
+  vendorRecruiter       User?                  @relation("CandidateVendorRecruiter", fields: [vendorRecruiterId], references: [id])
   vendorTickets         VendorTicket[]
   submissions           Submission[]
   /// Follow-ups about this candidate (T-410).
@@ -2961,8 +2966,8 @@ model Candidate {
   /// Re-engagement contact log (T-843, D-183).
   contacts              CandidateContact[]
   /// Duplicates merged into this record, and the merge that made this record a duplicate (T-841, D-291).
-  mergesIn              CandidateMerge[]   @relation("MergeSurvivor")
-  mergedInto            CandidateMerge[]   @relation("MergeLoser")
+  mergesIn              CandidateMerge[]       @relation("MergeSurvivor")
+  mergedInto            CandidateMerge[]       @relation("MergeLoser")
   /// Who owned it before a Manager or the Owner handed it on (T-2446, D-22446).
   ownerChanges          CandidateOwnerChange[]
 
@@ -3116,12 +3121,16 @@ model Submission {
   /// The status within `stage` (T-1904, D-2280): one of the stage's `SUBMISSION_STATUS_STAGE` entries or null.
   /// Written only by `moveStage`, which clears it on every move that names none.
   status            SubmissionStatus?
+  /// The agency's own column inside `stage` (T-2456, D-22456), null = the stage's base column. Written only by
+  /// `moveStage`, which clears it on every move that names none; the composite key keeps its kind equal to `stage`.
+  customStageId     String?
   /// Why it was dropped, from the catalog (T-882, F-149); set only while `stage` is DROPPED (CHECK), never required.
   rejectionReasonId String?
   archivedAt        DateTime?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 
+  customStage      PipelineCustomStage?    @relation(fields: [customStageId, stage], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
   candidate        Candidate               @relation(fields: [candidateId], references: [id])
   requirement      Requirement             @relation(fields: [requirementId], references: [id])
   owner            User                    @relation("SubmissionOwner", fields: [ownerId], references: [id])
@@ -3150,29 +3159,37 @@ model Submission {
   /// Pipeline board (T-304): one column per stage, most recently changed first.
   @@index([stage, updatedAt])
   @@index([status])
+  @@index([customStageId, stage])
   @@map("submissions")
 }
 
 /// Audit log: one row per stage move.
 model SubmissionStageChange {
-  id           String            @id @default(uuid())
-  submissionId String
+  id                String            @id @default(uuid())
+  submissionId      String
   /// Null for the first stage, when the submission is created.
-  fromStage    Stage?
-  toStage      Stage
+  fromStage         Stage?
+  toStage           Stage
   /// The status within the stage before and after (T-1904); null when there was none.
-  fromStatus   SubmissionStatus?
-  toStatus     SubmissionStatus?
-  changedById  String
-  note         String?
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  fromStatus        SubmissionStatus?
+  toStatus          SubmissionStatus?
+  /// The agency's own column inside the stage before and after (T-2456, D-22456); null = the base column.
+  fromCustomStageId String?
+  toCustomStageId   String?
+  changedById       String
+  note              String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
-  submission Submission                      @relation(fields: [submissionId], references: [id])
-  changedBy  User                            @relation("StageChangeBy", fields: [changedById], references: [id])
+  submission      Submission                      @relation(fields: [submissionId], references: [id])
+  changedBy       User                            @relation("StageChangeBy", fields: [changedById], references: [id])
+  fromCustomStage PipelineCustomStage?            @relation("StageChangeFromCustom", fields: [fromCustomStageId], references: [id])
+  toCustomStage   PipelineCustomStage?            @relation("StageChangeToCustom", fields: [toCustomStageId], references: [id])
   /// Every edit of `note` after it was written, oldest first (T-1640).
-  noteEdits  SubmissionStageChangeNoteEdit[]
+  noteEdits       SubmissionStageChangeNoteEdit[]
 
+  @@index([fromCustomStageId])
+  @@index([toCustomStageId])
   @@index([submissionId])
   @@index([changedById])
   @@index([createdAt])
@@ -6002,6 +6019,10 @@ model Vendor {
   registrationLinkId    String?
   registrationLink      VendorRegistrationLink?      @relation(fields: [registrationLinkId], references: [id])
 
+  /// Values of the agency's custom fields with entity VENDOR (T-2423, D-22407): `{ [custom_fields.id]: value }`.
+  /// Staff-only: never selected by the vendor portal or the public vendor forms. Written only through `VendorsService`; CHECK it is an object.
+  customFields Json @default("{}")
+
   @@index([registrationLinkId])
   @@index([ownerId])
   @@index([recruiterId])
@@ -6011,10 +6032,6 @@ model Vendor {
   @@index([createdAt])
   @@index([agencyId])
   @@map("vendors")
-
-  /// Values of the agency's custom fields with entity VENDOR (T-2423, D-22407): `{ [custom_fields.id]: value }`.
-  /// Staff-only: never selected by the vendor portal or the public vendor forms. Written only through `VendorsService`; CHECK it is an object.
-  customFields Json @default("{}")
 }
 
 /// Temporary cover of a vendor's mapped recruiter (T-2315, D-22315, Excel FLOW-052): `toUser` is the vendor's recruiter from `startsOn` to `endsOn` (India days) and `fromUser` gets it back the day after. One PENDING or ACTIVE cover per vendor (partial unique index in the migration).
@@ -9733,6 +9750,69 @@ model PipelineStageRule {
   @@id([agencyId, stage])
   @@index([agencyId])
   @@map("pipeline_stage_rules")
+}
+
+/// An agency's own board column inside one fixed business stage (T-2456, D-22456): `kind` is the `Stage` it belongs to, so
+/// billing, payouts, joinings and interviews keep reading the fixed stage. The Owner adds, renames, orders (`position`
+/// within the kind) and archives; at most `CUSTOM_STAGES_MAX` live rows per agency. `@@unique([id, kind])` is the target of
+/// the submissions' composite key, so a submission's custom stage always has its own stage as kind.
+model PipelineCustomStage {
+  id          String    @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId    String
+  kind        Stage
+  label       String
+  position    Int       @default(0)
+  archivedAt  DateTime?
+  createdById String
+  updatedById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  agency           Agency                      @relation(fields: [agencyId], references: [id])
+  createdBy        User                        @relation("PipelineCustomStageCreatedBy", fields: [createdById], references: [id])
+  updatedBy        User                        @relation("PipelineCustomStageUpdatedBy", fields: [updatedById], references: [id])
+  submissions      Submission[]
+  stageChangesFrom SubmissionStageChange[]     @relation("StageChangeFromCustom")
+  stageChangesTo   SubmissionStageChange[]     @relation("StageChangeToCustom")
+  changes          PipelineCustomStageChange[]
+
+  @@unique([agencyId, kind, label], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([id, kind])
+  @@index([agencyId, kind, position])
+  @@index([createdById])
+  @@index([updatedById])
+  @@map("pipeline_custom_stages")
+}
+
+enum PipelineCustomStageChangeAction {
+  CREATED
+  RENAMED
+  REORDERED
+  ARCHIVED
+}
+
+/// Who changed a custom stage, when and how (T-2456, D-22456). Append-only (a database trigger refuses an update or
+/// delete, T-2154). `fromSnapshot` / `toSnapshot` hold the label, position and archive time; `fromSnapshot` is null on
+/// CREATED.
+model PipelineCustomStageChange {
+  id            String                          @id @default(uuid())
+  agencyId      String
+  customStageId String
+  changedById   String
+  action        PipelineCustomStageChangeAction
+  fromSnapshot  Json?
+  toSnapshot    Json?
+  createdAt     DateTime                        @default(now())
+
+  agency      Agency              @relation(fields: [agencyId], references: [id])
+  customStage PipelineCustomStage @relation(fields: [customStageId], references: [id])
+  changedBy   User                @relation("PipelineCustomStageChangeBy", fields: [changedById], references: [id])
+
+  @@index([agencyId, createdAt])
+  @@index([customStageId])
+  @@index([changedById])
+  @@map("pipeline_custom_stage_changes")
 }
 
 /// An agency's signup (T-821, F-088, D-670). Public signup writes a PENDING_VERIFICATION row; the emailed link (only its SHA-256 is

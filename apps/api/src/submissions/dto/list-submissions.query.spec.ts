@@ -47,3 +47,28 @@ describe('ListSubmissionsQuery origin (T-2339, T-2359)', () => {
     ]);
   });
 });
+
+describe('ListSubmissionsQuery customStageId (T-2456)', () => {
+  it('accepts a custom stage id', async () => {
+    const id = '7a1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d01';
+    const { dto, errors } = await check({ customStageId: id });
+    expect(errors).toEqual([]);
+    expect(dto.customStageId).toBe(id);
+  });
+
+  it('accepts none for the base column', async () => {
+    const { errors } = await check({ customStageId: 'none' });
+    expect(errors).toEqual([]);
+  });
+
+  it('leaves it out by default', async () => {
+    const { dto, errors } = await check({});
+    expect(errors).toEqual([]);
+    expect(dto.customStageId).toBeUndefined();
+  });
+
+  it.each(['NONE', 'base', '', 'x'])('refuses %j', async (customStageId) => {
+    const { messages } = await check({ customStageId });
+    expect(messages).toEqual(['Choose a valid custom stage.']);
+  });
+});

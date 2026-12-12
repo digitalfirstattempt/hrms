@@ -1,6 +1,8 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
+  CUSTOM_STAGE_GONE,
+  CUSTOM_STAGE_OTHER_STAGE,
   MOVED_MEANWHILE,
   advanceStage,
   isForward,
@@ -15,12 +17,14 @@ function fakeTx(
   count = 1,
   status: string | null = null,
   rejectionReasonId: string | null = null,
+  customStageId: string | null = null,
 ) {
   const tx = {
+    $queryRaw: vi.fn(),
     submission: {
       findUniqueOrThrow: vi
         .fn()
-        .mockResolvedValue({ stage, status, rejectionReasonId }),
+        .mockResolvedValue({ stage, status, rejectionReasonId, customStageId }),
       updateMany: vi.fn().mockResolvedValue({ count }),
     },
     submissionStageChange: { create: vi.fn().mockResolvedValue({}) },
@@ -54,8 +58,18 @@ describe('moveStage', () => {
       note: 'ok',
     });
     expect(tx.submission.updateMany).toHaveBeenCalledWith({
-      where: { id: SUBMISSION, stage: 'SCREENING', status: null },
-      data: { stage: 'SELECTED', status: null, rejectionReasonId: null },
+      where: {
+        id: SUBMISSION,
+        stage: 'SCREENING',
+        status: null,
+        customStageId: null,
+      },
+      data: {
+        stage: 'SELECTED',
+        status: null,
+        customStageId: null,
+        rejectionReasonId: null,
+      },
     });
     expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
       data: {
@@ -64,6 +78,8 @@ describe('moveStage', () => {
         toStage: 'SELECTED',
         fromStatus: null,
         toStatus: null,
+        fromCustomStageId: null,
+        toCustomStageId: null,
         changedById: ME,
         note: 'ok',
       },
@@ -95,10 +111,16 @@ describe('moveStage and the status within a stage (T-1904)', () => {
       changedById: ME,
     });
     expect(tx.submission.updateMany).toHaveBeenCalledWith({
-      where: { id: SUBMISSION, stage: 'SCREENING', status: 'TELEPHONIC_DONE' },
+      where: {
+        id: SUBMISSION,
+        stage: 'SCREENING',
+        status: 'TELEPHONIC_DONE',
+        customStageId: null,
+      },
       data: {
         stage: 'INTERVIEW_SCHEDULED',
         status: 'FIRST_ROUND',
+        customStageId: null,
         rejectionReasonId: null,
       },
     });
@@ -121,10 +143,16 @@ describe('moveStage and the status within a stage (T-1904)', () => {
       note: 'Changed mind',
     });
     expect(tx.submission.updateMany).toHaveBeenCalledWith({
-      where: { id: SUBMISSION, stage: 'DROPPED', status: 'REJECTED' },
+      where: {
+        id: SUBMISSION,
+        stage: 'DROPPED',
+        status: 'REJECTED',
+        customStageId: null,
+      },
       data: {
         stage: 'DROPPED',
         status: 'NOT_INTERESTED',
+        customStageId: null,
         rejectionReasonId: 'r1',
       },
     });
@@ -286,6 +314,7 @@ describe('moveStage rejection reason (T-882)', () => {
           stage: 'SCREENING',
           status: null,
           rejectionReasonId: null,
+          customStageId: null,
         }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
@@ -301,13 +330,171 @@ describe('moveStage rejection reason (T-882)', () => {
     } as const;
     await moveStage(tx as never, { ...move, to: 'DROPPED' });
     expect(tx.submission.updateMany).toHaveBeenLastCalledWith({
-      where: { id: 's1', stage: 'SCREENING', status: null },
-      data: { stage: 'DROPPED', status: null, rejectionReasonId: 'r1' },
+      where: {
+        id: 's1',
+        stage: 'SCREENING',
+        status: null,
+        customStageId: null,
+      },
+      data: {
+        stage: 'DROPPED',
+        status: null,
+        customStageId: null,
+        rejectionReasonId: 'r1',
+      },
     });
     await moveStage(tx as never, { ...move, to: 'SELECTED' });
     expect(tx.submission.updateMany).toHaveBeenLastCalledWith({
-      where: { id: 's1', stage: 'SCREENING', status: null },
-      data: { stage: 'SELECTED', status: null, rejectionReasonId: null },
+      where: {
+        id: 's1',
+        stage: 'SCREENING',
+        status: null,
+        customStageId: null,
+      },
+      data: {
+        stage: 'SELECTED',
+        status: null,
+        customStageId: null,
+        rejectionReasonId: null,
+      },
     });
+  });
+});
+
+describe('moveStage and the custom stage (T-2456)', () => {
+  const C1 = '7a1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d01';
+  const C2 = '7a1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d02';
+
+  it('writes the custom stage after a FOR SHARE check and logs from and to', async () => {
+    const { tx, client } = fakeTx('SCREENING');
+    tx.$queryRaw.mockResolvedValue([
+      { kind: 'INTERVIEW_SCHEDULED', archived: false },
+    ]);
+    await moveStage(client, {
+      submissionId: SUBMISSION,
+      from: 'SCREENING',
+      to: 'INTERVIEW_SCHEDULED',
+      customStageId: C1,
+      changedById: ME,
+    });
+    const sql = (tx.$queryRaw.mock.calls[0][0] as string[]).join('?');
+    expect(sql).toContain('FOR SHARE');
+    expect(tx.$queryRaw.mock.calls[0][1]).toBe(C1);
+    expect(tx.submission.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: SUBMISSION,
+        stage: 'SCREENING',
+        status: null,
+        customStageId: null,
+      },
+      data: expect.objectContaining({
+        stage: 'INTERVIEW_SCHEDULED',
+        customStageId: C1,
+      }),
+    });
+    expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fromCustomStageId: null,
+        toCustomStageId: C1,
+      }),
+    });
+  });
+
+  it('moves between the columns of one stage: guarded on the custom stage read, no side effects', async () => {
+    const { tx, client } = fakeTx('INTERVIEW_SCHEDULED', 1, null, null, C1);
+    tx.$queryRaw.mockResolvedValue([
+      { kind: 'INTERVIEW_SCHEDULED', archived: false },
+    ]);
+    await moveStage(client, {
+      submissionId: SUBMISSION,
+      from: 'INTERVIEW_SCHEDULED',
+      to: 'INTERVIEW_SCHEDULED',
+      customStageId: C2,
+      changedById: ME,
+    });
+    expect(tx.submission.updateMany.mock.calls[0][0].where.customStageId).toBe(
+      C1,
+    );
+    expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fromStage: 'INTERVIEW_SCHEDULED',
+        toStage: 'INTERVIEW_SCHEDULED',
+        fromCustomStageId: C1,
+        toCustomStageId: C2,
+      }),
+    });
+    expect(tx.joining.updateMany).not.toHaveBeenCalled();
+    expect(tx.stageChangeRequest.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('clears the custom stage on a move to another stage that names none', async () => {
+    const { tx, client } = fakeTx('INTERVIEW_SCHEDULED', 1, null, null, C1);
+    await moveStage(client, {
+      submissionId: SUBMISSION,
+      from: 'INTERVIEW_SCHEDULED',
+      to: 'SELECTED',
+      changedById: ME,
+    });
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.submission.updateMany.mock.calls[0][0].data.customStageId).toBe(
+      null,
+    );
+    expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fromCustomStageId: C1,
+        toCustomStageId: null,
+      }),
+    });
+  });
+
+  it('clears it on a system advance too', async () => {
+    const { tx, client } = fakeTx('INTERVIEW_SCHEDULED', 1, null, null, C1);
+    await advanceStage(client, SUBMISSION, 'INTERVIEW_COMPLETED', ME, 'Done');
+    expect(tx.submission.updateMany.mock.calls[0][0].data.customStageId).toBe(
+      null,
+    );
+  });
+
+  it.each([
+    ['missing', [], CUSTOM_STAGE_GONE],
+    ['archived', [{ kind: 'SELECTED', archived: true }], CUSTOM_STAGE_GONE],
+    [
+      'of another stage',
+      [{ kind: 'SCREENING', archived: false }],
+      CUSTOM_STAGE_OTHER_STAGE,
+    ],
+  ])(
+    'is 400 and writes nothing for a custom stage %s',
+    async (_, rows, msg) => {
+      const { tx, client } = fakeTx('SCREENING');
+      tx.$queryRaw.mockResolvedValue(rows);
+      await expect(
+        moveStage(client, {
+          submissionId: SUBMISSION,
+          from: 'SCREENING',
+          to: 'SELECTED',
+          customStageId: C1,
+          changedById: ME,
+        }),
+      ).rejects.toThrow(new BadRequestException(msg));
+      expect(tx.submission.updateMany).not.toHaveBeenCalled();
+      expect(tx.submissionStageChange.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('is 409 when the custom stage changed meanwhile', async () => {
+    const { tx, client } = fakeTx('INTERVIEW_SCHEDULED', 0, null, null, C1);
+    tx.$queryRaw.mockResolvedValue([
+      { kind: 'INTERVIEW_SCHEDULED', archived: false },
+    ]);
+    await expect(
+      moveStage(client, {
+        submissionId: SUBMISSION,
+        from: 'INTERVIEW_SCHEDULED',
+        to: 'INTERVIEW_SCHEDULED',
+        customStageId: C2,
+        changedById: ME,
+      }),
+    ).rejects.toThrow(new ConflictException(MOVED_MEANWHILE));
   });
 });

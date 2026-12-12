@@ -38,6 +38,15 @@ export class MoveSubmissionDto {
   status?: SubmissionStatus | null;
 
   /**
+   * The agency's custom stage inside `stage` to land in (T-2456, D-22456); left out or null = the stage's base column.
+   * Naming the current stage with another custom stage moves only between its columns.
+   */
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid custom stage.' })
+  customStageId?: string | null;
+
+  /**
    * When the interview is: ISO 8601 with an offset, or only the day `YYYY-MM-DD` when the time is not known yet (T-2157,
    * FLOW-031). Required with status Proceed for interview, refused otherwise: the move books the next round in the same
    * transaction (T-2058, D-2281).

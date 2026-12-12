@@ -7,12 +7,14 @@ import {
 } from '@nestjs/common';
 import {
   CANDIDATE_FIELDS_MAX,
+  CUSTOM_STAGE_BASE,
   missingSubmissionFields,
   missingSubmissionFieldSentence,
   needsApprovalMessage,
   needsStageApproval,
   STAGE_LABEL,
   SUBMISSION_STATUS_LABEL,
+  type Stage,
   type SubmissionOrigin,
 } from '@fa/shared';
 import { missingRequiredSentence } from '../custom-fields/custom-fields.js';
@@ -48,7 +50,12 @@ import {
   changeStage,
 } from './change-stage.js';
 import { interviewTime, scheduleRound } from '../interviews/schedule-round.js';
-import { MOVED_MEANWHILE } from './stage-move.js';
+import {
+  CUSTOM_STAGE_GONE,
+  CUSTOM_STAGE_OTHER_STAGE,
+  MOVED_MEANWHILE,
+} from './stage-move.js';
+import { CUSTOM_STAGE_NOT_FOUND } from '../pipeline-config/custom-stages.service.js';
 import {
   JOINING_CONFIRMER_CLIENT,
   confirmsJoined,
@@ -140,6 +147,8 @@ export function sameJobBlock(
 export { MOVED_MEANWHILE, NO_JOINING_DATE };
 
 const PERSON = { select: { id: true, name: true } } as const;
+/** A custom stage as a submission or a stage-log row names it (T-2456, D-22456). */
+const CUSTOM_STAGE_REF = { select: { id: true, label: true } } as const;
 
 /** The fields of `SubmissionResponse`, plus the latest stage-log row for `stageSince`. */
 const SUBMISSION_SELECT = {
@@ -164,6 +173,7 @@ const SUBMISSION_SELECT = {
     },
   },
   status: true,
+  customStage: CUSTOM_STAGE_REF,
   createdAt: true,
   owner: PERSON,
   rejectionReason: { select: { id: true, label: true } },
@@ -246,6 +256,13 @@ export class SubmissionsService {
     ];
     if (query.stage) filters.push({ stage: query.stage });
     if (query.status) filters.push({ status: query.status });
+    if (query.customStageId)
+      filters.push({
+        customStageId:
+          query.customStageId === CUSTOM_STAGE_BASE
+            ? null
+            : query.customStageId,
+      });
     if (query.candidateId) filters.push({ candidateId: query.candidateId });
     if (query.origin) filters.push(originFilter(query.origin));
     if (query.q) filters.push(submissionSearch(query.q));
@@ -653,18 +670,32 @@ export class SubmissionsService {
     dto: MoveSubmissionDto,
   ): Promise<SubmissionResponse> {
     const current = await this.visible(caller, id, true);
-    const status = dto.status ?? null;
     const sameStage = current.stage === dto.stage;
-    if (sameStage && (status === null || status === current.status)) {
+    const customStageId = dto.customStageId ?? null;
+    const customChange = customStageId !== (current.customStage?.id ?? null);
+    // A move between the columns of one stage keeps the status unless it names one (T-2456, D-22456).
+    const status =
+      sameStage && customChange && dto.status === undefined
+        ? current.status
+        : (dto.status ?? null);
+    if (
+      sameStage &&
+      !customChange &&
+      (status === null || status === current.status)
+    ) {
       throw new BadRequestException(
         status
           ? `This candidate is already at ${SUBMISSION_STATUS_LABEL[status]}.`
-          : `This candidate is already at ${STAGE_LABEL[dto.stage]}.`,
+          : `This candidate is already at ${current.customStage?.label ?? STAGE_LABEL[dto.stage]}.`,
       );
     }
+    if (customStageId) {
+      await this.assertCustomStage(caller, customStageId, dto.stage);
+    }
+    // Only a status the move names books a round; one kept from before does not (T-2058).
     assertStatusFits(
       dto.stage,
-      status,
+      dto.status ?? null,
       dto.interviewAt,
       Boolean(
         dto.interviewLocation || dto.interviewerName || dto.interviewMode,
@@ -706,6 +737,7 @@ export class SubmissionsService {
         rejectionReasonId: dto.rejectionReasonId,
         droppedOn: dto.droppedOn,
         status,
+        customStageId,
       });
       // Proceed for interview books the next round with the move, or neither happens (T-2058, D-2281).
       if (interviewAt) {
@@ -741,6 +773,8 @@ export class SubmissionsService {
           toStage: true,
           fromStatus: true,
           toStatus: true,
+          fromCustomStage: CUSTOM_STAGE_REF,
+          toCustomStage: CUSTOM_STAGE_REF,
           note: true,
           changedBy: PERSON,
           createdAt: true,
@@ -798,6 +832,8 @@ export class SubmissionsService {
           toStage: true,
           fromStatus: true,
           toStatus: true,
+          fromCustomStage: CUSTOM_STAGE_REF,
+          toCustomStage: CUSTOM_STAGE_REF,
           note: true,
           changedBy: PERSON,
           createdAt: true,
@@ -905,6 +941,8 @@ export class SubmissionsService {
           toStage: true,
           fromStatus: true,
           toStatus: true,
+          fromCustomStage: CUSTOM_STAGE_REF,
+          toCustomStage: CUSTOM_STAGE_REF,
           note: true,
           changedBy: PERSON,
           createdAt: true,
@@ -969,6 +1007,26 @@ export class SubmissionsService {
    * An active submission in the caller's scope, or 404 (out of scope looks like missing). A write is held to
    * `submissionWriteScope`: a wider record scope reads more, it does not move more (T-865, D-591).
    */
+  /**
+   * A custom stage named in a move must be the caller's agency's (404 otherwise, like any record outside the scope),
+   * live and inside the stage moved to (400), T-2456, D-22456. `moveStage` checks it again under a row lock.
+   */
+  private async assertCustomStage(
+    caller: Caller,
+    customStageId: string,
+    stage: Stage,
+  ): Promise<void> {
+    const custom = await this.prisma.pipelineCustomStage.findFirst({
+      where: { id: customStageId, agencyId: caller.agencyId },
+      select: { kind: true, archivedAt: true },
+    });
+    if (!custom) throw new NotFoundException(CUSTOM_STAGE_NOT_FOUND);
+    if (custom.archivedAt) throw new BadRequestException(CUSTOM_STAGE_GONE);
+    if (custom.kind !== stage) {
+      throw new BadRequestException(CUSTOM_STAGE_OTHER_STAGE);
+    }
+  }
+
   private async visible(
     caller: Caller,
     id: string,

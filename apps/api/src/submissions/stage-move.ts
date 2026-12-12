@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
   STAGE_LABEL,
   STAGES,
@@ -10,6 +10,10 @@ import type { Prisma } from '../generated/prisma/client.js';
 
 export const MOVED_MEANWHILE =
   'Someone else just moved this candidate. Refresh to see the new stage.';
+export const CUSTOM_STAGE_GONE =
+  'This custom stage was archived. Refresh and choose another.';
+export const CUSTOM_STAGE_OTHER_STAGE =
+  'This custom stage belongs to another stage. Choose one of the stage you move to.';
 
 type StageMove = {
   submissionId: string;
@@ -26,14 +30,20 @@ type StageMove = {
    * move (a system advance included) never carries a status into a stage it does not belong to.
    */
   status?: SubmissionStatus | null;
+  /**
+   * The agency's custom stage inside `to` (T-2456, D-22456); the caller has checked it is the agency's. Left out =
+   * the base column, so every move that names none (a system advance, an approved request) clears it.
+   */
+  customStageId?: string | null;
 };
 
 /**
  * The one rule for changing a stage (T-304, D-032): update guarded by the stage the caller read
  * (409 when it changed meanwhile), then the `submission_stage_changes` row, in the caller's
  * transaction. Used by `SubmissionsService.move` and by the stage side effects of interviews
- * and joinings (T-305, D-037). `from` equal to `to` is a status change within the stage (T-1904): it is logged the
- * same way, keeps the drop reason, and leaves pending requests and the joining's status dates alone.
+ * and joinings (T-305, D-037). `from` equal to `to` is a status or custom-stage change within the stage (T-1904,
+ * T-2456): it is logged the same way, keeps the drop reason, and leaves pending requests and the joining's status dates
+ * alone.
  */
 export async function moveStage(
   tx: Prisma.TransactionClient,
@@ -41,15 +51,28 @@ export async function moveStage(
 ): Promise<void> {
   const before = await tx.submission.findUniqueOrThrow({
     where: { id: move.submissionId },
-    select: { stage: true, status: true, rejectionReasonId: true },
+    select: {
+      stage: true,
+      status: true,
+      rejectionReasonId: true,
+      customStageId: true,
+    },
   });
-  // The update is guarded by the stage the caller read and the status read here: either moved = 409.
+  const customStageId = move.customStageId ?? null;
+  if (customStageId) await assertCustomStageOpen(tx, customStageId, move.to);
+  // The update is guarded by the stage the caller read and the status and custom stage read here: any moved = 409.
   const sameStage = move.from === move.to;
   const { count } = await tx.submission.updateMany({
-    where: { id: move.submissionId, stage: move.from, status: before.status },
+    where: {
+      id: move.submissionId,
+      stage: move.from,
+      status: before.status,
+      customStageId: before.customStageId,
+    },
     data: {
       stage: move.to,
       status: move.status ?? null,
+      customStageId,
       rejectionReasonId: sameStage
         ? before.rejectionReasonId
         : move.to === 'DROPPED'
@@ -65,6 +88,8 @@ export async function moveStage(
       toStage: move.to,
       fromStatus: before.status,
       toStatus: move.status ?? null,
+      fromCustomStageId: before.customStageId,
+      toCustomStageId: customStageId,
       changedById: move.changedById,
       note: move.note ?? null,
     },
@@ -72,6 +97,24 @@ export async function moveStage(
   if (sameStage) return;
   await closeStaleRequest(tx, move);
   await syncJoiningStatus(tx, move);
+}
+
+/**
+ * The custom stage a move lands in must be live and belong to `to` (T-2456, D-22456). The row is read `FOR SHARE`, so an
+ * archive running at the same time (which locks it `FOR UPDATE`) either finishes first and this sees it archived (400),
+ * or waits for this move and then finds the candidate in it (409). The composite key repeats the kind rule in the DB.
+ */
+async function assertCustomStageOpen(
+  tx: Prisma.TransactionClient,
+  id: string,
+  to: Stage,
+): Promise<void> {
+  const rows = await tx.$queryRaw<{ kind: Stage; archived: boolean }[]>`
+    SELECT "kind"::text AS "kind", "archivedAt" IS NOT NULL AS "archived"
+    FROM "pipeline_custom_stages" WHERE "id" = ${id} FOR SHARE`;
+  const row = rows[0];
+  if (!row || row.archived) throw new BadRequestException(CUSTOM_STAGE_GONE);
+  if (row.kind !== to) throw new BadRequestException(CUSTOM_STAGE_OTHER_STAGE);
 }
 
 /**

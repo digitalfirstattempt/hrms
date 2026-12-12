@@ -6,6 +6,7 @@ import {
   type SubmissionStatus,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { CustomStageRef } from '../../pipeline-config/dto/custom-stage.response.js';
 
 /** The candidate put forward. `code` is shown as CAND-0001. */
 export class SubmissionCandidateSummary {
@@ -109,6 +110,10 @@ export class SubmissionResponse {
   @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
   status: SubmissionStatus | null;
 
+  /** The agency's own column inside the stage, or null for the base column (T-2456, D-22456). */
+  @ApiProperty({ type: CustomStageRef, nullable: true })
+  customStage: CustomStageRef | null;
+
   /** Why it was dropped; null when not dropped or no reason was given (T-882). */
   @ApiProperty({ type: SubmissionRejectionReason, nullable: true })
   rejectionReason: SubmissionRejectionReason | null;
@@ -175,6 +180,13 @@ export class StageChangeResponse {
 
   @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
   toStatus: SubmissionStatus | null;
+
+  /** The custom stage before and after the change (T-2456, D-22456); null = the base column. */
+  @ApiProperty({ type: CustomStageRef, nullable: true })
+  fromCustomStage: CustomStageRef | null;
+
+  @ApiProperty({ type: CustomStageRef, nullable: true })
+  toCustomStage: CustomStageRef | null;
 
   @ApiProperty({ type: String, nullable: true })
   note: string | null;

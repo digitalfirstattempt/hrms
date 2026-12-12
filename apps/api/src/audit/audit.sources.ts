@@ -983,6 +983,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `lower("entity"::text)`,
   },
   {
+    key: 'pipeline-custom-stage',
+    table: 'pipeline_custom_stage_changes',
+    area: 'SETTINGS',
+    actor: ACTOR,
+    action: `'Custom stage ' || lower("action"::text)`,
+    subject: lookup('pipeline_custom_stages', 'customStageId', 'label'),
+    detail: `"toSnapshot"->>'kind'`,
+  },
+  {
     key: 'candidate-custom-values',
     table: 'candidate_custom_value_changes',
     area: 'PIPELINE',

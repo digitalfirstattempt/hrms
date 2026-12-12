@@ -46,6 +46,8 @@ import {
   notJoiningConfirmer,
 } from './submission-messages.js';
 import { scheduleRound } from '../interviews/schedule-round.js';
+import { CUSTOM_STAGE_GONE, CUSTOM_STAGE_OTHER_STAGE } from './stage-move.js';
+import { CUSTOM_STAGE_NOT_FOUND } from '../pipeline-config/custom-stages.service.js';
 import {
   assertOutcomeDecider,
   confirmsJoiningOutcome,
@@ -168,6 +170,7 @@ describe('SubmissionsService', () => {
     requirement: { findFirst: ReturnType<typeof vi.fn> };
     user: { findFirst: ReturnType<typeof vi.fn> };
     rejectionReason: { findFirst: ReturnType<typeof vi.fn> };
+    pipelineCustomStage: { findFirst: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
@@ -247,6 +250,7 @@ describe('SubmissionsService', () => {
       },
       user: { findFirst: vi.fn().mockResolvedValue(null) },
       rejectionReason: { findFirst: vi.fn().mockResolvedValue(null) },
+      pipelineCustomStage: { findFirst: vi.fn().mockResolvedValue(null) },
       submissionStageChange: {
         findMany: vi.fn().mockResolvedValue([]),
         count: vi.fn().mockResolvedValue(0),
@@ -1104,7 +1108,12 @@ describe('SubmissionsService', () => {
       );
       expect(tx.submission.updateMany).toHaveBeenCalledWith({
         where: { id: SUBMISSION, stage: 'INTERESTED' },
-        data: { stage: 'SCREENING', status: null, rejectionReasonId: null },
+        data: {
+          stage: 'SCREENING',
+          status: null,
+          customStageId: null,
+          rejectionReasonId: null,
+        },
       });
       expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
         data: {
@@ -1112,6 +1121,7 @@ describe('SubmissionsService', () => {
           fromStage: 'INTERESTED',
           toStage: 'SCREENING',
           toStatus: null,
+          toCustomStageId: null,
           changedById: ME,
           note: 'Spoke on the phone.',
         },
@@ -1462,6 +1472,234 @@ describe('SubmissionsService', () => {
         service.move(as('BOSS'), SUBMISSION, { stage: 'JOINED' }),
       ).rejects.toThrow(new ConflictException(MOVED_MEANWHILE));
       expect(tx.submissionStageChange.create).not.toHaveBeenCalled();
+    });
+
+    describe('custom stages (T-2456, D-22456)', () => {
+      const C1 = '7a1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d01';
+      const C2 = '7a1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d02';
+      const live = (kind: Stage) => ({ kind, archivedAt: null });
+      const inCustom = (stage: Stage, status: string | null = null) => ({
+        ...row(stage),
+        status,
+        customStage: { id: C1, label: 'Client round 2' },
+      });
+      beforeEach(() => vi.mocked(assertMoveAllowed).mockClear());
+
+      it('moves to a custom stage of another stage after checking it in the caller agency', async () => {
+        prisma.pipelineCustomStage.findFirst.mockResolvedValueOnce(
+          live('SCREENING'),
+        );
+        tx.$queryRaw.mockResolvedValueOnce([
+          { kind: 'SCREENING', archived: false },
+        ]);
+        await service.move(as('MANAGER'), SUBMISSION, {
+          stage: 'SCREENING',
+          customStageId: C1,
+        });
+        expect(prisma.pipelineCustomStage.findFirst).toHaveBeenCalledWith({
+          where: {
+            id: C1,
+            agencyId: '00000000-0000-4000-8000-000000000001',
+          },
+          select: { kind: true, archivedAt: true },
+        });
+        expect(assertMoveAllowed).toHaveBeenCalled();
+        expect(tx.submission.updateMany.mock.calls[0][0].data).toMatchObject({
+          stage: 'SCREENING',
+          customStageId: C1,
+        });
+        expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({ toCustomStageId: C1 }),
+        });
+      });
+
+      it('is 404 for a custom stage of another agency (or none) and writes nothing', async () => {
+        await expect(
+          service.move(as('BOSS'), SUBMISSION, {
+            stage: 'SCREENING',
+            customStageId: C1,
+          }),
+        ).rejects.toThrow(new NotFoundException(CUSTOM_STAGE_NOT_FOUND));
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('is 400 for an archived custom stage', async () => {
+        prisma.pipelineCustomStage.findFirst.mockResolvedValueOnce({
+          kind: 'SCREENING',
+          archivedAt: new Date(),
+        });
+        await expect(
+          service.move(as('BOSS'), SUBMISSION, {
+            stage: 'SCREENING',
+            customStageId: C1,
+          }),
+        ).rejects.toThrow(new BadRequestException(CUSTOM_STAGE_GONE));
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('is 400 for a custom stage of another kind', async () => {
+        prisma.pipelineCustomStage.findFirst.mockResolvedValueOnce(
+          live('INTERVIEW_SCHEDULED'),
+        );
+        await expect(
+          service.move(as('BOSS'), SUBMISSION, {
+            stage: 'SCREENING',
+            customStageId: C1,
+          }),
+        ).rejects.toThrow(new BadRequestException(CUSTOM_STAGE_OTHER_STAGE));
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('moves between the columns of one stage with a log row, no rules, no approval, the status kept', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(
+          inCustom('DROPPED', 'REJECTED'),
+        );
+        prisma.pipelineCustomStage.findFirst.mockResolvedValueOnce(
+          live('DROPPED'),
+        );
+        tx.$queryRaw.mockResolvedValueOnce([
+          { kind: 'DROPPED', archived: false },
+        ]);
+        tx.submission.findUniqueOrThrow.mockResolvedValueOnce({
+          stage: 'DROPPED',
+          status: 'REJECTED',
+          rejectionReasonId: 'r1',
+          customStageId: C1,
+        });
+        // A Recruiter may move a Dropped candidate between Dropped's columns: no request (T-800 does not apply).
+        await service.move(as('RECRUITER'), SUBMISSION, {
+          stage: 'DROPPED',
+          customStageId: C2,
+        });
+        expect(assertMoveAllowed).not.toHaveBeenCalled();
+        expect(tx.submission.updateMany).toHaveBeenCalledWith({
+          where: {
+            id: SUBMISSION,
+            stage: 'DROPPED',
+            status: 'REJECTED',
+            customStageId: C1,
+          },
+          data: {
+            stage: 'DROPPED',
+            status: 'REJECTED',
+            customStageId: C2,
+            rejectionReasonId: 'r1',
+          },
+        });
+        expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            fromStage: 'DROPPED',
+            toStage: 'DROPPED',
+            fromCustomStageId: C1,
+            toCustomStageId: C2,
+          }),
+        });
+        expect(tx.joining.updateMany).not.toHaveBeenCalled();
+      });
+
+      it('moves back to the base column of the same stage', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(
+          inCustom('SCREENING'),
+        );
+        await service.move(as('BOSS'), SUBMISSION, { stage: 'SCREENING' });
+        expect(prisma.pipelineCustomStage.findFirst).not.toHaveBeenCalled();
+        expect(assertMoveAllowed).not.toHaveBeenCalled();
+        expect(tx.submission.updateMany.mock.calls[0][0].data).toMatchObject({
+          customStageId: null,
+        });
+      });
+
+      it('refuses the custom stage it is already in (400)', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(
+          inCustom('SCREENING'),
+        );
+        await expect(
+          service.move(as('BOSS'), SUBMISSION, {
+            stage: 'SCREENING',
+            customStageId: C1,
+          }),
+        ).rejects.toThrow(
+          new BadRequestException(
+            'This candidate is already at Client round 2.',
+          ),
+        );
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('clears the custom stage on a move to another stage that names none', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(
+          inCustom('SCREENING'),
+        );
+        await service.move(as('BOSS'), SUBMISSION, {
+          stage: 'INTERVIEW_COMPLETED',
+        });
+        expect(assertMoveAllowed).toHaveBeenCalled();
+        expect(tx.submission.updateMany.mock.calls[0][0].data).toMatchObject({
+          stage: 'INTERVIEW_COMPLETED',
+          customStageId: null,
+        });
+      });
+
+      it.each<Stage>(['SELECTED', 'DROPPED'])(
+        'still sends a Recruiter’s move to a custom stage of %s to a request (403)',
+        async (stage) => {
+          prisma.pipelineCustomStage.findFirst.mockResolvedValueOnce(
+            live(stage),
+          );
+          await expect(
+            service.move(as('RECRUITER'), SUBMISSION, {
+              stage,
+              customStageId: C1,
+            }),
+          ).rejects.toThrow(
+            new ForbiddenException(needsApprovalMessage(stage)),
+          );
+          expect(prisma.$transaction).not.toHaveBeenCalled();
+        },
+      );
+
+      it('filters the list by a custom stage, or the base column', async () => {
+        await service.list(as('BOSS'), {
+          stage: 'SCREENING',
+          customStageId: C1,
+          page: 1,
+          pageSize: 10,
+        });
+        expect(
+          prisma.submission.findMany.mock.calls[0][0].where.AND,
+        ).toContainEqual({ customStageId: C1 });
+        await service.list(as('BOSS'), {
+          stage: 'SCREENING',
+          customStageId: 'none',
+          page: 1,
+          pageSize: 10,
+        });
+        expect(
+          prisma.submission.findMany.mock.calls[1][0].where.AND,
+        ).toContainEqual({ customStageId: null });
+        expect(
+          prisma.submission.count.mock.calls[1][0].where.AND,
+        ).toContainEqual({ customStageId: null });
+      });
+
+      it('selects the custom stage on every submission and the stage log', async () => {
+        await service.list(as('BOSS'), { page: 1, pageSize: 10 });
+        expect(
+          prisma.submission.findMany.mock.calls[0][0].select.customStage,
+        ).toEqual({ select: { id: true, label: true } });
+        await service.stageChanges(as('BOSS'), SUBMISSION, {
+          page: 1,
+          pageSize: 10,
+        });
+        const select =
+          prisma.submissionStageChange.findMany.mock.calls[0][0].select;
+        expect(select.fromCustomStage).toEqual({
+          select: { id: true, label: true },
+        });
+        expect(select.toCustomStage).toEqual({
+          select: { id: true, label: true },
+        });
+      });
     });
   });
 
