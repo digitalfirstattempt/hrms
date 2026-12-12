@@ -1172,6 +1172,17 @@ describe('BillingDisputesService.attach', () => {
     expect(storage.remove).toHaveBeenCalledWith('key-1.pdf');
     expect(tx.billingDisputeAttachment.create).not.toHaveBeenCalled();
   });
+
+  it('rethrows the original error when the cleanup itself fails', async () => {
+    const { service, prisma, storage, limits } = setup();
+    prisma.billingDispute.findFirst.mockResolvedValue(visibleRow());
+    const refused = new Error('storage full');
+    limits.assertWithin.mockRejectedValue(refused);
+    storage.remove.mockRejectedValue(new Error('disk busy'));
+    await expect(service.attach(as('MANAGER'), DISPUTE, pdf())).rejects.toBe(
+      refused,
+    );
+  });
 });
 
 describe('BillingDisputesService.attachment', () => {

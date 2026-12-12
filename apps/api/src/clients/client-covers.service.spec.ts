@@ -453,15 +453,33 @@ describe('ClientCoversService.processDue', () => {
     expect(db.clientCover.findMany).toHaveBeenNthCalledWith(1, {
       where: { status: 'ACTIVE', endsOn: { lt: day('2026-12-06') } },
       select: { id: true, clientId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
     expect(db.clientCover.findMany).toHaveBeenNthCalledWith(2, {
       where: { status: 'PENDING', startsOn: { lte: day('2026-12-06') } },
       select: { id: true, clientId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
     expect(db.$transaction).toHaveBeenCalledTimes(3);
     expect(db.$queryRaw).toHaveBeenCalledTimes(3);
+  });
+
+  it('a row that throws does not stop the rest of the tick', async () => {
+    const { db, service, state } = setup();
+    state.status = 'PENDING';
+    db.clientCover.findMany
+      .mockResolvedValueOnce([{ id: 'e1', clientId: 'gone' }])
+      .mockResolvedValueOnce([{ id: 's1', clientId: 'c2' }]);
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValue([{ id: 'c2' }]);
+    const n = await service.processDue(NOW);
+    expect(n).toBe(1);
+    expect(db.$transaction).toHaveBeenCalledTimes(2);
+    expect(db.clientCover.updateMany).toHaveBeenCalledWith({
+      where: { id: 's1', status: 'PENDING' },
+      data: { status: 'ACTIVE' },
+    });
   });
 
   it('does nothing when nothing is due', async () => {
@@ -660,11 +678,10 @@ describe('ClientCoversService start and end (through processDue)', () => {
     });
   });
 
-  it('the lock is a 404 when the client row is gone', async () => {
+  it('a client row that is gone is skipped, not thrown, and nothing is written', async () => {
     const { db, service } = due('end');
     db.$queryRaw.mockResolvedValue([]);
-    await expect(service.processDue(NOW)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    expect(await service.processDue(NOW)).toBe(0);
+    expect(db.clientCover.updateMany).not.toHaveBeenCalled();
   });
 });

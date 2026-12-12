@@ -1,6 +1,12 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import { IncentivesService, incentiveSelect } from './incentives.service.js';
+import { createNotifications } from '../common/create-notifications.js';
 import { COUNTED_JOINING } from './incentive-sync.js';
 
 vi.mock('../common/create-notifications.js', () => ({
@@ -317,5 +323,348 @@ describe('IncentivesService, a dropped joining whose replacement case was cancel
     await expect(gone.service.pay(caller, 'id', payDto, now)).rejects.toThrow(
       ConflictException,
     );
+  });
+});
+
+describe('IncentivesService, decisions and payment', () => {
+  const boss = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: 'boss',
+    name: 'Deepa',
+    role: 'BOSS',
+  } as const;
+  const now = new Date('2026-11-25T06:00:00.000Z');
+  const approvedAt = new Date('2026-11-12T00:00:00.000Z');
+  const reread = {
+    id: 'id',
+    status: 'APPROVED',
+    joining: null,
+    month: new Date('2026-11-01T00:00:00.000Z'),
+    dueOn: null,
+    receiptOn: null,
+    paidOn: null,
+    createdAt: new Date('2026-11-01T00:00:00.000Z'),
+    feePaise: null,
+    heldAt: null,
+  };
+
+  function setup(
+    row: Row | null,
+    opts: { current?: Row | null; count?: number } = {},
+  ) {
+    const tx = {
+      joining: { count: vi.fn(() => Promise.resolve(1)) },
+      incentive: {
+        findFirst: vi.fn(() =>
+          Promise.resolve(
+            opts.current === undefined ? { status: row?.status } : opts.current,
+          ),
+        ),
+        updateMany: vi.fn(() => Promise.resolve({ count: opts.count ?? 1 })),
+      },
+      incentiveEvent: { create: vi.fn(() => Promise.resolve({})) },
+    };
+    const findFirst = vi
+      .fn()
+      .mockResolvedValueOnce(row)
+      .mockResolvedValue(reread);
+    const prisma = {
+      incentive: { findFirst },
+      $transaction: (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+    };
+    return {
+      tx,
+      findFirst,
+      service: new IncentivesService(prisma as never, {} as never),
+    };
+  }
+  const pending = { ...found, recipientId: 'rec' };
+  const approved = { ...pending, status: 'APPROVED', approvedAt };
+
+  beforeEach(() => vi.mocked(createNotifications).mockClear());
+
+  it('approve writes the status, the event and one notification to the recipient', async () => {
+    const { service, tx } = setup(pending);
+    await service.approve(boss, 'id', now);
+    expect(tx.incentive.updateMany).toHaveBeenCalledWith({
+      where: { id: 'id', status: { in: ['PENDING'] }, heldAt: null },
+      data: { status: 'APPROVED', approvedById: 'boss', approvedAt: now },
+    });
+    expect(tx.incentiveEvent.create).toHaveBeenCalledWith({
+      data: {
+        incentiveId: 'id',
+        kind: 'APPROVED',
+        fromStatus: 'PENDING',
+        toStatus: 'APPROVED',
+        note: null,
+        byId: 'boss',
+      },
+      select: { id: true },
+    });
+    expect(createNotifications).toHaveBeenCalledWith(tx, [
+      expect.objectContaining({
+        userId: 'rec',
+        kind: 'INCENTIVE_APPROVED',
+        month: '2026-11',
+        message: expect.stringContaining('Deepa approved your incentive'),
+      }),
+    ]);
+  });
+
+  it('approve refuses a non-pending incentive with a 409 and writes nothing', async () => {
+    const { service, tx } = setup(approved);
+    await expect(service.approve(boss, 'id', now)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(tx.incentive.updateMany).not.toHaveBeenCalled();
+    expect(createNotifications).not.toHaveBeenCalled();
+  });
+
+  it('reject writes the reason, clears any hold and records the event', async () => {
+    const { service, tx } = setup(pending);
+    await service.reject(boss, 'id', 'Wrong month.');
+    expect(tx.incentive.updateMany).toHaveBeenCalledWith({
+      where: { id: 'id', status: { in: ['PENDING'] } },
+      data: {
+        status: 'REJECTED',
+        reason: 'Wrong month.',
+        heldAt: null,
+        holdReason: null,
+      },
+    });
+    expect(tx.incentiveEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          kind: 'REJECTED',
+          note: 'Wrong month.',
+          toStatus: 'REJECTED',
+        }),
+      }),
+    );
+  });
+
+  it('reject refuses an approved incentive with a 409', async () => {
+    const { service, tx } = setup(approved);
+    await expect(service.reject(boss, 'id', 'No.')).rejects.toThrow(
+      ConflictException,
+    );
+    expect(tx.incentive.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['PENDING', pending],
+    ['APPROVED', approved],
+  ] as const)('cancel moves a %s incentive to CANCELLED', async (from, row) => {
+    const { service, tx } = setup(row);
+    await service.cancel(boss, 'id', 'Left early.');
+    expect(tx.incentive.updateMany).toHaveBeenCalledWith({
+      where: { id: 'id', status: { in: ['PENDING', 'APPROVED'] } },
+      data: {
+        status: 'CANCELLED',
+        reason: 'Left early.',
+        heldAt: null,
+        holdReason: null,
+      },
+    });
+    expect(tx.incentiveEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          kind: 'CANCELLED',
+          fromStatus: from,
+          note: 'Left early.',
+        }),
+      }),
+    );
+  });
+
+  it('cancel refuses a paid incentive with a 409', async () => {
+    const { service } = setup({ ...approved, status: 'PAID' });
+    await expect(service.cancel(boss, 'id', 'x')).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it('pay refuses a date in the future with a 400 before reading the row', async () => {
+    const { service, findFirst } = setup(approved);
+    await expect(
+      service.pay(
+        boss,
+        'id',
+        { paidOn: '2026-11-26', method: 'UPI' } as never,
+        now,
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(findFirst).not.toHaveBeenCalled();
+  });
+
+  it('pay refuses a date before the approval day with a 400 and writes nothing', async () => {
+    const { service, tx } = setup(approved);
+    await expect(
+      service.pay(
+        boss,
+        'id',
+        { paidOn: '2026-11-11', method: 'UPI' } as never,
+        now,
+      ),
+    ).rejects.toThrow(/before the day it was approved/);
+    expect(tx.incentive.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('pay accepts the approval day and today, and stores the reference', async () => {
+    const { service, tx } = setup(approved);
+    await service.pay(
+      boss,
+      'id',
+      { paidOn: '2026-11-12', method: 'UPI', reference: 'UTR1' } as never,
+      now,
+    );
+    expect(tx.incentive.updateMany).toHaveBeenCalledWith({
+      where: { id: 'id', status: { in: ['APPROVED'] }, heldAt: null },
+      data: {
+        status: 'PAID',
+        paidVia: 'DIRECT',
+        paidOn: new Date('2026-11-12T00:00:00.000Z'),
+        method: 'UPI',
+        reference: 'UTR1',
+        paidById: 'boss',
+      },
+    });
+  });
+
+  it('reverse refuses a payslip-paid incentive with a 409 and writes nothing', async () => {
+    const { service, tx } = setup({
+      ...approved,
+      status: 'PAID',
+      paidVia: 'PAYSLIP',
+    });
+    await expect(service.reverse(boss, 'id', 'Mistake.')).rejects.toThrow(
+      /Void that payslip/,
+    );
+    expect(tx.incentive.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('reverse puts a hand-paid incentive back to approved and clears the payment', async () => {
+    const { service, tx } = setup({
+      ...approved,
+      status: 'PAID',
+      paidVia: 'DIRECT',
+    });
+    await service.reverse(boss, 'id', 'Mistake.');
+    expect(tx.incentive.updateMany).toHaveBeenCalledWith({
+      where: { id: 'id', status: { in: ['PAID'] } },
+      data: {
+        status: 'APPROVED',
+        paidVia: null,
+        paidOn: null,
+        method: null,
+        reference: null,
+        paidById: null,
+      },
+    });
+    expect(tx.incentiveEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ kind: 'REVERSED', note: 'Mistake.' }),
+      }),
+    );
+  });
+
+  it.each(['approve', 'reject', 'cancel', 'pay', 'reverse'] as const)(
+    '%s is a 404 for an id outside the caller scope, reading with the id and the scope',
+    async (action) => {
+      const { service, findFirst, tx } = setup(null);
+      const call = {
+        approve: () => service.approve(boss, 'other', now),
+        reject: () => service.reject(boss, 'other', 'x'),
+        cancel: () => service.cancel(boss, 'other', 'x'),
+        pay: () =>
+          service.pay(
+            boss,
+            'other',
+            { paidOn: '2026-11-20', method: 'UPI' } as never,
+            now,
+          ),
+        reverse: () => service.reverse(boss, 'other', 'x'),
+      }[action];
+      await expect(call()).rejects.toThrow(NotFoundException);
+      const arg = findFirst.mock.calls[0]?.[0] as { where: { AND: Row[] } };
+      const where = arg.where;
+      expect(where.AND).toHaveLength(2);
+      expect(where.AND[0]).toEqual({ id: 'other' });
+      expect(tx.incentive.updateMany).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['the status changed under it', { count: 0 }],
+    ['the row is gone', { current: null }],
+  ] as const)(
+    'move is a 409 when %s (lost race), with no event',
+    async (_n, opts) => {
+      const { service, tx } = setup(pending, opts);
+      await expect(service.reject(boss, 'id', 'x')).rejects.toThrow(
+        ConflictException,
+      );
+      expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('IncentivesService, list raises for the caller agency only', () => {
+  const agencyId = '00000000-0000-4000-8000-000000000001';
+  function setup(raise: ReturnType<typeof vi.fn>) {
+    const prisma = {
+      $transaction: () => Promise.resolve([[], 0, []]),
+      incentive: {
+        findMany: vi.fn(() => Promise.resolve([])),
+        count: vi.fn(() => Promise.resolve(0)),
+        groupBy: vi.fn(() => Promise.resolve([])),
+      },
+    };
+    const service = new IncentivesService(prisma as never, { raise } as never);
+    (service as unknown as { logger: { error: () => void } }).logger.error =
+      vi.fn();
+    return service;
+  }
+  const query = { page: 1, pageSize: 20 } as never;
+  const now = new Date('2026-11-25T06:00:00.000Z');
+
+  it.each(['BOSS', 'MANAGER'] as const)(
+    '%s list sweeps with the agency id',
+    async (role) => {
+      const raise = vi.fn().mockResolvedValue({ raised: 0, noFee: 0 });
+      await setup(raise).list(
+        { agencyId, id: 'u', name: 'Deepa', role },
+        query,
+        now,
+      );
+      expect(raise).toHaveBeenCalledWith(agencyId, now);
+    },
+  );
+
+  it('a Recruiter list does not sweep', async () => {
+    const raise = vi.fn();
+    await setup(raise).list(
+      { agencyId, id: 'u', name: 'Deepa', role: 'RECRUITER' },
+      query,
+      now,
+    );
+    expect(raise).not.toHaveBeenCalled();
+  });
+
+  it('a failing sweep does not fail the list', async () => {
+    const raise = vi.fn().mockRejectedValue(new Error('boom'));
+    const page = await setup(raise).list(
+      { agencyId, id: 'u', name: 'Deepa', role: 'BOSS' },
+      query,
+      now,
+    );
+    expect(page.items).toEqual([]);
+  });
+
+  it('refresh sweeps with the caller agency id', async () => {
+    const result = { raised: 2, noFee: 1 };
+    const raise = vi.fn().mockResolvedValue(result);
+    expect(await setup(raise).refresh({ agencyId }, now)).toBe(result);
+    expect(raise).toHaveBeenCalledWith(agencyId, now);
   });
 });

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { slaClockOfKey } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { inAgency } from '../common/agency.js';
@@ -62,6 +62,8 @@ function toResponse(row: NotificationRow): NotificationResponse {
  */
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly reminders: InterviewRemindersService,
@@ -74,18 +76,37 @@ export class NotificationsService {
     private readonly planLimits: PlanLimitNoticesService,
   ) {}
 
+  /**
+   * Raises every on-read notice for the caller. Each sweep is guarded on its own, so one failing
+   * sweep never takes the bell down (the rest still run and the stored notifications still list).
+   */
+  private async raiseAll(caller: Caller): Promise<void> {
+    const sweeps: Array<[string, (c: Caller) => Promise<unknown>]> = [
+      ['reminders', (c) => this.reminders.raiseFor(c)],
+      ['slaEscalation', (c) => this.slaEscalation.raiseFor(c)],
+      ['overdue', (c) => this.overdue.raiseFor(c)],
+      ['expectedInvoices', (c) => this.expectedInvoices.raiseFor(c)],
+      ['vendorDocuments', (c) => this.vendorDocuments.raiseFor(c)],
+      ['vendorPayouts', (c) => this.vendorPayouts.raiseFor(c)],
+      ['incentives', (c) => this.incentives.raiseFor(c)],
+      ['planLimits', (c) => this.planLimits.raiseFor(c)],
+    ];
+    for (const [name, sweep] of sweeps) {
+      try {
+        await sweep(caller);
+      } catch (error) {
+        this.logger.error(
+          `Notice sweep ${name} failed: ${error instanceof Error ? error.name : 'unknown error'}`,
+        );
+      }
+    }
+  }
+
   async list(
     caller: Caller,
     query: ListNotificationsQuery,
   ): Promise<NotificationPage> {
-    await this.reminders.raiseFor(caller);
-    await this.slaEscalation.raiseFor(caller);
-    await this.overdue.raiseFor(caller);
-    await this.expectedInvoices.raiseFor(caller);
-    await this.vendorDocuments.raiseFor(caller);
-    await this.vendorPayouts.raiseFor(caller);
-    await this.incentives.raiseFor(caller);
-    await this.planLimits.raiseFor(caller);
+    await this.raiseAll(caller);
     const where: Prisma.NotificationWhereInput = {
       userId: caller.id,
       hidden: false,
@@ -113,14 +134,7 @@ export class NotificationsService {
   }
 
   async unreadCount(caller: Caller): Promise<NotificationCount> {
-    await this.reminders.raiseFor(caller);
-    await this.slaEscalation.raiseFor(caller);
-    await this.overdue.raiseFor(caller);
-    await this.expectedInvoices.raiseFor(caller);
-    await this.vendorDocuments.raiseFor(caller);
-    await this.vendorPayouts.raiseFor(caller);
-    await this.incentives.raiseFor(caller);
-    await this.planLimits.raiseFor(caller);
+    await this.raiseAll(caller);
     const count = await this.prisma.notification.count({
       where: { userId: caller.id, readAt: null, hidden: false },
     });

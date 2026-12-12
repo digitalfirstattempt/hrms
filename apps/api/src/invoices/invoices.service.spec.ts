@@ -1308,14 +1308,19 @@ describe('InvoicesService.raise: a client billed per selection (D-052)', () => {
 describe('InvoicesService.raise: a lost race', () => {
   const dto = { clientId: CLIENT, joiningIds: [id(1)] };
   const joinings = [billableJoining(1)];
-  const prismaError = (code: string) =>
+  const prismaError = (code: string, meta?: Record<string, unknown>) =>
     new Prisma.PrismaClientKnownRequestError('Database refused', {
       code,
       clientVersion: '7.10.0',
+      meta,
     });
 
   it('turns a unique violation on the write into the "just billed" 409', async () => {
-    const create = vi.fn().mockRejectedValue(prismaError('P2002'));
+    const create = vi
+      .fn()
+      .mockRejectedValue(
+        prismaError('P2002', { target: 'invoice_lines_joiningId_key' }),
+      );
     await expect(
       raiseService(raiseMock({ joinings, create })).raise(ACCOUNTS, dto, NOW),
     ).rejects.toThrow(
@@ -1323,6 +1328,14 @@ describe('InvoicesService.raise: a lost race', () => {
         'One of these candidates was just billed on another invoice. Refresh and try again.',
       ),
     );
+  });
+
+  it('rethrows a unique violation on another constraint instead of the "just billed" message', async () => {
+    const boom = prismaError('P2002', { target: ['agencyId', 'number'] });
+    const create = vi.fn().mockRejectedValue(boom);
+    await expect(
+      raiseService(raiseMock({ joinings, create })).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toBe(boom);
   });
 
   it('rethrows every other database error untouched', async () => {

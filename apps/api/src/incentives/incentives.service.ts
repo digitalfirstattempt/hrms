@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -149,6 +150,8 @@ const OPEN_STATUSES = ['PENDING', 'APPROVED', 'PAID'] as const;
  */
 @Injectable()
 export class IncentivesService {
+  private readonly logger = new Logger(IncentivesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly raiser: IncentiveRaiseService,
@@ -241,7 +244,16 @@ export class IncentivesService {
     query: ListIncentivesQuery,
     now: Date = new Date(),
   ): Promise<IncentivePage> {
-    if (canApproveIncentives(caller.role)) await this.raiser.raise(now);
+    if (canApproveIncentives(caller.role)) {
+      // A failed sweep must not turn the read into a 500: the next read or refresh raises what it missed.
+      try {
+        await this.raiser.raise(caller.agencyId, now);
+      } catch (error) {
+        this.logger.error(
+          `Incentive raise failed: ${error instanceof Error ? error.name : 'unknown'}`,
+        );
+      }
+    }
     const filters: Prisma.IncentiveWhereInput[] = [incentiveScope(caller)];
     if (query.month) filters.push({ month: toDbDate(`${query.month}-01`) });
     if (query.status) filters.push({ status: query.status });
@@ -291,8 +303,11 @@ export class IncentivesService {
   }
 
   /** Raises what has matured now (the same sweep a list does) and says how much. Owner and Manager. */
-  async refresh(now: Date = new Date()): Promise<IncentiveRefreshResponse> {
-    return this.raiser.raise(now);
+  async refresh(
+    caller: Pick<Caller, 'agencyId'>,
+    now: Date = new Date(),
+  ): Promise<IncentiveRefreshResponse> {
+    return this.raiser.raise(caller.agencyId, now);
   }
 
   /** Approves a pending incentive: the recipient is told. 403 for your own, 409 when it is not pending or its candidate left Joined. */

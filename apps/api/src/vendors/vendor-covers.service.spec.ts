@@ -477,11 +477,13 @@ describe('VendorCoversService.processDue', () => {
     expect(prisma.vendorCover.findMany).toHaveBeenNthCalledWith(1, {
       where: { status: 'ACTIVE', endsOn: { lt: day('2026-12-06') } },
       select: { id: true, vendorId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
     expect(prisma.vendorCover.findMany).toHaveBeenNthCalledWith(2, {
       where: { status: 'PENDING', startsOn: { lte: day('2026-12-06') } },
       select: { id: true, vendorId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
     expect(prisma.$transaction).toHaveBeenCalledTimes(3);
@@ -490,6 +492,21 @@ describe('VendorCoversService.processDue', () => {
       (c) => (c[0] as { data: { status: string } }).data.status,
     );
     expect(statuses).toEqual(['ENDED', 'ACTIVE', 'ACTIVE']);
+  });
+
+  it('a row that throws does not stop the rest of the tick', async () => {
+    const { service, prisma, tx, state } = build();
+    prisma.vendorCover.findMany
+      .mockResolvedValueOnce([{ id: 'e1', vendorId: 'gone' }])
+      .mockResolvedValueOnce([{ id: 's1', vendorId: VENDOR }]);
+    state.moment = moment();
+    tx.$queryRaw.mockResolvedValueOnce([]).mockResolvedValue([{ id: VENDOR }]);
+    const n = await service.processDue(NOW);
+    expect(n).toBe(1);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(tx.vendorCover.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 's1', status: 'PENDING' } }),
+    );
   });
 
   it('returns 0 and opens no transaction when nothing is due', async () => {

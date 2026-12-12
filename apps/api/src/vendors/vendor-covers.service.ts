@@ -4,6 +4,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -80,6 +81,8 @@ async function lockVendor(tx: Tx, id: string): Promise<void> {
  */
 @Injectable()
 export class VendorCoversService {
+  private readonly logger = new Logger(VendorCoversService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /** Covers of a vendor, newest first, for whoever has the vendor in `vendorScope`. */
@@ -251,26 +254,43 @@ export class VendorCoversService {
     const ending = await this.prisma.vendorCover.findMany({
       where: { status: 'ACTIVE', endsOn: { lt: today } },
       select: { id: true, vendorId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
     const starting = await this.prisma.vendorCover.findMany({
       where: { status: 'PENDING', startsOn: { lte: today } },
       select: { id: true, vendorId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
+    let done = 0;
     for (const { id, vendorId } of ending) {
-      await this.prisma.$transaction(async (tx) => {
-        await lockVendor(tx, vendorId);
-        await this.end(tx, id, 'ENDED');
-      });
+      if (await this.tick(id, vendorId, (tx) => this.end(tx, id, 'ENDED'))) done += 1;
     }
     for (const { id, vendorId } of starting) {
+      if (await this.tick(id, vendorId, (tx) => this.start(tx, id))) done += 1;
+    }
+    return done;
+  }
+
+  /** One due row in its own transaction: a row that throws (e.g. its record was archived) is logged and skipped, never blocking the rest. */
+  private async tick(
+    id: string,
+    vendorId: string,
+    step: (tx: Tx) => Promise<void>,
+  ): Promise<boolean> {
+    try {
       await this.prisma.$transaction(async (tx) => {
         await lockVendor(tx, vendorId);
-        await this.start(tx, id);
+        await step(tx);
       });
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `Cover ${id} could not be processed: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+      return false;
     }
-    return ending.length + starting.length;
   }
 
   /**

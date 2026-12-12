@@ -225,12 +225,18 @@ export class AnnouncementsService {
     if (!found) {
       throw new NotFoundException(NOT_FOUND);
     }
-    const row = await this.prisma.announcement.update({
-      // `archivedAt: null` again, so an archive racing this one keeps the first time.
+    // `archivedAt: null` again, so an archive racing this one keeps the first time; the loser
+    // matches no row and gets the same 404 as the pre-check.
+    const { count } = await this.prisma.announcement.updateMany({
       where: { id, archivedAt: null },
       data: { archivedAt: new Date() },
+    });
+    if (count === 0) throw new NotFoundException(NOT_FOUND);
+    const row = await this.prisma.announcement.findFirst({
+      where: { id },
       select: announcementSelect(user),
     });
+    if (!row) throw new NotFoundException(NOT_FOUND);
     return toResponse(user, row, await this.voteCounts(user, [row]));
   }
 

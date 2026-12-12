@@ -12,6 +12,8 @@ import {
 } from './incentive-raise.service.js';
 import { DROPPED_PAYABLE_JOINING } from './incentive-sync.js';
 
+const AGENCY_ID = '00000000-0000-4000-8000-000000000001';
+
 const tl = {
   agencyId: '00000000-0000-4000-8000-000000000001',
   id: 'tl',
@@ -204,7 +206,7 @@ describe('IncentiveRaiseService fee', () => {
     await new IncentiveRaiseService(
       prisma as unknown as PrismaService,
       revisions,
-    ).raise(new Date('2026-11-05T06:00:00.000Z'));
+    ).raise(AGENCY_ID, new Date('2026-11-05T06:00:00.000Z'));
     if (held.length > 0) {
       expect(created).not.toHaveBeenCalled();
       return Object.assign([] as { feePaise: number; amountPaise: number }[], {
@@ -321,7 +323,7 @@ describe('IncentiveRaiseService fee', () => {
     const result = await new IncentiveRaiseService(
       prisma as unknown as PrismaService,
       {} as FeeRevisionsService,
-    ).raise(new Date('2026-11-05T06:00:00.000Z'));
+    ).raise(AGENCY_ID, new Date('2026-11-05T06:00:00.000Z'));
     expect(result.raised).toBe(0);
     expect(created).not.toHaveBeenCalled();
   });
@@ -382,7 +384,7 @@ describe('IncentiveRaiseService fee', () => {
     const result = await new IncentiveRaiseService(
       prisma as unknown as PrismaService,
       revisions,
-    ).raise(new Date('2026-11-05T06:00:00.000Z'));
+    ).raise(AGENCY_ID, new Date('2026-11-05T06:00:00.000Z'));
     // The per-joining pass skips it and the receipts pass finds no paid line on it.
     expect(result.raised).toBe(0);
     expect(created).not.toHaveBeenCalled();
@@ -1042,7 +1044,7 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
     const result = await new IncentiveRaiseService(
       prisma as unknown as PrismaService,
       {} as FeeRevisionsService,
-    ).raise(NOW);
+    ).raise(AGENCY_ID, NOW);
     const rows = created.mock.calls.flatMap(
       (call) => (call[0] as { data: Record<string, unknown>[] }).data,
     );
@@ -1544,9 +1546,13 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
   it('reads only live rules from the India day and writes nothing when there are none', async () => {
     const h = harness({ rules: [] });
     // 2026-11-30 19:00 UTC is already 1 Dec in India.
-    const result = await h.service.raise(new Date('2026-11-30T19:00:00.000Z'));
+    const result = await h.service.raise(
+      AGENCY_ID,
+      new Date('2026-11-30T19:00:00.000Z'),
+    );
     expect(result).toEqual({ raised: 0, noFee: 0 });
     expect(h.findRules.mock.calls[0]?.[0].where).toEqual({
+      agencyId: AGENCY_ID,
       archivedAt: null,
       active: true,
       activeFrom: { lte: new Date('2026-12-01T00:00:00.000Z') },
@@ -1555,10 +1561,19 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
     expect(h.created).not.toHaveBeenCalled();
   });
 
+  it("limits the term sweep to the caller's agency", async () => {
+    const h = harness({ rules: [] });
+    await h.service.raise(AGENCY_ID, NOW);
+    expect(h.termCalls.length).toBeGreaterThan(0);
+    expect(JSON.stringify(h.termCalls[0]?.where)).toContain(
+      `"client":{"agencyId":"${AGENCY_ID}"}`,
+    );
+  });
+
   it('bubbles a failing rule read to the caller', async () => {
     const h = harness();
     h.findRules.mockRejectedValue(new Error('db down'));
-    await expect(h.service.raise(NOW)).rejects.toThrow('db down');
+    await expect(h.service.raise(AGENCY_ID, NOW)).rejects.toThrow('db down');
   });
 
   it('runs every live rule then the term sweeps and sums the counts', async () => {
@@ -1569,7 +1584,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         [joiningRow('j2', '2026-10-06')],
       ],
     });
-    const result = await h.service.raise(NOW);
+    const result = await h.service.raise(AGENCY_ID, NOW);
     expect(result).toEqual({ raised: 2, noFee: 0 });
     expect(h.ruleCalls).toHaveLength(2);
     // per-joining term pass and receipts term pass
@@ -1578,13 +1593,13 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
 
   it('bounds the term sweeps to the twelve months before this one, across a year boundary', async () => {
     const h = harness({ rules: [] });
-    await h.service.raise(new Date('2026-01-15T06:00:00.000Z'));
+    await h.service.raise(AGENCY_ID, new Date('2026-01-15T06:00:00.000Z'));
     const where = JSON.stringify(h.termCalls[0]?.where);
     expect(where).toContain(
       '"joiningDate":{"gte":"2025-01-01T00:00:00.000Z","lte":"2026-01-15T00:00:00.000Z"}',
     );
     const h2 = harness({ rules: [] });
-    await h2.service.raise(new Date('2026-03-15T06:00:00.000Z'));
+    await h2.service.raise(AGENCY_ID, new Date('2026-03-15T06:00:00.000Z'));
     expect(JSON.stringify(h2.termCalls[0]?.where)).toContain(
       '"gte":"2025-03-01T00:00:00.000Z"',
     );
@@ -1593,7 +1608,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
   describe('per-joining rule', () => {
     it('writes a PER_JOINING row with the rule flat amount, scoped to the rule agency', async () => {
       const h = harness({ pages: [[joiningRow('j1', '2026-10-05')]] });
-      const result = await h.service.raise(NOW);
+      const result = await h.service.raise(AGENCY_ID, NOW);
       expect(result).toEqual({ raised: 1, noFee: 0 });
       expect(rows(h.created)).toEqual([
         {
@@ -1632,7 +1647,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         rules: [{ ...baseRule, clientId: 'client-1' }],
         pages: [[]],
       });
-      await h.service.raise(NOW);
+      await h.service.raise(AGENCY_ID, NOW);
       expect(JSON.stringify(h.ruleCalls[0]?.where)).toContain(
         '"requirement":{"clientId":"client-1"}',
       );
@@ -1643,7 +1658,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
       const h = harness({
         pages: [[joiningRow('j1', '2026-10-20', { billingDays: 30 })]],
       });
-      expect(await h.service.raise(NOW)).toEqual({ raised: 0, noFee: 0 });
+      expect(await h.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 0,
+        noFee: 0,
+      });
       expect(h.created).not.toHaveBeenCalled();
     });
 
@@ -1652,7 +1670,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
       const h = harness({
         pages: [[joiningRow('j1', '2026-10-06', { billingDays: 30 })]],
       });
-      expect((await h.service.raise(NOW)).raised).toBe(1);
+      expect((await h.service.raise(AGENCY_ID, NOW)).raised).toBe(1);
       expect(rows(h.created)[0]?.dueOn).toEqual(
         new Date('2026-11-05T00:00:00.000Z'),
       );
@@ -1668,7 +1686,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           ],
         ],
       });
-      expect((await h.service.raise(NOW)).raised).toBe(0);
+      expect((await h.service.raise(AGENCY_ID, NOW)).raised).toBe(0);
       expect(h.created).not.toHaveBeenCalled();
     });
 
@@ -1686,7 +1704,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           },
         ],
       });
-      await h.service.raise(NOW);
+      await h.service.raise(AGENCY_ID, NOW);
       expect(rows(h.created).every((r) => r.ruleId === null)).toBe(true);
       expect(rows(h.created).filter((r) => r.ruleId === 'rule')).toEqual([]);
     });
@@ -1698,7 +1716,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           rules: [{ ...baseRule, amountPaise: amount }],
           pages: [[joiningRow('j1', '2026-10-05')]],
         });
-        expect(await h.service.raise(NOW)).toEqual({ raised: 0, noFee: 0 });
+        expect(await h.service.raise(AGENCY_ID, NOW)).toEqual({
+          raised: 0,
+          noFee: 0,
+        });
         expect(h.created).not.toHaveBeenCalled();
       },
     );
@@ -1715,7 +1736,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         ],
         pages: [[joiningRow('j1', '2026-10-05')]],
       });
-      await h.service.raise(NOW);
+      await h.service.raise(AGENCY_ID, NOW);
       expect(rows(h.created)[0]).toMatchObject({
         kind: 'PERCENT_OF_FEE',
         basisPoints: 1000,
@@ -1736,7 +1757,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         rules: [percent],
         pages: [[joiningRow('j1', '2026-10-05', { clientFee: null })]],
       });
-      expect(await noFeeJoining.service.raise(NOW)).toEqual({
+      expect(await noFeeJoining.service.raise(AGENCY_ID, NOW)).toEqual({
         raised: 0,
         noFee: 1,
       });
@@ -1745,7 +1766,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         rules: [{ ...percent, basisPoints: null }],
         pages: [[joiningRow('j1', '2026-10-05')]],
       });
-      expect(await noBasis.service.raise(NOW)).toEqual({ raised: 0, noFee: 1 });
+      expect(await noBasis.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 0,
+        noFee: 1,
+      });
     });
 
     it('skips a percent share below one paisa without counting noFee', async () => {
@@ -1761,7 +1785,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         ],
         pages: [[joiningRow('j1', '2026-10-05', { clientFee: 1 })]],
       });
-      expect(await h.service.raise(NOW)).toEqual({ raised: 0, noFee: 0 });
+      expect(await h.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 0,
+        noFee: 0,
+      });
       expect(h.created).not.toHaveBeenCalled();
     });
 
@@ -1770,7 +1797,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         joiningRow(`j${i}`, '2026-10-05'),
       );
       const h = harness({ pages: [full, [joiningRow('tail', '2026-10-06')]] });
-      await h.service.raise(NOW);
+      await h.service.raise(AGENCY_ID, NOW);
       expect(h.ruleCalls).toHaveLength(2);
       expect(h.ruleCalls[0]?.cursor).toBeUndefined();
       expect(h.ruleCalls[1]?.cursor).toEqual({ id: 'j1999' });
@@ -1783,7 +1810,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         joiningRow(`j${i}`, '2026-10-05'),
       );
       const h = harness({ pages: [short] });
-      await h.service.raise(NOW);
+      await h.service.raise(AGENCY_ID, NOW);
       expect(h.ruleCalls).toHaveLength(1);
     });
   });
@@ -1800,7 +1827,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         ],
       });
       h.created.mockResolvedValue([{ id: 'a' }, { id: 'b' }]);
-      expect(await h.service.raise(NOW)).toEqual({ raised: 2, noFee: 0 });
+      expect(await h.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 2,
+        noFee: 0,
+      });
       expect(
         h.events.mock.calls[0]?.[0].data.map(
           (e: { incentiveId: string }) => e.incentiveId,
@@ -1811,7 +1841,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
     it('writes no event when every row already existed', async () => {
       const h = harness({ pages: [[joiningRow('j1', '2026-10-05')]] });
       h.created.mockResolvedValue([]);
-      expect(await h.service.raise(NOW)).toEqual({ raised: 0, noFee: 0 });
+      expect(await h.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 0,
+        noFee: 0,
+      });
       expect(h.events).not.toHaveBeenCalled();
     });
   });
@@ -1833,7 +1866,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           { ...slabRule, activeFrom: new Date('2026-11-01T00:00:00.000Z') },
         ],
       });
-      expect(await h.service.raise(NOW)).toEqual({ raised: 0, noFee: 0 });
+      expect(await h.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 0,
+        noFee: 0,
+      });
       expect(h.ruleCalls).toHaveLength(0);
     });
 
@@ -1849,7 +1885,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         ],
         pages: [[], []],
       });
-      await h.service.raise(NOW);
+      await h.service.raise(AGENCY_ID, NOW);
       const first = JSON.stringify(h.ruleCalls[0]?.where);
       expect(first).toContain(
         '"joiningDate":{"gte":"2026-01-01T00:00:00.000Z","lt":"2026-11-01T00:00:00.000Z"}',
@@ -1866,7 +1902,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           [joiningRow('j1', '2026-10-05'), joiningRow('j2', '2026-10-20')],
         ],
       });
-      expect(await h.service.raise(NOW)).toEqual({ raised: 1, noFee: 0 });
+      expect(await h.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 1,
+        noFee: 0,
+      });
       expect(rows(h.created)).toEqual([
         {
           ruleId: 'rule',
@@ -1894,7 +1933,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         ],
       });
       // 25 Oct + 20 days = 14 Nov, after 5 Nov.
-      expect(await h.service.raise(NOW)).toEqual({ raised: 0, noFee: 0 });
+      expect(await h.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 0,
+        noFee: 0,
+      });
       const later = harness({
         rules: [slabRule],
         pages: [
@@ -1904,7 +1946,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           ],
         ],
       });
-      await later.service.raise(new Date('2026-11-14T06:00:00.000Z'));
+      await later.service.raise(
+        AGENCY_ID,
+        new Date('2026-11-14T06:00:00.000Z'),
+      );
       expect(rows(later.created)[0]).toMatchObject({
         joiningCount: 2,
         dueOn: new Date('2026-11-14T00:00:00.000Z'),
@@ -1928,7 +1973,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           },
         ],
       });
-      await h.service.raise(NOW);
+      await h.service.raise(AGENCY_ID, NOW);
       expect(rows(h.created).filter((r) => r.kind === 'SLAB')).toEqual([]);
     });
 
@@ -1955,7 +2000,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           ],
         ],
       });
-      await h.service.raise(NOW);
+      await h.service.raise(AGENCY_ID, NOW);
       expect(h.ruleCalls).toHaveLength(2);
       expect(h.ruleCalls[1]?.cursor).toEqual({ id: 'last1' });
       expect(h.ruleCalls[1]?.skip).toBe(1);
@@ -1976,7 +2021,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           [joiningRow('j1', '2026-10-05'), joiningRow('j2', '2026-10-06')],
         ],
       });
-      expect(await h.service.raise(NOW)).toEqual({ raised: 0, noFee: 0 });
+      expect(await h.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 0,
+        noFee: 0,
+      });
       expect(h.created).not.toHaveBeenCalled();
     });
 
@@ -2000,7 +2048,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         ],
       });
       // One joining each: rate x 1 equals the cap and is paid, two for one person would not be.
-      expect((await h.service.raise(NOW)).raised).toBe(2);
+      expect((await h.service.raise(AGENCY_ID, NOW)).raised).toBe(2);
       expect(warn).not.toHaveBeenCalled();
       const big = harness({
         rules: [
@@ -2017,7 +2065,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           ],
         ],
       });
-      expect((await big.service.raise(NOW)).raised).toBe(1);
+      expect((await big.service.raise(AGENCY_ID, NOW)).raised).toBe(1);
       expect(warn).toHaveBeenCalledWith(
         'Slab incentive of rule rule is too large.',
       );
@@ -2058,7 +2106,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
 
     it('writes one row per receipt day, due seven days after it', async () => {
       const h = harness({ rules: [receiptsRule], pages: [[joinedWith(two)]] });
-      expect(await h.service.raise(NOW)).toEqual({ raised: 2, noFee: 0 });
+      expect(await h.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 2,
+        noFee: 0,
+      });
       expect(rows(h.created)).toEqual([
         expect.objectContaining({
           receiptOn: new Date('2026-11-02T00:00:00.000Z'),
@@ -2088,7 +2139,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           },
         ],
       });
-      await h.service.raise(NOW);
+      await h.service.raise(AGENCY_ID, NOW);
       expect(rows(h.created).map((r) => r.receiptOn)).toEqual([
         new Date('2026-11-03T00:00:00.000Z'),
       ]);
@@ -2100,7 +2151,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         pages: [[joinedWith(two)]],
         held: [{ joiningId: 'j1', recipientId: 'rec', receiptOn: null }],
       });
-      expect(await h.service.raise(NOW)).toEqual({ raised: 0, noFee: 0 });
+      expect(await h.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 0,
+        noFee: 0,
+      });
       expect(h.created).not.toHaveBeenCalled();
     });
 
@@ -2109,12 +2163,12 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
         rules: [receiptsRule],
         pages: [[joinedWith(null)]],
       });
-      expect((await none.service.raise(NOW)).raised).toBe(0);
+      expect((await none.service.raise(AGENCY_ID, NOW)).raised).toBe(0);
       const noBasis = harness({
         rules: [{ ...receiptsRule, basisPoints: null }],
         pages: [[joinedWith(two)]],
       });
-      expect((await noBasis.service.raise(NOW)).raised).toBe(0);
+      expect((await noBasis.service.raise(AGENCY_ID, NOW)).raised).toBe(0);
     });
 
     it('counts noFee for a part whose fee or amount is below one paisa', async () => {
@@ -2124,7 +2178,10 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           [joinedWith(line(0, [{ day: '2026-11-02', paise: 1_000_000 }]))],
         ],
       });
-      expect(await zeroFee.service.raise(NOW)).toEqual({ raised: 0, noFee: 1 });
+      expect(await zeroFee.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 0,
+        noFee: 1,
+      });
       // 1 paisa of fee at 10% rounds to nothing.
       const tiny = harness({
         rules: [receiptsRule],
@@ -2132,14 +2189,20 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           [joinedWith(line(1, [{ day: '2026-11-02', paise: 1_000_000 }]))],
         ],
       });
-      expect(await tiny.service.raise(NOW)).toEqual({ raised: 0, noFee: 1 });
+      expect(await tiny.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 0,
+        noFee: 1,
+      });
       const paisa = harness({
         rules: [{ ...receiptsRule, basisPoints: 5000 }],
         pages: [
           [joinedWith(line(1, [{ day: '2026-11-02', paise: 1_000_000 }]))],
         ],
       });
-      expect(await paisa.service.raise(NOW)).toEqual({ raised: 1, noFee: 0 });
+      expect(await paisa.service.raise(AGENCY_ID, NOW)).toEqual({
+        raised: 1,
+        noFee: 0,
+      });
       expect(rows(paisa.created)[0]).toMatchObject({
         feePaise: 1,
         amountPaise: 1,

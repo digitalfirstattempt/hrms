@@ -206,6 +206,24 @@ describe('NotificationsService', () => {
     );
   });
 
+  describe('a failing sweep', () => {
+    it('does not 500 the list: every sweep still runs and the page is answered', async () => {
+      raiseFor
+        .mockRejectedValueOnce(new Error('boom'))
+        .mockRejectedValueOnce(new Error('boom'));
+      const page = await service.list(ME, { page: 1, pageSize: 10 });
+      expect(raiseFor).toHaveBeenCalledTimes(8);
+      expect(page.total).toBe(1);
+    });
+
+    it('does not 500 the unread count either', async () => {
+      notification.count.mockResolvedValueOnce(2);
+      raiseFor.mockRejectedValue(new Error('boom'));
+      await expect(service.unreadCount(ME)).resolves.toEqual({ count: 2 });
+      expect(raiseFor).toHaveBeenCalledTimes(8);
+    });
+  });
+
   describe('markRead', () => {
     it("someone else's notification is a 404", async () => {
       notification.findFirst.mockResolvedValueOnce(null);

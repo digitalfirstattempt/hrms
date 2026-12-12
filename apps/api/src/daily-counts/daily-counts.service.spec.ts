@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DAILY_COUNT_ROLES } from '@fa/shared';
+import { Prisma } from '../generated/prisma/client.js';
 import { peopleScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { DailyCountsService } from './daily-counts.service.js';
@@ -353,6 +354,51 @@ describe('DailyCountsService', () => {
         ),
       );
       expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    const p2002 = () =>
+      new Prisma.PrismaClientKnownRequestError('dup', {
+        code: 'P2002',
+        clientVersion: 'test',
+      });
+
+    it('retries once when a racing first save wins the unique (person, day)', async () => {
+      const saved = {
+        id: ROW,
+        day: new Date('2026-11-04T00:00:00Z'),
+        ...counts,
+      };
+      tx.dailyCount.upsert
+        .mockRejectedValueOnce(p2002())
+        .mockResolvedValueOnce(saved);
+      const res = await service.saveMine(
+        recruiter,
+        { day: '2026-11-04', ...counts },
+        NOW,
+      );
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+      expect(tx.dailyCount.upsert).toHaveBeenCalledTimes(2);
+      expect(res.calls).toBe(counts.calls);
+    });
+
+    it('answers 409 with a plain sentence when the retry also collides', async () => {
+      tx.dailyCount.upsert.mockRejectedValue(p2002());
+      await expect(
+        service.saveMine(recruiter, { day: '2026-11-04', ...counts }, NOW),
+      ).rejects.toThrow(
+        new ConflictException(
+          'This day was just saved by someone else. Reload and try again.',
+        ),
+      );
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not retry an error that is not a unique violation', async () => {
+      tx.dailyCount.upsert.mockRejectedValue(new Error('db down'));
+      await expect(
+        service.saveMine(recruiter, { day: '2026-11-04', ...counts }, NOW),
+      ).rejects.toThrow('db down');
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
 
     it('upserts by person and day, and writes the audit row with the Owner as changer for a correction', async () => {

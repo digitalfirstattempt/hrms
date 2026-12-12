@@ -340,10 +340,12 @@ export class IncentiveRaiseService {
     private readonly revisions: FeeRevisionsService,
   ) {}
 
-  async raise(now: Date = new Date()): Promise<RaiseResult> {
+  /** Raises what has matured for one agency's rules and terms: never another agency's. */
+  async raise(agencyId: string, now: Date = new Date()): Promise<RaiseResult> {
     const today = indiaDay(now);
     const rules = await this.prisma.incentiveRule.findMany({
       where: {
+        agencyId,
         archivedAt: null,
         active: true,
         activeFrom: { lte: toDbDate(today) },
@@ -358,7 +360,7 @@ export class IncentiveRaiseService {
         result.noFee += one.noFee;
       }
     }
-    for (const one of await this.raiseTerms(today)) {
+    for (const one of await this.raiseTerms(today, agencyId)) {
       result.raised += one.raised;
       result.noFee += one.noFee;
     }

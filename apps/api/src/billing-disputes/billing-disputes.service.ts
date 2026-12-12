@@ -535,7 +535,7 @@ export class BillingDisputesService {
       });
       return toAttachment(row);
     } catch (error) {
-      await this.storage.remove(key);
+      await this.removeQuietly(key);
       throw error;
     }
   }
@@ -702,5 +702,16 @@ export class BillingDisputesService {
     });
     if (!found) throw new NotFoundException(DISPUTE_NOT_FOUND);
     return found;
+  }
+
+  /** Best effort: a failed cleanup must never hide the error that caused it. */
+  private async removeQuietly(key: string) {
+    try {
+      await this.storage.remove(key);
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete dispute file ${key}: ${(error as Error).message}`,
+      );
+    }
   }
 }

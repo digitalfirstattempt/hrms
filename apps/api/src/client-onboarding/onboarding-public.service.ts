@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -51,6 +52,8 @@ type OpenLink = {
  */
 @Injectable()
 export class OnboardingPublicService {
+  private readonly logger = new Logger(OnboardingPublicService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
@@ -202,7 +205,7 @@ export class OnboardingPublicService {
       });
     } catch (error) {
       // No row points at the file, so it would be an orphan.
-      await this.storage.remove(key);
+      await this.removeQuietly(key);
       throw error;
     }
     return { kind, fileName, sizeBytes: file.size };
@@ -229,5 +232,16 @@ export class OnboardingPublicService {
       throw new NotFoundException(LINK_NOT_AVAILABLE);
     }
     return row;
+  }
+
+  /** Best effort: a failed cleanup must never hide the error that caused it. */
+  private async removeQuietly(key: string) {
+    try {
+      await this.storage.remove(key);
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete onboarding file ${key}: ${(error as Error).message}`,
+      );
+    }
   }
 }
