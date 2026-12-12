@@ -1,4 +1,6 @@
 import {
+  CLIENT_CUSTOM_FIELD_TYPES,
+  type ClientCustomFieldType,
   STAGES,
   SUBMISSION_STATUSES,
   type Page,
@@ -98,6 +100,25 @@ export class SubmissionRejectionReason {
   label: string;
 }
 
+/** One answer to a client's own submission field, with the label and type as they were when it was given (T-2457). */
+export class SubmissionClientFieldAnswer {
+  @ApiProperty({ format: 'uuid' })
+  fieldId: string;
+
+  @ApiProperty()
+  label: string;
+
+  @ApiProperty({
+    enum: CLIENT_CUSTOM_FIELD_TYPES,
+    enumName: 'ClientCustomFieldType',
+  })
+  type: ClientCustomFieldType;
+
+  /** Text as given: a number as digits, a date as `YYYY-MM-DD`, a choice as the option. */
+  @ApiProperty()
+  value: string;
+}
+
 /** A candidate put forward for one requirement, at one pipeline stage. */
 export class SubmissionResponse {
   @ApiProperty({ format: 'uuid' })
@@ -146,6 +167,10 @@ export class SubmissionResponse {
   /** The caller moves to Joined directly (the Owner or the onboarding owner); anyone else sends a request. */
   @ApiProperty()
   confirmsJoined: boolean;
+
+  /** Answers to the client's own fields given when it was put forward, in form order; empty when none (T-2457). */
+  @ApiProperty({ type: [SubmissionClientFieldAnswer] })
+  clientFieldAnswers: SubmissionClientFieldAnswer[];
 }
 
 export class SubmissionPage implements Page<SubmissionResponse> {

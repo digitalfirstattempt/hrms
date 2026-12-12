@@ -1,4 +1,6 @@
 import {
+  CLIENT_CUSTOM_FIELD_ANSWER_MAX,
+  CLIENT_CUSTOM_FIELDS_MAX,
   INTERVIEW_MODES,
   INTERVIEW_TIME_PATTERN,
   MAX_PRESCREEN_QUESTIONS,
@@ -14,13 +16,34 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  isUUID,
   Matches,
   MaxLength,
+  ValidateBy,
   ValidateNested,
 } from 'class-validator';
 import { trimOrNull } from '../../common/text.js';
 import { INTERVIEW_TIME_MESSAGE } from '../../interviews/dto/create-interview.dto.js';
 import { PrescreenAnswerDto } from '../../prescreening/dto/prescreen-answer.dto.js';
+
+const ANSWERS_MESSAGE = `Send the client's field answers as text by field, at most ${CLIENT_CUSTOM_FIELDS_MAX}, each up to ${CLIENT_CUSTOM_FIELD_ANSWER_MAX} characters.`;
+
+/** A plain object of field id to text answer, small enough to be one client's fields (T-2457). */
+export function isClientFieldAnswerMap(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const entries = Object.entries(value);
+  return (
+    entries.length <= CLIENT_CUSTOM_FIELDS_MAX &&
+    entries.every(
+      ([id, answer]) =>
+        isUUID(id) &&
+        typeof answer === 'string' &&
+        answer.length <= CLIENT_CUSTOM_FIELD_ANSWER_MAX,
+    )
+  );
+}
 
 /** `POST /submissions`: put a candidate forward for a requirement. It starts at Interested. */
 export class CreateSubmissionDto {
@@ -75,4 +98,26 @@ export class CreateSubmissionDto {
   @IsString()
   @MaxLength(200, { message: 'Keep the interviewer name to 200 characters.' })
   interviewerName?: string | null;
+
+  /**
+   * Answers to the client's own submission fields (T-2457, D-22457), keyed by field id. Required ones must be answered
+   * on the staff path; answers to archived or unknown fields are ignored. Blank text is no answer.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: {
+      type: 'string',
+      maxLength: CLIENT_CUSTOM_FIELD_ANSWER_MAX,
+    },
+    description: 'Field id to answer text.',
+  })
+  @IsOptional()
+  @ValidateBy(
+    {
+      name: 'isClientFieldAnswerMap',
+      validator: { validate: isClientFieldAnswerMap },
+    },
+    { message: ANSWERS_MESSAGE },
+  )
+  clientFieldAnswers?: Record<string, string>;
 }

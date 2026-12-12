@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { clientAnswerRows } from "./interested-flow";
 import { OfferLetterSection } from "./offer-letter-section";
 import { EditRemarkDialog, type RemarkTarget } from "./edit-remark-dialog";
 import { useEarlierAttempts, useStageChanges, useStageRemarkEdits, useSubmission, type Submission } from "./queries";
@@ -131,6 +132,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
             </div>
           ))}
         </dl>
+        <ClientAnswers answers={sub.clientFieldAnswers} />
         {canPrepareOfferLetter(me.role) && <OfferLetterSection submission={sub} />}
         <StageHistory submissionId={sub.id} />
         <EarlierAttempts submissionId={sub.id} />
@@ -272,3 +274,23 @@ function RemarkEdits({ submissionId, changeId, count }: { submissionId: string; 
   );
 }
 
+
+/** The answers to the client's own submission fields given when the candidate was put forward (T-2457), read-only. */
+function ClientAnswers({ answers }: { answers: Submission["clientFieldAnswers"] }) {
+  if (answers.length === 0) return null;
+  return (
+    <section aria-labelledby="client-answers-heading" className="grid gap-2">
+      <h3 id="client-answers-heading" className="text-overline text-muted-foreground uppercase">
+        Client&apos;s questions
+      </h3>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+        {clientAnswerRows(answers).map((row, index) => (
+          <div key={`${row.label}-${index}`} className="contents">
+            <dt className="text-muted-foreground">{row.label}</dt>
+            <dd className="break-words">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}

@@ -17,6 +17,7 @@ import {
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { inAgency } from '../common/agency.js';
+import { CLIENT_CUSTOM_FIELD_SELECT } from '../clients/client-custom-field-select.js';
 import { applyFilledRule } from './filled-rule.js';
 import {
   assignableScope,
@@ -97,6 +98,12 @@ describe('requirementSelect (T-206)', () => {
         code: true,
         name: true,
         requiredSubmissionFields: true,
+        submissionCustomFields: {
+          where: { archivedAt: null },
+          select: CLIENT_CUSTOM_FIELD_SELECT,
+          orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+          take: 20,
+        },
         sourcingFeePaise: fee,
         sourcingFeeBasisPoints: fee,
         sourcingFeeCtcBasis: fee,
@@ -302,6 +309,32 @@ describe('RequirementsService rules', () => {
       new ConflictException(CLIENT_NOT_APPROVED_FOR_REQUIREMENT),
     );
     expect(prisma.requirement.create).not.toHaveBeenCalled();
+  });
+
+  it('a Recruiter reads the client’s live submission fields in form order (T-2457)', async () => {
+    const fields = [
+      {
+        id: id(40),
+        label: 'Shift',
+        type: 'CHOICE',
+        options: ['Day', 'Night'],
+        required: true,
+        position: 0,
+      },
+    ];
+    prisma.requirement.findFirst.mockResolvedValueOnce({
+      ...row,
+      client: { ...row.client, submissionCustomFields: fields },
+    });
+    const seen = await service.findOne(caller('RECRUITER'), id(20));
+    expect(seen.client).toMatchObject({ submissionCustomFields: fields });
+    const select = prisma.requirement.findFirst.mock.calls[0][0].select;
+    expect(select.client.select.submissionCustomFields).toEqual({
+      where: { archivedAt: null },
+      select: CLIENT_CUSTOM_FIELD_SELECT,
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      take: 20,
+    });
   });
 
   describe('a new requirement cannot start On hold or Closed without the Owner (T-1734)', () => {

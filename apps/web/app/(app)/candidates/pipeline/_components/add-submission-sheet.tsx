@@ -11,6 +11,7 @@ import {
 } from "@fa/shared";
 import { toast } from "sonner";
 import { PrescreenAnswers, firstUnanswered, usePrescreenQuestions } from "@/components/patterns/prescreen-answers";
+import { ClientFieldInputs } from "@/components/patterns/client-field-inputs";
 import { ClientPicker } from "@/components/patterns/client-picker";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
@@ -26,7 +27,18 @@ import { interviewTimeValue, todayInIndia } from "@/lib/datetime";
 import { useCan } from "@/lib/permissions";
 import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { useUpdateCandidate, useUploadResume } from "../../_components/queries";
-import { fieldInputsBody, flowStep, interviewProblem, missingFieldsOf, stepShown, type FieldInputs } from "./interested-flow";
+import {
+  clientAnswersBody,
+  clientFieldErrors,
+  clientFieldsAnswered,
+  clientFieldsOf,
+  fieldInputsBody,
+  flowStep,
+  interviewProblem,
+  missingFieldsOf,
+  stepShown,
+  type FieldInputs,
+} from "./interested-flow";
 import { InterviewInputs } from "./interview-inputs";
 import { useCandidateFields, useCandidateOptions, useCreateSubmission, useDuplicateCheck, type Submission } from "./queries";
 
@@ -92,6 +104,9 @@ function AddForm({
   // What is typed for the client's fields the candidate lacks (T-2356), and the sentence per field that is not right.
   const [inputs, setInputs] = useState<FieldInputs>({});
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ClientSubmissionField, string>>>({});
+  // Answers to the client's own submission fields (T-2457), by field id, and the sentence per field that blocks.
+  const [clientAnswers, setClientAnswers] = useState<Record<string, string>>({});
+  const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
   // Optional round 1: a day, a time (empty = not known yet, T-2157) and the mode.
   const [interviewDay, setInterviewDay] = useState("");
   const [interviewTime, setInterviewTime] = useState("");
@@ -109,6 +124,7 @@ function AddForm({
   const step = flowStep({ candidateId: candidate?.id ?? null, interested, clientId: client?.id ?? null, requirementId: requirement?.id ?? null, clientStep: pickClient });
   const candidateFields = useCandidateFields(requirement ? (candidate?.id ?? null) : null);
   const missing = requirement ? missingFieldsOf(candidateFields.data, requirement.requiredFields ?? []) : [];
+  const clientFields = clientFieldsOf(requirement);
   // T-2057: only a candidate whose latest contact is Interested can be put forward; the API refuses the rest too.
   const notInterested = duplicates !== undefined && duplicates.lastContactOutcome !== PIPELINE_GATE_OUTCOME;
   const blocked = duplicates?.joined || notInterested || (requirement !== null && duplicates?.alreadyOnThisJob);
@@ -129,7 +145,9 @@ function AddForm({
     if (!questions.data || firstUnanswered(questions.data.items, answers) || missing === null) return;
     const fields = fieldInputsBody(missing, inputs);
     setFieldErrors(fields.errors);
-    if (Object.keys(fields.errors).length > 0) return;
+    const clientProblems = clientFieldErrors(clientFields, clientAnswers);
+    setClientErrors(clientProblems);
+    if (Object.keys(fields.errors).length > 0 || Object.keys(clientProblems).length > 0) return;
     setRefused(null);
     setSaving(true);
     try {
@@ -151,6 +169,7 @@ function AddForm({
         answers: Object.entries(answers)
           .filter(([questionId, answer]) => ids.has(questionId) && answer.trim())
           .map(([questionId, answer]) => ({ questionId, answer })),
+        clientFieldAnswers: clientAnswersBody(clientFields, clientAnswers),
         ...(booking ? { interviewAt: interviewTimeValue(interviewDay, interviewTime), interviewMode: interviewMode || null } : {}),
       },
       {
@@ -208,6 +227,8 @@ function AddForm({
             setRequirement(chosen);
             setRefused(null);
             setAnswers({});
+            setClientAnswers({});
+            setClientErrors({});
             setInputs({});
             setFieldErrors({});
             setTried(false);
@@ -225,6 +246,22 @@ function AddForm({
           onChange={(next) => {
             setInputs((prev) => ({ ...prev, ...next }));
             setFieldErrors({});
+          }}
+        />
+      )}
+      {stepShown(step, "details") && requirement && (
+        <ClientFieldInputs
+          idPrefix="add"
+          fields={clientFields}
+          answers={clientAnswers}
+          errors={clientErrors}
+          onChange={(fieldId, value) => {
+            setClientAnswers((prev) => ({ ...prev, [fieldId]: value }));
+            setClientErrors((prev) => {
+              const next = { ...prev };
+              delete next[fieldId];
+              return next;
+            });
           }}
         />
       )}
@@ -249,7 +286,7 @@ function AddForm({
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || Boolean(blocked) || (requirement !== null && (!questions.data || missing === null))}>
+        <Button type="submit" disabled={pending || Boolean(blocked) || (requirement !== null && (!questions.data || missing === null || !clientFieldsAnswered(clientFields, clientAnswers)))}>
           {pending ? "Adding…" : fixed ? "Add to requirement" : "Add to pipeline"}
         </Button>
       </SheetFooter>

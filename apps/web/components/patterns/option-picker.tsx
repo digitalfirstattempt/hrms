@@ -1,6 +1,6 @@
 "use client";
 
-import type { ClientFeeCtcBasis } from "@fa/shared";
+import type { ClientCustomFieldRule, ClientFeeCtcBasis } from "@fa/shared";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -21,6 +21,8 @@ export type PickerOption = {
   title: string;
   detail: string;
   requiredFields?: string[];
+  /** The client's own submission fields (the requirement picker only, T-2457): asked when the candidate is put forward. */
+  clientFields?: ClientCustomFieldRule[];
   /** A client's fee basis, for the form that follows it (T-2437). Null or missing when it has none or the caller may not read it. */
   feeCtcBasis?: ClientFeeCtcBasis | null;
 };

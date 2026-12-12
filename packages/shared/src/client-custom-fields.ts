@@ -1,0 +1,133 @@
+/**
+ * Per-client submission fields (T-2457, D-22457, CH-27): extra questions the Owner or the client's Manager define for one
+ * client (text, number, date or choice; required or not). Staff answer them when they put a candidate forward to one of that
+ * client's jobs; the API stores the answers on the submission with a label snapshot. The API and the web share this check.
+ */
+export const CLIENT_CUSTOM_FIELD_TYPES = ["TEXT", "NUMBER", "DATE", "CHOICE"] as const;
+export type ClientCustomFieldType = (typeof CLIENT_CUSTOM_FIELD_TYPES)[number];
+
+export const CLIENT_CUSTOM_FIELD_TYPE_LABEL: Record<ClientCustomFieldType, string> = {
+  TEXT: "Text",
+  NUMBER: "Number",
+  DATE: "Date",
+  CHOICE: "Choice",
+};
+
+/** What one edit-log row records (T-2457). */
+export const CLIENT_CUSTOM_FIELD_EDIT_ACTIONS = ["CREATED", "UPDATED", "ARCHIVED"] as const;
+export type ClientCustomFieldEditAction = (typeof CLIENT_CUSTOM_FIELD_EDIT_ACTIONS)[number];
+
+export const CLIENT_CUSTOM_FIELD_EDIT_ACTION_LABEL: Record<ClientCustomFieldEditAction, string> = {
+  CREATED: "Added",
+  UPDATED: "Changed",
+  ARCHIVED: "Removed",
+};
+
+/** Most live fields one client holds. */
+export const CLIENT_CUSTOM_FIELDS_MAX = 20;
+export const CLIENT_CUSTOM_FIELD_LABEL_MAX = 80;
+/** Choices of a CHOICE field, and the length of each. */
+export const CLIENT_CUSTOM_FIELD_OPTIONS_MAX = 20;
+export const CLIENT_CUSTOM_FIELD_OPTION_MAX = 80;
+/** Longest answer of any type. */
+export const CLIENT_CUSTOM_FIELD_ANSWER_MAX = 500;
+
+/** The 400 `code` when a required answer is missing, and when an answer does not fit its field. */
+export const CLIENT_FIELDS_MISSING = "CLIENT_FIELDS_MISSING";
+export const CLIENT_FIELDS_INVALID = "CLIENT_FIELDS_INVALID";
+
+/** The part of a field the answer check reads. */
+export interface ClientCustomFieldRule {
+  id: string;
+  label: string;
+  type: ClientCustomFieldType;
+  options: readonly string[];
+  required: boolean;
+}
+
+/** Answers keyed by field id; an empty or blank string is no answer. */
+export type ClientCustomFieldAnswers = Readonly<Record<string, string | null | undefined>>;
+
+const NUMBER = /^-?\d+(\.\d+)?$/;
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A real calendar day written `YYYY-MM-DD`. */
+function isDay(value: string): boolean {
+  const m = DAY.exec(value);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
+}
+
+/** The trimmed answer, or null when it is missing or blank. */
+export function clientFieldAnswer(answers: ClientCustomFieldAnswers, id: string): string | null {
+  const value = answers[id];
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+/** True when a given (non-blank, trimmed) answer fits the field's type: a plain number, a real day, one of the choices. */
+export function clientFieldAnswerFits(field: Pick<ClientCustomFieldRule, "type" | "options">, value: string): boolean {
+  if (value.length > CLIENT_CUSTOM_FIELD_ANSWER_MAX) return false;
+  switch (field.type) {
+    case "TEXT":
+      return true;
+    case "NUMBER":
+      return NUMBER.test(value);
+    case "DATE":
+      return isDay(value);
+    case "CHOICE":
+      return field.options.includes(value);
+  }
+}
+
+/**
+ * The fields whose answer is missing (required, no answer) and whose answer does not fit (given but wrong), in the
+ * fields' order. Answers to ids not in `fields` (an archived or another client's field) are ignored.
+ */
+export function clientFieldAnswerProblems(
+  fields: readonly ClientCustomFieldRule[],
+  answers: ClientCustomFieldAnswers,
+): { missing: string[]; invalid: string[] } {
+  const missing: string[] = [];
+  const invalid: string[] = [];
+  for (const field of fields) {
+    const value = clientFieldAnswer(answers, field.id);
+    if (value === null) {
+      if (field.required) missing.push(field.id);
+    } else if (!clientFieldAnswerFits(field, value)) {
+      invalid.push(field.id);
+    }
+  }
+  return { missing, invalid };
+}
+
+/** The sentence for the first missing field, or null. */
+export function clientFieldMissingSentence(
+  fields: readonly Pick<ClientCustomFieldRule, "id" | "label">[],
+  missing: readonly string[],
+): string | null {
+  const first = fields.find((f) => f.id === missing[0]);
+  return first ? `This client needs "${first.label}" before a candidate can be put forward. Fill it in.` : null;
+}
+
+/** The sentence for the first answer that does not fit its field, or null. */
+export function clientFieldInvalidSentence(
+  fields: readonly Pick<ClientCustomFieldRule, "id" | "label" | "type">[],
+  invalid: readonly string[],
+): string | null {
+  const first = fields.find((f) => f.id === invalid[0]);
+  if (!first) return null;
+  switch (first.type) {
+    case "NUMBER":
+      return `Enter a number for "${first.label}".`;
+    case "DATE":
+      return `Enter a date for "${first.label}".`;
+    case "CHOICE":
+      return `Choose one of the options for "${first.label}".`;
+    case "TEXT":
+      return `Keep "${first.label}" to ${CLIENT_CUSTOM_FIELD_ANSWER_MAX} characters.`;
+  }
+}

@@ -36,6 +36,9 @@ vi.mock("./client-covers", () => ({ ClientCovers: () => null }));
 vi.mock("./client-submission-fields", () => ({
   ClientSubmissionFields: ({ canSet }: { canSet: boolean }) => <p>{canSet ? "Submission fields editable" : "Submission fields read-only"}</p>,
 }));
+vi.mock("./client-custom-fields", () => ({
+  ClientCustomFields: ({ canEdit }: { canEdit: boolean }) => <p>{canEdit ? "Client fields editable" : "Client fields read-only"}</p>,
+}));
 vi.mock("./client-agreements", () => ({ ClientAgreements: () => null }));
 vi.mock("./client-documents", () => ({ ClientDocuments: () => null }));
 vi.mock("./client-gst-certificate", () => ({ ClientGstCertificate: () => null }));
@@ -107,6 +110,23 @@ describe("ClientDetailSheet required submission fields (T-2322)", () => {
     mocks.role = "TL";
     show();
     expect(screen.getByText("Submission fields read-only")).toBeTruthy();
+  });
+});
+
+describe("ClientDetailSheet client's own submission fields (T-2457)", () => {
+  it("is editable for a Manager and the Owner", () => {
+    show();
+    expect(screen.getByText("Client fields editable")).toBeTruthy();
+    cleanup();
+    mocks.role = "BOSS";
+    show();
+    expect(screen.getByText("Client fields editable")).toBeTruthy();
+  });
+
+  it.each(["TL", "RECRUITER", "ACCOUNTS"])("is not shown (and not loaded) for %s", (role) => {
+    mocks.role = role;
+    show();
+    expect(screen.queryByText(/Client fields/)).toBeNull();
   });
 });
 

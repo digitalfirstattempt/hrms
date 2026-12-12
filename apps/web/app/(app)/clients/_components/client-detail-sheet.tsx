@@ -28,6 +28,7 @@ import { ClientEscalations } from "./client-escalations";
 import { ClientGstCertificate } from "./client-gst-certificate";
 import { ClientHistory } from "./client-history";
 import { ClientRateEscalations } from "./client-rate-escalations";
+import { ClientCustomFields } from "./client-custom-fields";
 import { ClientSubmissionFields } from "./client-submission-fields";
 import { ClientStatusBadge } from "./client-status-badge";
 import { ContractChip } from "./contract-chip";
@@ -208,6 +209,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
         {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
         <ClientContacts clientId={client.id} canWrite={canWrite} />
         <ClientSubmissionFields client={client} canSet={canSetSubmissionFields(me.role) && !archived} />
+        {canSetSubmissionFields(me.role) && <ClientCustomFields clientId={client.id} canEdit={!archived} />}
         {canManage(me.role) && <ClientCovers client={client} canSet={canWrite} />}
         {canReadClientAgreements(me.role) && <ClientGstCertificate clientId={client.id} canWrite={canWrite} />}
         {canReadClientAgreements(me.role) && <ClientAgreements clientId={client.id} canWrite={canWrite} />}

@@ -39,7 +39,13 @@ export function RequirementPicker({ required, clientId, ...props }: PickerProps 
       isPending={isPending}
       options={data?.pages
         .flatMap((page) => page.items)
-        .map((r) => ({ id: r.id, title: r.title, detail: `${requirementCode(r.code)} · ${r.client.name}`, requiredFields: r.client.requiredSubmissionFields }))}
+        .map((r) => ({
+          id: r.id,
+          title: r.title,
+          detail: `${requirementCode(r.code)} · ${r.client.name}`,
+          requiredFields: r.client.requiredSubmissionFields,
+          clientFields: r.client.submissionCustomFields,
+        }))}
       hasMore={hasNextPage}
       onLoadMore={() => void fetchNextPage()}
       isLoadingMore={isFetchingNextPage}

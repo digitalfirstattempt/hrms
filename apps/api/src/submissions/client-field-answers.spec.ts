@@ -1,0 +1,139 @@
+import { BadRequestException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import {
+  clientFieldAnswerSnapshots,
+  clientFieldAnswersOf,
+} from './client-field-answers.js';
+import {
+  CreateSubmissionDto,
+  isClientFieldAnswerMap,
+} from './dto/create-submission.dto.js';
+
+const A = '11111111-1111-4111-8111-111111111111';
+const B = '22222222-2222-4222-8222-222222222222';
+
+const fields = [
+  {
+    id: A,
+    label: 'Shift',
+    type: 'CHOICE' as const,
+    options: ['Day'],
+    required: true,
+  },
+  {
+    id: B,
+    label: 'Years',
+    type: 'NUMBER' as const,
+    options: [],
+    required: false,
+  },
+];
+
+describe('clientFieldAnswerSnapshots (T-2457)', () => {
+  it('returns snapshots in field order, trimmed', () => {
+    expect(
+      clientFieldAnswerSnapshots(fields, { [B]: ' 3 ', [A]: 'Day' }),
+    ).toEqual([
+      { fieldId: A, label: 'Shift', type: 'CHOICE', value: 'Day' },
+      { fieldId: B, label: 'Years', type: 'NUMBER', value: '3' },
+    ]);
+  });
+
+  it('returns null when there are no fields or nothing optional was answered', () => {
+    expect(clientFieldAnswerSnapshots([], { [A]: 'x' })).toBeNull();
+    expect(clientFieldAnswerSnapshots([fields[1]], {})).toBeNull();
+  });
+
+  it('throws 400 with code and ids for a missing required answer before an invalid one', () => {
+    try {
+      clientFieldAnswerSnapshots(fields, { [B]: 'x' });
+      throw new Error('no throw');
+    } catch (e) {
+      expect(e).toBeInstanceOf(BadRequestException);
+      expect((e as BadRequestException).getResponse()).toMatchObject({
+        statusCode: 400,
+        code: 'CLIENT_FIELDS_MISSING',
+        fieldIds: [A],
+      });
+    }
+  });
+
+  it('throws 400 CLIENT_FIELDS_INVALID for an answer that does not fit', () => {
+    expect(() => clientFieldAnswerSnapshots(fields, { [A]: 'Night' })).toThrow(
+      BadRequestException,
+    );
+  });
+});
+
+describe('clientFieldAnswersOf', () => {
+  it('reads a stored list and drops malformed items', () => {
+    expect(
+      clientFieldAnswersOf([
+        { fieldId: A, label: 'Shift', type: 'CHOICE', value: 'Day', extra: 1 },
+        { fieldId: B, label: 'Years', type: 'BOOLEAN', value: 'x' },
+        { fieldId: B, label: 'Years', value: '3' },
+        null,
+        'x',
+      ]),
+    ).toEqual([{ fieldId: A, label: 'Shift', type: 'CHOICE', value: 'Day' }]);
+  });
+
+  it('reads null, an object or any non-list as none', () => {
+    expect(clientFieldAnswersOf(null)).toEqual([]);
+    expect(clientFieldAnswersOf({ [A]: 'x' })).toEqual([]);
+    expect(clientFieldAnswersOf('x')).toEqual([]);
+  });
+});
+
+describe('CreateSubmissionDto.clientFieldAnswers', () => {
+  const base = {
+    candidateId: '33333333-3333-4333-8333-333333333333',
+    requirementId: '44444444-4444-4444-8444-444444444444',
+  };
+  const errorsOf = (body: object) =>
+    validateSync(plainToInstance(CreateSubmissionDto, { ...base, ...body }));
+
+  it('is optional', () => {
+    expect(errorsOf({})).toEqual([]);
+  });
+
+  it('takes field ids to text, blank text included', () => {
+    expect(errorsOf({ clientFieldAnswers: { [A]: 'Day', [B]: '' } })).toEqual(
+      [],
+    );
+    expect(errorsOf({ clientFieldAnswers: {} })).toEqual([]);
+  });
+
+  it.each([
+    ['a list', ['Day']],
+    ['a string', 'Day'],
+    ['a key that is not an id', { shift: 'Day' }],
+    ['a value that is not text', { [A]: 3 }],
+    ['a null value', { [A]: null }],
+    ['an over-long answer', { [A]: 'x'.repeat(501) }],
+    [
+      'more answers than a client can have fields',
+      Object.fromEntries(
+        Array.from({ length: 21 }, (_, i) => [
+          `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+          'x',
+        ]),
+      ),
+    ],
+  ])('refuses %s', (_, value) => {
+    const errors = errorsOf({ clientFieldAnswers: value });
+    expect(errors).toHaveLength(1);
+    expect(errors[0].property).toBe('clientFieldAnswers');
+  });
+
+  it('accepts exactly the max number of answers', () => {
+    const answers = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [
+        `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+        'x',
+      ]),
+    );
+    expect(isClientFieldAnswerMap(answers)).toBe(true);
+  });
+});

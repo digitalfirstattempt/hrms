@@ -87,6 +87,7 @@ model Agency {
   retentionPolicies              RetentionPolicy[]
   retentionRuns                  RetentionRun[]
   customFields                   CustomField[]
+  clientCustomFields             ClientCustomField[]
   customFieldChanges             CustomFieldChange[]
   candidateCustomValueChanges    CandidateCustomValueChange[]
   scheduledReports               ScheduledReport[]
@@ -1011,6 +1012,7 @@ model User {
   clientApprovalChangesMade        ClientApprovalChange[]               @relation("ClientApprovalChangeBy")
   clientFeeEditsMade               ClientFeeEdit[]                      @relation("ClientFeeEditBy")
   clientSubmissionFieldEditsMade   ClientSubmissionFieldEdit[]          @relation("ClientSubmissionFieldEditBy")
+  clientCustomFieldEditsMade       ClientCustomFieldEdit[]              @relation("ClientCustomFieldEditBy")
   clientCommercialEditsMade        ClientCommercialEdit[]               @relation("ClientCommercialEditBy")
   clientEscalationsRaised          ClientEscalation[]                   @relation("ClientEscalationRaisedBy")
   clientEscalationsResolved        ClientEscalation[]                   @relation("ClientEscalationResolvedBy")
@@ -1686,56 +1688,59 @@ model Client {
   createdAt                DateTime                @default(now())
   updatedAt                DateTime                @updatedAt
 
-  manager                  User                            @relation("ClientManager", fields: [managerId], references: [id])
-  onboardingOwner          User?                           @relation("ClientOnboardingOwner", fields: [onboardingOwnerId], references: [id])
-  createdBy                User                            @relation("ClientCreatedBy", fields: [createdById], references: [id])
-  archivedBy               User?                           @relation("ClientArchivedBy", fields: [archivedById], references: [id])
-  approvalDecidedBy        User?                           @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
-  approvalChanges          ClientApprovalChange[]
-  feeEdits                 ClientFeeEdit[]
-  submissionFieldEdits     ClientSubmissionFieldEdit[]
-  commercialEdits          ClientCommercialEdit[]
-  requirements             Requirement[]
-  contacts                 ClientContact[]
-  agreements               ClientAgreement[]
-  deposits                 ClientDeposit[]
-  invoices                 Invoice[]
-  invoiceDrafts            InvoiceDraft[]
-  receipts                 Receipt[]
-  changes                  ClientChange[]
-  commercialSnapshots      ClientCommercialSnapshot[]
-  feeRevisions             ClientFeeRevision[]
-  fundingPromises          ClientFundingPromise[]
-  notifications            Notification[]
-  rateEscalations          ClientRateEscalation[]
-  billingMinimums          ClientBillingMinimum[]
-  billingMinimumExceptions ClientBillingMinimumException[]
-  billingMinimumChanges    ClientBillingMinimumChange[]
-  billingMinimumRequests   ClientBillingMinimumRequest[]
-  siteBilling              ClientSiteBilling?
-  billingSites             ClientBillingSite[]
+  manager                    User                            @relation("ClientManager", fields: [managerId], references: [id])
+  onboardingOwner            User?                           @relation("ClientOnboardingOwner", fields: [onboardingOwnerId], references: [id])
+  createdBy                  User                            @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  archivedBy                 User?                           @relation("ClientArchivedBy", fields: [archivedById], references: [id])
+  approvalDecidedBy          User?                           @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
+  approvalChanges            ClientApprovalChange[]
+  feeEdits                   ClientFeeEdit[]
+  submissionFieldEdits       ClientSubmissionFieldEdit[]
+  /// Extra questions asked when a candidate is put forward to this client (T-2457, D-22457).
+  submissionCustomFields     ClientCustomField[]
+  submissionCustomFieldEdits ClientCustomFieldEdit[]
+  commercialEdits            ClientCommercialEdit[]
+  requirements               Requirement[]
+  contacts                   ClientContact[]
+  agreements                 ClientAgreement[]
+  deposits                   ClientDeposit[]
+  invoices                   Invoice[]
+  invoiceDrafts              InvoiceDraft[]
+  receipts                   Receipt[]
+  changes                    ClientChange[]
+  commercialSnapshots        ClientCommercialSnapshot[]
+  feeRevisions               ClientFeeRevision[]
+  fundingPromises            ClientFundingPromise[]
+  notifications              Notification[]
+  rateEscalations            ClientRateEscalation[]
+  billingMinimums            ClientBillingMinimum[]
+  billingMinimumExceptions   ClientBillingMinimumException[]
+  billingMinimumChanges      ClientBillingMinimumChange[]
+  billingMinimumRequests     ClientBillingMinimumRequest[]
+  siteBilling                ClientSiteBilling?
+  billingSites               ClientBillingSite[]
   /// Earlier rates of the client's billing sites (T-2111, D-2381).
-  siteRates                ClientSiteRate[]
+  siteRates                  ClientSiteRate[]
   /// The cities the client hires for (T-2051, D-2130); the list and the city search read them.
-  locations                ClientLocation[]
+  locations                  ClientLocation[]
   /// The GST certificate's files, versioned (T-1701, D-2131). The highest version is current.
-  gstCertificates          ClientGstCertificate[]
+  gstCertificates            ClientGstCertificate[]
   /// The client's own papers: PAN, incorporation, address proof, other (T-2346, D-22346).
-  documents                ClientDocument[]
-  siteBillingChanges       ClientSiteBillingChange[]
-  staffingExtras           StaffingExtra[]
-  extraDefaults            ClientExtraDefault[]
-  staffingExtraChanges     StaffingExtraChange[]
-  escalations              ClientEscalation[]
-  deployments              EmployeeDeployment[]
+  documents                  ClientDocument[]
+  siteBillingChanges         ClientSiteBillingChange[]
+  staffingExtras             StaffingExtra[]
+  extraDefaults              ClientExtraDefault[]
+  staffingExtraChanges       StaffingExtraChange[]
+  escalations                ClientEscalation[]
+  deployments                EmployeeDeployment[]
   /// Incentive rules limited to this client (T-783, D-119).
-  incentiveRules           IncentiveRule[]                 @relation("IncentiveRuleClient")
+  incentiveRules             IncentiveRule[]                 @relation("IncentiveRuleClient")
   /// The onboarding submission this client was approved from, if any (T-830, D-324).
-  onboardingSubmission     ClientOnboardingSubmission?
-  prospect                 ClientProspect?
-  inquiries                ClientInquiry[]
-  inquiryRoute             ClientInquiryRoute?
-  inquiryRouteChanges      ClientInquiryRouteChange[]
+  onboardingSubmission       ClientOnboardingSubmission?
+  prospect                   ClientProspect?
+  inquiries                  ClientInquiry[]
+  inquiryRoute               ClientInquiryRoute?
+  inquiryRouteChanges        ClientInquiryRouteChange[]
 
   onboardingOwnerChanges OnboardingOwnerChange[]
   managerCovers          ClientCover[]
@@ -2000,6 +2005,73 @@ model ClientSubmissionFieldEdit {
   @@index([clientId, createdAt])
   @@index([changedById])
   @@map("client_submission_field_edits")
+}
+
+/// The answer type of a client's own submission field (T-2457, D-22457). Matches CLIENT_CUSTOM_FIELD_TYPES in @fa/shared.
+enum ClientCustomFieldType {
+  TEXT
+  NUMBER
+  DATE
+  CHOICE
+}
+
+/// What one client field edit did (T-2457). Matches CLIENT_CUSTOM_FIELD_EDIT_ACTIONS in @fa/shared.
+enum ClientCustomFieldEditAction {
+  CREATED
+  UPDATED
+  ARCHIVED
+}
+
+/// An extra question one client wants answered when a candidate is put forward to its jobs (T-2457, D-22457, CH-27).
+/// The Owner and the client's Manager keep at most `CLIENT_CUSTOM_FIELDS_MAX` live ones; removing archives it.
+model ClientCustomField {
+  id         String                @id @default(uuid())
+  /// The agency (tenant) of the client, stamped from the caller on create.
+  agencyId   String
+  clientId   String
+  label      String
+  type       ClientCustomFieldType
+  /// The choices of a CHOICE field; empty for the other types.
+  options    String[]              @default([])
+  required   Boolean               @default(false)
+  /// Order on the form, lowest first.
+  position   Int                   @default(0)
+  archivedAt DateTime?
+  createdAt  DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
+
+  agency Agency                  @relation(fields: [agencyId], references: [id])
+  client Client                  @relation(fields: [clientId], references: [id])
+  edits  ClientCustomFieldEdit[]
+
+  @@unique([clientId, label], where: raw("\"archivedAt\" IS NULL"))
+  @@index([agencyId])
+  @@index([clientId, position])
+  @@map("client_custom_fields")
+}
+
+/// One add, change or removal of a client's own submission field (T-2457): who, when, before and after. Append-only,
+/// written in the same transaction as the change.
+model ClientCustomFieldEdit {
+  id          String                      @id @default(uuid())
+  clientId    String
+  fieldId     String
+  action      ClientCustomFieldEditAction
+  /// The field before and after (`{ label, type, options, required, position }`); null before a create.
+  before      Json?
+  after       Json?
+  reason      String?
+  changedById String
+  createdAt   DateTime                    @default(now())
+
+  client    Client            @relation(fields: [clientId], references: [id])
+  field     ClientCustomField @relation(fields: [fieldId], references: [id])
+  changedBy User              @relation("ClientCustomFieldEditBy", fields: [changedById], references: [id])
+
+  @@index([clientId, createdAt])
+  @@index([fieldId])
+  @@index([changedById])
+  @@map("client_custom_field_edits")
 }
 
 /// One changed commercial field of a client (T-1914, D-1914): who, when, before and after, as text. One row per field.
@@ -3112,23 +3184,27 @@ model CandidateContactReversal {
 
 /// A candidate put forward for one requirement. Holds the pipeline stage.
 model Submission {
-  id                String            @id @default(uuid())
-  candidateId       String
-  requirementId     String
+  id                 String            @id @default(uuid())
+  candidateId        String
+  requirementId      String
   /// Recruiter working this submission. Recruiter data scope filters on it.
-  ownerId           String
-  stage             Stage             @default(INTERESTED)
+  ownerId            String
+  stage              Stage             @default(INTERESTED)
   /// The status within `stage` (T-1904, D-2280): one of the stage's `SUBMISSION_STATUS_STAGE` entries or null.
   /// Written only by `moveStage`, which clears it on every move that names none.
-  status            SubmissionStatus?
+  status             SubmissionStatus?
   /// The agency's own column inside `stage` (T-2456, D-22456), null = the stage's base column. Written only by
   /// `moveStage`, which clears it on every move that names none; the composite key keeps its kind equal to `stage`.
-  customStageId     String?
+  customStageId      String?
   /// Why it was dropped, from the catalog (T-882, F-149); set only while `stage` is DROPPED (CHECK), never required.
-  rejectionReasonId String?
-  archivedAt        DateTime?
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  rejectionReasonId  String?
+  /// Answers to the client's own submission fields when it was put forward (T-2457, D-22457): a list of
+  /// `{ fieldId, label, type, value }`, the label and type copied so the answers still read after the field changes.
+  /// Null when the client had no fields or the path did not ask them (vendor portal, imports).
+  clientFieldAnswers Json?
+  archivedAt         DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 
   customStage      PipelineCustomStage?    @relation(fields: [customStageId, stage], references: [id, kind], onDelete: Restrict, onUpdate: Restrict)
   candidate        Candidate               @relation(fields: [candidateId], references: [id])
