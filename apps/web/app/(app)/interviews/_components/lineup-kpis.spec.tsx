@@ -1,70 +1,95 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { InterviewCounts } from "@/lib/interviews";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { LineupKpis } from "./lineup-kpis";
-import type { LineupStatus } from "./status-tabs";
+import { interviewKpiHref, type InterviewKpi } from "./status-tabs";
 
 beforeEach(installDomPolyfills);
 afterEach(cleanup);
 
-const hrefFor = (status: LineupStatus) => `/interviews?status=${status}`;
-const strip = () => screen.getByRole("group", { name: "Interview numbers: Upcoming" });
+const hrefFor = (kpi: InterviewKpi) => interviewKpiHref(kpi, "2026-12-09");
+const strip = () => screen.getByRole("group", { name: "Interview numbers" });
 
-function show(counts: Partial<Record<LineupStatus, number>>, failed: LineupStatus[] = []) {
-  return render(<LineupKpis scope="Upcoming" counts={counts} failed={new Set(failed)} hrefFor={hrefFor} />);
+const COUNTS: InterviewCounts = {
+  today: 4,
+  thisWeek: 12,
+  upcoming: 9,
+  pending: 3,
+  selected: 5,
+  noShow: 1,
+  previous: { today: 2, thisWeek: 12, selected: 0, noShow: 2 },
+};
+
+function show(counts: InterviewCounts | undefined, failed = false) {
+  return render(<LineupKpis counts={counts} failed={failed} hrefFor={hrefFor} />);
 }
 
-describe("LineupKpis", () => {
-  it("shows one card per KPI status, each a link to the tab it counts", () => {
-    show({ SCHEDULED: 9, PENDING: 3, NO_SHOW: 1, SELECTED: 5 });
+describe("LineupKpis (T-2462)", () => {
+  it("shows six cards in order, each a link to the view it counts", () => {
+    show(COUNTS);
     const links = within(strip()).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
-      "/interviews?status=SCHEDULED",
-      "/interviews?status=PENDING",
-      "/interviews?status=NO_SHOW",
-      "/interviews?status=SELECTED",
+      "/interviews?when=TODAY",
+      "/interviews?when=WEEK",
+      "/interviews",
+      "/interviews?when=PAST&status=PENDING",
+      "/interviews?when=PAST&status=SELECTED&from=2026-12-07&to=2026-12-13",
+      "/interviews?when=PAST&status=NO_SHOW&from=2026-12-07&to=2026-12-13",
     ]);
-    expect(within(links[0]!).getByText("Scheduled")).toBeTruthy();
-    expect(within(links[0]!).getByText("9")).toBeTruthy();
-    expect(within(links[1]!).getByText("Pending")).toBeTruthy();
-    expect(within(links[1]!).getByText("3")).toBeTruthy();
-    expect(within(links[2]!).getByText("No show")).toBeTruthy();
-    expect(within(links[3]!).getByText("Selected")).toBeTruthy();
-    expect(within(links[3]!).getByText("5")).toBeTruthy();
+    const cards: [string, string][] = [
+      ["Today", "4"],
+      ["This week", "12"],
+      ["Upcoming", "9"],
+      ["Pending outcome", "3"],
+      ["Selected", "5"],
+      ["No show", "1"],
+    ];
+    cards.forEach(([label, value], i) => {
+      expect(within(links[i]!).getByText(label)).toBeTruthy();
+      expect(within(links[i]!).getByText(value)).toBeTruthy();
+    });
   });
 
-  it("names the time choice its numbers are for (T-2395)", () => {
-    render(<LineupKpis scope="Past" counts={{}} failed={new Set()} hrefFor={hrefFor} />);
-    expect(screen.getByRole("group", { name: "Interview numbers: Past" })).toBeTruthy();
-    expect(screen.queryByRole("group", { name: /every date/ })).toBeNull();
+  it("draws the change against yesterday and last week, and none for Upcoming and Pending", () => {
+    show(COUNTS);
+    const links = within(strip()).getAllByRole("link");
+    expect(within(links[0]!).getByText("up 100% vs yesterday")).toBeTruthy();
+    expect(within(links[1]!).getByText("no change vs last week")).toBeTruthy();
+    expect(links[2]!.querySelector("[data-direction]")).toBeNull();
+    expect(links[3]!.querySelector("[data-direction]")).toBeNull();
+    // A previous 0 gives the direction without a percentage.
+    expect(within(links[4]!).getByText("up vs last week")).toBeTruthy();
+    expect(within(links[5]!).getByText("down 50% vs last week")).toBeTruthy();
   });
 
-  it("shows a zero as 0, not as loading", () => {
-    show({ SCHEDULED: 0, PENDING: 0, NO_SHOW: 0, SELECTED: 0 });
-    expect(within(strip()).getAllByText("0")).toHaveLength(4);
+  it("shows zeros as 0 with a flat change, not as loading", () => {
+    show({ today: 0, thisWeek: 0, upcoming: 0, pending: 0, selected: 0, noShow: 0, previous: { today: 0, thisWeek: 0, selected: 0, noShow: 0 } });
+    expect(within(strip()).getAllByText("0")).toHaveLength(6);
     expect(strip().querySelector('[data-slot="skeleton"]')).toBeNull();
+    expect(within(strip()).getAllByText(/^no change/)).toHaveLength(4);
   });
 
-  it("shows a skeleton and no number while a count loads", () => {
-    show({ SCHEDULED: 9 });
-    expect(within(strip()).getByText("9")).toBeTruthy();
-    expect(strip().querySelectorAll('[data-slot="skeleton"]')).toHaveLength(3);
+  it("shows a skeleton on every card and no change line while the counts load", () => {
+    show(undefined);
+    expect(strip().querySelectorAll('[data-slot="skeleton"]')).toHaveLength(6);
+    expect(strip().querySelector("[data-direction]")).toBeNull();
     expect(within(strip()).queryByText("Time passed, no result yet")).toBeNull();
   });
 
-  it("says so on the card whose count failed, and only there", () => {
-    show({ SCHEDULED: 9, NO_SHOW: 1, SELECTED: 5 }, ["PENDING"]);
-    expect(within(strip()).getAllByText(/load this number/)).toHaveLength(1);
+  it("says so on every card when the counts could not be read", () => {
+    show(undefined, true);
+    expect(within(strip()).getAllByText(/load this number/)).toHaveLength(6);
     expect(strip().querySelector('[data-slot="skeleton"]')).toBeNull();
   });
 
   it("explains Pending and tints it only while something waits", () => {
-    const { unmount } = show({ SCHEDULED: 9, PENDING: 2, NO_SHOW: 1, SELECTED: 5 });
+    const { unmount } = show(COUNTS);
     expect(within(strip()).getByText("Time passed, no result yet")).toBeTruthy();
     expect(strip().querySelectorAll(".border-warning\\/50")).toHaveLength(1);
     unmount();
-    show({ SCHEDULED: 9, PENDING: 0, NO_SHOW: 1, SELECTED: 5 });
+    show({ ...COUNTS, pending: 0 });
     expect(strip().querySelectorAll(".border-warning\\/50")).toHaveLength(0);
   });
 });

@@ -12,12 +12,19 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: nav.replace }),
 }));
 
-const hooks = vi.hoisted(() => ({ useCurrentUser: vi.fn(), useInterviews: vi.fn(), useInterviewTotals: vi.fn(), useLineupCounts: vi.fn() }));
+const hooks = vi.hoisted(() => ({
+  useCurrentUser: vi.fn(),
+  useInterviews: vi.fn(),
+  useInterviewTotals: vi.fn(),
+  useLineupCounts: vi.fn(),
+  useInterviewCounts: vi.fn(),
+}));
 vi.mock("@/lib/session", () => ({ useCurrentUser: hooks.useCurrentUser }));
 vi.mock("@/lib/interviews", () => ({
   useInterviews: hooks.useInterviews,
   useInterviewTotals: hooks.useInterviewTotals,
   useLineupCounts: hooks.useLineupCounts,
+  useInterviewCounts: hooks.useInterviewCounts,
 }));
 vi.mock("./interview-sheet", () => ({ InterviewSheet: ({ open }: { open: boolean }) => (open ? <div>sheet open</div> : null) }));
 vi.mock("./interview-week", () => ({ InterviewWeek: () => <div>week view</div> }));
@@ -36,17 +43,22 @@ const page = (items: Row[], total = items.length, at = 1) => ({ items, total, pa
 /** The totals in the order of `lineupTotalFilters`: All, Scheduled, Pending, Completed, No show, Selected, Rejected. */
 const TOTALS = [40, 9, 3, 12, 1, 5, 2];
 
+/** `GET /interviews/counts` (T-2462). */
+const KPIS = { today: 4, thisWeek: 11, upcoming: 7, pending: 3, selected: 6, noShow: 2, previous: { today: 4, thisWeek: 10, selected: 3, noShow: 2 } };
+
 function setup({
   search = "",
   role = "RECRUITER",
   list = { data: page([{ id: "i1" }], 40), isPending: false, error: null, isFetching: false, isPlaceholderData: false } as Record<string, unknown>,
   totals = TOTALS.map((total) => ({ total, error: false })) as { total: number | undefined; error: boolean }[],
+  kpis = { data: KPIS, isError: false } as { data: typeof KPIS | undefined; isError: boolean },
 } = {}) {
   nav.search = search;
   hooks.useCurrentUser.mockReturnValue({ role });
   hooks.useInterviews.mockReturnValue(list);
   hooks.useInterviewTotals.mockReturnValue(totals);
   hooks.useLineupCounts.mockReturnValue({ data: hooksLineup });
+  hooks.useInterviewCounts.mockReturnValue(kpis);
   render(<InterviewsView />);
   return userEvent.setup();
 }
@@ -64,11 +76,17 @@ const lastReplace = () => nav.replace.mock.calls.at(-1)?.[0] as string | undefin
 
 beforeEach(() => {
   installDomPolyfills();
+  // 9 Dec 2026, 19:00 UTC: already Thursday 10 Dec in India; the India week is 7 to 13 Dec.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-09T19:00:00.000Z"));
   nav.replace.mockReset();
   hooksLineup = { fresh: 2, rescheduled: 1, total: 3 };
   for (const hook of Object.values(hooks)) hook.mockReset();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("InterviewsView: status tabs and counts", () => {
   it("shows All first, six statuses in pipeline order with counts, and the rest under More", () => {
@@ -256,25 +274,75 @@ describe("InterviewsView: the time choice in the header", () => {
   });
 });
 
-describe("InterviewsView: KPI strip", () => {
-  it("links each card to the status tab it counts", () => {
-    setup({ search: "when=TODAY" });
-    const strip = screen.getByRole("group", { name: "Interview numbers: Today" });
+describe("InterviewsView: KPI strip (T-2462)", () => {
+  it("reads the six numbers in one call and links each card to the view it counts", () => {
+    setup({ search: "when=TODAY&status=SELECTED&q=deepa" });
+    expect(hooks.useInterviewCounts).toHaveBeenLastCalledWith(true);
+    const strip = screen.getByRole("group", { name: "Interview numbers" });
     expect(within(strip).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
-      "/interviews?when=TODAY&status=SCHEDULED",
-      "/interviews?when=TODAY&status=PENDING",
-      "/interviews?when=TODAY&status=NO_SHOW",
-      "/interviews?when=TODAY&status=SELECTED",
+      "/interviews?when=TODAY",
+      "/interviews?when=WEEK",
+      "/interviews",
+      "/interviews?when=PAST&status=PENDING",
+      "/interviews?when=PAST&status=SELECTED&from=2026-12-07&to=2026-12-13",
+      "/interviews?when=PAST&status=NO_SHOW&from=2026-12-07&to=2026-12-13",
     ]);
-    expect(within(strip).getByText("9")).toBeTruthy();
-    expect(within(strip).getByText("5")).toBeTruthy();
+    expect(within(strip).getByText("11")).toBeTruthy();
+    expect(within(strip).getByText("up 10% vs last week")).toBeTruthy();
+    expect(within(strip).getByText("up 100% vs last week")).toBeTruthy();
   });
 
-  it("marks the card whose count failed", () => {
-    const totals = TOTALS.map((total, i) => (i === 4 ? { total: undefined, error: true } : { total, error: false }));
-    setup({ totals });
-    const strip = screen.getByRole("group", { name: "Interview numbers: Upcoming" });
-    expect(within(strip).getAllByText(/load this number/)).toHaveLength(1);
+  it("does not take the tab counts for the cards", () => {
+    setup();
+    const strip = screen.getByRole("group", { name: "Interview numbers" });
+    expect(within(strip).queryByText("40")).toBeNull();
+  });
+
+  it("marks every card when the counts failed, and shows skeletons while they load", () => {
+    setup({ kpis: { data: undefined, isError: true } });
+    expect(within(screen.getByRole("group", { name: "Interview numbers" })).getAllByText(/load this number/)).toHaveLength(6);
+    cleanup();
+    setup({ kpis: { data: undefined, isError: false } });
+    expect(screen.getByRole("group", { name: "Interview numbers" }).querySelectorAll('[data-slot="skeleton"]')).toHaveLength(6);
+  });
+});
+
+describe("InterviewsView: a day range from a card (T-2462)", () => {
+  it("narrows the list, the tab counts and the line-up chip to the days, and names them", () => {
+    setup({ search: "when=PAST&status=SELECTED&from=2026-12-07&to=2026-12-13" });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("PAST", 1, 20, true, {
+      outcome: undefined,
+      q: undefined,
+      from: "2026-12-07",
+      to: "2026-12-13",
+      result: "SELECTED",
+    });
+    const [filters] = hooks.useInterviewTotals.mock.calls.at(-1)!;
+    for (const filter of filters) expect(filter).toMatchObject({ from: "2026-12-07", to: "2026-12-13" });
+    expect(screen.getByText("Days")).toBeTruthy();
+  });
+
+  it("sends the range to the line-up chip read", () => {
+    setup({ search: "from=2026-12-07&to=2026-12-13" });
+    expect(hooks.useLineupCounts).toHaveBeenLastCalledWith({ when: "UPCOMING", from: "2026-12-07", to: "2026-12-13" }, true);
+  });
+
+  it("clears the days with Clear and goes back to page 1", async () => {
+    const user = setup({ search: "when=PAST&status=NO_SHOW&from=2026-12-07&to=2026-12-13&page=2" });
+    await user.click(screen.getByRole("button", { name: /Clear\s*days filter/ }));
+    expect(lastReplace()).toBe("/interviews?when=PAST&status=NO_SHOW");
+  });
+
+  it("ignores a broken range", () => {
+    setup({ search: "when=PAST&from=2026-12-13&to=2026-12-07" });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("PAST", 1, 20, true, { outcome: undefined, q: undefined });
+    expect(screen.queryByText("Days")).toBeNull();
+  });
+
+  it("drops the days when the time choice changes", async () => {
+    const user = setup({ search: "when=PAST&status=SELECTED&from=2026-12-07&to=2026-12-13" });
+    await choose(user, "Today");
+    expect(lastReplace()).toBe("/interviews?when=TODAY&status=SELECTED");
   });
 });
 
@@ -289,6 +357,7 @@ describe("InterviewsView: other views and states", () => {
     expect(screen.queryByRole("group", { name: /Interview numbers/ })).toBeNull();
     expect(hooks.useInterviews.mock.calls.at(-1)![3]).toBe(false);
     expect(hooks.useInterviewTotals.mock.calls.at(-1)![1]).toBe(false);
+    expect(hooks.useInterviewCounts.mock.calls.at(-1)![0]).toBe(false);
     expect(whenSelect().textContent).toContain(search === "when=WEEK" ? "Week view" : "Line-up sheet");
   });
 
@@ -324,5 +393,6 @@ describe("InterviewsView: other views and states", () => {
     expect(screen.queryByRole("navigation", { name: "Interview status" })).toBeNull();
     expect(hooks.useInterviews.mock.calls.every((call) => call[3] === false)).toBe(true);
     expect(hooks.useInterviewTotals.mock.calls.every((call) => call[1] === false)).toBe(true);
+    expect(hooks.useInterviewCounts.mock.calls.every((call) => call[0] === false)).toBe(true);
   });
 });

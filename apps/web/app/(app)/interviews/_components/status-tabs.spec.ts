@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { splitTabs } from "@/components/patterns/status-tabs";
 import {
   COUNTED_STATUSES,
-  KPI_STATUSES,
+  INTERVIEW_KPIS,
+  interviewKpiHref,
+  readListRange,
   LINEUP_STATUSES,
   MAX_VISIBLE_TABS,
   legacyResultChanges,
@@ -36,9 +38,8 @@ describe("LINEUP_STATUSES", () => {
     expect(overflow).toEqual(["HOLD", "NOT_INTERESTED", "CANCELLED"]);
   });
 
-  it("counts exactly the statuses in the row, and every KPI card is one of them", () => {
+  it("counts exactly the statuses in the row", () => {
     expect(COUNTED_STATUSES).toEqual(["SCHEDULED", "PENDING", "COMPLETED", "NO_SHOW", "SELECTED", "REJECTED"]);
-    for (const status of KPI_STATUSES) expect(COUNTED_STATUSES).toContain(status);
   });
 });
 
@@ -135,6 +136,53 @@ describe("lineupTotalFilters", () => {
     for (const filter of filters) expect(filter).toMatchObject({ q: "deepa", outcome: "SELECTED" });
     expect(filters.every((f) => f.when === "PAST")).toBe(true);
   });
+});
+
+describe("lineupTotalFilters with a day range (T-2462)", () => {
+  it("narrows every count by the range too", () => {
+    const filters = lineupTotalFilters("PAST", { from: "2026-12-07", to: "2026-12-13" });
+    for (const filter of filters) expect(filter).toMatchObject({ when: "PAST", from: "2026-12-07", to: "2026-12-13" });
+  });
+});
+
+describe("interviewKpiHref (T-2462)", () => {
+  it("opens the list each card counts, in the order of the strip", () => {
+    // 9 Dec 2026 is a Wednesday: the week is 7 to 13 Dec.
+    expect(INTERVIEW_KPIS.map((kpi) => interviewKpiHref(kpi, "2026-12-09"))).toEqual([
+      "/interviews?when=TODAY",
+      "/interviews?when=WEEK",
+      "/interviews",
+      "/interviews?when=PAST&status=PENDING",
+      "/interviews?when=PAST&status=SELECTED&from=2026-12-07&to=2026-12-13",
+      "/interviews?when=PAST&status=NO_SHOW&from=2026-12-07&to=2026-12-13",
+    ]);
+  });
+
+  it("takes a Sunday into the week that started the Monday before", () => {
+    expect(interviewKpiHref("selected", "2026-12-13")).toBe("/interviews?when=PAST&status=SELECTED&from=2026-12-07&to=2026-12-13");
+  });
+
+  it("crosses the month edge for a week spanning November and December", () => {
+    expect(interviewKpiHref("noShow", "2026-12-02")).toBe("/interviews?when=PAST&status=NO_SHOW&from=2026-11-30&to=2026-12-06");
+  });
+
+  it("keeps another pathname", () => {
+    expect(interviewKpiHref("today", "2026-12-09", "/x")).toBe("/x?when=TODAY");
+  });
+});
+
+describe("readListRange (T-2462)", () => {
+  it("reads a valid range", () => {
+    expect(readListRange(search("from=2026-12-07&to=2026-12-13"))).toEqual({ from: "2026-12-07", to: "2026-12-13" });
+    expect(readListRange(search("from=2026-12-07&to=2026-12-07"))).toEqual({ from: "2026-12-07", to: "2026-12-07" });
+  });
+
+  it.each(["", "from=2026-12-07", "to=2026-12-07", "from=2026-12-08&to=2026-12-07", "from=junk&to=2026-12-07", "from=2026-12-07&to=2026-13-40"])(
+    "has no range for %s",
+    (query) => {
+      expect(readListRange(search(query))).toBeUndefined();
+    },
+  );
 });
 
 describe("lineupAllCount", () => {

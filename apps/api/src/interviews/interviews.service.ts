@@ -30,7 +30,14 @@ import {
   interviewWriteScope,
   submissionWriteScope,
 } from '../common/data-scope.js';
-import { indiaDay, indiaDayRange, indiaDayStart } from '../common/date-only.js';
+import {
+  addDays,
+  daysBetween,
+  indiaDay,
+  indiaDayRange,
+  indiaDayStart,
+} from '../common/date-only.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { weekStartOf } from '../dashboard/periods.js';
 import {
   interviewOutcomeWhere,
@@ -67,6 +74,7 @@ import {
 
 export { DROPPED, nextRound, roundTaken } from './schedule-round.js';
 import type { CreateInterviewDto } from './dto/create-interview.dto.js';
+import type { InterviewCountsResponse } from './dto/interview-counts.response.js';
 import type {
   LineupBreakdownBy,
   LineupBreakdownQuery,
@@ -555,6 +563,59 @@ export function timeFilter(
   };
 }
 
+/** The filters `list` takes, without the page. */
+type InterviewFilters = Omit<ListInterviewsQuery, 'page' | 'pageSize'>;
+
+/**
+ * The range of equal length just before `from`..`to` (India days, both included, T-2462): 7 days back to the 7 before,
+ * one day to the day before.
+ */
+export function previousRange(
+  from: string,
+  to: string,
+): { from: string; to: string } {
+  const length = daysBetween(from, to) + 1;
+  return { from: addDays(from, -length), to: addDays(from, -1) };
+}
+
+/** A KPI card of the Lineups strip (T-2462). */
+export type InterviewCountCard = keyof Omit<
+  InterviewCountsResponse,
+  'previous'
+>;
+
+/**
+ * The list query behind each Lineups KPI card (T-2462, D-22462) on India day `today`, now and for the period before
+ * (yesterday, last Monday to Sunday). Each is the query the card's link opens, so its count is that list's total:
+ * Today the Today view, This week the week calendar, Upcoming the Upcoming view, Pending the Past view's Pending tab,
+ * Selected and No show the Past view's tab narrowed to the week. Upcoming and Pending are counts of now (no previous).
+ */
+export function interviewCountQueries(today: string): {
+  current: Record<InterviewCountCard, InterviewFilters>;
+  previous: Record<keyof InterviewCountsResponse['previous'], InterviewFilters>;
+} {
+  const monday = weekStartOf(today);
+  const week = { from: monday, to: addDays(monday, 6) };
+  const lastWeek = previousRange(week.from, week.to);
+  const yesterday = addDays(today, -1);
+  return {
+    current: {
+      today: { when: 'TODAY' },
+      thisWeek: { ...week },
+      upcoming: { when: 'UPCOMING' },
+      pending: { when: 'PAST', result: 'PENDING' },
+      selected: { when: 'PAST', ...week, result: 'SELECTED' },
+      noShow: { when: 'PAST', ...week, status: 'NO_SHOW' },
+    },
+    previous: {
+      today: { from: yesterday, to: yesterday },
+      thisWeek: { ...lastWeek },
+      selected: { when: 'PAST', ...lastWeek, result: 'SELECTED' },
+      noShow: { when: 'PAST', ...lastWeek, status: 'NO_SHOW' },
+    },
+  };
+}
+
 /**
  * Interview rounds (T-305, D-037). Scheduling moves the candidate to Interview scheduled and
  * completing a round to Interview completed, forward only; every change of time or status
@@ -613,15 +674,97 @@ export class InterviewsService {
    */
   async lineup(
     caller: Caller,
-    query: ListInterviewsQuery,
+    query: InterviewFilters,
   ): Promise<InterviewLineupResponse> {
-    const freshFilters = await this.filters(caller, query, 'FRESH');
-    const movedFilters = await this.filters(caller, query, 'RESCHEDULED');
-    const [fresh, rescheduled] = await this.prisma.$transaction([
-      this.prisma.interview.count({ where: { AND: freshFilters.filters } }),
-      this.prisma.interview.count({ where: { AND: movedFilters.filters } }),
-    ]);
-    return { fresh, rescheduled, total: fresh + rescheduled };
+    // T-2462: the range before, of equal length, for the change line; only for a day range (the line-up sheet).
+    const before =
+      query.from && query.to && query.to >= query.from && !query.when
+        ? previousRange(query.from, query.to)
+        : null;
+    const ranges = before ? [query, { ...query, ...before }] : [query];
+    const wheres: Prisma.InterviewWhereInput[] = [];
+    for (const range of ranges) {
+      for (const filters of [
+        await this.filters(caller, range, 'FRESH'),
+        await this.filters(caller, range, 'RESCHEDULED'),
+        await this.filters(caller, { ...range, result: 'SELECTED' }),
+        await this.filters(caller, { ...range, status: 'NO_SHOW' }),
+      ]) {
+        wheres.push({ AND: filters.filters });
+      }
+    }
+    const counts = await this.prisma.$transaction(
+      wheres.map((where) => this.prisma.interview.count({ where })),
+      READ_TRANSACTION,
+    );
+    const at = (i: number) => {
+      const [fresh = 0, rescheduled = 0, selected = 0, noShow = 0] =
+        counts.slice(i * 4, i * 4 + 4);
+      return {
+        fresh,
+        rescheduled,
+        total: fresh + rescheduled,
+        selected,
+        noShow,
+      };
+    };
+    return { ...at(0), previous: before ? { ...before, ...at(1) } : null };
+  }
+
+  /**
+   * The six numbers of the Lineups KPI strip (T-2462) and the period before for Today, This week, Selected and No
+   * show. Each is `count` over the same filters `list` builds for the query of the card's view
+   * (`interviewCountQueries`), so a card equals that list's total for the same caller scope. One snapshot.
+   */
+  async counts(caller: Caller): Promise<InterviewCountsResponse> {
+    const { current: now, previous: before } = interviewCountQueries(
+      indiaDay(new Date()),
+    );
+    const queries = [
+      now.today,
+      now.thisWeek,
+      now.upcoming,
+      now.pending,
+      now.selected,
+      now.noShow,
+      before.today,
+      before.thisWeek,
+      before.selected,
+      before.noShow,
+    ];
+    const wheres: Prisma.InterviewWhereInput[] = [];
+    for (const query of queries) {
+      wheres.push({ AND: (await this.filters(caller, query)).filters });
+    }
+    const [
+      today = 0,
+      thisWeek = 0,
+      upcoming = 0,
+      pending = 0,
+      selected = 0,
+      noShow = 0,
+      lastDay = 0,
+      lastWeek = 0,
+      lastSelected = 0,
+      lastNoShow = 0,
+    ] = await this.prisma.$transaction(
+      wheres.map((where) => this.prisma.interview.count({ where })),
+      READ_TRANSACTION,
+    );
+    return {
+      today,
+      thisWeek,
+      upcoming,
+      pending,
+      selected,
+      noShow,
+      previous: {
+        today: lastDay,
+        thisWeek: lastWeek,
+        selected: lastSelected,
+        noShow: lastNoShow,
+      },
+    };
   }
 
   /**
@@ -725,7 +868,7 @@ export class InterviewsService {
 
   private async filters(
     caller: Caller,
-    query: ListInterviewsQuery,
+    query: InterviewFilters,
     lineup?: 'FRESH' | 'RESCHEDULED',
   ) {
     const filters: Prisma.InterviewWhereInput[] = [
