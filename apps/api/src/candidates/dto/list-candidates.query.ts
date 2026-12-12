@@ -2,7 +2,9 @@ import {
   CANDIDATE_AGE_MAX,
   CANDIDATE_GENDERS,
   CANDIDATE_SOURCES,
+  CONTACT_OUTCOMES,
   STAGES,
+  type ContactOutcome,
   SUBMISSION_STATUSES,
   type CandidateGender,
   type CandidateSource,
@@ -142,6 +144,12 @@ export class ListCandidatesQuery extends PaginationQuery {
   @Transform(({ value }) => value === true || value === 'true')
   @IsBoolean()
   notInterested?: boolean;
+
+  /** Only candidates whose newest contact has this outcome (T-2458, D-22458); within the caller's scope. */
+  @ApiPropertyOptional({ enum: CONTACT_OUTCOMES })
+  @IsOptional()
+  @IsIn(CONTACT_OUTCOMES, { message: 'Choose a valid last outcome.' })
+  lastOutcome?: ContactOutcome;
 
   /** A live custom field (`GET /candidate-fields`) to filter by; needs `customValue` (T-986). */
   @ApiPropertyOptional({ format: 'uuid' })

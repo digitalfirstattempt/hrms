@@ -1,0 +1,62 @@
+"use client";
+
+import { PIPELINE_GATE_OUTCOME, canReengage, type Role } from "@fa/shared";
+import { PhoneCall } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useCurrentUser } from "@/lib/session";
+import { AddSubmissionSheet } from "../pipeline/_components/add-submission-sheet";
+import { LogContactForm } from "./log-contact-form";
+
+/** Whether the row shows Log call (T-2458): the roles that log contacts, on a candidate that is not archived. A hint only; the API checks both. */
+export function logCallShown(role: Role, archivedAt: string | null): boolean {
+  return canReengage(role) && archivedAt === null;
+}
+
+/**
+ * Log call from a candidate list row (T-2458, D-22458): a small dialog with the contact log's form (`POST
+ * /candidates/:id/contacts`), any outcome. After Interested it goes on to Add to requirement for the candidate, like Mark
+ * interested (T-2443). The API refuses a contact inside the cool-down; its sentence shows in the dialog.
+ */
+export function LogCallAction({ candidate }: { candidate: { id: string; name: string; archivedAt: string | null } }) {
+  const me = useCurrentUser();
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  if (!logCallShown(me.role, candidate.archivedAt)) return null;
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className="ml-1 align-middle text-muted-foreground"
+        aria-label={`Log a call with ${candidate.name}`}
+        title="Log call"
+        onClick={() => setOpen(true)}
+      >
+        <PhoneCall />
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Log a call with {candidate.name}</DialogTitle>
+            <DialogDescription>Record how you reached them and what came of it. Interested goes on to pick the requirement.</DialogDescription>
+          </DialogHeader>
+          {open && (
+            <LogContactForm
+              candidateId={candidate.id}
+              idPrefix={`log-call-${candidate.id}`}
+              onLogged={(outcome) => {
+                setOpen(false);
+                if (outcome === PIPELINE_GATE_OUTCOME) setAdding(true);
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      <AddSubmissionSheet open={adding} candidate={{ id: candidate.id, name: candidate.name }} onOpenChange={setAdding} onSaved={() => setAdding(false)} />
+    </>
+  );
+}

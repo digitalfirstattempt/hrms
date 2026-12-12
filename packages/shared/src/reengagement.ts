@@ -87,6 +87,23 @@ export const REENGAGE_CONTACT_FILTER_LABEL: Record<ReengageContactFilter, string
 export const CONTACT_NOTE_MAX = 500;
 
 /**
+ * Outcomes one bulk log may record for many candidates at once (T-2458, D-22458a). Interested is left out (each one goes on
+ * to its own requirement) and so is Do not contact (only the Owner can undo it, so it is confirmed one candidate at a time).
+ */
+export const CONTACT_BULK_OUTCOMES = ["NO_RESPONSE", "NOT_CONNECTED", "CALL_BACK_LATER", "NOT_INTERESTED", "CONTACTED"] as const satisfies readonly ContactOutcome[];
+export type ContactBulkOutcome = (typeof CONTACT_BULK_OUTCOMES)[number];
+
+/** Most candidates one bulk contact log takes (T-2458); the API refuses more with a 400. */
+export const CONTACT_BULK_MAX = 100;
+
+/**
+ * Outcomes the add-candidate wizard can log as the first contact (T-2458, D-22458): every outcome a first call can have.
+ * Do not contact and Connected are left to the contact log, where they are confirmed or followed up.
+ */
+export const CONTACT_WIZARD_OUTCOMES = ["INTERESTED", "NOT_INTERESTED", "CALL_BACK_LATER", "NO_RESPONSE", "NOT_CONNECTED"] as const satisfies readonly ContactOutcome[];
+export type ContactWizardOutcome = (typeof CONTACT_WIZARD_OUTCOMES)[number];
+
+/**
  * Adding a candidate to a job by hand needs their latest contact to be Interested (T-2057, FLOW-029). Vendor-portal
  * submissions, imports, data migration and lead assignment are not held to it: no contact is logged on those paths.
  */

@@ -1,25 +1,13 @@
 "use client";
 
-import {
-  CONTACT_CHANNELS,
-  CONTACT_CHANNEL_LABEL,
-  CONTACT_NOTE_MAX,
-  CONTACT_OUTCOMES,
-  CONTACT_OUTCOME_LABEL,
-  PIPELINE_GATE_OUTCOME,
-  contactNeedsReason,
-  type ContactChannel,
-  type ContactOutcome,
-} from "@fa/shared";
+import { CONTACT_CHANNEL_LABEL, CONTACT_NOTE_MAX, CONTACT_OUTCOME_LABEL, PIPELINE_GATE_OUTCOME } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Pager } from "@/components/patterns/pager";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,7 +15,8 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { AddSubmissionSheet } from "../pipeline/_components/add-submission-sheet";
-import { useCandidateContacts, useLogCandidateContact, useReverseCandidateContact, type CandidateContact } from "./queries";
+import { LogContactForm } from "./log-contact-form";
+import { useCandidateContacts, useReverseCandidateContact, type CandidateContact } from "./queries";
 
 /**
  * The candidate's contact log, newest first, with a form to record a new contact (T-843, F-110, D-183); `onLogged` lets a dialog close itself. Nothing is sent from
@@ -62,7 +51,7 @@ export function CandidateContacts({
         Contact log
       </h3>
       {data && !data.canContact && <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">{data.blockedReason}</p>}
-      {allowed && <LogContact
+      {allowed && <LogContactForm
           candidateId={candidateId}
           onLogged={(outcome) => {
             setPage(1);
@@ -154,102 +143,5 @@ function ReverseDialog({ candidateId, contact, onOpenChange }: { candidateId: st
         </Form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function LogContact({ candidateId, onLogged }: { candidateId: string; onLogged: (outcome: ContactOutcome) => void }) {
-  const log = useLogCandidateContact();
-  const [channel, setChannel] = useState<ContactChannel | "">("");
-  const [outcome, setOutcome] = useState<ContactOutcome | "">("");
-  const [note, setNote] = useState("");
-  const [confirming, setConfirming] = useState(false);
-
-  const needsReason = outcome !== "" && contactNeedsReason(outcome);
-
-  const send = () => {
-    if (!channel || !outcome) return;
-    if (contactNeedsReason(outcome) && note.trim() === "") return;
-    log.mutate(
-      { id: candidateId, channel, outcome, note },
-      {
-        onSuccess: () => {
-          setConfirming(false);
-          setChannel("");
-          setOutcome("");
-          setNote("");
-          onLogged(outcome);
-          toast.success(outcome === PIPELINE_GATE_OUTCOME ? "Contact logged. Now pick the client and requirement." : "Contact logged.");
-        },
-        onError: () => setConfirming(false),
-      },
-    );
-  };
-
-  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (outcome === "DO_NOT_CONTACT") setConfirming(true);
-    else send();
-  };
-
-  return (
-    <Form onSubmit={onSubmit} error={log.error} className="grid gap-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field id="contact-channel" label="How you reached them" required>
-          <Select value={channel} onValueChange={(v) => setChannel(v as ContactChannel)}>
-            <SelectTrigger id="contact-channel" className="w-full">
-              <SelectValue placeholder="Choose" />
-            </SelectTrigger>
-            <SelectContent>
-              {CONTACT_CHANNELS.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {CONTACT_CHANNEL_LABEL[c]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field id="contact-outcome" label="What came of it" required>
-          <Select value={outcome} onValueChange={(v) => setOutcome(v as ContactOutcome)}>
-            <SelectTrigger id="contact-outcome" className="w-full">
-              <SelectValue placeholder="Choose" />
-            </SelectTrigger>
-            <SelectContent>
-              {CONTACT_OUTCOMES.map((o) => (
-                <SelectItem key={o} value={o}>
-                  {CONTACT_OUTCOME_LABEL[o]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-      </div>
-      <Field
-        id="contact-note"
-        label={needsReason ? "Reason" : "Note"}
-        required={needsReason}
-        hint={
-          outcome === "DO_NOT_CONTACT"
-            ? "Say why. Do not contact removes them from this list. Only the Owner can reverse it."
-            : needsReason
-              ? "Say why, like switched off, wrong number or not looking for a change."
-              : "Optional."
-        }
-      >
-        <Textarea id="contact-note" value={note} onChange={(event) => setNote(event.target.value)} maxLength={CONTACT_NOTE_MAX} rows={2} placeholder="What they said, what to do next" />
-      </Field>
-      <FormErrorNote />
-      <Button type="submit" size="sm" className="w-fit" disabled={log.isPending || !channel || !outcome || (needsReason && note.trim() === "")}>
-        {log.isPending ? "Logging…" : "Log contact"}
-      </Button>
-      <ArchiveDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title="Mark this candidate do not contact?"
-        description="They leave the re-engagement list and nobody can log another contact. Only the Owner can reverse it."
-        confirmLabel="Mark do not contact"
-        pending={log.isPending}
-        onConfirm={send}
-      />
-    </Form>
   );
 }

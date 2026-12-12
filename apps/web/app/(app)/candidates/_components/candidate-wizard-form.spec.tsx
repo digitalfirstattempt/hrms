@@ -632,7 +632,7 @@ describe("CandidateWizardForm candidate status (T-2442)", () => {
     await user.click(screen.getByRole("button", { name: "Add candidate" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(SAVED));
     expect(mocks.logContact).toHaveBeenCalledExactlyOnceWith({ id: "c1", channel: "CALL", outcome: "INTERESTED", note: null });
-    expect(mocks.createSubmission).toHaveBeenCalledExactlyOnceWith({ candidateId: "c1", requirementId: "r1", answers: [], interviewAt: "2099-12-01", interviewMode: null });
+    expect(mocks.createSubmission).toHaveBeenCalledExactlyOnceWith({ candidateId: "c1", requirementId: "r1", answers: [], interviewAt: "2099-12-01", interviewMode: null, interviewerName: null, interviewLocation: null });
     expect(mocks.logContact.mock.invocationCallOrder[0]).toBeLessThan(mocks.createSubmission.mock.invocationCallOrder[0] ?? 0);
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Deepa added for Accountant, interview scheduled.");
   });
@@ -683,6 +683,24 @@ describe("CandidateWizardForm candidate status (T-2442)", () => {
     expect(mocks.logContact).toHaveBeenCalledExactlyOnceWith({ id: "c1", channel: "CALL", outcome: "NOT_INTERESTED", note: "Happy where they are" });
     expect(mocks.createSubmission).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Deepa added as Not interested.");
+  });
+
+  it("No response asks for the reason and logs that outcome without a pipeline row (T-2458)", async () => {
+    saves();
+    const user = setupStatus();
+    await toSourceStep(user);
+    await user.click(screen.getByRole("radio", { name: "No response" }));
+    expect(screen.queryByText("Pick Accountant")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(screen.getByText("Give a reason for No response.")).toBeTruthy();
+    await user.type(screen.getByLabelText(/Reason/), "Rang twice");
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(screen.getByRole("region", { name: "Source and resume" }).textContent).toContain("No response (Call)");
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(SAVED));
+    expect(mocks.logContact).toHaveBeenCalledExactlyOnceWith({ id: "c1", channel: "CALL", outcome: "NO_RESPONSE", note: "Rang twice" });
+    expect(mocks.createSubmission).not.toHaveBeenCalled();
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Deepa added as No response.");
   });
 
   it("keeps the candidate when the pipeline step fails: the sentence inline, and Try again adds only the submission", async () => {

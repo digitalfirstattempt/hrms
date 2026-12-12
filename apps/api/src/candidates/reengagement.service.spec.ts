@@ -421,6 +421,125 @@ describe('ReengagementService.log', () => {
   });
 });
 
+describe('ReengagementService.logMany (T-2458, D-22458a)', () => {
+  const C2 = '4f6c9d5e-7a81-4ca3-8def-5a6b7c8d9e0f';
+  const C3 = '5a7dae6f-8b92-4db4-9e0a-6b7c8d9e0f1a';
+  const body = {
+    candidateIds: [CAND, C2],
+    channel: 'CALL' as const,
+    outcome: 'NO_RESPONSE' as const,
+    note: 'Switched off',
+  };
+
+  it('logs the same contact for each candidate as the caller, each under the write scope', async () => {
+    const { prisma, tx, service } = build();
+    const out = await service.logMany(caller, body);
+    expect(out).toEqual({
+      logged: 2,
+      failed: 0,
+      results: [
+        { candidateId: CAND, error: null },
+        { candidateId: C2, error: null },
+      ],
+    });
+    expect(prisma.candidate.findFirst).toHaveBeenNthCalledWith(2, {
+      where: {
+        AND: [{ id: C2 }, candidateWriteScope(caller), { archivedAt: null }],
+      },
+      select: { id: true },
+    });
+    expect(tx.candidateContact.create).toHaveBeenCalledTimes(2);
+    expect(tx.candidateContact.create).toHaveBeenLastCalledWith({
+      data: {
+        candidateId: C2,
+        contactedById: ME,
+        channel: 'CALL',
+        outcome: 'NO_RESPONSE',
+        note: 'Switched off',
+      },
+      select: expect.any(Object),
+    });
+  });
+
+  it('logs a repeated id once', async () => {
+    const { tx, service } = build();
+    const out = await service.logMany(caller, {
+      ...body,
+      candidateIds: [CAND, CAND],
+    });
+    expect(out.results).toEqual([{ candidateId: CAND, error: null }]);
+    expect(tx.candidateContact.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an out-of-scope candidate as not found and goes on with the rest', async () => {
+    const { prisma, tx, service } = build();
+    prisma.candidate.findFirst
+      .mockResolvedValueOnce(null as never)
+      .mockResolvedValue({ id: C2 });
+    const out = await service.logMany(caller, body);
+    expect(out).toEqual({
+      logged: 1,
+      failed: 1,
+      results: [
+        { candidateId: CAND, error: NO_CANDIDATE },
+        { candidateId: C2, error: null },
+      ],
+    });
+    expect(tx.candidateContact.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a blocked candidate (409) with the block sentence', async () => {
+    const { tx, service } = build();
+    tx.candidate.findUnique
+      .mockResolvedValueOnce({ archivedAt: null, vendorId: null })
+      .mockResolvedValueOnce({ archivedAt: null, vendorId: 'v1' })
+      .mockResolvedValue({ archivedAt: null, vendorId: null });
+    const out = await service.logMany(caller, {
+      ...body,
+      candidateIds: [CAND, C2, C3],
+    });
+    expect(out.logged).toBe(2);
+    expect(out.failed).toBe(1);
+    expect(out.results[1]).toEqual({
+      candidateId: C2,
+      error:
+        'This candidate belongs to a partner agency. Approach them through the vendor.',
+    });
+  });
+
+  it('reports a candidate archived before the lock as not found', async () => {
+    const { tx, service } = build();
+    tx.$queryRaw.mockResolvedValueOnce([]);
+    const out = await service.logMany(caller, body);
+    expect(out.results[0]).toEqual({ candidateId: CAND, error: NO_CANDIDATE });
+    expect(out.results[1].error).toBeNull();
+  });
+
+  it('applies the Recruiter write scope (own candidates only)', async () => {
+    const { prisma, service } = build();
+    const recruiter = { ...caller, role: 'RECRUITER' as const };
+    prisma.candidate.findFirst.mockResolvedValue(null as never);
+    const out = await service.logMany(recruiter, body);
+    expect(out.failed).toBe(2);
+    expect(prisma.candidate.findFirst).toHaveBeenCalledWith({
+      where: {
+        AND: [
+          { id: CAND },
+          candidateWriteScope(recruiter),
+          { archivedAt: null },
+        ],
+      },
+      select: { id: true },
+    });
+  });
+
+  it('rethrows an unexpected error instead of reporting it', async () => {
+    const { tx, service } = build();
+    tx.candidateContact.create.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.logMany(caller, body)).rejects.toThrow('db down');
+  });
+});
+
 describe('blockReason', () => {
   const NOW = new Date('2026-12-06T06:00:00.000Z');
 

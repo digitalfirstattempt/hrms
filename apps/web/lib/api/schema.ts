@@ -4468,6 +4468,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidate-contacts/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReengagementController_logMany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/candidates/{candidateId}/contacts/{contactId}/reverse": {
         parameters: {
             query?: never;
@@ -17607,6 +17623,12 @@ export interface components {
             contactBlockedUntil: string | null;
             job: components["schemas"]["CandidateDropJob"] | null;
         };
+        CandidateLastContact: {
+            /** @enum {string} */
+            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED";
+            /** Format: date-time */
+            createdAt: string;
+        };
         CandidateResponse: {
             /** Format: uuid */
             id: string;
@@ -17647,6 +17669,7 @@ export interface components {
             /** Format: date-time */
             archivedAt: string | null;
             drop?: components["schemas"]["CandidateDropResponse"] | null;
+            lastContact?: components["schemas"]["CandidateLastContact"] | null;
         };
         CandidatePage: {
             items: components["schemas"]["CandidateResponse"][];
@@ -18047,6 +18070,24 @@ export interface components {
             outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED";
             /** @example Phone switched off, will try again tomorrow. */
             note?: string | null;
+        };
+        BulkCandidateContactDto: {
+            candidateIds: string[];
+            /** @enum {string} */
+            channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
+            /** @enum {string} */
+            outcome: "NO_RESPONSE" | "NOT_CONNECTED" | "CALL_BACK_LATER" | "NOT_INTERESTED" | "CONTACTED";
+            note: string;
+        };
+        BulkContactResult: {
+            /** Format: uuid */
+            candidateId: string;
+            error: string | null;
+        };
+        BulkContactResponse: {
+            logged: number;
+            failed: number;
+            results: components["schemas"]["BulkContactResult"][];
         };
         ReverseCandidateContactDto: {
             /** @example Candidate asked to hear from us again. */
@@ -38432,6 +38473,7 @@ export interface operations {
                 createdFrom?: string;
                 createdTo?: string;
                 notInterested?: boolean;
+                lastOutcome?: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED";
                 customField?: string;
                 customValue?: string;
                 sortField?: string;
@@ -39427,6 +39469,43 @@ export interface operations {
             };
             /** @description An earlier contact blocks this one: inside the cool-down, or marked do not contact. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReengagementController_logMany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkCandidateContactDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkContactResponse"];
+                };
+            };
+            /** @description No candidates, more than the bulk limit, an outcome not allowed in bulk, or no reason. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your role cannot log contacts. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

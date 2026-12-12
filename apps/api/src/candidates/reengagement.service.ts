@@ -16,6 +16,11 @@ import type {
   CandidateContactPage,
   CandidateContactResponse,
 } from './dto/candidate-contact.response.js';
+import type {
+  BulkCandidateContactDto,
+  BulkContactResponse,
+  BulkContactResult,
+} from './dto/bulk-candidate-contact.dto.js';
 import type { CreateCandidateContactDto } from './dto/create-candidate-contact.dto.js';
 import type { ListReengagementQuery } from './dto/list-reengagement.query.js';
 import type { ReengagementPage } from './dto/reengagement.response.js';
@@ -230,6 +235,39 @@ export class ReengagementService {
       });
     });
     return toContact(row);
+  }
+
+  /**
+   * Logs the same contact for many candidates (T-2458, D-22458a), one at a time through `log`, so each gets the same
+   * scope check (404 outside `candidateWriteScope` or archived), lock and `blockReason` (409) as a single log. A refused
+   * candidate is reported with the sentence and does not stop the rest. Repeated ids are logged once.
+   */
+  async logMany(
+    caller: Caller,
+    dto: BulkCandidateContactDto,
+  ): Promise<BulkContactResponse> {
+    const ids = [...new Set(dto.candidateIds)];
+    const results: BulkContactResult[] = [];
+    for (const candidateId of ids) {
+      try {
+        await this.log(caller, candidateId, {
+          channel: dto.channel,
+          outcome: dto.outcome,
+          note: dto.note,
+        });
+        results.push({ candidateId, error: null });
+      } catch (error) {
+        if (
+          !(error instanceof NotFoundException) &&
+          !(error instanceof ConflictException)
+        ) {
+          throw error;
+        }
+        results.push({ candidateId, error: error.message });
+      }
+    }
+    const logged = results.filter((r) => r.error === null).length;
+    return { logged, failed: results.length - logged, results };
   }
 
   /**

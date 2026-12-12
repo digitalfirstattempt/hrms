@@ -446,6 +446,32 @@ describe("AddSubmissionSheet guided Interested flow (T-2356)", () => {
     expect(mocks.mutate).not.toHaveBeenCalled();
   });
 
+  it("sends the interviewer with the date, and no place unless the round is in person (T-2458)", async () => {
+    const user = userEvent.setup();
+    showFor();
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    await user.click(screen.getByRole("button", { name: "Pick requirement" }));
+    expect(screen.queryByLabelText(/Location/)).toBeNull();
+    await user.type(screen.getByLabelText("Interview date"), "2099-12-01");
+    await user.type(screen.getByLabelText(/Interviewer/), "  Deepa  ");
+    await user.click(screen.getByRole("button", { name: "Add to requirement" }));
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ interviewAt: "2099-12-01", interviewerName: "Deepa", interviewLocation: null }),
+      expect.anything(),
+    );
+  });
+
+  it("refuses an interviewer without a date (T-2458)", async () => {
+    const user = userEvent.setup();
+    showFor();
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    await user.click(screen.getByRole("button", { name: "Pick requirement" }));
+    await user.type(screen.getByLabelText(/Interviewer/), "Deepa");
+    await user.click(screen.getByRole("button", { name: "Add to requirement" }));
+    expect(screen.getByText("Give the interview date, or clear the other interview details.")).toBeTruthy();
+    expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
   it("waits for the candidate before it can submit", async () => {
     mocks.candidate = undefined;
     const user = userEvent.setup();

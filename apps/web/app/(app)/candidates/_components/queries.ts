@@ -326,6 +326,28 @@ export function useLogCandidateContact() {
   });
 }
 
+export type BulkCandidateContactBody = components["schemas"]["BulkCandidateContactDto"];
+export type BulkContactResult = components["schemas"]["BulkContactResponse"];
+
+/**
+ * The same contact for many ticked candidates (`POST /candidate-contacts/bulk`, T-2458). The API checks each one and names the
+ * refused ones; the list, the re-engagement list and every contact log are refreshed.
+ */
+export function useLogCandidateContacts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BulkCandidateContactBody) => unwrap(api.POST("/candidate-contacts/bulk", { body })),
+    onSuccess: (_result, { candidateIds }) => {
+      for (const id of candidateIds) queryClient.removeQueries({ queryKey: [CANDIDATES, "pipeline", "duplicate-check", id] });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "contacts"] }),
+        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "reengagement"] }),
+        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "list"] }),
+      ]);
+    },
+  });
+}
+
 /** Reverses a do-not-contact (`POST /candidates/:id/contacts/:contactId/reverse`, Owner only). The candidate can be listed again. */
 export function useReverseCandidateContact() {
   const queryClient = useQueryClient();

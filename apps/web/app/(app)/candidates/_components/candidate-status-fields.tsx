@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { InterviewInputs } from "../pipeline/_components/interview-inputs";
 import { clientFieldsOf } from "../pipeline/_components/interested-flow";
-import { CANDIDATE_STATUS_LABEL, CANDIDATE_STATUSES, CLIENT_FIELD_PROBLEM, type StatusChoice } from "./candidate-status";
+import { CANDIDATE_STATUS_LABEL, CANDIDATE_STATUSES, CLIENT_FIELD_PROBLEM, statusNeedsReason, type StatusChoice } from "./candidate-status";
 
 /** The client field sentences of `problems`, by field id. */
 function clientFieldProblems(problems: Readonly<Record<string, string>>): Record<string, string> {
@@ -24,8 +24,9 @@ function clientFieldProblems(problems: Readonly<Record<string, string>>): Record
 
 /**
  * The status part of the wizard's "Source and resume" step (T-2442, D-22442, CH-31): Interested or Not interested, as
- * the contact log records it. Interested picks the requirement right here (the Add to pipeline picker), shows that
- * client's required fields, its pre-screening questions and the optional interview; Not interested asks for the reason.
+ * the contact log records it, plus Call back later, No response and Not connected (T-2458). Interested picks the requirement
+ * right here (the Add to pipeline picker), shows that client's required fields, its pre-screening questions and the optional
+ * interview; every other outcome asks for the reason.
  */
 export function CandidateStatusFields({
   value,
@@ -79,13 +80,13 @@ export function CandidateStatusFields({
         </Field>
       )}
 
-      {value.status === "NOT_INTERESTED" && (
+      {statusNeedsReason(value.status) && (
         <Field id="statusReason" label="Reason" required error={problems.statusReason}>
           <Textarea
             id="statusReason"
             rows={3}
             maxLength={CONTACT_NOTE_MAX}
-            placeholder="Happy where they are, not looking to move"
+            placeholder={value.status === "NOT_INTERESTED" ? "Happy where they are, not looking to move" : "Switched off, asked to call after 6 pm"}
             value={value.reason}
             onChange={(event) => onChange({ reason: event.target.value })}
           />
@@ -115,12 +116,14 @@ export function CandidateStatusFields({
           {requirement && (
             <InterviewInputs
               idPrefix="status"
-              value={{ day: value.interviewDay, time: value.interviewTime, mode: value.interviewMode }}
+              value={{ day: value.interviewDay, time: value.interviewTime, mode: value.interviewMode, interviewer: value.interviewer, location: value.interviewLocation }}
               onChange={(next) =>
                 onChange({
                   ...(next.day !== undefined ? { interviewDay: next.day } : {}),
                   ...(next.time !== undefined ? { interviewTime: next.time } : {}),
                   ...(next.mode !== undefined ? { interviewMode: next.mode } : {}),
+                  ...(next.interviewer !== undefined ? { interviewer: next.interviewer } : {}),
+                  ...(next.location !== undefined ? { interviewLocation: next.location } : {}),
                 })
               }
               error={problems.interview}

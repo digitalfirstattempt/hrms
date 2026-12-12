@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
-import { useLogCandidateContact } from "./queries";
+import { useLogCandidateContact, useLogCandidateContacts } from "./queries";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api }));
@@ -58,6 +58,50 @@ describe("useLogCandidateContact (T-2443)", () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error).toBeInstanceOf(ApiError);
     expect((result.current.error as ApiError).status).toBe(409);
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("useLogCandidateContacts (T-2458)", () => {
+  const bulk = { candidateIds: ["cand1", "cand2"], channel: "CALL" as const, outcome: "NO_RESPONSE" as const, note: "Switched off" };
+
+  it("posts the body to the bulk route and returns the API's per-candidate results", async () => {
+    const answer = { logged: 1, failed: 1, results: [{ candidateId: "cand1", error: null }, { candidateId: "cand2", error: "This candidate was not found." }] };
+    api.POST.mockResolvedValue(ok(answer));
+    const { result } = renderHook(() => useLogCandidateContacts(), { wrapper });
+    let out: unknown;
+    await act(async () => {
+      out = await result.current.mutateAsync(bulk);
+    });
+    expect(api.POST).toHaveBeenCalledWith("/candidate-contacts/bulk", { body: bulk });
+    expect(out).toEqual(answer);
+  });
+
+  it("refreshes the list, every contact log and re-engagement, and drops each cached pipeline gate", async () => {
+    api.POST.mockResolvedValue(ok({ logged: 2, failed: 0, results: [] }));
+    client.setQueryData(["candidates", "pipeline", "duplicate-check", "cand1", null], { lastContactOutcome: null });
+    client.setQueryData(["candidates", "pipeline", "duplicate-check", "cand2", null], { lastContactOutcome: null });
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderHook(() => useLogCandidateContacts(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync(bulk);
+    });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates", "list"] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates", "contacts"] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates", "reengagement"] });
+    expect(client.getQueryData(["candidates", "pipeline", "duplicate-check", "cand1", null])).toBeUndefined();
+    expect(client.getQueryData(["candidates", "pipeline", "duplicate-check", "cand2", null])).toBeUndefined();
+  });
+
+  it("refreshes nothing when the API refuses the whole request", async () => {
+    api.POST.mockResolvedValue(refused(400, "Log a contact for at most 100 candidates at once."));
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderHook(() => useLogCandidateContacts(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync(bulk).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect((result.current.error as ApiError).status).toBe(400);
     expect(spy).not.toHaveBeenCalled();
   });
 });

@@ -8,7 +8,9 @@ import {
   backInPipelineIds,
   dropsFor,
   droppedSubmissionWhere,
+  latestOutcomeCalls,
   newestDrop,
+  tooManyLastOutcome,
   NOT_INTERESTED_CALL_MAX,
   notInterestedCalls,
   notInterestedWhere,
@@ -166,8 +168,12 @@ describe('notInterestedCalls (T-2358)', () => {
     expect(text).toContain('DISTINCT ON (cc."candidateId")');
     expect(text).toContain('ORDER BY cc."candidateId", cc."createdAt" DESC');
     expect(text).toContain('c."archivedAt" IS NULL');
-    expect(text).toContain(`t."outcome" = 'NOT_INTERESTED'`);
-    expect(values).toEqual([AGENCY, NOT_INTERESTED_CALL_MAX + 1]);
+    expect(text).toContain('t."outcome"::text = ?');
+    expect(values).toEqual([
+      AGENCY,
+      'NOT_INTERESTED',
+      NOT_INTERESTED_CALL_MAX + 1,
+    ]);
   });
 
   it('returns no ids when nobody said Not interested', async () => {
@@ -204,6 +210,47 @@ describe('notInterestedCalls (T-2358)', () => {
     expect(err).toBeInstanceOf(BadRequestException);
     expect((err as BadRequestException).getStatus()).toBe(400);
     expect((err as BadRequestException).message).toBe(TOO_MANY_NOT_INTERESTED);
+  });
+});
+
+describe('latestOutcomeCalls (T-2458)', () => {
+  it('binds the agency and the asked outcome as parameters', async () => {
+    const $queryRaw = vi.fn().mockResolvedValue([]);
+    await expect(
+      latestOutcomeCalls(
+        { $queryRaw } as unknown as PrismaService,
+        AGENCY,
+        'NO_RESPONSE',
+      ),
+    ).resolves.toEqual([]);
+    const [strings, ...values] = $queryRaw.mock.calls[0] as [
+      TemplateStringsArray,
+      ...unknown[],
+    ];
+    expect(strings.join('?')).toContain('c."agencyId" = ?');
+    expect(values).toEqual([
+      AGENCY,
+      'NO_RESPONSE',
+      NOT_INTERESTED_CALL_MAX + 1,
+    ]);
+  });
+
+  it("answers 400 past the cap with the outcome's own sentence", async () => {
+    const rows = Array.from(
+      { length: NOT_INTERESTED_CALL_MAX + 1 },
+      (_, i) => ({ candidateId: String(i), createdAt: new Date(0) }),
+    );
+    const $queryRaw = vi.fn().mockResolvedValue(rows);
+    const err = await latestOutcomeCalls(
+      { $queryRaw } as unknown as PrismaService,
+      AGENCY,
+      'CALL_BACK_LATER',
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect((err as BadRequestException).message).toBe(
+      tooManyLastOutcome('CALL_BACK_LATER'),
+    );
+    expect(tooManyLastOutcome('CALL_BACK_LATER')).toContain('Call back later');
   });
 });
 

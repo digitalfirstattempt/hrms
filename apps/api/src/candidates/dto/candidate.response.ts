@@ -1,15 +1,26 @@
 import {
   CANDIDATE_GENDERS,
   CANDIDATE_SOURCES,
+  CONTACT_OUTCOMES,
   REPROCESS_DROP_STATUSES,
   type CandidateGender,
   type CandidateSource,
+  type ContactOutcome,
   type CustomFieldValue,
   type Page,
   type ReprocessDropStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CandidateResumeResponse } from './candidate-resume.response.js';
+
+/** A candidate's newest contact in the list (T-2458): what came of it and when. */
+export class CandidateLastContact {
+  @ApiProperty({ enum: CONTACT_OUTCOMES })
+  outcome: ContactOutcome;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
 
 /** The recruiter in charge of a candidate. */
 export class CandidateOwnerSummary {
@@ -233,6 +244,10 @@ export class CandidateResponse {
   /** Only in the Not interested view (`GET /candidates?notInterested=true`, T-2358): the newest drop. */
   @ApiPropertyOptional({ type: CandidateDropResponse, nullable: true })
   drop?: CandidateDropResponse | null;
+
+  /** Only in the list (`GET /candidates`, T-2458): the newest contact's outcome and when; null when never contacted. */
+  @ApiPropertyOptional({ type: CandidateLastContact, nullable: true })
+  lastContact?: CandidateLastContact | null;
 }
 
 export class CandidatePage implements Page<CandidateResponse> {
