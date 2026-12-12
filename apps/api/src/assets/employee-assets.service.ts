@@ -145,7 +145,7 @@ export class EmployeeAssetsService {
       return await this.prisma.$transaction(async (tx) => {
         const [asset] = await tx.$queryRaw<{ id: string }[]>`
           SELECT "id" FROM "assets"
-          WHERE "id" = ${dto.assetId} AND "archivedAt" IS NULL
+          WHERE "id" = ${dto.assetId} AND "agencyId" = ${caller.agencyId} AND "archivedAt" IS NULL
           FOR UPDATE`;
         if (!asset) throw new NotFoundException(NOT_FOUND_ASSET);
         const holder = await tx.assetAssignment.findFirst({

@@ -71,6 +71,7 @@ model Agency {
   platformAccessSetting          PlatformAccessSetting?
   leaveTypes                     LeaveType[]
   holidays                       Holiday[]
+  assets                         Asset[]
   leavePolicies                  LeavePolicy[]
   deductionComponents            DeductionComponent[]
   earningComponents              EarningComponent[]
@@ -1440,6 +1441,7 @@ enum AssetType {
 /// asset's own label, upper-case, unique among live assets (archived ones free their tag). Archived, never deleted.
 model Asset {
   id           String    @id @default(uuid())
+  agencyId     String
   type         AssetType
   tag          String
   serial       String?
@@ -1450,11 +1452,13 @@ model Asset {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
+  agency      Agency            @relation(fields: [agencyId], references: [id])
   createdBy   User              @relation("AssetCreatedBy", fields: [createdById], references: [id])
   archivedBy  User?             @relation("AssetArchivedBy", fields: [archivedById], references: [id])
   assignments AssetAssignment[]
 
-  @@unique([tag], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([agencyId, tag], where: raw("\"archivedAt\" IS NULL"))
+  @@index([agencyId, type, archivedAt])
   @@index([createdById])
   @@index([archivedById])
   @@index([type, archivedAt])
