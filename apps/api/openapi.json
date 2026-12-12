@@ -48439,6 +48439,595 @@
         ]
       }
     },
+    "/vendors/{vendorId}/files": {
+      "get": {
+        "operationId": "VendorFilesController_list",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "description": "Also list archived files (Owner and Manager).",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorFilePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Archived files asked for by Accounts."
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "VendorFiles"
+        ]
+      },
+      "post": {
+        "operationId": "VendorFilesController_upload",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A PDF, JPG or PNG, at most 2 MB, with its kind, title and optional note and expiry day.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "kind",
+                  "title"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "IDENTITY_PROOF",
+                      "PAN_CARD",
+                      "BANK_PROOF",
+                      "GST_CERTIFICATE",
+                      "COMPANY_REGISTRATION",
+                      "AGREEMENT",
+                      "OTHER"
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "expiresOn": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorFileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF, JPG or PNG, larger than 2 MB, or a bad kind, title, note or expiry day."
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "VendorFiles"
+        ]
+      }
+    },
+    "/vendors/{vendorId}/files/{fileId}/download": {
+      "get": {
+        "operationId": "VendorFilesController_download",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "VendorFiles"
+        ]
+      }
+    },
+    "/vendors/{vendorId}/files/{fileId}/archive": {
+      "post": {
+        "operationId": "VendorFilesController_archive",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorFileResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "VendorFiles"
+        ]
+      }
+    },
+    "/vendors/{vendorId}/documents/all": {
+      "get": {
+        "operationId": "VendorAllDocumentsController_all",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "description": "Also list archived files (Owner and Manager).",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorAllDocumentsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Archived files asked for by Accounts."
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "VendorAllDocuments"
+        ]
+      }
+    },
+    "/vendor-portal/files": {
+      "get": {
+        "operationId": "VendorPortalFilesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "description": "Also list archived files (Owner and Manager).",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorFilePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          }
+        },
+        "tags": [
+          "VendorPortalFiles"
+        ]
+      },
+      "post": {
+        "operationId": "VendorPortalFilesController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "A PDF, JPG or PNG, at most 2 MB, with its kind, title and optional note and expiry day.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "kind",
+                  "title"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "IDENTITY_PROOF",
+                      "PAN_CARD",
+                      "BANK_PROOF",
+                      "GST_CERTIFICATE",
+                      "COMPANY_REGISTRATION",
+                      "AGREEMENT",
+                      "OTHER"
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "expiresOn": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorFileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF, JPG or PNG, larger than 2 MB, or a bad kind, title, note or expiry day."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          }
+        },
+        "tags": [
+          "VendorPortalFiles"
+        ]
+      }
+    },
+    "/vendor-portal/files/all": {
+      "get": {
+        "operationId": "VendorPortalFilesController_all",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "description": "Also list archived files (Owner and Manager).",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorAllDocumentsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          }
+        },
+        "tags": [
+          "VendorPortalFiles"
+        ]
+      }
+    },
+    "/vendor-portal/files/{fileId}/download": {
+      "get": {
+        "operationId": "VendorPortalFilesController_download",
+        "parameters": [
+          {
+            "name": "fileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          },
+          "404": {
+            "description": "Not found, archived, or not yours."
+          }
+        },
+        "tags": [
+          "VendorPortalFiles"
+        ]
+      }
+    },
     "/vendor-onboarding": {
       "get": {
         "operationId": "VendorOnboardingController_list",
@@ -102073,6 +102662,247 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "VendorFileResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "IDENTITY_PROOF",
+              "PAN_CARD",
+              "BANK_PROOF",
+              "GST_CERTIFICATE",
+              "COMPANY_REGISTRATION",
+              "AGREEMENT",
+              "OTHER"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uploadedBy": {
+            "type": "string",
+            "description": "The staff member's name, or the vendor for a portal upload."
+          },
+          "byVendor": {
+            "type": "boolean",
+            "description": "True when the vendor uploaded it."
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "note",
+          "expiresOn",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "createdAt",
+          "uploadedBy",
+          "byVendor",
+          "archivedAt"
+        ]
+      },
+      "VendorFilePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorFileResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "VendorDocumentRow": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "FILE",
+              "REQUEST",
+              "AGREEMENT"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The vendor file, request file or agreement version id; the vendor id for the signed agreement."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The document request of a REQUEST row."
+          },
+          "agreementId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The commercial agreement version of an AGREEMENT row; null for the signed agreement."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "IDENTITY_PROOF",
+              "PAN_CARD",
+              "BANK_PROOF",
+              "GST_CERTIFICATE",
+              "COMPANY_REGISTRATION",
+              "AGREEMENT",
+              "OTHER"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uploadedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "downloadUrl": {
+            "type": "string",
+            "description": "The API path (under /api/v1) of the source's own download route."
+          }
+        },
+        "required": [
+          "source",
+          "id",
+          "requestId",
+          "agreementId",
+          "kind",
+          "title",
+          "fileName",
+          "sizeBytes",
+          "uploadedAt",
+          "uploadedBy",
+          "expiresOn",
+          "archivedAt",
+          "downloadUrl"
+        ]
+      },
+      "VendorDocumentRowPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorDocumentRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "VendorAllDocumentsResponse": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "$ref": "#/components/schemas/VendorDocumentRowPage"
+          },
+          "others": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorDocumentRow"
+            }
+          },
+          "othersTruncated": {
+            "type": "boolean",
+            "description": "True when a source had more rows than the list carries."
+          }
+        },
+        "required": [
+          "files",
+          "others",
+          "othersTruncated"
         ]
       },
       "VendorOnboardingItem": {

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api/client";
 import { errorMessage, unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { vendorFileForm, type VendorFileUpload } from "@/lib/vendor-file-form";
 import { VENDOR_PORTAL } from "@/lib/vendor-session";
 
 export type VendorSubmission = components["schemas"]["VendorSubmissionResponse"];
@@ -489,6 +490,46 @@ export function useDownloadDocRequestFile() {
   return useMutation({
     mutationFn: ({ id, fileId }: { id: string; fileId: string }) =>
       unwrap(api.GET("/vendor-portal/document-requests/{id}/files/{fileId}", { params: { path: { id, fileId } }, parseAs: "blob" })),
+  });
+}
+
+export type PortalDocumentRow = components["schemas"]["VendorDocumentRow"];
+
+const MY_FILES = [VENDOR_PORTAL, "files"] as const;
+const MY_FILES_PAGE_SIZE = 10;
+
+/** Every file the vendor has (`GET /vendor-portal/files/all`, T-2461, D-22461): its files a page at a time, plus its request files. */
+export function usePortalAllDocuments(page: number) {
+  return useQuery({
+    queryKey: [...MY_FILES, "all", page],
+    queryFn: () => unwrap(api.GET("/vendor-portal/files/all", { params: { query: { page, pageSize: MY_FILES_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The vendor uploads a document unasked (`POST /vendor-portal/files`, multipart). */
+export function useUploadPortalFile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (upload: VendorFileUpload) =>
+      unwrap(
+        api.POST("/vendor-portal/files", {
+          // The generated type says `string` (binary); the real body is the file, sent as multipart.
+          body: { file: "", kind: upload.kind, title: upload.title },
+          bodySerializer: () => vendorFileForm(upload),
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: MY_FILES }),
+  });
+}
+
+/** Any row of "My documents" as a blob, through its source's portal route. */
+export function useDownloadPortalDocument() {
+  return useMutation({
+    mutationFn: (row: PortalDocumentRow) =>
+      row.source === "REQUEST" && row.requestId
+        ? unwrap(api.GET("/vendor-portal/document-requests/{id}/files/{fileId}", { params: { path: { id: row.requestId, fileId: row.id } }, parseAs: "blob" }))
+        : unwrap(api.GET("/vendor-portal/files/{fileId}/download", { params: { path: { fileId: row.id } }, parseAs: "blob" })),
   });
 }
 

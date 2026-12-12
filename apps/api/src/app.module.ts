@@ -93,6 +93,7 @@ import { IncentivesModule } from './incentives/incentives.module.js';
 import { VendorPayoutsModule } from './vendor-payouts/vendor-payouts.module.js';
 import { VendorStatementModule } from './vendor-statement/vendor-statement.module.js';
 import { VendorDocumentRequestsModule } from './vendor-document-requests/vendor-document-requests.module.js';
+import { VendorFilesModule } from './vendor-files/vendor-files.module.js';
 import { VendorOnboardingModule } from './vendor-onboarding/vendor-onboarding.module.js';
 import { VendorTicketsModule } from './vendor-tickets/vendor-tickets.module.js';
 import { SupportRequestsModule } from './support-requests/support-requests.module.js';
@@ -205,6 +206,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     NotificationEventsModule,
     UsageAnalyticsModule,
     VendorDocumentRequestsModule,
+    VendorFilesModule,
     VendorOnboardingModule,
   ],
 })

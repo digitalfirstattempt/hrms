@@ -102,6 +102,7 @@ export * from "./payroll-disbursement.js";
 export * from "./custom-fields.js";
 export * from "./mfa.js";
 export * from "./vendor-document-requests.js";
+export * from "./vendor-files.js";
 
 
 export * from "./vendor-visibility.js";
