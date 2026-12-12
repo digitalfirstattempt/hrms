@@ -37,6 +37,9 @@ type Row = Prisma.LoginWindowGetPayload<{ select: typeof SELECT }>;
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'reportsToId'>;
 
+/** The most live (not revoked, not yet ended) windows one person may hold at once. */
+export const LOGIN_WINDOW_MAX_LIVE = 10;
+
 const NOT_FOUND = 'This sign-in window was not found.';
 
 function toResponse(row: Row, today: string): LoginWindowResponse {
@@ -124,15 +127,40 @@ export class LoginWindowsService {
     if (!person || person.archivedAt) {
       throw new NotFoundException('This person was not found.');
     }
-    const row = await this.prisma.loginWindow.create({
-      data: {
+    const startDate = toDbDate(dto.startDate);
+    const endDate = toDbDate(dto.endDate);
+    const row = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`login_windows:${person.id}`}))`;
+      const live: Prisma.LoginWindowWhereInput = {
         userId: person.id,
-        startDate: toDbDate(dto.startDate),
-        endDate: toDbDate(dto.endDate),
-        reason: dto.reason,
-        grantedById: caller.id,
-      },
-      select: SELECT,
+        revokedAt: null,
+        endDate: { gte: toDbDate(today) },
+      };
+      const same = await tx.loginWindow.findFirst({
+        where: { ...live, startDate, endDate },
+        select: { id: true },
+      });
+      if (same) {
+        throw new ConflictException(
+          'This person already has a sign-in window for these dates.',
+        );
+      }
+      const liveCount = await tx.loginWindow.count({ where: live });
+      if (liveCount >= LOGIN_WINDOW_MAX_LIVE) {
+        throw new ConflictException(
+          `A person can have at most ${LOGIN_WINDOW_MAX_LIVE} live sign-in windows. Revoke one first.`,
+        );
+      }
+      return tx.loginWindow.create({
+        data: {
+          userId: person.id,
+          startDate,
+          endDate,
+          reason: dto.reason,
+          grantedById: caller.id,
+        },
+        select: SELECT,
+      });
     });
     return toResponse(row, today);
   }

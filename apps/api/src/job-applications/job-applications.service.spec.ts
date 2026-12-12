@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PlanLimitException } from '../limits/limits.service.js';
 import { describe, expect, it, vi } from 'vitest';
+import { InternalServerErrorException } from '@nestjs/common';
 import { requirementScope } from '../common/data-scope.js';
 import {
   ALREADY_CONVERTED,
@@ -632,6 +633,16 @@ describe('T-1712: views, notices, resume and conversion', () => {
     expect(files.remove).toHaveBeenCalledWith('k.pdf');
   });
 
+  it('rethrows a limits error that is not a plan limit and removes the file', async () => {
+    const files = storage();
+    const limits = {
+      assertWithin: vi.fn().mockRejectedValue(new Error('db down')),
+    };
+    const { service } = setup(0, true, { storage: files, limits });
+    await expect(service.apply('t', dto, pdf)).rejects.toThrow('db down');
+    expect(files.remove).toHaveBeenCalledWith('k.pdf');
+  });
+
   it('a form past the cap stores no resume and still answers that it was kept', async () => {
     const files = storage();
     const { service } = setup(MAX_APPLICATIONS_PER_PHONE, true, {
@@ -1224,8 +1235,12 @@ describe('round 2: public page, resume writes, staff link, resume download', () 
         ...row,
         resumeMimeType: 'application/x-foo',
       });
-      await expect(service.downloadResume(staff, 'x')).rejects.toThrow(
-        'Application x has an unknown resume type.',
+      const err = await service
+        .downloadResume(staff, 'x')
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(InternalServerErrorException);
+      expect((err as Error).message).toBe(
+        'The resume could not be opened. Please try again later.',
       );
       expect(storage.read).not.toHaveBeenCalled();
       expect(sensitiveCreate).not.toHaveBeenCalled();

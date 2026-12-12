@@ -14,7 +14,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { emailHoldersFull } from '../auth/login-identity.js';
 import { indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
-import { isUniqueViolation } from '../common/prisma-errors.js';
+import { isUniqueViolationOn } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -219,8 +219,8 @@ export class AgencyRegistrationsService {
         return this.findOne(caller, id, tx);
       });
     } catch (error) {
-      // The email was taken between the check and the write.
-      if (isUniqueViolation(error)) throw new ConflictException(EMAIL_IN_USE);
+      // The email was taken between the check and the write. Any other clash (agency, branding) is rethrown and the global filter answers 409.
+      if (isUniqueViolationOn(error, 'email')) throw new ConflictException(EMAIL_IN_USE);
       throw error;
     }
     const r = response;

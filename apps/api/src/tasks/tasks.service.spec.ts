@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -167,7 +168,10 @@ describe('TasksService', () => {
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
-    task: Record<'create' | 'update', ReturnType<typeof vi.fn>>;
+    task: Record<
+      'create' | 'findFirst' | 'updateMany' | 'findUniqueOrThrow',
+      ReturnType<typeof vi.fn>
+    >;
     notification: { createMany: ReturnType<typeof vi.fn> };
     platformNotificationEvent: { findMany: ReturnType<typeof vi.fn> };
     notificationEventSetting: { findMany: ReturnType<typeof vi.fn> };
@@ -201,7 +205,9 @@ describe('TasksService', () => {
     tx = {
       task: {
         create: vi.fn().mockResolvedValue(row()),
-        update: vi.fn().mockResolvedValue(row()),
+        findFirst: vi.fn().mockResolvedValue({ status: 'TODO' }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(row()),
       },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
@@ -634,7 +640,7 @@ describe('TasksService', () => {
           AND: [{ id: CAND }, { archivedAt: null }, candidateScope(as('TL'))],
         },
       });
-      expect(tx.task.update).toHaveBeenLastCalledWith(
+      expect(tx.task.updateMany).toHaveBeenLastCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ candidateId: CAND }) as unknown,
         }),
@@ -644,7 +650,7 @@ describe('TasksService', () => {
       existing({ kind: 'FOLLOW_UP' });
       await service.update(as('TL'), TASK, { candidateId: null });
       expect(prisma.candidate.count).not.toHaveBeenCalled();
-      expect(tx.task.update).toHaveBeenLastCalledWith(
+      expect(tx.task.updateMany).toHaveBeenLastCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ candidateId: null }) as unknown,
         }),
@@ -681,9 +687,9 @@ describe('TasksService', () => {
     it('marking it done stamps the completion time', async () => {
       existing({ assigneeId: ME, createdById: OTHER });
       await service.update(as('RECRUITER'), TASK, { status: 'DONE' });
-      expect(tx.task.update).toHaveBeenCalledWith(
+      expect(tx.task.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: TASK },
+          where: { id: TASK, archivedAt: null, status: 'TODO' },
           data: {
             title: undefined,
             notes: undefined,
@@ -701,15 +707,17 @@ describe('TasksService', () => {
 
     it('reopening clears the completion time; the same status leaves it', async () => {
       existing({ status: 'DONE' });
+      tx.task.findFirst.mockResolvedValueOnce({ status: 'DONE' });
       await service.update(as('TL'), TASK, { status: 'TODO' });
-      expect(tx.task.update).toHaveBeenLastCalledWith(
+      expect(tx.task.updateMany).toHaveBeenLastCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ completedAt: null }) as unknown,
         }),
       );
       existing({ status: 'DONE' });
+      tx.task.findFirst.mockResolvedValueOnce({ status: 'DONE' });
       await service.update(as('TL'), TASK, { status: 'DONE' });
-      expect(tx.task.update).toHaveBeenLastCalledWith(
+      expect(tx.task.updateMany).toHaveBeenLastCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ completedAt: undefined }) as unknown,
         }),
@@ -723,7 +731,7 @@ describe('TasksService', () => {
         id: NEW,
         role: 'RECRUITER',
       });
-      tx.task.update.mockResolvedValueOnce(row({ assigneeId: NEW }));
+      tx.task.findUniqueOrThrow.mockResolvedValueOnce(row({ assigneeId: NEW }));
       await service.update(as('TL'), TASK, {
         assigneeId: NEW,
         dueDate: '2026-10-15',
@@ -733,7 +741,7 @@ describe('TasksService', () => {
           where: { AND: [{ id: NEW }, { archivedAt: null }, tlPeople] },
         }),
       );
-      expect(tx.task.update).toHaveBeenCalledWith(
+      expect(tx.task.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
             assigneeId: NEW,
@@ -778,6 +786,45 @@ describe('TasksService', () => {
       await service.update(as('TL'), TASK, { assigneeId: OTHER });
       expect(prisma.user.findFirst).not.toHaveBeenCalled();
       expect(tx.notification.createMany).not.toHaveBeenCalled();
+    });
+  
+    it('a task archived before the write is a 404 and writes nothing', async () => {
+      existing();
+      tx.task.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.update(as('TL'), TASK, { title: 'New' }),
+      ).rejects.toThrow(new NotFoundException('This task was not found.'));
+      expect(tx.task.findFirst).toHaveBeenCalledWith({
+        where: { id: TASK, archivedAt: null },
+        select: { status: true },
+      });
+      expect(tx.task.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('a task archived or changed during the write is a 409', async () => {
+      existing();
+      tx.task.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(
+        service.update(as('TL'), TASK, { title: 'New' }),
+      ).rejects.toThrow(
+        new ConflictException(
+          'This task was just changed. Reload and try again.',
+        ),
+      );
+      expect(tx.task.findUniqueOrThrow).not.toHaveBeenCalled();
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
+    });
+
+    it('completedAt follows the status read inside the transaction', async () => {
+      existing({ status: 'TODO' });
+      tx.task.findFirst.mockResolvedValueOnce({ status: 'DONE' });
+      await service.update(as('TL'), TASK, { status: 'DONE' });
+      expect(tx.task.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: TASK, archivedAt: null, status: 'DONE' },
+          data: expect.objectContaining({ completedAt: undefined }) as unknown,
+        }),
+      );
     });
   });
 

@@ -118,6 +118,8 @@ const EMPTY_FILE = 'The resume file is empty.';
 const WRONG_TYPE = 'The resume must be a PDF, DOC or DOCX file.';
 export const PHONE_TAKEN = 'A candidate with this phone number already exists.';
 export const EMAIL_TAKEN = 'A candidate with this email already exists.';
+export const CANDIDATE_DUPLICATE =
+  'A candidate with this phone number or email already exists.';
 
 /** Largest value of a Prisma `Int` column; a bigger code in `q` can't match. */
 const INT_MAX = 2_147_483_647;
@@ -1034,7 +1036,8 @@ export class CandidatesService {
 
   /**
    * A write that lost a race for the same phone or email hits the unique index (P2002): throw
-   * the same sentence as the check before it. Any other error is left to the caller to rethrow.
+   * the same sentence as the check before it, or a generic duplicate sentence when the re-check
+   * finds nothing. Any other error is left to the caller to rethrow.
    * The check runs on `this.prisma` on purpose: after a P2002 the caller's transaction is aborted
    * and can run nothing more.
    */
@@ -1047,6 +1050,7 @@ export class CandidatesService {
   ) {
     if (isUniqueViolation(error)) {
       await this.assertUnique(agencyId, phone, email, exceptId);
+      throw new ConflictException(CANDIDATE_DUPLICATE);
     }
   }
 

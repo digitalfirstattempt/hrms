@@ -17,6 +17,7 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   CandidatesService,
   EMAIL_TAKEN,
+  PHONE_TAKEN,
   fieldsFor,
 } from '../candidates/candidates.service.js';
 import { requirementScope } from '../common/data-scope.js';
@@ -274,11 +275,15 @@ export class CandidateImportService {
         }
         if (error instanceof ConflictException) {
           const reason = error.message;
-          reject(
-            reason,
-            reason === EMAIL_TAKEN ? 'EMAIL_TAKEN' : 'PHONE_TAKEN',
-          );
-          continue;
+          // Only the two duplicate sentences name a duplicate; any other 409 is a generic row failure.
+          if (reason === EMAIL_TAKEN) {
+            reject(reason, 'EMAIL_TAKEN');
+            continue;
+          }
+          if (reason === PHONE_TAKEN) {
+            reject(reason, 'PHONE_TAKEN');
+            continue;
+          }
         }
         // Rows before this one are saved: report this row and go on, never a 500 with no report.
         this.logger.error(

@@ -247,9 +247,6 @@ export class PermissionsService {
 
     const subjectRole: Role | null =
       body.userId != null ? null : (body.role ?? null);
-    if (body.userId == null && subjectRole === null) {
-      throw new BadRequestException('Choose either a role or one person.');
-    }
     const subjectKey = body.userId ?? subjectRole;
     const where: Prisma.PermissionOverrideWhereInput = {
       agencyId: caller.agencyId,
@@ -264,10 +261,12 @@ export class PermissionsService {
       // Row lock (Prisma can't express FOR UPDATE): the person's role is read here, so a role change cannot
       // land between this read and the write and leave an override chosen for the old role (T-864d).
       let targetRole: Role;
+      // An archived person is as good as gone: 404, never an override for them.
       if (body.userId != null) {
         const [person] = await tx.$queryRaw<{ role: Role }[]>`
           SELECT "role" FROM "users"
           WHERE "id" = ${body.userId} AND "agencyId" = ${caller.agencyId}
+            AND "archivedAt" IS NULL
           FOR UPDATE`;
         if (!person) throw new NotFoundException('This person was not found.');
         if (isOwner(person.role)) {
@@ -276,10 +275,9 @@ export class PermissionsService {
           );
         }
         targetRole = person.role;
-      } else if (subjectRole !== null) {
-        targetRole = subjectRole;
       } else {
-        throw new BadRequestException('Choose either a role or one person.');
+        // The exactly-one-subject check above guarantees a role here.
+        targetRole = body.role as Role;
       }
       if (
         next === 'GRANT' &&

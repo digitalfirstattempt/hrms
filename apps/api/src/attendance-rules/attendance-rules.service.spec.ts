@@ -75,6 +75,7 @@ function setup(opts: { live?: number } = {}) {
   // A tiny live-row counter, so the cap check sees what the archive step left.
   let live = opts.live ?? 0;
   const tx = {
+    $executeRaw: vi.fn().mockResolvedValue(1),
     attendanceRuleOverride: {
       count: vi.fn(async () => live),
       updateMany: vi.fn(async () => {
@@ -83,6 +84,7 @@ function setup(opts: { live?: number } = {}) {
         return { count: archived };
       }),
       create: vi.fn().mockResolvedValue(row()),
+      findFirstOrThrow: vi.fn(),
     },
   };
   const prisma = {
@@ -295,6 +297,21 @@ describe('AttendanceRulesService.create', () => {
     });
   });
 
+  it('takes the per-agency advisory lock before counting and writing', async () => {
+    const s = setup();
+    await run(s);
+    expect(s.tx.$executeRaw).toHaveBeenCalledTimes(1);
+    const [strings, key] = s.tx.$executeRaw.mock.calls[0] as unknown as [
+      string[],
+      string,
+    ];
+    expect(strings.join('?')).toContain('pg_advisory_xact_lock');
+    expect(key).toBe(`attendance_rules:${AGENCY}`);
+    expect(s.tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      s.tx.attendanceRuleOverride.count.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
   it('archives the live set of the same scope, then writes the new one', async () => {
     const s = setup({ live: 3 });
     const out = await run(s);
@@ -457,8 +474,17 @@ describe('AttendanceRulesService.archive', () => {
     vi.useRealTimers();
   });
 
+  function inTx(s: ReturnType<typeof setup>) {
+    s.prisma.$transaction.mockImplementation(
+      async (fn: (t: unknown) => Promise<unknown>) => fn(s.tx),
+    );
+  }
+
   it('removes a live set of the caller’s agency and returns it', async () => {
-    const { service, prisma } = setup();
+    const s = setup();
+    inTx(s);
+    const { service } = s;
+    const prisma = { attendanceRuleOverride: s.tx.attendanceRuleOverride };
     prisma.attendanceRuleOverride.updateMany.mockResolvedValue({ count: 1 });
     prisma.attendanceRuleOverride.findFirstOrThrow.mockResolvedValue(
       row({
@@ -485,7 +511,10 @@ describe('AttendanceRulesService.archive', () => {
   });
 
   it('is a 404 for an archived, unknown or other-agency set, and reads nothing back', async () => {
-    const { service, prisma } = setup();
+    const s = setup();
+    inTx(s);
+    const { service } = s;
+    const prisma = { attendanceRuleOverride: s.tx.attendanceRuleOverride };
     prisma.attendanceRuleOverride.updateMany.mockResolvedValue({ count: 0 });
     const error = await service.archive(CALLER, RULE).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(NotFoundException);

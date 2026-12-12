@@ -1,6 +1,7 @@
 import { ERASED_CANDIDATE_NAME } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
+  ERASE_FORMS_PAGE_SIZE,
   applicationsOfPerson,
   eraseCandidate,
   eraseMatchingApplications,
@@ -150,6 +151,8 @@ describe('eraseCandidate', () => {
     expect(t.jobApplication.findMany).toHaveBeenCalledWith({
       where: { candidateId: CANDIDATE },
       select: { id: true },
+      orderBy: { id: 'asc' },
+      take: ERASE_FORMS_PAGE_SIZE,
     });
     expect(t.jobApplication.updateMany).not.toHaveBeenCalled();
     expect(t.jobApplicationRemarkChange.updateMany).not.toHaveBeenCalled();
@@ -175,6 +178,42 @@ describe('eraseCandidate', () => {
       where: { applicationId: { in: ['a', 'b'] } },
       data: { fromRemark: null, toRemark: null },
     });
+  });
+
+  it('pages converted forms by id so any number are blanked', async () => {
+    const t = before();
+    const full = Array.from({ length: ERASE_FORMS_PAGE_SIZE }, (_, i) => ({
+      id: `f${String(i).padStart(4, '0')}`,
+    }));
+    t.jobApplication.findMany
+      .mockResolvedValueOnce(full)
+      .mockResolvedValueOnce([{ id: 'g1' }]);
+    await eraseCandidate(asTx(t), CANDIDATE, ME);
+    expect(t.jobApplication.findMany).toHaveBeenCalledTimes(2);
+    expect(t.jobApplication.findMany.mock.calls[1]?.[0]).toEqual({
+      where: { candidateId: CANDIDATE, id: { gt: full[full.length - 1]?.id } },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+      take: ERASE_FORMS_PAGE_SIZE,
+    });
+    expect(t.jobApplication.updateMany).toHaveBeenCalledTimes(2);
+    expect(t.jobApplication.updateMany.mock.calls[1]?.[0].where).toEqual({
+      id: { in: ['g1'] },
+    });
+    expect(t.jobApplicationRemarkChange.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops after a page that is exactly full and the next is empty', async () => {
+    const t = before();
+    const full = Array.from({ length: ERASE_FORMS_PAGE_SIZE }, (_, i) => ({
+      id: `f${i}`,
+    }));
+    t.jobApplication.findMany
+      .mockResolvedValueOnce(full)
+      .mockResolvedValueOnce([]);
+    await eraseCandidate(asTx(t), CANDIDATE, ME);
+    expect(t.jobApplication.findMany).toHaveBeenCalledTimes(2);
+    expect(t.jobApplication.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('runs the merge-undo cleanup once with the candidate id for both sides', async () => {
@@ -244,6 +283,8 @@ describe('eraseMatchingApplications', () => {
         ],
       },
       select: { id: true, resumeKey: true },
+      orderBy: { id: 'asc' },
+      take: ERASE_FORMS_PAGE_SIZE,
     });
   });
 
@@ -286,6 +327,29 @@ describe('eraseMatchingApplications', () => {
       data: { fromRemark: null, toRemark: null },
     });
     expect(keys).toEqual(['r1.pdf']);
+  });
+
+  it('pages the matches by id and collects the keys of every page', async () => {
+    const t = person();
+    const full = Array.from({ length: ERASE_FORMS_PAGE_SIZE }, (_, i) => ({
+      id: `f${String(i).padStart(4, '0')}`,
+      resumeKey: i === 0 ? 'first.pdf' : null,
+    }));
+    t.jobApplication.findMany
+      .mockResolvedValueOnce(full)
+      .mockResolvedValueOnce([{ id: 'g1', resumeKey: 'last.pdf' }]);
+    const keys = await eraseMatchingApplications(asTx(t), CANDIDATE);
+    expect(t.jobApplication.findMany).toHaveBeenCalledTimes(2);
+    expect(t.jobApplication.findMany.mock.calls[1]?.[0]).toMatchObject({
+      where: { id: { gt: full[full.length - 1]?.id }, candidateId: null },
+      orderBy: { id: 'asc' },
+      take: ERASE_FORMS_PAGE_SIZE,
+    });
+    expect(t.jobApplication.updateMany).toHaveBeenCalledTimes(2);
+    expect(t.jobApplication.updateMany.mock.calls[0]?.[0].where.id.in).toHaveLength(
+      ERASE_FORMS_PAGE_SIZE,
+    );
+    expect(keys).toEqual(['first.pdf', 'last.pdf']);
   });
 });
 

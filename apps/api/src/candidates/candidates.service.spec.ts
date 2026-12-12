@@ -13,6 +13,7 @@ import {
   candidateSearch,
   CandidatesService,
   createdFilters,
+  CANDIDATE_DUPLICATE,
   EMAIL_TAKEN,
   fieldsFor,
   PHONE_TAKEN,
@@ -446,14 +447,23 @@ describe('CandidatesService duplicates', () => {
     ).rejects.toThrow(new ConflictException(EMAIL_TAKEN));
   });
 
-  it('rethrows P2002 on create if neither phone nor email is taken on re-check', async () => {
+  it('answers P2002 on create with the generic 409 if the re-check finds nothing', async () => {
     prisma.candidate.findMany
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
-    const p2002 = uniqueViolation();
-    prisma.candidate.create.mockRejectedValue(p2002);
-    await expect(service.create(caller, { name: 'Deepa', phone })).rejects.toBe(
-      p2002,
+    prisma.candidate.create.mockRejectedValue(uniqueViolation());
+    await expect(
+      service.create(caller, { name: 'Deepa', phone }),
+    ).rejects.toThrow(new ConflictException(CANDIDATE_DUPLICATE));
+  });
+
+  it('answers P2002 on update with the generic 409 if the re-check finds nothing', async () => {
+    prisma.candidate.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    prisma.candidate.updateMany.mockRejectedValue(uniqueViolation());
+    await expect(service.update(caller, id, { email })).rejects.toThrow(
+      new ConflictException(CANDIDATE_DUPLICATE),
     );
   });
 
@@ -2019,7 +2029,7 @@ describe('CandidatesService more rules (T-302, T-986, T-2056)', () => {
       expect(data.source).toBe('VENDOR');
     });
 
-    it('rethrows a P2002 that matches no phone or email as the raw error', async () => {
+    it('answers a P2002 that matches no phone or email with the generic 409', async () => {
       const { prisma, service } = build();
       const raw = new Prisma.PrismaClientKnownRequestError('unique', {
         code: 'P2002',
@@ -2028,7 +2038,7 @@ describe('CandidatesService more rules (T-302, T-986, T-2056)', () => {
       prisma.candidate.create.mockRejectedValue(raw);
       await expect(
         service.create(caller, { name: 'Deepa', phone: PHONE }),
-      ).rejects.toBe(raw);
+      ).rejects.toThrow(new ConflictException(CANDIDATE_DUPLICATE));
     });
 
     it('writes no custom value trail when no custom value was sent', async () => {

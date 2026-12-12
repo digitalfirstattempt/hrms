@@ -891,22 +891,43 @@ export class DataMigrationService {
   ): Promise<void> {
     const count = (outcome: DataMigrationOutcome) =>
       results.filter((r) => r.outcome === outcome).length;
-    await this.prisma.migrationRun.update({
-      where: { id },
-      data: {
-        finishedAt: new Date(),
-        createdRows: count('CREATED'),
-        updatedRows: count('UPDATED'),
-        skippedRows: count('SKIPPED'),
-        failedRows: count('FAILED'),
-        outcomes: results.map((r) => ({
-          ...r,
-          cells: r.cells.map((cell, i) =>
-            masked.has(i) && cell !== '' ? MASKED : cell,
-          ),
-        })),
-      },
-    });
+    const counts = {
+      finishedAt: new Date(),
+      createdRows: count('CREATED'),
+      updatedRows: count('UPDATED'),
+      skippedRows: count('SKIPPED'),
+      failedRows: count('FAILED'),
+    };
+    // Rows are already committed, so a failed save must not replace the import's own result or error.
+    try {
+      await this.prisma.migrationRun.update({
+        where: { id },
+        data: {
+          ...counts,
+          outcomes: results.map((r) => ({
+            ...r,
+            cells: r.cells.map((cell, i) =>
+              masked.has(i) && cell !== '' ? MASKED : cell,
+            ),
+          })),
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Migration run ${id} outcomes not saved: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+      try {
+        // Keep the counts that reconcile the committed rows even when the row detail cannot be saved.
+        await this.prisma.migrationRun.update({
+          where: { id },
+          data: counts,
+        });
+      } catch (retryError) {
+        this.logger.error(
+          `Migration run ${id} counts not saved: ${retryError instanceof Error ? retryError.name : 'unknown error'}`,
+        );
+      }
+    }
   }
 
   private read(

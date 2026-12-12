@@ -963,7 +963,7 @@ describe('CandidateImportService rules', () => {
       expect(result).toMatchObject({ imported: 0, valid: 0 });
     });
 
-    it('labels a conflict that is not the email sentence as PHONE_TAKEN with its own message', async () => {
+    it('reports a conflict that is neither duplicate sentence as a generic FAILED row, not PHONE_TAKEN', async () => {
       const ctx = build({
         create: () => {
           throw new ConflictException('Some other conflict.');
@@ -975,8 +975,30 @@ describe('CandidateImportService rules', () => {
         dto(),
       );
       expect(result.rejected).toMatchObject([
-        { row: 2, code: 'PHONE_TAKEN', reason: 'Some other conflict.' },
+        { row: 2, code: 'FAILED', reason: IMPORT_ROW_FAILED },
       ]);
+      expect(result).toMatchObject({ imported: 0, valid: 0 });
+    });
+
+    it('reports a 409 at the submission step as NOT_SUBMITTED with its own message', async () => {
+      const ctx = build({
+        submit: () => {
+          throw new ConflictException('Already submitted to this job.');
+        },
+      });
+      const result = await ctx.service.run(
+        caller,
+        file(csv('A,9876543210,,yes')),
+        dto({ requirementId: REQUIREMENT_ID }),
+      );
+      expect(result.rejected).toMatchObject([
+        {
+          row: 2,
+          code: 'NOT_SUBMITTED',
+          reason: 'Already submitted to this job.',
+        },
+      ]);
+      expect(result).toMatchObject({ imported: 0, submitted: 0, valid: 0 });
     });
 
     it('a file where every row is refused imports and submits nothing and opens no transaction', async () => {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadGatewayException,
   BadRequestException,
@@ -157,24 +158,41 @@ export class OfferLetterEmailsService {
       // "Email is not set up" (409) is not an attempt: it logs nothing and passes through.
       if (!(err instanceof MailSendError)) throw err;
       // The relay's reason is in the server log (MailService); staff see only the plain sentence (T-2414).
-      await this.prisma.offerLetterEmail.create({
-        data: { ...base, status: 'FAILED', error: MAIL_SEND_FAILED },
-        select: { id: true },
-      });
+      // Best effort: a failed history write must not replace the 502 the user needs to see.
+      await this.prisma.offerLetterEmail
+        .create({
+          data: { ...base, status: 'FAILED', error: MAIL_SEND_FAILED },
+          select: { id: true },
+        })
+        .catch((writeErr: unknown) => {
+          this.logger.error(
+            `The failed mail for offer letter ${offerLetterId} was not logged (${writeErr instanceof Error ? writeErr.name : 'unknown error'}).`,
+          );
+        });
       throw new BadGatewayException(FAILED);
     }
-    const row = await this.prisma.offerLetterEmail
-      .create({
+    try {
+      const row = await this.prisma.offerLetterEmail.create({
         data: { ...base, status: 'SENT', providerMessageId: messageId },
         select: SELECT,
-      })
-      .catch((err: unknown) => {
-        // The relay has the mail already; say so in the log rather than telling the user it failed.
-        this.logger.error(
-          `Mail for offer letter ${offerLetterId} was sent but its log row was not written.`,
-        );
-        throw err;
       });
-    return toResponse(row);
+      return toResponse(row);
+    } catch (err) {
+      // The relay has the mail already: log the lost history row and still report success.
+      this.logger.error(
+        `Mail for offer letter ${offerLetterId} was sent but its log row was not written (${err instanceof Error ? err.name : 'unknown error'}).`,
+      );
+      return {
+        id: randomUUID(),
+        offerLetterId,
+        version: letter.version,
+        toEmail: message.to,
+        subject: message.subject,
+        status: 'SENT',
+        error: null,
+        sentBy: { id: caller.id, name: '', role: caller.role },
+        createdAt: new Date().toISOString(),
+      };
+    }
   }
 }

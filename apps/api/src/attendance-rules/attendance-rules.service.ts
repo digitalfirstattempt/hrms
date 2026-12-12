@@ -172,6 +172,8 @@ export class AttendanceRulesService {
     }
     try {
       const row = await this.prisma.$transaction(async (tx) => {
+        // One create at a time per agency, so concurrent creates cannot both pass the cap check.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`attendance_rules:${caller.agencyId}`}))`;
         const scope = await storedScope(tx, caller, dto);
         // Archive the scope's own live set first: replacing it does not grow the count, so a full agency can still
         // replace a set and is refused only for a new scope. The throw below rolls the archive back.
@@ -219,16 +221,18 @@ export class AttendanceRulesService {
 
   /** Removes a live rule set (the scope falls back to the next one); 404 when it is not live in the caller's agency. */
   async archive(caller: Caller, id: string): Promise<AttendanceRuleResponse> {
-    const done = await this.prisma.attendanceRuleOverride.updateMany({
-      where: { id, agencyId: caller.agencyId, archivedAt: null },
-      data: { archivedAt: new Date(), archivedById: caller.id },
-    });
-    if (done.count === 0) {
-      throw new NotFoundException('This rule set was not found.');
-    }
-    const row = await this.prisma.attendanceRuleOverride.findFirstOrThrow({
-      where: { id, agencyId: caller.agencyId },
-      select: SELECT,
+    const row = await this.prisma.$transaction(async (tx) => {
+      const done = await tx.attendanceRuleOverride.updateMany({
+        where: { id, agencyId: caller.agencyId, archivedAt: null },
+        data: { archivedAt: new Date(), archivedById: caller.id },
+      });
+      if (done.count === 0) {
+        throw new NotFoundException('This rule set was not found.');
+      }
+      return tx.attendanceRuleOverride.findFirstOrThrow({
+        where: { id, agencyId: caller.agencyId },
+        select: SELECT,
+      });
     });
     return toResponse(row);
   }

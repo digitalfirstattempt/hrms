@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   BadRequestException,
   ConflictException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
@@ -173,6 +174,43 @@ describe('InvoiceEmailsService.send', () => {
         },
       }),
     );
+  });
+
+  it('still answers SENT and logs the error name when the SENT row cannot be written', async () => {
+    const { service, prisma, mail } = setup();
+    prisma.invoiceEmail.create.mockRejectedValueOnce(new TypeError('db down'));
+    const errorLog = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const row = await service.send(ACCOUNTS, INVOICE);
+    expect(mail.send).toHaveBeenCalledTimes(1);
+    expect(row).toMatchObject({
+      invoiceId: INVOICE,
+      kind: 'INVOICE',
+      status: 'SENT',
+      error: null,
+      toEmail: 'deepa@example.test',
+      sentBy: { id: ME, role: 'ACCOUNTS' },
+    });
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('TypeError'));
+    expect(errorLog).toHaveBeenCalledWith(
+      expect.not.stringContaining('db down'),
+    );
+    errorLog.mockRestore();
+  });
+
+  it('still answers SENT for a reminder whose SENT row cannot be written', async () => {
+    const { service, prisma } = setup();
+    prisma.invoiceEmail.create.mockRejectedValueOnce('boom');
+    const errorLog = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const row = await service.remind(ACCOUNTS, INVOICE);
+    expect(row).toMatchObject({ kind: 'REMINDER', status: 'SENT' });
+    expect(errorLog).toHaveBeenCalledWith(
+      expect.stringContaining('unknown error'),
+    );
+    errorLog.mockRestore();
   });
 
   it('is 404 for an invoice outside the caller scope, before any mail', async () => {

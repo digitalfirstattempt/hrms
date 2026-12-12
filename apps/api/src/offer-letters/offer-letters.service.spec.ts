@@ -190,6 +190,20 @@ describe('OfferLettersService', () => {
       expect(letter.id).toBe(LETTER);
     });
 
+    it('is 404 out of the read scope, looked up with the read scope', async () => {
+      prisma.offerLetter.findFirst.mockResolvedValue(null);
+      await expect(service.forPdf(accounts, LETTER)).rejects.toThrow(
+        new NotFoundException('This offer letter was not found.'),
+      );
+      expect(prisma.offerLetter.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [
+          { id: LETTER },
+          offerLetterScope(accounts),
+          { submission: LIVE_SUBMISSION },
+        ],
+      });
+    });
+
     it('logs nothing when the letter is not visible', async () => {
       prisma.offerLetter.findFirst.mockResolvedValue(null);
       await expect(service.forPdf(recruiter, LETTER)).rejects.toBeInstanceOf(
@@ -249,6 +263,20 @@ describe('OfferLettersService', () => {
       expect(strings.join('?')).toContain('FOR UPDATE');
       expect(id).toBe(SUB);
       expect(prisma.offerLetter.create).not.toHaveBeenCalled();
+    });
+
+    it('takes the next version after the latest one read under the lock', async () => {
+      prisma.offerLetter.findFirst.mockResolvedValueOnce(
+        latest({ version: 7, designation: 'Other' }),
+      );
+      await service.create(recruiter, dto());
+      expect(prisma.offerLetter.create.mock.calls[0][0].data.version).toBe(8);
+      const order = [
+        prisma.$queryRaw.mock.invocationCallOrder[0],
+        prisma.offerLetter.findFirst.mock.invocationCallOrder[0],
+        prisma.offerLetter.create.mock.invocationCallOrder[0],
+      ];
+      expect(order).toEqual([...order].sort((x, y) => x - y));
     });
 
     it('refuses a save identical to the latest version', async () => {

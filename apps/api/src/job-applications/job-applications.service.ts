@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  InternalServerErrorException,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
@@ -752,7 +753,10 @@ export class JobApplicationsService {
       throw new NotFoundException(NO_APPLICATION_RESUME);
     }
     if (!isResumeMimeType(resumeMimeType)) {
-      throw new Error(`Application ${id} has an unknown resume type.`);
+      this.logger.error(`Application ${id} has an unknown resume type.`);
+      throw new InternalServerErrorException(
+        'The resume could not be opened. Please try again later.',
+      );
     }
     const file = await this.storage.read(resumeKey);
     if (!file) {

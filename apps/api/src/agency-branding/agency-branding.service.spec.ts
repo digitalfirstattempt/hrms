@@ -48,7 +48,12 @@ const brandingRow = {
 };
 
 function rig() {
+  const templateUpsert = vi.fn();
   const tx = {
+    agencyNotificationTemplate: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      upsert: templateUpsert,
+    },
     agencyBranding: {
       upsert: vi.fn().mockResolvedValue({ id: 'b1' }),
       update: vi.fn().mockResolvedValue({ id: 'b1' }),
@@ -67,7 +72,7 @@ function rig() {
     agencyNotificationTemplate: {
       findMany: vi.fn().mockResolvedValue([]),
       findUnique: vi.fn().mockResolvedValue(null),
-      upsert: vi.fn(),
+      upsert: templateUpsert,
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     $transaction: vi.fn((cb: (t: typeof tx) => Promise<unknown>) => cb(tx)),
@@ -385,6 +390,42 @@ describe('AgencyBrandingService.uploadLogo', () => {
     r.limits.assertWithin.mockRejectedValue(failure);
     await expect(r.service.uploadLogo(caller, file())).rejects.toBe(failure);
     expect(r.storage.remove).toHaveBeenCalledTimes(1);
+    expect(r.storage.remove).toHaveBeenCalledWith('new-key');
+  });
+
+  it('writes the trail row in the same transaction: no logo before', async () => {
+    const r = rig();
+    await r.service.uploadLogo(caller, file());
+    expect(r.tx.appSettingChange.create).toHaveBeenCalledWith({
+      data: {
+        agencyId: AGENCY,
+        settingKey: 'branding.logo',
+        fromValue: { logo: false },
+        toValue: { logo: true },
+        changedById: 'u1',
+      },
+      select: { id: true },
+    });
+  });
+
+  it('writes the trail row for a replacement', async () => {
+    const r = rig();
+    r.tx.$queryRaw.mockResolvedValue([{ logoKey: 'old', logoSize: 10 }]);
+    await r.service.uploadLogo(caller, file());
+    expect(r.tx.appSettingChange.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ fromValue: { logo: true } }),
+      }),
+    );
+  });
+
+  it('removes the new file quietly when the trail row fails, keeping the original error', async () => {
+    const r = rig();
+    const failure = new Error('db down');
+    r.tx.appSettingChange.create.mockRejectedValue(failure);
+    r.storage.remove.mockRejectedValue(new Error('disk'));
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    await expect(r.service.uploadLogo(caller, file())).rejects.toBe(failure);
     expect(r.storage.remove).toHaveBeenCalledWith('new-key');
   });
 
@@ -778,6 +819,67 @@ describe('AgencyBrandingService templates', () => {
       isDefault: false,
       updatedAt: UPDATED.toISOString(),
     });
+  });
+
+  it('writes a trail row with the default as the old value on a first save', async () => {
+    const r = rig();
+    r.prisma.agencyNotificationTemplate.upsert.mockResolvedValue({
+      key: 'INVOICE_EMAIL',
+      subject: 'S',
+      body: 'B',
+      updatedAt: UPDATED,
+    });
+    await r.service.setTemplate(caller, 'INVOICE_EMAIL', {
+      subject: 'S',
+      body: 'B',
+    });
+    expect(r.tx.agencyNotificationTemplate.findUnique).toHaveBeenCalledWith({
+      where: { agencyId_key: { agencyId: AGENCY, key: 'INVOICE_EMAIL' } },
+      select: { subject: true, body: true },
+    });
+    expect(r.tx.appSettingChange.create).toHaveBeenCalledWith({
+      data: {
+        agencyId: AGENCY,
+        settingKey: 'branding.template.INVOICE_EMAIL',
+        fromValue: { default: true },
+        toValue: { subject: 'S', body: 'B' },
+        changedById: 'u1',
+      },
+      select: { id: true },
+    });
+  });
+
+  it('writes the previous wording as the old value on an edit', async () => {
+    const r = rig();
+    r.tx.agencyNotificationTemplate.findUnique.mockResolvedValue({
+      subject: 'Old',
+      body: 'Older',
+    });
+    r.prisma.agencyNotificationTemplate.upsert.mockResolvedValue({
+      key: 'INVOICE_EMAIL',
+      subject: 'S',
+      body: 'B',
+      updatedAt: UPDATED,
+    });
+    await r.service.setTemplate(caller, 'INVOICE_EMAIL', {
+      subject: 'S',
+      body: 'B',
+    });
+    expect(r.tx.appSettingChange.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          fromValue: { subject: 'Old', body: 'Older' },
+        }),
+      }),
+    );
+  });
+
+  it('writes no trail row when the text is rejected', async () => {
+    const r = rig();
+    await r.service
+      .setTemplate(caller, 'INVOICE_EMAIL', { subject: '{{x}}', body: 'b' })
+      .catch(() => undefined);
+    expect(r.tx.appSettingChange.create).not.toHaveBeenCalled();
   });
 
   it('resets by deleting only this agency’s row for the key', async () => {

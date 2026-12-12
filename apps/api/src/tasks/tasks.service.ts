@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -258,14 +259,19 @@ export class TasksService {
       await this.assertLinkable(caller, task.kind, dto.candidateId);
     }
 
-    let completedAt: Date | null | undefined;
-    if (dto.status !== undefined && dto.status !== task.status) {
-      completedAt = dto.status === 'DONE' ? new Date() : null;
-    }
-
     return this.prisma.$transaction(async (tx) => {
-      const row = await tx.task.update({
-        where: { id },
+      // Re-read inside the transaction: the task may have been archived or changed since `visible`.
+      const current = await tx.task.findFirst({
+        where: { id, archivedAt: null },
+        select: { status: true },
+      });
+      if (!current) throw new NotFoundException('This task was not found.');
+      let completedAt: Date | null | undefined;
+      if (dto.status !== undefined && dto.status !== current.status) {
+        completedAt = dto.status === 'DONE' ? new Date() : null;
+      }
+      const { count } = await tx.task.updateMany({
+        where: { id, archivedAt: null, status: current.status },
         data: {
           title: dto.title,
           notes: dto.notes,
@@ -275,6 +281,14 @@ export class TasksService {
           status: dto.status,
           completedAt,
         },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'This task was just changed. Reload and try again.',
+        );
+      }
+      const row = await tx.task.findUniqueOrThrow({
+        where: { id },
         select: TASK_SELECT,
       });
       if (newAssigneeId && newAssigneeId !== caller.id) {

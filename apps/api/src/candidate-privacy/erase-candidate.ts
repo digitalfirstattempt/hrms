@@ -1,6 +1,9 @@
 import { ERASED_CANDIDATE_NAME } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 
+/** Job forms read and blanked per round, so a person with any number of forms never needs an unbounded read. */
+export const ERASE_FORMS_PAGE_SIZE = 500;
+
 /**
  * Erases one candidate's personal data in the caller's transaction (T-845, D-322): the identity and profile columns are
  * blanked (the phone becomes a placeholder, since it is unique and not null), the record is archived, and the free text
@@ -64,11 +67,15 @@ export async function eraseCandidate(
   // Public job forms converted into this person, or moved onto them by a merge, carry what the applicant typed
   // (T-2096, D-2242). Their resume moved to the candidate on conversion, so none is left here. The row stays for
   // the job's counts and the conversion record.
-  const applications = await tx.jobApplication.findMany({
-    where: { candidateId },
-    select: { id: true },
-  });
-  if (applications.length > 0) {
+  let after: string | undefined;
+  for (;;) {
+    const applications = await tx.jobApplication.findMany({
+      where: { candidateId, ...(after ? { id: { gt: after } } : {}) },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+      take: ERASE_FORMS_PAGE_SIZE,
+    });
+    if (applications.length === 0) break;
     const ids = applications.map((a) => a.id);
     await tx.jobApplication.updateMany({
       where: { id: { in: ids } },
@@ -86,6 +93,8 @@ export async function eraseCandidate(
       where: { applicationId: { in: ids } },
       data: { fromRemark: null, toRemark: null },
     });
+    if (applications.length < ERASE_FORMS_PAGE_SIZE) break;
+    after = ids[ids.length - 1];
   }
   // A merge keeps for an undo the custom values it adopted (T-845) and the survivor's vendor columns from before
   // (T-996, D-412): they are the person's data too. Without them an undo of this merge is refused.
@@ -139,34 +148,44 @@ export async function eraseMatchingApplications(
     where: { id: candidateId },
     select: { phone: true, email: true, agencyId: true },
   });
-  const applications = await tx.jobApplication.findMany({
-    where: {
-      requirement: { client: { agencyId: person.agencyId } },
-      ...unconvertedMatch(person),
-    },
-    select: { id: true, resumeKey: true },
-  });
-  if (applications.length === 0) return [];
-  const ids = applications.map((a) => a.id);
-  await tx.jobApplication.updateMany({
-    where: { id: { in: ids } },
-    data: {
-      name: ERASED_CANDIDATE_NAME,
-      phone: `erased-${candidateId}`,
-      email: null,
-      skills: null,
-      note: null,
-      experienceYears: null,
-      remark: null,
-      resumeKey: null,
-      resumeFileName: null,
-      resumeMimeType: null,
-      resumeSizeBytes: null,
-    },
-  });
-  await tx.jobApplicationRemarkChange.updateMany({
-    where: { applicationId: { in: ids } },
-    data: { fromRemark: null, toRemark: null },
-  });
-  return applications.flatMap((a) => (a.resumeKey ? [a.resumeKey] : []));
+  const keys: string[] = [];
+  let after: string | undefined;
+  for (;;) {
+    const applications = await tx.jobApplication.findMany({
+      where: {
+        requirement: { client: { agencyId: person.agencyId } },
+        ...unconvertedMatch(person),
+        ...(after ? { id: { gt: after } } : {}),
+      },
+      select: { id: true, resumeKey: true },
+      orderBy: { id: 'asc' },
+      take: ERASE_FORMS_PAGE_SIZE,
+    });
+    if (applications.length === 0) break;
+    const ids = applications.map((a) => a.id);
+    await tx.jobApplication.updateMany({
+      where: { id: { in: ids } },
+      data: {
+        name: ERASED_CANDIDATE_NAME,
+        phone: `erased-${candidateId}`,
+        email: null,
+        skills: null,
+        note: null,
+        experienceYears: null,
+        remark: null,
+        resumeKey: null,
+        resumeFileName: null,
+        resumeMimeType: null,
+        resumeSizeBytes: null,
+      },
+    });
+    await tx.jobApplicationRemarkChange.updateMany({
+      where: { applicationId: { in: ids } },
+      data: { fromRemark: null, toRemark: null },
+    });
+    for (const a of applications) if (a.resumeKey) keys.push(a.resumeKey);
+    if (applications.length < ERASE_FORMS_PAGE_SIZE) break;
+    after = ids[ids.length - 1];
+  }
+  return keys;
 }

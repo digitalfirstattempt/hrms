@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -7,6 +8,7 @@ import {
 import { isOwner } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { meetingScope, peopleScope } from '../common/data-scope.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -61,6 +63,11 @@ export function invitedMessage(by: string, title: string, startsAt: Date) {
 /** The notification sentence when a meeting's time moves, with the new start time in Asia/Kolkata. */
 export function rescheduledMessage(by: string, title: string, startsAt: Date) {
   return `${by} moved ${title} to ${KOLKATA_TIME.format(startsAt)}`;
+}
+
+/** The notification sentence for someone taken off a meeting, with the start time in Asia/Kolkata. */
+export function removedMessage(by: string, title: string, startsAt: Date) {
+  return `${by} removed you from ${title} on ${KOLKATA_TIME.format(startsAt)}`;
 }
 
 /** The notification sentence when a meeting is cancelled, with the start time it had in Asia/Kolkata. */
@@ -195,6 +202,43 @@ export class MeetingsService {
       await this.assertInvitable(caller, added);
     }
 
+    try {
+      return await this.updateInTransaction(caller, meeting, {
+        id,
+        dto,
+        startsAt,
+        endsAt,
+        timeMoved,
+        added,
+        removed,
+        staying,
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException(
+          'Someone changed this meeting at the same time. Reload it and try again.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  private updateInTransaction(
+    caller: Caller,
+    meeting: { organizerId: string },
+    change: {
+      id: string;
+      dto: UpdateMeetingDto;
+      startsAt: Date;
+      endsAt: Date;
+      timeMoved: boolean;
+      added: string[];
+      removed: string[];
+      staying: string[];
+    },
+  ): Promise<MeetingResponse> {
+    const { id, dto, startsAt, endsAt, timeMoved, added, removed, staying } =
+      change;
     return this.prisma.$transaction(async (tx) => {
       if (removed.length > 0) {
         await tx.meetingAttendee.deleteMany({
@@ -216,6 +260,14 @@ export class MeetingsService {
         select: MEETING_SELECT,
       });
       await this.notifyInvited(tx, caller, row, added);
+      await this.notify(
+        tx,
+        caller,
+        row.id,
+        removed,
+        'MEETING_CANCELLED',
+        removedMessage(caller.name, row.title, row.startsAt),
+      );
       if (timeMoved) {
         await this.notify(
           tx,
@@ -234,9 +286,15 @@ export class MeetingsService {
   async archive(caller: Caller, id: string): Promise<MeetingResponse> {
     const meeting = await this.ownMeeting(caller, id);
     return this.prisma.$transaction(async (tx) => {
-      const row = await tx.meeting.update({
-        where: { id },
+      const { count } = await tx.meeting.updateMany({
+        where: { id, archivedAt: null },
         data: { archivedAt: new Date() },
+      });
+      if (count === 0) {
+        throw new NotFoundException('This meeting was not found.');
+      }
+      const row = await tx.meeting.findUniqueOrThrow({
+        where: { id },
         select: MEETING_SELECT,
       });
       await this.notify(
