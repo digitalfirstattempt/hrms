@@ -45,6 +45,7 @@ export function RequirementPicker({ required, clientId, ...props }: PickerProps 
           detail: `${requirementCode(r.code)} · ${r.client.name}`,
           requiredFields: r.client.requiredSubmissionFields,
           clientFields: r.client.submissionCustomFields,
+          clientId: r.client.id,
         }))}
       hasMore={hasNextPage}
       onLoadMore={() => void fetchNextPage()}

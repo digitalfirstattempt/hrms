@@ -11,6 +11,7 @@ import { saveOnEnter } from "./inline-enter";
 import { fieldMessage, unplacedMessages } from "@/lib/api/errors";
 import { requirementCode } from "@/lib/codes";
 import { useCreateRequirement, type CreateRequirementBody } from "@/app/(app)/requirements/_components/queries";
+import { ClientQuestionsList } from "@/app/(app)/clients/_components/client-questions-inline";
 
 /** The most openings the API takes (`MAX_OPENINGS` in the requirement DTO). */
 const MAX_OPENINGS = 1000;
@@ -45,7 +46,8 @@ export function inlineRequirementBody(
 
 /**
  * Add requirement inside Add to pipeline's requirement step (T-2459, D-22459): the title and openings for the chosen
- * client, the rest as the API defaults it. On success the new requirement is chosen. A `<div>` with button actions,
+ * client, the rest as the API defaults it, with that client's questions read-only and "Add question" for the Owner and
+ * Managers (T-2460). On success the new requirement is chosen. A `<div>` with button actions,
  * because it sits inside the sheet's form and forms cannot nest; Enter in an input saves this form, not the sheet (`saveOnEnter`).
  */
 export function InlineRequirementForm({
@@ -77,6 +79,7 @@ export function InlineRequirementForm({
           detail: `${requirementCode(saved.code)} · ${saved.client.name}`,
           requiredFields: saved.client.requiredSubmissionFields,
           clientFields: saved.client.submissionCustomFields,
+          clientId: saved.client.id,
         });
       },
     });
@@ -101,6 +104,7 @@ export function InlineRequirementForm({
           className="tabular"
         />
       </Field>
+      <ClientQuestionsList clientId={clientId} />
       {rest.length > 0 && <ErrorNote>{rest.join(" ")}</ErrorNote>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onCancel}>

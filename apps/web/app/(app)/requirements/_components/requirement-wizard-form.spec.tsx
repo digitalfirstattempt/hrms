@@ -43,7 +43,18 @@ vi.mock("./requirement-recipients", () => ({
     </div>
   ),
 }));
-vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", name: "Deepa", role: "BOSS" }) }));
+const session = vi.hoisted(() => ({ role: "BOSS" }));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", name: "Deepa", role: session.role }) }));
+// The chosen client's questions (T-2460): read for the Owner and Managers only, and added through the shared dialog.
+const questions = vi.hoisted(() => ({ items: [] as unknown[], reads: [] as { clientId: string; enabled: boolean }[], create: vi.fn() }));
+vi.mock("@/app/(app)/clients/_components/client-custom-field-queries", () => ({
+  useClientCustomFields: (clientId: string, enabled: boolean) => {
+    questions.reads.push({ clientId, enabled });
+    return { data: { items: questions.items }, error: null, isPending: false, refetch: vi.fn() };
+  },
+  useCreateClientCustomField: (clientId: string) => ({ mutate: (body: unknown, opts: unknown) => questions.create(clientId, body, opts), isPending: false, error: null }),
+  useUpdateClientCustomField: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+}));
 vi.mock("@/components/patterns/client-picker", () => ({
   ClientPicker: ({ onSelect }: { onSelect: (option: { id: string; title: string; detail: string; feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null }) => void }) => (
     <button type="button" onClick={() => onSelect({ id: "c1", title: "Deepa Mills", detail: "Active client", feeCtcBasis: picked.feeCtcBasis })}>
@@ -109,6 +120,10 @@ beforeEach(() => {
   for (const fn of [...Object.values(mocks), onSaved, onBack, onDirty]) fn.mockReset();
   perms.assignRequirements = true;
   perms.assignVendors = true;
+  session.role = "BOSS";
+  questions.items = [];
+  questions.reads = [];
+  questions.create.mockReset();
 });
 afterEach(cleanup);
 
@@ -420,5 +435,71 @@ describe("RequirementWizardForm Send to (T-2454, D-22454)", () => {
   it("an edit has no Send to part", () => {
     setup();
     expect(screen.queryByTestId("chooser")).toBeNull();
+  });
+});
+
+describe("RequirementWizardForm client questions (T-2460)", () => {
+  const shift = { id: "f1", label: "Shift", type: "CHOICE", options: ["Day", "Night"], required: true, position: 0 };
+
+  it("shows no questions before a client is chosen, and reads none", () => {
+    setup(null);
+    expect(screen.queryByRole("region", { name: "Client questions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Add question/ })).toBeNull();
+    expect(questions.reads.every((r) => !r.enabled)).toBe(true);
+  });
+
+  it.each(["BOSS", "MANAGER"])("lists the chosen client's questions read-only with Add question for %s", async (role) => {
+    session.role = role;
+    questions.items = [shift];
+    const user = setup(null);
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    const region = screen.getByRole("region", { name: "Client questions" });
+    expect(region.textContent).toContain("Shift");
+    expect(region.textContent).toContain("Choice");
+    expect(region.textContent).toContain("Required");
+    expect(screen.getByRole("button", { name: /Add question/ })).toBeTruthy();
+    expect(questions.reads.at(-1)).toEqual({ clientId: "c1", enabled: true });
+  });
+
+  it("says when the chosen client has no questions yet", async () => {
+    const user = setup(null);
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    expect(screen.getByText("No client questions yet")).toBeTruthy();
+  });
+
+  it("shows no questions to a role that may not read them", async () => {
+    session.role = "TL";
+    const user = setup(null);
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    expect(screen.queryByRole("region", { name: "Client questions" })).toBeNull();
+    expect(questions.reads.every((r) => !r.enabled)).toBe(true);
+  });
+
+  it("shows no questions list when editing (the client is fixed)", () => {
+    setup(REQUIREMENT);
+    expect(screen.queryByRole("region", { name: "Client questions" })).toBeNull();
+  });
+
+  it("adding a question stays in the dialog and puts nothing into the requirement body", async () => {
+    questions.create.mockImplementation((_clientId: string, _body: unknown, opts: { onSuccess: (f: unknown) => void }) =>
+      opts.onSuccess({ id: "f9", label: "Night shifts", type: "TEXT", options: [], required: false, position: 1 }),
+    );
+    const user = setup(null);
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    await user.click(screen.getByRole("button", { name: /Add question/ }));
+    await user.type(screen.getByLabelText(/^Name/), "Night shifts{Enter}");
+    expect(questions.create).toHaveBeenCalledOnce();
+    expect(questions.create.mock.calls[0]?.[0]).toBe("c1");
+    // Enter in the dialog neither moves the wizard on nor saves it.
+    expect(screen.getByRole("heading", { level: 2, name: "Client & role" })).toBeTruthy();
+    expect(mocks.create).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText(/Job title/), "Support executive");
+    await user.type(screen.getByLabelText(/Openings/), "2");
+    for (let i = 0; i < 3; i += 1) await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    await user.click(screen.getByRole("button", { name: "Add requirement" }));
+    expect(mocks.create).toHaveBeenCalledOnce();
+    const body = JSON.stringify(mocks.create.mock.calls[0]?.[0]);
+    expect(body).not.toContain("Night shifts");
+    expect(body).not.toMatch(/customSubmission|clientFields|question/i);
   });
 });

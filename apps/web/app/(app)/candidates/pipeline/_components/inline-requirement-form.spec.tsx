@@ -7,8 +7,12 @@ import { installDomPolyfills } from "@/lib/testing/dom";
 import { apiOk } from "@/lib/testing/paged-picker";
 import { InlineRequirementForm, inlineRequirementBody } from "./inline-requirement-form";
 
-const api = vi.hoisted(() => ({ POST: vi.fn() }));
+const api = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api }));
+// The signed-in role: the client's questions (T-2460) are read and added by the Owner and Managers only.
+const session = vi.hoisted(() => ({ role: "RECRUITER" }));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: session.role }) }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const refused = (statusCode: number, message: string | string[], fields?: Record<string, string[]>) => ({
   data: undefined,
@@ -37,6 +41,8 @@ function renderForm() {
 beforeEach(() => {
   installDomPolyfills();
   api.POST.mockReset();
+  api.GET.mockReset().mockResolvedValue(apiOk({ items: [] }));
+  session.role = "RECRUITER";
 });
 afterEach(cleanup);
 
@@ -111,7 +117,7 @@ describe("InlineRequirementForm (T-2459)", () => {
     await user.click(screen.getByRole("button", { name: "Add requirement" }));
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
     expect(api.POST).toHaveBeenCalledWith("/requirements", { body: { clientId: "cl1", title: "Cook", openings: 2, ...DEFAULTS } });
-    expect(onCreated).toHaveBeenCalledWith({ id: "req7", title: "Cook", detail: "REQ-0007 · Deepa Foods", requiredFields: ["resume"], clientFields: FIELDS });
+    expect(onCreated).toHaveBeenCalledWith({ id: "req7", title: "Cook", detail: "REQ-0007 · Deepa Foods", requiredFields: ["resume"], clientFields: FIELDS, clientId: "cl1" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["requirement-picker"] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["client-picker"] });
   });
@@ -165,5 +171,44 @@ describe("InlineRequirementForm (T-2459)", () => {
     const { onCancel } = renderForm();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCancel).toHaveBeenCalled();
+  });
+});
+
+describe("InlineRequirementForm client questions (T-2460)", () => {
+  it.each(["BOSS", "MANAGER"])("lists the client's questions read-only for %s, with Add question", async (role) => {
+    session.role = role;
+    api.GET.mockResolvedValue(apiOk({ items: [{ ...FIELDS[0], position: 0 }] }));
+    renderForm();
+    expect(await screen.findByText("Shift")).toBeTruthy();
+    expect(screen.getByText("Required")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Add question/ })).toBeTruthy();
+    expect(api.GET).toHaveBeenCalledWith("/clients/{clientId}/custom-submission-fields", { params: { path: { clientId: "cl1" } } });
+  });
+
+  it("says when the client has no questions yet", async () => {
+    session.role = "BOSS";
+    renderForm();
+    expect(await screen.findByText("No client questions yet")).toBeTruthy();
+  });
+
+  it.each(["TL", "RECRUITER"])("shows and reads no questions for %s", (role) => {
+    session.role = role;
+    renderForm();
+    expect(screen.queryByText("Client questions")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Add question/ })).toBeNull();
+    expect(api.GET).not.toHaveBeenCalled();
+  });
+
+  it("Enter in the Add question dialog saves the question, not the requirement nor the sheet", async () => {
+    session.role = "BOSS";
+    api.POST.mockResolvedValue(apiOk({ id: "f9", label: "Night shifts", type: "TEXT", options: [], required: false, position: 0 }));
+    const user = userEvent.setup();
+    const { onCreated, onOuterSubmit } = renderForm();
+    await user.click(await screen.findByRole("button", { name: /Add question/ }));
+    await user.type(screen.getByLabelText(/^Name/), "Night shifts{Enter}");
+    await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1));
+    expect(api.POST.mock.calls[0][0]).toBe("/clients/{clientId}/custom-submission-fields");
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(onOuterSubmit).not.toHaveBeenCalled();
   });
 });

@@ -29,10 +29,19 @@ const mocks = vi.hoisted(() => ({
   grants: {} as Record<string, boolean>,
   can: vi.fn(),
   sources: [] as (string | undefined)[],
+  // The signed-in role (T-2460: "Add question" is for the Owner and Managers) and the add-field mutation.
+  role: "RECRUITER" as string,
+  createField: vi.fn(),
+}));
+
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
+vi.mock("@/app/(app)/clients/_components/client-custom-field-queries", () => ({
+  useCreateClientCustomField: (clientId: string) => ({ mutate: (body: unknown, opts: unknown) => mocks.createField(clientId, body, opts), isPending: false, error: null }),
+  useUpdateClientCustomField: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 }));
 
 vi.mock("@/lib/api/client", () => ({ api: {} }));
-vi.mock("@/lib/api/errors", () => ({ errorMessage: (e: Error) => e.message, fieldMessage: () => null }));
+vi.mock("@/lib/api/errors", () => ({ errorMessage: (e: Error) => e.message, fieldMessage: () => null, unplacedMessages: () => [] }));
 vi.mock("@/lib/permissions", () => ({
   useCan: (module: string, action: string) => {
     mocks.can(module, action);
@@ -132,6 +141,8 @@ beforeEach(() => {
   mocks.grants = { "clients.view": true };
   mocks.can.mockReset();
   mocks.sources = [];
+  mocks.role = "RECRUITER";
+  mocks.createField.mockReset();
 });
 afterEach(cleanup);
 
@@ -539,5 +550,82 @@ describe("AddSubmissionSheet client's own submission fields (T-2457)", () => {
     await pickAll(user);
     await user.click(screen.getByRole("button", { name: "Add to pipeline" }));
     expect(mocks.mutate.mock.calls[0]?.[0].clientFieldAnswers).toBeUndefined();
+  });
+});
+
+describe("AddSubmissionSheet inline Add question (T-2460)", () => {
+  const notice = { id: "f1", label: "Notice served", type: "TEXT", options: [], required: true };
+  const saved = { id: "f9", label: "Night shifts", type: "TEXT", options: [], required: true, position: 1 };
+
+  it.each(["BOSS", "MANAGER"])("shows Add question to %s once a client and requirement are chosen", async (role) => {
+    mocks.role = role;
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole("button", { name: "Pick Candidate Deepa" }));
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    expect(screen.queryByRole("button", { name: /Add question/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Pick requirement" }));
+    expect(screen.getByRole("button", { name: /Add question/ })).toBeTruthy();
+  });
+
+  it.each(["TL", "RECRUITER", "ACCOUNTS"])("hides Add question from %s", async (role) => {
+    mocks.role = role;
+    const user = userEvent.setup();
+    show();
+    await pickAll(user);
+    expect(screen.queryByRole("button", { name: /Add question/ })).toBeNull();
+  });
+
+  it("adds a required question for the chosen client; its input appears and Add stays off until it is answered", async () => {
+    mocks.role = "BOSS";
+    mocks.createField.mockImplementation((_clientId: string, _body: unknown, opts: { onSuccess: (f: unknown) => void }) => opts.onSuccess(saved));
+    const user = userEvent.setup();
+    show();
+    await pickAll(user);
+    const add = screen.getByRole("button", { name: "Add to pipeline" }) as HTMLButtonElement;
+    expect(add.disabled).toBe(false);
+    await user.click(screen.getByRole("button", { name: /Add question/ }));
+    await user.type(screen.getByLabelText(/^Name/), "Night shifts");
+    await user.click(screen.getByRole("checkbox", { name: /Required/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(mocks.createField.mock.calls[0]?.[0]).toBe("cl1");
+    expect(mocks.createField.mock.calls[0]?.[1]).toEqual({ label: "Night shifts", type: "TEXT", options: [], required: true });
+    // The dialog's submit stays in the dialog: the sheet's own submit is not sent.
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/Night shifts/)).toBeTruthy();
+    expect(add.disabled).toBe(true);
+    await user.type(screen.getByLabelText(/Night shifts/), "Yes");
+    expect(add.disabled).toBe(false);
+    await user.click(add);
+    expect(mocks.mutate.mock.calls[0]?.[0]).toMatchObject({ clientFieldAnswers: { f9: "Yes" } });
+  });
+
+  it("keeps the client's existing questions when one more is added", async () => {
+    mocks.role = "MANAGER";
+    mocks.clientFields = [notice];
+    mocks.createField.mockImplementation((_clientId: string, _body: unknown, opts: { onSuccess: (f: unknown) => void }) => opts.onSuccess({ ...saved, required: false }));
+    const user = userEvent.setup();
+    show();
+    await pickAll(user);
+    await user.click(screen.getByRole("button", { name: /Add question/ }));
+    await user.type(screen.getByLabelText(/^Name/), "Night shifts");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByLabelText(/Notice served/)).toBeTruthy();
+    expect(screen.getByLabelText(/Night shifts/)).toBeTruthy();
+  });
+
+  it("a refused add (a Manager outside the client's scope) leaves the form as it was", async () => {
+    mocks.role = "MANAGER";
+    mocks.createField.mockImplementation((_clientId: string, _body: unknown, opts: { onError: (e: Error) => void }) => opts.onError(new Error("Client not found.")));
+    const user = userEvent.setup();
+    show();
+    await pickAll(user);
+    await user.click(screen.getByRole("button", { name: /Add question/ }));
+    await user.type(screen.getByLabelText(/^Name/), "Night shifts");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    // The dialog stays open on the refusal; the put-forward gains no question.
+    expect(screen.getByRole("dialog", { name: "Add submission field" })).toBeTruthy();
+    expect(screen.queryByLabelText(/Night shifts/)).toBeNull();
+    expect((screen.getByRole("button", { name: "Add to pipeline", hidden: true }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

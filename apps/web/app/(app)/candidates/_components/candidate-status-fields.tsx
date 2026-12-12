@@ -9,8 +9,9 @@ import { RequiredFieldsNote } from "@/components/patterns/required-fields-note";
 import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { AddClientQuestionButton } from "@/app/(app)/clients/_components/client-questions-inline";
 import { InterviewInputs } from "../pipeline/_components/interview-inputs";
-import { clientFieldsOf } from "../pipeline/_components/interested-flow";
+import { clientFieldsOf, withClientField } from "../pipeline/_components/interested-flow";
 import { CANDIDATE_STATUS_LABEL, CANDIDATE_STATUSES, CLIENT_FIELD_PROBLEM, statusNeedsReason, type StatusChoice } from "./candidate-status";
 
 /** The client field sentences of `problems`, by field id. */
@@ -25,8 +26,8 @@ function clientFieldProblems(problems: Readonly<Record<string, string>>): Record
 /**
  * The status part of the wizard's "Source and resume" step (T-2442, D-22442, CH-31): Interested or Not interested, as
  * the contact log records it, plus Call back later, No response and Not connected (T-2458). Interested picks the requirement
- * right here (the Add to pipeline picker), shows that client's required fields, its pre-screening questions and the optional
- * interview; every other outcome asks for the reason.
+ * right here (the Add to pipeline picker), shows that client's required fields, its own questions (with "Add question" for
+ * the Owner and Managers, T-2460), its pre-screening questions and the optional interview; every other outcome asks for the reason.
  */
 export function CandidateStatusFields({
   value,
@@ -111,6 +112,10 @@ export function CandidateStatusFields({
               errors={clientFieldProblems(problems)}
               onChange={(fieldId, answer) => onChange({ clientAnswers: { ...value.clientAnswers, [fieldId]: answer } })}
             />
+          )}
+          {requirement?.clientId && (
+            // T-2460: the Owner or the client's Manager adds a question here; statusProblems then asks a required one.
+            <AddClientQuestionButton clientId={requirement.clientId} onAdded={(field) => onChange({ requirement: withClientField(requirement, field) })} />
           )}
           <PrescreenAnswers requirementId={requirement?.id ?? null} answers={value.answers} onChange={(answers) => onChange({ answers })} showErrors={showErrors} />
           {requirement && (

@@ -23,6 +23,8 @@ export type PickerOption = {
   requiredFields?: string[];
   /** The client's own submission fields (the requirement picker only, T-2457): asked when the candidate is put forward. */
   clientFields?: ClientCustomFieldRule[];
+  /** The option's client (the requirement picker only, T-2460): an inline "Add question" adds to that client's fields. */
+  clientId?: string;
   /** A client's fee basis, for the form that follows it (T-2437). Null or missing when it has none or the caller may not read it. */
   feeCtcBasis?: ClientFeeCtcBasis | null;
 };

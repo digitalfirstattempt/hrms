@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { fieldFormErrors, parseOptions } from "./client-custom-field-dialog";
+import { ClientCustomFieldDialog, fieldFormErrors, parseOptions } from "./client-custom-field-dialog";
 import { ClientCustomFields } from "./client-custom-fields";
 
 const mocks = vi.hoisted(() => ({
@@ -100,6 +102,45 @@ describe("ClientCustomFields (T-2457)", () => {
     await user.click(screen.getByRole("button", { name: "Remove Shift" }));
     await user.click(screen.getByRole("button", { name: "Remove" }));
     expect(mocks.archive.mock.calls[0]?.[0]).toBe("f1");
+  });
+});
+
+describe("ClientCustomFieldDialog callbacks (T-2460)", () => {
+  const saved = { id: "f9", label: "Night shifts", type: "TEXT", options: [], required: false, position: 2 };
+
+  it("hands the created field to onSaved, then closes", async () => {
+    mocks.create.mockImplementation((_body: unknown, opts: { onSuccess: (f: unknown) => void }) => opts.onSuccess(saved));
+    const onSaved = vi.fn();
+    const onOpenChange = vi.fn();
+    const user = userEvent.setup();
+    render(<ClientCustomFieldDialog clientId="c1" open field={null} onOpenChange={onOpenChange} onSaved={onSaved} />);
+    await user.type(screen.getByLabelText(/Name/), "Night shifts");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSaved).toHaveBeenCalledWith(saved);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("hands an edited field to onSaved too", async () => {
+    mocks.update.mockImplementation((_args: unknown, opts: { onSuccess: (f: unknown) => void }) => opts.onSuccess({ ...shift, label: "Shift pattern" }));
+    const onSaved = vi.fn();
+    const user = userEvent.setup();
+    render(<ClientCustomFieldDialog clientId="c1" open field={shift as never} onOpenChange={vi.fn()} onSaved={onSaved} />);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSaved).toHaveBeenCalledWith({ ...shift, label: "Shift pattern" });
+  });
+
+  it("toasts the API's refusal and stays open, without onSaved", async () => {
+    vi.mocked(toast.error).mockReset();
+    mocks.create.mockImplementation((_body: unknown, opts: { onError: (e: Error) => void }) => opts.onError(new ApiError(404, ["Client not found."])));
+    const onSaved = vi.fn();
+    const onOpenChange = vi.fn();
+    const user = userEvent.setup();
+    render(<ClientCustomFieldDialog clientId="c1" open field={null} onOpenChange={onOpenChange} onSaved={onSaved} />);
+    await user.type(screen.getByLabelText(/Name/), "Night shifts");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(toast.error).toHaveBeenCalledWith("Client not found.");
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
 
