@@ -53,7 +53,7 @@ function CandidateFilter({ candidateId, onClear }: { candidateId: string; onClea
 
 /**
  * The pipeline board inside Candidates (T-304): one column per stage in `STAGES` order, each followed by the agency's
- * custom stages inside it (`boardColumns`, T-2456a, D-22456; a switched-off stage keeps only its custom columns), each a
+ * custom stages inside it (`boardColumns`, T-2456a, D-22456; a switched-off stage keeps its base column only while candidates sit in it, T-2456c), each a
  * server-paginated list. Move a candidate from a card's menu or by dragging it to another column;
  * the API logs every move. The search and the candidate filter (`?candidate=<id>`, linked from a
  * candidate's detail, T-038), the status filter (`?status=`, T-1904: only the columns of that status's stage) and the source

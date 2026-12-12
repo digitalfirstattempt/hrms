@@ -13,16 +13,21 @@ import {
 type Rules = readonly Pick<PipelineStageRule, "stage" | "label" | "enabled" | "allowedFrom">[] | undefined;
 type Place = { stage: Stage; customStage: { id: string; label: string } | null };
 
+/** A board column; `off` = the base column of a stage the agency switched off (no moves in, shown only while it holds candidates). */
+export type BoardSlot = BoardColumn & { off?: boolean };
+
 /**
- * The board's columns (T-2456a, D-22456): `boardColumns` (fixed order, a switched-off stage's base column hidden, then
- * its custom stages). The status filter (T-1904) keeps the columns of that status's stage; when that leaves none (the
- * stage is off and has no custom stage) its base column stays, so the filtered candidates still show.
+ * The board's columns (T-2456a, D-22456): `boardColumns` (fixed order, then each stage's custom stages). A switched-off
+ * stage keeps its base column marked `off` (T-2456c), so candidates already sitting there stay on the board; the column
+ * hides itself while it is empty. The status filter (T-1904) keeps the columns of that status's stage.
  */
-export function visibleColumns(rules: Rules, customStages: readonly CustomStage[] | undefined, onlyStage?: Stage): BoardColumn[] {
-  const all = boardColumns(rules, customStages);
-  if (!onlyStage) return all;
-  const own = all.filter((c) => c.stage === onlyStage);
-  return own.length > 0 ? own : [{ stage: onlyStage, customStageId: null, label: stageName(rules, onlyStage) }];
+export function visibleColumns(rules: Rules, customStages: readonly CustomStage[] | undefined, onlyStage?: Stage): BoardSlot[] {
+  const isOff = (stage: Stage) => rules?.find((r) => r.stage === stage)?.enabled === false;
+  const all: BoardSlot[] = boardColumns(
+    rules?.map((r) => ({ ...r, enabled: true })),
+    customStages,
+  ).map((c) => (c.customStageId === null && isOff(c.stage) ? { ...c, off: true } : c));
+  return onlyStage ? all.filter((c) => c.stage === onlyStage) : all;
 }
 
 /** The `customStageId` list filter of a column: its id, or `none` for the stage's base column. */

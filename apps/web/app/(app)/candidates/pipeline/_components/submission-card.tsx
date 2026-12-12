@@ -1,6 +1,6 @@
 "use client";
 
-import { SUBMISSION_STATUS_LABEL, statusesForStage, type BoardColumn, type Stage } from "@fa/shared";
+import { SUBMISSION_STATUS_LABEL, statusesForStage, type Stage } from "@fa/shared";
 import { MoveRight } from "lucide-react";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge } from "@/lib/datetime";
-import { inColumn, placeName } from "./board-columns";
+import { inColumn, placeName, type BoardSlot } from "./board-columns";
 import type { Submission } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
 
@@ -33,7 +33,7 @@ export function SubmissionCard({
   onDragStart,
 }: {
   submission: Submission;
-  columns: readonly BoardColumn[];
+  columns: readonly BoardSlot[];
   onOpen: () => void;
   onMove: (to: Stage, customStageId?: string | null) => void;
   onDragStart: () => void;
@@ -87,7 +87,7 @@ export function SubmissionCard({
             )}
             <DropdownMenuLabel>Move to</DropdownMenuLabel>
             {columns
-              .filter((c) => !inColumn(submission, c.stage, c.customStageId))
+              .filter((c) => !c.off && !inColumn(submission, c.stage, c.customStageId))
               .map((c) => (
                 <DropdownMenuItem key={`${c.stage}-${c.customStageId ?? ""}`} onSelect={() => onMove(c.stage, c.customStageId)}>
                   {c.customStageId ? placeName(stageLabel(c.stage), c) : stageLabel(c.stage)}

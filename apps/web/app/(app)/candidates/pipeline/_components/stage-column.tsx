@@ -1,6 +1,6 @@
 "use client";
 
-import { stageName, type BoardColumn, type Stage, type SubmissionOrigin, type SubmissionStatus } from "@fa/shared";
+import { stageName, type Stage, type SubmissionOrigin, type SubmissionStatus } from "@fa/shared";
 import { useState } from "react";
 import { STAGE_DOT } from "@/components/patterns/status-badge";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { usePipelineConfig } from "@/lib/pipeline-config";
 import { cn } from "@/lib/utils";
-import { columnFilter } from "./board-columns";
+import { columnFilter, type BoardSlot } from "./board-columns";
 import { useStageColumn, type Submission } from "./queries";
 import { DRAG_TYPE, SubmissionCard } from "./submission-card";
 
@@ -29,9 +29,9 @@ export function StageColumn({
   onDragStart,
   onDropHere,
 }: {
-  column: BoardColumn;
+  column: BoardSlot;
   /** Every board column, for the cards' Move menu. */
-  columns: readonly BoardColumn[];
+  columns: readonly BoardSlot[];
   q: string | undefined;
   candidateId: string | undefined;
   /** Only this status within the stage (T-1904). */
@@ -51,6 +51,9 @@ export function StageColumn({
   const items = data?.pages.flatMap((p) => p.items) ?? [];
   const total = data?.pages[0]?.total;
   const headingId = `stage-${stage}-${customStageId ?? "base"}`;
+
+  // A switched-off stage's base column stays only while candidates sit in it (T-2456c).
+  if (column.off && total === 0 && !error) return null;
 
   return (
     <section

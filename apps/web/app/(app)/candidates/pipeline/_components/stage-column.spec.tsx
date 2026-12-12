@@ -49,11 +49,11 @@ const card = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-function renderColumn(column: BoardColumn, onDropHere = vi.fn()) {
+function renderColumn(column: BoardColumn & { off?: boolean }, onDropHere = vi.fn(), columns: readonly (BoardColumn & { off?: boolean })[] = [BASE, HR]) {
   render(
     <StageColumn
       column={column}
-      columns={[BASE, HR]}
+      columns={columns}
       q="dee"
       candidateId={undefined}
       status="TELEPHONIC_DONE"
@@ -118,5 +118,33 @@ describe("StageColumn (T-2456a)", () => {
     mocks.items = [card()];
     renderColumn(BASE);
     expect(screen.getByRole("listitem").textContent).not.toContain("HR call");
+  });
+
+  it("hides a switched-off stage's base column while it is empty (T-2456c)", () => {
+    mocks.rules = STAGES.map((stage): PipelineStageRule => ({ ...defaultStageRule(stage), enabled: stage !== "SCREENING" }));
+    renderColumn({ ...BASE, off: true });
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
+  it("shows a switched-off stage's base column marked off while candidates sit in it, refusing drops (T-2456c)", () => {
+    mocks.rules = STAGES.map((stage): PipelineStageRule => ({ ...defaultStageRule(stage), enabled: stage !== "SCREENING" }));
+    mocks.items = [card()];
+    const off = { ...BASE, off: true };
+    const onDrop = renderColumn(off, vi.fn(), [off, HR]);
+    expect(screen.getByText("(off)")).toBeTruthy();
+    expect(screen.getByText("1 candidate")).toBeTruthy();
+    drop(screen.getByRole("region", { name: "Screening" }));
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it("a card's Move menu leaves out a switched-off base column (T-2456c)", async () => {
+    mocks.items = [card({ customStage: { id: "c3", label: "HR call" } })];
+    const off = { stage: "CV_SUBMITTED" as const, customStageId: null, label: "CV submitted", off: true };
+    renderColumn(HR, vi.fn(), [off, BASE, HR]);
+    const trigger = screen.getByRole("button", { name: "Move Deepa Rao to another stage" });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    const items = (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
+    expect(items).toContain("Screening");
+    expect(items).not.toContain("CV submitted");
   });
 });

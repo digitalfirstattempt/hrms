@@ -95,11 +95,13 @@ describe("PipelineView board columns (T-2456a)", () => {
     expect(column("Screening").columns).toHaveLength(10);
   });
 
-  it("hides a switched-off stage's base column", () => {
+  it("hands a switched-off stage's base column over marked off, so it shows only while it holds candidates (T-2456c)", () => {
     mocks.rules = STAGES.map((stage): PipelineStageRule => ({ ...defaultStageRule(stage), enabled: stage !== "SCREENING" }));
     render(<PipelineView />);
-    expect(labels()).not.toContain("Screening");
+    expect(labels()).toContain("Screening");
     expect(labels()).toContain("HR call");
+    expect((column("Screening").column as { off?: boolean }).off).toBe(true);
+    expect((column("HR call").column as { off?: boolean }).off).toBeUndefined();
   });
 
   it("the status filter keeps the columns of that status's stage", () => {

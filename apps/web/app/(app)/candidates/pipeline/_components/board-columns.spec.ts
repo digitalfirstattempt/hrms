@@ -38,9 +38,19 @@ describe("visibleColumns (T-2456a)", () => {
     expect(visibleColumns(undefined, undefined).map((c) => c.stage)).toEqual([...STAGES]);
   });
 
-  it("hides a switched-off stage's base column but keeps its custom columns", () => {
+  it("keeps a switched-off stage's base column marked off, then its custom columns (T-2456c)", () => {
     const cols = visibleColumns(rules({ SCREENING: { enabled: false } }), ALL);
-    expect(cols.filter((c) => c.stage === "SCREENING")).toEqual([{ stage: "SCREENING", customStageId: "c3", label: "HR call" }]);
+    expect(cols.filter((c) => c.stage === "SCREENING")).toEqual([
+      { stage: "SCREENING", customStageId: null, label: "Screening", off: true },
+      { stage: "SCREENING", customStageId: "c3", label: "HR call" },
+    ]);
+    expect(cols.filter((c) => c.off)).toHaveLength(1);
+  });
+
+  it("keeps the base column of a switched-off filtered stage with no custom stage, marked off", () => {
+    expect(visibleColumns(rules({ CV_SUBMITTED: { enabled: false } }), ALL, "CV_SUBMITTED")).toEqual([
+      { stage: "CV_SUBMITTED", customStageId: null, label: "CV submitted", off: true },
+    ]);
   });
 
   it("uses the agency's stage name on a base column", () => {
@@ -51,9 +61,6 @@ describe("visibleColumns (T-2456a)", () => {
     expect(visibleColumns(rules(), ALL, "INTERVIEW_SCHEDULED").map((c) => c.customStageId)).toEqual([null, "c1", "c2"]);
   });
 
-  it("falls back to the base column when the filtered stage is off and has no custom stage", () => {
-    expect(visibleColumns(rules({ CV_SUBMITTED: { enabled: false } }), ALL, "CV_SUBMITTED")).toEqual([{ stage: "CV_SUBMITTED", customStageId: null, label: "CV submitted" }]);
-  });
 });
 
 describe("columnFilter, inColumn, placeName, targetKey", () => {
