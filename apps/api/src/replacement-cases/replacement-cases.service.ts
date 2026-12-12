@@ -15,7 +15,10 @@ import {
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { PaginationQuery, pageArgs } from '../common/pagination.query.js';
-import { isUniqueViolation } from '../common/prisma-errors.js';
+import {
+  isUniqueViolation,
+  isUniqueViolationOn,
+} from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   cancelReplacementPayout,
@@ -397,7 +400,10 @@ export class ReplacementCasesService {
       select: {
         id: true,
         submission: {
-          select: { requirement: { select: { clientId: true } } },
+          select: {
+            candidateId: true,
+            requirement: { select: { clientId: true } },
+          },
         },
       },
     });
@@ -409,6 +415,11 @@ export class ReplacementCasesService {
     if (replacement.submission.requirement.clientId !== found.clientId) {
       throw new BadRequestException(
         'The replacement must be a joining at the same client.',
+      );
+    }
+    if (replacement.submission.candidateId === found.candidateId) {
+      throw new BadRequestException(
+        'The replacement must be a different candidate.',
       );
     }
     try {
@@ -450,7 +461,8 @@ export class ReplacementCasesService {
         }
       });
     } catch (error) {
-      if (isUniqueViolation(error)) {
+      // Only the one-case-per-replacement-joining index means "already replaces"; any other violation is a real fault.
+      if (isUniqueViolationOn(error, 'replacementJoiningId')) {
         throw new ConflictException(
           'This joining already replaces another candidate.',
         );
@@ -570,7 +582,10 @@ export class ReplacementCasesService {
         originalJoining: {
           select: {
             submission: {
-              select: { requirement: { select: { clientId: true } } },
+              select: {
+                candidateId: true,
+                requirement: { select: { clientId: true } },
+              },
             },
           },
         },
@@ -581,6 +596,7 @@ export class ReplacementCasesService {
       status: row.status,
       originalJoiningId: row.originalJoiningId,
       clientId: row.originalJoining.submission.requirement.clientId,
+      candidateId: row.originalJoining.submission.candidateId,
     };
   }
 }

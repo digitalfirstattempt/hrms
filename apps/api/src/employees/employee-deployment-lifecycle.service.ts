@@ -4,6 +4,7 @@ import {
   ConflictException,
   HttpException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -157,6 +158,8 @@ function toSettlement(row: SettlementRow): SettlementResponse {
  */
 @Injectable()
 export class EmployeeDeploymentLifecycleService {
+  private readonly logger = new Logger(EmployeeDeploymentLifecycleService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly deployments: EmployeeDeploymentsService,
@@ -400,8 +403,25 @@ export class EmployeeDeploymentLifecycleService {
         const exit = await this.exit(caller, deploymentId, body);
         results.push({ deploymentId, ok: true, exit, error: null });
       } catch (e) {
-        if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
-        results.push({ deploymentId, ok: false, exit: null, error: e.message });
+        if (e instanceof HttpException && e.getStatus() < 500) {
+          results.push({
+            deploymentId,
+            ok: false,
+            exit: null,
+            error: e.message,
+          });
+          continue;
+        }
+        // Earlier exits are already committed, so report this one as failed and keep the partial result.
+        this.logger.error(
+          `Bulk exit failed for a deployment: ${e instanceof Error ? e.name : 'UnknownError'}`,
+        );
+        results.push({
+          deploymentId,
+          ok: false,
+          exit: null,
+          error: 'This exit could not be completed. Try it again.',
+        });
       }
     }
     const exited = results.filter((r) => r.ok).length;

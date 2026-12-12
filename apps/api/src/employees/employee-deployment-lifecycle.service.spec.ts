@@ -792,19 +792,27 @@ describe('EmployeeDeploymentLifecycleService', () => {
       ).toEqual({ results: [], exited: 0, failed: 0 });
     });
 
-    it('rethrows a server-side failure (5xx or not an HttpException) and stops', async () => {
-      deployments.writable.mockRejectedValueOnce(
-        new HttpException('busy', 503),
+    it('records a generic error for a server-side failure and keeps going', async () => {
+      tx.employeeDeployment.update.mockResolvedValue(
+        deploymentRow({ status: 'ENDED', endsOn: dbDate('2026-12-05') }),
       );
-      await expect(
-        service.bulkExit(OWNER, { deploymentIds: [id(71), id(72)], ...body }),
-      ).rejects.toThrow('busy');
-      expect(deployments.writable).toHaveBeenCalledTimes(1);
-      const boom = new Error('boom');
-      deployments.writable.mockRejectedValueOnce(boom);
-      await expect(
-        service.bulkExit(OWNER, { deploymentIds: [id(71)], ...body }),
-      ).rejects.toBe(boom);
+      deployments.writable
+        .mockRejectedValueOnce(new HttpException('busy', 503))
+        .mockRejectedValueOnce(new Error('secret db detail'))
+        .mockResolvedValueOnce(locked({ id: id(73) }))
+        .mockResolvedValueOnce(locked({ id: id(73) }));
+      const out = await service.bulkExit(OWNER, {
+        deploymentIds: [id(71), id(72), id(73)],
+        ...body,
+      });
+      expect(out.exited).toBe(1);
+      expect(out.failed).toBe(2);
+      expect(out.results.map((r) => r.ok)).toEqual([false, false, true]);
+      for (const r of out.results.slice(0, 2)) {
+        expect(r.error).toBe('This exit could not be completed. Try it again.');
+      }
+      expect(JSON.stringify(out)).not.toContain('secret db detail');
+      expect(deployments.writable).toHaveBeenCalledTimes(4);
     });
   });
 

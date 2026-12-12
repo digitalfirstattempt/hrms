@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { inAgency } from '../common/agency.js';
 import { peopleScope, rewardScope } from '../common/data-scope.js';
 import { fromDbDate, monthLabel } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
@@ -232,7 +233,7 @@ export class RewardsService {
     id: string,
     now = new Date(),
   ): Promise<RewardResponse> {
-    const reward = await this.liveReward(id);
+    const reward = await this.liveReward(user, id);
     if (reward.recipient.id !== user.id) {
       throw new ForbiddenException(
         'Only the person this reward was given to can claim it.',
@@ -267,7 +268,7 @@ export class RewardsService {
     id: string,
     now = new Date(),
   ): Promise<RewardResponse> {
-    const reward = await this.liveReward(id);
+    const reward = await this.liveReward(user, id);
     if (reward.grantedBy.id !== user.id) {
       throw new ForbiddenException(
         'Only the person who gave this reward can hand it over.',
@@ -282,10 +283,23 @@ export class RewardsService {
     );
   }
 
-  /** A reward that is not withdrawn, by id. The caller checks that the person may act on it. */
-  private async liveReward(id: string): Promise<RewardRow> {
+  /**
+   * A reward that is not withdrawn, by id, that the caller may see: in their agency and in their `rewardScope`, or
+   * one they were given or gave. Anything else is a 404, so an id never shows whether it exists. The caller then
+   * checks that the person may act on it (403).
+   */
+  private async liveReward(user: Caller, id: string): Promise<RewardRow> {
     const reward = await this.prisma.performanceReward.findFirst({
-      where: { id, archivedAt: null },
+      where: {
+        id,
+        archivedAt: null,
+        recipient: inAgency(user),
+        OR: [
+          rewardScope(user),
+          { recipientId: user.id },
+          { grantedById: user.id },
+        ],
+      },
       select: REWARD_SELECT,
     });
     if (!reward) throw new NotFoundException('This reward was not found.');

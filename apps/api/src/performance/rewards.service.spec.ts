@@ -580,6 +580,32 @@ describe('RewardsService.claim and handOver (T-815)', () => {
     ).rejects.toThrow('already handed over');
   });
 
+  it('reads the reward inside the caller agency and scope, so another one is a 404 not a 403', async () => {
+    const { prisma, service } = setup();
+    await service.claim(recipient, REWARD, NOW);
+    const where = prisma.performanceReward.findFirst.mock.calls[0]?.[0] as {
+      where: Record<string, unknown>;
+    };
+    expect(where.where).toEqual({
+      id: REWARD,
+      archivedAt: null,
+      recipient: { agencyId: recipient.agencyId },
+      OR: [
+        { recipientId: recipient.id },
+        { recipientId: recipient.id },
+        { grantedById: recipient.id },
+      ],
+    });
+    prisma.performanceReward.findFirst.mockResolvedValue(null);
+    const stranger = { ...recipient, id: 'stranger' };
+    await expect(service.claim(stranger, REWARD)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(service.handOver(stranger, REWARD)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
   it('is a 404 for a missing or withdrawn reward', async () => {
     const { prisma, service } = setup();
     prisma.performanceReward.findFirst.mockResolvedValue(null);

@@ -93,6 +93,10 @@ import {
   agencyCostPaise,
   computeEmployerContributions,
 } from './employer-contributions.js';
+import {
+  BULK_WRITE_TRANSACTION,
+  READ_TRANSACTION,
+} from '../common/transaction-options.js';
 import { weekShareOf, WHOLE_MONTH, type MonthShare } from './month-share.js';
 import type { ListPayslipsQuery } from './dto/list-payslips.query.js';
 import type {
@@ -427,16 +431,19 @@ export class PayrollService {
     where: Prisma.PayslipWhereInput,
     query: ListPayslipsQuery,
   ): Promise<PayslipPage> {
-    const [rows, total, sum] = await this.prisma.$transaction([
-      this.prisma.payslip.findMany({
-        where,
-        select: PAYSLIP_SELECT,
-        orderBy: [{ month: 'desc' }, { code: 'asc' }],
-        ...pageArgs(query),
-      }),
-      this.prisma.payslip.count({ where }),
-      this.prisma.payslip.aggregate({ where, _sum: { grossPaise: true } }),
-    ]);
+    const [rows, total, sum] = await this.prisma.$transaction(
+      [
+        this.prisma.payslip.findMany({
+          where,
+          select: PAYSLIP_SELECT,
+          orderBy: [{ month: 'desc' }, { code: 'asc' }],
+          ...pageArgs(query),
+        }),
+        this.prisma.payslip.count({ where }),
+        this.prisma.payslip.aggregate({ where, _sum: { grossPaise: true } }),
+      ],
+      READ_TRANSACTION,
+    );
     return {
       items: await this.withReplaces(rows),
       total,
@@ -509,29 +516,32 @@ export class PayrollService {
         { month: monthBounds(month).first },
       ],
     };
-    const [sum, statutoryPayslips, byName] = await this.prisma.$transaction([
-      this.prisma.payslip.aggregate({
-        where,
-        _count: { _all: true },
-        _sum: {
-          grossPaise: true,
-          earningsPaise: true,
-          unpaidLeavePaise: true,
-          deductionsPaise: true,
-          employerContributionsPaise: true,
-        },
-      }),
-      this.prisma.payslip.count({
-        where: { AND: [where, STATUTORY_PAYSLIPS] },
-      }),
-      this.prisma.payslipEmployerContribution.groupBy({
-        by: ['name'],
-        where: { payslip: where },
-        _sum: { amountPaise: true },
-        orderBy: { name: 'asc' },
-        take: COST_REPORT_CONTRIBUTIONS_MAX,
-      }),
-    ]);
+    const [sum, statutoryPayslips, byName] = await this.prisma.$transaction(
+      [
+        this.prisma.payslip.aggregate({
+          where,
+          _count: { _all: true },
+          _sum: {
+            grossPaise: true,
+            earningsPaise: true,
+            unpaidLeavePaise: true,
+            deductionsPaise: true,
+            employerContributionsPaise: true,
+          },
+        }),
+        this.prisma.payslip.count({
+          where: { AND: [where, STATUTORY_PAYSLIPS] },
+        }),
+        this.prisma.payslipEmployerContribution.groupBy({
+          by: ['name'],
+          where: { payslip: where },
+          _sum: { amountPaise: true },
+          orderBy: { name: 'asc' },
+          take: COST_REPORT_CONTRIBUTIONS_MAX,
+        }),
+      ],
+      READ_TRANSACTION,
+    );
     const totals = {
       grossPaise: sum._sum.grossPaise ?? 0,
       earningsPaise: sum._sum.earningsPaise ?? 0,
@@ -1436,7 +1446,7 @@ export class PayrollService {
           })),
       );
       return rows;
-    });
+    }, BULK_WRITE_TRANSACTION);
     // A payslip another run wrote in the meantime was skipped: it already exists.
     alreadyGenerated += data.length - created.length;
     const written = new Set(created.map((row) => row.userId));
@@ -1695,7 +1705,7 @@ export class PayrollService {
       });
       // The incentives it paid are owed again, for the replacement payslip (T-783, D-119).
       await releaseIncentivesOfPayslip(tx, id, caller.id);
-    });
+    }, BULK_WRITE_TRANSACTION);
     // Read back outside the transaction, like `withReplaces`.
     const audit = await this.prisma.payslipVoid.findUniqueOrThrow({
       where: { payslipId: id },

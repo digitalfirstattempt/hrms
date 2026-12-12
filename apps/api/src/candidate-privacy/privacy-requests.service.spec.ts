@@ -364,7 +364,7 @@ describe('PrivacyRequestsService.create', () => {
       prisma,
       OWNER,
       CANDIDATE,
-      false,
+      true,
     );
     expect(prisma.candidatePrivacyRequest.create).toHaveBeenCalledWith({
       data: {

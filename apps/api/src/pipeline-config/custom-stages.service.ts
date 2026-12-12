@@ -102,8 +102,8 @@ export class CustomStagesService {
   ): Promise<CustomStageResponse> {
     try {
       return await this.prisma.$transaction(async (tx) => {
-        // Lock the table against a parallel add: the count and the insert are one unit.
-        await tx.$executeRaw`LOCK TABLE "pipeline_custom_stages" IN SHARE ROW EXCLUSIVE MODE`;
+        // One writer per agency: the count and the insert are one unit.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pipeline_custom_stages:${caller.agencyId}`}))`;
         const live = await tx.pipelineCustomStage.count({
           where: { agencyId: caller.agencyId, archivedAt: null },
         });

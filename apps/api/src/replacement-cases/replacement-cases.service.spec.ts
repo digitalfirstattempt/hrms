@@ -216,7 +216,7 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     status,
     originalJoiningId: 'j1',
     originalJoining: {
-      submission: { requirement: { clientId: 'cl' } },
+      submission: { candidateId: 'c1', requirement: { clientId: 'cl' } },
     },
   });
 
@@ -255,7 +255,13 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       .fn()
       .mockResolvedValue(
         over.replacement === undefined
-          ? { id: 'j2', submission: { requirement: { clientId: 'cl' } } }
+          ? {
+              id: 'j2',
+              submission: {
+                candidateId: 'c2',
+                requirement: { clientId: 'cl' },
+              },
+            }
           : over.replacement,
       );
     db.$transaction = vi.fn((fn: (t: typeof tx) => Promise<unknown>) => fn(tx));
@@ -363,6 +369,16 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       ),
     );
     await expect(
+      linkMock({
+        replacement: {
+          id: 'j3',
+          submission: { candidateId: 'c1', requirement: { clientId: 'cl' } },
+        },
+      }).service.link(caller(), 'case1', 'j3', NOW),
+    ).rejects.toThrow(
+      new BadRequestException('The replacement must be a different candidate.'),
+    );
+    await expect(
       linkMock({ replacement: null }).service.link(
         caller(),
         'case1',
@@ -374,12 +390,61 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
   });
 });
 
+describe('ReplacementCasesService.link: unique violations (T-backend-audit)', () => {
+  function violation(target: string) {
+    return new Prisma.PrismaClientKnownRequestError('unique', {
+      code: 'P2002',
+      clientVersion: 'x',
+      meta: { target: [target] },
+    });
+  }
+  function failing(error: unknown) {
+    const { prisma, service } = mock();
+    const db = prisma as unknown as Record<string, Record<string, unknown>>;
+    db.replacementCase.findFirst = vi.fn().mockResolvedValue({
+      status: 'OPEN',
+      originalJoiningId: 'j1',
+      originalJoining: {
+        submission: { candidateId: 'c1', requirement: { clientId: 'cl' } },
+      },
+    });
+    db.joining.findFirst = vi.fn().mockResolvedValue({
+      id: 'j2',
+      submission: { candidateId: 'c2', requirement: { clientId: 'cl' } },
+    });
+    (db as Record<string, unknown>).$transaction = vi
+      .fn()
+      .mockRejectedValue(error);
+    return service;
+  }
+
+  it('is 409 when the replacement joining already replaces another case', async () => {
+    await expect(
+      failing(violation('replacementJoiningId')).link(
+        caller(),
+        'case1',
+        'j2',
+        NOW,
+      ),
+    ).rejects.toThrow(
+      new ConflictException('This joining already replaces another candidate.'),
+    );
+  });
+
+  it('rethrows a unique violation on any other constraint', async () => {
+    const other = violation('something_else');
+    await expect(
+      failing(other).link(caller(), 'case1', 'j2', NOW),
+    ).rejects.toBe(other);
+  });
+});
+
 describe('ReplacementCasesService: a cancelled case keeps the incentive as it is (T-2367aaa, D-22367a)', () => {
   const caseRow = (status = 'OPEN') => ({
     status,
     originalJoiningId: 'j1',
     originalJoining: {
-      submission: { requirement: { clientId: 'cl' } },
+      submission: { candidateId: 'c1', requirement: { clientId: 'cl' } },
     },
   });
 
@@ -467,7 +532,7 @@ describe('ReplacementCasesService: a cancelled case keeps the incentive as it is
     db.replacementCase.findFirst = vi.fn().mockResolvedValue(caseRow('OPEN'));
     db.joining.findFirst = vi.fn().mockResolvedValue({
       id: 'j2',
-      submission: { requirement: { clientId: 'cl' } },
+      submission: { candidateId: 'c2', requirement: { clientId: 'cl' } },
     });
     (db as Record<string, unknown>).$transaction = vi.fn(
       (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
@@ -899,7 +964,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
   describe('link', () => {
     const joined = {
       id: 'j2',
-      submission: { requirement: { clientId: 'cl' } },
+      submission: { candidateId: 'c2', requirement: { clientId: 'cl' } },
     };
 
     it('looks the case up under the write scope, 404 when out of it', async () => {
@@ -961,7 +1026,13 @@ describe('ReplacementCasesService branches (r2-20)', () => {
     it('is 409 "replaces another candidate" when the transaction hits a unique violation', async () => {
       const { prisma, tx, service } = setup();
       prisma.joining.findFirst.mockResolvedValue(joined);
-      tx.replacementCase.updateMany.mockRejectedValue(uniqueViolation());
+      tx.replacementCase.updateMany.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('x', {
+          code: 'P2002',
+          clientVersion: '7',
+          meta: { target: ['replacementJoiningId'] },
+        }),
+      );
       await expect(service.link(caller(), 'case1', 'j2', NOW)).rejects.toThrow(
         new ConflictException(
           'This joining already replaces another candidate.',

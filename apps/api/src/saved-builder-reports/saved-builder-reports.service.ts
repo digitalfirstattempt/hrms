@@ -109,31 +109,36 @@ export class SavedBuilderReportsService {
     const mine: Prisma.SavedBuilderReportWhereInput = {
       AND: [savedBuilderReportScope(user), { archivedAt: null }],
     };
-    const [same, count] = await Promise.all([
-      this.prisma.savedBuilderReport.findFirst({
-        where: {
-          AND: [mine, { name: { equals: dto.name, mode: 'insensitive' } }],
+    // Name check, cap count and write run under one lock per owner, so two saves at once cannot both pass the 409
+    // and the cap (there is no unique index to catch the second one).
+    const created = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`saved-builder-report:${user.agencyId}:${user.id}`}))`;
+      const [same, count] = await Promise.all([
+        tx.savedBuilderReport.findFirst({
+          where: {
+            AND: [mine, { name: { equals: dto.name, mode: 'insensitive' } }],
+          },
+          select: { id: true },
+        }),
+        tx.savedBuilderReport.count({ where: mine }),
+      ]);
+      if (same) throw new ConflictException(SAVED_BUILDER_REPORT_EXISTS);
+      if (count >= SAVED_BUILDER_REPORTS_MAX) {
+        throw new ConflictException(SAVED_BUILDER_REPORT_FULL);
+      }
+      return tx.savedBuilderReport.create({
+        data: {
+          agencyId: user.agencyId,
+          ownerId: user.id,
+          dataset: dto.dataset,
+          name: dto.name,
+          columns: dto.columns,
+          q: dto.q ?? null,
+          filter: filter ?? null,
+          period: dto.period ?? null,
         },
-        select: { id: true },
-      }),
-      this.prisma.savedBuilderReport.count({ where: mine }),
-    ]);
-    if (same) throw new ConflictException(SAVED_BUILDER_REPORT_EXISTS);
-    if (count >= SAVED_BUILDER_REPORTS_MAX) {
-      throw new ConflictException(SAVED_BUILDER_REPORT_FULL);
-    }
-    const created = await this.prisma.savedBuilderReport.create({
-      data: {
-        agencyId: user.agencyId,
-        ownerId: user.id,
-        dataset: dto.dataset,
-        name: dto.name,
-        columns: dto.columns,
-        q: dto.q ?? null,
-        filter: filter ?? null,
-        period: dto.period ?? null,
-      },
-      select: SELECT,
+        select: SELECT,
+      });
     });
     return toResponse(created);
   }

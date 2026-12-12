@@ -108,7 +108,10 @@ describe('CustomStagesService', () => {
         kind: 'INTERVIEW_SCHEDULED',
         label: 'Client round 2',
       });
-      expect(tx.$executeRaw).toHaveBeenCalled();
+      const [strings, key] = tx.$executeRaw.mock.calls[0] as [string[], string];
+      expect(strings.join('?')).toContain('pg_advisory_xact_lock');
+      expect(strings.join('?')).not.toContain('LOCK TABLE');
+      expect(key).toBe(`pipeline_custom_stages:${AGENCY}`);
       expect(stage.count).toHaveBeenCalledWith({
         where: { agencyId: AGENCY, archivedAt: null },
       });

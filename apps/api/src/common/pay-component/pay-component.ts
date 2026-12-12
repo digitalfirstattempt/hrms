@@ -48,6 +48,7 @@ export function lockPayComponents(
   tx: Prisma.TransactionClient,
   key:
     | 'deduction_components'
+    | 'deduction_overrides'
     | 'earning_components'
     | 'employer_contribution_components',
 ) {

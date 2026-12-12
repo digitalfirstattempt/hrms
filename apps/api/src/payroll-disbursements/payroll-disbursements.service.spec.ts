@@ -3,6 +3,7 @@ import {
   ConflictException,
   Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
@@ -2244,12 +2245,11 @@ describe('PayrollDisbursementsService.approve (T-902, D-339, T-1022)', () => {
       where: {
         AND: [
           { user: { agencyId: AGENCY } },
-          { archivedAt: null, approvedAt: null },
-          { month: OCT },
+          { archivedAt: null, approvedAt: null, month: OCT },
         ],
       },
-      select: { id: true, generatedById: true },
-      take: 5000,
+      select: { id: true, generatedById: true, approvedAt: true },
+      take: 5001,
     });
     expect(h.settings.get).toHaveBeenCalledWith(
       'payroll.requireSecondApprover',
@@ -2259,12 +2259,61 @@ describe('PayrollDisbursementsService.approve (T-902, D-339, T-1022)', () => {
 
   it('names the payslips and ignores the month when ids are given', async () => {
     const h = harness();
-    h.db.payslip.findMany.mockResolvedValue([]);
-    h.db.payslip.updateManyAndReturn.mockResolvedValue([]);
-    await h.service.approve(CALLER, { month: '2026-10', payslipIds: [SLIP] });
-    expect(h.db.payslip.findMany.mock.calls[0][0].where.AND[2]).toEqual({
+    h.db.payslip.findMany.mockResolvedValue([
+      { id: SLIP, generatedById: OTHER, approvedAt: null },
+    ]);
+    h.db.payslip.updateManyAndReturn.mockResolvedValue([{ id: SLIP }]);
+    await h.service.approve(CALLER, {
+      month: '2026-10',
+      payslipIds: [SLIP, SLIP],
+    });
+    expect(h.db.payslip.findMany.mock.calls[0][0].where.AND[1]).toEqual({
+      archivedAt: null,
       id: { in: [SLIP] },
     });
+  });
+
+  it('is a 404 when a named payslip is missing, voided or out of scope, and writes nothing', async () => {
+    const h = harness();
+    h.db.payslip.findMany.mockResolvedValue([
+      { id: SLIP, generatedById: OTHER, approvedAt: null },
+    ]);
+    await expect(
+      h.service.approve(CALLER, { payslipIds: [SLIP, SLIP_B] }),
+    ).rejects.toThrow(new NotFoundException('This payslip was not found.'));
+    expect(h.db.payslip.updateManyAndReturn).not.toHaveBeenCalled();
+  });
+
+  it('skips a named payslip that is already approved without failing', async () => {
+    const h = harness();
+    h.db.payslip.findMany.mockResolvedValue([
+      { id: SLIP, generatedById: OTHER, approvedAt: NOW },
+    ]);
+    h.db.payslip.updateManyAndReturn.mockResolvedValue([]);
+    expect(await h.service.approve(CALLER, { payslipIds: [SLIP] })).toEqual({
+      approved: 0,
+      needOtherApprover: 0,
+    });
+  });
+
+  it('is a 422 with a log line when the month holds more than the batch limit', async () => {
+    const h = harness();
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    h.db.payslip.findMany.mockResolvedValue(
+      Array.from({ length: 5001 }, (_, i) => ({
+        id: `p${i}`,
+        generatedById: OTHER,
+        approvedAt: null,
+      })),
+    );
+    await expect(
+      h.service.approve(CALLER, { month: '2026-10' }),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(h.db.payslip.updateManyAndReturn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('leaves the payslips the caller ran to someone else and counts them', async () => {

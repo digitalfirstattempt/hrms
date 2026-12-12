@@ -194,6 +194,50 @@ describe('RetentionService', () => {
     });
   });
 
+  describe('purge (failure after committed batches)', () => {
+    const failAfterOneBatch = () =>
+      executeRaw
+        .mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(5000)
+        .mockResolvedValueOnce(0)
+        .mockRejectedValueOnce(new Error('crash'));
+
+    it('records the rows already deleted when a later batch throws (AUTO), then runs the other classes', async () => {
+      failAfterOneBatch();
+      const out = await service.purge('AUTO');
+      expect(out).toHaveLength(RETENTION_CLASSES.length - 1);
+      expect(runCreate).toHaveBeenCalledOnce();
+      expect(runCreate.mock.calls[0][0]).toMatchObject({
+        data: {
+          dataClass: RETENTION_CLASSES[0],
+          trigger: 'AUTO',
+          deleted: 5000,
+        },
+      });
+    });
+
+    it('MANUAL records the partial run, keeps earlier classes recorded and rethrows the original error', async () => {
+      failAfterOneBatch();
+      await expect(service.purge('MANUAL', OWNER)).rejects.toThrow('crash');
+      expect(runCreate).toHaveBeenCalledOnce();
+      expect(runCreate.mock.calls[0][0]).toMatchObject({
+        data: { trigger: 'MANUAL', ranById: OWNER.id, deleted: 5000 },
+      });
+    });
+
+    it('writes no run row when the first batch fails with nothing deleted', async () => {
+      executeRaw.mockRejectedValueOnce(new Error('locked'));
+      await service.purge('AUTO');
+      expect(runCreate).not.toHaveBeenCalled();
+    });
+
+    it('keeps the original error when saving the partial run row also fails', async () => {
+      failAfterOneBatch();
+      runCreate.mockRejectedValueOnce(new Error('db down'));
+      await expect(service.purge('MANUAL', OWNER)).rejects.toThrow('crash');
+    });
+  });
+
   describe('list', () => {
     it('shows the shipped default for a class never set', async () => {
       queryRaw.mockResolvedValue([{ n: 3n }]);

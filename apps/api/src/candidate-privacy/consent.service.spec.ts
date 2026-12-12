@@ -1,5 +1,6 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { CONSENT_PURPOSES } from '@fa/shared';
+import { NO_CANDIDATE } from '../candidates/candidate-visible.js';
 import { assertCandidateVisible } from '../candidates/candidate-visible.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -10,6 +11,7 @@ import {
 
 vi.mock('../candidates/candidate-visible.js', () => ({
   assertCandidateVisible: vi.fn(),
+  NO_CANDIDATE: 'This candidate was not found.',
 }));
 
 const AGENCY = '00000000-0000-4000-8000-000000000001';
@@ -276,7 +278,7 @@ describe('ConsentService.record', () => {
     const { service, tx } = recordSetup({ row: null });
     await expect(
       service.record(CALLER, CANDIDATE, dto()),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).rejects.toMatchObject({ message: NO_CANDIDATE });
     expect(tx.candidateConsentEvent.create).not.toHaveBeenCalled();
   });
 
@@ -365,14 +367,14 @@ describe('ConsentService.record', () => {
     expect(tx.candidateConsentEvent.create).toHaveBeenCalledTimes(1);
   });
 
-  it('checks visibility of the candidate named in the route before it writes', async () => {
+  it('holds a write to the write scope (forWrite true), not the read scope', async () => {
     const { service, prisma } = recordSetup({ last: null });
     await service.record(CALLER, CANDIDATE, dto());
     expect(assertCandidateVisible).toHaveBeenCalledWith(
       prisma,
       CALLER,
       CANDIDATE,
-      false,
+      true,
     );
   });
 });

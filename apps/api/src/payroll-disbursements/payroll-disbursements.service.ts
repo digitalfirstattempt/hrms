@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   DISBURSEMENT_ROLES,
@@ -1080,19 +1081,37 @@ export class PayrollDisbursementsService {
       'payroll.requireSecondApprover',
       caller.agencyId,
     );
-    const open = await this.prisma.payslip.findMany({
+    const ids = dto.payslipIds?.length
+      ? [...new Set(dto.payslipIds)]
+      : undefined;
+    const found = await this.prisma.payslip.findMany({
       where: {
         AND: [
           payslipScope(caller),
-          { archivedAt: null, approvedAt: null },
-          dto.payslipIds?.length
-            ? { id: { in: dto.payslipIds } }
-            : { month: monthBounds(requiredMonth(dto)).first },
+          ids
+            ? { archivedAt: null, id: { in: ids } }
+            : {
+                archivedAt: null,
+                approvedAt: null,
+                month: monthBounds(requiredMonth(dto)).first,
+              },
         ],
       },
-      select: { id: true, generatedById: true },
-      take: MAX_APPROVE_BATCH,
+      select: { id: true, generatedById: true, approvedAt: true },
+      take: MAX_APPROVE_BATCH + 1,
     });
+    if (ids && found.length !== ids.length) {
+      throw new NotFoundException(PAYSLIP_NOT_FOUND);
+    }
+    if (found.length > MAX_APPROVE_BATCH) {
+      this.logger.warn(
+        `Approve refused: more than ${MAX_APPROVE_BATCH} payslips for agency ${caller.agencyId}.`,
+      );
+      throw new UnprocessableEntityException(
+        `A batch approves at most ${MAX_APPROVE_BATCH} payslips. Approve a smaller group.`,
+      );
+    }
+    const open = found.filter((p) => !p.approvedAt);
     const mine = open.filter((p) =>
       canApprovePayslip(caller, p.generatedById, requireSecond),
     );
