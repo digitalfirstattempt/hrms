@@ -27,6 +27,7 @@ import {
   JoiningPage,
   JoiningResponse,
 } from './dto/joining.response.js';
+import { JoiningCountsQuery } from './dto/joining-counts.query.js';
 import { JoiningCountsResponse } from './dto/joining-counts.response.js';
 import { ListJoiningsQuery } from './dto/list-joinings.query.js';
 import { JoiningPayoutsResponse } from './dto/joining-payouts.response.js';
@@ -57,12 +58,15 @@ export class JoiningsController {
     return this.joinings.list(user, query);
   }
 
-  /** The Joinings KPI strip (T-2434): four counts under the list's own filters and scope. Before `:id`. */
+  /** The Joinings KPI strip (T-2434, T-2463): counts under the list's own filters and scope, for `month`. Before `:id`. */
   @Get('counts')
   @RequirePermission('joinings', 'view')
   @ApiOkResponse({ type: JoiningCountsResponse })
-  counts(@CurrentUser() user: SessionUser): Promise<JoiningCountsResponse> {
-    return this.joinings.counts(user);
+  counts(
+    @CurrentUser() user: SessionUser,
+    @Query() query: JoiningCountsQuery,
+  ): Promise<JoiningCountsResponse> {
+    return this.joinings.counts(user, query);
   }
 
   @Get(':id')

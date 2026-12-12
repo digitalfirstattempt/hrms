@@ -25452,7 +25452,17 @@
     "/joinings/counts": {
       "get": {
         "operationId": "JoiningsController_counts",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -75931,10 +75941,36 @@
           "pageSize"
         ]
       },
+      "JoiningCountsPrevious": {
+        "type": "object",
+        "properties": {
+          "joinedThisMonth": {
+            "type": "integer"
+          },
+          "notJoinedThisMonth": {
+            "type": "integer"
+          },
+          "droppedThisMonth": {
+            "type": "integer"
+          },
+          "thisWeek": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "joinedThisMonth",
+          "notJoinedThisMonth",
+          "droppedThisMonth",
+          "thisWeek"
+        ]
+      },
       "JoiningCountsResponse": {
         "type": "object",
         "properties": {
           "today": {
+            "type": "integer"
+          },
+          "thisWeek": {
             "type": "integer"
           },
           "pending": {
@@ -75943,15 +75979,33 @@
           "joinedThisMonth": {
             "type": "integer"
           },
+          "notJoinedThisMonth": {
+            "type": "integer"
+          },
+          "droppedThisMonth": {
+            "type": "integer"
+          },
+          "joiningRatio": {
+            "type": "integer",
+            "nullable": true
+          },
           "dropped": {
             "type": "integer"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/JoiningCountsPrevious"
           }
         },
         "required": [
           "today",
+          "thisWeek",
           "pending",
           "joinedThisMonth",
-          "dropped"
+          "notJoinedThisMonth",
+          "droppedThisMonth",
+          "joiningRatio",
+          "dropped",
+          "previous"
         ]
       },
       "JoiningChangeResponse": {
