@@ -1,8 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import {
-  BadGatewayException,
   BadRequestException,
-  GatewayTimeoutException,
   HttpException,
   Inject,
   Injectable,
@@ -17,6 +15,7 @@ import { frames } from '../common/prisma-exception.filter.js';
 import { LimitsService } from '../limits/limits.service.js';
 import { ASSISTANT_MODEL, type AssistantModel } from './assistant-model.js';
 import { AssistantThrottle } from './assistant-throttle.js';
+import { callModel } from './model-call.js';
 import {
   ASSISTANT_TOOLS,
   AssistantTools,
@@ -44,7 +43,6 @@ export const NOT_SET_UP =
 /** What the assistant answers when the agency has AI switched off (T-1922, D-2030). */
 export const AI_OFF =
   'AI is off for your agency. Ask the Owner to turn it on in Settings.';
-const PROVIDER_FAILED = 'The AI service did not answer. Try again in a moment.';
 const TOO_MANY_ROUNDS =
   'This question needed more lookups than the assistant allows. Ask it in smaller parts.';
 const REFUSED =
@@ -227,18 +225,12 @@ export class AssistantService {
     request: Parameters<AssistantModel['create']>[0],
     signal: AbortSignal,
   ) {
-    try {
-      signal.throwIfAborted();
-      return await this.model.create(request);
-    } catch (error) {
-      // The deadline passed or the browser went away: not the provider's fault, nothing to log.
-      if (signal.aborted) throw new GatewayTimeoutException(TOOK_TOO_LONG);
-      // The status only: the message can echo the request.
-      this.logger.error(
-        `The model request failed (${error instanceof Anthropic.APIError ? (error.status ?? 'no status') : 'not an API error'}).`,
-      );
-      throw new BadGatewayException(PROVIDER_FAILED);
-    }
+    return callModel(
+      () => this.model.create(request),
+      signal,
+      this.logger,
+      TOOK_TOO_LONG,
+    );
   }
 
   /** A lookup's result for the model. A failure is sent back as an error so the model can say so or retry. */

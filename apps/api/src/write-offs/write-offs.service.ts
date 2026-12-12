@@ -1,4 +1,3 @@
-import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -8,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { isOwner, type WriteOffStatus } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { ownerAndClientManagerIds } from '../common/invoice-recipients.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { LIVE_DISPUTE_WHERE } from '../billing-disputes/dispute-totals.js';
 import { invoiceScope } from '../common/data-scope.js';
@@ -348,23 +348,18 @@ export class WriteOffsService {
       where: { id: invoiceId },
       select: { client: { select: { managerId: true } } },
     });
-    const people = await tx.user.findMany({
-      where: {
-        ...inAgency(caller),
-        archivedAt: null,
-        OR: [{ role: 'BOSS' }, { id: invoice.client.managerId }],
-      },
-      select: { id: true },
-    });
+    const recipients = await ownerAndClientManagerIds(
+      tx,
+      caller,
+      invoice.client.managerId,
+    );
     await createNotifications(
       tx,
-      people
-        .filter((p) => p.id !== caller.id)
-        .map((p) => ({
-          userId: p.id,
-          kind: 'WRITE_OFF_ASKED' as const,
-          message: `${caller.name} asked to write off ${formatRupees(dto.amountPaise)} on invoice ${locked.number} of ${locked.clientName}.`,
-        })),
+      recipients.map((userId) => ({
+        userId,
+        kind: 'WRITE_OFF_ASKED' as const,
+        message: `${caller.name} asked to write off ${formatRupees(dto.amountPaise)} on invoice ${locked.number} of ${locked.clientName}.`,
+      })),
     );
   }
 

@@ -331,6 +331,27 @@ describe('ClientProspectsService', () => {
       expect(updateMany.mock.calls[0]![0].data.followUpDate).toBeNull();
     });
 
+    it.each(['company', 'industry', 'location', 'clientType'])(
+      'is a 409 when %s changes on a prospect that is already a client',
+      async (field) => {
+        findFirst.mockResolvedValue(active({ clientId: id(9) }));
+        await expect(
+          service.update(MANAGER, PID, { [field]: null } as never),
+        ).rejects.toThrow(
+          'This prospect is already a client, so its company details cannot change here.',
+        );
+        expect(updateMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it('still lets a converted prospect change other fields', async () => {
+      findFirst
+        .mockResolvedValueOnce(active({ clientId: id(9) }))
+        .mockResolvedValueOnce(prospectRow());
+      await service.update(MANAGER, PID, { notes: 'x' } as never);
+      expect(updateMany.mock.calls[0]![0].data.notes).toBe('x');
+    });
+
     it('is a 404 before writing when the prospect is missing or archived', async () => {
       findFirst.mockResolvedValue(null);
       await expect(

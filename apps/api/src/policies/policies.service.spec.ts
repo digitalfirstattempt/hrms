@@ -281,6 +281,7 @@ describe('PoliciesService reads and scope', () => {
     findMany: ReturnType<typeof vi.fn>;
     count: ReturnType<typeof vi.fn>;
   };
+  let ack: { groupBy: ReturnType<typeof vi.fn> };
   let service: PoliciesService;
 
   beforeEach(() => {
@@ -298,10 +299,12 @@ describe('PoliciesService reads and scope', () => {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
     };
+    ack = { groupBy: vi.fn().mockResolvedValue([]) };
     const prisma = {
       policy,
       user,
       policyChange,
+      policyAcknowledgement: ack,
       $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     } as unknown as PrismaService;
     service = new PoliciesService(prisma);
@@ -347,13 +350,16 @@ describe('PoliciesService reads and scope', () => {
       const asOwner = await service.list(OWNER, { page: 1, pageSize: 20 });
       expect(asOwner.items[0]?.pendingCount).toBe(4);
       expect(user.count).toHaveBeenCalledTimes(1);
+      expect(ack.groupBy).toHaveBeenCalledTimes(1);
       user.count.mockClear();
+      ack.groupBy.mockClear();
       const asRecruiter = await service.list(RECRUITER, {
         page: 1,
         pageSize: 20,
       });
       expect(asRecruiter.items[0]?.pendingCount).toBeNull();
       expect(user.count).not.toHaveBeenCalled();
+      expect(ack.groupBy).not.toHaveBeenCalled();
     });
 
     it('runs no pending count for an empty page and keeps the total', async () => {
@@ -361,6 +367,7 @@ describe('PoliciesService reads and scope', () => {
       const out = await service.list(OWNER, { page: 50, pageSize: 20 });
       expect(out).toEqual({ items: [], total: 3, page: 50, pageSize: 20 });
       expect(user.count).not.toHaveBeenCalled();
+      expect(ack.groupBy).not.toHaveBeenCalled();
     });
 
     it('ticks only the current version: an older tick is null, the current one is its ISO time', async () => {
@@ -732,9 +739,11 @@ describe('PoliciesService extra scope and branch rules (r2-22)', () => {
   >;
   let user: Record<'findMany' | 'count', ReturnType<typeof vi.fn>>;
   let createMany: ReturnType<typeof vi.fn>;
+  let groupBy: ReturnType<typeof vi.fn>;
   let service: PoliciesService;
 
   beforeEach(() => {
+    groupBy = vi.fn().mockResolvedValue([]);
     policy = {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
@@ -748,7 +757,7 @@ describe('PoliciesService extra scope and branch rules (r2-22)', () => {
     service = new PoliciesService({
       policy,
       user,
-      policyAcknowledgement: { createMany },
+      policyAcknowledgement: { createMany, groupBy },
       $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     } as unknown as PrismaService);
   });
@@ -847,22 +856,45 @@ describe('PoliciesService extra scope and branch rules (r2-22)', () => {
     expect(user.count).not.toHaveBeenCalled();
   });
 
-  it('counts pending per row, one count per policy on the page', async () => {
+  it('counts pending for the whole page in one user count and one grouped tick query', async () => {
     policy.findMany.mockResolvedValue([
       policyRow({ id: id(11), version: 1 }),
       policyRow({ id: id(12), version: 4 }),
+      policyRow({ id: id(13), version: 2 }),
     ]);
-    policy.count.mockResolvedValue(2);
-    user.count.mockResolvedValueOnce(1).mockResolvedValueOnce(9);
+    policy.count.mockResolvedValue(3);
+    user.count.mockResolvedValue(10);
+    groupBy.mockResolvedValue([
+      { policyId: id(11), _count: { _all: 9 } },
+      { policyId: id(12), _count: { _all: 1 } },
+    ]);
     const out = await service.list(caller('BOSS'), { page: 1, pageSize: 20 });
-    expect(out.items.map((i) => i.pendingCount)).toEqual([1, 9]);
-    const first = user.count.mock.calls[0]?.[0].where.AND[2];
-    const second = user.count.mock.calls[1]?.[0].where.AND[2];
-    expect(first).toEqual({
-      policyAcknowledgements: { none: { policyId: id(11), version: 1 } },
-    });
-    expect(second).toEqual({
-      policyAcknowledgements: { none: { policyId: id(12), version: 4 } },
+    expect(out.items.map((i) => i.pendingCount)).toEqual([1, 9, 10]);
+    expect(user.count).toHaveBeenCalledTimes(1);
+    expect(groupBy).toHaveBeenCalledTimes(1);
+    const audience = user.count.mock.calls[0]?.[0].where;
+    expect(audience.AND[1]).toEqual({ archivedAt: null });
+    expect(groupBy).toHaveBeenCalledWith({
+      by: ['policyId'],
+      where: {
+        OR: [
+          { policyId: id(11), version: 1 },
+          { policyId: id(12), version: 4 },
+          { policyId: id(13), version: 2 },
+        ],
+        user: audience,
+      },
+      _count: { _all: true },
     });
   });
+
+  it('never reports a negative pending count', async () => {
+    policy.findMany.mockResolvedValue([policyRow({ id: id(11), version: 1 })]);
+    policy.count.mockResolvedValue(1);
+    user.count.mockResolvedValue(2);
+    groupBy.mockResolvedValue([{ policyId: id(11), _count: { _all: 5 } }]);
+    const out = await service.list(caller('BOSS'), { page: 1, pageSize: 20 });
+    expect(out.items[0]?.pendingCount).toBe(0);
+  });
+
 });

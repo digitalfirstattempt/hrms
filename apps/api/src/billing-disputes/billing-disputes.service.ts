@@ -1,4 +1,3 @@
-import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -22,6 +21,10 @@ import {
 } from '../employees/document-file.js';
 import { DOCUMENT_TOO_LARGE } from '../employees/document-upload.interceptor.js';
 import { createNotifications } from '../common/create-notifications.js';
+import {
+  lockInvoiceRow,
+  ownerAndClientManagerIds,
+} from '../common/invoice-recipients.js';
 import { invoiceScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -595,7 +598,9 @@ export class BillingDisputesService {
       found.proposedAmountPaise === null ||
       found.proposedNote === null
     ) {
-      throw new Error('A dispute resolved with a note must carry a proposal.');
+      throw new ConflictException(
+        'This dispute has no complete resolution proposal to approve.',
+      );
     }
     return this.notes.raiseIn(
       tx,
@@ -615,8 +620,8 @@ export class BillingDisputesService {
    * Row lock on the invoice, taken before a dispute is written or changes live status. Collections locks the same
    * row (`lockOverdue`) before it counts live disputes, so a follow-up and a dispute serialize (T-1174, D-935).
    */
-  private async lockInvoice(tx: Prisma.TransactionClient, invoiceId: string) {
-    await tx.$queryRaw`SELECT "id" FROM "invoices" WHERE "id" = ${invoiceId} FOR UPDATE`;
+  private lockInvoice(tx: Prisma.TransactionClient, invoiceId: string) {
+    return lockInvoiceRow(tx, invoiceId);
   }
 
   private log(
@@ -646,23 +651,18 @@ export class BillingDisputesService {
         client: { select: { managerId: true } },
       },
     });
-    const people = await tx.user.findMany({
-      where: {
-        ...inAgency(caller),
-        archivedAt: null,
-        OR: [{ role: 'BOSS' }, { id: invoice.client.managerId }],
-      },
-      select: { id: true },
-    });
+    const recipients = await ownerAndClientManagerIds(
+      tx,
+      caller,
+      invoice.client.managerId,
+    );
     await createNotifications(
       tx,
-      people
-        .filter((p) => p.id !== caller.id)
-        .map((p) => ({
-          userId: p.id,
-          kind: 'DISPUTE_ASKED' as const,
-          message: `${caller.name} proposed a resolution of the dispute on invoice ${invoice.number} of ${invoice.clientName}.`,
-        })),
+      recipients.map((userId) => ({
+        userId,
+        kind: 'DISPUTE_ASKED' as const,
+        message: `${caller.name} proposed a resolution of the dispute on invoice ${invoice.number} of ${invoice.clientName}.`,
+      })),
     );
   }
 

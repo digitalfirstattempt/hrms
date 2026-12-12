@@ -118,11 +118,9 @@ export class PoliciesService {
       }),
       this.prisma.policy.count({ where }),
     ]);
-    const counts = await Promise.all(
-      rows.map((row) => this.pendingCount(user, row)),
-    );
+    const counts = await this.pendingCounts(user, rows);
     return {
-      items: rows.map((row, index) => toResponse(row, counts[index] ?? null)),
+      items: rows.map((row) => toResponse(row, counts.get(row.id) ?? null)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -334,6 +332,40 @@ export class PoliciesService {
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     return toResponse(row, await this.pendingCount(user, row));
+  }
+
+  /**
+   * `pendingCount` for a whole page in two queries: the people in the caller's scope, minus those of them who
+   * ticked each policy's current version. Empty (no query) for an empty page or a role that may not see counts.
+   */
+  private async pendingCounts(
+    user: Caller,
+    rows: Pick<PolicyRow, 'id' | 'version'>[],
+  ): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (rows.length === 0 || !canManagePolicies(user.role)) return counts;
+    const audience: Prisma.UserWhereInput = {
+      AND: [policyAudienceScope(user), { archivedAt: null }],
+    };
+    const [everyone, ticked] = await Promise.all([
+      this.prisma.user.count({ where: audience }),
+      this.prisma.policyAcknowledgement.groupBy({
+        by: ['policyId'],
+        where: {
+          OR: rows.map((row) => ({
+            policyId: row.id,
+            version: row.version,
+          })),
+          user: audience,
+        },
+        _count: { _all: true },
+      }),
+    ]);
+    const done = new Map(ticked.map((t) => [t.policyId, t._count._all]));
+    for (const row of rows) {
+      counts.set(row.id, Math.max(0, everyone - (done.get(row.id) ?? 0)));
+    }
+    return counts;
   }
 
   /** `null` unless the caller may see who is pending, so other roles' counts are never read. */

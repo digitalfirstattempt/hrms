@@ -24,6 +24,11 @@ import type {
   NotificationResponse,
 } from './dto/notification.response.js';
 
+/** The sweeps run at most once per person per this long on one instance; a bell poll in between reads stored rows only. */
+const RAISE_EVERY_MS = 30 * 1000;
+/** Most people tracked at once; the oldest entry goes first, which only costs one extra sweep. */
+const MAX_TRACKED_USERS = 5000;
+
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOTIFICATION_SELECT = {
@@ -64,6 +69,9 @@ function toResponse(row: NotificationRow): NotificationResponse {
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
+  /** When each person's sweeps last ran. Lost on restart, which only means one extra sweep. */
+  private readonly raisedAt = new Map<string, number>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly reminders: InterviewRemindersService,
@@ -81,6 +89,17 @@ export class NotificationsService {
    * sweep never takes the bell down (the rest still run and the stored notifications still list).
    */
   private async raiseAll(caller: Caller): Promise<void> {
+    const nowMs = Date.now();
+    const last = this.raisedAt.get(caller.id);
+    if (last !== undefined && nowMs - last < RAISE_EVERY_MS) return;
+    // Set before the first await so two polls at once run one sweep; a failed sweep clears it so the next poll retries.
+    this.raisedAt.delete(caller.id);
+    this.raisedAt.set(caller.id, nowMs);
+    if (this.raisedAt.size > MAX_TRACKED_USERS) {
+      const oldest = this.raisedAt.keys().next().value;
+      if (oldest !== undefined) this.raisedAt.delete(oldest);
+    }
+    let failed = false;
     const sweeps: Array<[string, (c: Caller) => Promise<unknown>]> = [
       ['reminders', (c) => this.reminders.raiseFor(c)],
       ['slaEscalation', (c) => this.slaEscalation.raiseFor(c)],
@@ -95,11 +114,13 @@ export class NotificationsService {
       try {
         await sweep(caller);
       } catch (error) {
+        failed = true;
         this.logger.error(
           `Notice sweep ${name} failed: ${error instanceof Error ? error.name : 'unknown error'}`,
         );
       }
     }
+    if (failed) this.raisedAt.delete(caller.id);
   }
 
   async list(

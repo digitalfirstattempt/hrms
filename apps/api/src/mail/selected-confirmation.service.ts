@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { mailRecipients } from './mail-recipients.js';
 import { MailSendError, MailService } from './mail.service.js';
 import { selectedMail } from './selected-mail.js';
 
@@ -64,21 +65,17 @@ export class SelectedConfirmationService {
         return;
       }
       const { client } = s.requirement;
-      // CC the recruiter's reporting manager, else the client's Manager (as the joining confirmation, FLOW-040).
-      const reporting = s.owner.reportsTo;
-      const manager =
-        reporting && !reporting.archivedAt ? reporting : client.manager;
-      const mapped = s.candidate.vendor?.recruiter ?? null;
+      const recipients = mailRecipients({
+        owner: s.owner,
+        vendor: s.candidate.vendor,
+        clientManager: client.manager,
+      });
       await this.mail.send(
         selectedMail({
           candidate: s.candidate.name,
           client: client.name,
           position: s.requirement.title,
-          recruiterEmail: s.owner.email,
-          vendorEmail: s.candidate.vendor?.contactEmail ?? null,
-          mappedRecruiterEmail:
-            mapped && !mapped.archivedAt ? mapped.email : null,
-          managerEmail: manager.archivedAt ? null : manager.email,
+          ...recipients,
         }),
       );
     } catch (err) {

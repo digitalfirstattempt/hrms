@@ -223,48 +223,35 @@ export class CompanySettingsService {
     row: Stored | null,
     now: Date,
   ): Promise<CompanySettingsResponse> {
-    const gstRatePercent = Number(
-      await this.settings.get('invoices.gstRatePercent', agencyId),
-    );
-    const numberPrefix = await this.settings.get(
-      'invoices.numberPrefix',
-      agencyId,
-    );
     const financialYear = financialYearOf(indiaDay(now));
-    const series = await this.prisma.invoiceSeries.findUnique({
-      where: {
-        agencyId_financialYear_kind: {
-          agencyId,
-          financialYear,
-          kind: 'PLACEMENT',
-        },
-      },
-      select: { lastSeq: true },
-    });
-    const nextInvoiceNumber = invoiceNumber(
-      financialYear,
-      (series?.lastSeq ?? 0) + 1,
-      numberPrefix,
-    );
-    const staffingPrefix = await this.settings.get(
-      'invoices.staffingNumberPrefix',
-      agencyId,
-    );
-    const staffingSeries = await this.prisma.invoiceSeries.findUnique({
-      where: {
-        agencyId_financialYear_kind: {
-          agencyId,
-          financialYear,
-          kind: 'STAFFING',
-        },
-      },
-      select: { lastSeq: true },
-    });
-    const nextStaffingInvoiceNumber = invoiceNumber(
-      financialYear,
-      (staffingSeries?.lastSeq ?? 0) + 1,
-      staffingPrefix,
-    );
+    const nextNumber = async (
+      kind: 'PLACEMENT' | 'STAFFING',
+      key: 'invoices.numberPrefix' | 'invoices.staffingNumberPrefix',
+    ) => {
+      const [prefix, series] = await Promise.all([
+        this.settings.get(key, agencyId),
+        this.prisma.invoiceSeries.findUnique({
+          where: {
+            agencyId_financialYear_kind: { agencyId, financialYear, kind },
+          },
+          select: { lastSeq: true },
+        }),
+      ]);
+      return {
+        prefix,
+        next: invoiceNumber(financialYear, (series?.lastSeq ?? 0) + 1, prefix),
+      };
+    };
+    const [gstRate, placement, staffing] = await Promise.all([
+      this.settings.get('invoices.gstRatePercent', agencyId),
+      nextNumber('PLACEMENT', 'invoices.numberPrefix'),
+      nextNumber('STAFFING', 'invoices.staffingNumberPrefix'),
+    ]);
+    const gstRatePercent = Number(gstRate);
+    const numberPrefix = placement.prefix;
+    const nextInvoiceNumber = placement.next;
+    const staffingPrefix = staffing.prefix;
+    const nextStaffingInvoiceNumber = staffing.next;
     const derived = {
       gstRatePercent,
       numberPrefix,

@@ -826,15 +826,15 @@ describe('BillingDisputesService.approve', () => {
     ['no amount', { proposedAmountPaise: null }],
     ['no note', { proposedNote: null }],
   ])(
-    'throws a plain error, not a 4xx, when a pending proposal has %s',
+    'answers 409 with a sentence when a pending proposal has %s',
     async (_name, over) => {
       const { service, prisma, notes } = setup();
       prisma.billingDispute.findFirst.mockResolvedValue(pending(over));
       const call = service.approve(as('BOSS'), DISPUTE, {});
       await expect(call).rejects.toThrow(
-        'A dispute resolved with a note must carry a proposal.',
+        'This dispute has no complete resolution proposal to approve.',
       );
-      await expect(call).rejects.not.toBeInstanceOf(ConflictException);
+      await expect(call).rejects.toBeInstanceOf(ConflictException);
       expect(notes.raiseIn).not.toHaveBeenCalled();
     },
   );

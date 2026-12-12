@@ -206,6 +206,51 @@ describe('NotificationsService', () => {
     );
   });
 
+  describe('sweep throttle', () => {
+    it('runs the sweeps once per 30 s per person but always reads fresh rows', async () => {
+      await service.unreadCount(ME);
+      await service.list(ME, { page: 1, pageSize: 20 } as never);
+      expect(raiseFor).toHaveBeenCalledTimes(8);
+      expect(notification.count).toHaveBeenCalledTimes(2);
+      expect(notification.findMany).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(29_999);
+      await service.unreadCount(ME);
+      expect(raiseFor).toHaveBeenCalledTimes(8);
+      vi.advanceTimersByTime(1);
+      await service.unreadCount(ME);
+      expect(raiseFor).toHaveBeenCalledTimes(16);
+    });
+
+    it('throttles each person on their own', async () => {
+      await service.unreadCount(ME);
+      await service.unreadCount({ ...ME, id: id(2) });
+      expect(raiseFor).toHaveBeenCalledTimes(16);
+    });
+
+    it('runs one sweep for two polls at once', async () => {
+      await Promise.all([service.unreadCount(ME), service.unreadCount(ME)]);
+      expect(raiseFor).toHaveBeenCalledTimes(8);
+    });
+
+    it('retries on the next poll after a failed sweep', async () => {
+      raiseFor.mockRejectedValueOnce(new Error('boom'));
+      await service.unreadCount(ME);
+      await service.unreadCount(ME);
+      expect(raiseFor).toHaveBeenCalledTimes(16);
+    });
+
+    it('keeps the tracking map bounded', async () => {
+      for (let i = 0; i < 5002; i++) {
+        await service.unreadCount({ ...ME, id: `user-${i}` });
+      }
+      const map = (service as unknown as { raisedAt: Map<string, number> })
+        .raisedAt;
+      expect(map.size).toBe(5000);
+      expect(map.has('user-0')).toBe(false);
+      expect(map.has('user-5001')).toBe(true);
+    });
+  });
+
   describe('a failing sweep', () => {
     it('does not 500 the list: every sweep still runs and the page is answered', async () => {
       raiseFor
