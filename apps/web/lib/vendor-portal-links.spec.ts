@@ -13,6 +13,7 @@ describe("VENDOR_PORTAL_LINKS (T-2372)", () => {
       "/vendor/payouts",
       "/vendor/notices",
       "/vendor/support",
+      "/vendor/documents",
       "/vendor/profile",
     ]);
   });
@@ -44,6 +45,13 @@ describe("vendorPortalLinkFor", () => {
   it("names the dashboard only on /vendor itself", () => {
     expect(vendorPortalLinkFor("/vendor")?.title).toBe("Dashboard");
     expect(vendorPortalLinkFor("/vendor/unknown")).toBeUndefined();
+  });
+
+  it("names My documents (T-2461), a main-login page", () => {
+    const link = vendorPortalLinkFor("/vendor/documents");
+    expect(link?.title).toBe("My documents");
+    expect(link?.mainOnly).toBe(true);
+    expect(hrefs(vendorPortalLinks(false))).not.toContain("/vendor/documents");
   });
 
   it("names a page on itself and below it", () => {

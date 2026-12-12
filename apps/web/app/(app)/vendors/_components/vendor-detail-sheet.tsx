@@ -1,6 +1,6 @@
 "use client";
 
-import { canManage, canViewVendorOnboarding, canWriteVendors, VENDOR_REGISTRATION_SOURCE_LABEL, VENDOR_SPECIALTY_LABEL } from "@fa/shared";
+import { canManage, canViewVendorOnboarding, canWorkVendorDocRequests, canWriteVendors, VENDOR_REGISTRATION_SOURCE_LABEL, VENDOR_SPECIALTY_LABEL } from "@fa/shared";
 import { Archive, ListChecks, Pencil, ScrollText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -19,6 +19,7 @@ import { formatReplacementDays, formatSourcingCapacity } from "./format";
 import { useArchiveVendor, useVendor, type Vendor } from "./queries";
 import { VendorCapsSection } from "./vendor-caps-section";
 import { VendorAgreement } from "./vendor-agreement";
+import { VendorAllDocuments } from "./vendor-all-documents";
 import { VendorDocumentRequests } from "./vendor-document-requests";
 
 import { VendorCommercial } from "./vendor-commercial";
@@ -181,6 +182,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
         {canWriteVendors(me.role) && <VendorRecruiter vendor={vendor} canWrite={canWrite} />}
         {canManage(me.role) && <VendorCovers vendor={vendor} canSet={canWrite && vendor.recruiter !== null} />}
         <VendorVerification vendor={vendor} canWrite={canWrite} />
+        <VendorAllDocuments vendor={vendor} canWrite={canWrite} canSeeArchived={canWorkVendorDocRequests(me.role)} />
         <VendorDocumentRequests vendor={vendor} canWrite={canWrite} />
         <VendorIdentity vendor={vendor} canWrite={canWrite} />
         <VendorCapsSection vendor={vendor} />

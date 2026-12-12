@@ -721,6 +721,16 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"comment"',
   },
   {
+    // T-2461 (D-22461): a vendor file uploaded or archived; a portal upload has the vendor's login, not a staff actor.
+    key: 'vendor-file',
+    table: 'vendor_file_events',
+    area: 'VENDORS',
+    actor: '"actorId"',
+    action: `CASE WHEN "kind" = 'ARCHIVED' THEN 'Vendor file archived' WHEN "vendorUserId" IS NOT NULL THEN 'Vendor file uploaded by the vendor' ELSE 'Vendor file uploaded' END`,
+    subject: lookup('vendors', 'vendorId'),
+    detail: `(SELECT f."title" FROM "vendor_files" f WHERE f."id" = t."fileId")`,
+  },
+  {
     key: 'candidate-consent',
     table: 'candidate_consent_events',
     area: 'PIPELINE',
@@ -1223,6 +1233,7 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
       WHEN t."kind" = 'CLIENT_DOCUMENT' THEN (SELECT CASE d."kind" ${CLIENT_DOCUMENT_KINDS.map((k) => `WHEN '${k}' THEN '${CLIENT_DOCUMENT_KIND_LABEL[k]}'`).join(' ')} END || ': ' || d."label" FROM "client_documents" d WHERE d."id" = t."recordId")
       WHEN t."kind" = 'VENDOR_AGREEMENT' THEN coalesce((SELECT 'Version ' || v."version" FROM "vendor_commercial_agreements" v WHERE v."id" = t."recordId"), 'Signed agreement')
       WHEN t."kind" = 'OFFER_LETTER' THEN (SELECT 'Version ' || o."version" FROM "offer_letters" o WHERE o."id" = t."recordId")
+      WHEN t."kind" = 'VENDOR_DOCUMENT' THEN (SELECT f."title" FROM "vendor_files" f WHERE f."id" = t."recordId")
     END`,
   },
 ];

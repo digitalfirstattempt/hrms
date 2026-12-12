@@ -64,6 +64,7 @@ export const APPEND_ONLY_TABLES = [
   'vendor_identity_events',
   'vendor_verification_events',
   'vendor_document_request_events',
+  'vendor_file_events',
   'candidate_contact_reversals',
   'invoice_voids',
   'deduction_component_changes',

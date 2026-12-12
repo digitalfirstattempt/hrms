@@ -118,6 +118,8 @@ model Agency {
   candidateOwnerChanges       CandidateOwnerChange[]
   inquiryRouteChanges         ClientInquiryRouteChange[]
   vendorPublicPageDrafts      VendorOnboardingDraft[]    @relation("VendorPublicPageDrafts")
+  /// Files kept on a vendor (T-2461, D-22461).
+  vendorFiles                 VendorFile[]
 
   @@map("agencies")
 }
@@ -1094,6 +1096,9 @@ model User {
   clientGstCertificatesUploaded         ClientGstCertificate[]                @relation("ClientGstCertificateUploadedBy")
   clientDocumentsUploaded               ClientDocument[]                      @relation("ClientDocumentUploadedBy")
   clientDocumentsArchived               ClientDocument[]                      @relation("ClientDocumentArchivedBy")
+  vendorFilesUploaded                   VendorFile[]                          @relation("VendorFileUploadedBy")
+  vendorFilesArchived                   VendorFile[]                          @relation("VendorFileArchivedBy")
+  vendorFileEventsMade                  VendorFileEvent[]                     @relation("VendorFileEventBy")
   ownedCandidates                       Candidate[]                           @relation("CandidateOwner")
   ownedSubmissions                      Submission[]                          @relation("SubmissionOwner")
   stageChanges                          SubmissionStageChange[]               @relation("StageChangeBy")
@@ -6089,6 +6094,9 @@ model Vendor {
   verificationEvents    VendorVerificationEvent[]
   documentRequests      VendorDocumentRequest[]
   documentRequestEvents VendorDocumentRequestEvent[]
+  /// Files kept on the vendor by staff or the vendor itself (T-2461, D-22461).
+  files                 VendorFile[]
+  fileEvents            VendorFileEvent[]
   /// City and state pairs the vendor works in (T-1905).
   workingLocations      VendorWorkingLocation[]
   /// The registration link this vendor came through, if any (T-1905).
@@ -6410,6 +6418,76 @@ enum VendorDocRequestKind {
   OTHER
 }
 
+/// One file kept on a vendor (T-2461, D-22461): uploaded by staff or by the vendor in the portal, unasked. Many per kind;
+/// archived by staff, never deleted. Exactly one of `uploadedByUserId` and `uploadedByVendorUserId` is set (CHECK).
+/// Counted in `LimitsService.storage`. A staff download writes a VENDOR_DOCUMENT sensitive read.
+model VendorFile {
+  id                     String               @id @default(uuid())
+  agencyId               String
+  vendorId               String
+  kind                   VendorDocRequestKind
+  title                  String
+  note                   String?
+  /// When the paper stops being valid (a GST certificate, an agreement); null = no expiry.
+  expiresOn              DateTime?            @db.Date
+  /// Storage key under `UPLOAD_DIR` (D-023). Never sent.
+  fileKey                String
+  fileName               String
+  mimeType               String
+  sizeBytes              Int
+  uploadedByUserId       String?
+  uploadedByVendorUserId String?
+  archivedAt             DateTime?
+  archivedById           String?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+
+  agency               Agency            @relation(fields: [agencyId], references: [id])
+  /// Cascade: vendors are archived, never deleted; only specs hard-delete one.
+  vendor               Vendor            @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  uploadedBy           User?             @relation("VendorFileUploadedBy", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  uploadedByVendorUser VendorUser?       @relation("VendorFileUploadedByVendorUser", fields: [uploadedByVendorUserId], references: [id], onDelete: Cascade)
+  archivedBy           User?             @relation("VendorFileArchivedBy", fields: [archivedById], references: [id], onDelete: Restrict)
+  events               VendorFileEvent[]
+
+  @@index([vendorId, archivedAt])
+  @@index([agencyId])
+  @@index([uploadedByUserId])
+  @@index([uploadedByVendorUserId])
+  @@index([archivedById])
+  @@map("vendor_files")
+}
+
+/// What happened to a vendor file (T-2461, D-22461).
+enum VendorFileEventKind {
+  UPLOADED
+  ARCHIVED
+}
+
+/// History of a vendor file, append only (trigger): each upload and archive with who. Exactly one of `actorId` (staff)
+/// and `vendorUserId` (the vendor's login) is set (CHECK). An Audit Center source (`vendor-file`).
+model VendorFileEvent {
+  id           String              @id @default(uuid())
+  fileId       String
+  vendorId     String
+  kind         VendorFileEventKind
+  actorId      String?
+  vendorUserId String?
+  createdAt    DateTime            @default(now())
+
+  file       VendorFile  @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  vendor     Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  actor      User?       @relation("VendorFileEventBy", fields: [actorId], references: [id], onDelete: Restrict)
+  vendorUser VendorUser? @relation("VendorFileEventByVendorUser", fields: [vendorUserId], references: [id], onDelete: Cascade)
+
+  @@index([fileId, createdAt])
+  @@index([vendorId, createdAt])
+  @@index([actorId])
+  @@index([vendorUserId])
+  @@index([createdAt])
+  @@map("vendor_file_events")
+}
+
 enum VendorDocRequestStatus {
   REQUESTED
   SUBMITTED
@@ -6509,6 +6587,9 @@ model VendorUser {
   /// Identity details this main login wrote in the portal (T-2340, D-22340).
   identitiesUpdated    VendorIdentity[]            @relation("VendorIdentityUpdatedByVendorUser")
   identityEvents       VendorIdentityEvent[]       @relation("VendorIdentityEventByVendorUser")
+  /// Files this login uploaded in the portal, and their history rows (T-2461, D-22461).
+  filesUploaded        VendorFile[]                @relation("VendorFileUploadedByVendorUser")
+  fileEvents           VendorFileEvent[]           @relation("VendorFileEventByVendorUser")
 
   @@unique([vendorId], where: raw("\"isMain\""))
   @@index([vendorId])

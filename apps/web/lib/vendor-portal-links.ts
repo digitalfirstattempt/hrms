@@ -1,4 +1,4 @@
-import { Briefcase, Inbox, LayoutDashboard, LifeBuoy, ListChecks, Megaphone, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { Briefcase, FileText, Inbox, LayoutDashboard, LifeBuoy, ListChecks, Megaphone, UserRound, Wallet, type LucideIcon } from "lucide-react";
 
 /** One page of the vendor portal (T-2372, D-22372). `mainOnly`: a recruiter seat (T-886, D-369) does not get it; the API answers 403. */
 export interface VendorPortalLink {
@@ -20,6 +20,7 @@ export const VENDOR_PORTAL_LINKS: readonly VendorPortalLink[] = [
   { href: "/vendor/payouts", title: "Payouts", icon: Wallet, mainOnly: true },
   { href: "/vendor/notices", title: "Notices", icon: Megaphone, mainOnly: true },
   { href: "/vendor/support", title: "Support", icon: LifeBuoy, mainOnly: true },
+  { href: "/vendor/documents", title: "My documents", icon: FileText, mainOnly: true },
   { href: "/vendor/profile", title: "Profile", icon: UserRound, mainOnly: true },
 ];
 

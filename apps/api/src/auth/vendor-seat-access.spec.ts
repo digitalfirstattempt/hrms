@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { VendorPortalBroadcastsController } from '../vendor-broadcasts/vendor-portal-broadcasts.controller.js';
 import { VendorPortalJobOpenNoticesController } from '../vendor-broadcasts/vendor-portal-job-open-notices.controller.js';
 import { VendorPortalDocumentRequestsController } from '../vendor-document-requests/vendor-portal-document-requests.controller.js';
+import { VendorPortalFilesController } from '../vendor-files/vendor-portal-files.controller.js';
 import { VendorPortalPayoutsController } from '../vendor-payouts/vendor-portal-payouts.controller.js';
 import { VendorPortalRequirementsController } from '../vendor-portal/vendor-portal-requirements.controller.js';
 import { VendorPortalNotificationsController } from '../vendor-portal/vendor-portal-notifications.controller.js';
@@ -37,6 +38,8 @@ const CONTROLLERS: Ctor[] = [
   VendorPortalJobOpenNoticesController,
   VendorPortalNotificationsController,
   VendorPortalPayoutsController,
+  // T-2461 (D-22461): the vendor's own files are for the main login only.
+  VendorPortalFilesController,
 ];
 
 const SEAT_ALLOWED = [

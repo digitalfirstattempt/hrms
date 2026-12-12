@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClie
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { vendorFileForm, type VendorFileUpload } from "@/lib/vendor-file-form";
 
 export type Vendor = components["schemas"]["VendorResponse"];
 export type CreateVendorBody = components["schemas"]["CreateVendorDto"];
@@ -831,5 +832,70 @@ export function useCancelVendorCover(vendorId: string) {
   return useMutation({
     mutationFn: (coverId: string) => unwrap(api.POST("/vendors/{id}/covers/{coverId}/cancel", { params: { path: { id: vendorId, coverId } } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
+  });
+}
+
+export type VendorDocumentRow = components["schemas"]["VendorDocumentRow"];
+
+const ALL_DOCUMENTS_PAGE_SIZE = 10;
+
+/**
+ * Every file the vendor has (`GET /vendors/:vendorId/documents/all`, T-2461, D-22461): a page of uploaded files plus the
+ * request files and agreement PDFs. Under the vendors slug, so a request step or an agreement upload refreshes it too.
+ */
+export function useVendorAllDocuments(vendorId: string, page: number, archived: boolean) {
+  return useQuery({
+    queryKey: [VENDORS, "all-documents", vendorId, page, archived],
+    queryFn: () =>
+      unwrap(
+        api.GET("/vendors/{vendorId}/documents/all", {
+          params: { path: { vendorId }, query: { page, pageSize: ALL_DOCUMENTS_PAGE_SIZE, archived: archived || undefined } },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Uploads a vendor file (`POST /vendors/:vendorId/files`, multipart). */
+export function useUploadVendorFile(vendorId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (upload: VendorFileUpload) =>
+      unwrap(
+        api.POST("/vendors/{vendorId}/files", {
+          params: { path: { vendorId } },
+          // The generated type says `string` (binary); the real body is the file, sent as multipart.
+          body: { file: "", kind: upload.kind, title: upload.title },
+          bodySerializer: () => vendorFileForm(upload),
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "all-documents", vendorId] }),
+  });
+}
+
+/** Archives a vendor file (`POST /vendors/:vendorId/files/:fileId/archive`). */
+export function useArchiveVendorFile(vendorId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (fileId: string) => unwrap(api.POST("/vendors/{vendorId}/files/{fileId}/archive", { params: { path: { vendorId, fileId } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "all-documents", vendorId] }),
+  });
+}
+
+/** Any row of the "All documents" list as a blob, through that source's own download route (each logs the read). */
+export function useDownloadVendorDocument(vendorId: string) {
+  return useMutation({
+    mutationFn: (row: VendorDocumentRow) => {
+      if (row.source === "FILE") {
+        return unwrap(api.GET("/vendors/{vendorId}/files/{fileId}/download", { params: { path: { vendorId, fileId: row.id } }, parseAs: "blob" }));
+      }
+      if (row.source === "REQUEST" && row.requestId) {
+        return unwrap(api.GET("/vendors/{vendorId}/document-requests/{id}/files/{fileId}", { params: { path: { vendorId, id: row.requestId, fileId: row.id } }, parseAs: "blob" }));
+      }
+      if (row.agreementId) {
+        return unwrap(api.GET("/vendors/{id}/agreements/{agreementId}/file", { params: { path: { id: vendorId, agreementId: row.agreementId } }, parseAs: "blob" }));
+      }
+      return unwrap(api.GET("/vendors/{id}/agreement", { params: { path: { id: vendorId } }, parseAs: "blob" }));
+    },
   });
 }
