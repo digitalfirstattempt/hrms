@@ -24,22 +24,24 @@ export const OFFER_EMAILS_SHOWN = 10;
 const PICKER_SIZE = 8;
 
 /**
- * One board column: the submissions at `stage` (`GET /submissions?stage=`), a page at a time,
+ * One board column: the submissions at `stage` in one of its columns (`GET /submissions?stage=&customStageId=`: a custom
+ * stage's id, or `none` for the stage's base column, T-2456a), a page at a time,
  * optionally only one candidate's (`candidateId`, T-038), one status within the stage (`status`, T-1904) or one
  * origin (`origin`: vendor-sent or staff, T-2339).
  * "Show more" loads the next page from the server; the column never holds an unbounded list.
  */
 export function useStageColumn(
   stage: Stage,
+  customStageId: string,
   q: string | undefined,
   candidateId: string | undefined,
   status?: SubmissionStatus,
   origin?: SubmissionOrigin,
 ) {
   return useInfiniteQuery({
-    queryKey: [...PIPELINE, "column", stage, q ?? "", candidateId ?? "", status ?? "", origin ?? ""],
+    queryKey: [...PIPELINE, "column", stage, customStageId, q ?? "", candidateId ?? "", status ?? "", origin ?? ""],
     queryFn: ({ pageParam }) =>
-      unwrap(api.GET("/submissions", { params: { query: { stage, q, candidateId, status, origin, page: pageParam, pageSize: DEFAULT_PAGE_SIZE } } })),
+      unwrap(api.GET("/submissions", { params: { query: { stage, customStageId, q, candidateId, status, origin, page: pageParam, pageSize: DEFAULT_PAGE_SIZE } } })),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
   });

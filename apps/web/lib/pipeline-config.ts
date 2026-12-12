@@ -27,3 +27,20 @@ export function useStageName(): (stage: Stage) => string {
   const items = usePipelineConfig().data?.items;
   return useCallback((stage: Stage) => stageName(items, stage), [items]);
 }
+
+export type CustomStage = components["schemas"]["CustomStageResponse"];
+
+/** Key of the agency's custom stages (T-2456a); under `PIPELINE_CONFIG_KEY`, so refreshing the rules refreshes them too. */
+export const CUSTOM_STAGES_KEY = [...PIPELINE_CONFIG_KEY, "custom-stages"] as const;
+
+/**
+ * The agency's live custom stages, every kind (`GET /pipeline-config/custom-stages`, T-2456, D-22456). Not paged: at most
+ * `CUSTOM_STAGES_MAX`. The board builds its columns from these and the rules (`boardColumns`), Settings edits them.
+ */
+export function useCustomStages() {
+  return useQuery({
+    queryKey: CUSTOM_STAGES_KEY,
+    queryFn: () => unwrap(api.GET("/pipeline-config/custom-stages")),
+    staleTime: 60_000,
+  });
+}

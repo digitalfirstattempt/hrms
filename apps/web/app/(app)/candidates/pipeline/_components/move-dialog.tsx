@@ -9,7 +9,6 @@ import {
   joinedNeedsConfirmation,
   needsStageApproval,
   PIPELINE_CHECK_LABEL,
-  STAGES,
   sentForConfirmationMessage,
   SUBMISSION_STATUS_LABEL,
   stageName,
@@ -29,9 +28,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { interviewTimeValue, todayInIndia } from "@/lib/datetime";
 import { ErrorNote } from "@/components/patterns/error-note";
-import { usePipelineConfig, useStageName } from "@/lib/pipeline-config";
+import { useCustomStages, usePipelineConfig, useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { useRejectionReasons } from "@/app/(app)/settings/_components/rejection-reason-queries";
+import { inColumn, moveTargets, placeName, targetKey } from "./board-columns";
 import { useAskStageChange, useMoveSubmission, type Submission } from "./queries";
 
 /** Longest note the API takes (`MoveSubmissionDto`). */
@@ -54,8 +54,12 @@ export function moveAsks(role: Role, submission: Pick<Submission, "stage" | "con
   return needsStageApproval(role, to) ? "LINE" : null;
 }
 
-/** What to move and where to: from a card's menu, a drop on a column, or the detail sheet. */
-export type MoveRequest = { submission: Submission; to: Stage };
+/**
+ * What to move and where to: from a card's menu, a drop on a column, or the detail sheet. `customStageId` names the
+ * column inside `to` (null = its base column, T-2456a); left out = the candidate's own column when `to` is its stage,
+ * else the base column.
+ */
+export type MoveRequest = { submission: Submission; to: Stage; customStageId?: string | null };
 
 /**
  * Confirms a stage move with an optional note. The API writes the move to the stage log. A Recruiter's move to
@@ -63,14 +67,16 @@ export type MoveRequest = { submission: Submission; to: Stage };
  * they approve. A move to Joined by anyone but the Owner and the client's onboarding owner is a request to that
  * onboarding owner, who confirms it (T-2363, D-22363). A stage with statuses (T-1904) offers them; picking the current stage changes only the
  * status, and Proceed for interview asks for the interview time, place and interviewer and books the round with the
- * move (T-2058, T-2128). A request carries the status the candidate lands on when approved (T-2128).
+ * move (T-2058, T-2128). A request carries the status the candidate lands on when approved (T-2128). The stage list also
+ * offers each stage's custom stages (T-2456a, D-22456); picking another column of the candidate's own stage is a column
+ * change that keeps the status unless one is picked. A request carries no custom stage, so it offers base columns only.
  */
 export function MoveDialog({ request, onOpenChange }: { request: MoveRequest | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={request !== null} onOpenChange={onOpenChange}>
       <DialogContent>
         {request && (
-          <MoveForm key={`${request.submission.id}-${request.to}`} request={request} onDone={() => onOpenChange(false)} />
+          <MoveForm key={`${request.submission.id}-${request.to}-${request.customStageId ?? ""}`} request={request} onDone={() => onOpenChange(false)} />
         )}
       </DialogContent>
     </Dialog>
@@ -83,7 +89,8 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const me = useCurrentUser();
   const move = useMoveSubmission();
   const ask = useAskStageChange();
-  const [picked, setPicked] = useState<Stage>(request.to);
+  const startColumn = request.customStageId !== undefined ? request.customStageId : request.to === submission.stage ? (submission.customStage?.id ?? null) : null;
+  const [picked, setPicked] = useState(targetKey(request.to, startColumn));
   const [reasonId, setReasonId] = useState(NO_REASON);
   const [statusPick, setStatusPick] = useState<string>(NO_STATUS);
   // The date is required and the time is not (T-2157, FLOW-031).
@@ -91,27 +98,30 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const [interviewTime, setInterviewTime] = useState("10:00");
   const [interviewMode, setInterviewMode] = useState<InterviewMode | "">("");
   const config = usePipelineConfig().data?.items;
-  /** Stages this candidate can move to under the agency's rules; the API checks again. Its own stage only to change the status. */
-  const reachable = STAGES.filter((s) => {
-    if (s === submission.stage) return statusesForStage(s).length > 0;
-    const r = config?.find((x) => x.stage === s);
-    return !r || (r.enabled && (r.allowedFrom.length === 0 || r.allowedFrom.includes(submission.stage)));
-  });
+  const customStages = useCustomStages().data?.items;
+  /** Columns this candidate can move to under the agency's rules; the API checks again. Its own column only to change the status. */
+  const targets = moveTargets(submission, config, customStages, (s) => moveAsks(me.role, submission, s) !== null);
   // A drop onto an off stage, or rules that load after the dialog opens, can leave the pick outside the list.
-  const to = reachable.includes(picked) ? picked : (reachable[0] ?? picked);
-  const rule = config?.find((r) => r.stage === to);
+  const target = targets.find((t) => t.key === picked) ?? targets.find((t) => t.stage === request.to) ?? targets[0];
+  const to = target?.stage ?? request.to;
+  const customStageId = target ? target.customStageId : startColumn;
+  const sameColumn = inColumn(submission, to, customStageId);
+  // A change within the stage (status or column) skips the stage's rules on the API, so it asks for nothing here either.
+  const rule = to === submission.stage ? undefined : config?.find((r) => r.stage === to);
   const noteRequired = rule?.requiredChecks.includes("NOTE") ?? false;
   const otherChecks = (rule?.requiredChecks ?? []).filter((c) => c !== "NOTE");
   const dropping = to === "DROPPED" && to !== submission.stage;
   const reasons = useRejectionReasons(1, MAX_PAGE_SIZE, dropping);
   const rejectionReasonId = dropping && reasonId !== NO_REASON ? reasonId : null;
   const sameStage = to === submission.stage;
+  const columnChange = sameStage && !sameColumn;
   const asks = moveAsks(me.role, submission, to);
   const joinedAsk = asks === "ONBOARDING_OWNER";
   const asking = asks !== null;
-  // A request carries the status it lands on (T-2128); a status-only change needs one other than the current.
-  const statusChoices = statusesForStage(to).filter((s) => !sameStage || s !== submission.status);
-  const status = statusChoices.find((s) => s === statusPick) ?? (sameStage ? statusChoices[0] : undefined) ?? null;
+  // A request carries the status it lands on (T-2128); a status-only change needs one other than the current; a column
+  // change within the stage keeps the status unless one is picked (undefined = not sent, T-2456a).
+  const statusChoices = statusesForStage(to).filter((s) => !sameColumn || s !== submission.status);
+  const status = statusChoices.find((s) => s === statusPick) ?? (sameColumn ? (statusChoices[0] ?? null) : columnChange ? undefined : null);
   const booking = status === INTERVIEW_STATUS_TRIGGER;
   const waiting = asking ? submission.pendingRequest : null;
   const pending = move.isPending || ask.isPending;
@@ -125,7 +135,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
     const approvalStage = APPROVAL_STAGES.find((s) => s === to);
     if (asking && approvalStage) {
       ask.mutate(
-        { submissionId: submission.id, stage: approvalStage, status, note: note || null, rejectionReasonId },
+        { submissionId: submission.id, stage: approvalStage, status: status ?? null, note: note || null, rejectionReasonId },
         {
           onSuccess: (saved) => {
             toast.success(
@@ -142,11 +152,11 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
     move.mutate(
       {
         id: submission.id,
-        body: { stage: to, status, note: note || null, rejectionReasonId, ...(booking ? { interviewAt: interviewTimeValue(interviewDay, interviewTime), interviewMode: interviewMode || null, interviewLocation, interviewerName } : {}) },
+        body: { stage: to, customStageId, ...(status !== undefined ? { status } : {}), note: note || null, rejectionReasonId, ...(booking ? { interviewAt: interviewTimeValue(interviewDay, interviewTime), interviewMode: interviewMode || null, interviewLocation, interviewerName } : {}) },
       },
       {
         onSuccess: (saved) => {
-          const where = saved.status ? SUBMISSION_STATUS_LABEL[saved.status] : stageName(config, saved.stage);
+          const where = saved.status && !columnChange ? SUBMISSION_STATUS_LABEL[saved.status] : placeName(stageName(config, saved.stage), saved.customStage);
           toast.success(sameStage ? `${saved.candidate.name} is now at ${where}.` : `${saved.candidate.name} moved to ${where}.`);
           onDone();
         },
@@ -159,10 +169,10 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>
-          {asking ? "Ask to move" : sameStage ? "Change status of" : "Move"} {submission.candidate.name}
+          {asking ? "Ask to move" : sameColumn ? "Change status of" : "Move"} {submission.candidate.name}
         </DialogTitle>
         <DialogDescription>
-          {submission.requirement.title} · {submission.requirement.client.name}. Now at {stageName(config, submission.stage)}
+          {submission.requirement.title} · {submission.requirement.client.name}. Now at {placeName(stageName(config, submission.stage), submission.customStage)}
           {submission.status && ` (${SUBMISSION_STATUS_LABEL[submission.status]})`}.
           {joinedAsk
             ? ` ${submission.joiningConfirmer.name}, the onboarding owner, confirms Joined before the candidate moves.`
@@ -170,27 +180,27 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         </DialogDescription>
       </DialogHeader>
       <Field id="move-stage" label="New stage" required>
-        <Select value={to} onValueChange={(v) => setPicked(STAGES.find((s) => s === v) ?? to)}>
+        <Select value={target?.key ?? picked} onValueChange={setPicked}>
           <SelectTrigger id="move-stage" className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {reachable.map((s) => (
-              <SelectItem key={s} value={s}>
-                {stageName(config, s)}
+            {targets.map((t) => (
+              <SelectItem key={t.key} value={t.key}>
+                {t.label}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </Field>
       {statusChoices.length > 0 && (
-        <Field id="move-status" label="Status" required={sameStage} hint={sameStage ? "Only the status changes; the stage stays." : undefined}>
+        <Field id="move-status" label="Status" required={sameColumn} hint={sameColumn ? "Only the status changes; the stage stays." : undefined}>
           <Select value={status ?? NO_STATUS} onValueChange={setStatusPick}>
             <SelectTrigger id="move-status" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {!sameStage && <SelectItem value={NO_STATUS}>No status</SelectItem>}
+              {!sameColumn && <SelectItem value={NO_STATUS}>{columnChange ? "Keep the current status" : "No status"}</SelectItem>}
               {statusChoices.map((s) => (
                 <SelectItem key={s} value={s}>
                   {SUBMISSION_STATUS_LABEL[s]}
@@ -278,7 +288,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
           Cancel
         </Button>
         <Button type="submit" disabled={pending || waiting !== null}>
-          {asking ? (ask.isPending ? "Asking…" : joinedAsk ? `Send to ${submission.joiningConfirmer.name}` : "Ask for approval") : move.isPending ? "Saving…" : sameStage ? "Change status" : "Move"}
+          {asking ? (ask.isPending ? "Asking…" : joinedAsk ? `Send to ${submission.joiningConfirmer.name}` : "Ask for approval") : move.isPending ? "Saving…" : sameColumn ? "Change status" : "Move"}
         </Button>
       </DialogFooter>
     </form>

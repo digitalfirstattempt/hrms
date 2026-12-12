@@ -1,6 +1,6 @@
 "use client";
 
-import { STAGES, SUBMISSION_STATUS_LABEL, statusesForStage, type Stage } from "@fa/shared";
+import { SUBMISSION_STATUS_LABEL, statusesForStage, type BoardColumn, type Stage } from "@fa/shared";
 import { MoveRight } from "lucide-react";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge } from "@/lib/datetime";
+import { inColumn, placeName } from "./board-columns";
 import type { Submission } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
 
@@ -21,17 +22,20 @@ export const DRAG_TYPE = "application/x-fa-submission";
 
 /**
  * One candidate on the board. Click to open the detail; "Move" (or drag to another column on
- * desktop) picks the next stage. The menu is the keyboard and touch path.
+ * desktop) picks the next stage or column. The menu is the keyboard and touch path; it lists the board's columns
+ * (custom stages included, T-2456a) and the move dialog applies the agency's rules.
  */
 export function SubmissionCard({
   submission,
+  columns,
   onOpen,
   onMove,
   onDragStart,
 }: {
   submission: Submission;
+  columns: readonly BoardColumn[];
   onOpen: () => void;
-  onMove: (to: Stage) => void;
+  onMove: (to: Stage, customStageId?: string | null) => void;
   onDragStart: () => void;
 }) {
   const stageLabel = useStageName();
@@ -58,9 +62,10 @@ export function SubmissionCard({
           <span className="font-mono">{requirementCode(requirement.code)}</span> · {requirement.client.name}
         </span>
       </button>
-      {submission.status && (
-        <div className="flex">
-          <StatusBadge tone="info">{SUBMISSION_STATUS_LABEL[submission.status]}</StatusBadge>
+      {(submission.status || submission.customStage) && (
+        <div className="flex flex-wrap gap-1">
+          {submission.customStage && <StatusBadge>{submission.customStage.label}</StatusBadge>}
+          {submission.status && <StatusBadge tone="info">{SUBMISSION_STATUS_LABEL[submission.status]}</StatusBadge>}
         </div>
       )}
       {submission.pendingRequest && (
@@ -81,11 +86,13 @@ export function SubmissionCard({
               <DropdownMenuItem onSelect={() => onMove(submission.stage)}>Change status</DropdownMenuItem>
             )}
             <DropdownMenuLabel>Move to</DropdownMenuLabel>
-            {STAGES.filter((s) => s !== submission.stage).map((s) => (
-              <DropdownMenuItem key={s} onSelect={() => onMove(s)}>
-                {stageLabel(s)}
-              </DropdownMenuItem>
-            ))}
+            {columns
+              .filter((c) => !inColumn(submission, c.stage, c.customStageId))
+              .map((c) => (
+                <DropdownMenuItem key={`${c.stage}-${c.customStageId ?? ""}`} onSelect={() => onMove(c.stage, c.customStageId)}>
+                  {c.customStageId ? placeName(stageLabel(c.stage), c) : stageLabel(c.stage)}
+                </DropdownMenuItem>
+              ))}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

@@ -7,6 +7,7 @@ import { Field } from "@/components/patterns/field";
 import type { PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { saveOnEnter } from "./inline-enter";
 import { fieldMessage, unplacedMessages } from "@/lib/api/errors";
 import { requirementCode } from "@/lib/codes";
 import { useCreateRequirement, type CreateRequirementBody } from "@/app/(app)/requirements/_components/queries";
@@ -45,7 +46,7 @@ export function inlineRequirementBody(
 /**
  * Add requirement inside Add to pipeline's requirement step (T-2459, D-22459): the title and openings for the chosen
  * client, the rest as the API defaults it. On success the new requirement is chosen. A `<div>` with button actions,
- * because it sits inside the sheet's form and forms cannot nest.
+ * because it sits inside the sheet's form and forms cannot nest; Enter in an input saves this form, not the sheet (`saveOnEnter`).
  */
 export function InlineRequirementForm({
   clientId,
@@ -83,7 +84,7 @@ export function InlineRequirementForm({
   const error = create.error;
   const rest = error ? unplacedMessages(error, SHOWN) : [];
   return (
-    <div role="group" aria-label="Add requirement" className="grid gap-3 rounded-lg border p-3">
+    <div role="group" aria-label="Add requirement" className="grid gap-3 rounded-lg border p-3" onKeyDown={saveOnEnter(save, create.isPending)}>
       <Field id="inline-requirement-title" label="Job title" required error={errors.title ?? fieldMessage(error, "title")}>
         <Input id="inline-requirement-title" value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)} autoComplete="off" />
       </Field>

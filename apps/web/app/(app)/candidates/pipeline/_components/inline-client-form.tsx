@@ -6,6 +6,7 @@ import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { saveOnEnter } from "./inline-enter";
 import { fieldMessage, unplacedMessages } from "@/lib/api/errors";
 import { useCreateClient, type CreateClientBody } from "@/app/(app)/clients/_components/queries";
 
@@ -25,7 +26,7 @@ export function inlineClientBody(name: string, city: string): CreateClientBody {
 /**
  * Add client inside Add to pipeline's client step (T-2459, D-22459): the name and an optional city, the rest as the API
  * defaults it (the caller manages it; it starts waiting for approval, D-2171). A `<div>` with button actions, because it
- * sits inside the sheet's form and forms cannot nest.
+ * sits inside the sheet's form and forms cannot nest; Enter in an input saves this form, not the sheet (`saveOnEnter`).
  */
 export function InlineClientForm({ onCreated, onCancel }: { onCreated: (client: CreatedClient) => void; onCancel: () => void }) {
   const create = useCreateClient();
@@ -53,7 +54,7 @@ export function InlineClientForm({ onCreated, onCancel }: { onCreated: (client: 
   const cityError = fieldMessage(error, "locations.0.city") ?? fieldMessage(error, "city");
   const rest = error ? unplacedMessages(error, SHOWN) : [];
   return (
-    <div role="group" aria-label="Add client" className="grid gap-3 rounded-lg border p-3">
+    <div role="group" aria-label="Add client" className="grid gap-3 rounded-lg border p-3" onKeyDown={saveOnEnter(save, create.isPending)}>
       <Field id="inline-client-name" label="Client name" required error={nameError ?? fieldMessage(error, "name")}>
         <Input id="inline-client-name" value={name} maxLength={160} onChange={(event) => setName(event.target.value)} autoComplete="off" />
       </Field>

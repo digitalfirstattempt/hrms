@@ -7,12 +7,13 @@ import { LoadError } from "@/components/patterns/load-error";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CustomStagesSection } from "./custom-stages-section";
 import { PipelineStageDialog } from "./pipeline-stage-dialog";
 import { usePipelineConfig, type PipelineStageRule } from "@/lib/pipeline-config";
 
 /**
  * Owner-only "Pipeline stages" (T-836, F-103): each stage's own name, whether candidates can be moved into it, where
- * they may come from and what must be filled in first. The stage list itself is fixed (D-662).
+ * they may come from and what must be filled in first. The stage list itself is fixed (D-662); the Owner's own columns inside a stage are `CustomStagesSection` (T-2456a, D-22456).
  */
 export function PipelineSection() {
   const { data, error, isPending, refetch } = usePipelineConfig();
@@ -59,6 +60,7 @@ export function PipelineSection() {
           </ul>
         </div>
       )}
+      <CustomStagesSection />
       <PipelineStageDialog rule={editing} rules={data?.items ?? []} onOpenChange={(open) => !open && setEditing(null)} />
     </section>
   );

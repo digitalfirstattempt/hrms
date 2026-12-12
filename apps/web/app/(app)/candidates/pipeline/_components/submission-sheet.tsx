@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { placeName } from "./board-columns";
 import { clientAnswerRows } from "./interested-flow";
 import { OfferLetterSection } from "./offer-letter-section";
 import { EditRemarkDialog, type RemarkTarget } from "./edit-remark-dialog";
@@ -100,6 +101,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{sub.candidate.name}</SheetTitle>
           <StageBadge stage={sub.stage} />
+          {sub.customStage && <StatusBadge>{sub.customStage.label}</StatusBadge>}
           {sub.status && <StatusBadge tone="info">{SUBMISSION_STATUS_LABEL[sub.status]}</StatusBadge>}
         </div>
         <SheetDescription>
@@ -167,10 +169,11 @@ function StageHistory({ submissionId }: { submissionId: string }) {
               <li key={change.id} className="grid gap-1 border-l-2 pl-3 text-sm">
                 <p>
                   {change.fromStage === null ? (
-                    <>Put forward at {stageLabel(change.toStage)}</>
+                    <>Put forward at {placeName(stageLabel(change.toStage), change.toCustomStage)}</>
                   ) : (
                     <>
-                      {withStatus(stageLabel(change.fromStage), change.fromStatus)} → {withStatus(stageLabel(change.toStage), change.toStatus)}
+                      {withStatus(placeName(stageLabel(change.fromStage), change.fromCustomStage), change.fromStatus)} →{" "}
+                      {withStatus(placeName(stageLabel(change.toStage), change.toCustomStage), change.toStatus)}
                     </>
                   )}
                 </p>
@@ -216,10 +219,11 @@ function EarlierAttempts({ submissionId }: { submissionId: string }) {
           <li key={change.id} className="grid gap-1 border-l-2 pl-3 text-sm">
             <p>
               {change.fromStage === null ? (
-                <>Put forward at {stageLabel(change.toStage)}</>
+                <>Put forward at {placeName(stageLabel(change.toStage), change.toCustomStage)}</>
               ) : (
                 <>
-                  {withStatus(stageLabel(change.fromStage), change.fromStatus)} → {withStatus(stageLabel(change.toStage), change.toStatus)}
+                  {withStatus(placeName(stageLabel(change.fromStage), change.fromCustomStage), change.fromStatus)} →{" "}
+                      {withStatus(placeName(stageLabel(change.toStage), change.toCustomStage), change.toStatus)}
                 </>
               )}
             </p>

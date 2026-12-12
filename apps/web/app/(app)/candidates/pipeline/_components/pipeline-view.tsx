@@ -10,7 +10,7 @@ import {
   SUBMISSION_STATUS_STAGE,
   canAccess,
   findNavItem,
-  type Stage,
+  type BoardColumn,
 } from "@fa/shared";
 import { Lock, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
@@ -19,11 +19,15 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LoadError } from "@/components/patterns/load-error";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useListParams } from "@/lib/list-params";
+import { useCustomStages, usePipelineConfig } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { useCandidate } from "../../_components/queries";
 import { ViewSwitch } from "../../_components/view-switch";
 import { AddSubmissionSheet } from "./add-submission-sheet";
+import { inColumn, visibleColumns } from "./board-columns";
 import { MoveDialog, type MoveRequest } from "./move-dialog";
 import type { Submission } from "./queries";
 import { StageColumn } from "./stage-column";
@@ -48,10 +52,11 @@ function CandidateFilter({ candidateId, onClear }: { candidateId: string; onClea
 }
 
 /**
- * The pipeline board inside Candidates (T-304): one column per stage in `STAGES` order, each a
+ * The pipeline board inside Candidates (T-304): one column per stage in `STAGES` order, each followed by the agency's
+ * custom stages inside it (`boardColumns`, T-2456a, D-22456; a switched-off stage keeps only its custom columns), each a
  * server-paginated list. Move a candidate from a card's menu or by dragging it to another column;
  * the API logs every move. The search and the candidate filter (`?candidate=<id>`, linked from a
- * candidate's detail, T-038), the status filter (`?status=`, T-1904: only the column of that status's stage) and the source
+ * candidate's detail, T-038), the status filter (`?status=`, T-1904: only the columns of that status's stage) and the source
  * filter (`?origin=VENDOR|STAFF`, T-2339; the full vendor list is the Partner applications tab, T-2359) live in the URL. Rows follow the caller's scope (API).
  */
 export function PipelineView() {
@@ -72,7 +77,9 @@ function PipelineBoard() {
   const candidateId = candidateParam && isUuid(candidateParam) ? candidateParam : undefined;
   const status = SUBMISSION_STATUSES.find((s) => s === searchParams.get("status"));
   const origin = SUBMISSION_ORIGINS.find((o) => o === searchParams.get("origin"));
-  const columns = status ? [SUBMISSION_STATUS_STAGE[status]] : STAGES;
+  const rules = usePipelineConfig().data?.items;
+  const customStages = useCustomStages();
+  const columns = visibleColumns(rules, customStages.data?.items, status ? SUBMISSION_STATUS_STAGE[status] : undefined);
 
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -81,10 +88,13 @@ function PipelineBoard() {
 
   const clearCandidate = () => setParams({ candidate: null });
 
-  const dropOn = (to: Stage) => {
+  /** A drop on another column asks to move there: a custom column names its id, a base column null (T-2456a). */
+  const dropOn = (column: BoardColumn) => {
     const submission = dragged.current;
     dragged.current = null;
-    if (submission && submission.stage !== to) setMoving({ submission, to });
+    if (submission && !inColumn(submission, column.stage, column.customStageId)) {
+      setMoving({ submission, to: column.stage, customStageId: column.customStageId });
+    }
   };
 
   return (
@@ -134,24 +144,36 @@ function PipelineBoard() {
           </Select>
         </div>
         {candidateId && <CandidateFilter candidateId={candidateId} onClear={clearCandidate} />}
+        {customStages.error ? (
+          <LoadError error={customStages.error} onRetry={() => void customStages.refetch()} />
+        ) : customStages.isPending ? (
+          // The base columns filter out custom-stage cards, so wait for the custom stages before asking for any column.
+          <div className="flex gap-3 overflow-hidden" aria-busy="true">
+            <Skeleton className="h-64 w-72 shrink-0 rounded-xl" />
+            <Skeleton className="h-64 w-72 shrink-0 rounded-xl" />
+            <Skeleton className="h-64 w-72 shrink-0 rounded-xl" />
+          </div>
+        ) : (
         <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:-mx-6 md:px-6" aria-label="Pipeline board">
-          {columns.map((stage) => (
+          {columns.map((column) => (
             <StageColumn
-              key={stage}
-              stage={stage}
+              key={`${column.stage}-${column.customStageId ?? "base"}`}
+              column={column}
+              columns={columns}
               q={q || undefined}
               candidateId={candidateId}
               status={status}
               origin={origin}
               onOpen={(s) => setOpenId(s.id)}
-              onMove={(submission, to) => setMoving({ submission, to })}
+              onMove={(submission, to, customStageId) => setMoving({ submission, to, customStageId })}
               onDragStart={(s) => {
                 dragged.current = s;
               }}
-              onDropHere={() => dropOn(stage)}
+              onDropHere={() => dropOn(column)}
             />
           ))}
         </div>
+        )}
       </div>
       <AddSubmissionSheet
         open={adding}
@@ -165,8 +187,10 @@ function PipelineBoard() {
         submissionId={openId}
         onOpenChange={(isOpen) => !isOpen && setOpenId(null)}
         onMove={(submission) => {
-          // A stage with statuses opens on itself, so a status can change without leaving the stage (T-1904).
-          const own = SUBMISSION_STATUSES.some((s) => SUBMISSION_STATUS_STAGE[s] === submission.stage);
+          // A stage with statuses or custom stages opens on itself, so a status or column can change without leaving the stage (T-1904, T-2456a).
+          const own =
+            SUBMISSION_STATUSES.some((s) => SUBMISSION_STATUS_STAGE[s] === submission.stage) ||
+            (customStages.data?.items ?? []).some((c) => c.kind === submission.stage);
           const to = own ? submission.stage : STAGES.find((s) => s !== submission.stage);
           if (to) setMoving({ submission, to });
         }}

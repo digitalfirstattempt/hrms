@@ -23,14 +23,15 @@ function renderForm() {
   const onCancel = vi.fn();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+  const onOuterSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
   render(
     <QueryClientProvider client={queryClient}>
-      <form>
+      <form onSubmit={onOuterSubmit}>
         <InlineRequirementForm clientId="cl1" onCreated={onCreated} onCancel={onCancel} />
       </form>
     </QueryClientProvider>,
   );
-  return { onCreated, onCancel, invalidate };
+  return { onCreated, onCancel, invalidate, onOuterSubmit };
 }
 
 beforeEach(() => {
@@ -130,6 +131,30 @@ describe("InlineRequirementForm (T-2459)", () => {
     await user.type(screen.getByLabelText(/Job title/), "Cook");
     await user.click(screen.getByRole("button", { name: "Add requirement" }));
     expect(await screen.findAllByText("Openings can be at most 1000.")).toHaveLength(1);
+  });
+
+  it("Enter in an input saves this form only, never the sheet's outer form (T-2456a)", async () => {
+    api.POST.mockResolvedValue(
+      apiOk({ id: "req7", code: 7, title: "Cook", client: { id: "cl1", code: 1, name: "Deepa Foods", requiredSubmissionFields: [] } }),
+    );
+    const user = userEvent.setup();
+    const { onCreated, onOuterSubmit } = renderForm();
+    await user.type(screen.getByLabelText(/Job title/), "Cook{Enter}");
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(api.POST).toHaveBeenCalledTimes(1);
+    expect(api.POST.mock.calls[0][1].body).toMatchObject({ clientId: "cl1", title: "Cook", openings: 1 });
+    expect(onOuterSubmit).not.toHaveBeenCalled();
+  });
+
+  it("Enter in Openings with a bad number shows the check and submits nothing (T-2456a)", async () => {
+    const user = userEvent.setup();
+    const { onOuterSubmit } = renderForm();
+    await user.type(screen.getByLabelText(/Job title/), "Cook");
+    await user.clear(screen.getByLabelText(/Openings/));
+    await user.type(screen.getByLabelText(/Openings/), "0{Enter}");
+    expect(screen.getByText("Openings must be 1 or more.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(onOuterSubmit).not.toHaveBeenCalled();
   });
 
   it("Cancel calls onCancel", async () => {
