@@ -31,8 +31,9 @@ type StageMove = {
    */
   status?: SubmissionStatus | null;
   /**
-   * The agency's custom stage inside `to` (T-2456, D-22456); the caller has checked it is the agency's. Left out =
-   * the base column, so every move that names none (a system advance, an approved request) clears it.
+   * The agency's custom stage inside `to` (T-2456, D-22456); the caller has checked it is the agency's. `null` = the
+   * base column. Left out = kept on a change within the same stage (a status-only change never pulls the card out of
+   * its column), the base column on a move to another stage (a system advance, an approved request).
    */
   customStageId?: string | null;
 };
@@ -58,10 +59,17 @@ export async function moveStage(
       customStageId: true,
     },
   });
-  const customStageId = move.customStageId ?? null;
-  if (customStageId) await assertCustomStageOpen(tx, customStageId, move.to);
-  // The update is guarded by the stage the caller read and the status and custom stage read here: any moved = 409.
   const sameStage = move.from === move.to;
+  const customStageId =
+    move.customStageId === undefined
+      ? sameStage
+        ? before.customStageId
+        : null
+      : move.customStageId;
+  if (move.customStageId) {
+    await assertCustomStageOpen(tx, move.customStageId, move.to);
+  }
+  // The update is guarded by the stage the caller read and the status and custom stage read here: any moved = 409.
   const { count } = await tx.submission.updateMany({
     where: {
       id: move.submissionId,

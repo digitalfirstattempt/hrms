@@ -146,6 +146,18 @@ describe('changeStage: the full chain (T-2365, T-887)', () => {
     expect(calls).toEqual(['moveStage']);
   });
 
+  it('leaves the custom stage out of a status-only change (an interview result), so the move keeps it', async () => {
+    const move = {
+      ...change('DROPPED', 'DROPPED'),
+      status: 'NOT_INTERESTED' as const,
+    };
+    await changeStage(chainTx, move);
+    expect(vi.mocked(moveStage).mock.calls[0][1]).not.toHaveProperty(
+      'customStageId',
+    );
+    expect(calls).toEqual(['moveStage']);
+  });
+
   it('passes the custom stage through on a move to another stage, with every side effect', async () => {
     const move = {
       ...change('INTERVIEW_SCHEDULED', 'SELECTED'),

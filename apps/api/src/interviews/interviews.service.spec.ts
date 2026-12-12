@@ -80,7 +80,10 @@ import {
   notifyInterviewScheduled,
 } from '../submissions/activity-notices.js';
 
-vi.mock('../submissions/activity-notices.js', () => ({ notifyInterviewScheduled: vi.fn(), notifyInterviewResult: vi.fn() }));
+vi.mock('../submissions/activity-notices.js', () => ({
+  notifyInterviewScheduled: vi.fn(),
+  notifyInterviewResult: vi.fn(),
+}));
 
 // The move a No show makes (T-2357) goes through the shared move helpers; they are spied on here and
 // tested in their own specs. The other helpers of those modules stay real.
@@ -839,6 +842,7 @@ describe('InterviewsService.create', () => {
       data: {
         stage: 'INTERVIEW_SCHEDULED',
         status: null,
+        customStageId: null,
         rejectionReasonId: null,
       },
     });
@@ -848,6 +852,7 @@ describe('InterviewsService.create', () => {
         fromStage: 'SCREENING',
         toStage: 'INTERVIEW_SCHEDULED',
         toStatus: null,
+        toCustomStageId: null,
         changedById: ME,
         note: 'Round 2 scheduled',
       },
@@ -1201,6 +1206,7 @@ describe('InterviewsService.update: a new status', () => {
         fromStage: 'INTERVIEW_SCHEDULED',
         toStage: 'INTERVIEW_COMPLETED',
         toStatus: null,
+        toCustomStageId: null,
         changedById: ME,
         note: 'Round 3 completed',
       },

@@ -671,7 +671,13 @@ export class SubmissionsService {
   ): Promise<SubmissionResponse> {
     const current = await this.visible(caller, id, true);
     const sameStage = current.stage === dto.stage;
-    const customStageId = dto.customStageId ?? null;
+    // Not sent keeps the custom stage within the same stage (a status-only change); null or another stage clears it.
+    const customStageId =
+      dto.customStageId === undefined
+        ? sameStage
+          ? (current.customStage?.id ?? null)
+          : null
+        : dto.customStageId;
     const customChange = customStageId !== (current.customStage?.id ?? null);
     // A move between the columns of one stage keeps the status unless it names one (T-2456, D-22456).
     const status =
@@ -689,8 +695,8 @@ export class SubmissionsService {
           : `This candidate is already at ${current.customStage?.label ?? STAGE_LABEL[dto.stage]}.`,
       );
     }
-    if (customStageId) {
-      await this.assertCustomStage(caller, customStageId, dto.stage);
+    if (dto.customStageId) {
+      await this.assertCustomStage(caller, dto.customStageId, dto.stage);
     }
     // Only a status the move names books a round; one kept from before does not (T-2058).
     assertStatusFits(
@@ -737,7 +743,7 @@ export class SubmissionsService {
         rejectionReasonId: dto.rejectionReasonId,
         droppedOn: dto.droppedOn,
         status,
-        customStageId,
+        customStageId: dto.customStageId,
       });
       // Proceed for interview books the next round with the move, or neither happens (T-2058, D-2281).
       if (interviewAt) {

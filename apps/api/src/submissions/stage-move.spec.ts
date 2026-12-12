@@ -447,6 +447,74 @@ describe('moveStage and the custom stage (T-2456)', () => {
     });
   });
 
+  it('keeps the custom stage on a status-only change within the stage that leaves it out', async () => {
+    const { tx, client } = fakeTx('DROPPED', 1, 'REJECTED', 'r1', C1);
+    await moveStage(client, {
+      submissionId: SUBMISSION,
+      from: 'DROPPED',
+      to: 'DROPPED',
+      status: 'NOT_INTERESTED',
+      changedById: ME,
+    });
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.submission.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: SUBMISSION,
+        stage: 'DROPPED',
+        status: 'REJECTED',
+        customStageId: C1,
+      },
+      data: {
+        stage: 'DROPPED',
+        status: 'NOT_INTERESTED',
+        customStageId: C1,
+        rejectionReasonId: 'r1',
+      },
+    });
+    expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fromCustomStageId: C1,
+        toCustomStageId: C1,
+      }),
+    });
+  });
+
+  it('moves to the base column of the same stage on an explicit null, with no custom-stage check', async () => {
+    const { tx, client } = fakeTx('DROPPED', 1, 'REJECTED', 'r1', C1);
+    await moveStage(client, {
+      submissionId: SUBMISSION,
+      from: 'DROPPED',
+      to: 'DROPPED',
+      status: 'REJECTED',
+      customStageId: null,
+      changedById: ME,
+    });
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    expect(tx.submission.updateMany.mock.calls[0][0].data.customStageId).toBe(
+      null,
+    );
+    expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fromCustomStageId: C1,
+        toCustomStageId: null,
+      }),
+    });
+  });
+
+  it('keeps no custom stage when the submission had none and the change leaves it out', async () => {
+    const { tx, client } = fakeTx('DROPPED', 1, 'REJECTED');
+    await moveStage(client, {
+      submissionId: SUBMISSION,
+      from: 'DROPPED',
+      to: 'DROPPED',
+      status: 'NO_SHOW',
+      changedById: ME,
+    });
+    expect(tx.submission.updateMany.mock.calls[0][0].data.customStageId).toBe(
+      null,
+    );
+  });
+
   it('clears it on a system advance too', async () => {
     const { tx, client } = fakeTx('INTERVIEW_SCHEDULED', 1, null, null, C1);
     await advanceStage(client, SUBMISSION, 'INTERVIEW_COMPLETED', ME, 'Done');

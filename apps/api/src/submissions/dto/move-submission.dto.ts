@@ -38,8 +38,10 @@ export class MoveSubmissionDto {
   status?: SubmissionStatus | null;
 
   /**
-   * The agency's custom stage inside `stage` to land in (T-2456, D-22456); left out or null = the stage's base column.
-   * Naming the current stage with another custom stage moves only between its columns.
+   * The agency's custom stage inside `stage` to land in (T-2456, D-22456); null = the stage's base column. Left out =
+   * the base column on a move to another stage, and the current column on a change within the same stage (a
+   * status-only change keeps the card where it is). Naming the current stage with another custom stage moves only
+   * between its columns.
    */
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
   @IsOptional()

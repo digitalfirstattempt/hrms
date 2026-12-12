@@ -1597,16 +1597,65 @@ describe('SubmissionsService', () => {
         expect(tx.joining.updateMany).not.toHaveBeenCalled();
       });
 
-      it('moves back to the base column of the same stage', async () => {
+      it('moves back to the base column of the same stage on an explicit null', async () => {
         prisma.submission.findFirst.mockResolvedValueOnce(
           inCustom('SCREENING'),
         );
-        await service.move(as('BOSS'), SUBMISSION, { stage: 'SCREENING' });
+        await service.move(as('BOSS'), SUBMISSION, {
+          stage: 'SCREENING',
+          customStageId: null,
+        });
         expect(prisma.pipelineCustomStage.findFirst).not.toHaveBeenCalled();
+        expect(tx.$queryRaw).not.toHaveBeenCalled();
         expect(assertMoveAllowed).not.toHaveBeenCalled();
         expect(tx.submission.updateMany.mock.calls[0][0].data).toMatchObject({
           customStageId: null,
         });
+      });
+
+      it('keeps the custom stage on a status-only change that leaves it out', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(
+          inCustom('DROPPED', 'REJECTED'),
+        );
+        tx.submission.findUniqueOrThrow.mockResolvedValueOnce({
+          stage: 'DROPPED',
+          status: 'REJECTED',
+          rejectionReasonId: 'r1',
+          customStageId: C1,
+        });
+        await service.move(as('BOSS'), SUBMISSION, {
+          stage: 'DROPPED',
+          status: 'NOT_INTERESTED',
+        });
+        expect(prisma.pipelineCustomStage.findFirst).not.toHaveBeenCalled();
+        expect(tx.$queryRaw).not.toHaveBeenCalled();
+        expect(tx.submission.updateMany.mock.calls[0][0].data).toMatchObject({
+          stage: 'DROPPED',
+          status: 'NOT_INTERESTED',
+          customStageId: C1,
+        });
+        expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            fromCustomStageId: C1,
+            toCustomStageId: C1,
+            fromStatus: 'REJECTED',
+            toStatus: 'NOT_INTERESTED',
+          }),
+        });
+      });
+
+      it('refuses a same-stage move that leaves the custom stage out and changes nothing (400)', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(
+          inCustom('SCREENING'),
+        );
+        await expect(
+          service.move(as('BOSS'), SUBMISSION, { stage: 'SCREENING' }),
+        ).rejects.toThrow(
+          new BadRequestException(
+            'This candidate is already at Client round 2.',
+          ),
+        );
+        expect(prisma.$transaction).not.toHaveBeenCalled();
       });
 
       it('refuses the custom stage it is already in (400)', async () => {
