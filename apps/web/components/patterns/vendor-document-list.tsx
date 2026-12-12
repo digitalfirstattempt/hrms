@@ -33,22 +33,22 @@ export function VendorDocumentList({
 }) {
   const today = todayInIndia();
   return (
-    <ul className="grid gap-2">
+    <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {rows.map((row) => {
         const expiry = vendorFileExpiry(row.expiresOn, today);
         return (
           <li key={vendorDocumentKey(row)} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2">
-                  <span className="truncate font-medium">{row.title}</span>
+                  <span className="min-w-0 break-words font-medium">{row.title}</span>
                   <StatusBadge tone="neutral">{VENDOR_DOC_REQUEST_KIND_LABEL[row.kind]}</StatusBadge>
                   {row.source !== "FILE" && <StatusBadge tone="info">{VENDOR_DOCUMENT_SOURCE_LABEL[row.source]}</StatusBadge>}
                   {expiry && <StatusBadge tone={expiry === "EXPIRED" ? "danger" : "warning"}>{VENDOR_FILE_EXPIRY_LABEL[expiry]}</StatusBadge>}
                   {row.archivedAt && <StatusBadge tone="warning">Archived</StatusBadge>}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
+                <p className="break-words text-xs text-muted-foreground">
                   {row.fileName} · {formatFileSize(row.sizeBytes)} · {formatDateTime(row.uploadedAt)}
                   {row.uploadedBy && ` · ${row.uploadedBy}`}
                   {row.expiresOn && ` · Expires ${formatBusinessDate(row.expiresOn)}`}
