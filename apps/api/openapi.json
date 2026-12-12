@@ -15207,6 +15207,23 @@
             }
           },
           {
+            "name": "lastOutcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERESTED",
+                "CALL_BACK_LATER",
+                "NO_RESPONSE",
+                "NOT_INTERESTED",
+                "DO_NOT_CONTACT",
+                "NOT_CONNECTED",
+                "CONTACTED"
+              ]
+            }
+          },
+          {
             "name": "customField",
             "required": false,
             "in": "query",
@@ -16568,6 +16585,43 @@
           },
           "409": {
             "description": "An earlier contact blocks this one: inside the cool-down, or marked do not contact."
+          }
+        },
+        "tags": [
+          "Reengagement"
+        ]
+      }
+    },
+    "/candidate-contacts/bulk": {
+      "post": {
+        "operationId": "ReengagementController_logMany",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkCandidateContactDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkContactResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No candidates, more than the bulk limit, an outcome not allowed in bulk, or no reason."
+          },
+          "403": {
+            "description": "Your role cannot log contacts."
           }
         },
         "tags": [
@@ -64247,6 +64301,31 @@
           "job"
         ]
       },
+      "CandidateLastContact": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CALL_BACK_LATER",
+              "NO_RESPONSE",
+              "NOT_INTERESTED",
+              "DO_NOT_CONTACT",
+              "NOT_CONNECTED",
+              "CONTACTED"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "outcome",
+          "createdAt"
+        ]
+      },
       "CandidateResponse": {
         "type": "object",
         "properties": {
@@ -64422,6 +64501,15 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/CandidateDropResponse"
+              }
+            ]
+          },
+          "lastContact": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateLastContact"
               }
             ]
           }
@@ -66005,6 +66093,88 @@
         "required": [
           "channel",
           "outcome"
+        ]
+      },
+      "BulkCandidateContactDto": {
+        "type": "object",
+        "properties": {
+          "candidateIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "CALL",
+              "WHATSAPP",
+              "EMAIL",
+              "SMS"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "NO_RESPONSE",
+              "NOT_CONNECTED",
+              "CALL_BACK_LATER",
+              "NOT_INTERESTED",
+              "CONTACTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "candidateIds",
+          "channel",
+          "outcome",
+          "note"
+        ]
+      },
+      "BulkContactResult": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "candidateId",
+          "error"
+        ]
+      },
+      "BulkContactResponse": {
+        "type": "object",
+        "properties": {
+          "logged": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkContactResult"
+            }
+          }
+        },
+        "required": [
+          "logged",
+          "failed",
+          "results"
         ]
       },
       "ReverseCandidateContactDto": {

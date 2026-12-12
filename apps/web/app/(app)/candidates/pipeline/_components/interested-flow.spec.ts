@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CONTACT_OUTCOMES, ROLES } from "@fa/shared";
-import { addToRequirementShown, fieldInputsBody, flowStep, interviewProblem, mayAddToRequirement, missingFieldsOf, stepShown, toSubmissionFieldCandidate } from "./interested-flow";
+import { addToRequirementShown, fieldInputsBody, flowStep, interviewBookingBody, interviewProblem, mayAddToRequirement, missingFieldsOf, stepShown, toSubmissionFieldCandidate } from "./interested-flow";
 
 const EMPTY = {
   currentCtcPaise: null,
@@ -181,5 +181,52 @@ describe("interviewProblem (T-2442)", () => {
   it("refuses a time or a mode without a date", () => {
     expect(interviewProblem("", "10:30", "")).toBe("Give the interview date, or clear the time and mode.");
     expect(interviewProblem("", "", "VIDEO")).toBe("Give the interview date, or clear the time and mode.");
+  });
+});
+
+describe("interviewProblem with the interviewer and place (T-2458)", () => {
+  it("is fine with a date and any details", () => {
+    expect(interviewProblem("2099-12-01", "", "IN_PERSON", { interviewer: "Deepa", location: "Pune office" })).toBeUndefined();
+  });
+
+  it("refuses an interviewer or a place without a date", () => {
+    const sentence = "Give the interview date, or clear the other interview details.";
+    expect(interviewProblem("", "", "", { interviewer: "Deepa" })).toBe(sentence);
+    expect(interviewProblem("", "", "IN_PERSON", { location: "Pune office" })).toBe(sentence);
+  });
+
+  it("ignores blank details", () => {
+    expect(interviewProblem("", "", "", { interviewer: "   ", location: "" })).toBeUndefined();
+  });
+});
+
+describe("interviewBookingBody (T-2458)", () => {
+  const booking = { day: "2099-12-01", time: "10:30", mode: "IN_PERSON" as const, interviewer: " Deepa ", location: " Pune office " };
+
+  it("sends nothing without a date, whatever else is typed", () => {
+    expect(interviewBookingBody({ ...booking, day: "" })).toEqual({});
+  });
+
+  it("sends the India time, mode, trimmed interviewer and place for an in-person round", () => {
+    expect(interviewBookingBody(booking)).toEqual({
+      interviewAt: "2099-12-01T05:00:00.000Z",
+      interviewMode: "IN_PERSON",
+      interviewerName: "Deepa",
+      interviewLocation: "Pune office",
+    });
+  });
+
+  it("sends a day-only round with blanks as null", () => {
+    expect(interviewBookingBody({ day: "2099-12-31", time: "", mode: "", interviewer: "  ", location: "" })).toEqual({
+      interviewAt: "2099-12-31",
+      interviewMode: null,
+      interviewerName: null,
+      interviewLocation: null,
+    });
+  });
+
+  it("drops a place typed before the mode changed away from in person", () => {
+    expect(interviewBookingBody({ ...booking, mode: "VIDEO" }).interviewLocation).toBeNull();
+    expect(interviewBookingBody({ ...booking, mode: "" }).interviewLocation).toBeNull();
   });
 });

@@ -5,10 +5,14 @@ import {
   missingSubmissionFields,
   type ClientSubmissionField,
   type ContactOutcome,
+  type InterviewMode,
   type Role,
   type SubmissionFieldCandidate,
 } from "@fa/shared";
 import type { components } from "@/lib/api/schema";
+import { interviewTimeValue } from "@/lib/datetime";
+
+type CreateSubmissionDto = components["schemas"]["CreateSubmissionDto"];
 import { rupeeInputToPaise } from "@/lib/money";
 import { resumeProblem } from "@/lib/resume-file";
 
@@ -80,8 +84,29 @@ export function missingFieldsOf(candidate: CandidateFields | undefined, required
  * The optional round 1 (T-2157): a time or mode without a date is the only wrong shape; `undefined` when it is fine.
  * Add to pipeline and the add-candidate wizard (T-2442) share it.
  */
-export function interviewProblem(day: string, time: string, mode: string): string | undefined {
-  return !day && (time || mode) ? "Give the interview date, or clear the time and mode." : undefined;
+export function interviewProblem(day: string, time: string, mode: string, details: { interviewer?: string; location?: string } = {}): string | undefined {
+  if (day) return undefined;
+  if (details.interviewer?.trim() || details.location?.trim()) return "Give the interview date, or clear the other interview details.";
+  return time || mode ? "Give the interview date, or clear the time and mode." : undefined;
+}
+
+/** The optional round 1 as the add form holds it (T-2157, T-2458): the interviewer and the place are optional too. */
+export type InterviewBooking = { day: string; time: string; mode: InterviewMode | ""; interviewer: string; location: string };
+
+/**
+ * The interview part of a `POST /submissions` body (T-2458): nothing without a date; otherwise the time in India, the mode,
+ * the interviewer's name and, for an in-person round only (the place input shows only then), the place. Blank is `null`.
+ */
+export function interviewBookingBody(
+  booking: InterviewBooking,
+): Pick<CreateSubmissionDto, "interviewAt" | "interviewMode" | "interviewerName" | "interviewLocation"> {
+  if (booking.day === "") return {};
+  return {
+    interviewAt: interviewTimeValue(booking.day, booking.time),
+    interviewMode: booking.mode || null,
+    interviewerName: booking.interviewer.trim() || null,
+    interviewLocation: booking.mode === "IN_PERSON" ? booking.location.trim() || null : null,
+  };
 }
 
 /** What was typed for each missing field (text inputs), and the chosen resume file. */

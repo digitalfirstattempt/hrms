@@ -1,6 +1,8 @@
 import {
   CLIENT_SUBMISSION_FIELD_LABEL,
   CONTACT_CHANNEL_LABEL,
+  CONTACT_OUTCOME_LABEL,
+  CONTACT_WIZARD_OUTCOMES,
   PIPELINE_GATE_OUTCOME,
   missingSubmissionFields,
   type ClientSubmissionField,
@@ -9,33 +11,37 @@ import {
 } from "@fa/shared";
 import type { PickerOption } from "@/components/patterns/option-picker";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate, interviewTimeValue } from "@/lib/datetime";
+import { formatBusinessDate } from "@/lib/datetime";
 import { rupeeInputToPaise } from "@/lib/money";
 import { wholeOrNull } from "@/lib/number-input";
-import { interviewProblem } from "../pipeline/_components/interested-flow";
+import { interviewBookingBody, interviewProblem } from "../pipeline/_components/interested-flow";
 import type { CreateSubmissionBody, Submission } from "../pipeline/_components/queries";
 import type { CreateCandidateContactBody } from "./queries";
 
 /**
  * The candidate's status on the wizard's "Source and resume" step (T-2442, D-22442, CH-31). `unset` keeps the wizard as
- * it was: only the candidate is added. Interested and Not interested are logged as the candidate's first contact, the
- * same row the contact log and the pipeline gate read (`PIPELINE_GATE_OUTCOME`); Interested also puts them forward for
- * the requirement picked there, through `POST /submissions`.
+ * it was: only the candidate is added. Any other status is a contact outcome (`CONTACT_WIZARD_OUTCOMES`, T-2458,
+ * D-22458) logged as the candidate's first contact, the same row the contact log and the pipeline gate read
+ * (`PIPELINE_GATE_OUTCOME`); Interested also puts them forward for the requirement picked there, through `POST /submissions`.
  */
-export const CANDIDATE_STATUSES = ["unset", "INTERESTED", "NOT_INTERESTED"] as const;
+export const CANDIDATE_STATUSES = ["unset", ...CONTACT_WIZARD_OUTCOMES] as const;
 export type CandidateStatus = (typeof CANDIDATE_STATUSES)[number];
 
 export const CANDIDATE_STATUS_LABEL: Record<CandidateStatus, string> = {
   unset: "Not asked yet",
-  INTERESTED: "Interested",
-  NOT_INTERESTED: "Not interested",
+  ...CONTACT_OUTCOME_LABEL,
 };
+
+/** True for a status logged as a contact that is not Interested: it needs a reason (`contactNeedsReason`) and no requirement. */
+export function statusNeedsReason(status: CandidateStatus): status is Exclude<CandidateStatus, "unset" | typeof PIPELINE_GATE_OUTCOME> {
+  return status !== "unset" && status !== PIPELINE_GATE_OUTCOME;
+}
 
 /** What the status part of the step holds. */
 export type StatusChoice = {
   status: CandidateStatus;
   channel: ContactChannel;
-  /** Required by the API for Not interested (`contactNeedsReason`); optional for Interested. */
+  /** Required by the API for every outcome but Interested (`contactNeedsReason`); not sent for Interested. */
   reason: string;
   /** The requirement picked with `RequirementPicker`; its `requiredFields` are the client's. */
   requirement: PickerOption | null;
@@ -43,6 +49,9 @@ export type StatusChoice = {
   interviewDay: string;
   interviewTime: string;
   interviewMode: InterviewMode | "";
+  /** Who interviews and, in person, where (T-2458); optional, sent only with a date. */
+  interviewer: string;
+  interviewLocation: string;
 };
 
 export const EMPTY_STATUS_CHOICE: StatusChoice = {
@@ -54,6 +63,8 @@ export const EMPTY_STATUS_CHOICE: StatusChoice = {
   interviewDay: "",
   interviewTime: "",
   interviewMode: "",
+  interviewer: "",
+  interviewLocation: "",
 };
 
 /**
@@ -91,7 +102,7 @@ export function missingFieldsSentence(missing: readonly ClientSubmissionField[])
  */
 export function statusProblems(choice: StatusChoice, missing: readonly ClientSubmissionField[]): Record<string, string> {
   const problems: Record<string, string> = {};
-  if (choice.status === "NOT_INTERESTED" && choice.reason.trim() === "") problems.statusReason = "Give a reason for Not interested.";
+  if (statusNeedsReason(choice.status) && choice.reason.trim() === "") problems.statusReason = `Give a reason for ${CANDIDATE_STATUS_LABEL[choice.status]}.`;
   if (choice.status !== "INTERESTED") return problems;
   if (!choice.requirement) {
     problems.requirement = "Choose a requirement.";
@@ -99,7 +110,10 @@ export function statusProblems(choice: StatusChoice, missing: readonly ClientSub
   }
   const fields = missingFieldsSentence(missing);
   if (fields) problems.requiredFields = fields;
-  const interview = interviewProblem(choice.interviewDay, choice.interviewTime, choice.interviewMode);
+  const interview = interviewProblem(choice.interviewDay, choice.interviewTime, choice.interviewMode, {
+    interviewer: choice.interviewer,
+    location: choice.interviewMode === "IN_PERSON" ? choice.interviewLocation : "",
+  });
   if (interview) problems.interview = interview;
   return problems;
 }
@@ -107,22 +121,27 @@ export function statusProblems(choice: StatusChoice, missing: readonly ClientSub
 /** The contact the status is logged as, or `null` for `unset`. */
 export function statusContactBody(choice: StatusChoice): CreateCandidateContactBody | null {
   if (choice.status === "unset") return null;
-  // The reason input shows only for Not interested; text left in it from before a switch to Interested is not sent.
-  if (choice.status === "INTERESTED") return { channel: choice.channel, outcome: PIPELINE_GATE_OUTCOME, note: null };
-  return { channel: choice.channel, outcome: "NOT_INTERESTED", note: choice.reason.trim() || null };
+  // The reason input shows only for the other outcomes; text left in it from before a switch to Interested is not sent.
+  if (choice.status === PIPELINE_GATE_OUTCOME) return { channel: choice.channel, outcome: PIPELINE_GATE_OUTCOME, note: null };
+  return { channel: choice.channel, outcome: choice.status, note: choice.reason.trim() || null };
 }
 
 /** The `POST /submissions` body for an Interested candidate with a requirement, or `null`. Answers keep only the filled ones. */
 export function statusSubmissionBody(candidateId: string, choice: StatusChoice): CreateSubmissionBody | null {
   if (choice.status !== "INTERESTED" || !choice.requirement) return null;
-  const booking = choice.interviewDay !== "";
   return {
     candidateId,
     requirementId: choice.requirement.id,
     answers: Object.entries(choice.answers)
       .filter(([, answer]) => answer.trim())
       .map(([questionId, answer]) => ({ questionId, answer })),
-    ...(booking ? { interviewAt: interviewTimeValue(choice.interviewDay, choice.interviewTime), interviewMode: choice.interviewMode || null } : {}),
+    ...interviewBookingBody({
+      day: choice.interviewDay,
+      time: choice.interviewTime,
+      mode: choice.interviewMode,
+      interviewer: choice.interviewer,
+      location: choice.interviewLocation,
+    }),
   };
 }
 
@@ -130,8 +149,11 @@ export function statusSubmissionBody(candidateId: string, choice: StatusChoice):
 export function statusReviewRows(choice: StatusChoice): { label: string; value: string | null }[] {
   if (choice.status === "unset") return [{ label: "Status", value: null }];
   const rows = [{ label: "Status", value: `${CANDIDATE_STATUS_LABEL[choice.status]} (${CONTACT_CHANNEL_LABEL[choice.channel]})` }];
-  if (choice.status === "NOT_INTERESTED") return [...rows, { label: "Reason", value: choice.reason.trim() || null }];
-  const when = choice.interviewDay ? `${formatBusinessDate(choice.interviewDay)}, ${choice.interviewTime || "time not set"}` : null;
+  if (statusNeedsReason(choice.status)) return [...rows, { label: "Reason", value: choice.reason.trim() || null }];
+  const place = choice.interviewMode === "IN_PERSON" ? choice.interviewLocation.trim() : "";
+  const when = choice.interviewDay
+    ? [`${formatBusinessDate(choice.interviewDay)}, ${choice.interviewTime || "time not set"}`, choice.interviewer.trim() && `with ${choice.interviewer.trim()}`, place && `at ${place}`].filter(Boolean).join(" ")
+    : null;
   return [
     ...rows,
     { label: "Requirement", value: choice.requirement ? [choice.requirement.title, choice.requirement.detail].filter(Boolean).join(" · ") : null },
@@ -143,13 +165,14 @@ export function statusReviewRows(choice: StatusChoice): { label: string; value: 
 export function statusNextText(choice: StatusChoice): string {
   if (choice.status === "INTERESTED" && choice.requirement) return `The candidate is added as Interested and put forward for ${choice.requirement.title}. They open in the list.`;
   if (choice.status === "NOT_INTERESTED") return "The candidate is added as Not interested and opens in the list. They wait out the contact cool-down before a new contact.";
+  if (statusNeedsReason(choice.status)) return `The candidate is added with the outcome ${CANDIDATE_STATUS_LABEL[choice.status]} and opens in the list. Log the next call from there.`;
   return "The candidate is added and opens in the list. From there, add them to a requirement to start their pipeline.";
 }
 
 /** The success toast once everything is saved. */
 export function statusDoneMessage(name: string, choice: StatusChoice, submission: Submission | null): string {
   if (submission) return choice.interviewDay ? `${name} added for ${submission.requirement.title}, interview scheduled.` : `${name} added to the pipeline for ${submission.requirement.title}.`;
-  if (choice.status === "NOT_INTERESTED") return `${name} added as Not interested.`;
+  if (statusNeedsReason(choice.status)) return `${name} added as ${CANDIDATE_STATUS_LABEL[choice.status]}.`;
   return `${name} added.`;
 }
 

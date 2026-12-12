@@ -25,6 +25,10 @@ import {
   CandidateContactPage,
   CandidateContactResponse,
 } from './dto/candidate-contact.response.js';
+import {
+  BulkCandidateContactDto,
+  BulkContactResponse,
+} from './dto/bulk-candidate-contact.dto.js';
 import { CreateCandidateContactDto } from './dto/create-candidate-contact.dto.js';
 import { ReverseCandidateContactDto } from './dto/reverse-candidate-contact.dto.js';
 import { ListReengagementQuery } from './dto/list-reengagement.query.js';
@@ -78,6 +82,22 @@ export class ReengagementController {
     @Body() body: CreateCandidateContactDto,
   ): Promise<CandidateContactResponse> {
     return this.reengagement.log(user, candidateId, body);
+  }
+
+  /** The same contact for many candidates (T-2458, D-22458a); on its own path so it never meets `candidates/:id`. */
+  @Post('candidate-contacts/bulk')
+  @HttpCode(200)
+  @ApiOkResponse({ type: BulkContactResponse })
+  @ApiBadRequestResponse({
+    description:
+      'No candidates, more than the bulk limit, an outcome not allowed in bulk, or no reason.',
+  })
+  @ApiForbiddenResponse({ description: 'Your role cannot log contacts.' })
+  logMany(
+    @CurrentUser() user: SessionUser,
+    @Body() body: BulkCandidateContactDto,
+  ): Promise<BulkContactResponse> {
+    return this.reengagement.logMany(user, body);
   }
 
   @Post('candidates/:candidateId/contacts/:contactId/reverse')

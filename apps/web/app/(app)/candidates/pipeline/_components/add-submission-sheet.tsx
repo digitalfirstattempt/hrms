@@ -22,11 +22,11 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode, requirementCode } from "@/lib/codes";
-import { interviewTimeValue, todayInIndia } from "@/lib/datetime";
+import { todayInIndia } from "@/lib/datetime";
 import { useCan } from "@/lib/permissions";
 import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { useUpdateCandidate, useUploadResume } from "../../_components/queries";
-import { fieldInputsBody, flowStep, interviewProblem, missingFieldsOf, stepShown, type FieldInputs } from "./interested-flow";
+import { fieldInputsBody, flowStep, interviewBookingBody, interviewProblem, missingFieldsOf, stepShown, type FieldInputs } from "./interested-flow";
 import { InterviewInputs } from "./interview-inputs";
 import { useCandidateFields, useCandidateOptions, useCreateSubmission, useDuplicateCheck, type Submission } from "./queries";
 
@@ -96,6 +96,9 @@ function AddForm({
   const [interviewDay, setInterviewDay] = useState("");
   const [interviewTime, setInterviewTime] = useState("");
   const [interviewMode, setInterviewMode] = useState<InterviewMode | "">("");
+  // Who interviews and, in person, where (T-2458); both optional and sent only with a date.
+  const [interviewer, setInterviewer] = useState("");
+  const [interviewLocation, setInterviewLocation] = useState("");
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   // The API's one-sentence refusal (a field the client requires is missing on the candidate, T-2316) stays beside the form.
@@ -116,7 +119,7 @@ function AddForm({
 
   const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const interviewError = interviewProblem(interviewDay, interviewTime, interviewMode);
+    const interviewError = interviewProblem(interviewDay, interviewTime, interviewMode, { interviewer, location: interviewMode === "IN_PERSON" ? interviewLocation : "" });
     setErrors({
       candidate: candidate ? undefined : "Choose a candidate.",
       client: client || !pickClient ? undefined : "Choose a client.",
@@ -151,7 +154,7 @@ function AddForm({
         answers: Object.entries(answers)
           .filter(([questionId, answer]) => ids.has(questionId) && answer.trim())
           .map(([questionId, answer]) => ({ questionId, answer })),
-        ...(booking ? { interviewAt: interviewTimeValue(interviewDay, interviewTime), interviewMode: interviewMode || null } : {}),
+        ...interviewBookingBody({ day: interviewDay, time: interviewTime, mode: interviewMode, interviewer, location: interviewLocation }),
       },
       {
         onSuccess: (saved) => {
@@ -235,11 +238,13 @@ function AddForm({
       {stepShown(step, "details") && (
         <InterviewInputs
           idPrefix="add"
-          value={{ day: interviewDay, time: interviewTime, mode: interviewMode }}
+          value={{ day: interviewDay, time: interviewTime, mode: interviewMode, interviewer, location: interviewLocation }}
           onChange={(next) => {
             if (next.day !== undefined) setInterviewDay(next.day);
             if (next.time !== undefined) setInterviewTime(next.time);
             if (next.mode !== undefined) setInterviewMode(next.mode);
+            if (next.interviewer !== undefined) setInterviewer(next.interviewer);
+            if (next.location !== undefined) setInterviewLocation(next.location);
           }}
           error={errors.interview}
         />

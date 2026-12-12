@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ROLES } from "./roles.js";
-import { contactNeedsReason, CONTACT_REASON_OUTCOMES, notInterestedMessage, PIPELINE_GATE_OUTCOME, CONTACT_CHANNELS, CONTACT_CHANNEL_LABEL, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, CONTACT_RETRY_OUTCOMES, REENGAGE_CONTACT_FILTERS, REENGAGE_CONTACT_FILTER_LABEL, canReengage } from "./reengagement.js";
+import { contactNeedsReason, CONTACT_BULK_MAX, CONTACT_BULK_OUTCOMES, CONTACT_WIZARD_OUTCOMES, CONTACT_REASON_OUTCOMES, notInterestedMessage, PIPELINE_GATE_OUTCOME, CONTACT_CHANNELS, CONTACT_CHANNEL_LABEL, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, CONTACT_RETRY_OUTCOMES, REENGAGE_CONTACT_FILTERS, REENGAGE_CONTACT_FILTER_LABEL, canReengage } from "./reengagement.js";
 
 describe("re-engagement", () => {
   it("lets everyone who sees candidates in, and keeps Accounts out", () => {
@@ -11,6 +11,20 @@ describe("re-engagement", () => {
     expect(CONTACT_CHANNELS.every((c) => CONTACT_CHANNEL_LABEL[c])).toBe(true);
     expect(CONTACT_OUTCOMES.every((o) => CONTACT_OUTCOME_LABEL[o])).toBe(true);
     expect(REENGAGE_CONTACT_FILTERS.every((f) => REENGAGE_CONTACT_FILTER_LABEL[f])).toBe(true);
+  });
+
+  it("keeps Interested and Do not contact out of the bulk log, and caps it (T-2458)", () => {
+    expect(CONTACT_BULK_OUTCOMES.every((o) => CONTACT_OUTCOMES.includes(o))).toBe(true);
+    expect(CONTACT_BULK_OUTCOMES).not.toContain("INTERESTED");
+    expect(CONTACT_BULK_OUTCOMES).not.toContain("DO_NOT_CONTACT");
+    expect(CONTACT_BULK_OUTCOMES.every(contactNeedsReason)).toBe(true);
+    expect(CONTACT_BULK_MAX).toBe(100);
+  });
+
+  it("offers the first-call outcomes in the add wizard, Interested first (T-2458)", () => {
+    expect(CONTACT_WIZARD_OUTCOMES[0]).toBe(PIPELINE_GATE_OUTCOME);
+    expect([...CONTACT_WIZARD_OUTCOMES].sort()).toEqual(["CALL_BACK_LATER", "INTERESTED", "NOT_CONNECTED", "NOT_INTERESTED", "NO_RESPONSE"]);
+    expect(CONTACT_WIZARD_OUTCOMES).not.toContain("DO_NOT_CONTACT");
   });
 
   it("never lets do not contact invite a retry", () => {

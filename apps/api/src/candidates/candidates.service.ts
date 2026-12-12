@@ -43,6 +43,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CandidateDuplicatesResponse,
+  CandidateLastContact,
   CandidatePage,
   CandidateResponse,
 } from './dto/candidate.response.js';
@@ -68,6 +69,7 @@ import { LimitsService } from '../limits/limits.service.js';
 import {
   backInPipelineIds,
   dropsFor,
+  latestOutcomeCalls,
   notInterestedCalls,
   notInterestedWhere,
 } from './not-interested.js';
@@ -316,6 +318,31 @@ export function createdFilters(
   return [{ createdAt: added }];
 }
 
+/**
+ * The newest contact of each candidate on one page (T-2458): one read bounded by the page's ids, newest first, one row
+ * per candidate. A candidate never contacted has no entry.
+ */
+export async function lastContactsFor(
+  prisma: Pick<PrismaService, 'candidateContact'>,
+  candidateIds: string[],
+): Promise<Map<string, CandidateLastContact>> {
+  const out = new Map<string, CandidateLastContact>();
+  if (candidateIds.length === 0) return out;
+  const rows = await prisma.candidateContact.findMany({
+    where: { candidateId: { in: candidateIds } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    distinct: ['candidateId'],
+    select: { candidateId: true, outcome: true, createdAt: true },
+  });
+  for (const row of rows) {
+    out.set(row.candidateId, {
+      outcome: row.outcome,
+      createdAt: row.createdAt.toISOString(),
+    });
+  }
+  return out;
+}
+
 const CREATED_ORDER = 'The from date cannot be after the to date.';
 
 const AGE_ORDER = 'The lowest age cannot be above the highest age.';
@@ -389,6 +416,14 @@ export class CandidatesService {
         ),
       );
     }
+    if (query.lastOutcome) {
+      const calls = await latestOutcomeCalls(
+        this.prisma,
+        caller.agencyId,
+        query.lastOutcome,
+      );
+      filters.push({ id: { in: calls.map((c) => c.candidateId) } });
+    }
     if (query.customValue && !query.customField) {
       throw new BadRequestException({
         statusCode: 400,
@@ -421,15 +456,18 @@ export class CandidatesService {
           liveFieldOf(defs, query.sortField, 'sortField').id,
         )
       : await this.listNewest(caller, query, where);
-    if (!query.notInterested) return result;
-    const drops = await dropsFor(
-      this.prisma,
-      caller,
-      result.items.map((c) => c.id),
-    );
+    const ids = result.items.map((c) => c.id);
+    const [lastContacts, drops] = await Promise.all([
+      lastContactsFor(this.prisma, ids),
+      query.notInterested ? dropsFor(this.prisma, caller, ids) : null,
+    ]);
     return {
       ...result,
-      items: result.items.map((c) => ({ ...c, drop: drops.get(c.id) ?? null })),
+      items: result.items.map((c) => ({
+        ...c,
+        lastContact: lastContacts.get(c.id) ?? null,
+        ...(drops ? { drop: drops.get(c.id) ?? null } : {}),
+      })),
     };
   }
 

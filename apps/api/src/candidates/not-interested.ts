@@ -1,7 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  CONTACT_OUTCOME_LABEL,
   REENGAGE_COOLDOWN_DAYS,
   REPROCESS_DROP_STATUSES,
+  type ContactOutcome,
   type ReprocessDropStatus,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -70,6 +72,30 @@ export async function notInterestedCalls(
   prisma: Pick<PrismaService, '$queryRaw'>,
   agencyId: string,
 ): Promise<NotInterestedCall[]> {
+  return latestOutcomeCalls(
+    prisma,
+    agencyId,
+    'NOT_INTERESTED',
+    TOO_MANY_NOT_INTERESTED,
+  );
+}
+
+/** The sentence when more than `NOT_INTERESTED_CALL_MAX` candidates have this newest outcome (T-2458). */
+export function tooManyLastOutcome(outcome: ContactOutcome): string {
+  return `Too many candidates have ${CONTACT_OUTCOME_LABEL[outcome]} as their last outcome (more than ${NOT_INTERESTED_CALL_MAX}). Search for a name or add a filter, then try again.`;
+}
+
+/**
+ * The agency's unarchived candidates whose newest contact has this outcome, with that contact's time (T-2458, D-22458;
+ * the Not interested view and the list's last outcome filter). One agency-bound SQL query, at most
+ * `NOT_INTERESTED_CALL_MAX` rows; more is a 400 with `tooMany`. The caller's candidate scope is applied by the list.
+ */
+export async function latestOutcomeCalls(
+  prisma: Pick<PrismaService, '$queryRaw'>,
+  agencyId: string,
+  outcome: ContactOutcome,
+  tooMany: string = tooManyLastOutcome(outcome),
+): Promise<NotInterestedCall[]> {
   const rows = await prisma.$queryRaw<NotInterestedCall[]>`
     SELECT t."candidateId", t."createdAt" FROM (
       SELECT DISTINCT ON (cc."candidateId") cc."candidateId", cc."outcome", cc."createdAt"
@@ -78,10 +104,10 @@ export async function notInterestedCalls(
       WHERE c."agencyId" = ${agencyId} AND c."archivedAt" IS NULL
       ORDER BY cc."candidateId", cc."createdAt" DESC, cc."id" DESC
     ) t
-    WHERE t."outcome" = 'NOT_INTERESTED'
+    WHERE t."outcome"::text = ${outcome}
     LIMIT ${NOT_INTERESTED_CALL_MAX + 1}`;
   if (rows.length > NOT_INTERESTED_CALL_MAX) {
-    throw new BadRequestException(TOO_MANY_NOT_INTERESTED);
+    throw new BadRequestException(tooMany);
   }
   return rows;
 }

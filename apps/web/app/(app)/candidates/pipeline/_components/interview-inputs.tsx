@@ -6,11 +6,16 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { todayInIndia } from "@/lib/datetime";
 
-export type InterviewValue = { day: string; time: string; mode: InterviewMode | "" };
+export type InterviewValue = { day: string; time: string; mode: InterviewMode | ""; interviewer: string; location: string };
+
+/** Longest interviewer name and place the API takes (`CreateSubmissionDto`). */
+const INTERVIEWER_MAX = 200;
+const LOCATION_MAX = 500;
 
 /**
- * The optional round 1 of a new submission (T-2157): a date, a time in India (empty = not known yet) and the mode.
- * Add to pipeline and the add-candidate wizard's Interested choice (T-2442) share it; `idPrefix` keeps the ids apart.
+ * The optional round 1 of a new submission (T-2157): a date, a time in India (empty = not known yet), the mode, and
+ * (T-2458) who interviews and, for an in-person round, where. Add to pipeline and the add-candidate wizard's Interested
+ * choice (T-2442) share it; `idPrefix` keeps the ids apart.
  */
 export function InterviewInputs({
   idPrefix,
@@ -49,6 +54,27 @@ export function InterviewInputs({
           </SelectContent>
         </Select>
       </Field>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+        <Field id={`${idPrefix}-interviewer`} label="Interviewer" hint="Optional.">
+          <Input
+            id={`${idPrefix}-interviewer`}
+            value={value.interviewer}
+            maxLength={INTERVIEWER_MAX}
+            placeholder="Who takes the interview"
+            onChange={(event) => onChange({ interviewer: event.target.value })}
+          />
+        </Field>
+        {value.mode === "IN_PERSON" && (
+          <Field id={`${idPrefix}-interview-location`} label="Location" hint="Optional. The office address or room.">
+            <Input
+              id={`${idPrefix}-interview-location`}
+              value={value.location}
+              maxLength={LOCATION_MAX}
+              onChange={(event) => onChange({ location: event.target.value })}
+            />
+          </Field>
+        )}
+      </div>
     </fieldset>
   );
 }

@@ -667,16 +667,20 @@ describe('CandidatesService.list', () => {
   let prisma: {
     customField: { findMany: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
+    $queryRaw: ReturnType<typeof vi.fn>;
     candidate: {
       findMany: ReturnType<typeof vi.fn>;
       count: ReturnType<typeof vi.fn>;
     };
+    candidateContact: { findMany: ReturnType<typeof vi.fn> };
   };
   let service: CandidatesService;
 
   beforeEach(() => {
     prisma = {
       customField: { findMany: vi.fn().mockResolvedValue([]) },
+      $queryRaw: vi.fn().mockResolvedValue([]),
+      candidateContact: { findMany: vi.fn().mockResolvedValue([]) },
       candidate: {
         findMany: vi.fn().mockResolvedValue([candidateRow]),
         count: vi.fn().mockResolvedValue(1),
@@ -780,6 +784,111 @@ describe('CandidatesService.list', () => {
     );
   });
 
+  describe('the last outcome (T-2458, D-22458)', () => {
+    const OTHER = '00000000-0000-4000-8000-000000000078';
+
+    it('adds the newest contact of each row, read once for the page ids', async () => {
+      prisma.candidateContact.findMany.mockResolvedValue([
+        {
+          candidateId: id,
+          outcome: 'CALL_BACK_LATER',
+          createdAt: new Date('2026-11-26T20:00:00Z'),
+        },
+      ]);
+      const res = await service.list(caller, { page: 1, pageSize: 20 });
+      expect(res.items[0].lastContact).toEqual({
+        outcome: 'CALL_BACK_LATER',
+        createdAt: '2026-11-26T20:00:00.000Z',
+      });
+      expect(prisma.candidateContact.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.candidateContact.findMany).toHaveBeenCalledWith({
+        where: { candidateId: { in: [id] } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        distinct: ['candidateId'],
+        select: { candidateId: true, outcome: true, createdAt: true },
+      });
+    });
+
+    it('sets null for a candidate never contacted', async () => {
+      const res = await service.list(caller, { page: 1, pageSize: 20 });
+      expect(res.items[0].lastContact).toBeNull();
+    });
+
+    it('does not read contacts for an empty page', async () => {
+      prisma.candidate.findMany.mockResolvedValue([]);
+      prisma.candidate.count.mockResolvedValue(0);
+      const res = await service.list(caller, { page: 9, pageSize: 20 });
+      expect(res).toEqual({ items: [], total: 0, page: 9, pageSize: 20 });
+      expect(prisma.candidateContact.findMany).not.toHaveBeenCalled();
+    });
+
+    it("filters by the agency's newest outcome, inside the candidate scope, in the same where as the count", async () => {
+      prisma.$queryRaw.mockResolvedValue([
+        { candidateId: OTHER, createdAt: new Date('2026-11-20T10:00:00Z') },
+      ]);
+      await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        lastOutcome: 'NO_RESPONSE',
+      });
+      const values = prisma.$queryRaw.mock.calls[0].slice(1);
+      expect(values[0]).toBe(caller.agencyId);
+      expect(values[1]).toBe('NO_RESPONSE');
+      const args = prisma.candidate.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND[0]).toEqual({ ownerId: caller.id });
+      expect(args.where.AND).toEqual(
+        expect.arrayContaining([{ archivedAt: null }, { id: { in: [OTHER] } }]),
+      );
+      expect(prisma.candidate.count).toHaveBeenCalledWith({
+        where: args.where,
+      });
+    });
+
+    it('matches nobody when no candidate has that newest outcome', async () => {
+      await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        lastOutcome: 'DO_NOT_CONTACT',
+      });
+      const args = prisma.candidate.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND).toContainEqual({ id: { in: [] } });
+    });
+
+    it('does not run the outcome query without the filter', async () => {
+      await service.list(caller, { page: 1, pageSize: 20 });
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+
+    it('answers 400 past the cap and reads no candidates', async () => {
+      prisma.$queryRaw.mockResolvedValue(
+        Array.from({ length: 10_001 }, (_, i) => ({ candidateId: String(i) })),
+      );
+      await expect(
+        service.list(caller, {
+          page: 1,
+          pageSize: 20,
+          lastOutcome: 'NOT_CONNECTED',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.candidate.findMany).not.toHaveBeenCalled();
+    });
+
+    it('matches nothing for Accounts even with the filter', async () => {
+      await service.list(
+        { ...caller, role: 'ACCOUNTS' as never },
+        { page: 1, pageSize: 20, lastOutcome: 'INTERESTED' },
+      );
+      const args = prisma.candidate.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND[0]).toEqual({ id: { in: [] } });
+    });
+  });
+
   describe('the Not interested view (T-2358, D-22358)', () => {
     const CALL_ID = '00000000-0000-4000-8000-000000000077';
     let extra: {
@@ -820,7 +929,9 @@ describe('CandidatesService.list', () => {
     it('does not read calls or drops without the flag', async () => {
       const res = await service.list(caller, { page: 1, pageSize: 20 });
       expect(extra.$queryRaw).not.toHaveBeenCalled();
-      expect(extra.candidateContact.findMany).not.toHaveBeenCalled();
+      // The one contact read is the last outcome column (T-2458), not the drops.
+      expect(extra.candidateContact.findMany).toHaveBeenCalledTimes(1);
+      expect(extra.submission.findMany).not.toHaveBeenCalled();
       expect(extra.submission.groupBy).not.toHaveBeenCalled();
       expect(res.items[0]).not.toHaveProperty('drop');
     });
@@ -1256,6 +1367,7 @@ describe('CandidatesService more rules (T-302, T-986, T-2056)', () => {
         findUniqueOrThrow: vi.fn(async () => baseRow as unknown),
       },
       submission: { findMany: vi.fn(async () => [] as unknown[]) },
+      candidateContact: { findMany: vi.fn(async () => [] as unknown[]) },
       $transaction: vi.fn(async (arg: unknown) =>
         typeof arg === 'function'
           ? (arg as (t: typeof tx) => unknown)(tx)

@@ -38,3 +38,32 @@ describe('ListCandidatesQuery.notInterested (T-2358)', () => {
     expect(dto.notInterested).toBeUndefined();
   });
 });
+
+describe('ListCandidatesQuery.lastOutcome (T-2458)', () => {
+  it('takes every contact outcome', async () => {
+    for (const lastOutcome of [
+      'INTERESTED',
+      'CALL_BACK_LATER',
+      'NO_RESPONSE',
+      'NOT_INTERESTED',
+      'DO_NOT_CONTACT',
+      'NOT_CONNECTED',
+      'CONTACTED',
+    ]) {
+      const { dto, problems } = await parse({ lastOutcome });
+      expect(problems).toEqual([]);
+      expect(dto.lastOutcome).toBe(lastOutcome);
+    }
+  });
+
+  it('refuses an unknown outcome with one sentence', async () => {
+    const { problems } = await parse({ lastOutcome: 'MAYBE' });
+    expect(problems).toEqual(['Choose a valid last outcome.']);
+  });
+
+  it('is no filter when left out', async () => {
+    const { dto, problems } = await parse({});
+    expect(problems).toEqual([]);
+    expect(dto.lastOutcome).toBeUndefined();
+  });
+});

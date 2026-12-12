@@ -1,7 +1,7 @@
 "use client";
 
-import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, STAGE_LABEL, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, canReassignCandidate, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
-import { Lock, MessageCircle, Plus, Upload, UserRoundPen, Users } from "lucide-react";
+import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, STAGE_LABEL, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, canReassignCandidate, canReengage, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
+import { ClipboardCheck, Lock, MessageCircle, Plus, Upload, UserRoundPen, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode } from "@/lib/codes";
-import { formatDateTime } from "@/lib/datetime";
+import { formatDateTime, formatDateTimeWithYear } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
 import { useListParams } from "@/lib/list-params";
 import { useCreatePageFromUrl } from "@/lib/quick-action";
@@ -26,6 +26,7 @@ import { isUuid } from "@/lib/uuid";
 import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { whatsappLink } from "@/lib/whatsapp";
+import { CandidateBulkOutcome } from "./candidate-bulk-outcome";
 import { CandidateBulkReassign } from "./candidate-bulk-reassign";
 import { CandidateDetailSheet } from "./candidate-detail-sheet";
 import { CandidateFormSheet } from "./candidate-form-sheet";
@@ -35,7 +36,9 @@ import { useCandidateFields } from "@/lib/candidate-fields";
 import { CustomFieldFilter, customFieldQuery } from "./custom-field-filter";
 import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
 import { CANDIDATE_PANEL_KEYS, candidatePanelCount, searchFormChanges } from "./list-filters";
+import { ContactOutcomeBadge } from "./contact-outcome-badge";
 import { LocationFilter } from "./location-filter";
+import { LogCallAction } from "./log-call-action";
 import { MarkInterestedAction } from "./mark-interested-action";
 import { OwnerFilter } from "./owner-filter";
 import { useCandidates, type Candidate } from "./queries";
@@ -96,8 +99,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   // A Recruiter only ever sees their own candidates, so there is nobody to filter by.
   const canFilterOwner = !isRecruiter(me.role);
   const canWhatsApp = canWhatsAppCandidate(me.role);
-  // Bulk reassign (T-2446b): only the Owner and Managers tick rows; the API checks each row again.
+  // Bulk reassign (T-2446b): only the Owner and Managers; the API checks each row again.
   const canReassign = canReassignCandidate(me.role);
+  // Log outcome on many (T-2458): every role that logs contacts; the API checks each row's scope again.
+  const canLogOutcome = canReengage(me.role);
+  const canSelect = canReassign || canLogOutcome;
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const location = searchParams.get("location") ?? "";
@@ -114,6 +120,8 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const clientId = canFilterClient ? (searchParams.get("client") ?? undefined) : undefined;
   const vendorId = canFilterVendor ? (searchParams.get("vendor") ?? undefined) : undefined;
   const source = CANDIDATE_SOURCES.find((s) => s === searchParams.get("source"));
+  // The newest contact's outcome (T-2458): an unknown value in the URL is no filter.
+  const lastOutcome = CONTACT_OUTCOMES.find((o) => o === searchParams.get("outcome"));
   const gender = CANDIDATE_GENDERS.find((g) => g === searchParams.get("gender"));
   const minAge = ageParam(searchParams.get("ageFrom"));
   const maxAge = ageParam(searchParams.get("ageTo"));
@@ -132,6 +140,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const [editing, setEditing] = useState<Candidate | null>(null);
   const [importing, setImporting] = useState(false);
   const [reassigning, setReassigning] = useState<readonly Candidate[] | null>(null);
+  const [loggingOutcome, setLoggingOutcome] = useState<readonly Candidate[] | null>(null);
   /** The ticked candidates (T-2446b), kept across pages and filters; cleared by "Clear" or once reassigned. */
   const [selected, setSelected] = useState<Record<string, Candidate>>({});
   const selectedCandidates = Object.values(selected);
@@ -183,6 +192,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     vendorId,
     source,
     gender,
+    lastOutcome,
     ...ageRange,
     ...createdRange,
     ...custom,
@@ -202,7 +212,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   };
   const panelCount = candidatePanelCount({ location, notice, ownerId, status, clientId, vendorId, source, gender, minAge, maxAge, createdFrom, createdTo, customField: custom.customField, sortField: custom.sortField });
 
-  const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
+  const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || lastOutcome || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
   const addButton = (
     <Link href={candidateNewHref} className={buttonVariants()}>
       <Plus /> Add candidate
@@ -238,6 +248,19 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               {STAGES.map((s) => (
                 <SelectItem key={s} value={s}>
                   {STAGE_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={lastOutcome ?? ALL} onValueChange={(v) => setParams({ outcome: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-48" aria-label="Filter by last outcome">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Any last outcome</SelectItem>
+              {CONTACT_OUTCOMES.map((o) => (
+                <SelectItem key={o} value={o}>
+                  {CONTACT_OUTCOME_LABEL[o]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -366,17 +389,24 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               <CustomFieldFilter params={searchParams} setParams={setParams} />
             </div>
           </FiltersPopover>
-          {canReassign && selectedCandidates.length > 0 && (
-            <div className="flex items-center gap-2 sm:ml-auto">
+          {canSelect && selectedCandidates.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
               <span className="text-sm font-medium text-primary" aria-live="polite">
                 {selectedCandidates.length} selected
               </span>
               <Button type="button" variant="ghost" size="sm" onClick={() => setSelected({})}>
                 Clear
               </Button>
-              <Button type="button" size="sm" className="ml-auto sm:ml-0" onClick={() => setReassigning(selectedCandidates)}>
-                <UserRoundPen /> Reassign
-              </Button>
+              {canLogOutcome && (
+                <Button type="button" size="sm" variant={canReassign ? "outline" : "default"} className="ml-auto sm:ml-0" onClick={() => setLoggingOutcome(selectedCandidates)}>
+                  <ClipboardCheck /> Log outcome
+                </Button>
+              )}
+              {canReassign && (
+                <Button type="button" size="sm" onClick={() => setReassigning(selectedCandidates)}>
+                  <UserRoundPen /> Reassign
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -401,7 +431,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
             <Table aria-busy={isFetching}>
               <TableHeader>
                 <TableRow>
-                  {canReassign && (
+                  {canSelect && (
                     <TableHead className="w-0">
                       <SelectAll candidates={data.items} selected={selected} onToggle={() => togglePage(data.items)} />
                     </TableHead>
@@ -413,6 +443,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline text-right uppercase">CTC</TableHead>
                   <TableHead className="text-overline uppercase">Notice</TableHead>
                   <TableHead className="text-overline uppercase">Location</TableHead>
+                  <TableHead className="text-overline uppercase">Last outcome</TableHead>
                   <TableHead className="text-overline uppercase">Owner</TableHead>
                   <TableHead className="text-overline uppercase">Added</TableHead>
                 </TableRow>
@@ -420,7 +451,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               <TableBody>
                 {data.items.map((candidate) => (
                   <TableRow key={candidate.id} data-state={selected[candidate.id] ? "selected" : undefined}>
-                    {canReassign && (
+                    {canSelect && (
                       <TableCell>
                         <input
                           type="checkbox"
@@ -448,6 +479,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                       {candidate.phone}
                       {canWhatsApp && candidate.archivedAt === null && <WhatsAppLink candidate={candidate} />}
                       <MarkInterestedAction candidate={candidate} />
+                      <LogCallAction candidate={candidate} />
                     </TableCell>
                     <TableCell>{candidate.currentCompany ?? NONE}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatExperience(candidate.experienceMonths) ?? NONE}</TableCell>
@@ -461,6 +493,16 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                       {candidate.noticePeriodDays === null ? NONE : candidate.noticePeriodDays === 0 ? "Immediate" : `${candidate.noticePeriodDays} days`}
                     </TableCell>
                     <TableCell>{candidate.currentLocation ?? NONE}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {candidate.lastContact ? (
+                        <>
+                          <ContactOutcomeBadge outcome={candidate.lastContact.outcome} />
+                          <span className="block text-xs text-muted-foreground">{formatDateTimeWithYear(candidate.lastContact.createdAt)}</span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">Not contacted</span>
+                      )}
+                    </TableCell>
                     <TableCell>{candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateTime(candidate.createdAt)}</TableCell>
                   </TableRow>
@@ -475,6 +517,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
       </div>
       <CandidateImportSheet open={importing} onOpenChange={setImporting} />
       {canReassign && <CandidateBulkReassign candidates={reassigning} onOpenChange={(isOpen) => !isOpen && setReassigning(null)} onReassigned={unselect} />}
+      {canLogOutcome && <CandidateBulkOutcome candidates={loggingOutcome} onOpenChange={(isOpen) => !isOpen && setLoggingOutcome(null)} onLogged={unselect} />}
       <CandidateFormSheet
         candidate={editing}
         open={editing !== null}

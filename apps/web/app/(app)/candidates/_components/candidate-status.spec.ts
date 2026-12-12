@@ -14,6 +14,7 @@ import {
   statusNextText,
   statusProblems,
   statusReviewRows,
+  statusNeedsReason,
   statusSubmissionBody,
   wizardMissingFields,
   type StatusChoice,
@@ -26,10 +27,79 @@ const SUBMISSION = { id: "s1", candidate: { name: "Deepa" }, requirement: { titl
 const textOf = (values: Record<string, string>) => (name: string) => values[name] ?? "";
 
 describe("candidate statuses (T-2442)", () => {
-  it("offers Not asked yet, Interested and Not interested, each with a label", () => {
-    expect(CANDIDATE_STATUSES).toEqual(["unset", "INTERESTED", "NOT_INTERESTED"]);
+  it("offers Not asked yet and every first-call outcome, each with the shared label (T-2458)", () => {
+    expect(CANDIDATE_STATUSES).toEqual(["unset", "INTERESTED", "NOT_INTERESTED", "CALL_BACK_LATER", "NO_RESPONSE", "NOT_CONNECTED"]);
     for (const status of CANDIDATE_STATUSES) expect(CANDIDATE_STATUS_LABEL[status]).toBeTruthy();
+    expect(CANDIDATE_STATUS_LABEL.unset).toBe("Not asked yet");
+    expect(CANDIDATE_STATUS_LABEL.CALL_BACK_LATER).toBe("Call back later");
+    expect(CANDIDATE_STATUS_LABEL.NOT_CONNECTED).toBe("Not connected");
     expect(EMPTY_STATUS_CHOICE.status).toBe("unset");
+    expect(EMPTY_STATUS_CHOICE.interviewer).toBe("");
+    expect(EMPTY_STATUS_CHOICE.interviewLocation).toBe("");
+  });
+
+  it("asks a reason for every status but Not asked yet and Interested", () => {
+    expect(CANDIDATE_STATUSES.filter(statusNeedsReason)).toEqual(["NOT_INTERESTED", "CALL_BACK_LATER", "NO_RESPONSE", "NOT_CONNECTED"]);
+  });
+});
+
+describe("the other first-call outcomes (T-2458)", () => {
+  const other = (status: StatusChoice["status"], extra: Partial<StatusChoice> = {}): StatusChoice => ({ ...EMPTY_STATUS_CHOICE, status, reason: "Switched off", ...extra });
+
+  it.each([
+    ["CALL_BACK_LATER", "Call back later"],
+    ["NO_RESPONSE", "No response"],
+    ["NOT_CONNECTED", "Not connected"],
+  ] as const)("logs %s with the reason and puts nobody forward", (status, label) => {
+    expect(statusProblems(other(status, { reason: " " }), ["currentCtc"])).toEqual({ statusReason: `Give a reason for ${label}.` });
+    expect(statusProblems(other(status), [])).toEqual({});
+    expect(statusContactBody(other(status, { channel: "SMS", reason: "  Switched off " }))).toEqual({ channel: "SMS", outcome: status, note: "Switched off" });
+    expect(statusSubmissionBody("c1", other(status, { requirement: REQ }))).toBeNull();
+    expect(statusReviewRows(other(status))).toEqual([
+      { label: "Status", value: `${label} (Call)` },
+      { label: "Reason", value: "Switched off" },
+    ]);
+    expect(statusNextText(other(status))).toBe(`The candidate is added with the outcome ${label} and opens in the list. Log the next call from there.`);
+    expect(statusDoneMessage("Deepa", other(status), null)).toBe(`Deepa added as ${label}.`);
+    expect(statusFailedMessage("Deepa", other(status), "No.")).toMatch(/saved without the status/);
+  });
+
+  it("logs the outcome through saveStatus and never creates a submission", async () => {
+    const d = { logContact: vi.fn().mockResolvedValue({}), createSubmission: vi.fn() };
+    expect(await saveStatus(d, "c1", other("NO_RESPONSE", { requirement: REQ }))).toEqual({ ok: true, submission: null });
+    expect(d.logContact).toHaveBeenCalledExactlyOnceWith({ id: "c1", channel: "CALL", outcome: "NO_RESPONSE", note: "Switched off" });
+    expect(d.createSubmission).not.toHaveBeenCalled();
+  });
+});
+
+describe("the interviewer and place (T-2458)", () => {
+  it("sends the interviewer, and the place only for an in-person round", () => {
+    expect(statusSubmissionBody("c1", interested({ interviewDay: "2099-12-31", interviewMode: "IN_PERSON", interviewer: " Deepa ", interviewLocation: " Pune office " }))).toMatchObject({
+      interviewerName: "Deepa",
+      interviewLocation: "Pune office",
+    });
+    expect(statusSubmissionBody("c1", interested({ interviewDay: "2099-12-31", interviewMode: "VIDEO", interviewLocation: "Pune office" }))).toMatchObject({
+      interviewerName: null,
+      interviewLocation: null,
+    });
+  });
+
+  it("refuses an interviewer or an in-person place without a date, but not a hidden place", () => {
+    const sentence = "Give the interview date, or clear the other interview details.";
+    expect(statusProblems(interested({ interviewer: "Deepa" }), [])).toEqual({ interview: sentence });
+    expect(statusProblems(interested({ interviewMode: "IN_PERSON", interviewLocation: "Pune office" }), [])).toEqual({ interview: sentence });
+    expect(statusProblems(interested({ interviewMode: "VIDEO", interviewLocation: "Pune office" }), [])).toEqual({ interview: "Give the interview date, or clear the time and mode." });
+  });
+
+  it("shows the interviewer and the in-person place on the review", () => {
+    expect(statusReviewRows(interested({ interviewDay: "2099-12-01", interviewTime: "10:30", interviewMode: "IN_PERSON", interviewer: "Deepa", interviewLocation: "Pune office" }))[2]).toEqual({
+      label: "Interview",
+      value: "1 Dec 2099, 10:30 with Deepa at Pune office",
+    });
+    expect(statusReviewRows(interested({ interviewDay: "2099-12-01", interviewMode: "PHONE", interviewLocation: "Pune office" }))[2]).toEqual({
+      label: "Interview",
+      value: "1 Dec 2099, time not set",
+    });
   });
 });
 
