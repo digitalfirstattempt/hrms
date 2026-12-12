@@ -48976,6 +48976,37 @@
         ]
       }
     },
+    "/vendor-portal/files/agreement": {
+      "get": {
+        "operationId": "VendorPortalFilesController_agreement",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The signed agreement, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          },
+          "404": {
+            "description": "No signed agreement on file."
+          }
+        },
+        "tags": [
+          "VendorPortalFiles"
+        ]
+      }
+    },
     "/vendor-portal/files/{fileId}/download": {
       "get": {
         "operationId": "VendorPortalFilesController_download",

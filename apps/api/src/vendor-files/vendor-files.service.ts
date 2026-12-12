@@ -54,6 +54,15 @@ export const NO_PERMISSION = 'You do not have permission to do this.';
 export const ARCHIVED_HIDDEN =
   'Only the Owner and Managers can see archived vendor files.';
 
+export const NO_SIGNED_AGREEMENT = 'There is no signed agreement on file.';
+
+/** The signed agreement's details an "All documents" row needs. */
+const SIGNED_AGREEMENT_SELECT = {
+  agreementFileName: true,
+  agreementSizeBytes: true,
+  agreementUploadedAt: true,
+} satisfies Prisma.VendorSelect;
+
 /** The uploader of a portal upload, as staff and the vendor read it; a staff upload names the person for staff only. */
 const VENDOR_LABEL = 'Vendor';
 const STAFF_LABEL = 'Staff';
@@ -220,39 +229,17 @@ export class VendorFilesService {
       this.prisma,
       caller,
       vendorId,
-      {
-        id: true,
-        agreementFileName: true,
-        agreementSizeBytes: true,
-        agreementUploadedAt: true,
-      },
+      { id: true, ...SIGNED_AGREEMENT_SELECT },
       false,
     );
     const { rows, total } = await this.page(vendorId, query, !query.archived);
     const requests = await this.requestRows(vendorId, 'STAFF');
     const versions = await this.agreementVersionRows(vendorId);
-    const others = [...requests.rows, ...versions.rows];
-    if (
-      vendor.agreementFileName &&
-      vendor.agreementSizeBytes !== null &&
-      vendor.agreementUploadedAt
-    ) {
-      others.push({
-        source: 'AGREEMENT',
-        id: vendorId,
-        requestId: null,
-        agreementId: null,
-        kind: 'AGREEMENT',
-        title: 'Signed agreement',
-        fileName: vendor.agreementFileName,
-        sizeBytes: vendor.agreementSizeBytes,
-        uploadedAt: vendor.agreementUploadedAt.toISOString(),
-        uploadedBy: null,
-        expiresOn: null,
-        archivedAt: null,
-        downloadUrl: `/vendors/${vendorId}/agreement`,
-      });
-    }
+    const others = [
+      ...requests.rows,
+      ...versions.rows,
+      ...signedAgreementRow(vendorId, vendor, `/vendors/${vendorId}/agreement`),
+    ];
     return {
       files: {
         items: rows.map((row) =>
@@ -305,7 +292,7 @@ export class VendorFilesService {
     return this.open(vendor.id, fileId, true);
   }
 
-  /** The portal's "All documents": its live files and the latest file of each of its document requests. */
+  /** The portal's "All documents": its live files, the latest file of each of its document requests and its signed agreement. */
   async portalAllDocuments(
     vendor: Vendor,
     query: ListVendorFilesQuery,
@@ -313,6 +300,10 @@ export class VendorFilesService {
     if (query.archived) throw new ForbiddenException(ARCHIVED_HIDDEN);
     const { rows, total } = await this.page(vendor.id, query, true);
     const requests = await this.requestRows(vendor.id, 'VENDOR');
+    const agreement = await this.prisma.vendor.findFirst({
+      where: { id: vendor.id, archivedAt: null },
+      select: SIGNED_AGREEMENT_SELECT,
+    });
     return {
       files: {
         items: rows.map((row) =>
@@ -322,8 +313,50 @@ export class VendorFilesService {
         page: query.page,
         pageSize: query.pageSize,
       },
-      others: sortNewestFirst(requests.rows),
+      others: sortNewestFirst([
+        ...requests.rows,
+        ...(agreement
+          ? signedAgreementRow(
+              vendor.id,
+              agreement,
+              '/vendor-portal/files/agreement',
+            )
+          : []),
+      ]),
       othersTruncated: requests.truncated,
+    };
+  }
+
+  /**
+   * The vendor's own signed agreement (the file staff uploaded on the vendor, T-704). No sensitive read: the vendor
+   * reads its own paper. 404 when the vendor has none or the stored file is gone.
+   */
+  async portalAgreement(vendor: Vendor): Promise<StoredFile> {
+    const row = await this.prisma.vendor.findFirst({
+      where: { id: vendor.id, archivedAt: null },
+      select: {
+        agreementKey: true,
+        agreementFileName: true,
+        agreementMimeType: true,
+      },
+    });
+    if (
+      !row?.agreementKey ||
+      !row.agreementFileName ||
+      !row.agreementMimeType
+    ) {
+      throw new NotFoundException(NO_SIGNED_AGREEMENT);
+    }
+    const file = await this.storage.read(row.agreementKey);
+    if (!file) {
+      this.logger.error(`Agreement file missing for vendor ${vendor.id}.`);
+      throw new NotFoundException(NO_SIGNED_AGREEMENT);
+    }
+    return {
+      stream: file.stream,
+      fileName: row.agreementFileName,
+      mimeType: row.agreementMimeType,
+      sizeBytes: file.size,
     };
   }
 
@@ -585,6 +618,43 @@ function fileRow(
     archivedAt: file.archivedAt,
     downloadUrl,
   };
+}
+
+/** The signed agreement as one "All documents" row, or none when the vendor has no agreement file. */
+function signedAgreementRow(
+  vendorId: string,
+  vendor: {
+    agreementFileName: string | null;
+    agreementSizeBytes: number | null;
+    agreementUploadedAt: Date | null;
+  },
+  downloadUrl: string,
+): VendorDocumentRow[] {
+  const { agreementFileName, agreementSizeBytes, agreementUploadedAt } = vendor;
+  if (
+    !agreementFileName ||
+    agreementSizeBytes === null ||
+    !agreementUploadedAt
+  ) {
+    return [];
+  }
+  return [
+    {
+      source: 'AGREEMENT',
+      id: vendorId,
+      requestId: null,
+      agreementId: null,
+      kind: 'AGREEMENT',
+      title: 'Signed agreement',
+      fileName: agreementFileName,
+      sizeBytes: agreementSizeBytes,
+      uploadedAt: agreementUploadedAt.toISOString(),
+      uploadedBy: null,
+      expiresOn: null,
+      archivedAt: null,
+      downloadUrl,
+    },
+  ];
 }
 
 function sortNewestFirst(rows: VendorDocumentRow[]): VendorDocumentRow[] {

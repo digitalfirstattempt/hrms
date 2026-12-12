@@ -26,6 +26,7 @@ import {
   FILE_NOT_FOUND,
   NO_FILE,
   NO_PERMISSION,
+  NO_SIGNED_AGREEMENT,
   VendorFilesService,
   WRONG_TYPE,
 } from './vendor-files.service.js';
@@ -800,7 +801,14 @@ describe('VendorFilesService.allDocuments', () => {
     db.vendorFile.count.mockResolvedValue(1);
     db.vendorDocumentRequest.findMany.mockResolvedValue([requestRow(0)]);
     const result = await service.portalAllDocuments(portal, query());
-    expect(db.vendor.findFirst).not.toHaveBeenCalled();
+    expect(db.vendor.findFirst).toHaveBeenCalledWith({
+      where: { id: VENDOR, archivedAt: null },
+      select: {
+        agreementFileName: true,
+        agreementSizeBytes: true,
+        agreementUploadedAt: true,
+      },
+    });
     expect(db.vendorCommercialAgreement.findMany).not.toHaveBeenCalled();
     expect(db.vendorFile.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -818,5 +826,157 @@ describe('VendorFilesService.allDocuments', () => {
         downloadUrl: `/vendor-portal/document-requests/${REQUEST}/files/${REQUEST_FILE}`,
       }),
     ]);
+  });
+
+  it("adds the vendor's signed agreement through the portal agreement route, newest first", async () => {
+    const { db, service } = setup();
+    db.vendorDocumentRequest.findMany.mockResolvedValue([requestRow(0)]);
+    db.vendor.findFirst.mockResolvedValue({
+      agreementFileName: 'signed.pdf',
+      agreementSizeBytes: 4096,
+      agreementUploadedAt: new Date('2026-12-05T08:00:00Z'),
+    });
+    const result = await service.portalAllDocuments(portal, query());
+    expect(result.others.map((r) => [r.source, r.downloadUrl])).toEqual([
+      ['AGREEMENT', '/vendor-portal/files/agreement'],
+      [
+        'REQUEST',
+        `/vendor-portal/document-requests/${REQUEST}/files/${REQUEST_FILE}`,
+      ],
+    ]);
+    expect(result.others[0]).toEqual({
+      source: 'AGREEMENT',
+      id: VENDOR,
+      requestId: null,
+      agreementId: null,
+      kind: 'AGREEMENT',
+      title: 'Signed agreement',
+      fileName: 'signed.pdf',
+      sizeBytes: 4096,
+      uploadedAt: '2026-12-05T08:00:00.000Z',
+      uploadedBy: null,
+      expiresOn: null,
+      archivedAt: null,
+      downloadUrl: '/vendor-portal/files/agreement',
+    });
+    expect(JSON.stringify(result)).not.toContain(`/vendors/${VENDOR}`);
+  });
+
+  it.each([
+    [
+      'no agreement file',
+      {
+        agreementFileName: null,
+        agreementSizeBytes: null,
+        agreementUploadedAt: null,
+      },
+    ],
+    [
+      'no size',
+      {
+        agreementFileName: 'signed.pdf',
+        agreementSizeBytes: null,
+        agreementUploadedAt: new Date('2026-12-05T08:00:00Z'),
+      },
+    ],
+    [
+      'no upload time',
+      {
+        agreementFileName: 'signed.pdf',
+        agreementSizeBytes: 4096,
+        agreementUploadedAt: null,
+      },
+    ],
+    ['the vendor row gone', null],
+  ])('leaves the portal agreement row out with %s', async (_, vendorRow) => {
+    const { db, service } = setup();
+    db.vendor.findFirst.mockResolvedValue(vendorRow);
+    const result = await service.portalAllDocuments(portal, query());
+    expect(result.others).toEqual([]);
+    expect(result.othersTruncated).toBe(false);
+  });
+
+  it('keeps an agreement of size 0 in the portal list', async () => {
+    const { db, service } = setup();
+    db.vendor.findFirst.mockResolvedValue({
+      agreementFileName: 'signed.pdf',
+      agreementSizeBytes: 0,
+      agreementUploadedAt: new Date('2026-12-05T08:00:00Z'),
+    });
+    const result = await service.portalAllDocuments(portal, query());
+    expect(result.others).toEqual([
+      expect.objectContaining({ source: 'AGREEMENT', sizeBytes: 0 }),
+    ]);
+  });
+});
+
+describe('VendorFilesService.portalAgreement', () => {
+  const AGREEMENT_ROW = {
+    agreementKey: 'agreement-key.pdf',
+    agreementFileName: 'signed.pdf',
+    agreementMimeType: 'application/pdf',
+  };
+
+  it("streams the session vendor's own signed agreement, with no sensitive read", async () => {
+    const { db, storage, service, stream } = setup();
+    db.vendor.findFirst.mockResolvedValue(AGREEMENT_ROW);
+    const result = await service.portalAgreement(portal);
+    expect(db.vendor.findFirst).toHaveBeenCalledWith({
+      where: { id: VENDOR, archivedAt: null },
+      select: {
+        agreementKey: true,
+        agreementFileName: true,
+        agreementMimeType: true,
+      },
+    });
+    expect(storage.read).toHaveBeenCalledWith('agreement-key.pdf');
+    expect(result).toEqual({
+      stream,
+      fileName: 'signed.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 2048,
+    });
+    expect(db.sensitiveRead.create).not.toHaveBeenCalled();
+  });
+
+  it('reads the vendor from the session only', async () => {
+    const { db, service } = setup();
+    db.vendor.findFirst.mockResolvedValue(null);
+    await expect(
+      service.portalAgreement({ ...portal, id: OTHER_VENDOR }),
+    ).rejects.toThrow(new NotFoundException(NO_SIGNED_AGREEMENT));
+    expect(db.vendor.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: OTHER_VENDOR, archivedAt: null },
+      }),
+    );
+  });
+
+  it.each([
+    ['no key', { ...AGREEMENT_ROW, agreementKey: null }],
+    ['no file name', { ...AGREEMENT_ROW, agreementFileName: null }],
+    ['no MIME type', { ...AGREEMENT_ROW, agreementMimeType: null }],
+  ])('answers 404 with %s, without touching storage', async (_, row) => {
+    const { db, storage, service } = setup();
+    db.vendor.findFirst.mockResolvedValue(row);
+    await expect(service.portalAgreement(portal)).rejects.toThrow(
+      new NotFoundException(NO_SIGNED_AGREEMENT),
+    );
+    expect(storage.read).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 and logs when the stored file is gone', async () => {
+    const { db, storage, service } = setup();
+    db.vendor.findFirst.mockResolvedValue(AGREEMENT_ROW);
+    storage.read.mockResolvedValue(null);
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    await expect(service.portalAgreement(portal)).rejects.toThrow(
+      new NotFoundException(NO_SIGNED_AGREEMENT),
+    );
+    expect(error).toHaveBeenCalledWith(
+      `Agreement file missing for vendor ${VENDOR}.`,
+    );
   });
 });

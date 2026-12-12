@@ -26,6 +26,7 @@ import { VendorPortal } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
+import { AGREEMENT_MIME_TYPES } from '../vendors/agreement-file.js';
 import type { UploadedDocument } from '../employees/document-file.js';
 import {
   CreateVendorFileDto,
@@ -43,6 +44,7 @@ import { VendorFilesService } from './vendor-files.service.js';
 /**
  * The signed-in vendor's own files (T-2461, D-22461). `@VendorPortal()`, no roles, and no `@VendorSeatAllowed()`: the
  * main login only, like the document requests. The vendor id comes from the session; the vendor cannot archive.
+ * `GET agreement` streams the vendor's own signed agreement for the "All documents" list.
  */
 @Controller('vendor-portal/files')
 @VendorPortal()
@@ -68,6 +70,20 @@ export class VendorPortalFilesController {
     @Query() query: ListVendorFilesQuery,
   ): Promise<VendorAllDocumentsResponse> {
     return this.files.portalAllDocuments(vendor, query);
+  }
+
+  /** Declared before `:fileId/...`: the vendor's own signed agreement, so "All documents" can open it (T-2461). */
+  @Get('agreement')
+  @ApiProduces(...AGREEMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The signed agreement, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({ description: 'No signed agreement on file.' })
+  async agreement(
+    @CurrentVendor() vendor: VendorSession,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(await this.files.portalAgreement(vendor));
   }
 
   @Post()

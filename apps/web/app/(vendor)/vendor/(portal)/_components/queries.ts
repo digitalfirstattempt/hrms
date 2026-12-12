@@ -526,10 +526,13 @@ export function useUploadPortalFile() {
 /** Any row of "My documents" as a blob, through its source's portal route. */
 export function useDownloadPortalDocument() {
   return useMutation({
-    mutationFn: (row: PortalDocumentRow) =>
-      row.source === "REQUEST" && row.requestId
-        ? unwrap(api.GET("/vendor-portal/document-requests/{id}/files/{fileId}", { params: { path: { id: row.requestId, fileId: row.id } }, parseAs: "blob" }))
-        : unwrap(api.GET("/vendor-portal/files/{fileId}/download", { params: { path: { fileId: row.id } }, parseAs: "blob" })),
+    mutationFn: (row: PortalDocumentRow) => {
+      if (row.source === "AGREEMENT") return unwrap(api.GET("/vendor-portal/files/agreement", { parseAs: "blob" }));
+      if (row.source === "REQUEST" && row.requestId) {
+        return unwrap(api.GET("/vendor-portal/document-requests/{id}/files/{fileId}", { params: { path: { id: row.requestId, fileId: row.id } }, parseAs: "blob" }));
+      }
+      return unwrap(api.GET("/vendor-portal/files/{fileId}/download", { params: { path: { fileId: row.id } }, parseAs: "blob" }));
+    },
   });
 }
 
