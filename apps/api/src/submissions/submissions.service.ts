@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import {
   CANDIDATE_FIELDS_MAX,
+  CLIENT_CUSTOM_FIELDS_MAX,
   missingSubmissionFields,
   missingSubmissionFieldSentence,
   needsApprovalMessage,
@@ -16,6 +17,15 @@ import {
   type SubmissionOrigin,
 } from '@fa/shared';
 import { missingRequiredSentence } from '../custom-fields/custom-fields.js';
+import {
+  CLIENT_CUSTOM_FIELD_ORDER,
+  CLIENT_CUSTOM_FIELD_SELECT,
+} from '../clients/client-custom-field-select.js';
+import {
+  clientFieldAnswerSnapshots,
+  clientFieldAnswersOf,
+  type ClientFieldAnswerSnapshot,
+} from './client-field-answers.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   candidateWriteScope,
@@ -167,6 +177,7 @@ const SUBMISSION_SELECT = {
   createdAt: true,
   owner: PERSON,
   rejectionReason: { select: { id: true, label: true } },
+  clientFieldAnswers: true,
   stageChanges: {
     select: { createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -190,8 +201,14 @@ type SubmissionRow = Prisma.SubmissionGetPayload<{
 }>;
 
 function toResponse(caller: Caller, row: SubmissionRow): SubmissionResponse {
-  const { stageChanges, stageRequests, createdAt, requirement, ...fields } =
-    row;
+  const {
+    stageChanges,
+    stageRequests,
+    createdAt,
+    requirement,
+    clientFieldAnswers,
+    ...fields
+  } = row;
   const { client } = requirement;
   const pending = stageRequests[0];
   // Every submission gets a log row when it is created, so the fallback is only for old rows.
@@ -206,6 +223,7 @@ function toResponse(caller: Caller, row: SubmissionRow): SubmissionResponse {
     },
     joiningConfirmer: joiningConfirmerOf(client),
     confirmsJoined: confirmsJoined(caller, client),
+    clientFieldAnswers: clientFieldAnswersOf(clientFieldAnswers),
     stageSince: since.toISOString(),
     createdAt: createdAt.toISOString(),
     pendingRequest: pending
@@ -384,6 +402,11 @@ export class SubmissionsService {
       candidateChecked?: boolean;
       /** Staff adding by hand: the latest contact must be Interested (T-2057, D-2241). The vendor portal leaves it off. */
       requireInterested?: boolean;
+      /**
+       * Staff `POST /submissions` only (T-2457, D-22457): check and store the answers to the client's own submission
+       * fields. The vendor portal, job applications and other paths leave it off: they are not shown the fields.
+       */
+      askClientFields?: boolean;
     } = {},
   ): Promise<SubmissionResponse> {
     const interviewAt = dto.interviewAt;
@@ -395,7 +418,7 @@ export class SubmissionsService {
       throw new BadRequestException(INTERVIEW_DETAILS_NEED_TIME);
     }
     const run = async (tx: Prisma.TransactionClient) => {
-      const submission = await this.create(
+      let submission = await this.create(
         caller,
         dto,
         tx,
@@ -412,6 +435,16 @@ export class SubmissionsService {
         dto.answers ?? [],
         options.hideKnockout,
       );
+      // After `create` proved the requirement is the caller's to use, so a job out of scope never describes its fields.
+      if (options.askClientFields) {
+        const answers = await this.recordClientFieldAnswers(
+          tx,
+          dto.requirementId,
+          submission.id,
+          dto.clientFieldAnswers ?? {},
+        );
+        submission = { ...submission, clientFieldAnswers: answers ?? [] };
+      }
       // Round 1 with the submission, or neither (T-2356, D-22356): the same write path as POST /interviews, which also
       // moves the stage to Interview scheduled, so the candidate shows in Interview tracking.
       if (interviewAt) {
@@ -432,6 +465,44 @@ export class SubmissionsService {
     const submission = await this.prisma.$transaction(run);
     // The booked round moved the stage after `create` read the row: answer with the row as it now is.
     return interviewAt ? this.findOne(caller, submission.id) : submission;
+  }
+
+  /**
+   * Checks the answers to the requirement's client's live submission fields and stores them on the new submission with
+   * a label snapshot (T-2457, D-22457). 400 `CLIENT_FIELDS_MISSING` / `CLIENT_FIELDS_INVALID` roll the whole put-forward
+   * back. A client with no live fields stores nothing.
+   */
+  private async recordClientFieldAnswers(
+    tx: Prisma.TransactionClient,
+    requirementId: string,
+    submissionId: string,
+    answers: Record<string, string>,
+  ): Promise<ClientFieldAnswerSnapshot[] | null> {
+    const requirement = await tx.requirement.findFirst({
+      where: { id: requirementId },
+      select: {
+        client: {
+          select: {
+            submissionCustomFields: {
+              where: { archivedAt: null },
+              select: CLIENT_CUSTOM_FIELD_SELECT,
+              orderBy: CLIENT_CUSTOM_FIELD_ORDER,
+              take: CLIENT_CUSTOM_FIELDS_MAX,
+            },
+          },
+        },
+      },
+    });
+    const fields = requirement?.client.submissionCustomFields ?? [];
+    if (fields.length === 0) return null;
+    const stored = clientFieldAnswerSnapshots(fields, answers);
+    if (stored) {
+      await tx.submission.update({
+        where: { id: submissionId },
+        data: { clientFieldAnswers: stored.map((a) => ({ ...a })) },
+      });
+    }
+    return stored;
   }
 
   /** The pre-screening answers and score of one submission. */

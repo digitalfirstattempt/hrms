@@ -167,7 +167,7 @@ export class SubmissionsController {
   @ApiCreatedResponse({ type: SubmissionResponse })
   @ApiBadRequestResponse({
     description:
-      'Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, or a knockout is not met.',
+      'Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, a knockout is not met, or a client field answer is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), with its `fieldIds`.',
   })
   @ApiConflictResponse({
     description:
@@ -179,6 +179,7 @@ export class SubmissionsController {
   ): Promise<SubmissionResponse> {
     return this.submissions.createScreened(user, body, {
       requireInterested: true,
+      askClientFields: true,
     });
   }
 

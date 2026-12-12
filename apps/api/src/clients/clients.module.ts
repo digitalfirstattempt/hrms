@@ -25,6 +25,8 @@ import { FeeRevisionSyncRunner } from './fee-revision-sync-runner.js';
 import { RateEscalationNoticeRunner } from './rate-escalation-notice-runner.js';
 import { RateEscalationNoticesService } from './rate-escalation-notices.service.js';
 import { ClientBillingMinimumController } from './client-billing-minimum.controller.js';
+import { ClientCustomFieldsController } from './client-custom-fields.controller.js';
+import { ClientCustomFieldsService } from './client-custom-fields.service.js';
 import { ClientSubmissionFieldsController } from './client-submission-fields.controller.js';
 import { ClientSubmissionFieldsService } from './client-submission-fields.service.js';
 import { ClientBillingMinimumService } from './client-billing-minimum.service.js';
@@ -54,6 +56,7 @@ import { LimitsModule } from '../limits/limits.module.js';
     ClientCommercialController,
     ClientBillingMinimumController,
     ClientSubmissionFieldsController,
+    ClientCustomFieldsController,
     ClientSiteBillingController,
     FeeRevisionsController,
     ClientContactsController,
@@ -74,6 +77,7 @@ import { LimitsModule } from '../limits/limits.module.js';
     ClientBillingMinimumService,
     ClientMinimumRequestsService,
     ClientSubmissionFieldsService,
+    ClientCustomFieldsService,
     ClientSiteBillingService,
     FeeRevisionsService,
     ClientContactsService,

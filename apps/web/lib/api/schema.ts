@@ -3492,6 +3492,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/custom-submission-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientCustomFieldsController_list"];
+        put?: never;
+        post: operations["ClientCustomFieldsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/custom-submission-fields/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientCustomFieldsController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/custom-submission-fields/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ClientCustomFieldsController_update"];
+        trace?: never;
+    };
+    "/clients/{clientId}/custom-submission-fields/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientCustomFieldsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/site-billing": {
         parameters: {
             query?: never;
@@ -15401,12 +15465,24 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        /** @enum {string} */
+        ClientCustomFieldType: "TEXT" | "NUMBER" | "DATE" | "CHOICE";
+        ClientCustomFieldResponse: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            type: components["schemas"]["ClientCustomFieldType"];
+            options: string[];
+            required: boolean;
+            position: number;
+        };
         RequirementFeeClientSummary: {
             /** Format: uuid */
             id: string;
             code: number;
             name: string;
             requiredSubmissionFields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
+            submissionCustomFields: components["schemas"]["ClientCustomFieldResponse"][];
             sourcingFeePaise?: number | null;
             sourcingFeeBasisPoints?: number | null;
             /** @enum {string|null} */
@@ -16624,6 +16700,56 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        ClientCustomFieldList: {
+            items: components["schemas"]["ClientCustomFieldResponse"][];
+        };
+        CreateClientCustomFieldDto: {
+            label: string;
+            type: components["schemas"]["ClientCustomFieldType"];
+            options?: string[];
+            required?: boolean;
+            position?: number;
+            reason?: string | null;
+        };
+        /** @enum {string} */
+        ClientCustomFieldEditAction: "CREATED" | "UPDATED" | "ARCHIVED";
+        ClientCustomFieldSnapshot: {
+            label: string;
+            type: components["schemas"]["ClientCustomFieldType"];
+            options: string[];
+            required: boolean;
+            position: number;
+        };
+        ClientCustomFieldEditResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            fieldId: string;
+            action: components["schemas"]["ClientCustomFieldEditAction"];
+            before: components["schemas"]["ClientCustomFieldSnapshot"] | null;
+            after: components["schemas"]["ClientCustomFieldSnapshot"] | null;
+            reason: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientCustomFieldEditPage: {
+            items: components["schemas"]["ClientCustomFieldEditResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        UpdateClientCustomFieldDto: {
+            label?: string;
+            type?: components["schemas"]["ClientCustomFieldType"];
+            options?: string[];
+            required?: boolean;
+            position?: number;
+            reason?: string | null;
+        };
+        ArchiveClientCustomFieldDto: {
+            reason?: string | null;
         };
         EarlierSiteRateResponse: {
             /** @example 2026-08 */
@@ -18069,6 +18195,13 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        SubmissionClientFieldAnswer: {
+            /** Format: uuid */
+            fieldId: string;
+            label: string;
+            type: components["schemas"]["ClientCustomFieldType"];
+            value: string;
+        };
         SubmissionResponse: {
             /** Format: uuid */
             id: string;
@@ -18087,6 +18220,7 @@ export interface components {
             pendingRequest: components["schemas"]["SubmissionPendingRequest"] | null;
             joiningConfirmer: components["schemas"]["SubmissionPerson"];
             confirmsJoined: boolean;
+            clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
         };
         SubmissionPage: {
             items: components["schemas"]["SubmissionResponse"][];
@@ -18235,6 +18369,10 @@ export interface components {
             interviewMode?: "IN_PERSON" | "VIDEO" | "PHONE" | null;
             interviewLocation?: string | null;
             interviewerName?: string | null;
+            /** @description Field id to answer text. */
+            clientFieldAnswers?: {
+                [key: string]: string;
+            };
         };
         MoveSubmissionDto: {
             /** @enum {string} */
@@ -36273,6 +36411,179 @@ export interface operations {
             };
         };
     };
+    ClientCustomFieldsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCustomFieldList"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCustomFieldsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientCustomFieldDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCustomFieldResponse"];
+                };
+            };
+            /** @description Invalid input, the client already has the most fields, the name is taken, or a choice field has no options. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCustomFieldsController_history: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCustomFieldEditPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCustomFieldsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateClientCustomFieldDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCustomFieldResponse"];
+                };
+            };
+            /** @description Invalid input, the name is taken, or a choice field has no options. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client or field was not found or is outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCustomFieldsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveClientCustomFieldDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCustomFieldResponse"];
+                };
+            };
+            /** @description The client or field was not found or is outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ClientSiteBillingController_get: {
         parameters: {
             query?: never;
@@ -39835,7 +40146,7 @@ export interface operations {
                     "application/json": components["schemas"]["SubmissionResponse"];
                 };
             };
-            /** @description Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, or a knockout is not met. */
+            /** @description Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, a knockout is not met, or a client field answer is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), with its `fieldIds`. */
             400: {
                 headers: {
                     [name: string]: unknown;

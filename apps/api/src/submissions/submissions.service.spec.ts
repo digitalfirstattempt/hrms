@@ -46,6 +46,7 @@ import {
   notJoiningConfirmer,
 } from './submission-messages.js';
 import { scheduleRound } from '../interviews/schedule-round.js';
+import { CLIENT_CUSTOM_FIELD_SELECT } from '../clients/client-custom-field-select.js';
 import {
   assertOutcomeDecider,
   confirmsJoiningOutcome,
@@ -331,6 +332,7 @@ describe('SubmissionsService', () => {
             pendingRequest: null,
             joiningConfirmer: { id: OTHER, name: 'Deepa Manager' },
             confirmsJoined: false,
+            clientFieldAnswers: [],
           },
         ],
         total: 1,
@@ -1058,6 +1060,326 @@ describe('SubmissionsService', () => {
       ).rejects.toThrow(BadRequestException);
       // Thrown inside the one transaction callback, so Prisma rolls the submission back.
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('createScreened client submission fields (T-2457, D-22457)', () => {
+    const F_TEXT = '11111111-1111-4111-8111-111111111111';
+    const F_NUM = '22222222-2222-4222-8222-222222222222';
+    const F_DATE = '33333333-3333-4333-8333-333333333333';
+    const F_CHOICE = '44444444-4444-4444-8444-444444444444';
+    const ARCHIVED = '55555555-5555-4555-8555-555555555555';
+    const fields = [
+      {
+        id: F_TEXT,
+        label: 'Notice served',
+        type: 'TEXT',
+        options: [],
+        required: true,
+        position: 0,
+      },
+      {
+        id: F_NUM,
+        label: 'Years in sales',
+        type: 'NUMBER',
+        options: [],
+        required: false,
+        position: 1,
+      },
+      {
+        id: F_DATE,
+        label: 'Free from',
+        type: 'DATE',
+        options: [],
+        required: false,
+        position: 2,
+      },
+      {
+        id: F_CHOICE,
+        label: 'Shift',
+        type: 'CHOICE',
+        options: ['Day', 'Night'],
+        required: true,
+        position: 3,
+      },
+    ];
+    const body = { candidateId: CANDIDATE, requirementId: REQUIREMENT };
+    let screened: SubmissionsService;
+    let update: ReturnType<typeof vi.fn>;
+
+    /** `create` reads the requirement first; the second read is the client's live fields. */
+    const withFields = (live: unknown[]) => {
+      prisma.requirement.findFirst
+        .mockResolvedValueOnce({
+          id: REQUIREMENT,
+          status: 'OPEN',
+          approvalStatus: 'APPROVED',
+          client: { archivedAt: null, requiredSubmissionFields: [] },
+        })
+        .mockResolvedValueOnce({ client: { submissionCustomFields: live } });
+    };
+
+    beforeEach(() => {
+      prisma.$transaction = vi.fn((arg: unknown) =>
+        Array.isArray(arg)
+          ? Promise.all(arg)
+          : (arg as (client: typeof prisma) => Promise<unknown>)(prisma),
+      );
+      update = vi.fn().mockResolvedValue({});
+      (prisma.submission as Record<string, unknown>).update = update;
+      prisma.candidateContact.findFirst.mockResolvedValue({
+        outcome: 'INTERESTED',
+      });
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
+      prisma.submission.findMany.mockResolvedValueOnce([]);
+      screened = new SubmissionsService(
+        prisma as unknown as PrismaService,
+        {
+          assertNoRequiredQuestions: vi.fn(),
+          recordAnswers: vi.fn().mockResolvedValue(undefined),
+        } as unknown as PrescreeningService,
+      );
+    });
+
+    const ask = { requireInterested: true, askClientFields: true };
+
+    it('stores the answers in form order with a label and type snapshot and answers with them', async () => {
+      withFields(fields);
+      const res = await screened.createScreened(
+        as('RECRUITER'),
+        {
+          ...body,
+          clientFieldAnswers: {
+            [F_CHOICE]: 'Night',
+            [F_TEXT]: '  Yes, 30 days ',
+            [F_NUM]: '4.5',
+            [F_DATE]: '2027-01-15',
+          },
+        },
+        ask,
+      );
+      const stored = [
+        {
+          fieldId: F_TEXT,
+          label: 'Notice served',
+          type: 'TEXT',
+          value: 'Yes, 30 days',
+        },
+        {
+          fieldId: F_NUM,
+          label: 'Years in sales',
+          type: 'NUMBER',
+          value: '4.5',
+        },
+        {
+          fieldId: F_DATE,
+          label: 'Free from',
+          type: 'DATE',
+          value: '2027-01-15',
+        },
+        { fieldId: F_CHOICE, label: 'Shift', type: 'CHOICE', value: 'Night' },
+      ];
+      expect(update).toHaveBeenCalledWith({
+        where: { id: SUBMISSION },
+        data: { clientFieldAnswers: stored },
+      });
+      expect(res.clientFieldAnswers).toEqual(stored);
+      // The fields read are the client's live ones, in form order, bounded.
+      expect(prisma.requirement.findFirst).toHaveBeenLastCalledWith({
+        where: { id: REQUIREMENT },
+        select: {
+          client: {
+            select: {
+              submissionCustomFields: {
+                where: { archivedAt: null },
+                select: CLIENT_CUSTOM_FIELD_SELECT,
+                orderBy: [
+                  { position: 'asc' },
+                  { createdAt: 'asc' },
+                  { id: 'asc' },
+                ],
+                take: 20,
+              },
+            },
+          },
+        },
+      });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves optional fields out of the snapshot when not answered', async () => {
+      withFields(fields);
+      await screened.createScreened(
+        as('BOSS'),
+        {
+          ...body,
+          clientFieldAnswers: {
+            [F_TEXT]: 'Yes',
+            [F_CHOICE]: 'Day',
+            [F_NUM]: '  ',
+          },
+        },
+        ask,
+      );
+      expect(update).toHaveBeenCalledWith({
+        where: { id: SUBMISSION },
+        data: {
+          clientFieldAnswers: [
+            {
+              fieldId: F_TEXT,
+              label: 'Notice served',
+              type: 'TEXT',
+              value: 'Yes',
+            },
+            { fieldId: F_CHOICE, label: 'Shift', type: 'CHOICE', value: 'Day' },
+          ],
+        },
+      });
+    });
+
+    it('refuses a missing required answer with 400 CLIENT_FIELDS_MISSING and the field ids, writing nothing', async () => {
+      withFields(fields);
+      const err = await screened
+        .createScreened(
+          as('RECRUITER'),
+          { ...body, clientFieldAnswers: { [F_TEXT]: ' ' } },
+          ask,
+        )
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect((err as BadRequestException).getResponse()).toEqual({
+        statusCode: 400,
+        message: [
+          'This client needs "Notice served" before a candidate can be put forward. Fill it in.',
+        ],
+        error: 'Bad Request',
+        code: 'CLIENT_FIELDS_MISSING',
+        fieldIds: [F_TEXT, F_CHOICE],
+        fields: {
+          clientFieldAnswers: [
+            'This client needs "Notice served" before a candidate can be put forward. Fill it in.',
+          ],
+        },
+      });
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('refuses with no answers at all when a field is required', async () => {
+      withFields(fields);
+      await expect(
+        screened.createScreened(as('TL'), body, ask),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it.each([
+      [F_NUM, 'ten', 'Enter a number for "Years in sales".'],
+      [F_DATE, '2027-02-30', 'Enter a date for "Free from".'],
+      [F_CHOICE, 'Evening', 'Choose one of the options for "Shift".'],
+    ])(
+      'refuses an answer that does not fit (%s) with 400 CLIENT_FIELDS_INVALID',
+      async (fieldId, value, sentence) => {
+        withFields(fields);
+        const answers = {
+          [F_TEXT]: 'Yes',
+          [F_CHOICE]: 'Day',
+          [fieldId]: value,
+        };
+        const err = await screened
+          .createScreened(
+            as('RECRUITER'),
+            { ...body, clientFieldAnswers: answers },
+            ask,
+          )
+          .catch((e: unknown) => e);
+        expect((err as BadRequestException).getResponse()).toMatchObject({
+          code: 'CLIENT_FIELDS_INVALID',
+          fieldIds: [fieldId],
+          message: [sentence],
+        });
+        expect(update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('ignores answers to archived or unknown fields', async () => {
+      // The archived field is not among the live ones the query returns.
+      withFields([fields[0]]);
+      await screened.createScreened(
+        as('RECRUITER'),
+        { ...body, clientFieldAnswers: { [F_TEXT]: 'Yes', [ARCHIVED]: 'old' } },
+        ask,
+      );
+      expect(update).toHaveBeenCalledWith({
+        where: { id: SUBMISSION },
+        data: {
+          clientFieldAnswers: [
+            {
+              fieldId: F_TEXT,
+              label: 'Notice served',
+              type: 'TEXT',
+              value: 'Yes',
+            },
+          ],
+        },
+      });
+    });
+
+    it('writes nothing when the client has no live fields', async () => {
+      withFields([]);
+      const res = await screened.createScreened(
+        as('RECRUITER'),
+        { ...body, clientFieldAnswers: { [ARCHIVED]: 'x' } },
+        ask,
+      );
+      expect(update).not.toHaveBeenCalled();
+      expect(res.clientFieldAnswers).toEqual([]);
+    });
+
+    it('writes nothing when only optional fields exist and none is answered', async () => {
+      withFields([fields[1]]);
+      const res = await screened.createScreened(as('RECRUITER'), body, ask);
+      expect(update).not.toHaveBeenCalled();
+      expect(res.clientFieldAnswers).toEqual([]);
+    });
+
+    it('skips the client fields on a path that does not ask them (vendor portal, job applications)', async () => {
+      withFields(fields);
+      const res = await screened.createScreened(as('RECRUITER'), body, {
+        requireInterested: true,
+      });
+      expect(update).not.toHaveBeenCalled();
+      // Only `create`'s own requirement read ran.
+      expect(prisma.requirement.findFirst).toHaveBeenCalledTimes(1);
+      expect(res.stage).toBe('INTERESTED');
+    });
+
+    it('is not reached for a requirement out of scope (create refuses it first)', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        screened.createScreened(as('RECRUITER'), body, ask),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.requirement.findFirst).toHaveBeenCalledTimes(1);
+      expect(update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('stored client field answers on a read (T-2457)', () => {
+    it('reads the stored answers back, and none for an old row', async () => {
+      const answers = [
+        { fieldId: 'f', label: 'Shift', type: 'CHOICE', value: 'Day' },
+      ];
+      prisma.submission.findFirst.mockResolvedValueOnce({
+        ...row(),
+        clientFieldAnswers: answers,
+      });
+      expect(
+        (await service.findOne(as('BOSS'), SUBMISSION)).clientFieldAnswers,
+      ).toEqual(answers);
+      prisma.submission.findFirst.mockResolvedValueOnce(row());
+      expect(
+        (await service.findOne(as('BOSS'), SUBMISSION)).clientFieldAnswers,
+      ).toEqual([]);
     });
   });
 

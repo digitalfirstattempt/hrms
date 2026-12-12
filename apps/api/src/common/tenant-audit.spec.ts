@@ -54,6 +54,7 @@ const AUDITED: Record<string, number> = {
   'clients/client-rate-escalations.service.ts': 2,
   'clients/client-site-billing.service.ts': 1,
   'clients/client-submission-fields.service.ts': 4,
+  'clients/client-custom-fields.service.ts': 1,
   'clients/clients.service.ts': 22,
   'clients/contract-expiry.ts': 2,
   'clients/fee-revisions.service.ts': 11,

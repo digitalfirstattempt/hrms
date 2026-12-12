@@ -25,6 +25,7 @@ import {
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { RESUME_MIME_TYPES } from '../../candidates/resume-file.js';
+import { ClientCustomFieldResponse } from '../../clients/dto/client-custom-fields.dto.js';
 import { FeeSlabBody } from '../../clients/dto/client-commercial.response.js';
 
 /** The JD file's details (T-2151); the file itself is `GET /requirements/:id/jd-file`. */
@@ -59,6 +60,10 @@ export class RequirementFeeClientSummary extends RequirementClientSummary {
   /** The extra candidate fields the client requires before a candidate is put forward (T-2322). Every role reads it, read-only. */
   @ApiProperty({ enum: CLIENT_SUBMISSION_FIELDS, isArray: true })
   requiredSubmissionFields: string[];
+
+  /** The client's own questions asked when a candidate is put forward (T-2457, D-22457): live ones in form order, every role. */
+  @ApiProperty({ type: [ClientCustomFieldResponse] })
+  submissionCustomFields: ClientCustomFieldResponse[];
 
   /** The one-time sourcing fee in paise; null when it is a percent or none. Fee roles only. */
   @ApiPropertyOptional({ type: Number, nullable: true })

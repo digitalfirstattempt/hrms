@@ -2,6 +2,7 @@ import { inAgency } from '../common/agency.js';
 import {
   applyLinkPath,
   canManageJobApplications,
+  CLIENT_CUSTOM_FIELDS_MAX,
   CLIENT_NOT_APPROVED_FOR_REQUIREMENT,
   canSeeRequirementFee,
   canSeeRequirementHistory,
@@ -83,6 +84,10 @@ import {
   statusAfterEdit,
 } from './requirement-commercial.js';
 import { notifyActivity } from '../common/activity-notice.js';
+import {
+  CLIENT_CUSTOM_FIELD_ORDER,
+  CLIENT_CUSTOM_FIELD_SELECT,
+} from '../clients/client-custom-field-select.js';
 import { audienceIds } from '../common/notification-audience.js';
 
 /** `name` words the approval notice; a caller without one (a job) is named "Someone". */
@@ -200,6 +205,13 @@ export function requirementSelect(caller: Pick<Caller, 'role'>) {
         name: true,
         // What the client requires of a candidate before a submission (T-2322): every role, read-only.
         requiredSubmissionFields: true,
+        // The client's own questions asked when a candidate is put forward (T-2457, D-22457): live ones, form order.
+        submissionCustomFields: {
+          where: { archivedAt: null },
+          select: CLIENT_CUSTOM_FIELD_SELECT,
+          orderBy: CLIENT_CUSTOM_FIELD_ORDER,
+          take: CLIENT_CUSTOM_FIELDS_MAX,
+        },
         sourcingFeePaise: fee,
         sourcingFeeBasisPoints: fee,
         sourcingFeeCtcBasis: fee,
