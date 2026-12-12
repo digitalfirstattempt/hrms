@@ -12,7 +12,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, interviewTimeValue } from "@/lib/datetime";
 import { rupeeInputToPaise } from "@/lib/money";
 import { wholeOrNull } from "@/lib/number-input";
-import { interviewProblem } from "../pipeline/_components/interested-flow";
+import { clientAnswersBody, clientFieldErrors, clientFieldsOf, interviewProblem } from "../pipeline/_components/interested-flow";
 import type { CreateSubmissionBody, Submission } from "../pipeline/_components/queries";
 import type { CreateCandidateContactBody } from "./queries";
 
@@ -40,6 +40,8 @@ export type StatusChoice = {
   /** The requirement picked with `RequirementPicker`; its `requiredFields` are the client's. */
   requirement: PickerOption | null;
   answers: Record<string, string>;
+  /** Answers to the picked requirement's client's own submission fields, by field id (T-2457). */
+  clientAnswers: Record<string, string>;
   interviewDay: string;
   interviewTime: string;
   interviewMode: InterviewMode | "";
@@ -51,6 +53,7 @@ export const EMPTY_STATUS_CHOICE: StatusChoice = {
   reason: "",
   requirement: null,
   answers: {},
+  clientAnswers: {},
   interviewDay: "",
   interviewTime: "",
   interviewMode: "",
@@ -99,10 +102,17 @@ export function statusProblems(choice: StatusChoice, missing: readonly ClientSub
   }
   const fields = missingFieldsSentence(missing);
   if (fields) problems.requiredFields = fields;
+  // The client's own fields (T-2457): a required one unanswered or an answer of the wrong kind, under `clientFields.<id>`.
+  for (const [id, problem] of Object.entries(clientFieldErrors(clientFieldsOf(choice.requirement), choice.clientAnswers))) {
+    problems[`${CLIENT_FIELD_PROBLEM}${id}`] = problem;
+  }
   const interview = interviewProblem(choice.interviewDay, choice.interviewTime, choice.interviewMode);
   if (interview) problems.interview = interview;
   return problems;
 }
+
+/** The prefix of a client field's key in `statusProblems` (`clientFields.<field id>`). */
+export const CLIENT_FIELD_PROBLEM = "clientFields.";
 
 /** The contact the status is logged as, or `null` for `unset`. */
 export function statusContactBody(choice: StatusChoice): CreateCandidateContactBody | null {
@@ -122,6 +132,7 @@ export function statusSubmissionBody(candidateId: string, choice: StatusChoice):
     answers: Object.entries(choice.answers)
       .filter(([, answer]) => answer.trim())
       .map(([questionId, answer]) => ({ questionId, answer })),
+    clientFieldAnswers: clientAnswersBody(clientFieldsOf(choice.requirement), choice.clientAnswers),
     ...(booking ? { interviewAt: interviewTimeValue(choice.interviewDay, choice.interviewTime), interviewMode: choice.interviewMode || null } : {}),
   };
 }
@@ -192,6 +203,9 @@ export async function saveStatus(
   }
   const body = statusSubmissionBody(candidateId, choice);
   if (!body) return { ok: true, submission: null };
+  // A required client field left blank or a wrong answer (T-2457) is refused before the request; the API checks it again.
+  const clientProblem = Object.values(clientFieldErrors(clientFieldsOf(choice.requirement), choice.clientAnswers))[0];
+  if (clientProblem) return { ok: false, message: clientProblem, progress: { logged } };
   try {
     return { ok: true, submission: await deps.createSubmission(body) };
   } catch (e) {

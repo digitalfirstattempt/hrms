@@ -1,6 +1,7 @@
 "use client";
 
 import { CONTACT_CHANNEL_LABEL, CONTACT_CHANNELS, CONTACT_NOTE_MAX } from "@fa/shared";
+import { ClientFieldInputs } from "@/components/patterns/client-field-inputs";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { PrescreenAnswers } from "@/components/patterns/prescreen-answers";
@@ -9,7 +10,17 @@ import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { InterviewInputs } from "../pipeline/_components/interview-inputs";
-import { CANDIDATE_STATUS_LABEL, CANDIDATE_STATUSES, type StatusChoice } from "./candidate-status";
+import { clientFieldsOf } from "../pipeline/_components/interested-flow";
+import { CANDIDATE_STATUS_LABEL, CANDIDATE_STATUSES, CLIENT_FIELD_PROBLEM, type StatusChoice } from "./candidate-status";
+
+/** The client field sentences of `problems`, by field id. */
+function clientFieldProblems(problems: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(problems)
+      .filter(([key]) => key.startsWith(CLIENT_FIELD_PROBLEM))
+      .map(([key, problem]) => [key.slice(CLIENT_FIELD_PROBLEM.length), problem]),
+  );
+}
 
 /**
  * The status part of the wizard's "Source and resume" step (T-2442, D-22442, CH-31): Interested or Not interested, as
@@ -86,11 +97,20 @@ export function CandidateStatusFields({
           <RequirementPicker
             required
             selected={requirement}
-            onSelect={(chosen) => onChange({ requirement: chosen, answers: {} })}
+            onSelect={(chosen) => onChange({ requirement: chosen, answers: {}, clientAnswers: {} })}
             error={problems.requirement}
           />
           {requirement && <RequiredFieldsNote fields={requirement.requiredFields ?? []} />}
           {problems.requiredFields && <ErrorNote tone="warning">{problems.requiredFields}</ErrorNote>}
+          {requirement && (
+            <ClientFieldInputs
+              idPrefix="status"
+              fields={clientFieldsOf(requirement)}
+              answers={value.clientAnswers}
+              errors={clientFieldProblems(problems)}
+              onChange={(fieldId, answer) => onChange({ clientAnswers: { ...value.clientAnswers, [fieldId]: answer } })}
+            />
+          )}
           <PrescreenAnswers requirementId={requirement?.id ?? null} answers={value.answers} onChange={(answers) => onChange({ answers })} showErrors={showErrors} />
           {requirement && (
             <InterviewInputs

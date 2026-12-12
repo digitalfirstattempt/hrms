@@ -263,3 +263,46 @@ describe("saveStatus", () => {
     expect(result.ok ? "" : result.message).toBeTruthy();
   });
 });
+
+describe("client's own submission fields in the wizard (T-2457)", () => {
+  const FIELDS = [
+    { id: "f1", label: "Notice served", type: "TEXT" as const, options: [], required: true },
+    { id: "f2", label: "Years", type: "NUMBER" as const, options: [], required: false },
+  ];
+  const WITH_FIELDS: PickerOption = { ...REQ, requiredFields: [], clientFields: FIELDS };
+  const asked = (clientAnswers: Record<string, string>) => interested({ requirement: WITH_FIELDS, clientAnswers });
+
+  it("starts with no answers", () => {
+    expect(EMPTY_STATUS_CHOICE.clientAnswers).toEqual({});
+  });
+
+  it("names a missing required field and a wrong answer under clientFields.<id>", () => {
+    expect(statusProblems(asked({ f2: "ten" }), [])).toEqual({
+      "clientFields.f1": 'Answer "Notice served".',
+      "clientFields.f2": 'Enter a number for "Years".',
+    });
+    expect(statusProblems(asked({ f1: "Yes" }), [])).toEqual({});
+  });
+
+  it("asks nothing of a requirement whose client has no fields, nor for other statuses", () => {
+    expect(statusProblems(interested({ requirement: { ...REQ, requiredFields: [] } }), [])).toEqual({});
+    expect(statusProblems({ ...asked({}), status: "unset" }, [])).toEqual({});
+  });
+
+  it("sends the trimmed answers to this client's fields only", () => {
+    expect(statusSubmissionBody("c1", asked({ f1: " Yes ", f2: "", gone: "x" }))?.clientFieldAnswers).toEqual({ f1: "Yes" });
+    expect(statusSubmissionBody("c1", asked({}))?.clientFieldAnswers).toBeUndefined();
+  });
+
+  it("saveStatus sends the answers with the submission", async () => {
+    const d = { logContact: vi.fn().mockResolvedValue({}), createSubmission: vi.fn().mockResolvedValue(SUBMISSION) };
+    expect(await saveStatus(d, "c1", asked({ f1: "Yes", f2: "3" }))).toEqual({ ok: true, submission: SUBMISSION });
+    expect(d.createSubmission.mock.calls[0]?.[0]).toMatchObject({ clientFieldAnswers: { f1: "Yes", f2: "3" } });
+  });
+
+  it("saveStatus stops before the submission when a required field is blank, keeping the logged contact", async () => {
+    const d = { logContact: vi.fn().mockResolvedValue({}), createSubmission: vi.fn() };
+    expect(await saveStatus(d, "c1", asked({ f1: "  " }))).toEqual({ ok: false, message: 'Answer "Notice served".', progress: { logged: "INTERESTED" } });
+    expect(d.createSubmission).not.toHaveBeenCalled();
+  });
+});

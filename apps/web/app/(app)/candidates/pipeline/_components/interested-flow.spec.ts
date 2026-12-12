@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { CONTACT_OUTCOMES, ROLES } from "@fa/shared";
-import { addToRequirementShown, fieldInputsBody, flowStep, interviewProblem, mayAddToRequirement, missingFieldsOf, stepShown, toSubmissionFieldCandidate } from "./interested-flow";
+import {
+  addToRequirementShown,
+  clientAnswerRows,
+  clientAnswersBody,
+  clientFieldErrors,
+  clientFieldsAnswered,
+  clientFieldsOf,
+  fieldInputsBody, flowStep, interviewProblem, mayAddToRequirement, missingFieldsOf, stepShown, toSubmissionFieldCandidate } from "./interested-flow";
 
 const EMPTY = {
   currentCtcPaise: null,
@@ -181,5 +188,62 @@ describe("interviewProblem (T-2442)", () => {
   it("refuses a time or a mode without a date", () => {
     expect(interviewProblem("", "10:30", "")).toBe("Give the interview date, or clear the time and mode.");
     expect(interviewProblem("", "", "VIDEO")).toBe("Give the interview date, or clear the time and mode.");
+  });
+});
+
+describe("client's own submission fields (T-2457)", () => {
+  const fields = [
+    { id: "a", label: "Notice served", type: "TEXT" as const, options: [], required: true },
+    { id: "b", label: "Years", type: "NUMBER" as const, options: [], required: false },
+    { id: "c", label: "Free from", type: "DATE" as const, options: [], required: false },
+    { id: "d", label: "Shift", type: "CHOICE" as const, options: ["Day"], required: true },
+  ];
+
+  it("reads the fields off the picked requirement, none before a pick or for a client without any", () => {
+    expect(clientFieldsOf(null)).toEqual([]);
+    expect(clientFieldsOf(undefined)).toEqual([]);
+    expect(clientFieldsOf({ id: "r", title: "Cook", detail: "" })).toEqual([]);
+    expect(clientFieldsOf({ id: "r", title: "Cook", detail: "", clientFields: fields })).toBe(fields);
+  });
+
+  it("names each missing required field and each answer that does not fit", () => {
+    expect(clientFieldErrors(fields, { b: "x", c: "2027-02-30", d: "Night" })).toEqual({
+      a: 'Answer "Notice served".',
+      b: 'Enter a number for "Years".',
+      c: 'Enter a date for "Free from".',
+      d: 'Choose one of the options for "Shift".',
+    });
+    expect(clientFieldErrors(fields, { a: "Yes", d: "Day" })).toEqual({});
+    expect(clientFieldErrors([], {})).toEqual({});
+  });
+
+  it("is answered only when every required field has a non-blank answer", () => {
+    expect(clientFieldsAnswered(fields, { a: "Yes" })).toBe(false);
+    expect(clientFieldsAnswered(fields, { a: " ", d: "Day" })).toBe(false);
+    expect(clientFieldsAnswered(fields, { a: "Yes", d: "Day" })).toBe(true);
+    expect(clientFieldsAnswered([], {})).toBe(true);
+  });
+
+  it("sends the trimmed answers to this client's fields only, or nothing", () => {
+    expect(clientAnswersBody(fields, { a: " Yes ", b: "", old: "x" })).toEqual({ a: "Yes" });
+    expect(clientAnswersBody(fields, { b: "  " })).toBeUndefined();
+    expect(clientAnswersBody([], { a: "Yes" })).toBeUndefined();
+  });
+});
+
+describe("clientAnswerRows (T-2457)", () => {
+  it("prints a date as a business date and the rest as given, in stored order", () => {
+    expect(
+      clientAnswerRows([
+        { fieldId: "a", label: "Free from", type: "DATE", value: "2026-10-09" },
+        { fieldId: "b", label: "Shift", type: "CHOICE", value: "Night" },
+        { fieldId: "c", label: "Years", type: "NUMBER", value: "4.5" },
+      ]),
+    ).toEqual([
+      { label: "Free from", value: "9 Oct 2026" },
+      { label: "Shift", value: "Night" },
+      { label: "Years", value: "4.5" },
+    ]);
+    expect(clientAnswerRows([])).toEqual([]);
   });
 });

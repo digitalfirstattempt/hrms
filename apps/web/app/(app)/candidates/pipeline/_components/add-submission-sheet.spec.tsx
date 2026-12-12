@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   upload: vi.fn(),
   required: [] as string[],
+  clientFields: [] as unknown[],
   outcome: "INTERESTED" as string,
   candidate: undefined as Record<string, unknown> | undefined,
   fieldsFor: [] as (string | null)[],
@@ -81,7 +82,7 @@ vi.mock("@/components/patterns/requirement-picker", () => ({
   RequirementPicker: ({ onSelect, clientId }: { onSelect: (o: unknown) => void; clientId?: string }) => {
     mocks.clientIds.push(clientId);
     return (
-      <button type="button" onClick={() => onSelect({ id: "req1", title: "Cook", detail: "", requiredFields: mocks.required })}>
+      <button type="button" onClick={() => onSelect({ id: "req1", title: "Cook", detail: "", requiredFields: mocks.required, clientFields: mocks.clientFields })}>
         Pick requirement
       </button>
     );
@@ -94,6 +95,7 @@ beforeEach(() => {
   mocks.update.mockReset().mockResolvedValue({});
   mocks.upload.mockReset().mockResolvedValue({});
   mocks.required = [];
+  mocks.clientFields = [];
   mocks.outcome = "INTERESTED";
   mocks.candidate = { ...EMPTY_CANDIDATE };
   mocks.fieldsFor = [];
@@ -350,5 +352,65 @@ describe("AddSubmissionSheet guided Interested flow (T-2356)", () => {
     await user.click(screen.getByRole("button", { name: "Pick client" }));
     await user.click(screen.getByRole("button", { name: "Pick requirement" }));
     expect(screen.getByRole("button", { name: "Add to requirement" }).hasAttribute("disabled")).toBe(true);
+  });
+});
+
+describe("AddSubmissionSheet client's own submission fields (T-2457)", () => {
+  const notice = { id: "f1", label: "Notice served", type: "TEXT", options: [], required: true };
+  const years = { id: "f2", label: "Years in sales", type: "NUMBER", options: [], required: false };
+  const free = { id: "f3", label: "Free from", type: "DATE", options: [], required: false };
+  const shift = { id: "f4", label: "Shift", type: "CHOICE", options: ["Day", "Night"], required: false };
+
+  it("shows the picked requirement's client fields with the required one marked, none before the pick", async () => {
+    mocks.clientFields = [notice, years, free, shift];
+    const user = userEvent.setup();
+    show();
+    expect(screen.queryByText("This client asks")).toBeNull();
+    await pickAll(user);
+    expect(screen.getByText("This client asks")).toBeTruthy();
+    expect(screen.getByLabelText(/Notice served/)).toBeTruthy();
+    expect(screen.getByLabelText(/Years in sales/)).toBeTruthy();
+    expect((screen.getByLabelText(/Free from/) as HTMLInputElement).type).toBe("date");
+    expect(screen.getByText("Shift")).toBeTruthy();
+  });
+
+  it("shows nothing when the client has no fields", async () => {
+    const user = userEvent.setup();
+    show();
+    await pickAll(user);
+    expect(screen.queryByText("This client asks")).toBeNull();
+  });
+
+  it("keeps Add off until the required field is answered, then sends the answers", async () => {
+    mocks.clientFields = [notice, years];
+    const user = userEvent.setup();
+    show();
+    await pickAll(user);
+    const add = screen.getByRole("button", { name: "Add to pipeline" }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    await user.type(screen.getByLabelText(/Notice served/), "  30 days ");
+    expect(add.disabled).toBe(false);
+    await user.click(add);
+    expect(mocks.mutate.mock.calls[0]?.[0]).toMatchObject({ requirementId: "req1", clientFieldAnswers: { f1: "30 days" } });
+  });
+
+  it("refuses an answer that does not fit its type, without sending", async () => {
+    mocks.clientFields = [notice, years];
+    const user = userEvent.setup();
+    show();
+    await pickAll(user);
+    await user.type(screen.getByLabelText(/Notice served/), "Yes");
+    await user.type(screen.getByLabelText(/Years in sales/), "ten");
+    await user.click(screen.getByRole("button", { name: "Add to pipeline" }));
+    expect(screen.getByText('Enter a number for "Years in sales".')).toBeTruthy();
+    expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
+  it("sends no answers when the client has no fields", async () => {
+    const user = userEvent.setup();
+    show();
+    await pickAll(user);
+    await user.click(screen.getByRole("button", { name: "Add to pipeline" }));
+    expect(mocks.mutate.mock.calls[0]?.[0].clientFieldAnswers).toBeUndefined();
   });
 });

@@ -12,7 +12,8 @@ vi.mock("@/lib/api/client", () => ({ api }));
 
 const ok = (data: unknown) => ({ data, error: undefined, response: { ok: true, status: 200 } });
 const refused = (statusCode: number, message: string) => ({ data: undefined, error: { statusCode, message }, response: { ok: false, status: statusCode } });
-const requirement = (n: number) => ({ id: `r${n}`, title: `Deepa Role ${n}`, code: n, client: { name: "Deepa Traders", requiredSubmissionFields: ["PAN"] } });
+const SHIFT = { id: "f1", label: "Shift", type: "CHOICE", options: ["Day"], required: true, position: 0 };
+const requirement = (n: number) => ({ id: `r${n}`, title: `Deepa Role ${n}`, code: n, client: { name: "Deepa Traders", requiredSubmissionFields: ["PAN"], submissionCustomFields: [SHIFT] } });
 const page = (pageNo: number, total: number, ids: number[]) => ({ items: ids.map(requirement), page: pageNo, pageSize: 8, total });
 
 function renderPicker(props: { clientId?: string; selected?: PickerOption | null } = {}) {
@@ -67,6 +68,13 @@ describe("RequirementPicker", () => {
     const { onSelect } = renderPicker();
     fireEvent.click(await screen.findByRole("button", { name: /Deepa Role 1/ }));
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "r1", title: "Deepa Role 1", requiredFields: ["PAN"] }));
+  });
+
+  it("passes the client's own submission fields with the choice (T-2457)", async () => {
+    api.GET.mockResolvedValue(ok(page(1, 1, [1])));
+    const { onSelect } = renderPicker();
+    fireEvent.click(await screen.findByRole("button", { name: /Deepa Role 1/ }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "r1", clientFields: [SHIFT] }));
   });
 
   it("names the chosen requirement when no loaded page holds it", async () => {
