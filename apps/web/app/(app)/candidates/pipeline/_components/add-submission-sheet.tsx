@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   CANDIDATE_SKILLS_MAX,
+  CLIENT_NOT_APPROVED_FOR_REQUIREMENT,
   CLIENT_SUBMISSION_FIELD_LABEL,
   PIPELINE_GATE_OUTCOME,
   notInterestedMessage,
@@ -26,7 +27,9 @@ import { interviewTimeValue, todayInIndia } from "@/lib/datetime";
 import { useCan } from "@/lib/permissions";
 import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { useUpdateCandidate, useUploadResume } from "../../_components/queries";
-import { fieldInputsBody, flowStep, interviewProblem, missingFieldsOf, stepShown, type FieldInputs } from "./interested-flow";
+import { InlineClientForm } from "./inline-client-form";
+import { InlineRequirementForm } from "./inline-requirement-form";
+import { clientSource, fieldInputsBody, flowStep, interviewProblem, missingFieldsOf, showAddClient, showAddRequirement, stepShown, type FieldInputs } from "./interested-flow";
 import { InterviewInputs } from "./interview-inputs";
 import { useCandidateFields, useCandidateOptions, useCreateSubmission, useDuplicateCheck, type Submission } from "./queries";
 
@@ -35,8 +38,9 @@ type FixedCandidate = { id: string; name: string };
 
 /**
  * "Add to pipeline" / "Add to requirement": put a candidate forward for an open requirement, picking the client first, then
- * its requirement (T-2356, D-22356). Someone who may not read clients (a Recruiter: `GET /clients` answers 403) has no
- * client step and picks from their own open requirements, which name the client (T-2395). The client's mandatory fields the candidate lacks are asked here and saved on the
+ * its requirement (T-2356, D-22356). Every role picks the client (T-2459, D-22459): someone who may not read clients (a
+ * Recruiter) picks from the clients of their open requirements; Add client and Add requirement are inline for those who may
+ * create them. The client's mandatory fields the candidate lacks are asked here and saved on the
  * candidate first; an optional interview date books round 1 with the submission. They start at Interested.
  */
 export function AddSubmissionSheet({
@@ -50,7 +54,9 @@ export function AddSubmissionSheet({
   onSaved: (submission: Submission) => void;
   candidate?: FixedCandidate;
 }) {
-  const pickClient = useCan("clients", "view");
+  const canViewClients = useCan("clients", "view");
+  const canCreateClients = useCan("clients", "create");
+  const canCreateRequirements = useCan("requirements", "create");
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
@@ -58,11 +64,20 @@ export function AddSubmissionSheet({
           <SheetTitle>{candidate ? "Add to requirement" : "Add to pipeline"}</SheetTitle>
           <SheetDescription>
             {candidate
-              ? `Put ${candidate.name} forward: ${pickClient ? "pick the client, then the requirement" : "pick the requirement"}. Add an interview date to schedule round 1.`
-              : "Put a candidate forward for an open requirement. They start at Interested."}
+              ? `Put ${candidate.name} forward: pick the client, then the requirement. Add an interview date to schedule round 1.`
+              : "Put a candidate forward: pick the client, then its open requirement. They start at Interested."}
           </SheetDescription>
         </SheetHeader>
-        {open && <AddForm fixed={candidate} pickClient={pickClient} onCancel={() => onOpenChange(false)} onSaved={onSaved} />}
+        {open && (
+          <AddForm
+            fixed={candidate}
+            canViewClients={canViewClients}
+            canCreateClients={canCreateClients}
+            canCreateRequirements={canCreateRequirements}
+            onCancel={() => onOpenChange(false)}
+            onSaved={onSaved}
+          />
+        )}
       </SheetContent>
     </Sheet>
   );
@@ -70,13 +85,17 @@ export function AddSubmissionSheet({
 
 function AddForm({
   fixed,
-  pickClient,
+  canViewClients,
+  canCreateClients,
+  canCreateRequirements,
   onCancel,
   onSaved,
 }: {
   fixed?: FixedCandidate;
-  /** False for someone who may not read clients: the client step is left out. */
-  pickClient: boolean;
+  /** False for someone who may not read clients: the client step lists the clients of their open requirements. */
+  canViewClients: boolean;
+  canCreateClients: boolean;
+  canCreateRequirements: boolean;
   onCancel: () => void;
   onSaved: (submission: Submission) => void;
 }) {
@@ -86,6 +105,9 @@ function AddForm({
   const [candidate, setCandidate] = useState<PickerOption | null>(fixed ? { id: fixed.id, title: fixed.name, detail: "" } : null);
   const [client, setClient] = useState<PickerOption | null>(null);
   const [requirement, setRequirement] = useState<PickerOption | null>(null);
+  // Inline Add client / Add requirement (T-2459): which form is open, and whether the chosen client still waits for approval.
+  const [adding, setAdding] = useState<"client" | "requirement" | null>(null);
+  const [clientPending, setClientPending] = useState(false);
   const [errors, setErrors] = useState<{ candidate?: string; client?: string; requirement?: string; interview?: string }>({});
   // Answers to the chosen requirement's pre-screening questions (T-888), by question id.
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -106,7 +128,7 @@ function AddForm({
   // The candidate-only check decides whether the next steps show; it does not reload when a requirement is chosen.
   const gate = useDuplicateCheck(candidate?.id ?? null, null).data;
   const interested = gate?.lastContactOutcome === PIPELINE_GATE_OUTCOME;
-  const step = flowStep({ candidateId: candidate?.id ?? null, interested, clientId: client?.id ?? null, requirementId: requirement?.id ?? null, clientStep: pickClient });
+  const step = flowStep({ candidateId: candidate?.id ?? null, interested, clientId: client?.id ?? null, requirementId: requirement?.id ?? null });
   const candidateFields = useCandidateFields(requirement ? (candidate?.id ?? null) : null);
   const missing = requirement ? missingFieldsOf(candidateFields.data, requirement.requiredFields ?? []) : [];
   // T-2057: only a candidate whose latest contact is Interested can be put forward; the API refuses the rest too.
@@ -114,17 +136,37 @@ function AddForm({
   const blocked = duplicates?.joined || notInterested || (requirement !== null && duplicates?.alreadyOnThisJob);
   const pending = saving || create.isPending;
 
+  const chooseClient = (chosen: PickerOption | null, pending: boolean) => {
+    setClient(chosen);
+    setClientPending(pending);
+    setAdding(null);
+    setRequirement(null);
+    setRefused(null);
+    setAnswers({});
+    setTried(false);
+  };
+
+  const chooseRequirement = (chosen: PickerOption | null) => {
+    setRequirement(chosen);
+    setAdding(null);
+    setRefused(null);
+    setAnswers({});
+    setInputs({});
+    setFieldErrors({});
+    setTried(false);
+  };
+
   const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const interviewError = interviewProblem(interviewDay, interviewTime, interviewMode);
     setErrors({
       candidate: candidate ? undefined : "Choose a candidate.",
-      client: client || !pickClient ? undefined : "Choose a client.",
+      client: client ? undefined : "Choose a client.",
       requirement: requirement ? undefined : "Choose a requirement.",
       interview: interviewError,
     });
     setTried(true);
-    if (!candidate || (pickClient && !client) || !requirement || !interested || interviewError) return;
+    if (!candidate || !client || !requirement || !interested || interviewError) return;
     // The API enforces the same rules; this only saves a round trip. Wait for the questions and the candidate before sending.
     if (!questions.data || firstUnanswered(questions.data.items, answers) || missing === null) return;
     const fields = fieldInputsBody(missing, inputs);
@@ -186,34 +228,43 @@ function AddForm({
         />
       )}
       {gate && !interested && <ErrorNote>{notInterestedMessage(gate.lastContactOutcome)}</ErrorNote>}
-      {pickClient && stepShown(step, "client") && (
-        <ClientPicker
-          selected={client}
-          onSelect={(chosen) => {
-            setClient(chosen);
-            setRequirement(null);
-            setRefused(null);
-            setAnswers({});
-            setTried(false);
-          }}
-          error={errors.client}
-        />
+      {stepShown(step, "client") && (
+        <div className="grid gap-2">
+          <ClientPicker
+            source={clientSource(canViewClients)}
+            selected={client}
+            onSelect={(chosen) => {
+              chooseClient(chosen, false);
+            }}
+            error={errors.client}
+          />
+          {showAddClient(canCreateClients) &&
+            (adding === "client" ? (
+              <InlineClientForm
+                onCreated={(created) => chooseClient({ id: created.id, title: created.title, detail: created.detail }, !created.approved)}
+                onCancel={() => setAdding(null)}
+              />
+            ) : (
+              <Button type="button" variant="link" size="sm" className="justify-self-start px-0" onClick={() => setAdding("client")}>
+                Add client
+              </Button>
+            ))}
+        </div>
       )}
-      {stepShown(step, "requirement") && (client || !pickClient) && (
-        <RequirementPicker
-          key={client?.id ?? "all"}
-          clientId={client?.id}
-          selected={requirement}
-          onSelect={(chosen) => {
-            setRequirement(chosen);
-            setRefused(null);
-            setAnswers({});
-            setInputs({});
-            setFieldErrors({});
-            setTried(false);
-          }}
-          error={errors.requirement}
-        />
+      {stepShown(step, "requirement") && client && (
+        <div className="grid gap-2">
+          <RequirementPicker key={client.id} clientId={client.id} selected={requirement} onSelect={chooseRequirement} error={errors.requirement} />
+          {showAddRequirement(canCreateRequirements, client !== null) &&
+            (clientPending ? (
+              <ErrorNote tone="warning">{CLIENT_NOT_APPROVED_FOR_REQUIREMENT}</ErrorNote>
+            ) : adding === "requirement" ? (
+              <InlineRequirementForm clientId={client.id} onCreated={chooseRequirement} onCancel={() => setAdding(null)} />
+            ) : (
+              <Button type="button" variant="link" size="sm" className="justify-self-start px-0" onClick={() => setAdding("requirement")}>
+                Add requirement
+              </Button>
+            ))}
+        </div>
       )}
       {stepShown(step, "details") && requirement && <RequiredFieldsNote fields={requirement.requiredFields ?? []} />}
       {stepShown(step, "details") && candidateFields.error && <ErrorNote>{errorMessage(candidateFields.error)}</ErrorNote>}

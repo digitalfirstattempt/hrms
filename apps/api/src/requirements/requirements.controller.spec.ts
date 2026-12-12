@@ -1,7 +1,9 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, RequestMethod } from '@nestjs/common';
 import { resolvePermission, type Role } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import type { PermissionsService } from '../permissions/permissions.service.js';
+import { PERMISSION_KEY } from '../permissions/require-permission.decorator.js';
+import type { RequirementClientOptionsService } from './requirement-client-options.service.js';
 import { RequirementsController } from './requirements.controller.js';
 import type { RequirementsService } from './requirements.service.js';
 
@@ -27,6 +29,7 @@ describe('RequirementsController.assignMany', () => {
     unused,
     unused,
     { can } as unknown as PermissionsService,
+    unused,
   );
 
   beforeEach(() => {
@@ -72,6 +75,7 @@ describe('RequirementsController.unassignMany', () => {
     unused,
     unused,
     { can } as unknown as PermissionsService,
+    unused,
   );
 
   beforeEach(() => {
@@ -115,6 +119,7 @@ describe('RequirementsController.create with targets', () => {
     unused,
     unused,
     { can } as unknown as PermissionsService,
+    unused,
   );
   const base = { clientId: id(30), title: 'Deepa', openings: 1 };
 
@@ -176,6 +181,66 @@ describe('bulk send role defaults', () => {
       expect(
         resolvePermission({ role, module: 'vendors', action: 'assign' }),
       ).toBe(vendors);
+    },
+  );
+});
+
+/** `GET /requirements/client-options` (T-2459, D-22459): the client step of Add to pipeline for every role that reads requirements. */
+describe('RequirementsController.clientOptionsOf', () => {
+  const options = vi.fn().mockResolvedValue({ items: [], total: 0 });
+  const unused = undefined as never;
+  const controller = new RequirementsController(
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    { options } as unknown as RequirementClientOptionsService,
+  );
+  const method = RequirementsController.prototype.clientOptionsOf;
+
+  it('passes the session user and the query to the service', async () => {
+    const query = { page: 2, pageSize: 10, q: 'deepa' };
+    await controller.clientOptionsOf(user, query);
+    expect(options).toHaveBeenCalledExactlyOnceWith(user, query);
+  });
+
+  it('is a GET of client-options guarded by requirements view', () => {
+    expect(Reflect.getMetadata('path', method)).toBe('client-options');
+    expect(Reflect.getMetadata('method', method)).toBe(RequestMethod.GET);
+    expect(Reflect.getMetadata(PERMISSION_KEY, method)).toEqual({
+      module: 'requirements',
+      action: 'view',
+      also: [],
+    });
+  });
+
+  it('is declared before `:id`, so client-options is not read as an id', () => {
+    const names = Object.getOwnPropertyNames(RequirementsController.prototype);
+    expect(names.indexOf('clientOptionsOf')).toBeGreaterThan(-1);
+    expect(names.indexOf('clientOptionsOf')).toBeLessThan(
+      names.indexOf('findOne'),
+    );
+  });
+
+  it.each<[Role, boolean]>([
+    ['BOSS', true],
+    ['MANAGER', true],
+    ['TL', true],
+    ['RECRUITER', true],
+    ['ACCOUNTS', false],
+  ])(
+    '%s may call it by default: %s (others get 403 from the permission guard)',
+    (role, allowed) => {
+      expect(
+        resolvePermission({ role, module: 'requirements', action: 'view' }),
+      ).toBe(allowed);
     },
   );
 });

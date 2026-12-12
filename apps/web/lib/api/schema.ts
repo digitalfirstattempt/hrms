@@ -2612,6 +2612,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/client-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequirementsController_clientOptionsOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}": {
         parameters: {
             query?: never;
@@ -15520,6 +15536,17 @@ export interface components {
             page: number;
             pageSize: number;
             totals: components["schemas"]["VacancyCountsResponse"];
+        };
+        RequirementClientOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        RequirementClientOptionPage: {
+            items: components["schemas"]["RequirementClientOption"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         SubmissionCandidateSummary: {
             /** Format: uuid */
@@ -33626,6 +33653,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VacancyInventoryPage"];
+                };
+            };
+        };
+    };
+    RequirementsController_clientOptionsOf: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementClientOptionPage"];
                 };
             };
         };
