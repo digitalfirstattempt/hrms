@@ -37,9 +37,11 @@ import {
   addDays,
   fromDbDate,
   indiaDay,
+  monthStartOf,
   nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
+import { weekStartOf } from '../dashboard/periods.js';
 import {
   LIVE_SUBMISSION,
   SUBMISSION_BRIEF_SELECT,
@@ -57,6 +59,7 @@ import {
   joiningFeeInput,
   REQUIREMENT_FEE_SELECT,
 } from '../invoices/expected-invoice.js';
+import type { JoiningCountsQuery } from './dto/joining-counts.query.js';
 import type { JoiningCountsResponse } from './dto/joining-counts.response.js';
 import type { JoiningPayoutsResponse } from './dto/joining-payouts.response.js';
 import {
@@ -570,6 +573,24 @@ export function joiningsWhere(
   return { AND: filters };
 }
 
+/** The `YYYY-MM` before `month` (T-2463): `2027-01` gives `2026-12`. */
+export function previousMonthOf(month: string): string {
+  return monthStartOf(addDays(`${month}-01`, -1)).slice(0, 7);
+}
+
+/**
+ * The joining ratio of a month (T-2463, D-22463): joined / (joined + not joined + dropped) as a whole percent, rounded
+ * half up, or `null` when the three are all zero (no ratio to show, not 0 %).
+ */
+export function joiningRatio(
+  joined: number,
+  notJoined: number,
+  dropped: number,
+): number | null {
+  const total = joined + notJoined + dropped;
+  return total === 0 ? null : Math.round((joined * 100) / total);
+}
+
 /**
  * Joining dates (T-305, D-037). A joining is scheduled for a candidate at Selected and can be
  * moved; each date change writes a `joining_changes` row. Whether the candidate joined stays a
@@ -610,31 +631,67 @@ export class JoiningsService {
   }
 
   /**
-   * The four numbers of the Joinings KPI strip (T-2434, CH-39). Each is `count` over `joiningsWhere` with the query the
-   * web sends for the card's view (Today, Due for joining, Joined this month, Dropped), so a card equals the list total
-   * for the same caller scope. Today and the month are the India day and month.
+   * The numbers of the Joinings KPI strip (T-2434, CH-39; T-2463, D-22463). Each is `count` over `joiningsWhere` with
+   * the query the web sends for the card's view, so a card equals the list total for the same caller scope. Today and
+   * this week (Monday start) are the India day and week; the month cards count `query.month` (default the India month)
+   * and their change line the month before; the week's change line the week before.
    */
-  async counts(caller: Caller): Promise<JoiningCountsResponse> {
+  async counts(
+    caller: Caller,
+    query: JoiningCountsQuery = {},
+  ): Promise<JoiningCountsResponse> {
     const today = indiaDay(new Date());
-    const [todayCount, pending, joinedThisMonth, dropped] =
-      await this.prisma.$transaction([
-        this.prisma.joining.count({
-          where: joiningsWhere(caller, { from: today, to: today }),
-        }),
-        this.prisma.joining.count({
-          where: joiningsWhere(caller, { status: 'SCHEDULED' }),
-        }),
-        this.prisma.joining.count({
-          where: joiningsWhere(caller, {
-            joined: true,
-            month: today.slice(0, 7),
-          }),
-        }),
-        this.prisma.joining.count({
-          where: joiningsWhere(caller, { dropped: true }),
-        }),
-      ]);
-    return { today: todayCount, pending, joinedThisMonth, dropped };
+    const month = query.month ?? today.slice(0, 7);
+    const lastMonth = previousMonthOf(month);
+    const week = weekStartOf(today);
+    const lastWeek = addDays(week, -7);
+    const count = (filter: JoiningsFilterQuery) =>
+      this.prisma.joining.count({ where: joiningsWhere(caller, filter) });
+    const [
+      todayCount,
+      pending,
+      joinedThisMonth,
+      dropped,
+      thisWeek,
+      notJoinedThisMonth,
+      droppedThisMonth,
+      prevWeek,
+      prevJoined,
+      prevNotJoined,
+      prevDropped,
+    ] = await this.prisma.$transaction([
+      count({ from: today, to: today }),
+      count({ status: 'SCHEDULED' }),
+      count({ joined: true, month }),
+      count({ dropped: true }),
+      count({ from: week, to: addDays(week, 6) }),
+      count({ status: 'NOT_JOINED', month }),
+      count({ status: 'DROPPED', month }),
+      count({ from: lastWeek, to: addDays(lastWeek, 6) }),
+      count({ joined: true, month: lastMonth }),
+      count({ status: 'NOT_JOINED', month: lastMonth }),
+      count({ status: 'DROPPED', month: lastMonth }),
+    ]);
+    return {
+      today: todayCount,
+      thisWeek,
+      pending,
+      joinedThisMonth,
+      notJoinedThisMonth,
+      droppedThisMonth,
+      joiningRatio: joiningRatio(
+        joinedThisMonth,
+        notJoinedThisMonth,
+        droppedThisMonth,
+      ),
+      dropped,
+      previous: {
+        joinedThisMonth: prevJoined,
+        notJoinedThisMonth: prevNotJoined,
+        droppedThisMonth: prevDropped,
+        thisWeek: prevWeek,
+      },
+    };
   }
 
   async findOne(caller: Caller, id: string): Promise<JoiningResponse> {

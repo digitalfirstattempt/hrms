@@ -28,13 +28,14 @@ export function useJoinings(filter: JoiningsFilter, status: JoiningStatus | null
 }
 
 /**
- * The four numbers of the KPI strip (`GET /joinings/counts`, T-2434): the totals of the Today, Due for joining, Joined
- * this month and Dropped views. Under `[joinings, counts]`, so every joinings invalidation refreshes them.
+ * The numbers of the KPI strip (`GET /joinings/counts?month=`, T-2434, T-2463): the totals of the Today, This week, Due
+ * for joining, Joined and Dropped views of `month`, the ratio and the period before. Under `[joinings, counts]`, so every
+ * joinings invalidation refreshes them.
  */
-export function useJoiningCounts(enabled = true) {
+export function useJoiningCounts(month: string, enabled = true) {
   return useQuery({
-    queryKey: [JOININGS, "counts"],
-    queryFn: () => unwrap(api.GET("/joinings/counts")),
+    queryKey: [JOININGS, "counts", month],
+    queryFn: () => unwrap(api.GET("/joinings/counts", { params: { query: { month } } })),
     enabled,
   });
 }

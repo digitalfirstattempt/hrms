@@ -34,8 +34,10 @@ import {
   JoiningsService,
   joiningSelect,
   joiningsReach,
+  joiningRatio,
   joiningsWhere,
   payoutHoldOf,
+  previousMonthOf,
   readsPayoutStatus,
   replacementRequired,
   NOT_REMARK_WRITER,
@@ -859,43 +861,92 @@ describe('JoiningsService.counts (T-2434, CH-39)', () => {
     vi.useRealTimers();
   });
 
-  /** The four `where`s `counts` counted, in card order: today, pending, joined this month, dropped. */
-  async function run(role: Role, counted = [1, 2, 3, 4]) {
+  /**
+   * The eleven `where`s `counts` counted, in order: today, pending, joined (month), dropped (all time), this week, not
+   * joined (month), dropped (month), last week, then joined, not joined and dropped of the month before.
+   */
+  async function run(
+    role: Role,
+    counted = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    month?: string,
+  ) {
     const { prisma } = mock();
     for (const n of counted) prisma.joining.count.mockResolvedValueOnce(n);
-    const result = await service(prisma).counts(caller(role));
+    const result = await service(prisma).counts(
+      caller(role),
+      month ? { month } : undefined,
+    );
     const wheres = prisma.joining.count.mock.calls.map((c) => c[0].where);
     return { prisma, result, wheres };
   }
 
-  it('returns the four numbers it counted, in one transaction of four counts', async () => {
-    const { prisma, result } = await run('BOSS', [5, 6, 7, 8]);
+  it('returns the numbers it counted, in one transaction of eleven counts', async () => {
+    const { prisma, result } = await run(
+      'BOSS',
+      [5, 6, 2, 8, 9, 1, 0, 4, 3, 2, 1],
+    );
     expect(result).toEqual({
+      today: 5,
+      pending: 6,
+      joinedThisMonth: 2,
+      dropped: 8,
+      thisWeek: 9,
+      notJoinedThisMonth: 1,
+      droppedThisMonth: 0,
+      joiningRatio: 67,
+      previous: {
+        thisWeek: 4,
+        joinedThisMonth: 3,
+        notJoinedThisMonth: 2,
+        droppedThisMonth: 1,
+      },
+    });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(prisma.joining.count).toHaveBeenCalledTimes(11);
+    expect(prisma.joining.findMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps the four T-2434 fields with their old meaning', async () => {
+    const { result } = await run('BOSS', [5, 6, 7, 8, 0, 0, 0, 0, 0, 0, 0]);
+    expect(result).toMatchObject({
       today: 5,
       pending: 6,
       joinedThisMonth: 7,
       dropped: 8,
     });
-    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(prisma.joining.count).toHaveBeenCalledTimes(4);
-    expect(prisma.joining.findMany).not.toHaveBeenCalled();
   });
 
-  it('shows zeros as zeros', async () => {
-    const { result } = await run('BOSS', [0, 0, 0, 0]);
+  it('shows zeros as zeros and no ratio when the month has no joined, not joined or dropped row', async () => {
+    const { result } = await run('BOSS', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(result).toEqual({
       today: 0,
       pending: 0,
       joinedThisMonth: 0,
       dropped: 0,
+      thisWeek: 0,
+      notJoinedThisMonth: 0,
+      droppedThisMonth: 0,
+      joiningRatio: null,
+      previous: {
+        thisWeek: 0,
+        joinedThisMonth: 0,
+        notJoinedThisMonth: 0,
+        droppedThisMonth: 0,
+      },
     });
+  });
+
+  it('the ratio counts only the chosen month, never the all-time dropped number', async () => {
+    // joined 0, not joined 0, dropped this month 3 -> 0 %, while the all-time dropped is 50.
+    const { result } = await run('BOSS', [0, 0, 0, 50, 0, 0, 3, 0, 9, 9, 9]);
+    expect(result.joiningRatio).toBe(0);
   });
 
   it.each(ROLES)(
     'a %s counts every card in joiningsReach (a TL plus their onboarding clients) and the live rule',
     async (role) => {
       const { wheres } = await run(role);
-      expect(wheres).toHaveLength(4);
+      expect(wheres).toHaveLength(11);
       for (const where of wheres) {
         expect(where.AND[0]).toEqual(
           role === 'TL'
@@ -914,7 +965,8 @@ describe('JoiningsService.counts (T-2434, CH-39)', () => {
   );
 
   it('Accounts reads no joining through the list scope, so every card is counted over the empty scope', async () => {
-    const { wheres } = await run('ACCOUNTS', [0, 0, 0, 0]);
+    const { wheres } = await run('ACCOUNTS', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(wheres).toHaveLength(11);
     for (const where of wheres) {
       expect(where.AND[0]).toEqual({ submission: { id: { in: [] } } });
     }
@@ -934,9 +986,18 @@ describe('JoiningsService.counts (T-2434, CH-39)', () => {
 
   it('only the Joined card holds JOINED_JOINING, and only the Pending card the Pending status', async () => {
     const { wheres } = await run('BOSS');
-    const [today, pending, joined, dropped] = wheres;
+    const [today, pending, joined, dropped, week, notJoined, droppedMonth] =
+      wheres;
     expect(joined.AND).toContainEqual(JOINED_JOINING);
-    for (const where of [today, pending, dropped]) {
+    expect(wheres[8].AND).toContainEqual(JOINED_JOINING);
+    for (const where of [
+      today,
+      pending,
+      dropped,
+      week,
+      notJoined,
+      droppedMonth,
+    ]) {
       expect(where.AND).not.toContainEqual(JOINED_JOINING);
     }
     expect(pending.AND).toContainEqual(statusFilter('SCHEDULED'));
@@ -962,6 +1023,28 @@ describe('JoiningsService.counts (T-2434, CH-39)', () => {
         await listWhere({ joined: true, month: '2026-11' }),
       );
       expect(wheres[3]).toEqual(await listWhere({ dropped: true }));
+      // 12 Nov 2026 is a Thursday: this week is Mon 9 to Sun 15, last week 2 to 8.
+      expect(wheres[4]).toEqual(
+        await listWhere({ from: '2026-11-09', to: '2026-11-15' }),
+      );
+      expect(wheres[5]).toEqual(
+        await listWhere({ status: 'NOT_JOINED', month: '2026-11' }),
+      );
+      expect(wheres[6]).toEqual(
+        await listWhere({ status: 'DROPPED', month: '2026-11' }),
+      );
+      expect(wheres[7]).toEqual(
+        await listWhere({ from: '2026-11-02', to: '2026-11-08' }),
+      );
+      expect(wheres[8]).toEqual(
+        await listWhere({ joined: true, month: '2026-10' }),
+      );
+      expect(wheres[9]).toEqual(
+        await listWhere({ status: 'NOT_JOINED', month: '2026-10' }),
+      );
+      expect(wheres[10]).toEqual(
+        await listWhere({ status: 'DROPPED', month: '2026-10' }),
+      );
     }
   });
 
@@ -1042,6 +1125,113 @@ describe('JoiningsService.counts (T-2434, CH-39)', () => {
     for (const where of wheres) {
       expect(where.AND).toContainEqual({ submission: LIVE_SUBMISSION });
     }
+  });
+});
+
+describe('JoiningsService.counts: month switch and weeks (T-2463)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function wheresFor(month?: string) {
+    const { prisma } = mock();
+    await service(prisma).counts(caller('BOSS'), month ? { month } : undefined);
+    return prisma.joining.count.mock.calls.map((c) => c[0].where);
+  }
+  const range = (gte: string, lt: string) => ({
+    joiningDate: {
+      gte: new Date(`${gte}T00:00:00.000Z`),
+      lt: new Date(`${lt}T00:00:00.000Z`),
+    },
+  });
+
+  it('counts the chosen month and the month before it; today and the week stay current', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-12T06:00:00.000Z'));
+    const wheres = await wheresFor('2026-08');
+    for (const i of [2, 5, 6]) {
+      expect(wheres[i].AND).toContainEqual(range('2026-08-01', '2026-09-01'));
+    }
+    for (const i of [8, 9, 10]) {
+      expect(wheres[i].AND).toContainEqual(range('2026-07-01', '2026-08-01'));
+    }
+    expect(wheres[0].AND).toContainEqual(range('2026-11-12', '2026-11-13'));
+    expect(wheres[4].AND).toContainEqual(range('2026-11-09', '2026-11-16'));
+  });
+
+  it('defaults the month to the India month (19:00 UTC on 31 December is January in India)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-31T19:00:00.000Z'));
+    const wheres = await wheresFor();
+    expect(wheres[5].AND).toContainEqual(range('2027-01-01', '2027-02-01'));
+    // The month before January 2027 is December 2026.
+    expect(wheres[8].AND).toContainEqual(range('2026-12-01', '2027-01-01'));
+    // Fri 1 Jan 2027: the week runs Mon 28 Dec to Sun 3 Jan, the one before from 21 Dec.
+    expect(wheres[4].AND).toContainEqual(range('2026-12-28', '2027-01-04'));
+    expect(wheres[7].AND).toContainEqual(range('2026-12-21', '2026-12-28'));
+  });
+
+  it('a chosen January compares with December of the year before', async () => {
+    const wheres = await wheresFor('2027-01');
+    expect(wheres[10].AND).toContainEqual(range('2026-12-01', '2027-01-01'));
+  });
+
+  it('a month ends before the first of the next (February in a non-leap year)', async () => {
+    const wheres = await wheresFor('2027-02');
+    expect(wheres[2].AND).toContainEqual(range('2027-02-01', '2027-03-01'));
+    expect(wheres[8].AND).toContainEqual(range('2027-01-01', '2027-02-01'));
+  });
+
+  it('a Sunday belongs to the week that started the Monday before', async () => {
+    vi.useFakeTimers();
+    // Sun 15 Nov 2026, 10:00 India.
+    vi.setSystemTime(new Date('2026-11-15T04:30:00.000Z'));
+    const wheres = await wheresFor();
+    expect(wheres[4].AND).toContainEqual(range('2026-11-09', '2026-11-16'));
+    expect(wheres[7].AND).toContainEqual(range('2026-11-02', '2026-11-09'));
+  });
+
+  it('a Monday starts a new week, in India time (Sun 18:30 UTC is already Monday)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-15T18:30:00.000Z'));
+    const wheres = await wheresFor();
+    expect(wheres[0].AND).toContainEqual(range('2026-11-16', '2026-11-17'));
+    expect(wheres[4].AND).toContainEqual(range('2026-11-16', '2026-11-23'));
+    expect(wheres[7].AND).toContainEqual(range('2026-11-09', '2026-11-16'));
+  });
+
+  it('splits not joined and dropped by status so the two never overlap', async () => {
+    const wheres = await wheresFor('2026-11');
+    expect(wheres[5].AND).toContainEqual(statusFilter('NOT_JOINED'));
+    expect(wheres[5].AND).not.toContainEqual(statusFilter('DROPPED'));
+    expect(wheres[6].AND).toContainEqual(statusFilter('DROPPED'));
+    expect(wheres[6].AND).not.toContainEqual(statusFilter('NOT_JOINED'));
+  });
+});
+
+describe('joiningRatio (T-2463)', () => {
+  it('is null when the month has no joined, not joined or dropped row', () => {
+    expect(joiningRatio(0, 0, 0)).toBeNull();
+  });
+
+  it('rounds to a whole percent, half up', () => {
+    expect(joiningRatio(2, 1, 0)).toBe(67);
+    expect(joiningRatio(1, 3, 2)).toBe(17);
+    expect(joiningRatio(1, 1, 0)).toBe(50);
+    expect(joiningRatio(1, 7, 0)).toBe(13); // 12.5 -> 13
+  });
+
+  it('is 0 with no joined and 100 with only joined', () => {
+    expect(joiningRatio(0, 1, 1)).toBe(0);
+    expect(joiningRatio(4, 0, 0)).toBe(100);
+  });
+});
+
+describe('previousMonthOf (T-2463)', () => {
+  it('steps back one month, across a year end', () => {
+    expect(previousMonthOf('2026-11')).toBe('2026-10');
+    expect(previousMonthOf('2027-01')).toBe('2026-12');
+    expect(previousMonthOf('2026-03')).toBe('2026-02');
   });
 });
 
