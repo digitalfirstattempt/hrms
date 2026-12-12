@@ -44,6 +44,7 @@ import { basisPointsToPercentInput, paiseToRupeeInput } from "@/lib/money";
 import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { ClientPicker } from "@/components/patterns/client-picker";
+import { ClientQuestionsList } from "@/app/(app)/clients/_components/client-questions-inline";
 import { JobDescriptionWriter, type JobDescriptionSource } from "./job-description-writer";
 import { canAssignRequirements, statusChoices, statusNeedsRequest } from "./format";
 import { JdFeeSlabs } from "./jd-fee-slabs";
@@ -389,6 +390,8 @@ export function RequirementWizardForm({
                 error={problem("clientId") ?? undefined}
               />
             )}
+            {/* T-2460: the chosen client's questions, display only (they belong to the client, not this requirement). */}
+            {!requirement && <ClientQuestionsList clientId={client?.id ?? null} />}
             <Field id="title" label="Job title" required error={problem("title")}>
               <Input ref={titleRef} id="title" name="title" required maxLength={160} defaultValue={requirement?.title} placeholder="Customer support executive" autoComplete="off" />
             </Field>

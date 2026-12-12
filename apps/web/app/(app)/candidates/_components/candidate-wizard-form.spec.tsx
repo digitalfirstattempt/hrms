@@ -21,12 +21,20 @@ const mocks = vi.hoisted(() => ({
   // The candidate status (T-2442): the contact and the submission, as promises.
   logContact: vi.fn(),
   createSubmission: vi.fn(),
+  // T-2460: the signed-in role ("Add question" is for the Owner and Managers) and the add-field call.
+  role: "RECRUITER" as string,
+  createField: vi.fn(),
+}));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
+vi.mock("@/app/(app)/clients/_components/client-custom-field-queries", () => ({
+  useCreateClientCustomField: (clientId: string) => ({ mutate: (body: unknown, opts: unknown) => mocks.createField(clientId, body, opts), isPending: false, error: null }),
+  useUpdateClientCustomField: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 }));
 // The picker and the pre-screening questions load from the API; here the picker offers one requirement.
 vi.mock("@/components/patterns/requirement-picker", () => ({
   RequirementPicker: (props: { onSelect: (option: unknown) => void; error?: string }) => (
     <div>
-      <button type="button" onClick={() => props.onSelect({ id: "r1", title: "Accountant", detail: "REQ-0001 · Deepa Textiles", requiredFields: [] })}>
+      <button type="button" onClick={() => props.onSelect({ id: "r1", title: "Accountant", detail: "REQ-0001 · Deepa Textiles", requiredFields: [], clientId: "cl1" })}>
         Pick Accountant
       </button>
       <button type="button" onClick={() => props.onSelect({ id: "r2", title: "Cashier", detail: "REQ-0002 · Deepa Stores", requiredFields: ["currentCtc"] })}>
@@ -85,6 +93,8 @@ beforeEach(() => {
   mocks.fields = [];
   for (const fn of [mocks.create, mocks.upload, mocks.parse, mocks.check, mocks.checkAsync, mocks.toastSuccess, mocks.toastError, mocks.logContact, mocks.createSubmission, onSaved, onBack, onDirty, onCancel]) fn.mockReset();
   mocks.checkAsync.mockResolvedValue(FREE);
+  mocks.role = "RECRUITER";
+  mocks.createField.mockReset();
   mocks.logContact.mockResolvedValue({});
   mocks.createSubmission.mockResolvedValue({ id: "s1", candidate: { name: "Deepa" }, requirement: { title: "Accountant" } });
 });
@@ -754,5 +764,73 @@ describe("CandidateWizardForm candidate status (T-2442)", () => {
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(mocks.upload).toHaveBeenCalledOnce();
+  });
+});
+
+describe("CandidateWizardForm Interested: inline Add question (T-2460)", () => {
+  const night = { id: "f9", label: "Night shifts", type: "TEXT", options: [], required: true, position: 0 };
+
+  function setupStatus() {
+    render(<CandidateWizardForm breadcrumb={[{ label: "Candidates", href: "/candidates" }]} onCancel={onCancel} onSaved={onSaved} onBack={onBack} onDirty={onDirty} canPutForward />);
+    return userEvent.setup();
+  }
+
+  async function toInterested(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(input(/Full name/), "Deepa");
+    await user.type(input(/Mobile number/), "9876543210");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { level: 2, name: "Profile" });
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(screen.getByRole("radio", { name: "Interested" }));
+  }
+
+  it.each(["BOSS", "MANAGER"])("offers Add question to %s once a requirement is picked", async (role) => {
+    mocks.role = role;
+    const user = setupStatus();
+    await toInterested(user);
+    expect(screen.queryByRole("button", { name: /Add question/ })).toBeNull();
+    await user.click(screen.getByText("Pick Accountant"));
+    expect(screen.getByRole("button", { name: /Add question/ })).toBeTruthy();
+  });
+
+  it.each(["TL", "RECRUITER"])("offers no Add question to %s", async (role) => {
+    mocks.role = role;
+    const user = setupStatus();
+    await toInterested(user);
+    await user.click(screen.getByText("Pick Accountant"));
+    expect(screen.queryByRole("button", { name: /Add question/ })).toBeNull();
+  });
+
+  it("offers no Add question when the picked requirement does not name its client", async () => {
+    mocks.role = "BOSS";
+    const user = setupStatus();
+    await toInterested(user);
+    await user.click(screen.getByText("Pick Cashier"));
+    expect(screen.queryByRole("button", { name: /Add question/ })).toBeNull();
+  });
+
+  it("a new required question is asked at once and holds the step until it is answered, then is sent", async () => {
+    mocks.role = "BOSS";
+    mocks.create.mockImplementation((_body: unknown, options: { onSuccess: (candidate: Candidate) => void }) => options.onSuccess(SAVED));
+    mocks.createField.mockImplementation((_clientId: string, _body: unknown, opts: { onSuccess: (f: unknown) => void }) => opts.onSuccess(night));
+    const user = setupStatus();
+    await toInterested(user);
+    await user.click(screen.getByText("Pick Accountant"));
+    await user.click(screen.getByRole("button", { name: /Add question/ }));
+    await user.type(screen.getByLabelText(/^Name/), "Night shifts");
+    await user.click(screen.getByRole("checkbox", { name: /Required/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(mocks.createField.mock.calls[0]?.slice(0, 2)).toEqual(["cl1", { label: "Night shifts", type: "TEXT", options: [], required: true }]);
+    // The dialog's Save stays in the dialog: the wizard does not move on or save.
+    expect(heading("Source and resume")).toBeTruthy();
+    expect(mocks.create).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(heading("Source and resume")).toBeTruthy();
+    expect(screen.getByText('Answer "Night shifts".')).toBeTruthy();
+    await user.type(screen.getByLabelText(/Night shifts/), "Yes");
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    await waitFor(() => expect(mocks.createSubmission).toHaveBeenCalled());
+    expect(mocks.createSubmission.mock.calls[0]?.[0]).toMatchObject({ requirementId: "r1", clientFieldAnswers: { f9: "Yes" } });
   });
 });

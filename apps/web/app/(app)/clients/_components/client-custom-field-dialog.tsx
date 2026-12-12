@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/errors";
 import { useCreateClientCustomField, useUpdateClientCustomField, type ClientCustomField } from "./client-custom-field-queries";
 
 /** The choices typed one per line: trimmed, blanks and repeats dropped. */
@@ -34,16 +35,31 @@ export function fieldFormErrors(label: string, type: ClientCustomFieldType, opti
   return errors;
 }
 
-/** Add or edit one of a client's submission fields (T-2457, D-22457). `field` null with `open` = add. */
-export function ClientCustomFieldDialog({ clientId, open, field, onOpenChange }: { clientId: string; open: boolean; field: ClientCustomField | null; onOpenChange: (open: boolean) => void }) {
+/**
+ * Add or edit one of a client's submission fields (T-2457, D-22457). `field` null with `open` = add. `onSaved` gets the saved
+ * field after the toast (T-2460: an inline "Add question" puts it into the open put-forward form at once).
+ */
+export function ClientCustomFieldDialog({
+  clientId,
+  open,
+  field,
+  onOpenChange,
+  onSaved,
+}: {
+  clientId: string;
+  open: boolean;
+  field: ClientCustomField | null;
+  onOpenChange: (open: boolean) => void;
+  onSaved?: (field: ClientCustomField) => void;
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>{open && <FieldForm key={field?.id ?? "new"} clientId={clientId} field={field} onDone={() => onOpenChange(false)} />}</DialogContent>
+      <DialogContent>{open && <FieldForm key={field?.id ?? "new"} clientId={clientId} field={field} onSaved={onSaved} onDone={() => onOpenChange(false)} />}</DialogContent>
     </Dialog>
   );
 }
 
-function FieldForm({ clientId, field, onDone }: { clientId: string; field: ClientCustomField | null; onDone: () => void }) {
+function FieldForm({ clientId, field, onSaved, onDone }: { clientId: string; field: ClientCustomField | null; onSaved?: (field: ClientCustomField) => void; onDone: () => void }) {
   const create = useCreateClientCustomField(clientId);
   const update = useUpdateClientCustomField(clientId);
   const mutation = field ? update : create;
@@ -55,21 +71,32 @@ function FieldForm({ clientId, field, onDone }: { clientId: string; field: Clien
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // The dialog is portalled, but React events still bubble to the form it was opened from (T-2460): keep the submit here.
+    event.stopPropagation();
     const options = parseOptions(optionsText);
     const found = fieldFormErrors(label, type, options);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     const body = { label: label.trim(), type, options: type === "CHOICE" ? options : [], required };
-    const done = () => {
+    const done = (saved: ClientCustomField) => {
       toast.success(field ? "Field saved." : "Field added.");
+      onSaved?.(saved);
       onDone();
     };
-    if (field) update.mutate({ id: field.id, body }, { onSuccess: done });
-    else create.mutate(body, { onSuccess: done });
+    // The sentence also shows in the form; the toast makes a refusal (403, or 404 outside the caller's clients) plain at once.
+    const failed = (err: Error) => toast.error(errorMessage(err));
+    if (field) update.mutate({ id: field.id, body }, { onSuccess: done, onError: failed });
+    else create.mutate(body, { onSuccess: done, onError: failed });
   };
 
   return (
-    <Form error={mutation.error} className="grid gap-4" onSubmit={onSubmit}>
+    <Form
+      error={mutation.error}
+      className="grid gap-4"
+      onSubmit={onSubmit}
+      // Enter here must not reach an inline form's Enter handler around the button that opened the dialog (T-2460).
+      onKeyDown={(event) => event.key === "Enter" && event.stopPropagation()}
+    >
       <DialogHeader>
         <DialogTitle>{field ? "Edit submission field" : "Add submission field"}</DialogTitle>
         <DialogDescription>Staff answer it when they put a candidate forward to one of this client&apos;s jobs.</DialogDescription>

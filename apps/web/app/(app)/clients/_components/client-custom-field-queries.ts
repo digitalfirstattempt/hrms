@@ -20,12 +20,16 @@ export function useClientCustomFields(clientId: string, enabled = true) {
   });
 }
 
-/** A write changes the client's list and every requirement response that carries it (the put-forward forms read those). */
+/**
+ * A write changes the client's list and every requirement response that carries it (the put-forward forms read those),
+ * including the requirement picker's pages (T-2460), so a requirement picked again carries the new question.
+ */
 function useRefresh(clientId: string) {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: key(clientId) });
     void queryClient.invalidateQueries({ queryKey: ["requirements"] });
+    void queryClient.invalidateQueries({ queryKey: ["requirement-picker"] });
   };
 }
 

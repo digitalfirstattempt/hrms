@@ -19,6 +19,7 @@ import {
   showAddRequirement,
   stepShown,
   toSubmissionFieldCandidate,
+  withClientField,
 } from "./interested-flow";
 
 const EMPTY = {
@@ -320,5 +321,44 @@ describe("interviewBookingBody (T-2458)", () => {
   it("drops a place typed before the mode changed away from in person", () => {
     expect(interviewBookingBody({ ...booking, mode: "VIDEO" }).interviewLocation).toBeNull();
     expect(interviewBookingBody({ ...booking, mode: "" }).interviewLocation).toBeNull();
+  });
+});
+
+describe("withClientField (T-2460)", () => {
+  const shift = { id: "f1", label: "Shift", type: "CHOICE" as const, options: ["Day", "Night"], required: false };
+  const night = { id: "f9", label: "Night shifts", type: "TEXT" as const, options: [], required: true };
+  const requirement = { id: "req1", title: "Cook", detail: "REQ-0001 · Acme", clientId: "cl1", requiredFields: ["resume"], clientFields: [shift] };
+
+  it("adds a new field last and keeps the rest of the option", () => {
+    expect(withClientField(requirement, night)).toEqual({ ...requirement, clientFields: [shift, night] });
+  });
+
+  it("replaces a field with the same id in place", () => {
+    const edited = { ...shift, label: "Shift pattern", required: true };
+    expect(withClientField({ ...requirement, clientFields: [shift, night] }, edited)?.clientFields).toEqual([edited, night]);
+  });
+
+  it("starts the list when the requirement had no client fields", () => {
+    expect(withClientField({ id: "req2", title: "Baker", detail: "" }, night)?.clientFields).toEqual([night]);
+  });
+
+  it("keeps only the rule's keys (the API's position is dropped)", () => {
+    expect(withClientField(requirement, { ...night, position: 3 } as typeof night)?.clientFields?.[1]).toEqual(night);
+  });
+
+  it("does not change the option it was given", () => {
+    withClientField(requirement, night);
+    expect(requirement.clientFields).toEqual([shift]);
+  });
+
+  it("a null requirement stays null", () => {
+    expect(withClientField(null, night)).toBeNull();
+  });
+
+  it("a new required field with no answer then blocks the put-forward", () => {
+    const fields = clientFieldsOf(withClientField(requirement, night));
+    expect(clientFieldsAnswered(fields, {})).toBe(false);
+    expect(clientFieldErrors(fields, {})).toEqual({ f9: 'Answer "Night shifts".' });
+    expect(clientFieldsAnswered(fields, { f9: "Yes" })).toBe(true);
   });
 });

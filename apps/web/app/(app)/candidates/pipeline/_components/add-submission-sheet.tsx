@@ -28,6 +28,7 @@ import { todayInIndia } from "@/lib/datetime";
 import { useCan } from "@/lib/permissions";
 import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { useUpdateCandidate, useUploadResume } from "../../_components/queries";
+import { AddClientQuestionButton } from "@/app/(app)/clients/_components/client-questions-inline";
 import { InlineClientForm } from "./inline-client-form";
 import { InlineRequirementForm } from "./inline-requirement-form";
 import {
@@ -44,6 +45,7 @@ import {
   showAddClient,
   showAddRequirement,
   stepShown,
+  withClientField,
   type FieldInputs,
 } from "./interested-flow";
 import { InterviewInputs } from "./interview-inputs";
@@ -322,6 +324,10 @@ function AddForm({
             });
           }}
         />
+      )}
+      {stepShown(step, "details") && requirement && client && (
+        // T-2460: the Owner or the client's Manager adds a question here; it is asked at once (required ones block Add).
+        <AddClientQuestionButton clientId={client.id} onAdded={(field) => setRequirement((prev) => withClientField(prev, field))} />
       )}
       {duplicates?.joined && <ErrorNote>This candidate has already joined, so they cannot be put forward again.</ErrorNote>}
       {requirement && duplicates?.alreadyOnThisJob && <ErrorNote>This candidate is already in the pipeline for this requirement.</ErrorNote>}

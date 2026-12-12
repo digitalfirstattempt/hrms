@@ -205,6 +205,18 @@ export function clientFieldsOf(requirement: PickerOption | null | undefined): Cl
 }
 
 /**
+ * The picked requirement with a client field added inline (T-2460) put into its `clientFields`: a new id goes last (the
+ * API adds it at the end of the form), a known id is replaced in place. Only the rule's own keys are kept. Null stays null.
+ */
+export function withClientField(requirement: PickerOption | null, field: ClientCustomFieldRule): PickerOption | null {
+  if (!requirement) return null;
+  const rule: ClientCustomFieldRule = { id: field.id, label: field.label, type: field.type, options: field.options, required: field.required };
+  const fields = requirement.clientFields ?? [];
+  const known = fields.some((f) => f.id === rule.id);
+  return { ...requirement, clientFields: known ? fields.map((f) => (f.id === rule.id ? rule : f)) : [...fields, rule] };
+}
+
+/**
  * One sentence per client field that blocks the put-forward (T-2457, D-22457): a required field with no answer, or an
  * answer that does not fit its type (the shared check `POST /submissions` runs). Empty when nothing blocks.
  */
