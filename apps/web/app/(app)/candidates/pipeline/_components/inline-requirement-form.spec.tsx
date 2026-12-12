@@ -40,6 +40,9 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+/** The client's own questions (T-2457) on the saved requirement: the sheet must ask them for a requirement added here too. */
+const FIELDS = [{ id: "f1", label: "Shift", type: "CHOICE" as const, options: ["Day"], required: true }];
+
 describe("inlineRequirementBody (T-2459)", () => {
   it("builds the body for the chosen client with the trimmed title and the API's defaults", () => {
     expect(inlineRequirementBody("cl1", "  Cook ", " 3 ")).toEqual({ body: { clientId: "cl1", title: "Cook", openings: 3, ...DEFAULTS }, errors: {} });
@@ -98,7 +101,7 @@ describe("InlineRequirementForm (T-2459)", () => {
 
   it("posts the requirement for the client and hands back the new one with the client's required fields", async () => {
     api.POST.mockResolvedValue(
-      apiOk({ id: "req7", code: 7, title: "Cook", client: { id: "cl1", code: 1, name: "Deepa Foods", requiredSubmissionFields: ["resume"] } }),
+      apiOk({ id: "req7", code: 7, title: "Cook", client: { id: "cl1", code: 1, name: "Deepa Foods", requiredSubmissionFields: ["resume"], submissionCustomFields: FIELDS } }),
     );
     const user = userEvent.setup();
     const { onCreated, invalidate } = renderForm();
@@ -108,7 +111,7 @@ describe("InlineRequirementForm (T-2459)", () => {
     await user.click(screen.getByRole("button", { name: "Add requirement" }));
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
     expect(api.POST).toHaveBeenCalledWith("/requirements", { body: { clientId: "cl1", title: "Cook", openings: 2, ...DEFAULTS } });
-    expect(onCreated).toHaveBeenCalledWith({ id: "req7", title: "Cook", detail: "REQ-0007 · Deepa Foods", requiredFields: ["resume"] });
+    expect(onCreated).toHaveBeenCalledWith({ id: "req7", title: "Cook", detail: "REQ-0007 · Deepa Foods", requiredFields: ["resume"], clientFields: FIELDS });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["requirement-picker"] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["client-picker"] });
   });
@@ -135,7 +138,7 @@ describe("InlineRequirementForm (T-2459)", () => {
 
   it("Enter in an input saves this form only, never the sheet's outer form (T-2456a)", async () => {
     api.POST.mockResolvedValue(
-      apiOk({ id: "req7", code: 7, title: "Cook", client: { id: "cl1", code: 1, name: "Deepa Foods", requiredSubmissionFields: [] } }),
+      apiOk({ id: "req7", code: 7, title: "Cook", client: { id: "cl1", code: 1, name: "Deepa Foods", requiredSubmissionFields: [], submissionCustomFields: [] } }),
     );
     const user = userEvent.setup();
     const { onCreated, onOuterSubmit } = renderForm();

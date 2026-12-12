@@ -76,6 +76,7 @@ export function InlineRequirementForm({
           title: saved.title,
           detail: `${requirementCode(saved.code)} · ${saved.client.name}`,
           requiredFields: saved.client.requiredSubmissionFields,
+          clientFields: saved.client.submissionCustomFields,
         });
       },
     });
