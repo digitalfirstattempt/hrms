@@ -103,6 +103,22 @@ function fieldsOf(row: Fields): Fields {
   };
 }
 
+/** Fields with the list columns sorted, so a list sent in another order compares equal. */
+function canonical(fields: Fields): Fields {
+  return {
+    ...fields,
+    appliesToRoles: [...fields.appliesToRoles].sort(),
+    appliesToEmployeeTypes: [...fields.appliesToEmployeeTypes].sort(),
+    appliesToDepartments: [...fields.appliesToDepartments].sort(),
+  };
+}
+
+/** True when two field sets mean the same rule, whatever the order of their lists. */
+function sameFields(a: Fields, b: Fields): boolean {
+  return JSON.stringify(canonical(fieldsOf(a))) ===
+    JSON.stringify(canonical(fieldsOf(b)));
+}
+
 /** What an audit row keeps: the fields plus the version's first day. */
 function auditOf(row: Row): Fields & { effectiveFrom: string } {
   return { ...fieldsOf(row), effectiveFrom: fromDbDate(row.effectiveFrom) };
@@ -248,7 +264,7 @@ export class DeductionComponentsService {
     if (!isRealDay(effectiveFrom)) throw new BadRequestException(BAD_DAY);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        await this.lock(tx);
+        await this.lock(tx, caller.agencyId);
         await this.assertNameFree(tx, caller.agencyId, fields.name, null);
         const series = await tx.deductionComponent.groupBy({
           by: ['seriesId'],
@@ -303,7 +319,7 @@ export class DeductionComponentsService {
   ): Promise<DeductionComponentResponse> {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        await this.lock(tx);
+        await this.lock(tx, caller.agencyId);
         const found = await tx.deductionComponent.findFirst({
           where: { id, agencyId: caller.agencyId, archivedAt: null },
           select: { seriesId: true },
@@ -352,7 +368,7 @@ export class DeductionComponentsService {
         }
         const today = indiaDay(new Date());
         const latestFrom = fromDbDate(current.effectiveFrom);
-        if (JSON.stringify(next) === JSON.stringify(from)) {
+        if (sameFields(next, from)) {
           return { saved: current, today };
         }
         const effectiveFrom = dto.effectiveFrom ?? nextMonthStartOf(today);
@@ -433,7 +449,7 @@ export class DeductionComponentsService {
     id: string,
   ): Promise<DeductionComponentResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
-      await this.lock(tx);
+      await this.lock(tx, caller.agencyId);
       const found = await tx.deductionComponent.findFirst({
         where: { id, agencyId: caller.agencyId, archivedAt: null },
         select: { seriesId: true },
@@ -494,7 +510,7 @@ export class DeductionComponentsService {
     if (clash) throw new ConflictException(DUPLICATE);
   }
 
-  private lock(tx: Prisma.TransactionClient) {
-    return lockPayComponents(tx, 'deduction_components');
+  private lock(tx: Prisma.TransactionClient, agencyId: string) {
+    return lockPayComponents(tx, agencyId, 'deduction_components');
   }
 }

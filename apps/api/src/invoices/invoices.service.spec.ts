@@ -651,6 +651,30 @@ describe('InvoicesService.raise: the invoice it writes', () => {
     });
   });
 
+  it.each(['abc', '', '-5', '101'])(
+    'refuses to raise when the GST rate setting is %j, with a 400 and no write',
+    async (rate) => {
+      const prisma = raiseMock({ joinings, seq: 7 });
+      const custom = {
+        get: vi.fn((key: AppSettingKey) =>
+          Promise.resolve(
+            key === 'invoices.gstRatePercent'
+              ? rate
+              : APP_SETTINGS[key].default,
+          ),
+        ),
+      } as unknown as AppSettingsService;
+      await expect(
+        new InvoicesService(
+          prisma as unknown as PrismaService,
+          custom,
+          noRevisions,
+        ).raise(ACCOUNTS, dto, NOW),
+      ).rejects.toThrow('GST rate in Settings must be a number from 0 to 100');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    },
+  );
+
   it('keeps the number and rate an invoice was raised with when the settings change, and the serial carries on across a prefix change (D-201, D-202)', async () => {
     const live = { rate: '18', prefix: 'FA' };
     const changing = {
@@ -3742,13 +3766,11 @@ describe('InvoicesService.void: the clock and the override edges', () => {
     };
     const prisma = {
       invoice: {
-        findFirst: vi
-          .fn()
-          .mockResolvedValue({
-            status: 'ISSUED',
-            clientId: id(9),
-            siteKey: '',
-          }),
+        findFirst: vi.fn().mockResolvedValue({
+          status: 'ISSUED',
+          clientId: id(9),
+          siteKey: '',
+        }),
       },
       $transaction: vi.fn((run: (t: typeof tx) => Promise<unknown>) => run(tx)),
     };

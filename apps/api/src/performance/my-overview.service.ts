@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   UnprocessableEntityException,
@@ -55,8 +56,13 @@ export class MyOverviewService {
               },
               select: { id: true },
               orderBy: { id: 'asc' },
-              take: LEADERBOARD_MAX_PEOPLE,
+              take: LEADERBOARD_MAX_PEOPLE + 1,
             });
+      if (peers.length > LEADERBOARD_MAX_PEOPLE) {
+        throw new BadRequestException(
+          `Your team has more than ${LEADERBOARD_MAX_PEOPLE} people.`,
+        );
+      }
       const comparable = peers.length >= MIN_PEERS;
       const [scores, own, team, moves] = await Promise.all([
         monthScores(db, [user.id], month),

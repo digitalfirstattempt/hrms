@@ -17,6 +17,9 @@ import { addDays } from './subscription-rules.js';
 /** How many subscriptions one tick looks at per group; the next tick takes the rest. */
 const BATCH = 200;
 
+/** How often one tick tries to mail an Owner; only the Owners whose mail failed are tried again. */
+const MAIL_ATTEMPTS = 3;
+
 /** Which expiry notice is due when `msLeft` of the period remain: the most urgent one only. */
 export function expiringKind(
   msLeft: number,
@@ -57,7 +60,7 @@ export function subscriptionNoticeKey(
  * Expiry notices by mail (T-826, F-093, D-750): a week and a day before a trial or a cancelled plan ends, and once when
  * it has ended, to the agency's Owners. Each notice is sent once per period end: the `subscription_notices` row is
  * inserted first (unique on subscription, kind and period end) and only the run that inserted it sends. A notice no
- * Owner could be mailed is taken back, so the next tick tries again (mail may not be set up yet). The platform agency is
+ * Owner could be mailed is taken back, so the next tick tries again (mail may not be set up yet). Within a tick an Owner whose mail failed is tried up to three times, and the Owners already mailed are not mailed again. The platform agency is
  * never mailed. The bell (D-833) tells the Owners, Managers and Accounts of the agency once per kind and period end
  * (unique `(userId, documentKey)`), whether or not mail is set up. Run by `SubscriptionsRunner` after `processDue`.
  */
@@ -171,29 +174,38 @@ export class SubscriptionNoticesService {
       skipDuplicates: true,
     });
     if (claimed.count === 0) return 0;
-    const owners = people.filter((p) => p.role === 'BOSS');
-    let delivered = 0;
-    for (const owner of owners) {
-      try {
-        await this.mail.send(
-          subscriptionNoticeMail({
-            kind,
-            to: owner.email,
-            ownerName: owner.name,
-            agencyName: row.agency.name,
-            periodEnd: row.currentPeriodEnd,
-            trial,
-            link,
-            graceDays,
-          }),
-        );
-        delivered += 1;
-      } catch (error) {
-        this.logger.warn(
-          `Subscription notice ${kind} for subscription ${row.id} was not sent: ${error instanceof Error ? error.constructor.name : 'unknown error'}.`,
-        );
+    let pending = people.filter((p) => p.role === 'BOSS');
+    const total = pending.length;
+    for (
+      let attempt = 1;
+      attempt <= MAIL_ATTEMPTS && pending.length > 0;
+      attempt += 1
+    ) {
+      const failed: typeof pending = [];
+      for (const owner of pending) {
+        try {
+          await this.mail.send(
+            subscriptionNoticeMail({
+              kind,
+              to: owner.email,
+              ownerName: owner.name,
+              agencyName: row.agency.name,
+              periodEnd: row.currentPeriodEnd,
+              trial,
+              link,
+              graceDays,
+            }),
+          );
+        } catch (error) {
+          failed.push(owner);
+          this.logger.warn(
+            `Subscription notice ${kind} for subscription ${row.id} was not sent (attempt ${attempt} of ${MAIL_ATTEMPTS}): ${error instanceof Error ? error.constructor.name : 'unknown error'}.`,
+          );
+        }
       }
+      pending = failed;
     }
+    const delivered = total - pending.length;
     if (delivered === 0) {
       await this.prisma.subscriptionNotice.deleteMany({
         where: {

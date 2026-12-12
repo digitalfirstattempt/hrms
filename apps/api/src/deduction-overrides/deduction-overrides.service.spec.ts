@@ -737,6 +737,10 @@ describe('DeductionOverridesService', () => {
       prisma.deductionOverride.findFirst.mockResolvedValue(null);
       await service.create(caller, { userId: PERSON, componentId: 'c1', exempt: true });
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.$executeRaw.mock.calls[0]?.slice(1)).toEqual([
+        'deduction_overrides',
+        caller.agencyId,
+      ]);
       expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
         prisma.deductionOverride.findFirst.mock.invocationCallOrder[0] ?? 0,
       );

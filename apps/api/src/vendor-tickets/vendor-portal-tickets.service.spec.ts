@@ -59,10 +59,11 @@ const ticketRow = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function uniqueViolation() {
+function uniqueViolation(target = 'vendor_tickets_candidateId_key') {
   return new Prisma.PrismaClientKnownRequestError('Unique constraint', {
     code: 'P2002',
     clientVersion: 'test',
+    meta: { target },
   });
 }
 
@@ -304,12 +305,35 @@ describe('VendorPortalTicketsService.raise, the write (T-884)', () => {
 
   it('answers 409 about a payout when the unique index refuses a PAYOUT ticket', async () => {
     const { tx, service } = build();
-    tx.vendorTicket.create.mockRejectedValue(uniqueViolation());
+    tx.vendorTicket.create.mockRejectedValue(
+      uniqueViolation('vendor_tickets_payoutId_key'),
+    );
     await expect(service.raise(VENDOR, payoutDto())).rejects.toThrow(
       new ConflictException(
         'There is already an open ticket about this payout.',
       ),
     );
+  });
+
+  it('rethrows a unique violation on another constraint (the ticket code) instead of calling it a duplicate', async () => {
+    const { tx, service } = build();
+    const other = uniqueViolation('vendor_tickets_code_key');
+    tx.vendorTicket.create.mockRejectedValue(other);
+    await expect(service.raise(VENDOR, dto())).rejects.toBe(other);
+  });
+
+  it('rethrows the candidate index violation for a PAYOUT ticket', async () => {
+    const { tx, service } = build();
+    const other = uniqueViolation('vendor_tickets_candidateId_key');
+    tx.vendorTicket.create.mockRejectedValue(other);
+    await expect(service.raise(VENDOR, payoutDto())).rejects.toBe(other);
+  });
+
+  it('does not turn a unique violation from the read-back into a 409', async () => {
+    const { prisma, service } = build();
+    const other = uniqueViolation();
+    prisma.vendorTicket.findFirst.mockRejectedValue(other);
+    await expect(service.raise(VENDOR, dto())).rejects.toBe(other);
   });
 
   it('rethrows any other error unchanged', async () => {

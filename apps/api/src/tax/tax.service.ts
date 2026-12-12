@@ -112,7 +112,7 @@ export class TaxService {
     const message = taxRulesError(next);
     if (message) throw new BadRequestException(message);
     const row = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('tax_config'))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('tax_config'), hashtext(${caller.agencyId}))`;
       const current = await tx.taxRegimeConfig.findUnique({
         where: { agencyId_regime: { agencyId: caller.agencyId, regime } },
         select: CONFIG_SELECT,

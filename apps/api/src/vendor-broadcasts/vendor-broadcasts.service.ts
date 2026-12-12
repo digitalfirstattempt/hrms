@@ -12,7 +12,7 @@ import {
 } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { CreateVendorBroadcastDto } from './dto/create-vendor-broadcast.dto.js';
@@ -49,6 +49,50 @@ function names(rows: { name: string }[]): string {
   return rows.map((r) => r.name).join(', ');
 }
 
+interface LockedJob {
+  status: string;
+  approvalStatus: string;
+  archivedAt: Date | null;
+  clientArchivedAt: Date | null;
+}
+
+interface JobState {
+  status: string;
+  approvalStatus: string;
+  archivedAt: Date | null;
+  client: { archivedAt: Date | null };
+}
+
+function assertJobState(kind: string, job: JobState): void {
+  if (kind === 'JOB_CLOSED') {
+    if (job.status !== 'CLOSED' || job.archivedAt) {
+      throw new BadRequestException(
+        'Only a closed, unarchived job can be announced as closed.',
+      );
+    }
+  } else if (
+    job.status !== 'OPEN' ||
+    job.archivedAt ||
+    job.client.archivedAt ||
+    job.approvalStatus !== 'APPROVED'
+  ) {
+    throw new BadRequestException(
+      'Only an open, approved job of an active client can be announced to vendors.',
+    );
+  }
+}
+
+function assertVendorsActive(
+  vendors: { name: string; status: string }[],
+): void {
+  const inactive = vendors.filter((v) => v.status !== 'ACTIVE');
+  if (inactive.length > 0) {
+    throw new BadRequestException(
+      `Only active vendors can be sent a broadcast: ${names(inactive)}.`,
+    );
+  }
+}
+
 /**
  * Notices staff send to vendors about a job (T-890, F-157, D-300 to D-302). A broadcast is written
  * once with one recipient row per vendor; the row is the delivery and `seenAt` the vendor's read
@@ -83,22 +127,7 @@ export class VendorBroadcastsService {
       },
     });
     if (!job) throw new NotFoundException(JOB_NOT_FOUND);
-    if (dto.kind === 'JOB_CLOSED') {
-      if (job.status !== 'CLOSED' || job.archivedAt) {
-        throw new BadRequestException(
-          'Only a closed, unarchived job can be announced as closed.',
-        );
-      }
-    } else if (
-      job.status !== 'OPEN' ||
-      job.archivedAt ||
-      job.client.archivedAt ||
-      job.approvalStatus !== 'APPROVED'
-    ) {
-      throw new BadRequestException(
-        'Only an open, approved job of an active client can be announced to vendors.',
-      );
-    }
+    assertJobState(dto.kind, job);
     const vendors = await this.prisma.vendor.findMany({
       where: {
         AND: [
@@ -118,12 +147,7 @@ export class VendorBroadcastsService {
     if (vendors.length !== dto.vendorIds.length) {
       throw new NotFoundException('A chosen vendor was not found.');
     }
-    const inactive = vendors.filter((v) => v.status !== 'ACTIVE');
-    if (inactive.length > 0) {
-      throw new BadRequestException(
-        `Only active vendors can be sent a broadcast: ${names(inactive)}.`,
-      );
-    }
+    assertVendorsActive(vendors);
     const assigned = new Set(job.vendorAssignments.map((a) => a.vendorId));
     const unshared = job.publishedToVendors
       ? []
@@ -143,16 +167,39 @@ export class VendorBroadcastsService {
         );
       }
     }
-    const row = await this.prisma.vendorBroadcast.create({
-      data: {
-        requirementId: job.id,
-        kind: dto.kind,
-        jobTitle: job.title,
-        message: dto.message ?? null,
-        sentById: caller.id,
-        recipients: { create: vendors.map((v) => ({ vendorId: v.id })) },
-      },
-      select: SUMMARY_SELECT,
+    // The checks above read without a lock. Lock the job and the vendors (FOR SHARE: a close, archive or
+    // suspension waits for this commit) and re-check, so none of them changes between the check and the send.
+    const row = await this.prisma.$transaction(async (tx) => {
+      const [lockedJob] = await tx.$queryRaw<LockedJob[]>`
+        SELECT r."status", r."approvalStatus", r."archivedAt", c."archivedAt" AS "clientArchivedAt"
+        FROM "requirements" r JOIN "clients" c ON c."id" = r."clientId"
+        WHERE r."id" = ${job.id} FOR SHARE OF r`;
+      if (!lockedJob) throw new NotFoundException(JOB_NOT_FOUND);
+      assertJobState(dto.kind, {
+        status: lockedJob.status,
+        approvalStatus: lockedJob.approvalStatus,
+        archivedAt: lockedJob.archivedAt,
+        client: { archivedAt: lockedJob.clientArchivedAt },
+      });
+      const lockedVendors = await tx.$queryRaw<
+        { id: string; name: string; status: string }[]
+      >`SELECT "id", "name", "status"::text AS "status" FROM "vendors"
+        WHERE "id" IN (${Prisma.join(vendors.map((v) => v.id))}) AND "archivedAt" IS NULL FOR SHARE`;
+      if (lockedVendors.length !== vendors.length) {
+        throw new NotFoundException('A chosen vendor was not found.');
+      }
+      assertVendorsActive(lockedVendors);
+      return tx.vendorBroadcast.create({
+        data: {
+          requirementId: job.id,
+          kind: dto.kind,
+          jobTitle: job.title,
+          message: dto.message ?? null,
+          sentById: caller.id,
+          recipients: { create: vendors.map((v) => ({ vendorId: v.id })) },
+        },
+        select: SUMMARY_SELECT,
+      });
     });
     return this.summary(row, vendors.length, 0);
   }

@@ -204,7 +204,7 @@ export class DeductionOverridesService {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
         // One create at a time, so two parallel ones cannot both pass the series check below.
-        await lockPayComponents(tx, 'deduction_overrides');
+        await lockPayComponents(tx, caller.agencyId, 'deduction_overrides');
         const [person, component] = await Promise.all([
           tx.user.findFirst({
             where: { id: dto.userId, ...inAgency(caller), archivedAt: null },
@@ -267,7 +267,7 @@ export class DeductionOverridesService {
     dto: UpdateDeductionOverrideDto,
   ): Promise<DeductionOverrideResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
-      await lockPayComponents(tx, 'deduction_overrides');
+      await lockPayComponents(tx, caller.agencyId, 'deduction_overrides');
       const current = await tx.deductionOverride.findFirst({
         where: { id, ...ofAgency(caller), archivedAt: null },
         select: SELECT,
@@ -317,7 +317,7 @@ export class DeductionOverridesService {
     id: string,
   ): Promise<DeductionOverrideResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
-      await lockPayComponents(tx, 'deduction_overrides');
+      await lockPayComponents(tx, caller.agencyId, 'deduction_overrides');
       const current = await tx.deductionOverride.findFirst({
         where: { id, ...ofAgency(caller), archivedAt: null },
         select: SELECT,

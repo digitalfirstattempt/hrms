@@ -156,6 +156,7 @@ describe('AutomationRulesService.create', () => {
     expect(String(tx.$executeRaw.mock.calls[0][0])).toContain(
       'automation_rules',
     );
+    expect(tx.$executeRaw.mock.calls[0].slice(1)).toEqual([AGENCY]);
     expect(tx.automationRule.count).toHaveBeenCalledWith({
       where: { archivedAt: null, createdBy: { agencyId: AGENCY } },
     });

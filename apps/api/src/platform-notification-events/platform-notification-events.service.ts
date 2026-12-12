@@ -11,6 +11,7 @@ import {
 } from '@fa/shared';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { isPlatformOperator } from '../common/agency.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   PlatformNotificationEventListResponse,
@@ -50,11 +51,18 @@ export class PlatformNotificationEventsService {
         'This notification is required and cannot be switched off.',
       );
     }
-    await this.prisma.platformNotificationEvent.upsert({
+    const args = {
       where: { kind },
       create: { kind, enabled: body.enabled, updatedById: caller.id },
       update: { enabled: body.enabled, updatedById: caller.id },
-    });
+    };
+    try {
+      await this.prisma.platformNotificationEvent.upsert(args);
+    } catch (error) {
+      // Two first writes for the same kind can both miss the row; the loser retries once as an update.
+      if (!isUniqueViolation(error)) throw error;
+      await this.prisma.platformNotificationEvent.upsert(args);
+    }
     return toResponse(kind, body.enabled);
   }
 }

@@ -19,6 +19,9 @@ import {
   type ReportRange,
 } from './report-metrics.js';
 
+/** Rows read per query: the log reads page by keyset so a busy agency never loads every row at once. */
+export const DROPOUT_PAGE_SIZE = 1000;
+
 type Body = Pick<
   DropoutsResponse,
   'noShows' | 'dropped' | 'reasons' | 'leakage'
@@ -51,27 +54,13 @@ async function noShowSummary(
       { scheduledAt: instants(range) },
     ],
   };
-  const [byRound, cancelled, moves] = await Promise.all([
+  const [byRound, cancelled] = await Promise.all([
     db.interview.groupBy({
       by: ['round', 'status'],
       where: { AND: [inWindow, { status: { in: ['COMPLETED', 'NO_SHOW'] } }] },
       _count: { _all: true },
     }),
     db.interview.count({ where: { AND: [inWindow, { status: 'CANCELLED' }] } }),
-    db.interviewChange.findMany({
-      where: {
-        fromScheduledAt: { not: null },
-        interview: {
-          AND: [inWindow, { status: { in: ['COMPLETED', 'NO_SHOW'] } }],
-        },
-      },
-      select: {
-        interviewId: true,
-        fromScheduledAt: true,
-        toScheduledAt: true,
-        interview: { select: { status: true } },
-      },
-    }),
   ]);
 
   const rounds = new Map<number, { decided: number; noShows: number }>();
@@ -89,17 +78,43 @@ async function noShowSummary(
     rounds.set(row.round, round);
   }
 
+  const movesWhere: Prisma.InterviewChangeWhereInput = {
+    fromScheduledAt: { not: null },
+    interview: {
+      AND: [inWindow, { status: { in: ['COMPLETED', 'NO_SHOW'] } }],
+    },
+  };
   const moved = new Map<string, { moves: number; noShow: boolean }>();
-  for (const change of moves) {
-    if (change.fromScheduledAt?.getTime() === change.toScheduledAt.getTime()) {
-      continue;
+  let after: string | undefined;
+  for (;;) {
+    const page = await db.interviewChange.findMany({
+      where: movesWhere,
+      select: {
+        id: true,
+        interviewId: true,
+        fromScheduledAt: true,
+        toScheduledAt: true,
+        interview: { select: { status: true } },
+      },
+      orderBy: { id: 'asc' },
+      take: DROPOUT_PAGE_SIZE,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+    });
+    for (const change of page) {
+      if (
+        change.fromScheduledAt?.getTime() === change.toScheduledAt.getTime()
+      ) {
+        continue;
+      }
+      const seen = moved.get(change.interviewId) ?? {
+        moves: 0,
+        noShow: change.interview.status === 'NO_SHOW',
+      };
+      seen.moves += 1;
+      moved.set(change.interviewId, seen);
     }
-    const seen = moved.get(change.interviewId) ?? {
-      moves: 0,
-      noShow: change.interview.status === 'NO_SHOW',
-    };
-    seen.moves += 1;
-    moved.set(change.interviewId, seen);
+    if (page.length < DROPOUT_PAGE_SIZE) break;
+    after = page[page.length - 1].id;
   }
   const rescheduledDecided = moved.size;
   const rescheduledNoShows = [...moved.values()].filter((m) => m.noShow).length;
@@ -150,44 +165,58 @@ async function dropouts(
     toStage: 'DROPPED',
     fromStage: { not: null },
   };
-  const rows = await db.submissionStageChange.findMany({
-    where: {
-      AND: [
-        stageChangeScope(user),
-        drop,
-        {
-          submission: {
-            AND: [
-              LIVE_SUBMISSION,
-              { stage: 'DROPPED' },
-              {
-                stageChanges: {
-                  some: { AND: [drop, { createdAt: instants(range) }] },
-                },
+  const where: Prisma.SubmissionStageChangeWhereInput = {
+    AND: [
+      stageChangeScope(user),
+      drop,
+      {
+        submission: {
+          AND: [
+            LIVE_SUBMISSION,
+            { stage: 'DROPPED' },
+            {
+              stageChanges: {
+                some: { AND: [drop, { createdAt: instants(range) }] },
               },
-            ],
-          },
+            },
+          ],
         },
-      ],
-    },
-    select: {
-      submissionId: true,
-      fromStage: true,
-      createdAt: true,
-      submission: {
-        select: { rejectionReason: { select: { id: true, label: true } } },
       },
-    },
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-  });
+    ],
+  };
   const { gte, lt } = instants(range);
-  // Rows are newest first: the first row of a candidate is their latest drop.
+  // Rows are newest first: the first row of a candidate is their latest drop, wherever the page
+  // boundary falls, because `seen` carries across pages.
   const seen = new Set<string>();
-  const latest = rows.filter((row) => {
-    if (seen.has(row.submissionId)) return false;
-    seen.add(row.submissionId);
-    return row.createdAt >= gte && row.createdAt < lt;
-  });
+  const latest: {
+    fromStage: Stage | null;
+    submission: { rejectionReason: { id: string; label: string } | null };
+  }[] = [];
+  let after: string | undefined;
+  for (;;) {
+    const page = await db.submissionStageChange.findMany({
+      where,
+      select: {
+        id: true,
+        submissionId: true,
+        fromStage: true,
+        createdAt: true,
+        submission: {
+          select: { rejectionReason: { select: { id: true, label: true } } },
+        },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: DROPOUT_PAGE_SIZE,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+    });
+    for (const row of page) {
+      if (seen.has(row.submissionId)) continue;
+      seen.add(row.submissionId);
+      if (row.createdAt >= gte && row.createdAt < lt) latest.push(row);
+    }
+    if (page.length < DROPOUT_PAGE_SIZE) break;
+    after = page[page.length - 1].id;
+  }
   const dropped = latest.length;
 
   const reasonCount = new Map<string | null, DropoutReason>();

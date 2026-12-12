@@ -1485,6 +1485,48 @@ describe('ClientsService: approval, history roles, starting terms and fee edits'
       expect(tx.client.updateMany).not.toHaveBeenCalled();
     });
 
+    it('locks the client row inside the transaction before reading it', async () => {
+      await service.decideApproval(BOSS, CLIENT, { decision: 'APPROVED' });
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.client.findFirst.mock.invocationCallOrder[0] ?? 0,
+      );
+    });
+
+    it('is a 404 when the lock finds the client gone', async () => {
+      tx.$queryRaw.mockResolvedValue([]);
+      await expect(
+        service.decideApproval(BOSS, CLIENT, { decision: 'APPROVED' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(tx.client.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('a Manager whose client was reassigned before the lock gets a 409 and writes nothing', async () => {
+      // `editable` saw id(5) as the manager; under the lock it is someone else.
+      tx.client.findFirst.mockResolvedValue({ ...DUE, managerId: id(9) });
+      await expect(
+        service.decideApproval(MANAGER, CLIENT, { decision: 'APPROVED' }),
+      ).rejects.toThrow(
+        new ConflictException(
+          'This client was changed by someone else. Reload and try again.',
+        ),
+      );
+      expect(tx.client.updateMany).not.toHaveBeenCalled();
+      expect(tx.clientApprovalChange.create).not.toHaveBeenCalled();
+    });
+
+    it('a Manager whose client stayed theirs decides it', async () => {
+      tx.client.findFirst.mockResolvedValue({ ...DUE, managerId: id(5) });
+      await service.decideApproval(MANAGER, CLIENT, { decision: 'APPROVED' });
+      expect(tx.client.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('the Owner decides behind a reassignment', async () => {
+      tx.client.findFirst.mockResolvedValue({ ...DUE, managerId: id(9) });
+      await service.decideApproval(BOSS, CLIENT, { decision: 'APPROVED' });
+      expect(tx.client.updateMany).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
       ['APPROVED', 'This client is already approved.'],
       ['REJECTED', 'This client is already rejected.'],

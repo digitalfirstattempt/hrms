@@ -49,6 +49,7 @@ import {
   writeCommercialEdits,
 } from './client-commercial-edits.js';
 import { feeEditOf } from './client-fee-edits.js';
+import { lockClient } from './lock-client.js';
 import { decidablePendingRevision } from './fee-revisions.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
 import { assertContractOrder, contractEndsInDays } from './contract-expiry.js';
@@ -932,12 +933,15 @@ export class ClientsService {
     id: string,
     dto: DecideClientApprovalDto,
   ): Promise<ClientResponse> {
-    await this.editable(caller, id);
+    const scoped = await this.editable(caller, id);
     const reason = dto.reason || null;
     if (dto.decision === 'REJECTED' && !reason) {
       throw new BadRequestException('Say why the client is rejected.');
     }
     const row = await this.prisma.$transaction(async (tx) => {
+      // The scope check in `editable` ran before this lock. If the Owner moved the client in
+      // between, a Manager's decision is no longer allowed. The Owner's never depends on the manager.
+      await lockClient(tx, id);
       const before = await tx.client.findFirst({
         where: { id, archivedAt: null },
         select: {
@@ -949,6 +953,9 @@ export class ClientsService {
         },
       });
       if (!before) throw new NotFoundException(NOT_FOUND);
+      if (!isOwner(caller.role) && before.managerId !== scoped.managerId) {
+        throw new ConflictException(CHANGED);
+      }
       if (before.approvalStatus === dto.decision) {
         throw new ConflictException(
           `This client is already ${dto.decision === 'APPROVED' ? 'approved' : 'rejected'}.`,

@@ -103,6 +103,7 @@ import {
 } from './invoice-totals.js';
 import {
   defaultDueDate,
+  gstRateFromSetting,
   gstSplit,
   gstinStateCode,
   isInterState,
@@ -1633,7 +1634,7 @@ export class InvoicesService {
       : isInterState(company.gstin, client.gstin);
     const gstRatePercent = taxRateFor(
       input.extra?.taxTreatment ?? 'STANDARD',
-      Number(
+      gstRateFromSetting(
         await this.settings.get('invoices.gstRatePercent', caller.agencyId),
       ),
     );

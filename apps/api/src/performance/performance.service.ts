@@ -203,11 +203,17 @@ export class PerformanceService {
                 role,
                 archivedAt: null,
                 reportsToId: user.reportsToId,
+                agencyId: user.agencyId,
               },
               select: { id: true, name: true },
               orderBy: { id: 'asc' },
-              take: LEADERBOARD_MAX_PEOPLE,
+              take: LEADERBOARD_MAX_PEOPLE + 1,
             });
+      if (group.length > LEADERBOARD_MAX_PEOPLE) {
+        throw new BadRequestException(
+          `Your rank group has more than ${LEADERBOARD_MAX_PEOPLE} people.`,
+        );
+      }
       const ids = group.map((p) => p.id);
       const points = await readPoints(this.settings, user.agencyId);
       const [scores, extras] = await Promise.all([

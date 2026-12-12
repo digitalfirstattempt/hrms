@@ -90,8 +90,28 @@ function build() {
       count: vi.fn().mockResolvedValue(0),
       findMany: vi.fn().mockResolvedValue([]),
     },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   };
+  // The locked reads echo the unlocked ones unless a test overrides them (T-890 audit).
+  prisma.$queryRaw.mockImplementation(async (strings: string[]) => {
+    if (strings.join('?').includes('"requirements"')) {
+      const j = (await prisma.requirement.findFirst()) as ReturnType<
+        typeof job
+      > | null;
+      return j
+        ? [
+            {
+              status: j.status,
+              approvalStatus: j.approvalStatus,
+              archivedAt: j.archivedAt,
+              clientArchivedAt: j.client.archivedAt,
+            },
+          ]
+        : [];
+    }
+    return prisma.vendor.findMany();
+  });
   prisma.$transaction.mockImplementation((arg: unknown) =>
     typeof arg === 'function'
       ? (arg as (tx: unknown) => unknown)(prisma)
@@ -109,6 +129,126 @@ describe('VendorBroadcastsService.create (T-890)', () => {
   let ctx: ReturnType<typeof build>;
   beforeEach(() => {
     ctx = build();
+  });
+
+  describe('re-check under lock', () => {
+    it('locks the job and the vendors in one transaction and writes inside it', async () => {
+      await ctx.service.create(OWNER, dto());
+      expect(ctx.prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(ctx.prisma.$queryRaw).toHaveBeenCalledTimes(2);
+      const sql = (i: number) =>
+        (ctx.prisma.$queryRaw.mock.calls[i]![0] as string[]).join('?');
+      expect(sql(0)).toContain('FOR SHARE OF r');
+      expect(sql(1)).toContain('FOR SHARE');
+      expect(ctx.prisma.vendorBroadcast.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a notice when the job was closed after the first check', async () => {
+      ctx.prisma.$queryRaw.mockReset();
+      ctx.prisma.$queryRaw.mockResolvedValueOnce([
+        {
+          status: 'CLOSED',
+          approvalStatus: 'APPROVED',
+          archivedAt: null,
+          clientArchivedAt: null,
+        },
+      ]);
+      await expect(ctx.service.create(OWNER, dto())).rejects.toThrow(
+        new BadRequestException(
+          'Only an open, approved job of an active client can be announced to vendors.',
+        ),
+      );
+      expect(ctx.prisma.vendorBroadcast.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses a JOB_CLOSED notice when the job was reopened after the first check', async () => {
+      ctx.prisma.requirement.findFirst.mockResolvedValue(
+        job({ status: 'CLOSED' }),
+      );
+      ctx.prisma.$queryRaw.mockReset();
+      ctx.prisma.$queryRaw.mockResolvedValueOnce([
+        {
+          status: 'OPEN',
+          approvalStatus: 'APPROVED',
+          archivedAt: null,
+          clientArchivedAt: null,
+        },
+      ]);
+      await expect(
+        ctx.service.create(OWNER, dto({ kind: 'JOB_CLOSED' })),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'Only a closed, unarchived job can be announced as closed.',
+        ),
+      );
+      expect(ctx.prisma.vendorBroadcast.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses when the client was archived after the first check', async () => {
+      ctx.prisma.$queryRaw.mockReset();
+      ctx.prisma.$queryRaw.mockResolvedValueOnce([
+        {
+          status: 'OPEN',
+          approvalStatus: 'APPROVED',
+          archivedAt: null,
+          clientArchivedAt: new Date(),
+        },
+      ]);
+      await expect(ctx.service.create(OWNER, dto())).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(ctx.prisma.vendorBroadcast.create).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 when the job vanished before the lock', async () => {
+      ctx.prisma.$queryRaw.mockReset();
+      ctx.prisma.$queryRaw.mockResolvedValueOnce([]);
+      await expect(ctx.service.create(OWNER, dto())).rejects.toThrow(
+        new NotFoundException('This requirement was not found.'),
+      );
+      expect(ctx.prisma.vendorBroadcast.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses when a vendor was suspended after the first check', async () => {
+      ctx.prisma.$queryRaw.mockReset();
+      ctx.prisma.$queryRaw
+        .mockResolvedValueOnce([
+          {
+            status: 'OPEN',
+            approvalStatus: 'APPROVED',
+            archivedAt: null,
+            clientArchivedAt: null,
+          },
+        ])
+        .mockResolvedValueOnce([
+          { id: 'v1', name: 'Acme', status: 'ACTIVE' },
+          { id: 'v2', name: 'Beta', status: 'SUSPENDED' },
+        ]);
+      await expect(ctx.service.create(OWNER, dto())).rejects.toThrow(
+        new BadRequestException(
+          'Only active vendors can be sent a broadcast: Beta.',
+        ),
+      );
+      expect(ctx.prisma.vendorBroadcast.create).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 when a vendor was archived after the first check', async () => {
+      ctx.prisma.$queryRaw.mockReset();
+      ctx.prisma.$queryRaw
+        .mockResolvedValueOnce([
+          {
+            status: 'OPEN',
+            approvalStatus: 'APPROVED',
+            archivedAt: null,
+            clientArchivedAt: null,
+          },
+        ])
+        .mockResolvedValueOnce([{ id: 'v1', name: 'Acme', status: 'ACTIVE' }]);
+      await expect(ctx.service.create(OWNER, dto())).rejects.toThrow(
+        new NotFoundException('A chosen vendor was not found.'),
+      );
+      expect(ctx.prisma.vendorBroadcast.create).not.toHaveBeenCalled();
+    });
   });
 
   it('looks the job up through requirementScope and answers 404 when it is out of scope', async () => {

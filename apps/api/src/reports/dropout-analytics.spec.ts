@@ -3,7 +3,11 @@ import { DROPOUT_MAX_DAYS, type Role, type Stage } from '@fa/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { interviewScope, stageChangeScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
-import { assertDropoutWindow, dropoutAnalytics } from './dropout-analytics.js';
+import {
+  assertDropoutWindow,
+  DROPOUT_PAGE_SIZE,
+  dropoutAnalytics,
+} from './dropout-analytics.js';
 import { instants, type Caller, type Db } from './report-metrics.js';
 
 const AGENCY = '00000000-0000-4000-8000-000000000001';
@@ -437,6 +441,7 @@ describe('dropoutAnalytics', () => {
           ],
         },
         select: {
+          id: true,
           submissionId: true,
           fromStage: true,
           createdAt: true,
@@ -445,7 +450,91 @@ describe('dropoutAnalytics', () => {
           },
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: DROPOUT_PAGE_SIZE,
       });
+    });
+
+    it('pages the drop log by keyset and keeps a candidate once across pages', async () => {
+      const { db, run } = setup();
+      const full = Array.from({ length: DROPOUT_PAGE_SIZE }, (_, i) => ({
+        id: `d${i}`,
+        ...drop(`S${i}`, '2026-03-20T00:00:00Z', 'CV_SUBMITTED'),
+      }));
+      // Page 2 repeats S0 (an older drop row of the same candidate) and adds one new candidate.
+      const second = [
+        { id: 'dx', ...drop('S0', '2026-03-10T00:00:00Z', 'SCREENING') },
+        { id: 'dy', ...drop('NEW', '2026-03-09T00:00:00Z', 'SCREENING') },
+      ];
+      db.submissionStageChange.findMany
+        .mockResolvedValueOnce(full)
+        .mockResolvedValueOnce(second);
+      const body = await run(caller('BOSS'));
+      expect(db.submissionStageChange.findMany).toHaveBeenCalledTimes(2);
+      const calls = db.submissionStageChange.findMany.mock.calls;
+      expect(calls[0][0].cursor).toBeUndefined();
+      expect(calls[1][0]).toMatchObject({
+        cursor: { id: `d${DROPOUT_PAGE_SIZE - 1}` },
+        skip: 1,
+        take: DROPOUT_PAGE_SIZE,
+      });
+      expect(body.dropped).toBe(DROPOUT_PAGE_SIZE + 1);
+      expect(body.leakage.find((l) => l.stage === 'SCREENING')?.count).toBe(1);
+    });
+
+    it('stops after one query when the page is not full', async () => {
+      const { db, run } = setup({
+        drops: [drop('A', '2026-03-05T00:00:00Z', 'CV_SUBMITTED')],
+      });
+      await run(caller('BOSS'));
+      expect(db.submissionStageChange.findMany).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('interview move paging', () => {
+    it('pages the change log by id and sums moves across pages', async () => {
+      const { db, run } = setup({
+        byRound: [grp(1, 'COMPLETED', 3)],
+      });
+      const full = Array.from({ length: DROPOUT_PAGE_SIZE }, (_, i) => ({
+        id: `c${i}`,
+        ...move(
+          'I1',
+          '2026-03-02T05:00:00Z',
+          '2026-03-03T05:00:00Z',
+          'COMPLETED',
+        ),
+      }));
+      const second = [
+        {
+          id: 'cz',
+          ...move(
+            'I2',
+            '2026-03-02T05:00:00Z',
+            '2026-03-04T05:00:00Z',
+            'NO_SHOW',
+          ),
+        },
+      ];
+      db.interviewChange.findMany
+        .mockResolvedValueOnce(full)
+        .mockResolvedValueOnce(second);
+      const { noShows } = await run(caller('BOSS'));
+      expect(db.interviewChange.findMany).toHaveBeenCalledTimes(2);
+      const calls = db.interviewChange.findMany.mock.calls;
+      expect(calls[0][0]).toMatchObject({
+        orderBy: { id: 'asc' },
+        take: DROPOUT_PAGE_SIZE,
+      });
+      expect(calls[0][0].cursor).toBeUndefined();
+      expect(calls[1][0]).toMatchObject({
+        cursor: { id: `c${DROPOUT_PAGE_SIZE - 1}` },
+        skip: 1,
+      });
+      expect(noShows.rescheduledDecided).toBe(2);
+      expect(noShows.rescheduledNoShows).toBe(1);
+      expect(noShows.movesPerRescheduled).toBe(
+        Math.round(((DROPOUT_PAGE_SIZE + 1) * 10) / 2) / 10,
+      );
     });
   });
 });

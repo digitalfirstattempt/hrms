@@ -1,5 +1,6 @@
 import {
   defaultDueDate,
+  gstRateFromSetting,
   gstSplit,
   gstinStateCode,
   isInterState,
@@ -151,4 +152,36 @@ describe('gstSplit with a pure-agent part (D-1135)', () => {
       gstSplit(123_457, 18, false),
     );
   });
+});
+
+describe('gstSplit exempt guard', () => {
+  it('rejects an exempt part above the subtotal instead of a negative tax', () => {
+    expect(() => gstSplit(100, 18, false, 101)).toThrow(
+      'more than the invoice subtotal',
+    );
+  });
+  it('allows exempt equal to the subtotal (no tax)', () => {
+    expect(gstSplit(100, 18, false, 100).totalPaise).toBe(100);
+  });
+});
+
+describe('gstRateFromSetting', () => {
+  it.each([
+    ['18', 18],
+    [' 5 ', 5],
+    ['0', 0],
+    ['100', 100],
+    ['12.5', 12.5],
+    [18, 18],
+  ])('accepts %s', (raw, out) => {
+    expect(gstRateFromSetting(raw)).toBe(out);
+  });
+  it.each(['', '  ', 'abc', 'NaN', 'Infinity', '-1', '100.1', '101'])(
+    'rejects %j with a plain sentence',
+    (raw) => {
+      expect(() => gstRateFromSetting(raw)).toThrow(
+        'GST rate in Settings must be a number from 0 to 100',
+      );
+    },
+  );
 });

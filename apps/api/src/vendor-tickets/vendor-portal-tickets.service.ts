@@ -15,7 +15,7 @@ import {
 } from '../common/data-scope.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { pageArgs } from '../common/pagination.query.js';
-import { isUniqueViolation } from '../common/prisma-errors.js';
+import { isUniqueViolationOn } from '../common/prisma-errors.js';
 import type { StoredFile } from '../common/stored-file-download.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { UploadedDocument } from '../employees/document-file.js';
@@ -95,8 +95,9 @@ export class VendorPortalTicketsService {
     dto: RaiseVendorTicketDto,
   ): Promise<PortalTicketResponse> {
     const reference = await this.reference(vendor, dto);
+    let id: string;
     try {
-      const id = await this.prisma.$transaction(async (tx) => {
+      id = await this.prisma.$transaction(async (tx) => {
         const created = await tx.vendorTicket.create({
           data: {
             vendorId: vendor.id,
@@ -111,15 +112,21 @@ export class VendorPortalTicketsService {
         await this.notifyRaised(tx, vendor, dto, created.code, reference.label);
         return created.id;
       });
-      return await this.read(vendor, id);
     } catch (error) {
-      if (isUniqueViolation(error)) {
+      // Only the open-ticket index of the referenced row means "already open"; any other P2002 is a real fault.
+      if (
+        isUniqueViolationOn(
+          error,
+          dto.kind === 'PAYOUT' ? 'payoutId' : 'candidateId',
+        )
+      ) {
         throw new ConflictException(
           `There is already an open ticket about this ${dto.kind === 'PAYOUT' ? 'payout' : 'candidate'}.`,
         );
       }
       throw error;
     }
+    return this.read(vendor, id);
   }
 
   async addEvidence(

@@ -570,15 +570,17 @@ export class IncentivesService {
       },
       select: { status: true },
     });
+    if (!current) throw new ConflictException(INCENTIVE_CHANGED);
+    // Guard on the status just read, so the event's fromStatus is the status the update really left.
     const { count } = await tx.incentive.updateMany({
       where: {
         id,
-        status: { in: [...from] },
+        status: current.status,
         ...(change.notHeld && { heldAt: null }),
       },
       data: change.data,
     });
-    if (count === 0 || !current) throw new ConflictException(INCENTIVE_CHANGED);
+    if (count === 0) throw new ConflictException(INCENTIVE_CHANGED);
     await tx.incentiveEvent.create({
       data: {
         incentiveId: id,

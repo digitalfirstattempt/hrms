@@ -241,7 +241,7 @@ describe('IncentivesService, a dropped joining whose replacement case was cancel
       );
       await service.approve(caller, 'id', now);
       expect(tx.incentive.updateMany).toHaveBeenCalledWith({
-        where: { id: 'id', status: { in: ['PENDING'] }, heldAt: null },
+        where: { id: 'id', status: 'PENDING', heldAt: null },
         data: { status: 'APPROVED', approvedById: 'boss', approvedAt: now },
       });
       expect(tx.incentiveEvent.create).toHaveBeenCalledWith(
@@ -265,7 +265,7 @@ describe('IncentivesService, a dropped joining whose replacement case was cancel
       );
       await service.pay(caller, 'id', payDto, now);
       expect(tx.incentive.updateMany).toHaveBeenCalledWith({
-        where: { id: 'id', status: { in: ['APPROVED'] }, heldAt: null },
+        where: { id: 'id', status: 'APPROVED', heldAt: null },
         data: expect.objectContaining({
           status: 'PAID',
           paidVia: 'DIRECT',
@@ -387,7 +387,7 @@ describe('IncentivesService, decisions and payment', () => {
     const { service, tx } = setup(pending);
     await service.approve(boss, 'id', now);
     expect(tx.incentive.updateMany).toHaveBeenCalledWith({
-      where: { id: 'id', status: { in: ['PENDING'] }, heldAt: null },
+      where: { id: 'id', status: 'PENDING', heldAt: null },
       data: { status: 'APPROVED', approvedById: 'boss', approvedAt: now },
     });
     expect(tx.incentiveEvent.create).toHaveBeenCalledWith({
@@ -424,7 +424,7 @@ describe('IncentivesService, decisions and payment', () => {
     const { service, tx } = setup(pending);
     await service.reject(boss, 'id', 'Wrong month.');
     expect(tx.incentive.updateMany).toHaveBeenCalledWith({
-      where: { id: 'id', status: { in: ['PENDING'] } },
+      where: { id: 'id', status: 'PENDING' },
       data: {
         status: 'REJECTED',
         reason: 'Wrong month.',
@@ -458,7 +458,7 @@ describe('IncentivesService, decisions and payment', () => {
     const { service, tx } = setup(row);
     await service.cancel(boss, 'id', 'Left early.');
     expect(tx.incentive.updateMany).toHaveBeenCalledWith({
-      where: { id: 'id', status: { in: ['PENDING', 'APPROVED'] } },
+      where: { id: 'id', status: from },
       data: {
         status: 'CANCELLED',
         reason: 'Left early.',
@@ -519,7 +519,7 @@ describe('IncentivesService, decisions and payment', () => {
       now,
     );
     expect(tx.incentive.updateMany).toHaveBeenCalledWith({
-      where: { id: 'id', status: { in: ['APPROVED'] }, heldAt: null },
+      where: { id: 'id', status: 'APPROVED', heldAt: null },
       data: {
         status: 'PAID',
         paidVia: 'DIRECT',
@@ -551,7 +551,7 @@ describe('IncentivesService, decisions and payment', () => {
     });
     await service.reverse(boss, 'id', 'Mistake.');
     expect(tx.incentive.updateMany).toHaveBeenCalledWith({
-      where: { id: 'id', status: { in: ['PAID'] } },
+      where: { id: 'id', status: 'PAID' },
       data: {
         status: 'APPROVED',
         paidVia: null,
@@ -593,6 +593,22 @@ describe('IncentivesService, decisions and payment', () => {
       expect(tx.incentive.updateMany).not.toHaveBeenCalled();
     },
   );
+
+  it('guards the update on the status it read, so fromStatus is the real one', async () => {
+    const { service, tx } = setup(approved);
+    await service.cancel(boss, 'id', 'x');
+    const arg = (
+      tx.incentive.updateMany.mock.calls as unknown as [{ where: Row }][]
+    )[0]?.[0];
+    expect(arg?.where).toMatchObject({ id: 'id', status: 'APPROVED' });
+    const event = (
+      tx.incentiveEvent.create.mock.calls as unknown as [{ data: Row }][]
+    )[0]?.[0];
+    expect(event?.data).toMatchObject({
+      fromStatus: 'APPROVED',
+      toStatus: 'CANCELLED',
+    });
+  });
 
   it.each([
     ['the status changed under it', { count: 0 }],

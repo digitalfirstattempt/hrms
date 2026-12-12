@@ -808,3 +808,30 @@ describe('ScheduledReportRunner extra branches', () => {
     expect(r.createMany).not.toHaveBeenCalled();
   });
 });
+
+describe('ScheduledReportRunner.runDue isolates one schedule', () => {
+  it('logs the error name only and still claims the next schedule when a claim throws', async () => {
+    const r = rig([
+      { ...schedule, id: 'bad' },
+      { ...schedule, id: 'good' },
+    ]);
+    const err = new Error('insert ... args secret@example.com');
+    err.name = 'PrismaClientKnownRequestError';
+    r.createMany.mockRejectedValueOnce(err);
+    const logged = vi
+      .spyOn(
+        (r.runner as unknown as { logger: { error: (m: string) => void } })
+          .logger,
+        'error',
+      )
+      .mockImplementation(() => undefined);
+    const claimed = await r.runner.runDue(new Date('2026-11-25T06:00:00Z'));
+    expect(r.createMany).toHaveBeenCalledTimes(2);
+    expect(claimed).toBe(1);
+    expect(logged).toHaveBeenCalledTimes(1);
+    const line = String(logged.mock.calls[0]?.[0]);
+    expect(line).toContain('bad');
+    expect(line).toContain('PrismaClientKnownRequestError');
+    expect(line).not.toContain('secret');
+  });
+});

@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import {
   ATTENDANCE_EXPORT_MAX_PEOPLE,
   ATTENDANCE_STATUS_LABEL,
@@ -32,9 +37,6 @@ type Cell = string | number | null;
 
 /** Lets Excel read UTF-8 names correctly (as the report exports do). */
 const BOM = '﻿';
-
-/** Most approved leaves read per person for one export, like the month view (D-035). */
-const LEAVES_PER_PERSON = 40;
 
 const BREAK_HEADERS = BREAK_CATEGORIES.map(
   (c) => `${BREAK_CATEGORY_LABEL[c]} (minutes)`,
@@ -211,7 +213,8 @@ export class AttendanceExportService {
     const ids = people.map((p) => p.id);
     const first = toDbDate(range.first);
     const last = toDbDate(range.last);
-    // Bounded: one row per person per day (unique), and at most `LEAVES_PER_PERSON` leaves each.
+    const leaveCap = ids.length * range.days.length;
+    // Bounded: one row per person per day (unique), and approved leaves are read up to one per person per day, and a read past that fails loudly instead of cutting a person short.
     const [records, leaves] = await this.prisma.$transaction([
       this.prisma.attendanceDay.findMany({
         where: { userId: { in: ids }, day: { gte: first, lte: last } },
@@ -250,9 +253,17 @@ export class AttendanceExportService {
           endHalf: true,
         },
         orderBy: [{ userId: 'asc' }, { startDate: 'asc' }],
-        take: ids.length * LEAVES_PER_PERSON,
+        take: leaveCap + 1,
       }),
     ]);
+    if (leaves.length > leaveCap) {
+      this.logger.error(
+        `Attendance export for ${caller.id} has more approved leaves than ${leaveCap} (one per person per day)`,
+      );
+      throw new UnprocessableEntityException(
+        'Too many approved leaves overlap in this range to export it. Ask support to check the leave records.',
+      );
+    }
     // Each person's holidays (for everyone or their department) and half-day threshold (T-2190, D-22190).
     const [rules, personRules] = await Promise.all([
       this.policy.agencyRules(caller.agencyId, range.first, range.last),

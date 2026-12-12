@@ -97,6 +97,9 @@ describe('TaxService', () => {
     it('writes the first rules, replaces the slabs and logs a change from nothing', async () => {
       const result = await service.setConfig(caller, 'NEW', DTO);
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.$executeRaw.mock.calls[0]?.slice(1)).toEqual([
+        caller.agencyId,
+      ]);
       expect(prisma.taxRegimeConfig.upsert).toHaveBeenCalledWith({
         where: {
           agencyId_regime: { agencyId: caller.agencyId, regime: 'NEW' },

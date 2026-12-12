@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { attendancePeopleScope } from '../common/data-scope.js';
-import { indiaDay, toDbDate } from '../common/date-only.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AttendanceService } from './attendance.service.js';
 import {
@@ -86,7 +86,7 @@ export class AttendanceImportService {
         select: { userId: true, day: true },
       });
       const taken = new Set(
-        existing.map((e) => `${e.userId}|${e.day.toISOString().slice(0, 10)}`),
+        existing.map((e) => `${e.userId}|${fromDbDate(e.day)}`),
       );
       const data = [];
       for (const row of known) {

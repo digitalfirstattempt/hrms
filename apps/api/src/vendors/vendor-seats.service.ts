@@ -101,6 +101,8 @@ export class VendorSeatsService {
     seatId: string,
     dto: ResetVendorSeatPasswordDto,
   ): Promise<VendorSeatResponse> {
+    // Scope first, so an out-of-scope id costs no hashing; `change` checks again inside the write.
+    await this.visible(this.prisma, user, vendorId, true);
     const passwordHash = await hashPassword(dto.password);
     return this.change(user, vendorId, seatId, 'PASSWORD_RESET', {
       passwordHash,
