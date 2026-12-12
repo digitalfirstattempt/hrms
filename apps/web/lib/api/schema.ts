@@ -20427,11 +20427,22 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        JoiningCountsPrevious: {
+            joinedThisMonth: number;
+            notJoinedThisMonth: number;
+            droppedThisMonth: number;
+            thisWeek: number;
+        };
         JoiningCountsResponse: {
             today: number;
+            thisWeek: number;
             pending: number;
             joinedThisMonth: number;
+            notJoinedThisMonth: number;
+            droppedThisMonth: number;
+            joiningRatio: number | null;
             dropped: number;
+            previous: components["schemas"]["JoiningCountsPrevious"];
         };
         JoiningChangeResponse: {
             /** Format: uuid */
@@ -45376,7 +45387,9 @@ export interface operations {
     };
     JoiningsController_counts: {
         parameters: {
-            query?: never;
+            query?: {
+                month?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

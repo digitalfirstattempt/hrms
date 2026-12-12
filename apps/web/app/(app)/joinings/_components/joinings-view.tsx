@@ -26,7 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { candidateCode } from "@/lib/codes";
-import { formatBusinessDate, formatBusinessDay } from "@/lib/datetime";
+import { currentMonthInIndia, formatBusinessDate, formatBusinessDay } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -42,6 +42,7 @@ const VIEW_LABEL: Record<JoiningView, string> = {
   month: "Month",
   today: "Today",
   tomorrow: "Tomorrow",
+  week: "This week",
   joined: "Joined",
   dropped: "Dropped",
   replacements: "Replacement cases",
@@ -54,6 +55,7 @@ const VIEW_EMPTY: Record<JoiningView, string> = {
   month: "No joinings this month.",
   today: "No joinings today.",
   tomorrow: "No joinings tomorrow.",
+  week: "No joinings this week.",
   joined: "No confirmed joinings yet.",
   dropped: "No dropped candidates.",
   replacements: "No replacement cases.",
@@ -80,7 +82,9 @@ export function JoiningsView() {
   const [documents, setDocuments] = useState<Joining | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
   const { data, isPending, error, isFetching } = useJoinings(filter, status, page, DEFAULT_PAGE_SIZE, allowed && view !== "replacements");
-  const counts = useJoiningCounts(allowed);
+  // The KPI strip counts the page's month: the URL's when valid, else this India month (T-2463).
+  const kpiMonth = isMonth(queryMonth) ? queryMonth : currentMonthInIndia();
+  const counts = useJoiningCounts(kpiMonth, allowed);
   // Only the people who schedule joinings (the API's write roles) get the button.
   const canSchedule = canScheduleJoining(me.role);
 
@@ -88,8 +92,10 @@ export function JoiningsView() {
   // A cleared month input keeps the month in the URL; only the page resets.
   const goMonth = (nextMonth: string) => setParams({ month: isMonth(nextMonth) ? nextMonth : queryMonth, page: null });
   // The month stays in the URL, so going back to the month view shows the one picked before.
-  // The Joined tab is all-time unless a link names a month (T-2434), so opening it by the tab drops the month.
-  const goView = (next: JoiningView) => setParams({ view: next === "month" ? null : next, page: null, ...(next === "joined" ? { month: null } : {}) });
+  // The Joined and Dropped tabs are all-time unless a link names a month (T-2434, T-2463), so opening one by the tab
+  // drops the month.
+  const goView = (next: JoiningView) =>
+    setParams({ view: next === "month" ? null : next, page: null, ...(next === "joined" || next === "dropped" ? { month: null } : {}) });
 
   useClampPage(data, setPage);
 
@@ -118,7 +124,7 @@ export function JoiningsView() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        {view !== "replacements" && <JoiningKpis counts={counts.data} failed={counts.isError} hrefFor={(kpi) => joiningsKpiHref(kpi, searchParams)} />}
+        {view !== "replacements" && <JoiningKpis counts={counts.data} failed={counts.isError} hrefFor={(kpi) => joiningsKpiHref(kpi, searchParams, kpiMonth)} />}
         <div className="flex flex-wrap items-center gap-3">
           <Tabs value={view} onValueChange={(v) => goView(joiningView(v))} className="max-w-full overflow-x-auto">
             <TabsList>
@@ -132,13 +138,15 @@ export function JoiningsView() {
           {view === "replacements" ? null : "month" in filter ? (
             <DateFilter label="Month" ariaLabel="Month" type="month" value={filter.month ?? queryMonth} onChange={goMonth} />
           ) : null}
-          {view === "joined" && "month" in filter && (
+          {(view === "joined" || view === "dropped") && "month" in filter && (
             <Button variant="outline" onClick={() => setParams({ month: null, page: null })}>
               All months
             </Button>
           )}
           {view === "replacements" ? null : "from" in filter ? (
-            <p className="text-sm text-muted-foreground tabular">{formatBusinessDay(filter.from)}</p>
+            <p className="text-sm text-muted-foreground tabular">
+              {filter.from === filter.to ? formatBusinessDay(filter.from) : `${formatBusinessDay(filter.from)} – ${formatBusinessDay(filter.to)}`}
+            </p>
           ) : null}
           {view !== "replacements" && !oneStatus && (
             <Select value={status ?? ALL_STATUSES} onValueChange={(v) => setParams({ status: v === ALL_STATUSES ? null : v, page: null })}>
