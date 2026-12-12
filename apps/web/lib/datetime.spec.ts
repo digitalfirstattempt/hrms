@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  daysInRange,
   ageInDays,
   currentMonthInIndia,
   formatBusinessDate,
@@ -326,5 +327,22 @@ describe("shiftDay and isDay (T-766)", () => {
     expect(isDay("2026-10")).toBe(false);
     expect(isDay("")).toBe(false);
     expect(isDay("not a date")).toBe(false);
+  });
+});
+
+describe("daysInRange (T-2462)", () => {
+  it("counts both ends", () => {
+    expect(daysInRange("2026-12-13", "2026-12-13")).toBe(1);
+    expect(daysInRange("2026-12-07", "2026-12-13")).toBe(7);
+  });
+
+  it("crosses a month and a leap February", () => {
+    expect(daysInRange("2026-11-30", "2026-12-06")).toBe(7);
+    expect(daysInRange("2028-02-28", "2028-03-01")).toBe(3);
+    expect(daysInRange("2026-12-01", "2026-12-31")).toBe(31);
+  });
+
+  it("is never below one for a backwards range", () => {
+    expect(daysInRange("2026-12-13", "2026-12-01")).toBe(1);
   });
 });

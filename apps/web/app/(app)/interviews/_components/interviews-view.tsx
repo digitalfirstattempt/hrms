@@ -13,8 +13,8 @@ import { StatusTabs } from "@/components/patterns/status-tabs";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isDay, mondayOf, todayInIndia } from "@/lib/datetime";
-import { useInterviewTotals, useInterviews, useLineupCounts, type When } from "@/lib/interviews";
+import { formatBusinessDate, isDay, mondayOf, todayInIndia } from "@/lib/datetime";
+import { useInterviewCounts, useInterviewTotals, useInterviews, useLineupCounts, type When } from "@/lib/interviews";
 import { useListParams, type ParamChanges } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useOpenCreateFromUrl } from "@/lib/quick-action";
@@ -26,18 +26,17 @@ import { LineupKpis } from "./lineup-kpis";
 import { LineupView } from "./lineup-view";
 import { type Interview } from "./queries";
 import {
-  COUNTED_STATUSES,
   MAX_VISIBLE_TABS,
+  interviewKpiHref,
   legacyResultChanges,
   lineupAllCount,
   lineupCounts,
-  lineupStatusHref,
   lineupStatusLabel,
   lineupStatusQuery,
   lineupStatusTabs,
   lineupTotalFilters,
   readLineupStatus,
-  type LineupStatus,
+  readListRange,
 } from "./status-tabs";
 
 /** The list tabs are the API's `when`; Week is the calendar (T-766), read by day range; Line-up is the line-up sheet (T-1714). */
@@ -58,11 +57,13 @@ const WHEN_EMPTY: Record<When, string> = {
  * `?when=LINEUP` is the line-up sheet (T-1714) with its own `from`, `to` and `lineup` keys.
  * The time choice (Today, Upcoming, Past, and the Week view and Line-up sheet) is one select in the header's `period`
  * slot, still `?when=` (T-2395), so only the status tabs sit above the table.
- * The Today, Upcoming and Past lists follow the list kit (T-2377, D-22377): a KPI strip whose cards open a status tab,
+ * The Today, Upcoming and Past lists follow the list kit (T-2377, D-22377): a KPI strip of six cards from
+ * `GET /interviews/counts` (T-2462, D-22462), each the total of the view it opens (`interviewKpiHref`) with a change line,
  * then the status tabs (`?status=`, an interview status or a tracker result, T-2332) with counts and the search (`?q=`).
- * Every number on the page takes the table's filters (T-2395): a status tab lists that status inside the time choice,
- * its count and KPI card count the same rows, "All" is the list's own total and so is the "Total" chip. Changing the
- * time choice keeps the status and the search. An older `?result=` link is rewritten to `?status=`.
+ * The tab counts take the table's filters (T-2395): a status tab lists that status inside the time choice, "All" is the
+ * list's own total and so is the "Total" chip. `?from=&to=` (a card's week) narrows a list to India days, shown as a
+ * chip with Clear. Changing the time choice keeps the status and the search. An older `?result=` link is rewritten to
+ * `?status=`.
  * `?outcome=` narrows a list to one dashboard donut segment (T-776); changing the time choice clears it.
  */
 export function InterviewsView() {
@@ -76,6 +77,7 @@ export function InterviewsView() {
   const outcome = INTERVIEW_OUTCOMES.find((o) => o === searchParams.get("outcome"));
   const status = list ? readLineupStatus(searchParams) : undefined;
   const q = get("q").trim() || undefined;
+  const range = list ? readListRange(searchParams) : undefined;
   const rawWeek = searchParams.get("week") ?? "";
   const thisWeek = mondayOf(todayInIndia());
   const week = isDay(rawWeek) ? mondayOf(rawWeek) : thisWeek;
@@ -86,11 +88,12 @@ export function InterviewsView() {
   const { data, isPending, error, isFetching, isPlaceholderData } = useInterviews(when, page, DEFAULT_PAGE_SIZE, allowed && list, {
     outcome,
     q,
+    ...range,
     ...lineupStatusQuery(status),
   });
-  const totals = useInterviewTotals(lineupTotalFilters(when, { q, outcome }), allowed && list);
+  const totals = useInterviewTotals(lineupTotalFilters(when, { q, outcome, ...range }), allowed && list);
   const counts = lineupCounts(totals.map((t) => t.total));
-  const failed = new Set<LineupStatus>(COUNTED_STATUSES.filter((_, i) => totals[i + 1]?.error));
+  const kpis = useInterviewCounts(allowed && list);
 
   const listTotal = isPlaceholderData ? undefined : data?.total;
   const allCount = lineupAllCount(status, listTotal, counts.all);
@@ -110,7 +113,7 @@ export function InterviewsView() {
     if (hasLegacy) rewrite();
   }, [hasLegacy]);
 
-  const lineup = useLineupCounts({ when }, allowed && list && !status);
+  const lineup = useLineupCounts({ when, ...range }, allowed && list && !status);
 
   useClampPage(list ? data : undefined, goPage);
 
@@ -156,7 +159,7 @@ export function InterviewsView() {
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        {list && <LineupKpis scope={VIEW_LABEL[when]} counts={counts.byStatus} failed={failed} hrefFor={(s) => lineupStatusHref(pathname, searchParams, s)} />}
+        {list && <LineupKpis counts={kpis.data} failed={kpis.isError} hrefFor={(kpi) => interviewKpiHref(kpi, todayInIndia(), pathname)} />}
         {list && (
           <StatusTabs
             label="Interview status"
@@ -170,6 +173,17 @@ export function InterviewsView() {
               label: "Search interviews",
             }}
           />
+        )}
+        {range && (
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Days</span>
+            <span className="font-medium">
+              {formatBusinessDate(range.from)} to {formatBusinessDate(range.to)}
+            </span>
+            <Button variant="outline" size="sm" onClick={() => setParams({ from: null, to: null, page: null })}>
+              <X /> Clear<span className="sr-only"> days filter</span>
+            </Button>
+          </div>
         )}
         {outcome && list && (
           <div className="flex items-center gap-2 text-sm">

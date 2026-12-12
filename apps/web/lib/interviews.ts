@@ -1,7 +1,7 @@
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
-import type { operations } from "@/lib/api/schema";
+import type { components, operations } from "@/lib/api/schema";
 
 type ListQuery = NonNullable<operations["InterviewsController_list"]["parameters"]["query"]>;
 export type When = NonNullable<ListQuery["when"]>;
@@ -13,8 +13,17 @@ export type LineupFilter = Pick<ListQuery, "when" | "from" | "to" | "candidateId
 /** First segment of every interviews query key (the module slug, so the Interviews writes refresh these reads too). */
 export const INTERVIEWS = "interviews";
 
-/** What narrows the list besides `when`: a dashboard-donut `outcome` (T-776), a tracker `result` or Pending (T-2332), an interview `status` or a search (T-2377). */
-export type InterviewListFilter = Pick<ListQuery, "outcome" | "result" | "status" | "q">;
+/**
+ * What narrows the list besides `when`: a dashboard-donut `outcome` (T-776), a tracker `result` or Pending (T-2332), an
+ * interview `status` or a search (T-2377), and an India day range `from` / `to` (a KPI card's week, T-2462).
+ */
+export type InterviewListFilter = Pick<ListQuery, "outcome" | "result" | "status" | "q" | "from" | "to">;
+
+/** The Lineups KPI numbers and the period before (`GET /interviews/counts`, T-2462). */
+export type InterviewCounts = components["schemas"]["InterviewCountsResponse"];
+
+/** The line-up counts of a filter (`GET /interviews/lineup`), with the range before for a day range (T-2462). */
+export type LineupCountsData = components["schemas"]["InterviewLineupResponse"];
 
 /**
  * One page of interviews (`GET /interviews?when=`, narrowed by `filter`). A status tab of the Lineups list is read inside the
@@ -41,7 +50,7 @@ export function totalQuery(filter: InterviewTotalFilter): ListQuery {
 /**
  * How many interviews match each filter, in the order given (T-2377, D-22377): the `total` of a one-row page of
  * `GET /interviews`. `total` is `undefined` while loading or after a failed read; `error` marks the failed read. One
- * request per filter until the API returns the counts in one call (T-2377a): keep the list short.
+ * request per filter: only the status-tab pills use it (the KPI cards read `useInterviewCounts`, T-2462); keep it short.
  */
 export function useInterviewTotals(filters: readonly InterviewTotalFilter[], enabled = true): { total: number | undefined; error: boolean }[] {
   const results = useQueries({
@@ -53,6 +62,18 @@ export function useInterviewTotals(filters: readonly InterviewTotalFilter[], ena
     })),
   });
   return results.map((result) => ({ total: result.data?.total, error: result.isError }));
+}
+
+/**
+ * The six Lineups KPI numbers in one call (T-2462): each the total of the list its card opens, under the caller's scope,
+ * with yesterday or last week for the change line. Replaces four one-row list reads (T-2377a).
+ */
+export function useInterviewCounts(enabled = true) {
+  return useQuery({
+    queryKey: [INTERVIEWS, "counts"],
+    queryFn: () => unwrap(api.GET("/interviews/counts")),
+    enabled,
+  });
 }
 
 /** Fresh, Rescheduled and Total line-ups for the same filters as the list (`GET /interviews/lineup`, T-1648, T-1723). */

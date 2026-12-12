@@ -1,0 +1,56 @@
+import { ApiProperty } from '@nestjs/swagger';
+
+/**
+ * The same counts for the period before (T-2462, D-22462): yesterday for Today, last India week (Monday to Sunday) for
+ * This week, Selected and No show. Upcoming and Pending are counts of now and have no period before.
+ */
+export class InterviewCountsPrevious {
+  /** Rounds on yesterday's India day. */
+  @ApiProperty({ type: 'integer' })
+  today: number;
+
+  /** Rounds in last India week, Monday to Sunday. */
+  @ApiProperty({ type: 'integer' })
+  thisWeek: number;
+
+  /** Past rounds of last week with the result Selected. */
+  @ApiProperty({ type: 'integer' })
+  selected: number;
+
+  /** Past rounds of last week at No show. */
+  @ApiProperty({ type: 'integer' })
+  noShow: number;
+}
+
+/**
+ * The numbers on the Lineups KPI strip (T-2462), counted in the caller's scope with the same filters as the list view
+ * each card links to, so a card equals that list's total.
+ */
+export class InterviewCountsResponse {
+  /** Rounds on today's India day, any status. The Today view. */
+  @ApiProperty({ type: 'integer' })
+  today: number;
+
+  /** Rounds in this India week, Monday to Sunday, any status. The week calendar. */
+  @ApiProperty({ type: 'integer' })
+  thisWeek: number;
+
+  /** Rounds that have not started yet. The Upcoming view. */
+  @ApiProperty({ type: 'integer' })
+  upcoming: number;
+
+  /** Past Scheduled rounds with no result yet (Pending, T-2332). The Past view, Pending tab. */
+  @ApiProperty({ type: 'integer' })
+  pending: number;
+
+  /** Past rounds of this week (Monday to now) with the result Selected. The Past view, Selected tab, this week. */
+  @ApiProperty({ type: 'integer' })
+  selected: number;
+
+  /** Past rounds of this week (Monday to now) at No show. The Past view, No show tab, this week. */
+  @ApiProperty({ type: 'integer' })
+  noShow: number;
+
+  @ApiProperty({ type: InterviewCountsPrevious })
+  previous: InterviewCountsPrevious;
+}

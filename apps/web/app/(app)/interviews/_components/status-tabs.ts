@@ -8,6 +8,7 @@ import {
 } from "@fa/shared";
 import type { StatusTab } from "@/components/patterns/status-tabs";
 import type { InterviewListFilter, InterviewTotalFilter, When } from "@/lib/interviews";
+import { isDay, mondayOf, shiftDay } from "@/lib/datetime";
 import { listParamsUrl, type ParamChanges } from "@/lib/list-params";
 
 /**
@@ -34,13 +35,38 @@ export const LINEUP_STATUSES = [
 export const MAX_VISIBLE_TABS = 7;
 
 /**
- * The statuses whose count is read: the ones in the row. The API has no count per status yet (T-2377a), so each is the
- * `total` of a one-row page; the tabs under More get a count only while they are open (the list's own `total`).
+ * The statuses whose count is read: the ones in the row. Each is the `total` of a one-row page under the table's
+ * filters; the tabs under More get a count only while they are open (the list's own `total`).
  */
 export const COUNTED_STATUSES: readonly LineupStatus[] = LINEUP_STATUSES.slice(0, MAX_VISIBLE_TABS - 1);
 
-/** The KPI cards, each linking to the tab it counts (PT-4); all are counted statuses. */
-export const KPI_STATUSES = ["SCHEDULED", "PENDING", "NO_SHOW", "SELECTED"] as const satisfies readonly LineupStatus[];
+/** The Lineups KPI cards (T-2462), in order: the keys of `GET /interviews/counts`. */
+export const INTERVIEW_KPIS = ["today", "thisWeek", "upcoming", "pending", "selected", "noShow"] as const;
+export type InterviewKpi = (typeof INTERVIEW_KPIS)[number];
+
+/**
+ * The view a KPI card opens on India day `today` (T-2462, D-22462): the list whose total the API counts for it
+ * (`interviewCountQueries`). Today the Today list, This week the week calendar, Upcoming the default list, Pending the
+ * Past list's Pending tab, Selected and No show that tab of the Past list narrowed to this week (Monday to Sunday).
+ */
+export function interviewKpiHref(kpi: InterviewKpi, today: string, pathname = "/interviews"): string {
+  const monday = mondayOf(today);
+  const week = `from=${monday}&to=${shiftDay(monday, 6)}`;
+  switch (kpi) {
+    case "today":
+      return `${pathname}?when=TODAY`;
+    case "thisWeek":
+      return `${pathname}?when=WEEK`;
+    case "upcoming":
+      return pathname;
+    case "pending":
+      return `${pathname}?when=PAST&status=PENDING`;
+    case "selected":
+      return `${pathname}?when=PAST&status=SELECTED&${week}`;
+    case "noShow":
+      return `${pathname}?when=PAST&status=NO_SHOW&${week}`;
+  }
+}
 
 const isStatus = (value: string): value is InterviewStatus => (INTERVIEW_STATUSES as readonly string[]).includes(value);
 const isResult = (value: string): value is InterviewResultFilter => (INTERVIEW_RESULT_FILTERS as readonly string[]).includes(value);
@@ -60,6 +86,16 @@ export function readLineupStatus(search: { get(key: string): string | null }): L
   return isResult(result) ? result : undefined;
 }
 
+/**
+ * The India day range a list is narrowed to (`?from=&to=`, a KPI card's week, T-2462): both must be days and `to` not
+ * before `from`, else the list has no range.
+ */
+export function readListRange(search: { get(key: string): string | null }): { from: string; to: string } | undefined {
+  const from = search.get("from") ?? "";
+  const to = search.get("to") ?? "";
+  return isDay(from) && isDay(to) && to >= from ? { from, to } : undefined;
+}
+
 /** The URL change that turns an older `?result=` link into `?status=`; `null` when the URL has no `result` key. */
 export function legacyResultChanges(search: { get(key: string): string | null }): ParamChanges | null {
   if (search.get("result") === null) return null;
@@ -77,7 +113,7 @@ export function lineupStatusQuery(status: LineupStatus | undefined): Pick<Interv
  * table (T-2395): the time choice (`when`) and `base` (search, dashboard outcome), so a tab's count is the number of
  * rows that tab lists.
  */
-export function lineupTotalFilters(when: When, base: Pick<InterviewListFilter, "q" | "outcome"> = {}): InterviewTotalFilter[] {
+export function lineupTotalFilters(when: When, base: Pick<InterviewListFilter, "q" | "outcome" | "from" | "to"> = {}): InterviewTotalFilter[] {
   return [{ ...base, when }, ...COUNTED_STATUSES.map((status) => ({ ...base, when, ...lineupStatusQuery(status) }))];
 }
 

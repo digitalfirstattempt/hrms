@@ -89,6 +89,12 @@ export function shiftDay(day: string, delta: number) {
   return date.toISOString().slice(0, 10);
 }
 
+/** How many days `from` to `to` (`YYYY-MM-DD`, both included) cover: 1 for one day, 7 for a week; at least 1. */
+export function daysInRange(from: string, to: string) {
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+  return Math.max(1, days);
+}
+
 /** Whether `value` is a real `YYYY-MM-DD` day: `2026-02-31` and `2026-13-01` are not. */
 export function isDay(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && shiftDay(value, 0) === value;

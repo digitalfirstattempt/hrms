@@ -2367,7 +2367,14 @@ describe('InterviewsService: reads', () => {
         pageSize: 20,
         lineup: 'FRESH',
       } as ListInterviewsQuery);
-      expect(out).toEqual({ fresh: 4, rescheduled: 2, total: 6 });
+      expect(out).toEqual({
+        fresh: 4,
+        rescheduled: 2,
+        total: 6,
+        selected: 0,
+        noShow: 0,
+        previous: null,
+      });
       const [freshCall, movedCall] = prisma.interview.count.mock.calls;
       expect(freshCall?.[0].where).toEqual({
         AND: [

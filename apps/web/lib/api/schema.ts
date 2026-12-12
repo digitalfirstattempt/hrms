@@ -6676,6 +6676,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/interviews/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InterviewsController_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/interviews/lineup": {
         parameters: {
             query?: never;
@@ -20258,10 +20274,39 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        InterviewCountsPrevious: {
+            today: number;
+            thisWeek: number;
+            selected: number;
+            noShow: number;
+        };
+        InterviewCountsResponse: {
+            today: number;
+            thisWeek: number;
+            upcoming: number;
+            pending: number;
+            selected: number;
+            noShow: number;
+            previous: components["schemas"]["InterviewCountsPrevious"];
+        };
+        InterviewLineupPrevious: {
+            /** @example 2026-11-30 */
+            from: string;
+            /** @example 2026-12-06 */
+            to: string;
+            fresh: number;
+            rescheduled: number;
+            total: number;
+            selected: number;
+            noShow: number;
+        };
         InterviewLineupResponse: {
             fresh: number;
             rescheduled: number;
             total: number;
+            selected: number;
+            noShow: number;
+            previous: components["schemas"]["InterviewLineupPrevious"] | null;
         };
         InterviewLineupBreakdownRow: {
             id: string;
@@ -45118,6 +45163,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    InterviewsController_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterviewCountsResponse"];
+                };
             };
         };
     };

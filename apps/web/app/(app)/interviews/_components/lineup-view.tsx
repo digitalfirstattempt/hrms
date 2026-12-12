@@ -2,6 +2,7 @@
 
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
 import { ClipboardList } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { DateRangeFilter } from "@/components/patterns/date-filter";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -10,10 +11,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isDay, mondayOf, shiftDay, todayInIndia } from "@/lib/datetime";
 import { useLineupCounts, useLineupSheet, type Lineup } from "@/lib/interviews";
-import { useListParams } from "@/lib/list-params";
+import { listParamsUrl, useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
-import { LineupCounts } from "@/components/patterns/lineup-counts";
 import { InterviewTable } from "./interview-table";
+import { LineupRangeKpis } from "./lineup-range-kpis";
 import { LineupSettings } from "./lineup-settings";
 import { BREAKDOWN_BY, LineupBreakdown } from "./lineup-breakdown";
 import type { Interview } from "./queries";
@@ -26,13 +27,15 @@ const KIND_EMPTY: Record<Lineup, string> = {
 };
 
 /**
- * The Line-up tab (T-1714, Excel FLOW-032, FLOW-035): Fresh, Rescheduled and Total for an India day range (today by
- * default) above the sheet of the chosen kind. The counts and the sheet read the same filters, so the sheet's total is
+ * The Line-up tab (T-1714, Excel FLOW-032, FLOW-035): a KPI strip of Total, Fresh, Rescheduled, Selected and No show
+ * for an India day range (today by default) with the change against the range before (T-2462), above the sheet of the
+ * chosen kind; the Fresh and Rescheduled cards open their tab. The counts and the sheet read the same filters, so the sheet's total is
  * its count. Only the agency's line-up statuses count (D-1764). `?from=&to=` hold the range, `?lineup=RESCHEDULED` the kind.
  * Below the sheet, the line-up report (T-2060) groups the same range by day, week, recruiter, client or job (`?by=`);
  * Today and This week set the range for the daily and weekly report.
  */
 export function LineupView({ enabled, onEdit }: { enabled: boolean; onEdit: (interview: Interview) => void }) {
+  const pathname = usePathname();
   const { searchParams, page, setParams } = useListParams();
   const today = todayInIndia();
   const rawFrom = searchParams.get("from") ?? "";
@@ -68,7 +71,13 @@ export function LineupView({ enabled, onEdit }: { enabled: boolean; onEdit: (int
         </Button>
       </div>
       <LineupSettings />
-      {counts.error ? <LoadError error={counts.error} /> : counts.data ? <LineupCounts counts={counts.data} /> : <Skeleton className="h-5 w-64" />}
+      <LineupRangeKpis
+        counts={counts.data}
+        failed={counts.isError}
+        from={from}
+        to={to}
+        hrefFor={(k) => listParamsUrl(pathname, searchParams, { lineup: k === "RESCHEDULED" ? k : null, page: null })}
+      />
       <Tabs value={kind} onValueChange={(v) => setParams({ lineup: v === "RESCHEDULED" ? v : null, page: null })}>
         <TabsList aria-label="Line-up kind">
           {KINDS.map((k) => (

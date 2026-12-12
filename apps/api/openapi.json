@@ -24784,6 +24784,27 @@
         ]
       }
     },
+    "/interviews/counts": {
+      "get": {
+        "operationId": "InterviewsController_counts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterviewCountsResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Interviews"
+        ]
+      }
+    },
     "/interviews/lineup": {
       "get": {
         "operationId": "InterviewsController_lineup",
@@ -75247,6 +75268,101 @@
           "pageSize"
         ]
       },
+      "InterviewCountsPrevious": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "integer"
+          },
+          "thisWeek": {
+            "type": "integer"
+          },
+          "selected": {
+            "type": "integer"
+          },
+          "noShow": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "today",
+          "thisWeek",
+          "selected",
+          "noShow"
+        ]
+      },
+      "InterviewCountsResponse": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "integer"
+          },
+          "thisWeek": {
+            "type": "integer"
+          },
+          "upcoming": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "selected": {
+            "type": "integer"
+          },
+          "noShow": {
+            "type": "integer"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/InterviewCountsPrevious"
+          }
+        },
+        "required": [
+          "today",
+          "thisWeek",
+          "upcoming",
+          "pending",
+          "selected",
+          "noShow",
+          "previous"
+        ]
+      },
+      "InterviewLineupPrevious": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "example": "2026-11-30"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-12-06"
+          },
+          "fresh": {
+            "type": "integer"
+          },
+          "rescheduled": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "selected": {
+            "type": "integer"
+          },
+          "noShow": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "fresh",
+          "rescheduled",
+          "total",
+          "selected",
+          "noShow"
+        ]
+      },
       "InterviewLineupResponse": {
         "type": "object",
         "properties": {
@@ -75258,12 +75374,30 @@
           },
           "total": {
             "type": "number"
+          },
+          "selected": {
+            "type": "integer"
+          },
+          "noShow": {
+            "type": "integer"
+          },
+          "previous": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InterviewLineupPrevious"
+              }
+            ]
           }
         },
         "required": [
           "fresh",
           "rescheduled",
-          "total"
+          "total",
+          "selected",
+          "noShow",
+          "previous"
         ]
       },
       "InterviewLineupBreakdownRow": {

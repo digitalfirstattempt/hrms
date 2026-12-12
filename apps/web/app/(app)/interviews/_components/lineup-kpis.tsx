@@ -1,52 +1,60 @@
-import { CalendarClock, Hourglass, UserCheck, UserX, type LucideIcon } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarRange, Hourglass, UserCheck, UserX, type LucideIcon } from "lucide-react";
 import { KpiStrip } from "@/components/patterns/kpi-strip";
 import { StatCard, type StatTone } from "@/components/patterns/stat-card";
-import { KPI_STATUSES, lineupStatusLabel, type LineupStatus } from "./status-tabs";
+import type { InterviewCounts } from "@/lib/interviews";
+import { INTERVIEW_KPIS, type InterviewKpi } from "./status-tabs";
 
-type KpiStatus = (typeof KPI_STATUSES)[number];
-
-const KPI_LOOK: Record<KpiStatus, { icon: LucideIcon; tone: StatTone; hint?: string }> = {
-  SCHEDULED: { icon: CalendarClock, tone: "primary" },
-  PENDING: { icon: Hourglass, tone: "warning", hint: "Time passed, no result yet" },
-  NO_SHOW: { icon: UserX, tone: "danger" },
-  SELECTED: { icon: UserCheck, tone: "success" },
+const KPI_LOOK: Record<InterviewKpi, { label: string; icon: LucideIcon; tone: StatTone; hint?: string; compare?: string }> = {
+  today: { label: "Today", icon: CalendarDays, tone: "primary", compare: "vs yesterday" },
+  thisWeek: { label: "This week", icon: CalendarRange, tone: "info", compare: "vs last week" },
+  upcoming: { label: "Upcoming", icon: CalendarClock, tone: "primary", hint: "Not started yet" },
+  pending: { label: "Pending outcome", icon: Hourglass, tone: "warning", hint: "Time passed, no result yet" },
+  selected: { label: "Selected", icon: UserCheck, tone: "success", compare: "vs last week" },
+  noShow: { label: "No show", icon: UserX, tone: "danger", compare: "vs last week" },
 };
 
+/** The number of the period before for a card; Upcoming and Pending are counts of now and have none. */
+function previousOf(counts: InterviewCounts, kpi: InterviewKpi): number | undefined {
+  return kpi === "upcoming" || kpi === "pending" ? undefined : counts.previous[kpi];
+}
+
 /**
- * The KPI strip of the Lineups list (PT-4, T-2377): one card per `KPI_STATUSES`, counted under the same filters as the
- * table and its status tab (T-2395), and a link to that tab. `scope` names the time choice the numbers are for
- * ("Upcoming"). A count still loading shows the skeleton, a failed one the "can't load" note. Pending is tinted while
- * any interview waits for a result. No delta line: the API has no count for the period before (T-2377a).
+ * The KPI strip of the Lineups list (PT-4, T-2462): six cards from one `GET /interviews/counts`, each the total of the
+ * list it links to (`hrefFor`) under the caller's scope, independent of the table's time choice and tab. Today compares
+ * with yesterday, This week, Selected and No show with last week (Selected and No show count this week, D-22462);
+ * Upcoming and Pending have no change line. No counts yet shows the skeleton, a failed read the "can't load" note on
+ * every card. Pending is tinted while any interview waits for a result.
  */
 export function LineupKpis({
   counts,
   failed,
   hrefFor,
-  scope,
 }: {
-  counts: Partial<Record<LineupStatus, number>>;
-  /** The statuses whose count could not be read. */
-  failed: ReadonlySet<LineupStatus>;
-  hrefFor: (status: LineupStatus) => string;
-  /** The time choice of the list, as its label. */
-  scope: string;
+  /** Leave out while loading. */
+  counts: InterviewCounts | undefined;
+  /** The counts could not be read. */
+  failed: boolean;
+  hrefFor: (kpi: InterviewKpi) => string;
 }) {
   return (
-    <KpiStrip label={`Interview numbers: ${scope}`}>
-      {KPI_STATUSES.map((status) => {
-        const count = counts[status];
-        const { icon, tone, hint } = KPI_LOOK[status];
+    <KpiStrip label="Interview numbers">
+      {INTERVIEW_KPIS.map((kpi) => {
+        const count = counts?.[kpi];
+        const { label, icon, tone, hint, compare } = KPI_LOOK[kpi];
         return (
           <StatCard
-            key={status}
-            label={lineupStatusLabel(status)}
+            key={kpi}
+            label={label}
             value={count === undefined ? undefined : String(count)}
-            error={failed.has(status)}
-            href={hrefFor(status)}
+            error={failed}
+            href={hrefFor(kpi)}
             icon={icon}
             tone={tone}
             hint={hint}
-            highlight={status === "PENDING" && count !== undefined && count > 0}
+            current={count}
+            previous={counts ? previousOf(counts, kpi) : undefined}
+            compareLabel={compare}
+            highlight={kpi === "pending" && count !== undefined && count > 0}
           />
         );
       })}

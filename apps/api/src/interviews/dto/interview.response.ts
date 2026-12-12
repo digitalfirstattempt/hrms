@@ -105,7 +105,38 @@ export class InterviewResponse {
   createdAt: string;
 }
 
-/** The line-up report (T-1648): fresh and rescheduled line-ups; total is their sum. */
+/**
+ * The line-up counts of the range of equal length just before the asked one (T-2462): `from` to `to` are those India
+ * days, both included.
+ */
+export class InterviewLineupPrevious {
+  @ApiProperty({ example: '2026-11-30' })
+  from: string;
+
+  @ApiProperty({ example: '2026-12-06' })
+  to: string;
+
+  @ApiProperty({ type: 'integer' })
+  fresh: number;
+
+  @ApiProperty({ type: 'integer' })
+  rescheduled: number;
+
+  @ApiProperty({ type: 'integer' })
+  total: number;
+
+  @ApiProperty({ type: 'integer' })
+  selected: number;
+
+  @ApiProperty({ type: 'integer' })
+  noShow: number;
+}
+
+/**
+ * The line-up report (T-1648): fresh and rescheduled line-ups; total is their sum. `selected` (result Selected) and
+ * `noShow` (status No show) are the list's counts under the same filters (T-2462). `previous` is the range before,
+ * only when both `from` and `to` are asked and no `when`.
+ */
 export class InterviewLineupResponse {
   @ApiProperty()
   fresh: number;
@@ -115,6 +146,15 @@ export class InterviewLineupResponse {
 
   @ApiProperty()
   total: number;
+
+  @ApiProperty({ type: 'integer' })
+  selected: number;
+
+  @ApiProperty({ type: 'integer' })
+  noShow: number;
+
+  @ApiProperty({ type: InterviewLineupPrevious, nullable: true })
+  previous: InterviewLineupPrevious | null;
 }
 
 export class InterviewPage implements Page<InterviewResponse> {

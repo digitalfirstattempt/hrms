@@ -20,6 +20,7 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CreateInterviewDto } from './dto/create-interview.dto.js';
+import { InterviewCountsResponse } from './dto/interview-counts.response.js';
 import {
   InterviewChangePage,
   InterviewLineupBreakdownResponse,
@@ -51,6 +52,14 @@ export class InterviewsController {
     @Query() query: ListInterviewsQuery,
   ): Promise<InterviewPage> {
     return this.interviews.list(user, query);
+  }
+
+  /** The Lineups KPI strip (T-2462): six counts under the list's own filters and scope, with the period before. Before `:id`. */
+  @Get('counts')
+  @RequirePermission('interviews', 'view')
+  @ApiOkResponse({ type: InterviewCountsResponse })
+  counts(@CurrentUser() user: SessionUser): Promise<InterviewCountsResponse> {
+    return this.interviews.counts(user);
   }
 
   @Get('lineup')
