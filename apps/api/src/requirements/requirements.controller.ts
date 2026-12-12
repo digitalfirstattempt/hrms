@@ -102,6 +102,8 @@ import {
 import { RequirementReplacementDaysService } from './requirement-replacement-days.service.js';
 import { RequirementsService } from './requirements.service.js';
 import { VacancyInventoryService } from './vacancy-inventory.service.js';
+import { RequirementClientOptionsService } from './requirement-client-options.service.js';
+import { RequirementClientOptionPage } from './dto/requirement-client-option.response.js';
 import { RequirePermission } from '../permissions/require-permission.decorator.js';
 
 /**
@@ -124,6 +126,7 @@ export class RequirementsController {
     private readonly replacementDays: RequirementReplacementDaysService,
     private readonly jdFiles: RequirementJdFileService,
     private readonly permissions: PermissionsService,
+    private readonly clientOptions: RequirementClientOptionsService,
   ) {}
 
   /** Adds or replaces the JD file (T-2151, FLOW-012). */
@@ -260,6 +263,21 @@ export class RequirementsController {
     @Query() query: VacancyInventoryQuery,
   ): Promise<VacancyInventoryPage> {
     return this.inventory.inventory(user, query);
+  }
+
+  /**
+   * The clients of Add to pipeline's client step (T-2459, D-22459): id and name of the clients with an open, approved
+   * requirement in the caller's `requirementScope`, so a caller without `clients.view` still picks a client first.
+   * Declared before `:id` so `client-options` is not read as an id.
+   */
+  @Get('client-options')
+  @RequirePermission('requirements', 'view')
+  @ApiOkResponse({ type: RequirementClientOptionPage })
+  clientOptionsOf(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<RequirementClientOptionPage> {
+    return this.clientOptions.options(user, query);
   }
 
   @Get(':id')

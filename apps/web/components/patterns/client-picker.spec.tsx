@@ -110,3 +110,67 @@ describe("ClientPicker", () => {
     await waitFor(() => expect(screen.queryByRole("list")).toBeNull());
   });
 });
+
+describe("ClientPicker with source requirements (T-2459)", () => {
+  function renderFromRequirements() {
+    const onSelect = vi.fn();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ClientPicker source="requirements" selected={null} onSelect={onSelect} />
+      </QueryClientProvider>,
+    );
+    openPickers();
+    return { onSelect };
+  }
+  const option = (n: number) => ({ id: `c${n}`, name: `Deepa Client ${n}` });
+  const optionPage = (pageNo: number, total: number, ids: number[]) => ({ items: ids.map(option), page: pageNo, pageSize: 8, total });
+
+  it("reads the clients of the caller's open requirements, never GET /clients", async () => {
+    api.GET.mockResolvedValue(ok(optionPage(1, 1, [1])));
+    renderFromRequirements();
+    await screen.findByRole("button", { name: /Deepa Client 1/ });
+    expect(api.GET).toHaveBeenCalledWith("/requirements/client-options", { params: { query: { q: undefined, page: 1, pageSize: 8 } } });
+    expect(api.GET.mock.calls.some(([path]) => path === "/clients")).toBe(false);
+    expect(screen.getByText("Has open requirements", { selector: "span" })).toBeTruthy();
+  });
+
+  it("searches by name and pages on Show more", async () => {
+    api.GET.mockResolvedValueOnce(ok(optionPage(1, 10, [1, 2, 3, 4, 5, 6, 7, 8]))).mockResolvedValueOnce(ok(optionPage(2, 10, [9, 10])));
+    renderFromRequirements();
+    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    await screen.findByRole("button", { name: /Deepa Client 10/ });
+    expect(query(1)).toEqual({ q: undefined, page: 2, pageSize: 8 });
+    api.GET.mockResolvedValue(ok(optionPage(1, 1, [42])));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: " deepa " } });
+    await screen.findByRole("button", { name: /Deepa Client 42/ });
+    expect(query(2)).toEqual({ q: "deepa", page: 1, pageSize: 8 });
+  });
+
+  it("passes the chosen client by id and name", async () => {
+    api.GET.mockResolvedValue(ok(optionPage(1, 1, [1])));
+    const { onSelect } = renderFromRequirements();
+    fireEvent.click(await screen.findByRole("button", { name: /Deepa Client 1/ }));
+    expect(onSelect).toHaveBeenCalledWith({ id: "c1", title: "Deepa Client 1", detail: "Has open requirements" });
+  });
+
+  it("says the caller has no open requirements when the list is empty", async () => {
+    api.GET.mockResolvedValue(ok(optionPage(1, 0, [])));
+    renderFromRequirements();
+    expect(await screen.findByText("You have no open requirements yet.")).toBeTruthy();
+  });
+
+  it("says nothing matches when a search finds no client", async () => {
+    api.GET.mockResolvedValueOnce(ok(optionPage(1, 1, [1]))).mockResolvedValue(ok(optionPage(1, 0, [])));
+    renderFromRequirements();
+    await screen.findByRole("button", { name: /Deepa Client 1/ });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
+    expect(await screen.findByText("No client of your open requirements matches.")).toBeTruthy();
+  });
+
+  it("shows the API's sentence when the list fails", async () => {
+    api.GET.mockResolvedValue(refused(403, "You do not have permission to do this."));
+    renderFromRequirements();
+    expect(await screen.findByText("You do not have permission to do this.")).toBeTruthy();
+  });
+});

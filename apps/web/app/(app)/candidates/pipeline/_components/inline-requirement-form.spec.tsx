@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installDomPolyfills } from "@/lib/testing/dom";
+import { apiOk } from "@/lib/testing/paged-picker";
+import { InlineRequirementForm, inlineRequirementBody } from "./inline-requirement-form";
+
+const api = vi.hoisted(() => ({ POST: vi.fn() }));
+vi.mock("@/lib/api/client", () => ({ api }));
+
+const refused = (statusCode: number, message: string | string[], fields?: Record<string, string[]>) => ({
+  data: undefined,
+  error: { statusCode, message, ...(fields ? { fields } : {}) },
+  response: { ok: false, status: statusCode },
+});
+
+const DEFAULTS = { priority: "MEDIUM", filledRule: "OFF", autoReopen: true, showClientName: false };
+
+function renderForm() {
+  const onCreated = vi.fn();
+  const onCancel = vi.fn();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+  render(
+    <QueryClientProvider client={queryClient}>
+      <form>
+        <InlineRequirementForm clientId="cl1" onCreated={onCreated} onCancel={onCancel} />
+      </form>
+    </QueryClientProvider>,
+  );
+  return { onCreated, onCancel, invalidate };
+}
+
+beforeEach(() => {
+  installDomPolyfills();
+  api.POST.mockReset();
+});
+afterEach(cleanup);
+
+describe("inlineRequirementBody (T-2459)", () => {
+  it("builds the body for the chosen client with the trimmed title and the API's defaults", () => {
+    expect(inlineRequirementBody("cl1", "  Cook ", " 3 ")).toEqual({ body: { clientId: "cl1", title: "Cook", openings: 3, ...DEFAULTS }, errors: {} });
+  });
+
+  it("an empty title is refused", () => {
+    expect(inlineRequirementBody("cl1", "  ", "1")).toEqual({ body: null, errors: { title: "Enter the job title." } });
+  });
+
+  it.each([
+    ["", "Openings must be a whole number."],
+    ["1.5", "Openings must be a whole number."],
+    ["abc", "Openings must be a whole number."],
+    ["0", "Openings must be 1 or more."],
+    ["-2", "Openings must be 1 or more."],
+    ["1001", "Openings can be at most 1000."],
+  ])("openings %j: %s", (openings, sentence) => {
+    expect(inlineRequirementBody("cl1", "Cook", openings)).toEqual({ body: null, errors: { openings: sentence } });
+  });
+
+  it.each([["1"], ["1000"]])("openings %s is fine (the bounds)", (openings) => {
+    expect(inlineRequirementBody("cl1", "Cook", openings).body).toMatchObject({ openings: Number(openings) });
+  });
+
+  it("names both problems at once", () => {
+    expect(inlineRequirementBody("cl1", "", "0").errors).toEqual({ title: "Enter the job title.", openings: "Openings must be 1 or more." });
+  });
+});
+
+describe("InlineRequirementForm (T-2459)", () => {
+  it("is not a nested form: its buttons do not submit the sheet", () => {
+    renderForm();
+    expect(document.querySelectorAll("form")).toHaveLength(1);
+    for (const button of screen.getAllByRole("button")) expect(button.getAttribute("type")).toBe("button");
+  });
+
+  it("starts at one opening and asks for the title", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    expect((screen.getByLabelText(/Openings/) as HTMLInputElement).value).toBe("1");
+    await user.click(screen.getByRole("button", { name: "Add requirement" }));
+    expect(screen.getByText("Enter the job title.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("refuses zero openings without sending", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByLabelText(/Job title/), "Cook");
+    await user.clear(screen.getByLabelText(/Openings/));
+    await user.type(screen.getByLabelText(/Openings/), "0");
+    await user.click(screen.getByRole("button", { name: "Add requirement" }));
+    expect(screen.getByText("Openings must be 1 or more.")).toBeTruthy();
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("posts the requirement for the client and hands back the new one with the client's required fields", async () => {
+    api.POST.mockResolvedValue(
+      apiOk({ id: "req7", code: 7, title: "Cook", client: { id: "cl1", code: 1, name: "Deepa Foods", requiredSubmissionFields: ["resume"] } }),
+    );
+    const user = userEvent.setup();
+    const { onCreated, invalidate } = renderForm();
+    await user.type(screen.getByLabelText(/Job title/), "Cook");
+    await user.clear(screen.getByLabelText(/Openings/));
+    await user.type(screen.getByLabelText(/Openings/), "2");
+    await user.click(screen.getByRole("button", { name: "Add requirement" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(api.POST).toHaveBeenCalledWith("/requirements", { body: { clientId: "cl1", title: "Cook", openings: 2, ...DEFAULTS } });
+    expect(onCreated).toHaveBeenCalledWith({ id: "req7", title: "Cook", detail: "REQ-0007 · Deepa Foods", requiredFields: ["resume"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["requirement-picker"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["client-picker"] });
+  });
+
+  it("shows the API's sentence when the client is not approved (409)", async () => {
+    const sentence = "This client is not approved yet. A Manager or the Owner must approve it before it can get requirements.";
+    api.POST.mockResolvedValue(refused(409, sentence));
+    const user = userEvent.setup();
+    const { onCreated } = renderForm();
+    await user.type(screen.getByLabelText(/Job title/), "Cook");
+    await user.click(screen.getByRole("button", { name: "Add requirement" }));
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+
+  it("puts a 400's field sentence by its field and not again in the note", async () => {
+    api.POST.mockResolvedValue(refused(400, ["Openings can be at most 1000."], { openings: ["Openings can be at most 1000."] }));
+    const user = userEvent.setup();
+    renderForm();
+    await user.type(screen.getByLabelText(/Job title/), "Cook");
+    await user.click(screen.getByRole("button", { name: "Add requirement" }));
+    expect(await screen.findAllByText("Openings can be at most 1000.")).toHaveLength(1);
+  });
+
+  it("Cancel calls onCancel", async () => {
+    const user = userEvent.setup();
+    const { onCancel } = renderForm();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalled();
+  });
+});

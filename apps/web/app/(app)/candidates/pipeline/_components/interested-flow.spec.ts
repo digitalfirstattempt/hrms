@@ -1,13 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { CONTACT_OUTCOMES, ROLES } from "@fa/shared";
 import {
+  FLOW_STEPS,
   addToRequirementShown,
   clientAnswerRows,
   clientAnswersBody,
   clientFieldErrors,
   clientFieldsAnswered,
   clientFieldsOf,
-  fieldInputsBody, flowStep, interviewProblem, mayAddToRequirement, missingFieldsOf, stepShown, toSubmissionFieldCandidate } from "./interested-flow";
+  clientSource,
+  fieldInputsBody,
+  flowStep,
+  interviewProblem,
+  mayAddToRequirement,
+  missingFieldsOf,
+  showAddClient,
+  showAddRequirement,
+  stepShown,
+  toSubmissionFieldCandidate,
+} from "./interested-flow";
 
 const EMPTY = {
   currentCtcPaise: null,
@@ -33,15 +44,12 @@ describe("flowStep (T-2356)", () => {
     expect(flowStep(base)).toBe("details");
   });
 
-  it("leaves the client step out for someone who may not read clients (T-2395)", () => {
-    const noClient = { ...base, clientId: null, clientStep: false };
-    expect(flowStep({ ...noClient, requirementId: null })).toBe("requirement");
-    expect(flowStep(noClient)).toBe("details");
-    // The candidate gate still comes first.
-    expect(flowStep({ ...noClient, candidateId: null })).toBe("candidate");
-    expect(flowStep({ ...noClient, interested: false })).toBe("candidate");
-    // `clientStep: true` is the default flow.
-    expect(flowStep({ ...base, clientId: null, clientStep: true })).toBe("client");
+  it("every role waits on the client: the steps are candidate, client, requirement, details (T-2459)", () => {
+    expect(FLOW_STEPS).toEqual(["candidate", "client", "requirement", "details"]);
+    // No client means the client step, whatever else is set; the candidate gate still comes first.
+    expect(flowStep({ candidateId: "c", interested: true, clientId: null, requirementId: null })).toBe("client");
+    expect(flowStep({ candidateId: null, interested: true, clientId: null, requirementId: null })).toBe("candidate");
+    expect(flowStep({ candidateId: "c", interested: false, clientId: null, requirementId: "r" })).toBe("candidate");
   });
 
   it("keeps every step up to the current one on screen", () => {
@@ -51,6 +59,25 @@ describe("flowStep (T-2356)", () => {
     expect(stepShown("requirement", "details")).toBe(false);
     expect(stepShown("details", "requirement")).toBe(true);
     expect(stepShown("details", "details")).toBe(true);
+  });
+});
+
+describe("client step gating (T-2459)", () => {
+  it("lists clients from GET /clients with clients.view, else from the caller's open requirements", () => {
+    expect(clientSource(true)).toBe("clients");
+    expect(clientSource(false)).toBe("requirements");
+  });
+
+  it("offers Add client only with clients.create", () => {
+    expect(showAddClient(true)).toBe(true);
+    expect(showAddClient(false)).toBe(false);
+  });
+
+  it("offers Add requirement only with requirements.create and a chosen client", () => {
+    expect(showAddRequirement(true, true)).toBe(true);
+    expect(showAddRequirement(true, false)).toBe(false);
+    expect(showAddRequirement(false, true)).toBe(false);
+    expect(showAddRequirement(false, false)).toBe(false);
   });
 });
 

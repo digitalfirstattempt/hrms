@@ -27,14 +27,35 @@ export type FlowStep = (typeof FLOW_STEPS)[number];
 
 /**
  * The first step not done yet: a candidate whose latest contact is Interested, a client, a requirement; then the details.
- * `clientStep: false` leaves the client step out (T-2395): someone who may not read clients (a Recruiter, `clients.view`)
- * picks straight from the requirements the API lists for them, each of which names its client.
+ * Every role gets the client step (T-2459, D-22459): someone who may not read clients picks from the clients of their open
+ * requirements (`clientSource`).
  */
-export function flowStep(state: { candidateId: string | null; interested: boolean; clientId: string | null; requirementId: string | null; clientStep?: boolean }): FlowStep {
+export function flowStep(state: { candidateId: string | null; interested: boolean; clientId: string | null; requirementId: string | null }): FlowStep {
   if (!state.candidateId || !state.interested) return "candidate";
-  if (state.clientStep !== false && !state.clientId) return "client";
+  if (!state.clientId) return "client";
   if (!state.requirementId) return "requirement";
   return "details";
+}
+
+/**
+ * Where the client step lists clients from (T-2459, D-22459): `GET /clients` for someone with `clients.view`, else
+ * `GET /requirements/client-options` (the clients of their open requirements, id and name only).
+ */
+export function clientSource(canViewClients: boolean): "clients" | "requirements" {
+  return canViewClients ? "clients" : "requirements";
+}
+
+/** Whether the client step offers Add client (T-2459): only with `clients.create`; the API answers 403 to the rest. */
+export function showAddClient(canCreateClients: boolean): boolean {
+  return canCreateClients;
+}
+
+/**
+ * Whether the requirement step offers Add requirement (T-2459): with `requirements.create` and once a client is chosen
+ * (the new requirement is that client's). A client still waiting for approval gets the approval sentence instead.
+ */
+export function showAddRequirement(canCreateRequirements: boolean, clientChosen: boolean): boolean {
+  return canCreateRequirements && clientChosen;
 }
 
 /**
