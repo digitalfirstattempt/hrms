@@ -10,7 +10,7 @@ import {
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { salaryRangeText } from "@/lib/salary";
-import { clientNameText, filledRuleText } from "./format";
+import { clientNameText, filledRuleText, paymentTermsText } from "./format";
 import { FeePercentText } from "./fee-percent-text";
 import { yearsRange } from "./jd-fields";
 import type { Requirement } from "./queries";
@@ -58,7 +58,11 @@ export function RequirementFeeLine({ requirement: req }: { requirement: Requirem
  */
 export function requirementFactSections(req: Requirement, role: Role): FactSection[] {
   const pay: Fact[] = [{ label: "Salary", value: salaryRangeText(req) }];
-  if (canSeeRequirementFee(role)) pay.push({ label: "Fee", value: <RequirementFeeLine requirement={req} /> });
+  if (canSeeRequirementFee(role)) {
+    pay.push({ label: "Fee", value: <RequirementFeeLine requirement={req} /> });
+    // The job's payment days, else the client's credit days (T-2466): fee roles only, like the fee (D-022).
+    pay.push({ label: "Payment terms", value: paymentTermsText(req) });
+  }
   // A Team Lead reads the replacement days too: they ask to change them (T-1746, D-2360).
   if (canSeeReplacementDays(role) && req.replacementDays != null) {
     pay.push({ label: "Replacement", value: <span className="tabular">{replacementDaysText(req.replacementDays)}</span> });
@@ -68,6 +72,15 @@ export function requirementFactSections(req: Requirement, role: Role): FactSecti
       title: "Role",
       facts: [
         { label: "Openings", value: <span className="tabular">{req.joinedCount} joined of {req.openings}</span> },
+        // Candidates you can see on this job by outcome (T-2466, D-22466).
+        ...(req.counts
+          ? [
+              { label: "Aligned", value: <span className="tabular">{req.counts.aligned}</span> },
+              { label: "Selected", value: <span className="tabular">{req.counts.selected}</span> },
+              { label: "Rejected", value: <span className="tabular">{req.counts.rejected}</span> },
+              { label: "Joined", value: <span className="tabular">{req.counts.joined}</span> },
+            ]
+          : []),
         { label: "Priority", value: <RequirementPriorityBadge priority={req.priority} /> },
         { label: "Location", value: req.location },
         { label: "Experience", value: yearsRange(req.experienceMinYears, req.experienceMaxYears) },

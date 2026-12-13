@@ -34,7 +34,7 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { AssigneeFilter } from "./assignee-filter";
 import { ClientFilter } from "./client-filter";
-import { canAssignRequirements, canWriteRequirements } from "./format";
+import { canAssignRequirements, canWriteRequirements, positionCountsLabel, positionCountsText } from "./format";
 import { REQUIREMENT_PANEL_KEYS, requirementPanelCount } from "./list-filters";
 import { useRequirements } from "./queries";
 import { RequirementFeeLine } from "./requirement-facts";
@@ -191,6 +191,9 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                   <TableHead className="text-overline uppercase">Requirement</TableHead>
                   <TableHead className="text-overline uppercase">Client</TableHead>
                   <TableHead className="text-overline text-right uppercase">Openings</TableHead>
+                  <TableHead className="text-overline text-right uppercase whitespace-nowrap" title="Aligned / selected / rejected / joined">
+                    Aligned / Sel / Rej / Joined
+                  </TableHead>
                   <TableHead className="text-overline uppercase">Assigned</TableHead>
                   <TableHead className="text-overline uppercase">Priority</TableHead>
                   <TableHead className="text-overline text-right uppercase">Age</TableHead>
@@ -217,6 +220,15 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                     </TableCell>
                     <TableCell>{req.client.name}</TableCell>
                     <TableCell className="tabular text-right">{req.openings}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">
+                      {req.counts ? (
+                        <span title={positionCountsLabel(req.counts)} aria-label={positionCountsLabel(req.counts)}>
+                          {positionCountsText(req.counts)}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                     <TableCell>
                       {req.assignments.length === 0 ? (
                         <span className="text-muted-foreground">No one yet</span>

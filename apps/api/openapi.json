@@ -58079,6 +58079,29 @@
           "pageSize"
         ]
       },
+      "RequirementPositionCounts": {
+        "type": "object",
+        "properties": {
+          "aligned": {
+            "type": "number"
+          },
+          "selected": {
+            "type": "number"
+          },
+          "rejected": {
+            "type": "number"
+          },
+          "joined": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "aligned",
+          "selected",
+          "rejected",
+          "joined"
+        ]
+      },
       "ClientCustomFieldType": {
         "type": "string",
         "enum": [
@@ -58185,6 +58208,10 @@
               "TAKE_HOME"
             ],
             "nullable": true
+          },
+          "creditDays": {
+            "type": "integer",
+            "nullable": true
           }
         },
         "required": [
@@ -58287,6 +58314,9 @@
           },
           "joinedCount": {
             "type": "number"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RequirementPositionCounts"
           },
           "location": {
             "type": "string",

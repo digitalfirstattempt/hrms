@@ -35,9 +35,11 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   clientScope,
   requirementScope,
+  submissionScope,
   userEditScope,
   vendorScope,
 } from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -47,6 +49,7 @@ import { clearPayoutTermIn } from './requirement-payout-terms.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { newApplyToken } from '../job-applications/apply-token.js';
 import { applyFilledRule, JOINED_LIVE } from './filled-rule.js';
+import { positionCountsByRequirement } from './position-counts.js';
 import type { AssignmentChangePage } from './dto/assignment-change.response.js';
 import type { AssignRequirementDto } from './dto/assign-requirement.dto.js';
 import type {
@@ -216,6 +219,8 @@ export function requirementSelect(caller: Pick<Caller, 'role'>) {
         sourcingFeeBasisPoints: fee,
         sourcingFeeCtcBasis: fee,
         feeCtcBasis: fee,
+        // The client's credit days, the fallback of the job's payment terms (T-2466): fee roles only, like the terms.
+        creditDays: fee,
       },
     },
     feePaise: fee,
@@ -462,10 +467,13 @@ export class RequirementsService {
       this.prisma.requirement.count({ where }),
     ]);
     return {
-      items: await this.hide(
-        this.prisma,
+      items: await this.withCounts(
         caller,
-        rows.map((r) => toResponse(r, caller)),
+        await this.hide(
+          this.prisma,
+          caller,
+          rows.map((r) => toResponse(r, caller)),
+        ),
       ),
       total,
       page: query.page,
@@ -480,7 +488,36 @@ export class RequirementsService {
       select: requirementSelect(caller),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return (await this.hide(this.prisma, caller, [toResponse(row, caller)]))[0];
+    const [one] = await this.hide(this.prisma, caller, [
+      toResponse(row, caller),
+    ]);
+    return (await this.withCounts(caller, [one]))[0];
+  }
+
+  /**
+   * Adds the per-position candidate counts (T-2466, D-22466) with one grouped query for the whole page (no N+1): live
+   * submissions of these requirements in the caller's submission scope, so a Recruiter counts only their own.
+   */
+  private async withCounts(
+    caller: Caller,
+    items: RequirementResponse[],
+  ): Promise<RequirementResponse[]> {
+    if (items.length === 0) return items;
+    const ids = items.map((i) => i.id);
+    const groups = await this.prisma.submission.groupBy({
+      by: ['requirementId', 'stage'],
+      where: {
+        AND: [
+          { requirementId: { in: ids } },
+          LIVE_SUBMISSION,
+          submissionScope(caller),
+        ],
+      },
+      _count: { _all: true },
+      orderBy: [{ requirementId: 'asc' }, { stage: 'asc' }],
+    });
+    const counts = positionCountsByRequirement(ids, groups);
+    return items.map((item) => ({ ...item, counts: counts.get(item.id) }));
   }
 
   /** Drops the values of custom fields hidden from the caller's role (T-2422, D-22407); the Owner keeps every value. */

@@ -67,3 +67,28 @@ export function suggestedAssignee<T extends { id: string } & AssigneeLoad>(peopl
 export function loadText(load: AssigneeLoad): string {
   return `${load.openJobs} of ${load.capacity} open jobs`;
 }
+
+type PositionCounts = { aligned: number; selected: number; rejected: number; joined: number };
+
+/** The list's compact counts cell (T-2466, D-22466): aligned / selected / rejected / joined; null when the API sent none. */
+export function positionCountsText(counts: PositionCounts | undefined): string | null {
+  if (!counts) return null;
+  return `${counts.aligned} / ${counts.selected} / ${counts.rejected} / ${counts.joined}`;
+}
+
+/** The same counts in words, for a screen reader and the cell's tooltip. */
+export function positionCountsLabel(counts: PositionCounts): string {
+  return `${counts.aligned} aligned, ${counts.selected} selected, ${counts.rejected} rejected, ${counts.joined} joined`;
+}
+
+const daysText = (days: number) => (days === 1 ? "1 day" : `${days} days`);
+
+/**
+ * The job's payment terms (T-2466): its own days, else the client's credit days marked as the client's, else null (the
+ * agency's default due days apply and there is nothing to tell). Both keys are absent for roles that may not see them.
+ */
+export function paymentTermsText(req: { paymentTermsDays?: number | null; client: { creditDays?: number | null } }): string | null {
+  if (req.paymentTermsDays != null) return daysText(req.paymentTermsDays);
+  if (req.client.creditDays != null) return `${daysText(req.client.creditDays)} (client's)`;
+  return null;
+}

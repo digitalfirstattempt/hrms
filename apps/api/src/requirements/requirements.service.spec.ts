@@ -12,8 +12,10 @@ import {
 import {
   clientScope,
   requirementScope,
+  submissionScope,
   vendorScope,
 } from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { inAgency } from '../common/agency.js';
@@ -108,6 +110,7 @@ describe('requirementSelect (T-206)', () => {
         sourcingFeeBasisPoints: fee,
         sourcingFeeCtcBasis: fee,
         feeCtcBasis: fee,
+        creditDays: fee,
       });
     },
   );
@@ -149,6 +152,7 @@ describe('RequirementsService rules', () => {
   let prisma: {
     client: { findFirst: ReturnType<typeof vi.fn> };
     customField: { findMany: ReturnType<typeof vi.fn> };
+    submission: { groupBy: ReturnType<typeof vi.fn> };
     user: Record<'findFirst' | 'findMany', ReturnType<typeof vi.fn>>;
     notification: { createMany: ReturnType<typeof vi.fn> };
     notificationEventSetting: { findMany: ReturnType<typeof vi.fn> };
@@ -212,6 +216,7 @@ describe('RequirementsService rules', () => {
     prisma = {
       client: { findFirst: vi.fn() },
       customField: { findMany: vi.fn().mockResolvedValue([]) },
+      submission: { groupBy: vi.fn().mockResolvedValue([]) },
       user: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
       notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
@@ -2020,6 +2025,7 @@ describe('RequirementsService more rules (r2-01)', () => {
     const prisma = {
       client: { findFirst: vi.fn() },
       customField: { findMany: vi.fn(async () => [] as unknown[]) },
+      submission: { groupBy: vi.fn(async () => [] as unknown[]) },
       user: { findFirst: vi.fn(), findMany: vi.fn(async () => []) },
       notification: { createMany: vi.fn(async () => ({ count: 1 })) },
       notificationEventSetting: { findMany: vi.fn(async () => []) },
@@ -2157,6 +2163,99 @@ describe('RequirementsService more rules (r2-01)', () => {
           where: { AND: [{ id: REQ }, requirementScope(caller('MANAGER'))] },
         }),
       );
+    });
+
+    describe('per-position counts (T-2466, D-22466)', () => {
+      const groupArgs = (role: Role, ids: string[]) => ({
+        by: ['requirementId', 'stage'],
+        where: {
+          AND: [
+            { requirementId: { in: ids } },
+            LIVE_SUBMISSION,
+            submissionScope(caller(role)),
+          ],
+        },
+        _count: { _all: true },
+        orderBy: [{ requirementId: 'asc' }, { stage: 'asc' }],
+      });
+
+      it.each<Role>([...ROLES])(
+        'the list runs one grouped count for the whole page in the %s submission scope',
+        async (role) => {
+          const { prisma, service } = build();
+          const other = { ...baseRow, id: id(21) };
+          prisma.requirement.findMany.mockResolvedValue([baseRow, other]);
+          prisma.submission.groupBy.mockResolvedValue([
+            { requirementId: REQ, stage: 'SCREENING', _count: { _all: 3 } },
+            { requirementId: REQ, stage: 'SELECTED', _count: { _all: 2 } },
+            { requirementId: REQ, stage: 'DROPPED', _count: { _all: 1 } },
+            { requirementId: REQ, stage: 'JOINED', _count: { _all: 1 } },
+          ]);
+          const page = await service.list(caller(role), {
+            page: 1,
+            pageSize: 20,
+          });
+          expect(prisma.submission.groupBy).toHaveBeenCalledTimes(1);
+          expect(prisma.submission.groupBy).toHaveBeenCalledWith(
+            groupArgs(role, [REQ, id(21)]),
+          );
+          expect(page.items.map((i) => i.counts)).toEqual([
+            { aligned: 7, selected: 2, rejected: 1, joined: 1 },
+            { aligned: 0, selected: 0, rejected: 0, joined: 0 },
+          ]);
+        },
+      );
+
+      it('a Recruiter counts only their own submissions, a Manager their clients’ and Accounts none', () => {
+        expect(submissionScope(caller('RECRUITER'))).toEqual({
+          ownerId: id(1),
+        });
+        expect(submissionScope(caller('MANAGER'))).toEqual({
+          requirement: { client: { managerId: id(1) } },
+        });
+        expect(submissionScope(caller('ACCOUNTS'))).toEqual({
+          id: { in: [] },
+        });
+      });
+
+      it('an empty page runs no grouped count', async () => {
+        const { prisma, service } = build();
+        prisma.requirement.findMany.mockResolvedValue([]);
+        prisma.requirement.count.mockResolvedValue(0);
+        const page = await service.list(caller('BOSS'), {
+          page: 3,
+          pageSize: 20,
+        });
+        expect(page.items).toEqual([]);
+        expect(prisma.submission.groupBy).not.toHaveBeenCalled();
+      });
+
+      it('findOne carries the counts of its one requirement in the caller scope', async () => {
+        const { prisma, service } = build();
+        prisma.requirement.findFirst.mockResolvedValue(baseRow);
+        prisma.submission.groupBy.mockResolvedValue([
+          { requirementId: REQ, stage: 'JOINED', _count: { _all: 2 } },
+        ]);
+        const one = await service.findOne(caller('RECRUITER'), REQ);
+        expect(prisma.submission.groupBy).toHaveBeenCalledWith(
+          groupArgs('RECRUITER', [REQ]),
+        );
+        expect(one.counts).toEqual({
+          aligned: 2,
+          selected: 0,
+          rejected: 0,
+          joined: 2,
+        });
+      });
+
+      it('findOne outside the scope is a 404 before any count', async () => {
+        const { prisma, service } = build();
+        prisma.requirement.findFirst.mockResolvedValue(null);
+        await expect(service.findOne(caller('TL'), REQ)).rejects.toThrow(
+          NotFoundException,
+        );
+        expect(prisma.submission.groupBy).not.toHaveBeenCalled();
+      });
     });
   });
 

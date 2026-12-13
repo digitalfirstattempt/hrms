@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { canAssignRequirements, canWriteRequirements, clientNameText, filledRuleText, loadText, statusChoices, statusNeedsRequest, suggestedAssignee } from "./format";
+import {
+  canAssignRequirements,
+  canWriteRequirements,
+  clientNameText,
+  filledRuleText,
+  loadText,
+  paymentTermsText,
+  positionCountsLabel,
+  positionCountsText,
+  statusChoices,
+  statusNeedsRequest,
+  suggestedAssignee,
+} from "./format";
 
 describe("requirements permissions", () => {
   it("checks canWriteRequirements for each role", () => {
@@ -73,5 +85,49 @@ describe("clientNameText (spec R4, T-2374)", () => {
   it("reads Shown when the name is shown and Confidential when it is hidden", () => {
     expect(clientNameText(true)).toBe("Shown");
     expect(clientNameText(false)).toBe("Confidential");
+  });
+});
+
+describe("position counts (T-2466, D-22466)", () => {
+  const counts = { aligned: 7, selected: 2, rejected: 1, joined: 1 };
+
+  it("shows aligned / selected / rejected / joined in that order", () => {
+    expect(positionCountsText(counts)).toBe("7 / 2 / 1 / 1");
+  });
+
+  it("shows zeros as numbers", () => {
+    expect(positionCountsText({ aligned: 0, selected: 0, rejected: 0, joined: 0 })).toBe("0 / 0 / 0 / 0");
+  });
+
+  it("is null when the API sent no counts", () => {
+    expect(positionCountsText(undefined)).toBeNull();
+  });
+
+  it("says the counts in words", () => {
+    expect(positionCountsLabel(counts)).toBe("7 aligned, 2 selected, 1 rejected, 1 joined");
+  });
+});
+
+describe("paymentTermsText (T-2466)", () => {
+  it("uses the job's own days first", () => {
+    expect(paymentTermsText({ paymentTermsDays: 45, client: { creditDays: 30 } })).toBe("45 days");
+  });
+
+  it("says one day in the singular", () => {
+    expect(paymentTermsText({ paymentTermsDays: 1, client: {} })).toBe("1 day");
+  });
+
+  it("keeps zero days as the job's own terms", () => {
+    expect(paymentTermsText({ paymentTermsDays: 0, client: { creditDays: 30 } })).toBe("0 days");
+  });
+
+  it("falls back to the client's credit days, marked as the client's", () => {
+    expect(paymentTermsText({ paymentTermsDays: null, client: { creditDays: 30 } })).toBe("30 days (client's)");
+    expect(paymentTermsText({ client: { creditDays: 0 } })).toBe("0 days (client's)");
+  });
+
+  it("is null when neither is set or the keys are absent (a role that may not see them)", () => {
+    expect(paymentTermsText({ paymentTermsDays: null, client: { creditDays: null } })).toBeNull();
+    expect(paymentTermsText({ client: {} })).toBeNull();
   });
 });

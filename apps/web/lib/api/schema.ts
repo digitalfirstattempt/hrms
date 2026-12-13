@@ -15721,6 +15721,12 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        RequirementPositionCounts: {
+            aligned: number;
+            selected: number;
+            rejected: number;
+            joined: number;
+        };
         /** @enum {string} */
         ClientCustomFieldType: "TEXT" | "NUMBER" | "DATE" | "CHOICE";
         ClientCustomFieldResponse: {
@@ -15745,6 +15751,7 @@ export interface components {
             sourcingFeeCtcBasis?: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
             /** @enum {string|null} */
             feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            creditDays?: number | null;
         };
         RequirementAssignmentResponse: {
             user: components["schemas"]["AssigneeSummary"];
@@ -15774,6 +15781,7 @@ export interface components {
             approvalStatus: "NOT_SUBMITTED" | "PENDING" | "APPROVED" | "REJECTED";
             approvalNote: string | null;
             joinedCount: number;
+            counts?: components["schemas"]["RequirementPositionCounts"];
             location: string | null;
             description: string | null;
             /** @description This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and Accounts; absent for other roles. */
