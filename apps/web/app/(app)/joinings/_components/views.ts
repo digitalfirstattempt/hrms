@@ -1,5 +1,5 @@
 import { STAGE_LABEL, VENDOR_PAYOUT_STATUS_LABEL, canAccess, canWriteInvoices, findNavItem, isMonth, type Role } from "@fa/shared";
-import { createInvoiceHref, invoiceHref } from "@/app/(app)/invoices/_components/create-invoice-href";
+import { createInvoiceHref, invoiceHref } from "@/lib/invoice-links";
 import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear, mondayOf, shiftDay, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { listParamsUrl } from "@/lib/list-params";

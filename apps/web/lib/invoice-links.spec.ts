@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createInvoiceHref, invoiceHref } from "./create-invoice-href";
+import { createInvoiceHref, invoiceHref } from "./invoice-links";
 
 describe("createInvoiceHref", () => {
   it("opens the raise sheet with this placement named", () => {

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { DEFAULT_PAGE_SIZE, MATURITY_STATUSES, MATURITY_STATUS_LABEL, ROLE_LABEL, canAccess, canWriteInvoices, findNavItem, type MaturityStatus } from "@fa/shared";
-import { createInvoiceHref } from "./create-invoice-href";
+import { createInvoiceHref } from "@/lib/invoice-links";
 import { CalendarClock, FilePlus, Lock, Pencil } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
