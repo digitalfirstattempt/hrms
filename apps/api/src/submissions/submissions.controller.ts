@@ -25,6 +25,9 @@ import { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
 import { DuplicateCheckResponse } from './dto/duplicate-check.response.js';
 import { ListSubmissionsQuery } from './dto/list-submissions.query.js';
+import { ClientTrackerQuery } from './dto/client-tracker.query.js';
+import { ClientTrackerPage } from './dto/client-tracker.response.js';
+import { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js';
 import { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import { MoveSubmissionDto } from './dto/move-submission.dto.js';
 import {
@@ -76,6 +79,17 @@ export class SubmissionsController {
     @Query() query: DuplicateCheckQuery,
   ): Promise<DuplicateCheckResponse> {
     return this.submissions.duplicateCheck(user, query);
+  }
+
+  /** One client's aligned candidates with their client form answers (T-2465). Same scope as the list. */
+  @Get('client-tracker')
+  @ApiOkResponse({ type: ClientTrackerPage })
+  @ApiBadRequestResponse({ description: 'No client, or an invalid filter.' })
+  clientTracker(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ClientTrackerQuery,
+  ): Promise<ClientTrackerPage> {
+    return this.submissions.clientTracker(user, query);
   }
 
   @Get(':id')
@@ -150,6 +164,22 @@ export class SubmissionsController {
     @Body() body: EditStageRemarkDto,
   ): Promise<StageChangeResponse> {
     return this.submissions.editStageRemark(user, id, changeId, body);
+  }
+
+  /** Fills or corrects the client form after the candidate was put forward (T-2465); the change goes in the candidate's notes. */
+  @Patch(':id/client-answers')
+  @ApiOkResponse({ type: SubmissionResponse })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid input, the candidate was dropped, the client has no form fields, the answers are unchanged, or a client field answer is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), with its `fieldIds`.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  updateClientAnswers(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateClientAnswersDto,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.updateClientAnswers(user, id, body);
   }
 
   /** The pre-screening answers and score (T-888, D-161). */

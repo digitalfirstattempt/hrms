@@ -98,3 +98,46 @@ export function clientFieldAnswersOf(
     value: a.value,
   }));
 }
+
+/**
+ * The answers to store after the client form is filled again (T-2465): the new snapshots of the live fields, then the
+ * earlier answers to fields that are no longer live (archived since), so editing the form never loses them.
+ */
+export function mergedClientFieldAnswers(
+  fields: readonly ClientCustomFieldRule[],
+  fresh: readonly ClientFieldAnswerSnapshot[],
+  before: readonly ClientFieldAnswerSnapshot[],
+): ClientFieldAnswerSnapshot[] {
+  const live = new Set(fields.map((f) => f.id));
+  return [...fresh, ...before.filter((a) => !live.has(a.fieldId))];
+}
+
+const quoted = (value: string | undefined) =>
+  value === undefined ? 'blank' : `"${value}"`;
+
+/**
+ * The candidate note of a client form change (T-2465): each field whose answer changed, with the answer before and after,
+ * in form order (a removed answer last). Null when nothing changed.
+ */
+export function clientFormChangeNote(
+  job: string,
+  before: readonly ClientFieldAnswerSnapshot[],
+  after: readonly ClientFieldAnswerSnapshot[],
+): string | null {
+  const old = new Map(before.map((a) => [a.fieldId, a]));
+  const now = new Map(after.map((a) => [a.fieldId, a]));
+  const changes: string[] = [];
+  for (const a of after) {
+    const was = old.get(a.fieldId)?.value;
+    if (was !== a.value) {
+      changes.push(`${a.label}: ${quoted(was)} → ${quoted(a.value)}`);
+    }
+  }
+  for (const b of before) {
+    if (!now.has(b.fieldId)) {
+      changes.push(`${b.label}: ${quoted(b.value)} → blank`);
+    }
+  }
+  if (changes.length === 0) return null;
+  return `Client form updated for ${job}. ${changes.join('; ')}.`;
+}

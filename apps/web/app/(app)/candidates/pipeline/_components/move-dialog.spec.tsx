@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   custom: [] as unknown[],
   move: { mutate: vi.fn(), isPending: false, isError: false, error: null },
   ask: { mutate: vi.fn(), isPending: false, isError: false, error: null },
+  update: { mutate: vi.fn(), isPending: false, isError: false, error: null },
 }));
 
 // The dialog's imports reach the API client, which needs NEXT_PUBLIC_API_URL; the hooks are mocked below.
@@ -22,7 +23,11 @@ vi.mock("@/lib/pipeline-config", () => ({
   useStageName: () => (stage: Stage) => STAGE_LABEL[stage],
 }));
 vi.mock("@/app/(app)/settings/_components/rejection-reason-queries", () => ({ useRejectionReasons: () => ({ data: { items: [] } }) }));
-vi.mock("./queries", () => ({ useMoveSubmission: () => mocks.move, useAskStageChange: () => mocks.ask }));
+vi.mock("./queries", () => ({
+  useMoveSubmission: () => mocks.move,
+  useAskStageChange: () => mocks.ask,
+  useUpdateClientAnswers: () => mocks.update,
+}));
 
 import { MoveDialog, moveAsks, type MoveRequest } from "./move-dialog";
 
@@ -157,5 +162,59 @@ describe("MoveDialog with custom stages (T-2456a)", () => {
     expect(mocks.ask.mutate.mock.calls[0][0]).toMatchObject({ submissionId: "s1", stage: "SELECTED", status: null });
     expect("customStageId" in mocks.ask.mutate.mock.calls[0][0]).toBe(false);
     expect(mocks.move.mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("MoveDialog client form prompt (T-2465)", () => {
+  const field = (id: string, label: string, required: boolean) => ({ id, label, type: "TEXT", options: [], required, position: 0 });
+  const answer = (fieldId: string, label: string, value: string) => ({ fieldId, label, type: "TEXT", value });
+  const fields = [field("f1", "Qualification", true), field("f2", "Reference by", false), field("f3", "DOB", true)];
+
+  beforeEach(() => {
+    installDomPolyfills();
+    vi.clearAllMocks();
+    mocks.role = "MANAGER";
+    mocks.rules = undefined;
+    mocks.custom = [];
+  });
+  afterEach(cleanup);
+
+  it("names the required fields the stored answers lack when an interview is booked, and still moves", () => {
+    open({
+      submission: sub("INTERVIEW_SCHEDULED", { clientFields: fields, clientFieldAnswers: [answer("f1", "Qualification", "B.Com")] }),
+      to: "INTERVIEW_SCHEDULED",
+    });
+    expect(screen.getByText(/The client form is missing DOB\./)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fill client form" })).toBeTruthy();
+    submit("Change status");
+    expect(sentBody()).toMatchObject({ stage: "INTERVIEW_SCHEDULED", status: "PROCEED_FOR_INTERVIEW" });
+    expect(mocks.update.mutate).not.toHaveBeenCalled();
+  });
+
+  it("opens the client form from the prompt", () => {
+    open({ submission: sub("INTERVIEW_SCHEDULED", { clientFields: fields, clientFieldAnswers: [] }), to: "INTERVIEW_SCHEDULED" });
+    expect(screen.getByText(/The client form is missing Qualification, DOB\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fill client form" }));
+    expect(screen.getByRole("heading", { name: "Fill client form" })).toBeTruthy();
+    expect(screen.getByLabelText(/Qualification/)).toBeTruthy();
+  });
+
+  it("does not prompt when every required field is answered, or the client asks nothing", () => {
+    open({
+      submission: sub("INTERVIEW_SCHEDULED", {
+        clientFields: fields,
+        clientFieldAnswers: [answer("f1", "Qualification", "B.Com"), answer("f3", "DOB", "2000-01-01")],
+      }),
+      to: "INTERVIEW_SCHEDULED",
+    });
+    expect(screen.queryByText(/The client form is missing/)).toBeNull();
+    cleanup();
+    open({ submission: sub("INTERVIEW_SCHEDULED", { clientFields: [], clientFieldAnswers: [] }), to: "INTERVIEW_SCHEDULED" });
+    expect(screen.queryByText(/The client form is missing/)).toBeNull();
+  });
+
+  it("does not prompt on a move that books no interview", () => {
+    open({ submission: sub("INTERESTED", { clientFields: fields, clientFieldAnswers: [] }), to: "SCREENING" });
+    expect(screen.queryByText(/The client form is missing/)).toBeNull();
   });
 });

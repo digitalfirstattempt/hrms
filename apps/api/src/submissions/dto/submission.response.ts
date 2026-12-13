@@ -8,6 +8,7 @@ import {
   type SubmissionStatus,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { ClientCustomFieldResponse } from '../../clients/dto/client-custom-fields.dto.js';
 import { CustomStageRef } from '../../pipeline-config/dto/custom-stage.response.js';
 
 /** The candidate put forward. `code` is shown as CAND-0001. */
@@ -171,6 +172,13 @@ export class SubmissionResponse {
   /** Answers to the client's own fields given when it was put forward, in form order; empty when none (T-2457). */
   @ApiProperty({ type: [SubmissionClientFieldAnswer] })
   clientFieldAnswers: SubmissionClientFieldAnswer[];
+
+  /**
+   * The client's live form fields in form order (T-2465): what Fill client form asks, and which required ones the
+   * stored answers lack. Empty when the client asks nothing.
+   */
+  @ApiProperty({ type: [ClientCustomFieldResponse] })
+  clientFields: ClientCustomFieldResponse[];
 }
 
 export class SubmissionPage implements Page<SubmissionResponse> {

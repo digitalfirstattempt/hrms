@@ -4,6 +4,8 @@ import { validateSync } from 'class-validator';
 import {
   clientFieldAnswerSnapshots,
   clientFieldAnswersOf,
+  clientFormChangeNote,
+  mergedClientFieldAnswers,
 } from './client-field-answers.js';
 import {
   CreateSubmissionDto,
@@ -135,5 +137,75 @@ describe('CreateSubmissionDto.clientFieldAnswers', () => {
       ]),
     );
     expect(isClientFieldAnswerMap(answers)).toBe(true);
+  });
+});
+
+describe('mergedClientFieldAnswers (T-2465)', () => {
+  const shift = {
+    fieldId: A,
+    label: 'Shift',
+    type: 'CHOICE' as const,
+    value: 'Day',
+  };
+  const years = {
+    fieldId: B,
+    label: 'Years',
+    type: 'NUMBER' as const,
+    value: '3',
+  };
+  const gone = {
+    fieldId: 'old',
+    label: 'Old',
+    type: 'TEXT' as const,
+    value: 'x',
+  };
+
+  it('replaces the answers of live fields and keeps those of archived ones', () => {
+    expect(mergedClientFieldAnswers(fields, [shift], [years, gone])).toEqual([
+      shift,
+      gone,
+    ]);
+  });
+
+  it('is empty when nothing is answered and nothing was kept', () => {
+    expect(mergedClientFieldAnswers(fields, [], [years])).toEqual([]);
+    expect(mergedClientFieldAnswers([], [], [])).toEqual([]);
+  });
+});
+
+describe('clientFormChangeNote (T-2465)', () => {
+  const shift = (value: string) => ({
+    fieldId: A,
+    label: 'Shift',
+    type: 'CHOICE' as const,
+    value,
+  });
+  const years = {
+    fieldId: B,
+    label: 'Years',
+    type: 'NUMBER' as const,
+    value: '3',
+  };
+
+  it('is null when nothing changed', () => {
+    expect(clientFormChangeNote('REQ-0001 Sales', [], [])).toBeNull();
+    expect(
+      clientFormChangeNote('REQ-0001 Sales', [shift('Day')], [shift('Day')]),
+    ).toBeNull();
+  });
+
+  it('lists each added, changed and removed answer, removed last', () => {
+    expect(
+      clientFormChangeNote(
+        'REQ-0001 Sales',
+        [years, shift('Day')],
+        [shift('Night')],
+      ),
+    ).toBe(
+      'Client form updated for REQ-0001 Sales. Shift: "Day" → "Night"; Years: "3" → blank.',
+    );
+    expect(clientFormChangeNote('REQ-0001 Sales', [], [years])).toBe(
+      'Client form updated for REQ-0001 Sales. Years: blank → "3".',
+    );
   });
 });

@@ -26,8 +26,13 @@ import {
 import {
   clientFieldAnswerSnapshots,
   clientFieldAnswersOf,
+  clientFormChangeNote,
+  mergedClientFieldAnswers,
   type ClientFieldAnswerSnapshot,
 } from './client-field-answers.js';
+import { padded } from '../assistant/assistant-tools.js';
+import { fromDbDate } from '../common/date-only.js';
+import { recordSensitiveListRead } from '../common/sensitive-read.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   candidateWriteScope,
@@ -46,7 +51,7 @@ import { joinedLockStands, joinedWhere } from './joined-lock.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { staffMailError } from '../mail/mail.service.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrescreeningService } from '../prescreening/prescreening.service.js';
 import type { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.response.js';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
@@ -82,12 +87,21 @@ import {
   assertWithinVendorCaps,
 } from '../vendors/vendor-caps.js';
 import {
+  CLIENT_FORM_DROPPED,
+  CLIENT_FORM_UNCHANGED,
   INTERVIEW_DETAILS_NEED_TIME,
+  NO_CLIENT_FORM,
   NO_JOINING_DATE,
   NO_SUBMISSION,
 } from './submission-messages.js';
 import type { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import type { ListSubmissionsQuery } from './dto/list-submissions.query.js';
+import type { ClientTrackerQuery } from './dto/client-tracker.query.js';
+import type {
+  ClientTrackerPage,
+  ClientTrackerRow,
+} from './dto/client-tracker.response.js';
+import type { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js';
 import type { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
 import type { MoveSubmissionDto } from './dto/move-submission.dto.js';
 import type { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
@@ -178,6 +192,13 @@ const SUBMISSION_SELECT = {
         select: {
           ...SUBMISSION_BRIEF_SELECT.requirement.select.client.select,
           ...JOINING_CONFIRMER_CLIENT,
+          // The live form fields Fill client form asks (T-2465); `toResponse` returns them as `clientFields`.
+          submissionCustomFields: {
+            where: { archivedAt: null },
+            select: CLIENT_CUSTOM_FIELD_SELECT,
+            orderBy: CLIENT_CUSTOM_FIELD_ORDER,
+            take: CLIENT_CUSTOM_FIELDS_MAX,
+          },
         },
       },
     },
@@ -234,11 +255,65 @@ function toResponse(caller: Caller, row: SubmissionRow): SubmissionResponse {
     joiningConfirmer: joiningConfirmerOf(client),
     confirmsJoined: confirmsJoined(caller, client),
     clientFieldAnswers: clientFieldAnswersOf(clientFieldAnswers),
+    clientFields: client.submissionCustomFields,
     stageSince: since.toISOString(),
     createdAt: createdAt.toISOString(),
     pendingRequest: pending
       ? { ...pending, createdAt: pending.createdAt.toISOString() }
       : null,
+  };
+}
+
+/** A client tracker row (T-2465): the candidate as the client form asks for them, the job, who aligned and the vendor. */
+const TRACKER_SELECT = {
+  id: true,
+  stage: true,
+  createdAt: true,
+  clientFieldAnswers: true,
+  candidate: {
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      phone: true,
+      email: true,
+      education: true,
+      experienceMonths: true,
+      dateOfBirth: true,
+      vendor: { select: { id: true, name: true } },
+    },
+  },
+  requirement: { select: { id: true, code: true, title: true } },
+  owner: PERSON,
+  // The latest round; the first one still to come is read apart for the page (`clientTracker`).
+  interviews: {
+    select: { scheduledAt: true },
+    orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
+    take: 1,
+  },
+} satisfies Prisma.SubmissionSelect;
+
+type TrackerRow = Prisma.SubmissionGetPayload<{
+  select: typeof TRACKER_SELECT;
+}>;
+
+/** One tracker row; `upcoming` is the first round still to come, which wins over the latest one. */
+export function toTrackerRow(
+  row: TrackerRow,
+  upcoming: Date | undefined,
+): ClientTrackerRow {
+  const { vendor, dateOfBirth, ...candidate } = row.candidate;
+  const at = upcoming ?? row.interviews[0]?.scheduledAt ?? null;
+  return {
+    id: row.id,
+    stage: row.stage,
+    createdAt: row.createdAt.toISOString(),
+    candidate: { ...candidate, dateOfBirth: fromDbDate(dateOfBirth) },
+    requirement: row.requirement,
+    owner: row.owner,
+    vendor,
+    interviewAt: at ? at.toISOString() : null,
+    clientFieldAnswers: clientFieldAnswersOf(row.clientFieldAnswers),
   };
 }
 
@@ -282,6 +357,10 @@ export class SubmissionsService {
             : query.customStageId,
       });
     if (query.candidateId) filters.push({ candidateId: query.candidateId });
+    if (query.clientId)
+      filters.push({ requirement: { clientId: query.clientId } });
+    if (query.requirementId)
+      filters.push({ requirementId: query.requirementId });
     if (query.origin) filters.push(originFilter(query.origin));
     if (query.q) filters.push(submissionSearch(query.q));
     const where: Prisma.SubmissionWhereInput = { AND: filters };
@@ -304,6 +383,127 @@ export class SubmissionsService {
 
   async findOne(caller: Caller, id: string): Promise<SubmissionResponse> {
     return toResponse(caller, await this.visible(caller, id));
+  }
+
+  /**
+   * `GET /submissions/client-tracker` (T-2465): every live submission of one client in the caller's `submissionScope`
+   * (a Recruiter their own), with the candidate's contact details, who aligned them, the vendor, the interview and the
+   * stored client form answers, and the client's live form fields. Newest put forward first. A page with rows writes one `CLIENT_TRACKER` list read (the
+   * contact details of many candidates, D-22465a).
+   */
+  async clientTracker(
+    caller: Caller,
+    query: ClientTrackerQuery,
+  ): Promise<ClientTrackerPage> {
+    const filters: Prisma.SubmissionWhereInput[] = [
+      submissionScope(caller),
+      LIVE_SUBMISSION,
+      { requirement: { clientId: query.clientId } },
+    ];
+    if (query.requirementId)
+      filters.push({ requirementId: query.requirementId });
+    if (query.q) filters.push(submissionSearch(query.q));
+    const where: Prisma.SubmissionWhereInput = { AND: filters };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.submission.findMany({
+        where,
+        select: TRACKER_SELECT,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.submission.count({ where }),
+    ]);
+    // The client's live form fields name the answer columns; only for a caller who works with the client (rows in scope).
+    const fields =
+      total > 0
+        ? await this.prisma.clientCustomField.findMany({
+            where: {
+              clientId: query.clientId,
+              client: inAgency(caller),
+              archivedAt: null,
+            },
+            select: CLIENT_CUSTOM_FIELD_SELECT,
+            orderBy: CLIENT_CUSTOM_FIELD_ORDER,
+            take: CLIENT_CUSTOM_FIELDS_MAX,
+          })
+        : [];
+    const upcoming = new Map<string, Date>();
+    if (rows.length > 0) {
+      // At most one row per submission of this page (`distinct`): the first scheduled round from now on.
+      const next = await this.prisma.interview.findMany({
+        where: {
+          submissionId: { in: rows.map((r) => r.id) },
+          status: 'SCHEDULED',
+          scheduledAt: { gte: new Date() },
+        },
+        select: { submissionId: true, scheduledAt: true },
+        orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
+        distinct: ['submissionId'],
+      });
+      for (const n of next) upcoming.set(n.submissionId, n.scheduledAt);
+      await recordSensitiveListRead(
+        this.prisma,
+        caller.id,
+        'CLIENT_TRACKER',
+        rows.length,
+        query,
+      );
+    }
+    return {
+      fields,
+      items: rows.map((row) => toTrackerRow(row, upcoming.get(row.id))),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /**
+   * `PATCH /submissions/:id/client-answers` (T-2465): fills or corrects the client form after the candidate was put
+   * forward. Held to `submissionWriteScope` (404 outside it); a dropped candidate (400) and a client with no live fields
+   * (400) are refused. The answers are checked like `POST /submissions` (400 `CLIENT_FIELDS_MISSING` /
+   * `CLIENT_FIELDS_INVALID`) and replace the stored ones, keeping answers to fields archived since; the candidate's note
+   * log gets who changed which answer from what to what, in the same transaction. The same answers again are a 400.
+   */
+  async updateClientAnswers(
+    caller: Caller,
+    id: string,
+    dto: UpdateClientAnswersDto,
+  ): Promise<SubmissionResponse> {
+    const current = await this.visible(caller, id, true);
+    if (current.stage === 'DROPPED') {
+      throw new BadRequestException(CLIENT_FORM_DROPPED);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const fields = await this.clientFields(tx, current.requirement.id);
+      if (fields.length === 0) throw new BadRequestException(NO_CLIENT_FORM);
+      // Re-read under the transaction so a change made meanwhile is the one compared and kept.
+      const row = await tx.submission.findUniqueOrThrow({
+        where: { id },
+        select: { clientFieldAnswers: true },
+      });
+      const before = clientFieldAnswersOf(row.clientFieldAnswers);
+      const fresh = clientFieldAnswerSnapshots(fields, dto.clientFieldAnswers);
+      const after = mergedClientFieldAnswers(fields, fresh ?? [], before);
+      const job = `${padded('REQ', current.requirement.code)} ${current.requirement.title}`;
+      const note = clientFormChangeNote(job, before, after);
+      if (!note) throw new BadRequestException(CLIENT_FORM_UNCHANGED);
+      await tx.submission.update({
+        where: { id },
+        data: {
+          clientFieldAnswers:
+            after.length > 0 ? after.map((a) => ({ ...a })) : Prisma.DbNull,
+        },
+      });
+      await tx.candidateNote.create({
+        data: {
+          candidateId: current.candidate.id,
+          authorId: caller.id,
+          body: note,
+        },
+      });
+    });
+    return this.findOne(caller, id);
   }
 
   /**
@@ -495,6 +695,23 @@ export class SubmissionsService {
     submissionId: string,
     answers: Record<string, string>,
   ): Promise<ClientFieldAnswerSnapshot[] | null> {
+    const fields = await this.clientFields(tx, requirementId);
+    if (fields.length === 0) return null;
+    const stored = clientFieldAnswerSnapshots(fields, answers);
+    if (stored) {
+      await tx.submission.update({
+        where: { id: submissionId },
+        data: { clientFieldAnswers: stored.map((a) => ({ ...a })) },
+      });
+    }
+    return stored;
+  }
+
+  /** The live submission fields of the requirement's client, in form order (T-2457). */
+  private async clientFields(
+    tx: Prisma.TransactionClient,
+    requirementId: string,
+  ) {
     const requirement = await tx.requirement.findFirst({
       where: { id: requirementId },
       select: {
@@ -510,16 +727,7 @@ export class SubmissionsService {
         },
       },
     });
-    const fields = requirement?.client.submissionCustomFields ?? [];
-    if (fields.length === 0) return null;
-    const stored = clientFieldAnswerSnapshots(fields, answers);
-    if (stored) {
-      await tx.submission.update({
-        where: { id: submissionId },
-        data: { clientFieldAnswers: stored.map((a) => ({ ...a })) },
-      });
-    }
-    return stored;
+    return requirement?.client.submissionCustomFields ?? [];
   }
 
   /** The pre-screening answers and score of one submission. */

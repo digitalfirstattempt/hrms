@@ -1,7 +1,7 @@
 "use client";
 
 import { SUBMISSION_STATUS_LABEL, canPrepareOfferLetter, type SubmissionStatus } from "@fa/shared";
-import { MoveRight, Pencil } from "lucide-react";
+import { ClipboardList, MoveRight, Pencil } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { Pager } from "@/components/patterns/pager";
@@ -14,7 +14,8 @@ import { candidateCode, requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { placeName } from "./board-columns";
-import { clientAnswerRows } from "./interested-flow";
+import { ClientAnswersDialog } from "./client-answers-dialog";
+import { clientAnswerRows, mayFillClientForm } from "./interested-flow";
 import { OfferLetterSection } from "./offer-letter-section";
 import { EditRemarkDialog, type RemarkTarget } from "./edit-remark-dialog";
 import { useEarlierAttempts, useStageChanges, useStageRemarkEdits, useSubmission, type Submission } from "./queries";
@@ -48,6 +49,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
   const stageLabel = useStageName();
   const me = useCurrentUser();
   const { data: sub, error } = useSubmission(submissionId);
+  const [filling, setFilling] = useState(false);
 
   if (error) {
     return (
@@ -107,10 +109,15 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
         <SheetDescription>
           {sub.requirement.title} · {sub.requirement.client.name}
         </SheetDescription>
-        <div className="mt-2">
+        <div className="mt-2 flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => onMove(sub)}>
             <MoveRight /> Move stage
           </Button>
+          {mayFillClientForm(sub) && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setFilling(true)}>
+              <ClipboardList /> Fill client form
+            </Button>
+          )}
         </div>
       </SheetHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
@@ -139,6 +146,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
         <StageHistory submissionId={sub.id} />
         <EarlierAttempts submissionId={sub.id} />
       </div>
+      <ClientAnswersDialog submission={filling ? sub : null} onOpenChange={setFilling} />
     </>
   );
 }

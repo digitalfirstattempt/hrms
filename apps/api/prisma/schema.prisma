@@ -1578,6 +1578,7 @@ enum SensitiveReadKind {
   CLIENT_AGREEMENT
   OFFER_LETTER
   CLIENT_DOCUMENT
+  CLIENT_TRACKER
 }
 
 /// One read of personal or pay data (T-2154, NEW-058, D-22154b): who opened whose candidate profile, resume, salary,

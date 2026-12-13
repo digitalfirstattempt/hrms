@@ -252,3 +252,25 @@ export function clientAnswersBody(fields: readonly ClientCustomFieldRule[], answ
 export function clientAnswerRows(answers: readonly components["schemas"]["SubmissionClientFieldAnswer"][]): { label: string; value: string }[] {
   return answers.map((a) => ({ label: a.label, value: a.type === "DATE" ? formatBusinessDate(a.value) : a.value }));
 }
+
+/**
+ * The required client fields a submission's stored answers lack (T-2465), in form order: what the interview booking
+ * prompts about. Empty when the client asks nothing required or everything required is answered.
+ */
+export function missingClientFields(
+  fields: readonly ClientCustomFieldRule[],
+  answers: readonly components["schemas"]["SubmissionClientFieldAnswer"][],
+): ClientCustomFieldRule[] {
+  const answered = new Set(answers.filter((a) => a.value.trim() !== "").map((a) => a.fieldId));
+  return fields.filter((f) => f.required && !answered.has(f.id));
+}
+
+/** The Fill client form's starting answers: the stored ones by field id (T-2465). */
+export function storedAnswerMap(answers: readonly components["schemas"]["SubmissionClientFieldAnswer"][]): Record<string, string> {
+  return Object.fromEntries(answers.map((a) => [a.fieldId, a.value]));
+}
+
+/** Fill client form is offered while the client asks something and the candidate is not dropped (the API refuses a drop, T-2465). */
+export function mayFillClientForm(submission: Pick<components["schemas"]["SubmissionResponse"], "stage" | "clientFields">): boolean {
+  return submission.clientFields.length > 0 && submission.stage !== "DROPPED";
+}

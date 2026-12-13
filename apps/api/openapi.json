@@ -18063,6 +18063,24 @@
             }
           },
           {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requirementId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "origin",
             "required": false,
             "in": "query",
@@ -18163,6 +18181,80 @@
           },
           "400": {
             "description": "The candidate is not one of yours."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/client-tracker": {
+      "get": {
+        "operationId": "SubmissionsController_clientTracker",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requirementId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientTrackerPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No client, or an invalid filter."
           }
         },
         "tags": [
@@ -18511,6 +18603,52 @@
           },
           "400": {
             "description": "No reason given, or the remark is unchanged."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/client-answers": {
+      "patch": {
+        "operationId": "SubmissionsController_updateClientAnswers",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateClientAnswersDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, the candidate was dropped, the client has no form fields, the answers are unchanged, or a client field answer is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), with its `fieldIds`."
           },
           "404": {
             "description": "Not found or outside your scope."
@@ -68850,6 +68988,12 @@
             "items": {
               "$ref": "#/components/schemas/SubmissionClientFieldAnswer"
             }
+          },
+          "clientFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientCustomFieldResponse"
+            }
           }
         },
         "required": [
@@ -68866,7 +69010,8 @@
           "pendingRequest",
           "joiningConfirmer",
           "confirmsJoined",
-          "clientFieldAnswers"
+          "clientFieldAnswers",
+          "clientFields"
         ]
       },
       "SubmissionPage": {
@@ -68983,6 +69128,185 @@
           "activeElsewhere",
           "activeElsewhereHidden",
           "lastContactOutcome"
+        ]
+      },
+      "ClientTrackerCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "education": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "phone",
+          "email",
+          "education",
+          "experienceMonths",
+          "dateOfBirth"
+        ]
+      },
+      "ClientTrackerRequirement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title"
+        ]
+      },
+      "ClientTrackerPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "ClientTrackerRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/ClientTrackerCandidate"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/ClientTrackerRequirement"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/ClientTrackerPerson"
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientTrackerPerson"
+              }
+            ]
+          },
+          "interviewAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "clientFieldAnswers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionClientFieldAnswer"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "stage",
+          "createdAt",
+          "candidate",
+          "requirement",
+          "owner",
+          "vendor",
+          "interviewAt",
+          "clientFieldAnswers"
+        ]
+      },
+      "ClientTrackerPage": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientCustomFieldResponse"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientTrackerRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fields",
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "StageChangeResponse": {
@@ -69414,6 +69738,22 @@
         "required": [
           "note",
           "reason"
+        ]
+      },
+      "UpdateClientAnswersDto": {
+        "type": "object",
+        "properties": {
+          "clientFieldAnswers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "description": "Field id to answer text."
+          }
+        },
+        "required": [
+          "clientFieldAnswers"
         ]
       },
       "PrescreenAnswerResponse": {

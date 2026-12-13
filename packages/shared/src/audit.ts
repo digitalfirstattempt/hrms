@@ -61,18 +61,21 @@ export const SENSITIVE_READ_KINDS = [
   "CLIENT_AGREEMENT",
   "OFFER_LETTER",
   "CLIENT_DOCUMENT",
+  "CLIENT_TRACKER",
 ] as const;
 export type SensitiveReadKind = (typeof SENSITIVE_READ_KINDS)[number];
 
 /**
  * The reads of many people at once (T-2211, D-22211): the staff list when it carries salaries, the statutory export, the
- * disbursement reconciliation export and the bank transfer file. One row per read, with `rowCount` and `filters`.
+ * disbursement reconciliation export and the bank transfer file, and a page of the client tracker (the contact details of
+ * a client's aligned candidates, T-2465, D-22465a). One row per read, with `rowCount` and `filters`.
  */
 export const SENSITIVE_LIST_READ_KINDS = [
   "EMPLOYEE_LIST",
   "STATUTORY_EXPORT",
   "RECONCILIATION_EXPORT",
   "BANK_FILE",
+  "CLIENT_TRACKER",
 ] as const satisfies readonly SensitiveReadKind[];
 export type SensitiveListReadKind = (typeof SENSITIVE_LIST_READ_KINDS)[number];
 
@@ -93,4 +96,5 @@ export const SENSITIVE_READ_LABEL: Record<SensitiveReadKind, string> = {
   CLIENT_AGREEMENT: "Client agreement downloaded",
   CLIENT_DOCUMENT: "Client document downloaded",
   OFFER_LETTER: "Offer letter downloaded",
+  CLIENT_TRACKER: "Client tracker viewed",
 };

@@ -72,3 +72,31 @@ describe('ListSubmissionsQuery customStageId (T-2456)', () => {
     expect(messages).toEqual(['Choose a valid custom stage.']);
   });
 });
+
+describe('ListSubmissionsQuery client and requirement (T-2465)', () => {
+  const ID = '1d2c3b4a-5f6e-4d7c-9b8a-6f5e4d3c2b1a';
+
+  it('accepts a uuid for each', async () => {
+    const { dto, errors } = await check({ clientId: ID, requirementId: ID });
+    expect(errors).toEqual([]);
+    expect(dto.clientId).toBe(ID);
+    expect(dto.requirementId).toBe(ID);
+  });
+
+  it('leaves both out by default', async () => {
+    const { dto } = await check({});
+    expect(dto.clientId).toBeUndefined();
+    expect(dto.requirementId).toBeUndefined();
+  });
+
+  it.each(['nope', '', '123'])(
+    'refuses %j with one sentence each',
+    async (v) => {
+      const { messages } = await check({ clientId: v, requirementId: v });
+      expect(messages).toEqual([
+        'Choose a valid client.',
+        'Choose a valid requirement.',
+      ]);
+    },
+  );
+});

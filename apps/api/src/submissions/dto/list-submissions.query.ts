@@ -13,7 +13,7 @@ import { PaginationQuery } from '../../common/pagination.query.js';
 
 /**
  * `q` matches the candidate's name, the requirement's title or the client's name (any case).
- * `stage` gives one board column (`customStageId` one of its columns, `none` the base one, T-2456); `status` keeps one status within a stage (T-1904). `candidateId` gives one candidate's submissions (T-038).
+ * `stage` gives one board column (`customStageId` one of its columns, `none` the base one, T-2456); `status` keeps one status within a stage (T-1904). `candidateId` gives one candidate's submissions (T-038), `clientId` one client's and `requirementId` one job's (T-2465).
  * `origin` keeps vendor-sent (`VENDOR`: the candidate has a vendor) or staff (`STAFF`) submissions (T-2339, D-22339).
  * Most recently changed first.
  */
@@ -42,6 +42,18 @@ export class ListSubmissionsQuery extends PaginationQuery {
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid candidate.' })
   candidateId?: string;
+
+  /** One client's submissions, through the requirement (T-2465). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid client.' })
+  clientId?: string;
+
+  /** One requirement's submissions (T-2465). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid requirement.' })
+  requirementId?: string;
 
   @ApiPropertyOptional({ enum: SUBMISSION_ORIGINS })
   @IsOptional()

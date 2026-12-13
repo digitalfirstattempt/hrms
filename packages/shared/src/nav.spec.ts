@@ -136,12 +136,13 @@ describe("navForRole", () => {
   const PERFORMANCE_OWNER = "performance[performance incentives]";
   const PAYROLL = "payroll[payroll cost-sheet cost-sheet/profitability cost-sheet/funding]";
   const COST_SHEET = "cost-sheet[cost-sheet cost-sheet/profitability cost-sheet/funding]";
+  const REQUIREMENTS = "requirements[requirements requirements/client-tracker]";
   const INBOX = ["candidates", "candidates/applications", "candidates/partner-applications"];
 
   // Who opens which entry and child. A change here must be a deliberate access change (nav.ts and the API together).
   const expected: Record<Role, string[]> = {
     BOSS: [
-      "dashboard", CLIENTS_ALL, "requirements",
+      "dashboard", CLIENTS_ALL, REQUIREMENTS,
       ...INBOX, LINEUPS, SOURCING, VENDORS_ALL,
       "employees", ATTENDANCE, "tasks", PERFORMANCE_OWNER,
       INVOICES_ALL, "payments", "expenses", PAYROLL,
@@ -149,20 +150,20 @@ describe("navForRole", () => {
       "platform-dashboard", "agency-registrations", "platform-billing", "platform-usage", "platform-admins", "platform-notifications", "platform-vendor-agreement",
     ],
     MANAGER: [
-      "dashboard", CLIENTS_ALL, "requirements",
+      "dashboard", CLIENTS_ALL, REQUIREMENTS,
       ...INBOX, LINEUPS, SOURCING, VENDORS_ALL,
       "employees", ATTENDANCE, "tasks", PERFORMANCE,
       INVOICES_MANAGER, "payments", "expenses", COST_SHEET,
       "announcements", "policies", "feedback", "chat", "my-payslips", "support", "reports", "sla", "ai",
     ],
     TL: [
-      "dashboard", CLIENTS_READ, "requirements",
+      "dashboard", CLIENTS_READ, REQUIREMENTS,
       ...INBOX, LINEUPS, SOURCING,
       "employees", "attendance", "tasks", PERFORMANCE,
       "announcements", "policies", "feedback", "chat", "my-payslips", "reports", "sla", "ai",
     ],
     RECRUITER: [
-      "dashboard", "clients/prospects", "requirements",
+      "dashboard", "clients/prospects", REQUIREMENTS,
       "follow-ups", ...INBOX, LINEUPS_RECRUITER, "mapped-vendors",
       "employees", "attendance", "tasks", PERFORMANCE,
       "announcements", "policies", "feedback", "chat", "my-payslips", "sla",
@@ -278,10 +279,22 @@ describe("navForRole", () => {
 
   it("promotes Client leads to its own Business entry for a Recruiter, who cannot open Clients", () => {
     const business = navForRole("RECRUITER").sections.find((s) => s.title === "Business");
-    expect(business?.items.map((i) => [i.slug, i.title, i.children])).toEqual([
+    expect(business?.items.map((i) => [i.slug, i.title, i.children?.map((c) => c.slug)])).toEqual([
       ["clients/prospects", "Client leads", undefined],
-      ["requirements", "My requirements", undefined],
+      ["requirements", "My requirements", ["requirements", "requirements/client-tracker"]],
     ]);
+  });
+
+  it("offers the Client tracker under Requirements to the recruiting roles only (T-2465)", () => {
+    const tracker = findNavItem("requirements/client-tracker");
+    expect(tracker?.title).toBe("Client tracker");
+    for (const role of ROLES) {
+      expect(tracker && canAccess(role, tracker)).toBe(role !== "ACCOUNTS");
+      const reqs = itemsFor(role).find((i) => i.slug === "requirements");
+      expect(reqs?.children?.map((c) => c.slug) ?? []).toEqual(
+        role === "ACCOUNTS" ? [] : ["requirements", "requirements/client-tracker"],
+      );
+    }
   });
 
   it("never offers Broadcasts to Accounts, whose page refuses them", () => {
@@ -643,7 +656,8 @@ describe("navTrail", () => {
   it("matches a detail page below an entry and keeps sibling slugs apart", () => {
     expect(titles("/candidates/applications")).toEqual(["Applications"]);
     expect(titles("/candidates/pipeline")).toEqual(["Candidates"]);
-    expect(titles("/requirements/abc")).toEqual(["Requirements"]);
+    expect(titles("/requirements/abc")).toEqual(["Requirements", "All requirements"]);
+    expect(titles("/requirements/client-tracker")).toEqual(["Requirements", "Client tracker"]);
     expect(titles("/dashboard")).toEqual(["Dashboard"]);
   });
 

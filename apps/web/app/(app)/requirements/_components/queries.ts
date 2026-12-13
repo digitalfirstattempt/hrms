@@ -617,3 +617,47 @@ export function useDecideReplacementDays(requirementId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
   });
 }
+
+export type ClientTrackerParams = NonNullable<operations["SubmissionsController_clientTracker"]["parameters"]["query"]>;
+
+/**
+ * One page of a client's aligned candidates with their client form answers and the client's live fields
+ * (`GET /submissions/client-tracker`, T-2465). Under the slug, so Fill client form refreshes it.
+ */
+export function useClientTracker(params: ClientTrackerParams | null) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "client-tracker", params],
+    queryFn: () => unwrap(api.GET("/submissions/client-tracker", { params: { query: params ?? { clientId: "" } } })),
+    enabled: params !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The tracker's client choices for someone who may not read clients (a Recruiter): the clients of their open
+ * requirements (`GET /requirements/client-options`, T-2459), a small page at a time.
+ */
+export function useTrackerClientOptions(q: string, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: [REQUIREMENTS, "tracker-clients", q],
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET("/requirements/client-options", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** One client's requirements the caller works on, any status, matching `q` (`GET /requirements?clientId=`), for the tracker's job filter. */
+export function useTrackerRequirementOptions(clientId: string | undefined, q: string) {
+  return useInfiniteQuery({
+    queryKey: [REQUIREMENTS, "tracker-requirements", clientId ?? "", q],
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET("/requirements", { params: { query: { clientId, q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
+    placeholderData: keepPreviousData,
+    enabled: clientId !== undefined,
+  });
+}
