@@ -26,9 +26,10 @@ export const CLIENT_FEE_TEXT = "Client's fee";
 /**
  * The one Fee line (T-2448, CH-22): the job's percent with its CTC basis (the percent wins on the invoice, so it comes
  * first, with the flat fee after it when both are set), else its flat amount, else the client's fee with the basis it
- * follows. The fee keys are absent for roles that may not see them (D-022), so callers check the role first.
+ * follows. The fee keys are absent for roles that may not see them (D-022), so callers check the role first. The list's
+ * Fee column and the pipeline summary use it too, so there is one fee wording.
  */
-function RequirementFeeLine({ requirement: req }: { requirement: Requirement }) {
+export function RequirementFeeLine({ requirement: req }: { requirement: Requirement }) {
   const percent = req.feePercentBp != null && req.feePercentBp > 0 ? req.feePercentBp : null;
   const amount = req.feePaise ?? null;
   if (percent !== null) {

@@ -18,8 +18,10 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { addIncentive, invoicePaid } from '../incentives/incentive-earnings.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { emptyBuckets } from '../vendor-payouts/payout-earnings.js';
 
 type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
 
@@ -51,6 +53,11 @@ export type NoticeIncentive = {
   dueOn: string;
   status: IncentiveStatus;
   held: boolean;
+  /**
+   * Whether the client has paid for it, as the earnings buckets read it (`IncentiveForEarnings.clientPaid`): null for a
+   * slab row, true for a receipt row, else whether the joining's live client invoice is paid (`incentiveClientPaid`).
+   */
+  clientPaid: boolean | null;
 };
 
 export type IncentiveNotice = {
@@ -73,24 +80,104 @@ function incentiveCode(code: number): string {
   return `INC-${String(code).padStart(4, '0')}`;
 }
 
+/** The placement's live client invoice line, for whether the client has paid (the `earnings` read, T-2155). */
+const CLIENT_LINE = {
+  where: { archivedAt: null, invoice: { status: 'ISSUED' } },
+  select: {
+    invoice: {
+      select: { totalPaise: true, settledPaise: true, offsetPaise: true },
+    },
+  },
+  take: 1,
+} as const satisfies Prisma.Joining$invoiceLinesArgs;
+
+type ClientLine = {
+  invoice: { totalPaise: number; settledPaise: number; offsetPaise: number };
+};
+
 /**
- * The notice an incentive gives on `today`: `INCENTIVE_DUE` from `INCENTIVE_DUE_LEAD_DAYS` days before its due day up
- * to and including that day, `INCENTIVE_OVERDUE` once the day has passed. Only a pending or approved incentive that is
- * not held gives one (paid, rejected, cancelled and lapsed give none). Pure; the service filters out what the person
- * was told.
+ * `clientPaid` of an incentive as `IncentivesService.earnings` reads it: a receipt row is client money in hand (T-2333),
+ * a slab row (no joining) is null, a joining row is whether its live invoice line (the joining's, else its submission's)
+ * is paid (`invoicePaid`); not invoiced yet is false.
+ */
+export function incentiveClientPaid(row: {
+  receiptOn: Date | null;
+  joining: {
+    invoiceLines: ClientLine[];
+    submission: { invoiceLines: ClientLine[] };
+  } | null;
+}): boolean | null {
+  if (row.receiptOn) return true;
+  if (!row.joining) return null;
+  const line =
+    row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0];
+  return line !== undefined && invoicePaid(line.invoice);
+}
+
+/**
+ * The earnings bucket of the incentive on `today` (`addIncentive`, the one rule): `overdue` for an unheld pending or
+ * approved one past its due day whose client has paid (or a slab month), `due` for one not yet past it, `other` for
+ * the rest (expected while the client has not paid, held, paid, or closed). Notices follow it, never a second rule.
+ */
+function bucketOf(
+  incentive: NoticeIncentive,
+  today: string,
+): 'overdue' | 'due' | 'other' {
+  const buckets = emptyBuckets();
+  // One paisa stands for the row, so a zero amount is still placed in its bucket.
+  addIncentive(
+    buckets,
+    {
+      status: incentive.status,
+      heldAt: incentive.held ? new Date(0) : null,
+      amountPaise: 1,
+      dueOn: incentive.dueOn,
+      clientPaid: incentive.clientPaid,
+    },
+    today,
+  );
+  if (buckets.overduePaise > 0) return 'overdue';
+  if (buckets.duePaise > 0) return 'due';
+  return 'other';
+}
+
+/** What an approver did, for the recipient's `INCENTIVE_APPROVED` notice. */
+export type ApprovedIncentive = {
+  approverName: string;
+  code: number;
+  amountPaise: number;
+  ruleName: string;
+  /** `YYYY-MM` of the month it was earned for. */
+  month: string;
+  /** The candidate whose joining earned it; null for a slab month. */
+  candidate: { code: number; name: string } | null;
+};
+
+/**
+ * The `INCENTIVE_APPROVED` message: the incentive's code, amount and candidate (name and code), so two approvals in a
+ * month read apart. Never the client fee.
+ */
+export function incentiveApprovedMessage(incentive: ApprovedIncentive): string {
+  const forWhom = incentive.candidate
+    ? ` for ${incentive.candidate.name} (CAND-${String(incentive.candidate.code).padStart(4, '0')})`
+    : '';
+  return `${incentive.approverName} approved your incentive ${incentiveCode(incentive.code)} of ${formatRupees(incentive.amountPaise)}${forWhom} (${incentive.ruleName}, ${monthLabel(incentive.month)}).`;
+}
+
+/**
+ * The notice an incentive gives on `today`, by its earnings bucket (`bucketOf`, i.e. `addIncentive`): `INCENTIVE_DUE`
+ * while it is due, from `INCENTIVE_DUE_LEAD_DAYS` days before its due day up to and including that day, and
+ * `INCENTIVE_OVERDUE` once it is overdue. One whose client has not paid is expected and gives neither; nor does a held,
+ * paid, rejected, cancelled or lapsed one. Pure; the service filters out what the person was told.
  */
 export function incentiveNotices(
   incentive: NoticeIncentive,
   today: string,
 ): IncentiveNotice[] {
-  if (
-    incentive.held ||
-    (incentive.status !== 'PENDING' && incentive.status !== 'APPROVED')
-  ) {
-    return [];
-  }
+  const bucket = bucketOf(incentive, today);
+  if (bucket === 'other') return [];
   const what = `${incentiveCode(incentive.code)} for ${incentive.recipientName} (${formatRupees(incentive.amountPaise)}, ${incentive.ruleName}, ${monthLabel(incentive.month)})`;
-  if (incentive.dueOn < today) {
+  if (bucket === 'overdue') {
     return [
       {
         kind: 'INCENTIVE_OVERDUE',
@@ -250,6 +337,13 @@ export class IncentiveNoticesService {
         dueOn: true,
         status: true,
         heldAt: true,
+        receiptOn: true,
+        joining: {
+          select: {
+            invoiceLines: CLIENT_LINE,
+            submission: { select: { invoiceLines: CLIENT_LINE } },
+          },
+        },
       },
       orderBy: [{ dueOn: 'asc' }, { id: 'asc' }],
       take: INCENTIVE_NOTICE_PAGE,
@@ -265,6 +359,7 @@ export class IncentiveNoticesService {
       dueOn: fromDbDate(row.dueOn),
       status: row.status,
       held: row.heldAt !== null,
+      clientPaid: incentiveClientPaid(row),
     }));
     const last =
       rows.length < INCENTIVE_NOTICE_PAGE

@@ -180,8 +180,21 @@ export type CaseOpening =
       placement: DroppedPlacement;
     }
   | { status: 'NOT_FOUND' }
-  | { status: 'REFUSED'; reason: string }
-  | { status: 'EXISTS' };
+  | {
+      status: 'REFUSED';
+      reason: string;
+      /**
+       * The joining, and whether the clause itself refused (the drop day is outside the period, unknown, or the job has
+       * no approved replacement days), not the stage or a missing deadline: a drop-day correction then cancels an open case.
+       */
+      joiningId: string;
+      outsideClause: boolean;
+    }
+  | {
+      status: 'EXISTS';
+      /** The placement as the clause reads it now: a drop-day correction works the drop rule out again on it. */
+      placement: DroppedPlacement;
+    };
 
 /**
  * Opens the replacement case of the one joining `where` finds (T-1650, T-2062; shared with the drop after joining,
@@ -232,7 +245,12 @@ export async function openReplacementCase(
   });
   if (!joining) return { status: 'NOT_FOUND' };
   if (joining.submission.stage !== 'DROPPED') {
-    return { status: 'REFUSED', reason: NOT_DROPPED };
+    return {
+      status: 'REFUSED',
+      reason: NOT_DROPPED,
+      joiningId: joining.id,
+      outsideClause: false,
+    };
   }
   const droppedAt = joining.submission.stageChanges[0]?.createdAt;
   const dropDay = joining.droppedOn
@@ -249,15 +267,36 @@ export async function openReplacementCase(
     dropDay,
     jdApproved ? replacementDays : null,
   );
-  if (refusal) return { status: 'REFUSED', reason: refusal };
+  if (refusal) {
+    return {
+      status: 'REFUSED',
+      reason: refusal,
+      joiningId: joining.id,
+      outsideClause: true,
+    };
+  }
+  // Not null here: the clause refuses an unknown drop day or replacement days.
+  const placement: DroppedPlacement = {
+    joiningId: joining.id,
+    joiningDay: fromDbDate(joining.joiningDate),
+    dropDay: dropDay as string,
+    replacementDays: replacementDays as number,
+  };
   // The JD's replacement days override the client's deadline when set (T-1746, D-2360, FLOW-043).
   const days = deadlineDays(joining.submission.requirement);
-  if (days === null) return { status: 'REFUSED', reason: NO_DEADLINE_DAYS };
+  if (days === null) {
+    return {
+      status: 'REFUSED',
+      reason: NO_DEADLINE_DAYS,
+      joiningId: joining.id,
+      outsideClause: false,
+    };
+  }
   const existing = await db.replacementCase.findFirst({
     where: { originalJoiningId: joining.id, status: { not: 'CANCELLED' } },
     select: { id: true },
   });
-  if (existing) return { status: 'EXISTS' };
+  if (existing) return { status: 'EXISTS', placement };
   const deadlineOn = addDays(indiaDay(now), days);
   try {
     const row = await db.replacementCase.create({
@@ -268,20 +307,9 @@ export async function openReplacementCase(
       },
       select: { id: true },
     });
-    return {
-      status: 'OPENED',
-      caseId: row.id,
-      deadlineOn,
-      // Not null here: the clause refuses an unknown drop day or replacement days.
-      placement: {
-        joiningId: joining.id,
-        joiningDay: fromDbDate(joining.joiningDate),
-        dropDay: dropDay as string,
-        replacementDays: replacementDays as number,
-      },
-    };
+    return { status: 'OPENED', caseId: row.id, deadlineOn, placement };
   } catch (error) {
-    if (isUniqueViolation(error)) return { status: 'EXISTS' };
+    if (isUniqueViolation(error)) return { status: 'EXISTS', placement };
     throw error;
   }
 }

@@ -2,7 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { VENDOR_PAYOUT_FORECAST_NOTE, type PayoutTermValues } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { vendorScope } from '../common/data-scope.js';
-import { fromDbDate, indiaDay } from '../common/date-only.js';
+import {
+  fromDbDate,
+  indiaDay,
+  monthStartOf,
+  nextMonthStartOf,
+  toDbDate,
+} from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -142,9 +148,52 @@ function toItem(
 }
 
 /**
+ * The vendor's Selected placements on a job expected to join in the India month of `day` (the payout audit): live, at
+ * Selected, no live payout on the joining (the forecast's own rows), with a joining date in that month, or, for today's
+ * month, no joining row yet (the forecast prices those on today). Counted whatever the forecast's page or filters.
+ */
+async function selectedInMonth(
+  tx: Prisma.TransactionClient,
+  requirementId: string,
+  vendorId: string,
+  day: string,
+  today: string,
+): Promise<number> {
+  const inMonth: Prisma.JoiningWhereInput = {
+    joiningDate: {
+      gte: toDbDate(monthStartOf(day)),
+      lt: toDbDate(nextMonthStartOf(day)),
+    },
+  };
+  const when: Prisma.SubmissionWhereInput =
+    day.slice(0, 7) === today.slice(0, 7)
+      ? { OR: [{ joining: { is: null } }, { joining: { is: inMonth } }] }
+      : { joining: { is: inMonth } };
+  return tx.submission.count({
+    where: {
+      AND: [
+        LIVE_SUBMISSION,
+        { stage: 'SELECTED' },
+        { requirementId, candidate: { vendorId } },
+        {
+          NOT: {
+            joining: {
+              vendorPayouts: { some: { status: { not: 'CANCELLED' } } },
+            },
+          },
+        },
+        when,
+      ],
+    },
+  });
+}
+
+/**
  * The job payout terms of one batch's placements, by submission id (T-2155): one query for every (job, vendor) pair,
- * and for a closure slab the vendor's joinings at Joined on that job in the joining's month (today's while there is no
- * joining date) plus this placement, counted once per (job, vendor, month).
+ * and for a closure slab the month's expected count (the payout audit): the vendor's joinings at Joined on that job in
+ * the joining's month (today's while there is no joining date) plus every Selected placement of that job and vendor
+ * expected in the same month (`selectedInMonth`), counted once per (job, vendor, month), so two Selected in one month
+ * are both priced at the tier the month reaches with both, whatever the page or filter.
  */
 async function jobTermsOf(
   tx: Prisma.TransactionClient,
@@ -189,17 +238,17 @@ async function jobTermsOf(
     if (term.kind === 'CLOSURE_SLAB') {
       const day = row.joining ? fromDbDate(row.joining.joiningDate) : today;
       const key = `${row.requirementId}:${vendorId}:${day.slice(0, 7)}`;
-      let joined = counts.get(key);
-      if (joined === undefined) {
-        joined = await slabJoiningsInMonth(
-          tx,
-          row.requirementId,
-          vendorId,
-          day,
-        );
-        counts.set(key, joined);
+      let expected = counts.get(key);
+      if (expected === undefined) {
+        const [joined, selected] = await Promise.all([
+          slabJoiningsInMonth(tx, row.requirementId, vendorId, day),
+          selectedInMonth(tx, row.requirementId, vendorId, day, today),
+        ]);
+        // This placement is one of the Selected counted; never price below it.
+        expected = joined + Math.max(selected, 1);
+        counts.set(key, expected);
       }
-      joiningsInMonth = joined + 1;
+      joiningsInMonth = expected;
     }
     found.set(row.id, { term, joiningsInMonth });
   }

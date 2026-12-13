@@ -19,6 +19,7 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { RequirementFeeLine } from "./requirement-facts";
 import { useRequirement, useRequirementPipeline, type PipelineCandidate, type Requirement } from "./queries";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
@@ -98,7 +99,7 @@ function Summary({ req }: { req: Requirement }) {
   ];
   // The fee key is absent for roles that may not see it (D-022); never read a missing key as "client's fee".
   if (canSeeRequirementFee(me.role)) {
-    fields.push(["Fee", req.feePaise == null ? "Client's fee" : <span key="fee" className="tabular">{formatPaise(req.feePaise)}</span>]);
+    fields.push(["Fee", <RequirementFeeLine key="fee" requirement={req} />]);
   }
   return (
     <section aria-label="Requirement summary" className="grid gap-3 rounded-xl border bg-card p-4">

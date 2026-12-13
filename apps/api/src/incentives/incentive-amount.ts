@@ -72,6 +72,44 @@ export function slabAmountPaise(
   return total <= MAX_INCENTIVE_PAISE ? total : null;
 }
 
+/** A live row of a slab month (a slab rule's person and month, or a closure-slab term's joining) as a top-up reads it. */
+export type HeldSlabRow = {
+  status: string;
+  amountPaise: number;
+  amountBeforeDropPaise: number | null;
+  heldAt: Date | null;
+  topUpSeq: number;
+};
+
+/** What a slab top-up writes: the missing amount on the next free `topUpSeq` key. */
+export type SlabTopUp = { amountPaise: number; topUpSeq: number };
+
+/**
+ * The top-up a slab month owes once its count has grown (D-22464, like the vendor `settleSlabMonth`): `targetPaise`
+ * (what the month, or one joining of a closure-slab term, pays at the tier the full count now reaches) less what the live
+ * rows (pending, approved, paid) already pay, on the key one past the last row's, so two sweeps at once raise it once.
+ * `null` when nothing is held (the caller raises the first row), when the rows pay as much or more (the rate only goes
+ * up: a leaver never lowers a month), when a row was rejected or cancelled by hand (that month is decided), and when a
+ * row is held or cut by a drop (the drop rule owns it). Lapsed rows count nowhere.
+ */
+export function slabTopUp(
+  targetPaise: number,
+  rows: readonly HeldSlabRow[],
+): SlabTopUp | null {
+  const live = rows.filter((r) => r.status !== 'LAPSED');
+  if (live.length === 0) return null;
+  let paid = 0;
+  let lastSeq = 0;
+  for (const row of live) {
+    if (row.status === 'REJECTED' || row.status === 'CANCELLED') return null;
+    if (row.heldAt !== null || row.amountBeforeDropPaise !== null) return null;
+    paid += row.amountPaise;
+    if (row.topUpSeq > lastSeq) lastSeq = row.topUpSeq;
+  }
+  const amountPaise = targetPaise - paid;
+  return amountPaise >= 1 ? { amountPaise, topUpSeq: lastSeq + 1 } : null;
+}
+
 /** The day an incentive falls due: the joining date plus the client's billing days (none = the joining date). */
 export function incentiveDueOn(
   joiningDay: string,

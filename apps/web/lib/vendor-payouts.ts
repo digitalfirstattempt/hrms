@@ -1,4 +1,4 @@
-import type { VendorPayoutKind } from "@fa/shared";
+import type { PayoutTermKind, VendorEarningsBucket, VendorPayoutKind } from "@fa/shared";
 import { basisPointsToPercentText } from "@/lib/deductions";
 import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
@@ -53,4 +53,31 @@ export function portalLiabilityText(liability: PortalLiabilityFacts): { headline
     headline: `${liability.reasonLabel} on ${formatBusinessDate(liability.droppedOn)}: ${formatPaise(liability.amountPaise)} liability`,
     detail: parts.length > 0 ? parts.join(" · ") : null,
   };
+}
+
+/** The API's `PortalPayoutTermResponse`, the fields the lines below read. */
+type JobPayoutTermFacts = { kind: PayoutTermKind; amountPaise: number | null; basisPoints: number | null; slabs: readonly { fromJoinings: number; amountPaise: number }[] | null };
+
+/**
+ * What a vendor is paid on one job, in words (T-2412c): "₹12,345.67 per joining", "8.5% of the fee received", or one
+ * line per slab tier, lowest first: "From 5 joinings: ₹2,000 each". Empty when the term lacks the field of its kind.
+ * Words only the vendor's own term; the client fee and margin never reach the portal.
+ */
+export function describeJobPayoutTerm(term: JobPayoutTermFacts): string[] {
+  if (term.kind === "FLAT_PER_JOINING") return term.amountPaise === null ? [] : [`${formatPaise(term.amountPaise)} per joining`];
+  if (term.kind === "PERCENT_OF_REVENUE") return term.basisPoints === null ? [] : [`${basisPointsToPercentText(term.basisPoints)}% of the fee received`];
+  return [...(term.slabs ?? [])]
+    .sort((a, b) => a.fromJoinings - b.fromJoinings)
+    .map((t) => `From ${t.fromJoinings} ${t.fromJoinings === 1 ? "joining" : "joinings"}: ${formatPaise(t.amountPaise)} each`);
+}
+
+/**
+ * The date line of an unpaid payout (T-2412), from its `bucket` (the API's, the same buckets as the Expected, Due and
+ * Overdue figures): Overdue "Due since 3 Dec 2026"; Expected "Due 3 Dec 2026, once the client pays"; else "Due 3 Dec 2026".
+ */
+export function payoutDueText(dueOn: string, bucket: VendorEarningsBucket | null): string {
+  const day = formatBusinessDate(dueOn);
+  if (bucket === "OVERDUE") return `Due since ${day}`;
+  if (bucket === "EXPECTED") return `Due ${day}, once the client pays`;
+  return `Due ${day}`;
 }

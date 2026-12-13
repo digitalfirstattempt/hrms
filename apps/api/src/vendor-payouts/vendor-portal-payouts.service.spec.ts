@@ -3,8 +3,10 @@ import { VENDOR_LIABILITY_REASON_LABEL } from '@fa/shared';
 import { vendorPayoutPortalScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { VendorAgreementFileService } from '../vendors/vendor-agreement-file.service.js';
+import type { PayoutForEarnings } from './payout-earnings.js';
 import {
   joiningStatusOf,
+  payoutBucket,
   VendorPortalPayoutsService,
 } from './vendor-portal-payouts.service.js';
 
@@ -49,7 +51,8 @@ const row = (over: {
 function listOf(rows: object[]) {
   const tx = {
     vendorPayout: {
-      findMany: vi.fn().mockResolvedValue(rows),
+      // The page, then its earnings rows for `bucket` (none here: the bucket specs below give them).
+      findMany: vi.fn().mockResolvedValueOnce(rows).mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(rows.length),
     },
   };
@@ -236,7 +239,8 @@ describe('VendorPortalPayoutsService.earnings', () => {
 describe('VendorPortalPayoutsService.list (query and response)', () => {
   const tx = (rows: object[]) => ({
     vendorPayout: {
-      findMany: vi.fn().mockResolvedValue(rows),
+      // The page, then its earnings rows for `bucket` (none here: the bucket specs below give them).
+      findMany: vi.fn().mockResolvedValueOnce(rows).mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(41),
     },
   });
@@ -391,5 +395,167 @@ describe('joiningStatusOf', () => {
     expect(joiningStatusOf({ droppedOn: null, replacementCases: [] })).toBe(
       'ACTIVE',
     );
+  });
+});
+
+describe('payoutBucket (T-2412)', () => {
+  const TODAY = '2026-12-13';
+  const p = (over: Partial<PayoutForEarnings> = {}): PayoutForEarnings => ({
+    status: 'DUE',
+    heldAt: null,
+    kind: 'FLAT',
+    basisPoints: null,
+    amountPaise: 500_000,
+    adjustmentPaise: 0,
+    paidPaise: 0,
+    dueOn: '2026-12-20',
+    seatEligibleOn: null,
+    needsClientPaid: false,
+    invoice: null,
+    ...over,
+  });
+  const invoice = (receivedOn: string | null) => ({
+    totalPaise: 10_000_000,
+    offsetPaise: 0,
+    receipts: receivedOn ? [{ receivedOn, paise: 10_000_000 }] : [],
+  });
+
+  it('is null for a cancelled payout', () => {
+    expect(payoutBucket(p({ status: 'CANCELLED' }), TODAY)).toBeNull();
+  });
+
+  it('is Received when paid, or when nothing is left owed', () => {
+    expect(payoutBucket(p({ status: 'PAID', paidPaise: 500_000 }), TODAY)).toBe(
+      'RECEIVED',
+    );
+    expect(payoutBucket(p({ paidPaise: 500_000 }), TODAY)).toBe('RECEIVED');
+  });
+
+  it('is Held while on hold, whatever the day', () => {
+    expect(
+      payoutBucket(p({ heldAt: new Date(), dueOn: '2026-11-01' }), TODAY),
+    ).toBe('HELD');
+  });
+
+  it('with no client wait: Due on or before its day, Overdue the day after', () => {
+    expect(payoutBucket(p({ dueOn: '2026-12-20' }), TODAY)).toBe('DUE');
+    expect(payoutBucket(p({ dueOn: TODAY }), TODAY)).toBe('DUE');
+    expect(payoutBucket(p({ dueOn: '2026-12-12' }), TODAY)).toBe('OVERDUE');
+  });
+
+  it('waiting on the client: Expected before the client pays, even past its own day', () => {
+    expect(
+      payoutBucket(p({ needsClientPaid: true, dueOn: '2026-11-01' }), TODAY),
+    ).toBe('EXPECTED');
+    expect(
+      payoutBucket(p({ dueOn: '2026-11-01', invoice: invoice(null) }), TODAY),
+    ).toBe('EXPECTED');
+  });
+
+  it('after the client pays: Due within 7 days of the receipt, Overdue once they pass', () => {
+    expect(
+      payoutBucket(
+        p({ dueOn: '2026-11-01', invoice: invoice('2026-12-10') }),
+        TODAY,
+      ),
+    ).toBe('DUE');
+    expect(
+      payoutBucket(
+        p({ dueOn: '2026-11-01', invoice: invoice('2026-11-20') }),
+        TODAY,
+      ),
+    ).toBe('OVERDUE');
+  });
+
+  it('a part-paid payout still owed counts where the rest stands, not Received', () => {
+    expect(
+      payoutBucket(p({ paidPaise: 100_000, dueOn: '2026-12-12' }), TODAY),
+    ).toBe('OVERDUE');
+  });
+});
+
+describe('VendorPortalPayoutsService.list bucket (T-2412)', () => {
+  const earningsRow = (
+    id: string,
+    dueOn: string,
+    heldAt: Date | null = null,
+  ) => ({
+    id,
+    status: 'DUE',
+    heldAt,
+    kind: 'FLAT',
+    basisPoints: null,
+    amountPaise: 100_000,
+    adjustmentPaise: 0,
+    paidPaise: 0,
+    dueOn: new Date(`${dueOn}T00:00:00.000Z`),
+    seatEligibleOn: null,
+    needsClientPaid: false,
+    liabilities: [],
+    joining: { invoiceLines: [], submission: { invoiceLines: [] } },
+  });
+
+  function run(pageRows: object[], earningRows: object[]) {
+    const findMany = vi
+      .fn()
+      .mockResolvedValueOnce(pageRows)
+      .mockResolvedValueOnce(earningRows);
+    const tx = {
+      vendorPayout: {
+        findMany,
+        count: vi.fn().mockResolvedValue(pageRows.length),
+      },
+    };
+    const svc = new VendorPortalPayoutsService(
+      {
+        $transaction: (fn: (t: unknown) => unknown) => fn(tx),
+      } as unknown as PrismaService,
+      {} as unknown as VendorAgreementFileService,
+    );
+    return {
+      findMany,
+      page: svc.list({ id: 'v-1' }, { page: 1, pageSize: 20 }, NOW),
+    };
+  }
+
+  it("reads the page's ids under the portal scope with the earnings columns, and sets each row's bucket by the India day", async () => {
+    // NOW is 6 Dec 2026 in India: a 3 Dec due day has passed, a 6 Dec one has not.
+    const late = { ...row({ status: 'DUE', heldAt: null }), id: 'p-1' };
+    const today = { ...row({ status: 'DUE', heldAt: null }), id: 'p-2' };
+    const { findMany, page } = run(
+      [late, today],
+      [earningsRow('p-2', '2026-12-06'), earningsRow('p-1', '2026-12-03')],
+    );
+    const out = await page;
+    expect(findMany.mock.calls[1][0]).toMatchObject({
+      where: { AND: [{ vendorId: 'v-1' }, { id: { in: ['p-1', 'p-2'] } }] },
+      select: expect.objectContaining({
+        needsClientPaid: true,
+        seatEligibleOn: true,
+      }),
+    });
+    expect(out.items.map((i) => [i.id, i.bucket])).toEqual([
+      ['p-1', 'OVERDUE'],
+      ['p-2', 'DUE'],
+    ]);
+  });
+
+  it('a held row is Held, and a row with no earnings row (cancelled) is null', async () => {
+    const held = { ...row({ status: 'DUE', heldAt: new Date() }), id: 'p-1' };
+    const cancelled = {
+      ...row({ status: 'CANCELLED', heldAt: null }),
+      id: 'p-2',
+    };
+    const out = await run(
+      [held, cancelled],
+      [earningsRow('p-1', '2026-12-03', new Date())],
+    ).page;
+    expect(out.items.map((i) => i.bucket)).toEqual(['HELD', null]);
+  });
+
+  it('reads no earnings rows for an empty page', async () => {
+    const { findMany, page } = run([], []);
+    expect((await page).items).toEqual([]);
+    expect(findMany).toHaveBeenCalledTimes(1);
   });
 });

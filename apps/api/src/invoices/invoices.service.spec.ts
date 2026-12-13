@@ -13,6 +13,7 @@ import {
 } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -1132,6 +1133,74 @@ describe('InvoicesService.raise: refusing a joining', () => {
       status: 400,
       message:
         'Deepa 1 has not joined. Move them to Joined in the pipeline first.',
+    });
+  });
+
+  describe('a dropped placement (D-22470)', () => {
+    /** A Dropped joining whose second read (`DROPPED_OUTSIDE_PERIOD_JOINING`) returns `late`. */
+    const droppedWith = (late: { id: string }[]) => {
+      const prisma = raiseMock({});
+      prisma.joining.findMany
+        .mockResolvedValueOnce([billableJoining(1, { stage: 'DROPPED' })])
+        .mockResolvedValueOnce(late);
+      return prisma;
+    };
+    const failuresOf = async (prisma: ReturnType<typeof raiseMock>) =>
+      (
+        await raiseService(prisma).checkEligibility(ACCOUNTS, dto, NOW)
+      ).items[0]?.failures.map((f) => f.code);
+
+    it('bills a drop after the replacement period, read under the one shared definition', async () => {
+      const prisma = droppedWith([{ id: id(1) }]);
+      expect(await failuresOf(prisma)).toEqual([]);
+      expect(prisma.joining.findMany).toHaveBeenNthCalledWith(2, {
+        where: {
+          AND: [{ id: { in: [id(1)] } }, DROPPED_OUTSIDE_PERIOD_JOINING],
+        },
+        select: { id: true },
+      });
+    });
+
+    it('bills a drop on a client with no replacement period (no case opened)', async () => {
+      // No period means no case is ever opened, so the joining matches the same definition.
+      const prisma = droppedWith([{ id: id(1) }]);
+      await expect(
+        raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+      ).resolves.toBeDefined();
+      expect(prisma.invoice.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a drop inside the replacement period: a replacement is owed, not the fee', async () => {
+      const prisma = droppedWith([]);
+      expect(await failuresOf(prisma)).toEqual(['NOT_CONFIRMED']);
+      await expect(
+        raiseService(droppedWith([])).raise(ACCOUNTS, dto, NOW),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'INVOICE_NOT_ELIGIBLE' },
+      });
+    });
+
+    it('refuses an archived dropped placement (the shared definition needs a live submission)', async () => {
+      const prisma = raiseMock({});
+      prisma.joining.findMany
+        .mockResolvedValueOnce([
+          {
+            ...billableJoining(1, { stage: 'DROPPED' }),
+            submission: {
+              ...billableJoining(1, { stage: 'DROPPED' }).submission,
+              archivedAt: new Date('2026-10-01T00:00:00.000Z'),
+            },
+          },
+        ])
+        .mockResolvedValueOnce([]);
+      expect(await failuresOf(prisma)).toEqual(['NOT_CONFIRMED']);
+    });
+
+    it('does not read drops when no row asked for is Dropped', async () => {
+      const prisma = raiseMock({ joinings: [billableJoining(1)] });
+      expect(await failuresOf(prisma)).toEqual([]);
+      expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
     });
   });
 

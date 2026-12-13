@@ -25,8 +25,16 @@ import {
   PAYOUT_CHANGED,
 } from './payout-sync.js';
 
-vi.mock('./payout-liability-notices.js', () => ({
+import { notifyVendorPayoutChange } from './vendor-joined-notices.js';
+
+// The real split (`liabilitySplit`), so approve's settling is tested through it; only the notice is faked.
+vi.mock('./payout-liability-notices.js', async (original) => ({
+  ...(await original<typeof import('./payout-liability-notices.js')>()),
   notifyLiabilityClawback: vi.fn().mockResolvedValue(undefined),
+}));
+// The vendor's notices have their own spec; here only that the hold lift calls it (the payout audit).
+vi.mock('./vendor-joined-notices.js', () => ({
+  notifyVendorPayoutChange: vi.fn().mockResolvedValue(1),
 }));
 // The response mapping has its own spec; here the row is handed back as read.
 vi.mock('./payout-liability.js', () => ({
@@ -443,15 +451,22 @@ describe('PayoutLiabilityService', () => {
         (c) => c[0].data.kind === 'RELEASED',
       );
       expect(released?.[0].data.note).toBe(DROP_RULE_RELEASE_NOTE);
+      // The vendor hears the hold is lifted, keyed on that event, in the same transaction.
+      expect(notifyVendorPayoutChange).toHaveBeenCalledWith(tx.tx, 'p1', {
+        kind: 'RELEASED',
+        eventId: 'e1',
+      });
     });
 
-    it("a liability recorded by hand keeps the drop's hold", async () => {
+    it("a liability recorded by hand keeps the drop's hold, and the vendor hears nothing of a hold", async () => {
+      vi.mocked(notifyVendorPayoutChange).mockClear();
       tx = fakeTx(locked({ heldAt: NOW }));
       tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
         liability('Recorded by Accounts.'),
       );
       await service.approve(BOSS, 'l1', {}, NOW);
       expect(tx.raw.vendorPayout.updateMany).not.toHaveBeenCalled();
+      expect(notifyVendorPayoutChange).not.toHaveBeenCalled();
     });
 
     it('Zero on an unpaid payout cancels it, and a cancelled payout has no hold to lift', async () => {

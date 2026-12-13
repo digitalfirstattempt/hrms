@@ -62,11 +62,17 @@ const joiningOn = (
   invoiceLines: lines,
 });
 
-function setup(batches: object[][], terms: object[] = [], slabCount = 0) {
+function setup(
+  batches: object[][],
+  terms: object[] = [],
+  slabCount = 0,
+  selectedCount = 1,
+) {
   const findMany = vi.fn();
   for (const b of batches) findMany.mockResolvedValueOnce(b);
   const tx = {
-    submission: { findMany },
+    // `count`: the Selected placements expected in a slab's month (the payout audit); 1 = only this one.
+    submission: { findMany, count: vi.fn().mockResolvedValue(selectedCount) },
     requirementPayoutTerm: { findMany: vi.fn().mockResolvedValue(terms) },
     joining: { count: vi.fn().mockResolvedValue(slabCount) },
   };
@@ -410,6 +416,58 @@ describe('PayoutForecastService', () => {
       expect(byId.get('s3')).toBe(50_000);
       // One count per (job, vendor, month): December once, January once.
       expect(tx.joining.count).toHaveBeenCalledTimes(2);
+    });
+
+    it('two Selected in one month are both priced at the tier the month reaches with both (the payout audit)', async () => {
+      const slab = {
+        ...flatTerm,
+        kind: 'CLOSURE_SLAB',
+        amountPaise: null,
+        slabs: [
+          { fromJoinings: 1, amountPaise: 30_000 },
+          { fromJoinings: 3, amountPaise: 50_000 },
+        ],
+      };
+      // One joined in January; two Selected expected in January: three in all, the second tier.
+      const { service, tx } = setup(
+        [
+          [
+            sub('s1', { joining: joiningOn('2027-01-05') }),
+            sub('s2', { joining: joiningOn('2027-01-20') }),
+          ],
+        ],
+        [slab],
+        1,
+        2,
+      );
+      const page = await service.forecast(OWNER, QUERY);
+      expect(page.items.map((i) => i.expectedPaise)).toEqual([50_000, 50_000]);
+      // Counted once per (job, vendor, month), whatever the page or filters.
+      expect(tx.submission.count).toHaveBeenCalledTimes(1);
+      const where = JSON.stringify(tx.submission.count.mock.calls[0][0].where);
+      expect(where).toContain('"stage":"SELECTED"');
+      expect(where).toContain('"vendorId"');
+      expect(where).toContain('2027-01-01');
+      expect(where).toContain('2027-02-01');
+      expect(where).toContain('"vendorPayouts"');
+      // Not today's month: a Selected with no joining date is priced on today, not counted in January.
+      expect(where).not.toContain('"is":null');
+    });
+
+    it("counts a Selected with no joining date in today's month", async () => {
+      const slab = {
+        ...flatTerm,
+        kind: 'CLOSURE_SLAB',
+        amountPaise: null,
+        slabs: [{ fromJoinings: 1, amountPaise: 30_000 }],
+      };
+      const { service, tx } = setup([[sub('s1')]], [slab], 0, 0);
+      const page = await service.forecast(OWNER, QUERY);
+      // A count of 0 never prices below this placement itself.
+      expect(page.items[0].expectedPaise).toBe(30_000);
+      const where = JSON.stringify(tx.submission.count.mock.calls[0][0].where);
+      expect(where).toContain('"is":null');
+      expect(where).toContain('2026-12-01');
     });
 
     it('a closure slab with no joining date counts in the month of today', async () => {

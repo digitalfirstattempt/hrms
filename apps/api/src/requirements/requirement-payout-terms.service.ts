@@ -1,5 +1,7 @@
 import {
   canManage,
+  isRecruiter,
+  PAYOUT_TERM_KINDS,
   payoutTermError,
   type PayoutSlabTier,
   type PayoutTermValues,
@@ -25,6 +27,8 @@ import {
 } from './payout-margin.js';
 import { MAX_UNSET_VENDORS } from './dto/requirement-payout-term.dto.js';
 import type {
+  PayoutTermValueResponse,
+  RequirementPayoutTermChangePage,
   RequirementPayoutTermPage,
   RequirementPayoutTermResponse,
   SamePayoutTermResult,
@@ -44,6 +48,7 @@ const NOT_ASSIGNED_USER =
 const NOT_ASSIGNED_VENDOR =
   'Share the requirement with this vendor before setting their payout.';
 
+const NO_HISTORY = 'You do not have permission to do this.';
 const NOBODY_TO_SET =
   'Assign a recruiter or share the requirement with a vendor first.';
 /** Far above any real assignment list; keeps the bulk read bounded. */
@@ -154,6 +159,51 @@ function snapshot(row: {
     basisPoints: row.basisPoints,
     slabs: row.slabs as Prisma.InputJsonValue | null,
   };
+}
+
+/** Two term values are the same term: kind, amount, percent and tiers (empty tiers are none). */
+export function sameTerm(
+  a: PayoutTermValues,
+  b: Pick<TermRow, 'kind' | 'amountPaise' | 'basisPoints' | 'slabs'>,
+): boolean {
+  const aSlabs = a.slabs?.length ? a.slabs : null;
+  const bTiers = slabsOf(b.slabs);
+  const bSlabs = bTiers?.length ? bTiers : null;
+  return (
+    a.kind === b.kind &&
+    a.amountPaise === b.amountPaise &&
+    a.basisPoints === b.basisPoints &&
+    JSON.stringify(aSlabs) === JSON.stringify(bSlabs)
+  );
+}
+
+/** A stored change snapshot (`fromValue` / `toValue`) read back; null for none or a malformed one. */
+export function termValueOf(
+  value: Prisma.JsonValue | null,
+): PayoutTermValueResponse | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const kind = PAYOUT_TERM_KINDS.find((k) => k === value.kind);
+  if (!kind) return null;
+  const num = (v: unknown) => (typeof v === 'number' ? v : null);
+  return {
+    kind,
+    amountPaise: num(value.amountPaise),
+    basisPoints: num(value.basisPoints),
+    slabs: slabsOf(value.slabs ?? null),
+  };
+}
+
+/**
+ * Whose term history a caller reads: the Owner and a Manager every change on the requirement, a Recruiter only the
+ * changes of their own term (never a vendor's), everyone else none (403 in the service).
+ */
+export function readableChangesWhere(
+  caller: Pick<Caller, 'id' | 'role'>,
+  requirementId: string,
+): Prisma.RequirementPayoutTermChangeWhereInput | null {
+  if (canManage(caller.role)) return { requirementId };
+  if (isRecruiter(caller.role)) return { requirementId, userId: caller.id };
+  return null;
 }
 
 /**
@@ -274,6 +324,76 @@ export class RequirementPayoutTermsService {
     };
   }
 
+  /**
+   * The history of the payout terms on a requirement, newest first (who, when, holder, from and to). It carries no
+   * margin and no client fee, so a Recruiter's own history never shows client revenue.
+   */
+  async changes(
+    caller: Caller,
+    requirementId: string,
+    query: PaginationQuery,
+  ): Promise<RequirementPayoutTermChangePage> {
+    const where = readableChangesWhere(caller, requirementId);
+    if (!where) throw new ForbiddenException(NO_HISTORY);
+    await this.visible(caller, requirementId, false);
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.requirementPayoutTermChange.findMany({
+        where,
+        select: {
+          id: true,
+          userId: true,
+          vendorId: true,
+          fromValue: true,
+          toValue: true,
+          createdAt: true,
+          changedBy: { select: { id: true, name: true, role: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.requirementPayoutTermChange.count({ where }),
+    ]);
+    const userIds = [
+      ...new Set(rows.flatMap((r) => (r.userId ? [r.userId] : []))),
+    ];
+    const vendorIds = [
+      ...new Set(rows.flatMap((r) => (r.vendorId ? [r.vendorId] : []))),
+    ];
+    // Holder names through the caller's agency, so a name never comes from another agency (T-822).
+    const agency =
+      userIds.length || vendorIds.length
+        ? await this.prisma.agency.findUnique({
+            where: { id: caller.agencyId },
+            select: {
+              users: {
+                where: { id: { in: userIds } },
+                select: { id: true, name: true, role: true },
+              },
+              vendors: {
+                where: { id: { in: vendorIds } },
+                select: { id: true, name: true },
+              },
+            },
+          })
+        : null;
+    const users = new Map((agency?.users ?? []).map((u) => [u.id, u]));
+    const vendors = new Map((agency?.vendors ?? []).map((v) => [v.id, v]));
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        user: (r.userId && users.get(r.userId)) || null,
+        vendor: (r.vendorId && vendors.get(r.vendorId)) || null,
+        from: termValueOf(r.fromValue),
+        to: termValueOf(r.toValue),
+        changedBy: r.changedBy,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
   /** Saves the term whatever its margin; a negative margin is a warning for the web, never a refusal (T-2431). */
   async setForUser(
     caller: Caller,
@@ -369,7 +489,10 @@ export class RequirementPayoutTermsService {
       await this.lock(tx, requirementId);
       const before = await tx.requirementPayoutTerm.findFirst({
         where: { requirementId, ...party },
+        select: TERM_SELECT,
       });
+      // The same term again changes nothing: no write and no change row.
+      if (before && sameTerm(values, before)) return toResponse(before);
       const row = before
         ? await tx.requirementPayoutTerm.update({
             where: { id: before.id },

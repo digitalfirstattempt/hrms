@@ -32,7 +32,10 @@ import {
   slabJoiningsInMonth,
   slabMonthWhere,
 } from './jd-payout-term.js';
-import { notifyVendorJoined } from './vendor-joined-notices.js';
+import {
+  notifyVendorJoined,
+  notifyVendorPayoutChange,
+} from './vendor-joined-notices.js';
 
 /** Why a payout is cancelled when its candidate is moved out of Joined (kept on the row and in the audit log). */
 export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
@@ -85,8 +88,9 @@ export async function syncVendorPayout(
     await raisePayout(tx, move);
   } else if (move.from === 'JOINED' && move.to !== 'JOINED') {
     if (move.to === 'DROPPED') {
+      // The hold is not decided here: it follows the replacement case (`onDropAfterJoining` calls `holdDroppedPayout`
+      // only when a case is open for the drop), so a hold always has a case that can lift it.
       const dropDay = await dropDayOf(tx, move.submissionId);
-      await holdDuePayout(tx, move, dropDay);
       await flagDropInPeriod(tx, move, dropDay);
     } else {
       await cancelDuePayout(tx, move);
@@ -137,6 +141,32 @@ async function flagDropInPeriod(
       joining: { submissionId: move.submissionId },
       status: { not: 'CANCELLED' },
       // Only money already paid out can be owed back; an unpaid payout is held by the drop (T-1720), not flagged.
+      paidPaise: { gt: 0 },
+      replacementEndsOn: replacementOpenWhere(toDbDate(dropDay)),
+    },
+    data: { droppedInPeriodOn: toDbDate(dropDay) },
+  });
+}
+
+/**
+ * Recomputes the "Liability to record" stamp of a joining's payouts after its drop day was corrected, or its joining date
+ * (so its stored period) moved (the payout audit): every stamp is cleared, then a payout not cancelled with money paid
+ * whose stored period holds the new drop day (`replacementOpenWhere`, the end day inside) is stamped with that day, the
+ * same test `flagDropInPeriod` applies at the move.
+ */
+export async function reflagDropInPeriod(
+  tx: Prisma.TransactionClient,
+  joiningId: string,
+  dropDay: string,
+): Promise<void> {
+  await tx.vendorPayout.updateMany({
+    where: { joiningId, droppedInPeriodOn: { not: null } },
+    data: { droppedInPeriodOn: null },
+  });
+  await tx.vendorPayout.updateMany({
+    where: {
+      joiningId,
+      status: { not: 'CANCELLED' },
       paidPaise: { gt: 0 },
       replacementEndsOn: replacementOpenWhere(toDbDate(dropDay)),
     },
@@ -483,45 +513,66 @@ async function settleSlabMonth(
     if (!live) {
       await raiseForJoining(tx, { id }, userId, { settleMonth: false });
     } else if (live.status === 'DUE' && live.jdTermKind === 'CLOSURE_SLAB') {
-      await topUpSlabPayout(tx, live.id, month.ratePaise, userId);
+      await setSlabPrice(tx, live.id, month.ratePaise, userId);
     }
   }
 }
 
-/** Raises one `DUE` job-slab payout to `ratePaise` with a positive adjustment (`settleSlabMonth`); no-op when it is there. */
-async function topUpSlabPayout(
+/** Why a closure-slab payout is repriced when its joining date moves into another month (the payout audit). */
+export const SLAB_MONTH_REASON =
+  "The joining date moved to another month, so the payout follows that month's closure slab tier.";
+
+/** The adjustment reasons that make up a slab row's price beyond its amount (a manager's own adjustments stay apart). */
+const SLAB_PRICE_REASONS = [SLAB_TIER_REASON, SLAB_MONTH_REASON];
+
+/**
+ * Sets one `DUE` job-slab payout to `ratePaise` with an adjustment (`settleSlabMonth`, `moveDuePayout`), under the
+ * `lockPayout` lock. The price so far is its amount plus earlier slab adjustments. Raising is the `SLAB_TIER` top-up (any
+ * `DUE` row, part paid included, up to the cap). Lowering (`lower`, only for the row whose joining moved into another month,
+ * never another row of a month: the rate only goes up within a month) needs a row with nothing paid and no live
+ * liability, and never takes it below 1 paisa. A change ends an approval (APPROVAL_REVOKED), writes the ADJUSTED row
+ * and tells the vendor (`notifyVendorPayoutChange`). No-op when the price is already there.
+ */
+async function setSlabPrice(
   tx: Prisma.TransactionClient,
   id: string,
   ratePaise: number,
   userId: string,
+  opts: { lower?: boolean; reason?: string } = {},
 ): Promise<void> {
+  const reason = opts.reason ?? SLAB_TIER_REASON;
   // The `lockPayout` lock (vendor-payouts.service), so a payment or adjustment cannot land between the read and the write.
   const [locked] = await tx.$queryRaw<
     {
       status: string;
       amountPaise: number;
       adjustmentPaise: number;
+      paidPaise: number;
       approvedAt: Date | null;
     }[]
-  >`SELECT "status", "amountPaise", "adjustmentPaise", "approvedAt" FROM "vendor_payouts" WHERE "id" = ${id} FOR UPDATE`;
+  >`SELECT "status", "amountPaise", "adjustmentPaise", "paidPaise", "approvedAt" FROM "vendor_payouts" WHERE "id" = ${id} FOR UPDATE`;
   if (!locked || locked.status !== 'DUE') return;
   const earlier = await tx.vendorPayoutAdjustment.aggregate({
-    where: { payoutId: id, reason: SLAB_TIER_REASON },
+    where: { payoutId: id, reason: { in: SLAB_PRICE_REASONS } },
     _sum: { amountPaise: true },
   });
-  // The price the slab gave this row so far: its amount plus earlier tier top-ups; a manager's own adjustments stay apart.
   const priced = locked.amountPaise + (earlier._sum.amountPaise ?? 0);
   const delta = ratePaise - priced;
-  if (delta < 1) return;
+  if (delta === 0) return;
+  if (delta < 0) {
+    if (!opts.lower || ratePaise < 1 || locked.paidPaise > 0) return;
+    // A liability is priced on the payout as it stood; it is decided on that price.
+    const liability = await tx.vendorPayoutLiability.findFirst({
+      where: { payoutId: id, status: { not: 'REJECTED' } },
+      select: { id: true },
+    });
+    if (liability) return;
+  }
   const adjustmentPaise = locked.adjustmentPaise + delta;
-  if (locked.amountPaise + adjustmentPaise > MAX_PAYOUT_PAISE) return;
+  const owed = locked.amountPaise + adjustmentPaise;
+  if (owed > MAX_PAYOUT_PAISE || owed < 1) return;
   await tx.vendorPayoutAdjustment.create({
-    data: {
-      payoutId: id,
-      amountPaise: delta,
-      reason: SLAB_TIER_REASON,
-      byId: userId,
-    },
+    data: { payoutId: id, amountPaise: delta, reason, byId: userId },
     select: { id: true },
   });
   await tx.vendorPayout.update({
@@ -542,16 +593,22 @@ async function topUpSlabPayout(
       select: { id: true },
     });
   }
-  await tx.vendorPayoutEvent.create({
+  const event = await tx.vendorPayoutEvent.create({
     data: {
       payoutId: id,
       kind: 'ADJUSTED',
       fromStatus: 'DUE',
       toStatus: 'DUE',
-      note: `+${formatRupees(delta)}: ${SLAB_TIER_REASON}`,
+      note: `${delta > 0 ? '+' : '-'}${formatRupees(Math.abs(delta))}: ${reason}`,
       byId: userId,
     },
     select: { id: true },
+  });
+  await notifyVendorPayoutChange(tx, id, {
+    kind: reason === SLAB_MONTH_REASON ? 'SLAB_MONTH' : 'SLAB_TIER',
+    eventId: event.id,
+    fromPaise: locked.amountPaise + locked.adjustmentPaise,
+    toPaise: owed,
   });
 }
 
@@ -598,7 +655,7 @@ async function repriceRevenuePayout(
     data: { amountPaise, flatPaise: amountPaise },
     select: { id: true },
   });
-  await tx.vendorPayoutEvent.create({
+  const event = await tx.vendorPayoutEvent.create({
     data: {
       payoutId: id,
       kind: 'REPRICED',
@@ -610,6 +667,13 @@ async function repriceRevenuePayout(
       byId: userId,
     },
     select: { id: true },
+  });
+  // The vendor hears its own new amount (owed, adjustments in), never the invoice or its fee.
+  await notifyVendorPayoutChange(tx, id, {
+    kind: 'REPRICED',
+    eventId: event.id,
+    fromPaise: locked.amountPaise + locked.adjustmentPaise,
+    toPaise: owed,
   });
 }
 
@@ -665,60 +729,79 @@ export async function priceRevenuePayouts(
 /**
  * Holds the payout of a dropped candidate's joining instead of cancelling it (T-1720, Excel FLOW-048): a `DUE` payout with
  * nothing paid gets a hold (the T-850 hold, so it cannot be approved or paid) and one HELD audit row. A payout already on
- * hold keeps its own hold and reason. A paid or part-paid payout is left as it is, like a cancel (D-100, D-255). Only a
- * drop inside the payout's stored replacement period holds (the drop day on or before `replacementEndsOn`,
- * `replacementOpenWhere`): a drop after the period, or a payout with no period, owes no replacement, so nothing could
- * ever lift the hold and the payout stays payable.
+ * hold keeps its own hold and reason. A paid or part-paid payout is left as it is, like a cancel (D-100, D-255). Called
+ * only by `onDropAfterJoining` when a replacement case is open for the drop (the payout audit: the case and the hold have
+ * one source of the period, `openReplacementCase`'s clause), so a hold always has a case whose link lifts it; a drop no
+ * case can open for leaves the payout payable. `tellVendor` (default on) writes the vendor's hold notice; the Full drop
+ * rule, which lifts the hold in the same transaction, passes false. Returns the held payout's id, or null.
  */
-async function holdDuePayout(
+export async function holdDroppedPayout(
   tx: Prisma.TransactionClient,
-  move: StageMove,
-  dropDay: string,
-): Promise<void> {
+  joiningId: string,
+  userId: string,
+  opts: { tellVendor?: boolean } = {},
+): Promise<string | null> {
   const payout = await tx.vendorPayout.findFirst({
-    where: {
-      joining: { submissionId: move.submissionId },
-      status: 'DUE',
-      paidPaise: 0,
-      heldAt: null,
-      replacementEndsOn: replacementOpenWhere(toDbDate(dropDay)),
-    },
+    where: { joiningId, status: 'DUE', paidPaise: 0, heldAt: null },
     select: { id: true },
   });
-  if (!payout) return;
+  if (!payout) return null;
   const { count } = await tx.vendorPayout.updateMany({
     where: { id: payout.id, status: 'DUE', paidPaise: 0, heldAt: null },
     data: {
       approvedAt: null,
       approvedById: null,
       heldAt: new Date(),
-      heldById: move.userId,
+      heldById: userId,
       holdReason: DROP_HOLD_REASON,
     },
   });
   if (count === 0) throw new ConflictException(PAYOUT_CHANGED);
-  await tx.vendorPayoutEvent.create({
+  const event = await tx.vendorPayoutEvent.create({
     data: {
       payoutId: payout.id,
       kind: 'HELD',
       fromStatus: 'DUE',
       toStatus: 'DUE',
       note: DROP_HOLD_REASON,
-      byId: move.userId,
+      byId: userId,
     },
+    select: { id: true },
   });
+  if (opts.tellVendor !== false) {
+    await notifyVendorPayoutChange(tx, payout.id, {
+      kind: 'HELD',
+      eventId: event.id,
+    });
+  }
+  return payout.id;
 }
 
+/** The RELEASED event's note when a replacement joined or the candidate is back at Joined. */
+export const DROP_HOLD_RELEASED_NOTE =
+  'A replacement joined, or the candidate is back at Joined, so the hold is lifted.';
+
+/** The RELEASED event's note under a client's Full drop payout rule (T-2367aa, the vendor twin of the incentive side). */
+export const DROP_RULE_FULL_PAYOUT_NOTE =
+  "The client's drop payout rule is Full, so the client pays in full despite the drop and the payout is payable now.";
+
+/** Why a waiting drop-rule liability is rejected when the drop day is corrected; the rule proposes it again on the new day. */
+export const DROP_DAY_CORRECTED_NOTE =
+  "The drop day was corrected, so the drop payout rule's liability is worked out again on the new day.";
+
 /**
- * Lifts the hold a drop put on the payout (T-1720): the replacement joining was linked, or the candidate is back at Joined.
- * The row is the original one, so it is paid under the terms it was raised on. Only a hold with the drop's reason is lifted;
- * a manager's own hold stays. The drop payout rule's waiting liabilities on the joining's payouts are rejected too, held
- * or not (T-2367). `where` names the payout's joining by id or by submission. Returns how many holds were lifted.
+ * Lifts the hold a drop put on the payout (T-1720): the replacement joining was linked, the candidate is back at Joined,
+ * the client's drop rule is Full, or a corrected drop day is outside the period. The row is the original one, so it is
+ * paid under the terms it was raised on. Only a hold with the drop's reason is lifted; a manager's own hold stays. The
+ * drop payout rule's waiting liabilities on the joining's payouts are rejected too, held or not (T-2367). `where` names
+ * the payout's joining by id or by submission; `note` replaces the events' default wording; `tellVendor` (default on)
+ * writes the vendor's release notice. Returns how many holds were lifted.
  */
 export async function releaseDropHold(
   tx: Prisma.TransactionClient,
   where: { joiningId: string } | { submissionId: string },
   userId: string,
+  opts: { note?: string; tellVendor?: boolean } = {},
 ): Promise<number> {
   const joining =
     'joiningId' in where
@@ -741,18 +824,30 @@ export async function releaseDropHold(
     });
     if (count === 0) continue;
     lifted += 1;
-    await tx.vendorPayoutEvent.create({
+    const event = await tx.vendorPayoutEvent.create({
       data: {
         payoutId: id,
         kind: 'RELEASED',
         fromStatus: 'DUE',
         toStatus: 'DUE',
-        note: 'A replacement joined, or the candidate is back at Joined, so the hold is lifted.',
+        note: opts.note ?? DROP_HOLD_RELEASED_NOTE,
         byId: userId,
       },
+      select: { id: true },
     });
+    if (opts.tellVendor !== false) {
+      await notifyVendorPayoutChange(tx, id, {
+        kind: 'RELEASED',
+        eventId: event.id,
+      });
+    }
   }
-  await rejectDropRuleLiabilities(tx, joining, userId);
+  await rejectDropRuleLiabilities(
+    tx,
+    joining,
+    userId,
+    opts.note ?? DROP_RULE_REJECTED_NOTE,
+  );
   return lifted;
 }
 
@@ -761,13 +856,16 @@ export async function releaseDropHold(
  * D-22367): a replacement joined or the candidate is back at Joined, so the seat's original terms are restored and win
  * over a rule that was not yet approved. A payout already paid at the drop had no hold to lift but still got the rule's
  * liability, so this does not depend on a lifted hold. An approved or manual liability stands. One LIABILITY_REJECTED
- * event per rejected row, at the payout's status; a row decided meanwhile is left alone.
+ * event per rejected row, at the payout's status, with `note`; a row decided meanwhile is left alone. Also used by a
+ * drop-day correction (`onDropAfterJoining`) before the rule proposes again on the new day. Returns how many it rejected.
  */
-async function rejectDropRuleLiabilities(
+export async function rejectDropRuleLiabilities(
   tx: Prisma.TransactionClient,
   joining: Prisma.JoiningWhereInput,
   userId: string,
-): Promise<void> {
+  note: string = DROP_RULE_REJECTED_NOTE,
+): Promise<number> {
+  let rejected = 0;
   const waiting = await tx.vendorPayoutLiability.findMany({
     where: { status: 'PROPOSED', note: DROP_RULE_NOTE, payout: { joining } },
     select: { id: true, payout: { select: { id: true, status: true } } },
@@ -779,21 +877,23 @@ async function rejectDropRuleLiabilities(
         status: 'REJECTED',
         decidedById: userId,
         decidedAt: new Date(),
-        decisionNote: DROP_RULE_REJECTED_NOTE,
+        decisionNote: note,
       },
     });
     if (count === 0) continue;
+    rejected += 1;
     await tx.vendorPayoutEvent.create({
       data: {
         payoutId: payout.id,
         kind: 'LIABILITY_REJECTED',
         fromStatus: payout.status,
         toStatus: payout.status,
-        note: DROP_RULE_REJECTED_NOTE,
+        note,
         byId: userId,
       },
     });
   }
+  return rejected;
 }
 
 /**
@@ -845,7 +945,7 @@ export async function cancelReplacementPayout(
     });
     if (count === 0) continue;
     cancelled += 1;
-    await tx.vendorPayoutEvent.create({
+    const event = await tx.vendorPayoutEvent.create({
       data: {
         payoutId: id,
         kind: 'CANCELLED',
@@ -854,6 +954,12 @@ export async function cancelReplacementPayout(
         note: REPLACEMENT_SEAT_REASON,
         byId: userId,
       },
+      select: { id: true },
+    });
+    // The vendor was told "Your payout is ₹X" when the replacement joined: correct it in the same transaction.
+    await notifyVendorPayoutChange(tx, id, {
+      kind: 'CANCELLED_REPLACEMENT',
+      eventId: event.id,
     });
   }
   return cancelled;
@@ -914,6 +1020,168 @@ type JoiningMove = {
  * rolls the joining move back with it.
  */
 export async function moveDuePayout(
+  tx: Prisma.TransactionClient,
+  move: JoiningMove,
+): Promise<void> {
+  // A closure-slab placement moved into another month: the vendor row lock first, the order `raiseForJoining` takes.
+  const slab = await slabMoveOf(tx, move);
+  if (slab) {
+    await tx.$queryRaw`SELECT "id" FROM "vendors" WHERE "id" = ${slab.vendorId} FOR UPDATE`;
+  }
+  await moveDueDays(tx, move);
+  if (slab) await resettleSlabMove(tx, move, slab);
+}
+
+type SlabMove = {
+  requirementId: string;
+  vendorId: string;
+  term: NonNullable<Awaited<ReturnType<typeof jdTermFor>>>;
+};
+
+/**
+ * The closure slab of a joining whose date moved into another India month, or null: the joining counts (Joined now,
+ * `JOINED_JOINING`), its candidate has a vendor, and the job's own term for that vendor is a closure slab (T-2155).
+ */
+async function slabMoveOf(
+  tx: Prisma.TransactionClient,
+  move: JoiningMove,
+): Promise<SlabMove | null> {
+  if (move.from.slice(0, 7) === move.to.slice(0, 7)) return null;
+  const joining = await tx.joining.findFirst({
+    where: { AND: [{ id: move.joiningId }, JOINED_JOINING] },
+    select: {
+      submission: {
+        select: {
+          requirementId: true,
+          candidate: { select: { vendorId: true } },
+        },
+      },
+    },
+  });
+  const vendorId = joining?.submission.candidate.vendorId;
+  if (!joining || !vendorId) return null;
+  const term = await jdTermFor(tx, joining.submission.requirementId, vendorId);
+  if (term?.kind !== 'CLOSURE_SLAB') return null;
+  return { requirementId: joining.submission.requirementId, vendorId, term };
+}
+
+/**
+ * Re-settles a closure slab after its joining moved into another month (the payout audit), under the vendor row lock.
+ * The new month counts the joining now (its date is already written): its own live slab payout takes that month's tier
+ * rate (`setSlabPrice` with `lower`: it changes month, so it may go down, never below 1 paisa and never once anything is
+ * paid or a liability stands; a `PAID` row is never touched), or, with no payout yet (below the first tier in the old
+ * month), it is raised now (`raiseForJoining`, which settles the month itself). The new month's other rows are topped up
+ * to the rate (`settleSlabMonth`). The old month is re-settled at the rate it still reaches, which only raises or tops
+ * up: the documented rule that the rate only goes up within a month, so the joining leaving it never lowers the others.
+ */
+async function resettleSlabMove(
+  tx: Prisma.TransactionClient,
+  move: JoiningMove,
+  slab: SlabMove,
+): Promise<void> {
+  const rateIn = async (day: string) =>
+    jdTermAmountPaise(slab.term, {
+      joiningsInMonth: await slabJoiningsInMonth(
+        tx,
+        slab.requirementId,
+        slab.vendorId,
+        day,
+      ),
+      revenuePaise: 0,
+    });
+  const newRate = await rateIn(move.to);
+  const live = await tx.vendorPayout.findFirst({
+    where: { joiningId: move.joiningId, status: { not: 'CANCELLED' } },
+    select: { id: true, status: true, jdTermKind: true },
+  });
+  if (!live) {
+    // Raises and settles the new month when the tier is reached; nothing below it.
+    await raiseForJoining(tx, { id: move.joiningId }, move.userId);
+  } else {
+    if (live.status === 'DUE' && live.jdTermKind === 'CLOSURE_SLAB') {
+      if (newRate < 1) {
+        // The new month pays nothing for this count (below the first tier): no row, as at a raise (D-22155).
+        await cancelBelowSlabTier(tx, live.id, move.userId);
+      } else {
+        await setSlabPrice(tx, live.id, newRate, move.userId, {
+          lower: true,
+          reason: SLAB_MONTH_REASON,
+        });
+      }
+    }
+    if (newRate >= 1) {
+      await settleSlabMonth(
+        tx,
+        {
+          joiningId: move.joiningId,
+          requirementId: slab.requirementId,
+          vendorId: slab.vendorId,
+          joiningDay: move.to,
+          ratePaise: newRate,
+        },
+        move.userId,
+      );
+    }
+  }
+  const oldRate = await rateIn(move.from);
+  if (oldRate >= 1) {
+    await settleSlabMonth(
+      tx,
+      {
+        joiningId: move.joiningId,
+        requirementId: slab.requirementId,
+        vendorId: slab.vendorId,
+        joiningDay: move.from,
+        ratePaise: oldRate,
+      },
+      move.userId,
+    );
+  }
+}
+
+/** Why a closure-slab payout is cancelled when its joining moves into a month that does not reach the first tier. */
+export const SLAB_BELOW_TIER_REASON =
+  "The joining date moved to another month whose joinings on the job do not reach the closure slab's first tier, so no payout is owed.";
+
+/**
+ * Cancels the moved joining's slab payout when its new month pays nothing for the count (the payout audit, the raise's
+ * own rule: below the first tier there is no row): only a `DUE` row with nothing paid and no live liability, guarded on
+ * the same, with the reason, a CANCELLED event and the vendor's notice. A paid or part-paid row is never touched.
+ */
+async function cancelBelowSlabTier(
+  tx: Prisma.TransactionClient,
+  id: string,
+  userId: string,
+): Promise<void> {
+  const liability = await tx.vendorPayoutLiability.findFirst({
+    where: { payoutId: id, status: { not: 'REJECTED' } },
+    select: { id: true },
+  });
+  if (liability) return;
+  const { count } = await tx.vendorPayout.updateMany({
+    where: { id, status: 'DUE', paidPaise: 0 },
+    data: { status: 'CANCELLED', cancelledReason: SLAB_BELOW_TIER_REASON },
+  });
+  if (count === 0) return;
+  const event = await tx.vendorPayoutEvent.create({
+    data: {
+      payoutId: id,
+      kind: 'CANCELLED',
+      fromStatus: 'DUE',
+      toStatus: 'CANCELLED',
+      note: SLAB_BELOW_TIER_REASON,
+      byId: userId,
+    },
+    select: { id: true },
+  });
+  await notifyVendorPayoutChange(tx, id, {
+    kind: 'CANCELLED_SLAB',
+    eventId: event.id,
+  });
+}
+
+/** The due day, replacement end and seat day of the joining's payouts follow its moved date (T-764, T-1211). */
+async function moveDueDays(
   tx: Prisma.TransactionClient,
   move: JoiningMove,
 ): Promise<void> {

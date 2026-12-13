@@ -4,6 +4,7 @@ import {
   receiptsReleaseSchedule,
   slabAmountPaise,
   slabRatePaise,
+  slabTopUp,
   unraisedReceiptShares,
   type ReceiptShare,
 } from './incentive-amount.js';
@@ -250,5 +251,82 @@ describe('unraisedReceiptShares', () => {
         amountPaise: 0,
       },
     ]);
+  });
+});
+
+describe('slabTopUp (D-22464)', () => {
+  const row = (
+    over: Partial<{
+      status: string;
+      amountPaise: number;
+      amountBeforeDropPaise: number | null;
+      heldAt: Date | null;
+      topUpSeq: number;
+    }> = {},
+  ) => ({
+    status: 'PENDING',
+    amountPaise: 10_000,
+    amountBeforeDropPaise: null,
+    heldAt: null,
+    topUpSeq: 0,
+    ...over,
+  });
+
+  it('is nothing when nothing is held yet: the caller raises the first row', () => {
+    expect(slabTopUp(24_000, [])).toBeNull();
+  });
+
+  it('raises the difference to what the whole month now pays, keyed one past the last row', () => {
+    expect(slabTopUp(24_000, [row({ status: 'PAID' })])).toEqual({
+      amountPaise: 14_000,
+      topUpSeq: 1,
+    });
+    expect(
+      slabTopUp(32_000, [
+        row({ status: 'APPROVED' }),
+        row({ amountPaise: 5_000, topUpSeq: 1 }),
+      ]),
+    ).toEqual({ amountPaise: 17_000, topUpSeq: 2 });
+  });
+
+  it('never lowers: a smaller or equal target (a leaver, a re-sweep) raises nothing', () => {
+    expect(slabTopUp(10_000, [row()])).toBeNull();
+    expect(slabTopUp(9_999, [row({ status: 'PAID' })])).toBeNull();
+  });
+
+  it('raises a 1 paise difference, and nothing below it', () => {
+    expect(slabTopUp(10_001, [row()])).toEqual({
+      amountPaise: 1,
+      topUpSeq: 1,
+    });
+  });
+
+  it('leaves a month decided by hand (rejected or cancelled) alone', () => {
+    expect(slabTopUp(24_000, [row({ status: 'REJECTED' })])).toBeNull();
+    expect(
+      slabTopUp(24_000, [
+        row({ status: 'PAID' }),
+        row({ status: 'CANCELLED', topUpSeq: 1 }),
+      ]),
+    ).toBeNull();
+  });
+
+  it('leaves a held or drop-cut row alone: the drop rule owns it', () => {
+    expect(slabTopUp(24_000, [row({ heldAt: new Date() })])).toBeNull();
+    expect(
+      slabTopUp(24_000, [
+        row({ amountPaise: 5_000, amountBeforeDropPaise: 10_000 }),
+      ]),
+    ).toBeNull();
+  });
+
+  it('ignores a lapsed row in the sum and the key', () => {
+    expect(
+      slabTopUp(24_000, [row(), row({ status: 'LAPSED', topUpSeq: 3 })]),
+    ).toEqual({ amountPaise: 14_000, topUpSeq: 1 });
+  });
+
+  it('is nothing when only lapsed rows are left', () => {
+    expect(slabTopUp(24_000, [row({ status: 'LAPSED' })])).toBeNull();
   });
 });

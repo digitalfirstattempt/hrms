@@ -10325,6 +10325,73 @@
         ]
       }
     },
+    "/requirements/{id}/payout-term-changes": {
+      "get": {
+        "operationId": "RequirementsController_payoutTermChanges",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementPayoutTermChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner, Manager and Recruiter only."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{id}/payout-terms/same": {
       "put": {
         "operationId": "RequirementsController_setSamePayoutTerm",
@@ -36460,11 +36527,11 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "`term` is null when no term is set for you on this job.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PortalPayoutTermResponse"
+                  "$ref": "#/components/schemas/PortalJobPayoutTermResponse"
                 }
               }
             }
@@ -36473,7 +36540,7 @@
             "description": "No valid vendor session."
           },
           "404": {
-            "description": "Not shared with you, or no term set for you."
+            "description": "Not shared with you."
           }
         },
         "tags": [
@@ -60272,6 +60339,131 @@
           "items",
           "unsetVendors",
           "clientFee",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PayoutTermValueResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "FLAT_PER_JOINING",
+              "CLOSURE_SLAB",
+              "PERCENT_OF_REVENUE"
+            ]
+          },
+          "amountPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "slabs": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutSlabTierResponse"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "amountPaise",
+          "basisPoints",
+          "slabs"
+        ]
+      },
+      "RequirementPayoutTermChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user": {
+            "nullable": true,
+            "description": "The recruiter the term is for; null for a vendor term.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayoutTermPartyUser"
+              }
+            ]
+          },
+          "vendor": {
+            "nullable": true,
+            "description": "The vendor the term is for; null for a recruiter term. Owner and Manager only.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayoutTermPartyVendor"
+              }
+            ]
+          },
+          "from": {
+            "nullable": true,
+            "description": "The term before; null on a first set.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayoutTermValueResponse"
+              }
+            ]
+          },
+          "to": {
+            "nullable": true,
+            "description": "The term after; null when it was cleared.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayoutTermValueResponse"
+              }
+            ]
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PayoutTermPartyUser"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "user",
+          "vendor",
+          "from",
+          "to",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "RequirementPayoutTermChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementPayoutTermChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
           "total",
           "page",
           "pageSize"
@@ -91050,6 +91242,23 @@
           "updatedAt"
         ]
       },
+      "PortalJobPayoutTermResponse": {
+        "type": "object",
+        "properties": {
+          "term": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PortalPayoutTermResponse"
+              }
+            ]
+          }
+        },
+        "required": [
+          "term"
+        ]
+      },
       "RespondToRequirementDto": {
         "type": "object",
         "properties": {
@@ -93561,6 +93770,17 @@
           "onHold": {
             "type": "boolean"
           },
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "DUE",
+              "OVERDUE",
+              "HELD",
+              "RECEIVED"
+            ],
+            "nullable": true
+          },
           "paidOn": {
             "type": "string",
             "nullable": true
@@ -93621,6 +93841,7 @@
           "replacementEndsOn",
           "status",
           "onHold",
+          "bucket",
           "paidOn",
           "method",
           "reference",
@@ -95147,6 +95368,9 @@
             "type": "integer",
             "nullable": true
           },
+          "topUpSeq": {
+            "type": "integer"
+          },
           "amountPaise": {
             "type": "integer"
           },
@@ -95244,6 +95468,7 @@
           "ratePaise",
           "feePaise",
           "joiningCount",
+          "topUpSeq",
           "amountPaise",
           "dueOn",
           "receiptOn",

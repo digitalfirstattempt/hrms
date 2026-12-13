@@ -557,3 +557,85 @@ describe('VendorPortalRequirementsService requiredCustomFields (T-2406, D-22406)
     expect(prisma.customField.findMany).not.toHaveBeenCalled();
   });
 });
+
+describe('VendorPortalRequirementsService.payoutTerm (T-1791, T-2412)', () => {
+  const updatedAt = new Date('2026-12-01T10:00:00.000Z');
+  function withTerm(term: object | null) {
+    const ctx = setup();
+    ctx.prisma.requirement.findFirst.mockResolvedValue({
+      id: JOB_ID,
+      replacementDays: 60,
+    });
+    const findTerm = vi.fn().mockResolvedValue(term);
+    Object.assign(ctx.prisma, {
+      requirementPayoutTerm: { findFirst: findTerm },
+    });
+    return { ...ctx, findTerm };
+  }
+
+  it("returns only this vendor's own term on a visible job, wrapped as `term`", async () => {
+    const { prisma, service, findTerm } = withTerm({
+      kind: 'FLAT_PER_JOINING',
+      amountPaise: 1_234_567,
+      basisPoints: null,
+      slabs: null,
+      updatedAt,
+    });
+    await expect(service.payoutTerm(vendor, JOB_ID)).resolves.toEqual({
+      term: {
+        kind: 'FLAT_PER_JOINING',
+        amountPaise: 1_234_567,
+        basisPoints: null,
+        slabs: null,
+        replacementDays: 60,
+        updatedAt: '2026-12-01T10:00:00.000Z',
+      },
+    });
+    expect(prisma.requirement.findFirst).toHaveBeenCalledWith({
+      where: { AND: [{ id: JOB_ID }, VISIBLE] },
+      select: { id: true, replacementDays: true },
+    });
+    expect(findTerm).toHaveBeenCalledWith({
+      where: { requirementId: JOB_ID, vendorId: VENDOR_ID },
+      select: {
+        kind: true,
+        amountPaise: true,
+        basisPoints: true,
+        slabs: true,
+        updatedAt: true,
+      },
+    });
+  });
+
+  it('words slab tiers through the stored list', async () => {
+    const slabs = [
+      { fromJoinings: 1, amountPaise: 100 },
+      { fromJoinings: 5, amountPaise: 200 },
+    ];
+    const { service } = withTerm({
+      kind: 'CLOSURE_SLAB',
+      amountPaise: null,
+      basisPoints: null,
+      slabs,
+      updatedAt,
+    });
+    const out = await service.payoutTerm(vendor, JOB_ID);
+    expect(out.term?.slabs).toEqual(slabs);
+  });
+
+  it('is 200 with `term: null` when the job is visible and no term is set (T-2412)', async () => {
+    const { service } = withTerm(null);
+    await expect(service.payoutTerm(vendor, JOB_ID)).resolves.toEqual({
+      term: null,
+    });
+  });
+
+  it('is a 404 for a job out of the vendor scope, and reads no term', async () => {
+    const { prisma, service, findTerm } = withTerm(null);
+    prisma.requirement.findFirst.mockResolvedValue(null);
+    await expect(service.payoutTerm(vendor, JOB_ID)).rejects.toThrow(
+      new NotFoundException('This requirement was not found.'),
+    );
+    expect(findTerm).not.toHaveBeenCalled();
+  });
+});

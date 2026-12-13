@@ -451,6 +451,30 @@ export function useSetPayoutTerm(requirementId: string) {
   });
 }
 
+type SamePayoutTermBody = components["schemas"]["SetSamePayoutTermDto"];
+
+/** One term for every recruiter, every vendor or both on the job (`PUT /requirements/:id/payout-terms/same`, Owner and Manager). */
+export function useSetSamePayoutTerm(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SamePayoutTermBody) => unwrap(api.PUT("/requirements/{id}/payout-terms/same", { params: { path: { id: requirementId } }, body })),
+    // The prefix also refreshes the term history.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS, "payout-terms", requirementId] }),
+  });
+}
+
+export type PayoutTermChange = components["schemas"]["RequirementPayoutTermChangeResponse"];
+
+/** One page of payout term sets, changes and clears, newest first (`GET /requirements/:id/payout-term-changes`). */
+export function usePayoutTermChanges(requirementId: string, page: number) {
+  return useQuery({
+    // Under the payout-terms key, so every set or clear refreshes the history.
+    queryKey: [REQUIREMENTS, "payout-terms", requirementId, "changes", page],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/payout-term-changes", { params: { path: { id: requirementId }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
 export type ApplyLink = components["schemas"]["ApplyLinkResponse"];
 
 /** The requirement's public apply link and how many applications came through it (`GET /requirements/:id/apply-link`, T-1645). */

@@ -1,0 +1,40 @@
+"use client";
+
+import { Wallet } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/api/errors";
+import { describeJobPayoutTerm } from "@/lib/vendor-payouts";
+import { useJobPayoutTerm } from "./queries";
+
+/**
+ * "Your payout" on a job card (T-2412c): what this vendor is paid per joining on this job, from its own term
+ * (`GET /vendor-portal/requirements/:id/payout-term`). Only the vendor's amount, percent or slab tiers are shown; the
+ * client fee and margin never reach the portal. No term set: the vendor's default terms apply, said plainly. Main
+ * login only (a recruiter seat is 403), so the card renders it only for the main login.
+ */
+export function JobPayoutTerm({ requirementId, title }: { requirementId: string; title: string }) {
+  const { data, isPending, error } = useJobPayoutTerm(requirementId);
+  const lines = data ? describeJobPayoutTerm(data) : [];
+  return (
+    <section className="mt-3 grid gap-1 rounded-lg border bg-muted/40 px-3 py-2 text-sm" aria-label={`Your payout for ${title}`}>
+      <h4 className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+        <Wallet className="size-3.5" aria-hidden /> Your payout on this job
+      </h4>
+      {error ? (
+        <p className="text-xs text-destructive">{errorMessage(error)}</p>
+      ) : isPending ? (
+        <Skeleton className="h-5 w-40" />
+      ) : lines.length > 0 ? (
+        <ul className="grid gap-0.5">
+          {lines.map((line) => (
+            <li key={line} className="tabular font-medium">
+              {line}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted-foreground">No payout set for this job. Your agreed payout terms with First Attempt apply.</p>
+      )}
+    </section>
+  );
+}

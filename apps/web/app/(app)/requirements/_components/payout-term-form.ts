@@ -1,4 +1,4 @@
-import { payoutTermError, type PayoutSlabTier, type PayoutTermKind } from "@fa/shared";
+import { PAYOUT_TERM_KIND_LABEL, payoutTermError, type PayoutSlabTier, type PayoutTermKind } from "@fa/shared";
 import { basisPointsToPercentInput, formatPaise, paiseToRupeeInput, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
 
 export type PayoutTermFields = { kind: PayoutTermKind; amount: string; percent: string; slabs: string };
@@ -79,4 +79,44 @@ export function clientFeeNote(clientFee: ClientFee | null): string | null {
   if (!clientFee) return null;
   if (clientFee.clientFeePaise !== null) return `Client fee for one joining: ${formatPaise(clientFee.clientFeePaise)}.`;
   return `No margin is shown. ${clientFee.reason ?? ""}`.trim();
+}
+
+/** A term with its kind, for the history: "Flat per joining: ₹5,000.00 per joining". */
+export function payoutTermText(t: TermValues): string {
+  return `${PAYOUT_TERM_KIND_LABEL[t.kind]}: ${payoutTermSummary(t)}`;
+}
+
+/**
+ * What one history row says moved (from → to). A first set has no "from" and a clear no "to". The API sends no margin
+ * or client fee in the history, so nothing here can show client revenue.
+ */
+export function payoutTermChangeText(change: { from: TermValues | null; to: TermValues | null }): string {
+  if (!change.from && !change.to) return "No term";
+  if (!change.from && change.to) return `Set to ${payoutTermText(change.to)}`;
+  if (change.from && !change.to) return `Cleared (was ${payoutTermText(change.from)})`;
+  return `${payoutTermText(change.from as TermValues)} → ${payoutTermText(change.to as TermValues)}`;
+}
+
+/** Who "Set for all" sets: the API's `applyTo`. */
+export type SameTermTarget = "RECRUITERS" | "VENDORS" | "ALL";
+
+/** The choices "Set for all" offers: only the groups the job has anyone in, both together when it has both. */
+export function sameTermTargets(recruiters: number, vendors: number): { value: SameTermTarget; label: string }[] {
+  const out: { value: SameTermTarget; label: string }[] = [];
+  if (recruiters > 0) out.push({ value: "RECRUITERS", label: `All recruiters (${recruiters})` });
+  if (vendors > 0) out.push({ value: "VENDORS", label: `All vendors (${vendors})` });
+  if (recruiters > 0 && vendors > 0) out.push({ value: "ALL", label: `All recruiters and vendors (${recruiters + vendors})` });
+  return out;
+}
+
+/** The one sentence of the confirm step: who gets the term, and that their own terms are replaced. */
+export function sameTermConfirmText(target: SameTermTarget, recruiters: number, vendors: number, term: TermValues): string {
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const who =
+    target === "RECRUITERS"
+      ? plural(recruiters, "recruiter", "recruiters")
+      : target === "VENDORS"
+        ? plural(vendors, "vendor", "vendors")
+        : `${plural(recruiters, "recruiter", "recruiters")} and ${plural(vendors, "vendor", "vendors")}`;
+  return `${who} will be paid ${payoutTermText(term)}. Any term they have now on this job is replaced.`;
 }

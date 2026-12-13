@@ -294,10 +294,19 @@ function isPositiveInt(n: unknown, max: number): n is number {
   return typeof n === "number" && Number.isInteger(n) && n > 0 && n <= max;
 }
 
+/** The largest payout amount in words (`MAX_PAYOUT_PAISE`, the Int column's limit). */
+const MAX_PAYOUT_TEXT = "₹2,14,74,836.47";
+export const PAYOUT_AMOUNT_TOO_LARGE = `An amount per joining can be at most ${MAX_PAYOUT_TEXT}.`;
+
+function isOverMaxAmount(n: unknown): boolean {
+  return typeof n === "number" && Number.isInteger(n) && n > MAX_PAYOUT_PAISE;
+}
+
 /** The one rule for a payout term: only the field of its kind is set. `null` = fine, else a sentence. */
 export function payoutTermError(t: PayoutTermValues): string | null {
   const slabs = t.slabs ?? [];
   if (t.kind === "FLAT_PER_JOINING") {
+    if (isOverMaxAmount(t.amountPaise)) return PAYOUT_AMOUNT_TOO_LARGE;
     if (!isPositiveInt(t.amountPaise, MAX_PAYOUT_PAISE)) return "Enter the amount per joining.";
     if (t.basisPoints !== null || slabs.length > 0) return "A flat payout takes only an amount.";
     return null;
@@ -312,6 +321,7 @@ export function payoutTermError(t: PayoutTermValues): string | null {
   if (slabs.length > MAX_PAYOUT_SLABS) return `A slab can have at most ${MAX_PAYOUT_SLABS} tiers.`;
   const seen = new Set<number>();
   for (const s of slabs) {
+    if (isOverMaxAmount(s.amountPaise)) return PAYOUT_AMOUNT_TOO_LARGE;
     if (!isPositiveInt(s.fromJoinings, 10_000) || !isPositiveInt(s.amountPaise, MAX_PAYOUT_PAISE)) {
       return "Each slab tier needs a joining count and an amount above zero.";
     }

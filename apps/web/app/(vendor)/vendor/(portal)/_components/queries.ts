@@ -16,6 +16,8 @@ export type SubmissionPayout = components["schemas"]["VendorSubmissionPayout"];
 /** What is owed and paid over all the vendor's payouts (the payouts page's `totals`). */
 export type PayoutTotals = components["schemas"]["VendorPayoutTotals"];
 export type AssignedRequirement = components["schemas"]["PortalRequirementResponse"];
+/** What this vendor is paid on one job (T-1791, T-2412c): its own term only, never the client fee or margin. */
+export type JobPayoutTerm = components["schemas"]["PortalPayoutTermResponse"];
 export type RequirementListParams = NonNullable<operations["VendorPortalRequirementsController_list"]["parameters"]["query"]>;
 export type PortalPayout = components["schemas"]["PortalPayoutResponse"];
 export type PayoutListParams = NonNullable<operations["VendorPortalPayoutsController_list"]["parameters"]["query"]>;
@@ -82,6 +84,18 @@ export function useAssignedRequirements(params: RequirementListParams) {
     queryKey: [VENDOR_PORTAL, "requirements", "list", params],
     queryFn: () => unwrap(api.GET("/vendor-portal/requirements", { params: { query: params } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The vendor's own payout term on a job shared with it (`GET /vendor-portal/requirements/:id/payout-term`, T-2412c);
+ * `null` when none is set, so the vendor's default terms apply. Main login only: a recruiter seat gets 403, so the card
+ * renders the reader only for the main login.
+ */
+export function useJobPayoutTerm(id: string) {
+  return useQuery({
+    queryKey: [VENDOR_PORTAL, "requirements", "payout-term", id],
+    queryFn: async () => (await unwrap(api.GET("/vendor-portal/requirements/{id}/payout-term", { params: { path: { id } } }))).term,
   });
 }
 

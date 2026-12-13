@@ -60,6 +60,22 @@ export const VENDOR_PAYOUT_STATUS_LABEL: Record<VendorPayoutStatus, string> = {
 };
 
 /**
+ * Which of the vendor's earnings figures one payout counts in (T-2412): the Payouts page's Expected, Due, Overdue, Held and
+ * Received. The API picks it from the same `addPayout` buckets the figures add up; a payout split across several shows
+ * the most pressing one (Overdue, then Due, Held, Expected, Received). A cancelled payout has none.
+ */
+export const VENDOR_EARNINGS_BUCKETS = ["EXPECTED", "DUE", "OVERDUE", "HELD", "RECEIVED"] as const;
+export type VendorEarningsBucket = (typeof VENDOR_EARNINGS_BUCKETS)[number];
+
+export const VENDOR_EARNINGS_BUCKET_LABEL: Record<VendorEarningsBucket, string> = {
+  EXPECTED: "Expected",
+  DUE: "Due",
+  OVERDUE: "Overdue",
+  HELD: "Held",
+  RECEIVED: "Received",
+};
+
+/**
  * Whether a vendor's commission is safe to pay today (T-849, F-116, D-297; gates T-995, D-390). Worked out on every read, never
  * stored. A `DUE` payout is `NOT_YET_DUE` until both its due day and the end of its replacement period have come,
  * `BLOCKED` once they have while the client has not paid the invoice in full or a replacement liability is still being

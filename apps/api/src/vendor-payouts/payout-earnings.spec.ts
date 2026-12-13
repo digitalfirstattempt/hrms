@@ -52,6 +52,21 @@ describe('addPayout (T-2155, FLOW-049, D-22155c)', () => {
     });
   });
 
+  it('a percent-of-CTC payout splits like a flat one: half the fee paid releases half (T-1756)', () => {
+    // Fee 1,00,000 paise plus 18 percent GST; 59,000 received pays half the fee.
+    const invoice = {
+      totalPaise: 118_000,
+      offsetPaise: 0,
+      receipts: [{ receivedOn: '2026-11-15', paise: 59_000 }],
+    };
+    expect(
+      bucketsOf(
+        { ...base, kind: 'PERCENT_OF_CTC', basisPoints: 1000, invoice },
+        '2026-11-20',
+      ),
+    ).toEqual({ ...emptyBuckets(), expectedPaise: 50_000, duePaise: 50_000 });
+  });
+
   it("a released part is not overdue before the payout's own due day or seat day", () => {
     const invoice = {
       totalPaise: 200_000,

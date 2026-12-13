@@ -18,7 +18,7 @@ import type { RespondToRequirementDto } from './dto/respond-to-requirement.dto.j
 import type {
   ListPortalRequirementsQuery,
   PortalJobResponse,
-  PortalPayoutTermResponse,
+  PortalJobPayoutTermResponse,
   PortalRequiredCustomField,
   PortalRequirementPage,
   PortalRequirementResponse,
@@ -32,7 +32,6 @@ import {
 } from './jd-file.js';
 
 const NOT_FOUND = 'This requirement was not found.';
-const NO_TERM = 'No payout term has been set for you on this job yet.';
 const NO_JD_FILE = 'This requirement has no JD file.';
 const NONE_SHARED = 'No requirements have been shared with you yet.';
 export const TOO_MANY_FOR_ZIP = `You have more than ${JD_ZIP_MAX} available requirements. Download them one at a time.`;
@@ -225,12 +224,13 @@ export class VendorPortalRequirementsService {
   /**
    * The payout term the Manager set for this vendor on a job shared with it (T-1791, Excel FLOW-015). Only
    * this vendor's own row, through the same visibility rule as the job; no staff, client or other vendor
-   * field is read. 404 when the job is not visible or no term is set.
+   * field is read. 404 when the job is not visible; `term: null` when it is and no term is set (T-2412), so the
+   * vendor's default terms apply.
    */
   async payoutTerm(
     vendor: VendorSession,
     id: string,
-  ): Promise<PortalPayoutTermResponse> {
+  ): Promise<PortalJobPayoutTermResponse> {
     const job = await this.prisma.requirement.findFirst({
       where: { AND: [{ id }, await this.visibility.visibleWhere(vendor)] },
       select: { id: true, replacementDays: true },
@@ -246,14 +246,16 @@ export class VendorPortalRequirementsService {
         updatedAt: true,
       },
     });
-    if (!term) throw new NotFoundException(NO_TERM);
+    if (!term) return { term: null };
     return {
-      kind: term.kind,
-      amountPaise: term.amountPaise,
-      basisPoints: term.basisPoints,
-      slabs: slabsOf(term.slabs),
-      replacementDays: job.replacementDays,
-      updatedAt: term.updatedAt.toISOString(),
+      term: {
+        kind: term.kind,
+        amountPaise: term.amountPaise,
+        basisPoints: term.basisPoints,
+        slabs: slabsOf(term.slabs),
+        replacementDays: job.replacementDays,
+        updatedAt: term.updatedAt.toISOString(),
+      },
     };
   }
 

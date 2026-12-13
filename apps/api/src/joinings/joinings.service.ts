@@ -70,7 +70,10 @@ import {
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import { maturesOn } from '../invoices/maturity.js';
 import { clauseRefusal } from '../replacement-cases/replacement-window.js';
-import { moveDuePayout } from '../vendor-payouts/payout-sync.js';
+import {
+  moveDuePayout,
+  reflagDropInPeriod,
+} from '../vendor-payouts/payout-sync.js';
 import type { CreateJoiningDto } from './dto/create-joining.dto.js';
 import type {
   JoiningBillingDaysResponse,
@@ -1009,17 +1012,43 @@ export class JoiningsService {
           },
         });
       }
-      if (droppedOn && droppedOn.getTime() !== current.droppedOn?.getTime()) {
+      // The joining date first: the payout's stored period (`replacementEndsOn`) moves with it, so a drop day corrected in
+      // the same PATCH is weighed against the current period, never the old one (the payout audit).
+      if (dateMoved && dto.joiningDate) {
+        await tx.joiningChange.create({
+          data: {
+            joiningId: id,
+            fromDate: current.joiningDate,
+            toDate: joiningDate,
+            changedById: caller.id,
+            note: dto.note ?? null,
+          },
+        });
+        await moveDuePayout(tx, {
+          joiningId: id,
+          from: fromDbDate(current.joiningDate),
+          to: dto.joiningDate,
+          userId: caller.id,
+        });
+      }
+      const dropDayChanged =
+        !!droppedOn && droppedOn.getTime() !== current.droppedOn?.getTime();
+      if (dropDayChanged) {
         await tx.joiningDropChange.create({
           data: {
             joiningId: id,
             fromDate: current.droppedOn,
-            toDate: droppedOn,
+            toDate: droppedOn as Date,
             changedById: caller.id,
           },
         });
-        // A corrected drop day may now fall inside the replacement period (T-2365, D-22365): the hook opens the
-        // case once and tells the line; a candidate who dropped before joining is left alone.
+      }
+      // A corrected drop day, or a moved joining date of a dropped candidate, moves the drop against the period (T-2365,
+      // D-22365): the hook opens the case and holds, works the drop rule out again, or cancels the case when the drop is
+      // now outside; a candidate who dropped before joining is left alone.
+      if (droppedOn && (dropDayChanged || dateMoved)) {
+        // The paid payout's "Liability to record" stamp follows the corrected day and the moved period (the payout audit).
+        await reflagDropInPeriod(tx, id, fromDbDate(droppedOn));
         await onDropAfterJoining(tx, {
           submissionId: current.submission.id,
           changedById: caller.id,
@@ -1027,22 +1056,6 @@ export class JoiningsService {
           now,
         });
       }
-      if (!dateMoved) return;
-      await tx.joiningChange.create({
-        data: {
-          joiningId: id,
-          fromDate: current.joiningDate,
-          toDate: joiningDate,
-          changedById: caller.id,
-          note: dto.note ?? null,
-        },
-      });
-      await moveDuePayout(tx, {
-        joiningId: id,
-        from: fromDbDate(current.joiningDate),
-        to: dto.joiningDate,
-        userId: caller.id,
-      });
     });
     return this.findOne(caller, id);
   }

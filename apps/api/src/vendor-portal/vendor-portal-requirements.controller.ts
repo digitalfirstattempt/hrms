@@ -25,7 +25,7 @@ import { RespondToRequirementDto } from './dto/respond-to-requirement.dto.js';
 import {
   ListPortalRequirementsQuery,
   PortalJobResponse,
-  PortalPayoutTermResponse,
+  PortalJobPayoutTermResponse,
   PortalRequirementPage,
   PortalRequirementResponse,
 } from './dto/portal-requirement.response.js';
@@ -90,15 +90,18 @@ export class VendorPortalRequirementsController {
 
   /** What this vendor is paid per joining on this job (T-1791). Main login only: a seat is 403. */
   @Get(':id/payout-term')
-  @ApiOkResponse({ type: PortalPayoutTermResponse })
+  @ApiOkResponse({
+    type: PortalJobPayoutTermResponse,
+    description: '`term` is null when no term is set for you on this job.',
+  })
   @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
   @ApiNotFoundResponse({
-    description: 'Not shared with you, or no term set for you.',
+    description: 'Not shared with you.',
   })
   payoutTerm(
     @CurrentVendor() vendor: VendorSession,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<PortalPayoutTermResponse> {
+  ): Promise<PortalJobPayoutTermResponse> {
     return this.requirements.payoutTerm(vendor, id);
   }
 

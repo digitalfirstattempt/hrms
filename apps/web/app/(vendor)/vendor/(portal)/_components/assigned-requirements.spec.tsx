@@ -3,13 +3,14 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AssignedRequirements } from "./assigned-requirements";
 
-const mocks = vi.hoisted(() => ({ fields: [] as string[] }));
+const mocks = vi.hoisted(() => ({ fields: [] as string[], isMain: false }));
 
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ searchParams: new URLSearchParams(), setParams: vi.fn() }), pageParam: () => 1 }));
 vi.mock("@/lib/pagination", () => ({ useClampPage: () => undefined }));
-vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ isMain: false }) }));
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ isMain: mocks.isMain }) }));
+vi.mock("./job-payout-term", () => ({ JobPayoutTerm: ({ requirementId }: { requirementId: string }) => <p>payout term of {requirementId}</p> }));
 vi.mock("./job-response", () => ({ JobResponse: () => null }));
 vi.mock("./queries", () => ({
   useAssignedRequirements: () => ({
@@ -32,6 +33,7 @@ vi.mock("./queries", () => ({
 
 beforeEach(() => {
   mocks.fields = [];
+  mocks.isMain = false;
 });
 afterEach(cleanup);
 
@@ -59,5 +61,18 @@ describe("AssignedRequirements confidential client (spec R4)", () => {
   it("shows Confidential Client when the API sends no client name", () => {
     render(<AssignedRequirements />);
     expect(screen.getByText("Confidential Client")).toBeTruthy();
+  });
+});
+
+describe("AssignedRequirements payout term (T-2412c)", () => {
+  it("shows the main login its payout on each job", () => {
+    mocks.isMain = true;
+    render(<AssignedRequirements />);
+    expect(screen.getByText("payout term of r1")).toBeTruthy();
+  });
+
+  it("never reads the payout for a recruiter seat (the API answers 403)", () => {
+    render(<AssignedRequirements />);
+    expect(screen.queryByText(/payout term of/)).toBeNull();
   });
 });

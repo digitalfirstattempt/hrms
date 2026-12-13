@@ -15,27 +15,24 @@ export type InvoiceCollection = {
  * The part of a payout the client's receipts so far release (T-1651, FLOW-046): the owed amount times the share of the
  * invoice collected in cash and TDS, with credit notes and write-offs taken out of both sides, rounded down so a
  * payout is never overpaid, and never above what is owed. Zero when nothing is owed or nothing is collected.
+ *
+ * Every kind releases this way (T-1756, D-1756, replaces D-1729): a `PERCENT_OF_CTC` payout too releases in the share
+ * this placement's fee (before GST) has been paid. Receipts are split over an invoice's lines pro rata to their fees
+ * (`receivedFeePaise`, D-22155b) and GST is one rate on every placement line, so the fee paid for this line over the
+ * line fee is the invoice's collected share: GST and the other placements on the invoice cancel out. The release is
+ * cumulative on the running total, so a receipt is never released twice. `rate` is still passed by callers and no
+ * longer changes the release.
  */
 export function releasablePaise(
   owedPaise: number,
   invoice: InvoiceCollection,
-  rate: { kind: VendorPayoutKind; basisPoints: number | null } = {
-    kind: 'FLAT',
-    basisPoints: null,
-  },
+  _rate?: { kind: VendorPayoutKind; basisPoints: number | null },
 ): number {
   const due = invoice.totalPaise - invoice.offsetPaise;
   const collected = invoice.settledPaise - invoice.offsetPaise;
   if (owedPaise <= 0 || due <= 0 || collected <= 0) return 0;
   if (collected >= due) return owedPaise;
   // BigInt: owed and collected are each up to about 2.1 billion paise, so the product can pass 2^53.
-  if (rate.kind === 'PERCENT_OF_CTC' && rate.basisPoints !== null) {
-    // T-1729: a percent payout is paid from the amount received, so the share is not applied twice.
-    const fromReceipt = Number(
-      (BigInt(collected) * BigInt(rate.basisPoints)) / 10000n,
-    );
-    return Math.min(owedPaise, fromReceipt);
-  }
   return Number((BigInt(owedPaise) * BigInt(collected)) / BigInt(due));
 }
 
@@ -69,10 +66,7 @@ export function releaseSchedule(
   owedPaise: number,
   invoice: { totalPaise: number; offsetPaise: number },
   receipts: readonly InvoiceReceipt[],
-  rate: { kind: VendorPayoutKind; basisPoints: number | null } = {
-    kind: 'FLAT',
-    basisPoints: null,
-  },
+  _rate?: { kind: VendorPayoutKind; basisPoints: number | null },
 ): ReceiptRelease[] {
   const byDay = new Map<string, number>();
   for (const r of receipts) {
@@ -83,15 +77,11 @@ export function releaseSchedule(
   let before = 0;
   return days.map((receivedOn) => {
     collected += byDay.get(receivedOn) ?? 0;
-    const cumulativePaise = releasablePaise(
-      owedPaise,
-      {
-        totalPaise: invoice.totalPaise,
-        settledPaise: collected + invoice.offsetPaise,
-        offsetPaise: invoice.offsetPaise,
-      },
-      rate,
-    );
+    const cumulativePaise = releasablePaise(owedPaise, {
+      totalPaise: invoice.totalPaise,
+      settledPaise: collected + invoice.offsetPaise,
+      offsetPaise: invoice.offsetPaise,
+    });
     const releasedPaise = Math.max(0, cumulativePaise - before);
     before = Math.max(before, cumulativePaise);
     return {

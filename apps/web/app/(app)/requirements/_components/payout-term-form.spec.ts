@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { clientFeeNote, fieldsOfTerm, marginNote, payoutTermSummary, termBodyOfFields } from "./payout-term-form";
+import {
+  clientFeeNote,
+  fieldsOfTerm,
+  marginNote,
+  payoutTermChangeText,
+  payoutTermSummary,
+  payoutTermText,
+  sameTermConfirmText,
+  sameTermTargets,
+  termBodyOfFields,
+} from "./payout-term-form";
 
 describe("payout term form", () => {
   it("turns a flat amount in rupees into paise", () => {
@@ -62,5 +72,51 @@ describe("clientFeeNote (T-2431, CH-04)", () => {
   });
   it("shows nothing for a reader the API sent no fee to", () => {
     expect(clientFeeNote(null)).toBeNull();
+  });
+});
+
+describe("payout term history and set for all", () => {
+  const flat = { kind: "FLAT_PER_JOINING" as const, amountPaise: 500000, basisPoints: null, slabs: null };
+  const percent = { kind: "PERCENT_OF_REVENUE" as const, amountPaise: null, basisPoints: 833, slabs: null };
+  const slab = {
+    kind: "CLOSURE_SLAB" as const,
+    amountPaise: null,
+    basisPoints: null,
+    slabs: [
+      { fromJoinings: 1, amountPaise: 400000 },
+      { fromJoinings: 3, amountPaise: 800000 },
+    ],
+  };
+
+  it("words a term with its kind in rupees, percent or tiers", () => {
+    expect(payoutTermText(flat)).toMatch(/^Flat.*5,000.*per joining$/);
+    expect(payoutTermText(percent)).toContain("8.33% of revenue received");
+    expect(payoutTermText(slab)).toContain("1+ joinings");
+    expect(payoutTermText(slab)).toContain("3+ joinings");
+  });
+
+  it("says a first set, a change and a clear", () => {
+    expect(payoutTermChangeText({ from: null, to: flat })).toMatch(/^Set to Flat/);
+    expect(payoutTermChangeText({ from: flat, to: percent })).toMatch(/5,000.* → .*8\.33%/);
+    expect(payoutTermChangeText({ from: slab, to: null })).toMatch(/^Cleared \(was .*1\+ joinings/);
+    expect(payoutTermChangeText({ from: null, to: null })).toBe("No term");
+  });
+
+  it("offers only the groups the job has people in", () => {
+    expect(sameTermTargets(0, 0)).toEqual([]);
+    expect(sameTermTargets(2, 0).map((t) => t.value)).toEqual(["RECRUITERS"]);
+    expect(sameTermTargets(0, 1).map((t) => t.value)).toEqual(["VENDORS"]);
+    expect(sameTermTargets(1, 2)).toEqual([
+      { value: "RECRUITERS", label: "All recruiters (1)" },
+      { value: "VENDORS", label: "All vendors (2)" },
+      { value: "ALL", label: "All recruiters and vendors (3)" },
+    ]);
+  });
+
+  it("the confirm sentence names who and says their terms are replaced", () => {
+    expect(sameTermConfirmText("RECRUITERS", 1, 5, flat)).toMatch(/^1 recruiter will be paid Flat/);
+    expect(sameTermConfirmText("VENDORS", 1, 2, percent)).toMatch(/^2 vendors will be paid .*8\.33%/);
+    expect(sameTermConfirmText("ALL", 2, 1, flat)).toMatch(/^2 recruiters and 1 vendor will be paid/);
+    expect(sameTermConfirmText("ALL", 2, 1, flat)).toContain("is replaced");
   });
 });

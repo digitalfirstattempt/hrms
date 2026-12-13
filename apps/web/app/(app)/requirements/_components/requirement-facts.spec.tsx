@@ -4,7 +4,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import type { Requirement } from "./queries";
-import { CLIENT_FEE_TEXT, RequirementFacts, requirementFactSections } from "./requirement-facts";
+import { CLIENT_FEE_TEXT, RequirementFacts, RequirementFeeLine, requirementFactSections } from "./requirement-facts";
 
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (s: string) => s }));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
@@ -205,5 +205,25 @@ describe("RequirementFacts replacement days", () => {
   it("shows zero days as a fact", () => {
     show(bare({ replacementDays: 0 }));
     expect(valueOf("Replacement")).toBe("0 days");
+  });
+});
+
+/** The list's Fee column and the pipeline summary render this line too, so a percent override never reads "Client's fee". */
+describe("RequirementFeeLine on its own", () => {
+  it("shows the job's percent, not the client's fee, when only a percent override is set", () => {
+    render(<RequirementFeeLine requirement={bare({ feePercentBp: 833 })} />);
+    expect(document.body.textContent).toContain("8.33%");
+    expect(document.body.textContent).not.toContain(CLIENT_FEE_TEXT);
+  });
+
+  it("a zero percent is no override: the flat fee shows", () => {
+    render(<RequirementFeeLine requirement={bare({ feePercentBp: 0, feePaise: 500_000 })} />);
+    expect(document.body.textContent).toContain("5,000");
+    expect(document.body.textContent).not.toContain("%");
+  });
+
+  it("with no fee of its own it says the client's fee", () => {
+    render(<RequirementFeeLine requirement={bare()} />);
+    expect(document.body.textContent).toContain(CLIENT_FEE_TEXT);
   });
 });

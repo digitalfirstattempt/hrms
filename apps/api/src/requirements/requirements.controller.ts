@@ -78,6 +78,7 @@ import { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 import { RequirementPipelineService } from './requirement-pipeline.service.js';
 import { RequirementVendorResponsesService } from './requirement-vendor-responses.service.js';
 import {
+  RequirementPayoutTermChangePage,
   RequirementPayoutTermPage,
   RequirementPayoutTermResponse,
   SamePayoutTermResult,
@@ -776,6 +777,20 @@ export class RequirementsController {
     @Query() query: PaginationQuery,
   ): Promise<RequirementPayoutTermPage> {
     return this.payoutTerms.list(user, id, query);
+  }
+
+  /** Who set, changed or cleared a payout term, newest first; Owner and Manager all, a Recruiter their own. */
+  @Get(':id/payout-term-changes')
+  @RequirePermission('requirements', 'view')
+  @ApiOkResponse({ type: RequirementPayoutTermChangePage })
+  @ApiForbiddenResponse({ description: 'Owner, Manager and Recruiter only.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  payoutTermChanges(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<RequirementPayoutTermChangePage> {
+    return this.payoutTerms.changes(user, id, query);
   }
 
   @Put(':id/payout-terms/same')

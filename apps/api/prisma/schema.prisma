@@ -7337,6 +7337,9 @@ model Incentive {
   /// The client receipt day this row releases (T-2333, D-22333, FLOW-046/047): set on a receipts-basis row, one row per
   /// receipt day, due that day + 7. Null on every other row (flat, per-joining, slab, legacy paid-in-full receipts).
   receiptOn             DateTime?         @db.Date
+  /// 0 on a first row; 1, 2, ... on each slab top-up (D-22464): when a slab month's count grows (a joining
+  /// recorded late), the difference to the tier the full count reaches is raised as its own row, keyed one past the last.
+  topUpSeq              Int               @default(0)
   status                IncentiveStatus   @default(PENDING)
   approvedById          String?
   approvedAt            DateTime?
@@ -7368,8 +7371,8 @@ model Incentive {
 
   @@unique([ruleId, joiningId], where: raw("\"joiningId\" IS NOT NULL AND \"receiptOn\" IS NULL AND \"status\" <> 'LAPSED'"))
   @@unique([ruleId, joiningId, receiptOn], where: raw("\"joiningId\" IS NOT NULL AND \"receiptOn\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
-  @@unique([ruleId, recipientId, month], where: raw("\"joiningId\" IS NULL AND \"status\" <> 'LAPSED'"))
-  @@unique([joiningId, recipientId], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"receiptOn\" IS NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([ruleId, recipientId, month, topUpSeq], where: raw("\"joiningId\" IS NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([joiningId, recipientId, topUpSeq], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"receiptOn\" IS NULL AND \"status\" <> 'LAPSED'"))
   @@unique([joiningId, recipientId, receiptOn], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"receiptOn\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
   @@index([recipientId, month])
   @@index([status, month])

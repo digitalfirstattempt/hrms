@@ -903,6 +903,9 @@ describe('ReplacementCasesService branches (r2-20)', () => {
         status: 'REFUSED',
         reason:
           'No replacement is owed: the drop date is not known. Enter it on the joining first.',
+        joiningId: expect.any(String),
+        // The clause refused: a drop-day correction may cancel an open case on it (the payout audit).
+        outsideClause: true,
       });
       expect(prisma.replacementCase.create).not.toHaveBeenCalled();
     });
@@ -915,6 +918,8 @@ describe('ReplacementCasesService branches (r2-20)', () => {
         status: 'REFUSED',
         reason:
           'No replacement is owed: this job has no approved replacement days.',
+        joiningId: expect.any(String),
+        outsideClause: true,
       });
     });
 
@@ -970,14 +975,21 @@ describe('ReplacementCasesService branches (r2-20)', () => {
     it('answers NOT_FOUND without a joining and EXISTS when a case not cancelled is there', async () => {
       expect(await run(opening(null))).toEqual({ status: 'NOT_FOUND' });
       const prisma = opening(joining(), { id: 'old' });
-      expect(await run(prisma)).toEqual({ status: 'EXISTS' });
+      // The placement as the clause reads it now: a drop-day correction reprices the rule on it (the payout audit).
+      expect(await run(prisma)).toMatchObject({
+        status: 'EXISTS',
+        placement: {
+          joiningDay: expect.any(String),
+          dropDay: expect.any(String),
+        },
+      });
       expect(prisma.replacementCase.create).not.toHaveBeenCalled();
     });
 
     it('answers EXISTS on a unique violation of the create, and rethrows any other error', async () => {
       const prisma = opening(joining());
       prisma.replacementCase.create.mockRejectedValue(uniqueViolation());
-      expect(await run(prisma)).toEqual({ status: 'EXISTS' });
+      expect(await run(prisma)).toMatchObject({ status: 'EXISTS' });
       const boom = new Error('connection lost');
       prisma.replacementCase.create.mockRejectedValue(boom);
       await expect(run(prisma)).rejects.toBe(boom);

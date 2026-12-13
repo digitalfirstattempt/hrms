@@ -1,6 +1,7 @@
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { invoiceClientSql } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { DROP_DAY_OUTSIDE_NOTE } from '../incentives/incentive-sync.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -40,12 +41,28 @@ export function billableFilter(
 }
 
 /**
+ * A joining whose candidate has joined, as SQL over the aliases `j` (joining), `s` (submission), `r` (requirement) and
+ * `ca` (candidate): a live submission at Joined, or one dropped outside the replacement period (D-22470): the SQL twin of
+ * `DROPPED_OUTSIDE_PERIOD_JOINING` (live submission at Dropped, `droppedOn` set, no replacement case). Its fee is owed
+ * because the window passed; a drop inside the period opens a case and stays unbillable. Change both together.
+ */
+export const BILLABLE_JOINING_SQL = Prisma.sql`s."archivedAt" IS NULL
+      AND (s."stage" = 'JOINED' OR (
+        s."stage" = 'DROPPED' AND j."droppedOn" IS NOT NULL
+        AND ca."archivedAt" IS NULL AND r."archivedAt" IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM "replacement_cases" rc WHERE rc."originalJoiningId" = j."id"
+            AND NOT (rc."status" = 'CANCELLED' AND rc."note" IS NOT DISTINCT FROM ${DROP_DAY_OUTSIDE_NOTE})
+        )
+      ))`;
+
+/**
  * Every billable item (D-038, D-052) as one SQL union, so a page can be ordered by date across
  * both fee models (T-519, D-070): Prisma cannot order joinings and submissions together, nor a
  * submission by its latest move to Selected in the stage log. Each item's day is the joining date
  * or the India day of that latest move; oldest first, then by id, so pages never overlap or skip.
  *
- * - Per joining: stage Joined, not archived, client billed per joining, joining date plus the
+ * - Per joining: stage Joined (or dropped outside the replacement period, `BILLABLE_JOINING_SQL`), not archived, client billed per joining, joining date plus the
  *   joining's billing days (the client's when it was scheduled, T-802) not after today, and neither the joining nor its submission on a live invoice line.
  * - Per selection: stage Selected or Joined, not archived, client billed per selection, a move to
  *   Selected in the log whose latest India day plus billing days is not after today, and neither
@@ -65,7 +82,7 @@ function billableItems(caller: Caller, query: BillablePageQuery): Prisma.Sql {
     JOIN "clients" c ON c."id" = r."clientId"
     JOIN "candidates" ca ON ca."id" = s."candidateId"
     WHERE ${scope}
-      AND s."stage" = 'JOINED' AND s."archivedAt" IS NULL
+      AND ${BILLABLE_JOINING_SQL}
       AND c."feeModel" = 'PER_JOINING'
       AND j."joiningDate" + j."billingDays" <= ${today}
       AND NOT EXISTS (

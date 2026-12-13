@@ -6,7 +6,13 @@ import {
   DROP_RULE_REJECTED_NOTE,
   LEFT_JOINED_REASON,
   cancelReplacementPayout,
+  DROP_DAY_CORRECTED_NOTE,
+  DROP_HOLD_RELEASED_NOTE,
+  holdDroppedPayout,
+  rejectDropRuleLiabilities,
   releaseDropHold,
+  SLAB_BELOW_TIER_REASON,
+  SLAB_MONTH_REASON,
   REPLACEMENT_SEAT_REASON,
   moveDuePayout,
   originalPayoutStands,
@@ -15,13 +21,18 @@ import {
   SLAB_TIER_REASON,
   syncVendorPayout,
 } from './payout-sync.js';
-import { notifyVendorJoined } from './vendor-joined-notices.js';
+import {
+  notifyVendorJoined,
+  notifyVendorPayoutChange,
+} from './vendor-joined-notices.js';
 
-// The vendor's joined notice has its own spec (vendor-joined-notices.spec.ts); here only that the raise calls it (T-2341).
+// The vendor's notices have their own spec (vendor-joined-notices.spec.ts); here only that the writers call them (T-2341).
 vi.mock('./vendor-joined-notices.js', () => ({
   notifyVendorJoined: vi.fn().mockResolvedValue(1),
+  notifyVendorPayoutChange: vi.fn().mockResolvedValue(1),
 }));
 const told = vi.mocked(notifyVendorJoined);
+const changed = vi.mocked(notifyVendorPayoutChange);
 
 const joining = (over: { ctc?: number | null; vendor?: object | null }) => ({
   id: 'j-1',
@@ -63,7 +74,7 @@ describe('syncVendorPayout', () => {
       create: vi.fn(),
       updateMany: vi.fn(),
     },
-    vendorPayoutEvent: { create: vi.fn() },
+    vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-1' }) },
     vendorPayoutLiability: {
       findMany: vi.fn().mockResolvedValue([]),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -77,6 +88,7 @@ describe('syncVendorPayout', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    tx.vendorPayoutEvent.create.mockResolvedValue({ id: 'e-1' });
     // No job payout term unless a case sets one (T-2155).
     tx.requirementPayoutTerm.findUnique.mockResolvedValue(null);
     // No drop day on the joining unless a case sets one: the drop is today (India).
@@ -292,102 +304,25 @@ describe('syncVendorPayout', () => {
     });
   });
 
-  it('holds, not cancels, the payout still due when the candidate is dropped, with an audit row', async () => {
+  it('holds nothing on a drop itself: the hold follows the replacement case (the payout audit), only the flag is stamped', async () => {
     tx.joining.findUnique.mockResolvedValue({
       droppedOn: new Date('2026-11-20T00:00:00.000Z'),
     });
-    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1' });
-    tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
     await syncVendorPayout(db, move('JOINED', 'DROPPED'));
-    expect(tx.joining.findUnique).toHaveBeenCalledWith({
-      where: { submissionId: 's-1' },
-      select: { droppedOn: true },
+    // The old guess from the payout's own stored period is gone: no hold read, no hold write, no HELD row.
+    expect(tx.vendorPayout.findFirst).not.toHaveBeenCalled();
+    expect(tx.vendorPayout.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.vendorPayout.updateMany.mock.calls[0][0].data).toEqual({
+      droppedInPeriodOn: new Date('2026-11-20T00:00:00.000Z'),
     });
-    expect(tx.vendorPayout.findFirst.mock.calls[0][0].where).toEqual({
-      joining: { submissionId: 's-1' },
-      status: 'DUE',
-      paidPaise: 0,
-      heldAt: null,
-      // Only a drop inside the stored period holds: the drop day on or before the end day.
-      replacementEndsOn: { gte: new Date('2026-11-20T00:00:00.000Z') },
-    });
-    const hold = tx.vendorPayout.updateMany.mock.calls[0][0];
-    expect(hold.where).toEqual({
-      id: 'p-1',
-      status: 'DUE',
-      paidPaise: 0,
-      heldAt: null,
-    });
-    expect(hold.data).toMatchObject({
-      approvedAt: null,
-      heldById: 'u-1',
-      holdReason: DROP_HOLD_REASON,
-    });
-    expect(hold.data.status).toBeUndefined();
-    // The hold also clears any approval, so a release needs approval again (subject to client receipt).
-    expect(hold.data.approvedById).toBeNull();
-    // The in-period flag stamps only a payout with money paid (second update).
-    expect(tx.vendorPayout.updateMany.mock.calls[1][0].where).toMatchObject({
-      paidPaise: { gt: 0 },
-    });
-    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith({
-      data: {
-        payoutId: 'p-1',
-        kind: 'HELD',
-        fromStatus: 'DUE',
-        toStatus: 'DUE',
-        note: DROP_HOLD_REASON,
-        byId: 'u-1',
-      },
-    });
+    expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
   });
 
-  describe('only a drop inside the stored replacement period holds (the hold could never be lifted otherwise)', () => {
+  describe('the in-period flag on a drop', () => {
     afterEach(() => {
       vi.useRealTimers();
-    });
-
-    /** Whether a payout with `endsOn` (null = no period) matches the hold read for a drop on `dropDay`. */
-    const holds = async (endsOn: string | null, dropDay: string | null) => {
-      tx.vendorPayout.findFirst.mockClear();
-      tx.joining.findUnique.mockResolvedValue(
-        dropDay ? { droppedOn: new Date(`${dropDay}T00:00:00.000Z`) } : null,
-      );
-      await syncVendorPayout(db, move('JOINED', 'DROPPED'));
-      const filter = tx.vendorPayout.findFirst.mock.calls[0][0].where
-        .replacementEndsOn as { gte?: Date; gt?: Date } | undefined;
-      if (!filter) throw new Error('no replacementEndsOn filter on the hold');
-      // Prisma never matches a null column with gte / gt.
-      if (endsOn === null) return false;
-      const stored = new Date(`${endsOn}T00:00:00.000Z`).getTime();
-      if (filter.gte) return stored >= filter.gte.getTime();
-      if (filter.gt) return stored > filter.gt.getTime();
-      throw new Error('unknown filter');
-    };
-
-    it('holds a drop inside the period and on the end day, not the day after', async () => {
-      expect(await holds('2026-12-04', '2026-11-20')).toBe(true);
-      expect(await holds('2026-12-04', '2026-12-04')).toBe(true);
-      expect(await holds('2026-12-04', '2026-12-05')).toBe(false);
-      expect(await holds('2026-12-04', '2026-12-13')).toBe(false);
-    });
-
-    it('never holds a payout with no replacement period (the filter excludes a null end day)', async () => {
-      expect(await holds(null, '2026-11-20')).toBe(false);
-    });
-
-    it("uses the move's backdated drop day, not today", async () => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date('2026-12-13T06:00:00Z'));
-      expect(await holds('2026-12-04', '2026-12-01')).toBe(true);
-    });
-
-    it("falls back to today's India day when the joining has no drop day", async () => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date('2026-12-04T18:30:00Z'));
-      expect(await holds('2026-12-04', null)).toBe(false);
-      vi.setSystemTime(new Date('2026-12-04T18:00:00Z'));
-      expect(await holds('2026-12-04', null)).toBe(true);
     });
 
     it('flags a paid payout on the backdated drop day too, stamping that day', async () => {
@@ -412,21 +347,23 @@ describe('syncVendorPayout', () => {
     });
   });
 
-  it('is a 409 when the payout changed between the read and the hold', async () => {
-    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1' });
-    tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
-    await expect(
-      syncVendorPayout(db, move('JOINED', 'DROPPED')),
-    ).rejects.toThrow(ConflictException);
-  });
-
   it('lifts the drop hold when the candidate is moved back to Joined', async () => {
     tx.joining.findFirst.mockResolvedValue(null);
     tx.vendorPayout.findMany.mockResolvedValue([{ id: 'p-1' }]);
     tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
     await syncVendorPayout(db, move('DROPPED', 'JOINED'));
     expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ payoutId: 'p-1', kind: 'RELEASED' }),
+      data: expect.objectContaining({
+        payoutId: 'p-1',
+        kind: 'RELEASED',
+        note: DROP_HOLD_RELEASED_NOTE,
+      }),
+      select: { id: true },
+    });
+    // The vendor hears the hold is lifted, keyed on the event (the payout audit).
+    expect(changed).toHaveBeenCalledWith(db, 'p-1', {
+      kind: 'RELEASED',
+      eventId: 'e-1',
     });
   });
 
@@ -508,8 +445,6 @@ describe('syncVendorPayout', () => {
     // The hold read only matches a DUE payout with nothing paid, so a paid or part-paid one is not found.
     tx.vendorPayout.findFirst.mockResolvedValue(null);
     await syncVendorPayout(db, move('JOINED', 'DROPPED'));
-    const where = tx.vendorPayout.findFirst.mock.calls[0][0].where;
-    expect(where).toMatchObject({ status: 'DUE', paidPaise: 0 });
     const writes = tx.vendorPayout.updateMany.mock.calls.map((c) => c[0].data);
     expect(writes.some((d) => 'heldAt' in d || d.status === 'CANCELLED')).toBe(
       false,
@@ -574,7 +509,7 @@ describe('moveDuePayout', () => {
       update: vi.fn(),
       updateMany: vi.fn(),
     },
-    vendorPayoutEvent: { create: vi.fn() },
+    vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-1' }) },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const move = {
@@ -587,6 +522,7 @@ describe('moveDuePayout', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    tx.vendorPayoutEvent.create.mockResolvedValue({ id: 'e-1' });
     tx.vendorPayout.findMany.mockResolvedValue([]);
   });
 
@@ -655,13 +591,14 @@ describe('moveDuePayout', () => {
 describe('releaseDropHold', () => {
   const tx = {
     vendorPayout: { findMany: vi.fn(), updateMany: vi.fn() },
-    vendorPayoutEvent: { create: vi.fn() },
+    vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-1' }) },
     vendorPayoutLiability: { findMany: vi.fn(), updateMany: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
 
   beforeEach(() => {
     vi.resetAllMocks();
+    tx.vendorPayoutEvent.create.mockResolvedValue({ id: 'e-1' });
     tx.vendorPayout.findMany.mockResolvedValue([]);
     tx.vendorPayoutLiability.findMany.mockResolvedValue([]);
     tx.vendorPayoutLiability.updateMany.mockResolvedValue({ count: 0 });
@@ -821,12 +758,13 @@ describe('originalPayoutStands (T-1747)', () => {
 describe('cancelReplacementPayout (T-1747, FLOW-048)', () => {
   const tx = {
     vendorPayout: { findMany: vi.fn(), updateMany: vi.fn() },
-    vendorPayoutEvent: { create: vi.fn() },
+    vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-1' }) },
   };
   const db = tx as unknown as Prisma.TransactionClient;
 
   beforeEach(() => {
     vi.resetAllMocks();
+    tx.vendorPayoutEvent.create.mockResolvedValue({ id: 'e-1' });
   });
 
   it("cancels the replacement's own unpaid payout with the seat reason and an audit row", async () => {
@@ -873,7 +811,7 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
     vendorPayout: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     vendorPayoutAdjustment: { aggregate: vi.fn(), create: vi.fn() },
     vendorPayoutLiability: { findFirst: vi.fn() },
-    vendorPayoutEvent: { create: vi.fn() },
+    vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-1' }) },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const toJoined = {
@@ -913,6 +851,7 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    tx.vendorPayoutEvent.create.mockResolvedValue({ id: 'e-1' });
     tx.vendorPayout.findFirst.mockResolvedValue(null);
     tx.vendorPayout.create.mockResolvedValue({ id: 'p-1' });
     tx.$queryRaw.mockResolvedValue([{ id: 'v-1' }]);
@@ -1056,6 +995,14 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
     expect(
       tx.vendorPayoutEvent.create.mock.calls.map((c) => c[0].data.kind),
     ).toEqual(['APPROVAL_REVOKED', 'ADJUSTED']);
+    // The vendor hears the top-up of the DUE row (owed Rs 950 to Rs 2,950), never the PAID one's.
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenCalledWith(db, 'p-0', {
+      kind: 'SLAB_TIER',
+      eventId: 'e-1',
+      fromPaise: 95_000,
+      toPaise: 295_000,
+    });
   });
 
   it('a percent of revenue waits for the invoice, then takes its share of the line', async () => {
@@ -1178,6 +1125,13 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
       expect(tx.vendorPayoutEvent.create.mock.calls[0][0].data.note).toContain(
         REPRICE_NOTE,
       );
+      // The vendor hears its own owed amount before and after, adjustments in, keyed on the REPRICED event.
+      expect(changed).toHaveBeenCalledWith(db, 'p-1', {
+        kind: 'REPRICED',
+        eventId: 'e-1',
+        fromPaise: 390_000,
+        toPaise: 490_000,
+      });
     });
 
     it.each([
@@ -1254,5 +1208,414 @@ describe('syncVendorPayout with a vendor payout kind and no days (invariant guar
     );
     expect(tx.vendorPayout.create).not.toHaveBeenCalled();
     expect(told).not.toHaveBeenCalled();
+  });
+});
+
+describe('holdDroppedPayout (the hold follows the replacement case, the payout audit)', () => {
+  const tx = {
+    vendorPayout: { findFirst: vi.fn(), updateMany: vi.fn() },
+    vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-1' }) },
+  };
+  const db = tx as unknown as Prisma.TransactionClient;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tx.vendorPayoutEvent.create.mockResolvedValue({ id: 'e-1' });
+    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1' });
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+    tx.vendorPayoutEvent.create.mockResolvedValue({ id: 'e-1' });
+  });
+
+  it('holds the unpaid, unheld DUE payout of the joining, clears its approval, writes HELD and tells the vendor', async () => {
+    expect(await holdDroppedPayout(db, 'j-1', 'u-1')).toBe('p-1');
+    // No period test of its own: the caller holds only when a case is open, whatever the payout stored.
+    expect(tx.vendorPayout.findFirst.mock.calls[0][0].where).toEqual({
+      joiningId: 'j-1',
+      status: 'DUE',
+      paidPaise: 0,
+      heldAt: null,
+    });
+    const hold = tx.vendorPayout.updateMany.mock.calls[0][0];
+    expect(hold.where).toEqual({
+      id: 'p-1',
+      status: 'DUE',
+      paidPaise: 0,
+      heldAt: null,
+    });
+    expect(hold.data).toMatchObject({
+      approvedAt: null,
+      approvedById: null,
+      heldById: 'u-1',
+      holdReason: DROP_HOLD_REASON,
+    });
+    expect(hold.data.status).toBeUndefined();
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith({
+      data: {
+        payoutId: 'p-1',
+        kind: 'HELD',
+        fromStatus: 'DUE',
+        toStatus: 'DUE',
+        note: DROP_HOLD_REASON,
+        byId: 'u-1',
+      },
+      select: { id: true },
+    });
+    expect(changed).toHaveBeenCalledWith(db, 'p-1', {
+      kind: 'HELD',
+      eventId: 'e-1',
+    });
+  });
+
+  it('writes the hold but not the vendor notice when told not to (the Full rule lifts it at once)', async () => {
+    await holdDroppedPayout(db, 'j-1', 'u-1', { tellVendor: false });
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledTimes(1);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('holds nothing when no unpaid, unheld DUE payout exists (paid, part paid, held or cancelled)', async () => {
+    tx.vendorPayout.findFirst.mockResolvedValue(null);
+    expect(await holdDroppedPayout(db, 'j-1', 'u-1')).toBeNull();
+    expect(tx.vendorPayout.updateMany).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('is a 409 with no event when the payout changed between the read and the hold', async () => {
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
+    await expect(holdDroppedPayout(db, 'j-1', 'u-1')).rejects.toThrow(
+      ConflictException,
+    );
+    expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
+});
+
+describe('rejectDropRuleLiabilities on a drop-day correction', () => {
+  it("rejects the rule's waiting liability with the given note and counts it", async () => {
+    const tx = {
+      vendorPayoutLiability: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { id: 'l-1', payout: { id: 'p-1', status: 'DUE' } },
+          ]),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      vendorPayoutEvent: { create: vi.fn().mockResolvedValue({}) },
+    };
+    const n = await rejectDropRuleLiabilities(
+      tx as unknown as Prisma.TransactionClient,
+      { id: 'j-1' },
+      'u-1',
+      DROP_DAY_CORRECTED_NOTE,
+    );
+    expect(n).toBe(1);
+    expect(tx.vendorPayoutLiability.findMany.mock.calls[0][0].where).toEqual({
+      status: 'PROPOSED',
+      note: DROP_RULE_NOTE,
+      payout: { joining: { id: 'j-1' } },
+    });
+    expect(
+      tx.vendorPayoutLiability.updateMany.mock.calls[0][0].data.decisionNote,
+    ).toBe(DROP_DAY_CORRECTED_NOTE);
+    expect(tx.vendorPayoutEvent.create.mock.calls[0][0].data.note).toBe(
+      DROP_DAY_CORRECTED_NOTE,
+    );
+  });
+});
+
+describe('moveDuePayout: a closure-slab joining moved into another month (the payout audit)', () => {
+  const tx = {
+    $queryRaw: vi.fn(),
+    joining: { findFirst: vi.fn(), count: vi.fn(), findMany: vi.fn() },
+    requirementPayoutTerm: { findUnique: vi.fn() },
+    vendorPayout: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    vendorPayoutAdjustment: { aggregate: vi.fn(), create: vi.fn() },
+    vendorPayoutLiability: { findFirst: vi.fn() },
+    vendorPayoutEvent: { create: vi.fn() },
+  };
+  const db = tx as unknown as Prisma.TransactionClient;
+  // Rs 1,000 a joining from 1, Rs 3,000 a joining from 2.
+  const slab = {
+    kind: 'CLOSURE_SLAB',
+    amountPaise: null,
+    basisPoints: null,
+    slabs: [
+      { fromJoinings: 1, amountPaise: 100_000 },
+      { fromJoinings: 2, amountPaise: 300_000 },
+    ],
+  };
+  const move = (to: string) => ({
+    joiningId: 'j-1',
+    from: '2026-11-28',
+    to,
+    userId: 'u-1',
+  });
+  const joined = {
+    submission: { requirementId: 'r-1', candidate: { vendorId: 'v-1' } },
+  };
+  const sql = () =>
+    tx.$queryRaw.mock.calls.map((c) => (c[0] as string[]).join('?'));
+  const locked = (over: object = {}) => [
+    {
+      status: 'DUE',
+      amountPaise: 300_000,
+      adjustmentPaise: 0,
+      paidPaise: 0,
+      approvedAt: null,
+      ...over,
+    },
+  ];
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    tx.vendorPayoutEvent.create.mockResolvedValue({ id: 'e-1' });
+    tx.joining.findFirst.mockResolvedValue(joined);
+    tx.joining.findMany.mockResolvedValue([]);
+    tx.requirementPayoutTerm.findUnique.mockResolvedValue(slab);
+    tx.vendorPayout.findMany.mockResolvedValue([]);
+    tx.vendorPayoutAdjustment.aggregate.mockResolvedValue({
+      _sum: { amountPaise: null },
+    });
+    tx.vendorPayoutLiability.findFirst.mockResolvedValue(null);
+    // No DUE row for the due-day move; the slab's own live row next.
+    tx.vendorPayout.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'p-1',
+        status: 'DUE',
+        jdTermKind: 'CLOSURE_SLAB',
+      });
+  });
+
+  it('reads nothing of the slab for a move inside the same month', async () => {
+    tx.vendorPayout.findFirst.mockReset().mockResolvedValue(null);
+    await moveDuePayout(db, move('2026-11-02'));
+    expect(tx.joining.findFirst).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('leaves a joining that does not count (not Joined, or no vendor) and a job with no slab term alone', async () => {
+    tx.vendorPayout.findFirst.mockReset().mockResolvedValue(null);
+    tx.joining.findFirst.mockResolvedValue(null);
+    await moveDuePayout(db, move('2026-12-02'));
+    expect(
+      JSON.stringify(tx.joining.findFirst.mock.calls[0][0].where),
+    ).toContain('"stage":"JOINED"');
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    tx.joining.findFirst.mockResolvedValue(joined);
+    tx.requirementPayoutTerm.findUnique.mockResolvedValue({
+      ...slab,
+      kind: 'FLAT_PER_JOINING',
+      amountPaise: 100_000,
+    });
+    await moveDuePayout(db, move('2026-12-02'));
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('raises the moved row to the new month tier, under the vendor lock taken before any payout row', async () => {
+    tx.joining.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ id: 'v-1' }])
+      .mockResolvedValueOnce(locked({ amountPaise: 100_000 }));
+    await moveDuePayout(db, move('2026-12-02'));
+    expect(sql()[0]).toContain('"vendors"');
+    expect(sql()[1]).toContain('"vendor_payouts"');
+    // The month count is on the new month, then the old one.
+    expect(JSON.stringify(tx.joining.count.mock.calls[0][0].where)).toContain(
+      '2026-12-01',
+    );
+    expect(JSON.stringify(tx.joining.count.mock.calls[1][0].where)).toContain(
+      '2026-11-01',
+    );
+    expect(tx.vendorPayoutAdjustment.create.mock.calls[0][0].data).toEqual({
+      payoutId: 'p-1',
+      amountPaise: 200_000,
+      reason: SLAB_MONTH_REASON,
+      byId: 'u-1',
+    });
+    expect(changed).toHaveBeenCalledWith(db, 'p-1', {
+      kind: 'SLAB_MONTH',
+      eventId: 'e-1',
+      fromPaise: 100_000,
+      toPaise: 300_000,
+    });
+  });
+
+  it('lowers the moved row, with nothing paid, to a lower month tier with a negative adjustment', async () => {
+    tx.joining.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ id: 'v-1' }])
+      .mockResolvedValueOnce(locked({ approvedAt: new Date() }));
+    await moveDuePayout(db, move('2026-12-02'));
+    expect(
+      tx.vendorPayoutAdjustment.create.mock.calls[0][0].data.amountPaise,
+    ).toBe(-200_000);
+    expect(tx.vendorPayout.update.mock.calls[0][0].data).toEqual({
+      adjustmentPaise: -200_000,
+      approvedAt: null,
+      approvedById: null,
+    });
+    expect(
+      tx.vendorPayoutEvent.create.mock.calls.map((c) => c[0].data.kind),
+    ).toEqual(['APPROVAL_REVOKED', 'ADJUSTED']);
+    expect(tx.vendorPayoutEvent.create.mock.calls[1][0].data.note).toMatch(
+      /^-₹2,000/,
+    );
+  });
+
+  it.each([
+    ['part paid', { paidPaise: 1 }],
+    ['paid', { status: 'PAID' }],
+  ])('never lowers a %s row', async (_label, over) => {
+    tx.joining.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ id: 'v-1' }])
+      .mockResolvedValueOnce(locked(over));
+    await moveDuePayout(db, move('2026-12-02'));
+    expect(tx.vendorPayoutAdjustment.create).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('never lowers a row with a live liability', async () => {
+    tx.vendorPayoutLiability.findFirst.mockResolvedValue({ id: 'l-1' });
+    tx.joining.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ id: 'v-1' }])
+      .mockResolvedValueOnce(locked());
+    await moveDuePayout(db, move('2026-12-02'));
+    expect(tx.vendorPayoutAdjustment.create).not.toHaveBeenCalled();
+  });
+
+  describe('a new month below the first tier pays nothing for the count (the raise rule)', () => {
+    beforeEach(() => {
+      tx.requirementPayoutTerm.findUnique.mockResolvedValue({
+        ...slab,
+        slabs: [{ fromJoinings: 2, amountPaise: 300_000 }],
+      });
+      tx.joining.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+      tx.$queryRaw.mockResolvedValueOnce([{ id: 'v-1' }]);
+    });
+
+    it('cancels the unpaid DUE row with the reason, a CANCELLED event and the vendor notice; no adjustment', async () => {
+      tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+      await moveDuePayout(db, move('2026-12-02'));
+      expect(tx.vendorPayout.updateMany).toHaveBeenCalledWith({
+        where: { id: 'p-1', status: 'DUE', paidPaise: 0 },
+        data: { status: 'CANCELLED', cancelledReason: SLAB_BELOW_TIER_REASON },
+      });
+      expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith({
+        data: {
+          payoutId: 'p-1',
+          kind: 'CANCELLED',
+          fromStatus: 'DUE',
+          toStatus: 'CANCELLED',
+          note: SLAB_BELOW_TIER_REASON,
+          byId: 'u-1',
+        },
+        select: { id: true },
+      });
+      expect(changed).toHaveBeenCalledWith(db, 'p-1', {
+        kind: 'CANCELLED_SLAB',
+        eventId: 'e-1',
+      });
+      expect(tx.vendorPayoutAdjustment.create).not.toHaveBeenCalled();
+    });
+
+    it('never touches a paid or part-paid row: the guarded cancel matches nothing, no event, no notice', async () => {
+      tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
+      await moveDuePayout(db, move('2026-12-02'));
+      expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it('leaves a row with a live liability as it is', async () => {
+      tx.vendorPayoutLiability.findFirst.mockResolvedValue({ id: 'l-1' });
+      await moveDuePayout(db, move('2026-12-02'));
+      expect(tx.vendorPayout.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  it("tops up the new month's other DUE rows and never lowers the old month's (the rate only goes up within a month)", async () => {
+    // New month reaches 2 (Rs 3,000); the old month falls to 1 (Rs 1,000).
+    tx.joining.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+    tx.joining.findMany
+      .mockResolvedValueOnce([{ id: 'j-new' }])
+      .mockResolvedValueOnce([{ id: 'j-old' }]);
+    tx.vendorPayout.findFirst
+      .mockResolvedValueOnce({
+        id: 'p-new',
+        status: 'DUE',
+        jdTermKind: 'CLOSURE_SLAB',
+      })
+      .mockResolvedValueOnce({
+        id: 'p-old',
+        status: 'DUE',
+        jdTermKind: 'CLOSURE_SLAB',
+      });
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ id: 'v-1' }])
+      .mockResolvedValueOnce(locked()) // the moved row: already at Rs 3,000
+      .mockResolvedValueOnce(locked({ amountPaise: 100_000 })) // the new month's other row
+      .mockResolvedValueOnce(locked()); // the old month's row, at Rs 3,000: kept
+    await moveDuePayout(db, move('2026-12-02'));
+    expect(
+      tx.vendorPayoutAdjustment.create.mock.calls.map((c) => [
+        c[0].data.payoutId,
+        c[0].data.amountPaise,
+        c[0].data.reason,
+      ]),
+    ).toEqual([['p-new', 200_000, SLAB_TIER_REASON]]);
+  });
+});
+
+describe('vendor notices of a released hold and a replacement cancel (the payout audit)', () => {
+  it('releaseDropHold with a note and tellVendor false writes that note and no vendor notice', async () => {
+    const tx = {
+      vendorPayout: {
+        findMany: vi.fn().mockResolvedValue([{ id: 'p-1' }]),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-1' }) },
+      vendorPayoutLiability: {
+        findMany: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn(),
+      },
+    };
+    changed.mockClear();
+    const n = await releaseDropHold(
+      tx as unknown as Prisma.TransactionClient,
+      { joiningId: 'j-1' },
+      'u-1',
+      { note: 'Full.', tellVendor: false },
+    );
+    expect(n).toBe(1);
+    expect(tx.vendorPayoutEvent.create.mock.calls[0][0].data.note).toBe(
+      'Full.',
+    );
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("cancelReplacementPayout corrects the vendor's joined notice, keyed on the CANCELLED event", async () => {
+    const tx = {
+      vendorPayout: {
+        findMany: vi.fn().mockResolvedValue([{ id: 'p-r' }]),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-9' }) },
+    };
+    const db = tx as unknown as Prisma.TransactionClient;
+    changed.mockClear();
+    await cancelReplacementPayout(db, 'j-r', 'u-1');
+    expect(changed).toHaveBeenCalledWith(db, 'p-r', {
+      kind: 'CANCELLED_REPLACEMENT',
+      eventId: 'e-9',
+    });
   });
 });

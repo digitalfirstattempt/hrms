@@ -203,6 +203,8 @@ function mock(
         order.push('update joining');
         return { count: over.updated ?? 1 };
       }),
+      // `moveDuePayout` reads whether the moved joining counts for a closure slab: not here.
+      findFirst: vi.fn().mockResolvedValue(null),
     },
     joiningChange: {
       create: vi.fn().mockImplementation(async () => {
@@ -219,6 +221,8 @@ function mock(
     // No vendor payout still due (T-764): `moveDuePayout` finds none and writes nothing.
     vendorPayout: {
       findMany: vi.fn().mockResolvedValue([]),
+      // The "Liability to record" stamp a corrected drop day recomputes (`reflagDropInPeriod`).
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       findFirst: vi.fn().mockImplementation(async () => {
         order.push('due payout');
         return null;
@@ -2341,6 +2345,89 @@ describe('JoiningsService.update: active day and drop day (statusDay)', () => {
         trigger: 'DROP_DAY',
         now: NOW,
       });
+    });
+
+    it('moves the vendor payout to the new joining date before it weighs the corrected drop day (the payout audit)', async () => {
+      const m = withLogs(
+        mock({ current: at('DROPPED', { droppedOn: day('2026-12-01') }) }),
+      );
+      const calls: string[] = [];
+      m.tx.vendorPayout.findMany.mockImplementation(async () => {
+        calls.push('move payout');
+        return [];
+      });
+      vi.mocked(onDropAfterJoining).mockImplementationOnce(async () => {
+        calls.push('drop hook');
+        return null;
+      });
+      await service(m.prisma).update(
+        caller(),
+        JOINING,
+        dto({ joiningDate: '2026-11-05', droppedOn: '2026-12-03' }),
+        NOW,
+      );
+      expect(calls).toEqual(['move payout', 'drop hook']);
+      expect(m.tx.joiningChange.create).toHaveBeenCalledTimes(1);
+      expect(m.tx.joiningDropChange.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('weighs the drop again when only the joining date of a dropped candidate moves; no drop row', async () => {
+      const m = withLogs(
+        mock({ current: at('DROPPED', { droppedOn: day('2026-12-01') }) }),
+      );
+      await service(m.prisma).update(
+        caller(),
+        JOINING,
+        dto({ joiningDate: '2026-11-05' }),
+        NOW,
+      );
+      expect(m.tx.joiningDropChange.create).not.toHaveBeenCalled();
+      expect(onDropAfterJoining).toHaveBeenCalledTimes(1);
+      expect(onDropAfterJoining).toHaveBeenCalledWith(m.tx, {
+        submissionId: SUBMISSION,
+        changedById: ME,
+        trigger: 'DROP_DAY',
+        now: NOW,
+      });
+    });
+
+    it('calls no drop hook when the joining date of a candidate with no drop day moves', async () => {
+      const m = withLogs(mock({ current: at('JOINED') }));
+      await service(m.prisma).update(
+        caller(),
+        JOINING,
+        dto({ joiningDate: '2026-11-05' }),
+        NOW,
+      );
+      expect(onDropAfterJoining).not.toHaveBeenCalled();
+    });
+
+    it("recomputes the paid payout's in-period stamp on the corrected day: cleared, then set where the period holds it", async () => {
+      const m = withLogs(
+        mock({ current: at('DROPPED', { droppedOn: day('2026-12-01') }) }),
+      );
+      await service(m.prisma).update(
+        caller(),
+        JOINING,
+        dto({ droppedOn: '2026-12-03' }),
+        NOW,
+      );
+      const calls = m.tx.vendorPayout.updateMany.mock.calls.map((c) => c[0]);
+      expect(calls).toEqual([
+        {
+          where: { joiningId: JOINING, droppedInPeriodOn: { not: null } },
+          data: { droppedInPeriodOn: null },
+        },
+        {
+          where: {
+            joiningId: JOINING,
+            status: { not: 'CANCELLED' },
+            paidPaise: { gt: 0 },
+            replacementEndsOn: { gte: day('2026-12-03') },
+          },
+          data: { droppedInPeriodOn: day('2026-12-03') },
+        },
+      ]);
     });
 
     it('logs the first drop day from nothing', async () => {

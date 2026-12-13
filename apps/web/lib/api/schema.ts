@@ -3044,6 +3044,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{id}/payout-term-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequirementsController_payoutTermChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}/payout-terms/same": {
         parameters: {
             query?: never;
@@ -16287,6 +16303,34 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        PayoutTermValueResponse: {
+            /** @enum {string} */
+            kind: "FLAT_PER_JOINING" | "CLOSURE_SLAB" | "PERCENT_OF_REVENUE";
+            amountPaise: number | null;
+            basisPoints: number | null;
+            slabs: components["schemas"]["PayoutSlabTierResponse"][] | null;
+        };
+        RequirementPayoutTermChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description The recruiter the term is for; null for a vendor term. */
+            user: components["schemas"]["PayoutTermPartyUser"] | null;
+            /** @description The vendor the term is for; null for a recruiter term. Owner and Manager only. */
+            vendor: components["schemas"]["PayoutTermPartyVendor"] | null;
+            /** @description The term before; null on a first set. */
+            from: components["schemas"]["PayoutTermValueResponse"] | null;
+            /** @description The term after; null when it was cleared. */
+            to: components["schemas"]["PayoutTermValueResponse"] | null;
+            changedBy: components["schemas"]["PayoutTermPartyUser"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RequirementPayoutTermChangePage: {
+            items: components["schemas"]["RequirementPayoutTermChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
         PayoutSlabTierDto: {
             fromJoinings: number;
             /** @description Paise per joining. */
@@ -24320,6 +24364,9 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        PortalJobPayoutTermResponse: {
+            term: components["schemas"]["PortalPayoutTermResponse"] | null;
+        };
         RespondToRequirementDto: {
             /** @enum {string} */
             response: "ACCEPTED" | "INTERESTED" | "DECLINED";
@@ -24958,6 +25005,8 @@ export interface components {
             /** @enum {string} */
             status: "DUE" | "PAID" | "CANCELLED";
             onHold: boolean;
+            /** @enum {string|null} */
+            bucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
@@ -25359,6 +25408,7 @@ export interface components {
             ratePaise: number | null;
             feePaise: number | null;
             joiningCount: number | null;
+            topUpSeq: number;
             amountPaise: number;
             /** @example 2026-12-03 */
             dueOn: string;
@@ -35386,6 +35436,46 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RequirementPayoutTermPage"];
                 };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_payoutTermChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementPayoutTermChangePage"];
+                };
+            };
+            /** @description Owner, Manager and Recruiter only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not found or outside your scope. */
             404: {
@@ -53848,12 +53938,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description `term` is null when no term is set for you on this job. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PortalPayoutTermResponse"];
+                    "application/json": components["schemas"]["PortalJobPayoutTermResponse"];
                 };
             };
             /** @description No valid vendor session. */
@@ -53863,7 +53954,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not shared with you, or no term set for you. */
+            /** @description Not shared with you. */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describePayoutDays, describePayoutTerms, describeReplacementEnd, portalLiabilityText, replacementEligibleNote } from "./vendor-payouts";
+import { describeJobPayoutTerm, describePayoutDays, describePayoutTerms, payoutDueText, describeReplacementEnd, portalLiabilityText, replacementEligibleNote } from "./vendor-payouts";
 
 describe("describePayoutDays", () => {
   it("says when a payout falls due", () => {
@@ -65,5 +65,48 @@ describe("replacementEligibleNote (T-2439, D-22439)", () => {
 
   it("is null when no replacement period is agreed", () => {
     expect(replacementEligibleNote(null, "2027-01-31")).toBeNull();
+  });
+});
+
+describe("describeJobPayoutTerm (T-2412c)", () => {
+  const none = { amountPaise: null, basisPoints: null, slabs: null };
+
+  it("words a flat term per joining", () => {
+    expect(describeJobPayoutTerm({ ...none, kind: "FLAT_PER_JOINING", amountPaise: 1_234_567 })).toEqual(["₹12,345.67 per joining"]);
+    expect(describeJobPayoutTerm({ ...none, kind: "FLAT_PER_JOINING", amountPaise: 2 ** 31 - 1 })).toEqual(["₹2,14,74,836.47 per joining"]);
+  });
+
+  it("words a percent term as a share of the fee received", () => {
+    expect(describeJobPayoutTerm({ ...none, kind: "PERCENT_OF_REVENUE", basisPoints: 850 })).toEqual(["8.5% of the fee received"]);
+    expect(describeJobPayoutTerm({ ...none, kind: "PERCENT_OF_REVENUE", basisPoints: 1 })).toEqual(["0.01% of the fee received"]);
+    expect(describeJobPayoutTerm({ ...none, kind: "PERCENT_OF_REVENUE", basisPoints: 10_000 })).toEqual(["100% of the fee received"]);
+  });
+
+  it("words each slab tier, lowest first, with one joining in the singular", () => {
+    const slabs = [
+      { fromJoinings: 5, amountPaise: 200_000 },
+      { fromJoinings: 1, amountPaise: 100_000 },
+    ];
+    expect(describeJobPayoutTerm({ ...none, kind: "CLOSURE_SLAB", slabs })).toEqual(["From 1 joining: ₹1,000 each", "From 5 joinings: ₹2,000 each"]);
+    // The API's order is left as it was.
+    expect(slabs[0]?.fromJoinings).toBe(5);
+  });
+
+  it("is empty when the field of its kind is missing", () => {
+    expect(describeJobPayoutTerm({ ...none, kind: "FLAT_PER_JOINING" })).toEqual([]);
+    expect(describeJobPayoutTerm({ ...none, kind: "PERCENT_OF_REVENUE" })).toEqual([]);
+    expect(describeJobPayoutTerm({ ...none, kind: "CLOSURE_SLAB" })).toEqual([]);
+    expect(describeJobPayoutTerm({ ...none, kind: "CLOSURE_SLAB", slabs: [] })).toEqual([]);
+  });
+});
+
+describe("payoutDueText (T-2412)", () => {
+  it("words the day by the row's bucket", () => {
+    expect(payoutDueText("2026-12-03", "OVERDUE")).toBe("Due since 3 Dec 2026");
+    expect(payoutDueText("2026-12-03", "EXPECTED")).toBe("Due 3 Dec 2026, once the client pays");
+    expect(payoutDueText("2026-12-20", "DUE")).toBe("Due 20 Dec 2026");
+    expect(payoutDueText("2026-12-03", "HELD")).toBe("Due 3 Dec 2026");
+    expect(payoutDueText("2026-12-03", "RECEIVED")).toBe("Due 3 Dec 2026");
+    expect(payoutDueText("2026-11-30", null)).toBe("Due 30 Nov 2026");
   });
 });

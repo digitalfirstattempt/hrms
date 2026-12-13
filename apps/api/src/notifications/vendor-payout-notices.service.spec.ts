@@ -808,7 +808,7 @@ describe('payoutNotices money, gaps (r2-11)', () => {
     );
   });
 
-  it('sizes a percent-of-CTC payout from the amount received, not the flat amount', () => {
+  it('sizes a percent-of-CTC payout by the share of the fee paid, as a flat one (T-1756)', () => {
     const percent = payout({ kind: 'PERCENT_OF_CTC', basisPoints: 1000 });
     const expected = releaseSchedule(
       percent.amountPaise,
@@ -816,14 +816,14 @@ describe('payoutNotices money, gaps (r2-11)', () => {
       percent.invoice.receipts,
       percent,
     );
-    // 10% of the first 500,000 received is 50,000 paise; the full collection then releases the rest of the owed amount.
-    expect(expected.map((r) => r.releasedPaise)).toEqual([50_000, 4_950_000]);
-    expect(payoutNotices(percent, '2026-11-17').map((n) => n.message)).toEqual([
-      expect.stringContaining('₹500 of VPY-0007'),
-      expect.stringContaining('₹49,500 of VPY-0007'),
+    // Half the invoice received releases half the payout; the full collection releases the rest.
+    expect(expected.map((r) => r.releasedPaise)).toEqual([
+      2_500_000, 2_500_000,
     ]);
-    // The flat payout of the same figures reads differently.
-    expect(payoutNotices(payout(), '2026-11-17')[0]!.message).toContain(
+    expect(payoutNotices(percent, '2026-11-17').map((n) => n.message)).toEqual(
+      payoutNotices(payout(), '2026-11-17').map((n) => n.message),
+    );
+    expect(payoutNotices(percent, '2026-11-17')[0]!.message).toContain(
       '₹25,000',
     );
   });

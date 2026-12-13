@@ -93,6 +93,10 @@ export class IncentiveResponse {
   @ApiProperty({ type: 'integer', nullable: true })
   joiningCount: number | null;
 
+  /** Slab: 0 on the month's first row, 1, 2, ... on each top-up raised when a late joining lifts the tier (D-22464). */
+  @ApiProperty({ type: 'integer' })
+  topUpSeq: number;
+
   @ApiProperty({ type: 'integer' })
   amountPaise: number;
 

@@ -30,7 +30,6 @@ import { requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useCreatePageFromUrl } from "@/lib/quick-action";
-import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { AssigneeFilter } from "./assignee-filter";
@@ -38,6 +37,7 @@ import { ClientFilter } from "./client-filter";
 import { canAssignRequirements, canWriteRequirements } from "./format";
 import { REQUIREMENT_PANEL_KEYS, requirementPanelCount } from "./list-filters";
 import { useRequirements } from "./queries";
+import { RequirementFeeLine } from "./requirement-facts";
 import { RequirementDetailSheet } from "./requirement-detail-sheet";
 import { requirementEditHref, requirementNewHref } from "./requirement-wizard";
 import { RequirementApprovalBadge } from "./requirement-approval-badge";
@@ -238,11 +238,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                     <TableCell className="tabular text-right whitespace-nowrap">{formatAge(ageInDays(req.createdAt))}</TableCell>
                     {seesFee && (
                       <TableCell className="text-right whitespace-nowrap">
-                        {req.feePaise == null ? (
-                          <span className="text-muted-foreground">Client&apos;s fee</span>
-                        ) : (
-                          <span className="tabular font-medium">{formatPaise(req.feePaise)}</span>
-                        )}
+                        <RequirementFeeLine requirement={req} />
                       </TableCell>
                     )}
                     <TableCell>

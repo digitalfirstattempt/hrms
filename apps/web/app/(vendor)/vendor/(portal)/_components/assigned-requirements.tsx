@@ -20,6 +20,7 @@ import { saveBlob } from "@/lib/save-blob";
 import { ALL_JDS_FILE_NAME, jdFileName } from "./format";
 import { useCurrentVendor } from "@/lib/vendor-session";
 import { vendorSubmitHref } from "@/lib/vendor-portal-links";
+import { JobPayoutTerm } from "./job-payout-term";
 import { JobResponse } from "./job-response";
 import { useAssignedRequirements, useDownloadAllJds, useDownloadJd, useDownloadJdFile, useHasAssignedRequirements, type AssignedRequirement } from "./queries";
 
@@ -156,6 +157,8 @@ function RequirementCard({ requirement }: { requirement: AssignedRequirement }) 
           )}
         </div>
       </div>
+      {/* The vendor's own payout on this job (T-2412c); main login only, a recruiter seat is 403. */}
+      {vendor.isMain && <JobPayoutTerm requirementId={requirement.id} title={requirement.title} />}
       {requirement.requiredSubmissionFields.length > 0 && (
         <div className="mt-3">
           <RequiredFieldsNote fields={requirement.requiredSubmissionFields} lead="Required when submitting" />

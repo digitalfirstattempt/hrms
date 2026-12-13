@@ -8,9 +8,12 @@ import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   clearPayoutTermIn,
+  readableChangesWhere,
   readableTermsWhere,
   RequirementPayoutTermsService,
+  sameTerm,
   slabsOf,
+  termValueOf,
   termValues,
 } from './requirement-payout-terms.service.js';
 
@@ -260,6 +263,40 @@ describe('RequirementPayoutTermsService', () => {
         }),
       }),
     );
+  });
+
+  it('saving the same term again writes nothing and no change row, and still returns the term', async () => {
+    const { tx, svc } = setup();
+    tx.requirementPayoutTerm.findFirst.mockResolvedValue(termRow());
+    const out = await svc.setForUser(caller('MANAGER'), 'r1', 'rec', flat);
+    expect(out).toEqual(
+      expect.objectContaining({
+        id: 't1',
+        kind: 'FLAT_PER_JOINING',
+        amountPaise: 500000,
+      }),
+    );
+    expect(tx.requirementPayoutTerm.update).not.toHaveBeenCalled();
+    expect(tx.requirementPayoutTerm.create).not.toHaveBeenCalled();
+    expect(tx.requirementPayoutTermChange.create).not.toHaveBeenCalled();
+  });
+
+  it('the same amount under another kind is still saved and logged', async () => {
+    const { tx, svc } = setup();
+    tx.requirementPayoutTerm.findFirst.mockResolvedValue(termRow());
+    tx.requirementPayoutTerm.update.mockResolvedValue(
+      termRow({
+        kind: 'PERCENT_OF_REVENUE',
+        amountPaise: null,
+        basisPoints: 500,
+      }),
+    );
+    await svc.setForUser(caller('MANAGER'), 'r1', 'rec', {
+      kind: 'PERCENT_OF_REVENUE',
+      basisPoints: 500,
+    });
+    expect(tx.requirementPayoutTerm.update).toHaveBeenCalledOnce();
+    expect(tx.requirementPayoutTermChange.create).toHaveBeenCalledOnce();
   });
 
   it('refuses a term that mixes kinds with 400 before writing', async () => {
@@ -594,5 +631,288 @@ describe('clearPayoutTermIn', () => {
       where: { id: 't1' },
     });
     expect(tx.requirementPayoutTermChange.create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('sameTerm (no-op saves)', () => {
+  const stored = (over: Record<string, unknown> = {}) => ({
+    kind: 'FLAT_PER_JOINING' as const,
+    amountPaise: 500000,
+    basisPoints: null,
+    slabs: null,
+    ...over,
+  });
+  it('matches the same flat amount and not another one', () => {
+    expect(sameTerm(termValues(flat), stored())).toBe(true);
+    expect(
+      sameTerm(termValues({ ...flat, amountPaise: 500001 }), stored()),
+    ).toBe(false);
+  });
+  it('a different kind is a change even with the same numbers', () => {
+    expect(
+      sameTerm(
+        termValues({ kind: 'PERCENT_OF_REVENUE', basisPoints: 500 }),
+        stored({ kind: 'CLOSURE_SLAB', amountPaise: null, basisPoints: 500 }),
+      ),
+    ).toBe(false);
+  });
+  it('compares tiers in order whatever order they were sent in; empty tiers are none', () => {
+    const tiers = [
+      { fromJoinings: 3, amountPaise: 800 },
+      { fromJoinings: 1, amountPaise: 500 },
+    ];
+    const saved = stored({
+      kind: 'CLOSURE_SLAB',
+      amountPaise: null,
+      slabs: [
+        { fromJoinings: 1, amountPaise: 500 },
+        { fromJoinings: 3, amountPaise: 800 },
+      ],
+    });
+    expect(
+      sameTerm(termValues({ kind: 'CLOSURE_SLAB', slabs: tiers }), saved),
+    ).toBe(true);
+    expect(
+      sameTerm(
+        termValues({
+          kind: 'CLOSURE_SLAB',
+          slabs: [{ fromJoinings: 1, amountPaise: 500 }],
+        }),
+        saved,
+      ),
+    ).toBe(false);
+    expect(
+      sameTerm(
+        {
+          kind: 'PERCENT_OF_REVENUE',
+          amountPaise: null,
+          basisPoints: 1,
+          slabs: [],
+        },
+        stored({
+          kind: 'PERCENT_OF_REVENUE',
+          amountPaise: null,
+          basisPoints: 1,
+          slabs: [],
+        }),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('termValueOf and readableChangesWhere', () => {
+  it('reads a snapshot back and drops what is not a term', () => {
+    expect(
+      termValueOf({
+        kind: 'PERCENT_OF_REVENUE',
+        amountPaise: null,
+        basisPoints: 833,
+        slabs: null,
+      }),
+    ).toEqual({
+      kind: 'PERCENT_OF_REVENUE',
+      amountPaise: null,
+      basisPoints: 833,
+      slabs: null,
+    });
+    expect(termValueOf(null)).toBeNull();
+    expect(termValueOf([])).toBeNull();
+    expect(termValueOf({ kind: 'NOPE' })).toBeNull();
+    expect(termValueOf({ kind: 'FLAT_PER_JOINING', amountPaise: '5' })).toEqual(
+      {
+        kind: 'FLAT_PER_JOINING',
+        amountPaise: null,
+        basisPoints: null,
+        slabs: null,
+      },
+    );
+  });
+  it.each<Role>(['BOSS', 'MANAGER'])('%s reads every change', (role) => {
+    expect(readableChangesWhere(caller(role), 'r1')).toEqual({
+      requirementId: 'r1',
+    });
+  });
+  it('a Recruiter reads only the changes of their own term', () => {
+    expect(readableChangesWhere(caller('RECRUITER', 'me'), 'r1')).toEqual({
+      requirementId: 'r1',
+      userId: 'me',
+    });
+  });
+  it.each(ROLES.filter((r) => !['BOSS', 'MANAGER', 'RECRUITER'].includes(r)))(
+    '%s reads no history',
+    (role) => {
+      expect(readableChangesWhere(caller(role), 'r1')).toBeNull();
+    },
+  );
+});
+
+describe('RequirementPayoutTermsService.changes (history)', () => {
+  const changeRow = (over: Record<string, unknown> = {}) => ({
+    id: 'ch1',
+    userId: 'rec',
+    vendorId: null,
+    fromValue: null,
+    toValue: {
+      kind: 'FLAT_PER_JOINING',
+      amountPaise: 500000,
+      basisPoints: null,
+      slabs: null,
+    },
+    createdAt: new Date('2030-01-02T03:04:05Z'),
+    changedBy: { id: 'u1', name: 'Deepa', role: 'MANAGER' },
+    ...over,
+  });
+  function setup(rows: unknown[] = [changeRow()], total = rows.length) {
+    const prisma = {
+      requirement: { findFirst: vi.fn().mockResolvedValue({ id: 'r1' }) },
+      requirementPayoutTermChange: {
+        findMany: vi.fn().mockResolvedValue(rows),
+        count: vi.fn().mockResolvedValue(total),
+      },
+      agency: {
+        findUnique: vi.fn().mockResolvedValue({
+          users: [{ id: 'rec', name: 'Deepa R', role: 'RECRUITER' }],
+          vendors: [{ id: 'v1', name: 'Deepa Staffing' }],
+        }),
+      },
+      $transaction: vi.fn((arg: unknown[]) => Promise.all(arg)),
+    };
+    return {
+      prisma,
+      svc: new RequirementPayoutTermsService(
+        prisma as unknown as PrismaService,
+        {} as FeeRevisionsService,
+      ),
+    };
+  }
+  const page = { page: 1, pageSize: 20 } as never;
+
+  it('a Manager reads every change newest first, with holder names from their agency', async () => {
+    const vendorClear = changeRow({
+      id: 'ch2',
+      userId: null,
+      vendorId: 'v1',
+      fromValue: {
+        kind: 'CLOSURE_SLAB',
+        amountPaise: null,
+        basisPoints: null,
+        slabs: [{ fromJoinings: 1, amountPaise: 100 }],
+      },
+      toValue: null,
+    });
+    const { prisma, svc } = setup([changeRow(), vendorClear], 2);
+    const out = await svc.changes(caller('MANAGER'), 'r1', page);
+    expect(prisma.requirementPayoutTermChange.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { requirementId: 'r1' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: 0,
+        take: 20,
+      }),
+    );
+    expect(prisma.agency.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'a1' },
+        select: expect.objectContaining({
+          users: expect.objectContaining({ where: { id: { in: ['rec'] } } }),
+          vendors: expect.objectContaining({ where: { id: { in: ['v1'] } } }),
+        }),
+      }),
+    );
+    expect(out).toEqual({
+      items: [
+        {
+          id: 'ch1',
+          user: { id: 'rec', name: 'Deepa R', role: 'RECRUITER' },
+          vendor: null,
+          from: null,
+          to: {
+            kind: 'FLAT_PER_JOINING',
+            amountPaise: 500000,
+            basisPoints: null,
+            slabs: null,
+          },
+          changedBy: { id: 'u1', name: 'Deepa', role: 'MANAGER' },
+          createdAt: '2030-01-02T03:04:05.000Z',
+        },
+        {
+          id: 'ch2',
+          user: null,
+          vendor: { id: 'v1', name: 'Deepa Staffing' },
+          from: {
+            kind: 'CLOSURE_SLAB',
+            amountPaise: null,
+            basisPoints: null,
+            slabs: [{ fromJoinings: 1, amountPaise: 100 }],
+          },
+          to: null,
+          changedBy: { id: 'u1', name: 'Deepa', role: 'MANAGER' },
+          createdAt: '2030-01-02T03:04:05.000Z',
+        },
+      ],
+      total: 2,
+      page: 1,
+      pageSize: 20,
+    });
+    // History never carries a margin or the client fee.
+    expect(JSON.stringify(out)).not.toMatch(/margin|clientFee/);
+  });
+
+  it('a Recruiter reads only their own term changes', async () => {
+    const { prisma, svc } = setup();
+    await svc.changes(caller('RECRUITER', 'rec'), 'r1', page);
+    expect(prisma.requirementPayoutTermChange.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { requirementId: 'r1', userId: 'rec' },
+      }),
+    );
+    expect(prisma.requirementPayoutTermChange.count).toHaveBeenCalledWith({
+      where: { requirementId: 'r1', userId: 'rec' },
+    });
+  });
+
+  it.each<Role>(['TL', 'ACCOUNTS'])(
+    '%s gets 403 before anything is read',
+    async (role) => {
+      const { prisma, svc } = setup();
+      await expect(svc.changes(caller(role), 'r1', page)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prisma.requirement.findFirst).not.toHaveBeenCalled();
+      expect(
+        prisma.requirementPayoutTermChange.findMany,
+      ).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a requirement out of scope is a 404 (archived ones are still readable)', async () => {
+    const { prisma, svc } = setup();
+    prisma.requirement.findFirst.mockResolvedValue(null);
+    await expect(svc.changes(caller('MANAGER'), 'r1', page)).rejects.toThrow(
+      NotFoundException,
+    );
+    const where = prisma.requirement.findFirst.mock.calls[0][0].where;
+    expect(JSON.stringify(where)).not.toContain('archivedAt');
+    expect(prisma.requirementPayoutTermChange.findMany).not.toHaveBeenCalled();
+  });
+
+  it('a page past the end is empty, keeps the total and reads no names', async () => {
+    const { prisma, svc } = setup([], 3);
+    const out = await svc.changes(caller('BOSS'), 'r1', {
+      page: 9,
+      pageSize: 20,
+    } as never);
+    expect(prisma.requirementPayoutTermChange.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ skip: 160, take: 20 }),
+    );
+    expect(prisma.agency.findUnique).not.toHaveBeenCalled();
+    expect(out).toEqual({ items: [], total: 3, page: 9, pageSize: 20 });
+  });
+
+  it('a holder not found in the agency shows no name', async () => {
+    const { prisma, svc } = setup([changeRow({ userId: 'gone' })]);
+    prisma.agency.findUnique.mockResolvedValue({ users: [], vendors: [] });
+    const out = await svc.changes(caller('BOSS'), 'r1', page);
+    expect(out.items[0]?.user).toBeNull();
   });
 });

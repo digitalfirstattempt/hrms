@@ -14,7 +14,7 @@ const AGENCY = '00000000-0000-4000-8000-000000000001';
 const day = (d: string) => new Date(`${d}T00:00:00.000Z`);
 const MOVER = { id: 'mover', agencyId: AGENCY };
 
-/** Joined 1 Nov 2026, dropped 20 Nov 2026 (day 19); the payout's period ends on 30 Jan 2027 (90 days). */
+/** Joined 1 Nov 2026, dropped 20 Nov 2026 (day 19); the case's 90-day period ends on 30 Jan 2027. */
 const PLACEMENT = {
   joiningId: 'j1',
   joiningDay: '2026-11-01',
@@ -54,11 +54,10 @@ describe('presetDropLiability (T-2367)', () => {
         recordedBy: MOVER,
       }),
     ).toEqual({ status: 'PROPOSED', liabilityId: 'l1' });
-    // The joining's live payout with a period; a cancelled one carries no liability.
+    // The joining's live payout, whatever period it stored; a cancelled one carries no liability.
     expect(raw.vendorPayout.findFirst.mock.calls[0]?.[0].where).toEqual({
       joiningId: 'j1',
       status: { not: 'CANCELLED' },
-      replacementEndsOn: { not: null },
     });
     expect(
       raw.vendorPayout.findFirst.mock.calls[0]?.[0].select.liabilities,
@@ -78,7 +77,7 @@ describe('presetDropLiability (T-2367)', () => {
     });
   });
 
-  it("Pro rata proposes the share not served over the payout's own period", async () => {
+  it("Pro rata proposes the share not served over the case's period", async () => {
     const { tx } = fakeTx();
     await presetDropLiability(tx, {
       rule: 'PRO_RATA',
@@ -115,7 +114,7 @@ describe('presetDropLiability (T-2367)', () => {
     expect(vi.mocked(recordLiability).mock.calls[0]?.[1].daysServed).toBe(0);
   });
 
-  it("a drop the day after the payout's stored end, or later, owes nothing (T-2439, D-22439)", async () => {
+  it("a drop the day after the period's end, or later, owes nothing (T-2439, D-22439)", async () => {
     for (const dropDay of ['2027-01-31', '2027-02-10']) {
       const { tx } = fakeTx();
       expect(
@@ -129,7 +128,7 @@ describe('presetDropLiability (T-2367)', () => {
     expect(recordLiability).not.toHaveBeenCalled();
   });
 
-  it('a drop on the stored end day is inside the period and applies the rule (T-2439, D-22439)', async () => {
+  it('a drop on the end day is inside the period and applies the rule (T-2439, D-22439)', async () => {
     const { tx } = fakeTx();
     expect(
       await presetDropLiability(tx, {
@@ -145,7 +144,7 @@ describe('presetDropLiability (T-2367)', () => {
     });
   });
 
-  it('a drop the day before the stored end applies the rule', async () => {
+  it('a drop the day before the end applies the rule', async () => {
     const { tx } = fakeTx();
     await presetDropLiability(tx, {
       rule: 'ZERO',
@@ -167,10 +166,28 @@ describe('presetDropLiability (T-2367)', () => {
     expect(recordLiability).not.toHaveBeenCalled();
   });
 
-  it('no vendor payout, one with no period, or a live liability already: nothing', async () => {
+  it("uses the case's period, not a shorter or missing stored one, so the case and the liability agree (the payout audit)", async () => {
+    // The payout stored 10 days (ends 11 Nov) or none; the case opened on the job's 90 days.
+    for (const replacementEndsOn of [day('2026-11-11'), null]) {
+      vi.mocked(recordLiability).mockClear();
+      const { tx } = fakeTx({ id: 'p1', replacementEndsOn, liabilities: [] });
+      expect(
+        await presetDropLiability(tx, {
+          rule: 'PRO_RATA',
+          placement: PLACEMENT,
+          recordedBy: MOVER,
+        }),
+      ).toEqual({ status: 'PROPOSED', liabilityId: 'l1' });
+      expect(vi.mocked(recordLiability).mock.calls[0]?.[1]).toMatchObject({
+        daysServed: 19,
+        periodDays: 90,
+      });
+    }
+  });
+
+  it('no vendor payout, or a live liability already: nothing', async () => {
     const cases = [
       null,
-      { id: 'p1', replacementEndsOn: null, liabilities: [] },
       {
         id: 'p1',
         replacementEndsOn: day('2027-01-30'),

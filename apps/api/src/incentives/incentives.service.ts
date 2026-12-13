@@ -13,18 +13,12 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { incentiveScope } from '../common/data-scope.js';
-import {
-  fromDbDate,
-  indiaDay,
-  monthLabel,
-  toDbDate,
-} from '../common/date-only.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ListIncentivesQuery } from './dto/list-incentives.query.js';
 import type { PayIncentiveDto } from './dto/pay-incentive.dto.js';
@@ -41,6 +35,7 @@ import { createNotifications } from '../common/create-notifications.js';
 import type { EarningsSummaryResponse } from '../common/earnings.response.js';
 import { emptyBuckets } from '../vendor-payouts/payout-earnings.js';
 import { addIncentive, invoicePaid } from './incentive-earnings.js';
+import { incentiveApprovedMessage } from '../notifications/incentive-notices.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'agencyId'>;
 
@@ -90,6 +85,7 @@ export function incentiveSelect(caller: Caller) {
     ratePaise: true,
     ...(canSeeRequirementFee(caller.role) && { feePaise: true }),
     joiningCount: true,
+    topUpSeq: true,
     amountPaise: true,
     dueOn: true,
     receiptOn: true,
@@ -338,7 +334,14 @@ export class IncentivesService {
           userId: found.recipientId,
           kind: 'INCENTIVE_APPROVED',
           month: fromDbDate(found.month).slice(0, 7),
-          message: `${caller.name} approved your incentive of ${formatRupees(found.amountPaise)} (${found.ruleName}, ${monthLabel(fromDbDate(found.month).slice(0, 7))}).`,
+          message: incentiveApprovedMessage({
+            approverName: caller.name,
+            code: found.code,
+            amountPaise: found.amountPaise,
+            ruleName: found.ruleName,
+            month: fromDbDate(found.month).slice(0, 7),
+            candidate: found.joining?.submission.candidate ?? null,
+          }),
         },
       ]);
     });
@@ -484,6 +487,14 @@ export class IncentivesService {
         approvedAt: true,
         paidVia: true,
         heldAt: true,
+        code: true,
+        joining: {
+          select: {
+            submission: {
+              select: { candidate: { select: { code: true, name: true } } },
+            },
+          },
+        },
       },
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
