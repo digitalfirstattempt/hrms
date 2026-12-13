@@ -1,4 +1,6 @@
 import {
+  INVOICE_STATUSES,
+  type InvoiceStatus,
   JOINING_STATUSES,
   STAGES,
   type JoiningStatus,
@@ -63,6 +65,51 @@ export class JoiningPayoutHold {
   /** Why: the vendor payout's hold reason, else the incentive's; null when nothing is held. */
   @ApiProperty({ type: String, nullable: true })
   reason: string | null;
+}
+
+/** The in-force invoice line of a joining (T-2464, D-22464a): its invoice, derived, never stored. */
+export class JoiningBilling {
+  @ApiProperty({ format: 'uuid' })
+  invoiceId: string;
+
+  /** The statutory invoice number, `FA/26-27/0001`. */
+  @ApiProperty()
+  invoiceNumber: string;
+
+  @ApiProperty({ enum: INVOICE_STATUSES })
+  invoiceStatus: InvoiceStatus;
+}
+
+/** The dropped placement this joining replaces (T-2464): the original joining of its replacement case. */
+export class JoiningReplacementFor {
+  @ApiProperty({ format: 'uuid' })
+  joiningId: string;
+
+  @ApiProperty()
+  candidateName: string;
+}
+
+/**
+ * The money of one joining for leadership and Accounts (T-2464, D-22464a), the same numbers as
+ * `GET /joinings/:id/payouts`: the client fee, the latest live vendor payout, the sum of the live incentives, and the
+ * payment terms the invoice is due after.
+ */
+export class JoiningAmounts {
+  /** The client fee in integer paise (`expectedAmount`); null when it cannot be priced yet. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  clientFeePaise: number | null;
+
+  /** The latest vendor payout that is not cancelled, amount plus adjustment, integer paise; null when there is none. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  vendorPayoutPaise: number | null;
+
+  /** The sum of the joining's pending, approved and paid incentives, integer paise; 0 when there is none. */
+  @ApiProperty({ type: 'integer' })
+  incentivePaise: number;
+
+  /** The days the invoice is due after: the JD's payment terms copied at Joined, else the client's credit days. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  paymentTermsDays: number | null;
 }
 
 /** The joining date of a selected candidate, and the body of create and update. */
@@ -207,6 +254,21 @@ export class JoiningResponse {
    */
   @ApiPropertyOptional({ type: JoiningPayoutHold })
   payoutHold?: JoiningPayoutHold;
+
+  /** The invoice this placement is on (T-2464): its in-force line (not archived, invoice not void); null when not billed. */
+  @ApiProperty({ type: JoiningBilling, nullable: true })
+  billing: JoiningBilling | null;
+
+  /** The placement this joining replaces, through a replacement case (T-2464); null when it replaces none. */
+  @ApiProperty({ type: JoiningReplacementFor, nullable: true })
+  replacementFor: JoiningReplacementFor | null;
+
+  /**
+   * The joining's money (T-2464, D-22464a). Left out (never null) for a role outside `JOINING_PAYOUT_ALL_ROLES`, like
+   * the client fee on `GET /joinings/:id/payouts`.
+   */
+  @ApiPropertyOptional({ type: JoiningAmounts })
+  amounts?: JoiningAmounts;
 
   /** Who moved the candidate to Joined and when (T-2361); null unless at Joined now. */
   @ApiProperty({ type: JoiningConfirmation, nullable: true })

@@ -20587,6 +20587,24 @@ export interface components {
             incentiveHeld: boolean;
             reason: string | null;
         };
+        JoiningBilling: {
+            /** Format: uuid */
+            invoiceId: string;
+            invoiceNumber: string;
+            /** @enum {string} */
+            invoiceStatus: "ISSUED" | "VOID";
+        };
+        JoiningReplacementFor: {
+            /** Format: uuid */
+            joiningId: string;
+            candidateName: string;
+        };
+        JoiningAmounts: {
+            clientFeePaise: number | null;
+            vendorPayoutPaise: number | null;
+            incentivePaise: number;
+            paymentTermsDays: number | null;
+        };
         JoiningConfirmation: {
             by: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -20633,6 +20651,9 @@ export interface components {
             previousStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
             replacementRequired: boolean | null;
             payoutHold?: components["schemas"]["JoiningPayoutHold"];
+            billing: components["schemas"]["JoiningBilling"] | null;
+            replacementFor: components["schemas"]["JoiningReplacementFor"] | null;
+            amounts?: components["schemas"]["JoiningAmounts"];
             joinedConfirmation: components["schemas"]["JoiningConfirmation"] | null;
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -45678,6 +45699,7 @@ export interface operations {
                 replacementChoice?: boolean;
                 joined?: boolean;
                 dropped?: boolean;
+                billed?: boolean;
                 status?: "SCHEDULED" | "JOINED" | "ACTIVE" | "NOT_JOINED" | "DROPPED";
             };
             header?: never;

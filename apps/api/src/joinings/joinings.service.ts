@@ -64,6 +64,8 @@ import type { JoiningCountsResponse } from './dto/joining-counts.response.js';
 import type { JoiningPayoutsResponse } from './dto/joining-payouts.response.js';
 import {
   JOINING_INCENTIVES_MAX,
+  LIVE_INCENTIVE_STATUSES,
+  shapeJoiningAmounts,
   shapePayouts,
   type FeePiece,
 } from './joining-payouts.js';
@@ -76,6 +78,7 @@ import {
 } from '../vendor-payouts/payout-sync.js';
 import type { CreateJoiningDto } from './dto/create-joining.dto.js';
 import type {
+  JoiningAmounts,
   JoiningBillingDaysResponse,
   JoiningChangePage,
   JoiningPage,
@@ -174,6 +177,15 @@ export const ALREADY_BILLED =
 
 const PERSON = { select: { id: true, name: true } } as const;
 
+/**
+ * An invoice line in force (T-2464, D-22464a): not archived, on an invoice that is not void. A placement with one is
+ * billed: the Billed badge and filter read it, and its billing days can no longer change (`ALREADY_BILLED`).
+ */
+export const IN_FORCE_INVOICE_LINE = {
+  archivedAt: null,
+  invoice: { status: { not: 'VOID' } },
+} satisfies Prisma.InvoiceLineWhereInput;
+
 /** The joining columns its client fee is priced from (T-2366): the raise's `JOINING_SELECT` fee part, nothing more. */
 export const PAYOUT_FEE_SELECT = {
   ...JOINING_FEE_SELECT,
@@ -191,6 +203,31 @@ export const PAYOUT_FEE_SELECT = {
               sourcingFeeBasisPoints: true,
               sourcingFeeCtcBasis: true,
               feeCtcBasis: true,
+            },
+          },
+        },
+      },
+    },
+  },
+} satisfies Prisma.JoiningSelect;
+
+/**
+ * The joining columns the list amounts read (T-2464, D-22464a): the payout fee columns, the id, and the client's credit
+ * days for the payment terms (`creditDaysFor`'s rule without the agency default). Read for `canSeeAllJoiningPayouts`.
+ */
+export const AMOUNTS_FEE_SELECT = {
+  id: true,
+  ...JOINING_FEE_SELECT,
+  submission: {
+    select: {
+      requirement: {
+        select: {
+          ...REQUIREMENT_FEE_SELECT,
+          client: {
+            select: {
+              ...PAYOUT_FEE_SELECT.submission.select.requirement.select.client
+                .select,
+              creditDays: true,
             },
           },
         },
@@ -241,6 +278,24 @@ export function joiningSelect(caller: Pick<Caller, 'role'>) {
     activeSince: true,
     droppedOn: true,
     billingDays: true,
+    /** The in-force invoice line, if any (T-2464): one row, its invoice only. */
+    invoiceLines: {
+      where: IN_FORCE_INVOICE_LINE,
+      select: { invoice: { select: { id: true, number: true, status: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 1,
+    },
+    /** The dropped placement this joining replaces (T-2464): its id and candidate's name. */
+    replacementFor: {
+      select: {
+        originalJoining: {
+          select: {
+            id: true,
+            submission: { select: { candidate: { select: { name: true } } } },
+          },
+        },
+      },
+    },
     submission: {
       select: {
         ...SUBMISSION_BRIEF_SELECT,
@@ -320,6 +375,8 @@ type JoiningExtras = {
   replacementCases: Set<string>;
   /** The hold reason of a held incentive, by joining id; null when the payouts are not read (D-22362). */
   heldIncentives: Map<string, string | null> | null;
+  /** The money of each joining (T-2464, D-22464a); null when the caller may not see it: the key is left out. */
+  amounts: Map<string, JoiningAmounts> | null;
 };
 
 /**
@@ -367,6 +424,8 @@ function toResponse(
     submission,
     rateSnapshotAt,
     rateReplacementDays,
+    invoiceLines,
+    replacementFor,
     ...row
   }: JoiningRow,
   caller: Caller,
@@ -405,6 +464,8 @@ function toResponse(
   const droppedOn = fromDbDate(row.droppedOn);
   const joiningDay = fromDbDate(row.joiningDate) as string;
   const payout = extras.payouts?.get(row.id);
+  const invoice = invoiceLines.at(0)?.invoice ?? null;
+  const amounts = extras.amounts?.get(row.id);
   return {
     ...row,
     replacementDays: seesDays ? replacementDays : null,
@@ -417,6 +478,21 @@ function toResponse(
           }),
         }
       : {}),
+    billing: invoice
+      ? {
+          invoiceId: invoice.id,
+          invoiceNumber: invoice.number,
+          invoiceStatus: invoice.status,
+        }
+      : null,
+    replacementFor: replacementFor
+      ? {
+          joiningId: replacementFor.originalJoining.id,
+          candidateName:
+            replacementFor.originalJoining.submission.candidate.name,
+        }
+      : null,
+    ...(amounts ? { amounts } : {}),
     previousStage: dropped
       ? (extras.previousStages.get(brief.id) ?? null)
       : null,
@@ -561,6 +637,12 @@ export function joiningsWhere(
   // The Dropped tab (T-2362, D-22362): every placement at Dropped now, before or after joining.
   if (query.dropped) filters.push({ submission: { stage: 'DROPPED' } });
   if (query.status) filters.push(statusFilter(query.status));
+  // Billed or not (T-2464, D-22464a): an in-force invoice line, the rule of the `ALREADY_BILLED` guard.
+  if (query.billed === true) {
+    filters.push({ invoiceLines: { some: IN_FORCE_INVOICE_LINE } });
+  } else if (query.billed === false) {
+    filters.push({ invoiceLines: { none: IN_FORCE_INVOICE_LINE } });
+  }
   if (query.clientId) {
     filters.push({
       submission: { requirement: { clientId: query.clientId } },
@@ -812,6 +894,7 @@ export class JoiningsService {
       );
     }
     return {
+      amounts: await this.amounts(caller, rows),
       confirmations: new Map(
         moves.map((m) => [
           m.submissionId,
@@ -823,6 +906,74 @@ export class JoiningsService {
       replacementCases: new Set(cases.map((c) => c.originalJoiningId)),
       heldIncentives,
     };
+  }
+
+  /**
+   * The money of a page of joinings (T-2464, D-22464a), the numbers `GET /joinings/:id/payouts` gives, for
+   * `canSeeAllJoiningPayouts` only (null otherwise, so the key is left out). Three reads bounded by the page ids, never
+   * one per row: the fee columns, the latest vendor payout not cancelled (`payoutVendorScope`) and the sum of the live
+   * incentives (`payoutIncentiveScope`); the client terms in force today are read once per distinct client.
+   */
+  private async amounts(
+    caller: Caller,
+    rows: JoiningRow[],
+  ): Promise<Map<string, JoiningAmounts> | null> {
+    if (!canSeeAllJoiningPayouts(caller.role)) return null;
+    if (rows.length === 0) return new Map();
+    const ids = rows.map((row) => row.id);
+    const [feeRows, vendorPayouts, incentives] = await Promise.all([
+      this.prisma.joining.findMany({
+        where: { id: { in: ids } },
+        select: AMOUNTS_FEE_SELECT,
+      }),
+      this.prisma.vendorPayout.findMany({
+        where: {
+          AND: [
+            { joiningId: { in: ids } },
+            { status: { not: 'CANCELLED' } },
+            payoutVendorScope(caller),
+          ],
+        },
+        distinct: ['joiningId'],
+        orderBy: [{ joiningId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        select: { joiningId: true, amountPaise: true, adjustmentPaise: true },
+      }),
+      this.prisma.incentive.groupBy({
+        by: ['joiningId'],
+        where: {
+          AND: [
+            { joiningId: { in: ids } },
+            { status: { in: [...LIVE_INCENTIVE_STATUSES] } },
+            payoutIncentiveScope(caller),
+          ],
+        },
+        _sum: { amountPaise: true },
+      }),
+    ]);
+    const terms = await this.revisions.applyInForce(
+      feeRows.map((row) => row.submission.requirement.client),
+      indiaDay(new Date()),
+    );
+    const payouts = new Map(vendorPayouts.map((p) => [p.joiningId, p]));
+    const sums = new Map(
+      incentives.map((i) => [i.joiningId, i._sum.amountPaise ?? 0]),
+    );
+    return new Map(
+      feeRows.map((row) => {
+        const { client } = row.submission.requirement;
+        const input = joiningFeeInput(row, terms.get(client.id) ?? null);
+        return [
+          row.id,
+          shapeJoiningAmounts({
+            clientFeePaise: expectedAmount(input).amountPaise,
+            paymentTermsDays: input.paymentTermsDays,
+            clientCreditDays: client.creditDays,
+            vendorPayout: payouts.get(row.id) ?? null,
+            incentivePaise: sums.get(row.id) ?? 0,
+          }),
+        ];
+      }),
+    );
   }
 
   /**
@@ -1089,7 +1240,7 @@ export class JoiningsService {
             requirement: { select: { client: { select: { feeModel: true } } } },
           },
         },
-        _count: { select: { invoiceLines: { where: { archivedAt: null } } } },
+        _count: { select: { invoiceLines: { where: IN_FORCE_INVOICE_LINE } } },
       },
     });
     if (!current) throw new NotFoundException(NOT_FOUND);
@@ -1107,7 +1258,7 @@ export class JoiningsService {
         where: {
           id,
           billingDays: current.billingDays,
-          invoiceLines: { none: { archivedAt: null } },
+          invoiceLines: { none: IN_FORCE_INVOICE_LINE },
         },
         data: { billingDays: dto.billingDays },
       });

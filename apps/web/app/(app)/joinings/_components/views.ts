@@ -1,4 +1,5 @@
-import { STAGE_LABEL, VENDOR_PAYOUT_STATUS_LABEL, isMonth } from "@fa/shared";
+import { STAGE_LABEL, VENDOR_PAYOUT_STATUS_LABEL, canAccess, canWriteInvoices, findNavItem, isMonth, type Role } from "@fa/shared";
+import { createInvoiceHref, invoiceHref } from "@/lib/invoice-links";
 import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear, mondayOf, shiftDay, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { listParamsUrl } from "@/lib/list-params";
@@ -104,8 +105,9 @@ export function replacementDaysLabel(daysLeft: number): string {
   return `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
 }
 
-/** The ten cells of one row of the Joined tab (T-2361), as text; a missing value is a dash. */
+/** The cells of one row of the Joined tab (T-2361; the last working day T-2464), as text; a missing value is a dash. */
 export type JoinedRow = {
+  lastWorkingDay: string;
   candidate: string;
   client: string;
   jd: string;
@@ -130,6 +132,7 @@ export function joinedRow(joining: Joining): JoinedRow {
     jd: submission.requirement.title,
     source: vendor ? `Vendor ${vendor.name} · Recruiter ${recruiter.name}` : `Recruiter ${recruiter.name}`,
     joiningDate: formatBusinessDate(joining.joiningDate),
+    lastWorkingDay: formatBusinessDate(joining.lastWorkingDay),
     employeeCode: joining.employeeCode ?? "—",
     ctc: joining.annualCtcPaise === null ? "—" : formatPaise(joining.annualCtcPaise),
     replacementPeriod: replacementDays === null ? "—" : `${replacementDays} ${replacementDays === 1 ? "day" : "days"}`,
@@ -172,4 +175,69 @@ export function droppedRow(joining: Joining): DroppedRow {
     replacementRequired: replacementRequired === null ? "—" : replacementRequired ? "Yes" : "No",
     payoutHold: !payoutHold ? "—" : held.length === 0 ? "Not held" : `${held.join(" and ")} held${payoutHold.reason ? `: ${payoutHold.reason}` : ""}`,
   };
+}
+
+/** The Billed filter in `?billed=` (T-2464): billed or not billed; anything else is both. */
+export const BILLED_FILTERS = ["billed", "unbilled"] as const;
+export type BilledFilter = (typeof BILLED_FILTERS)[number];
+
+export function billedFilter(value: string | null): BilledFilter | null {
+  return BILLED_FILTERS.find((f) => f === value) ?? null;
+}
+
+/** The `billed` query of `GET /joinings` for the filter: true, false, or left out (null). */
+export function billedQuery(filter: BilledFilter | null): boolean | null {
+  return filter === null ? null : filter === "billed";
+}
+
+/** Whether this role opens the invoices module (Owner, Manager, Accounts): the Billed badge links there (T-2464). */
+export function opensInvoices(role: Role): boolean {
+  const item = findNavItem("invoices", role);
+  return item !== undefined && canAccess(role, item);
+}
+
+/** The invoice row action of a joining (T-2464): View invoice when billed, Raise invoice for a joined placement not billed. */
+export type InvoiceAction = { kind: "view" | "raise"; label: string; href: string };
+
+/**
+ * View invoice for a billed placement, to a role that opens invoices; Raise invoice for a placement at Joined (Active
+ * included) on no invoice, to a role that raises invoices (`canWriteInvoices`), opening the raise sheet with it ticked.
+ * Null otherwise. The API decides again.
+ */
+export function invoiceAction(joining: Joining, role: Role): InvoiceAction | null {
+  if (joining.billing) {
+    return opensInvoices(role) ? { kind: "view", label: "View invoice", href: invoiceHref(joining.billing.invoiceId) } : null;
+  }
+  const joined = joining.status === "JOINED" || joining.status === "ACTIVE";
+  if (!joined || !canWriteInvoices(role)) return null;
+  return { kind: "raise", label: "Raise invoice", href: createInvoiceHref({ joiningId: joining.id, candidate: joining.submission.candidate }) };
+}
+
+/** The money cells of a Joined row (T-2464), as text: null when the API left `amounts` out for the role. */
+export type JoinedAmounts = { clientFee: string; vendor: string; recruiter: string; paymentDays: string };
+
+export function joinedAmounts(joining: Joining): JoinedAmounts | null {
+  const { amounts } = joining;
+  if (!amounts) return null;
+  const money = (paise: number | null) => (paise === null ? "—" : formatPaise(paise));
+  const days = amounts.paymentTermsDays;
+  return {
+    clientFee: money(amounts.clientFeePaise),
+    vendor: money(amounts.vendorPayoutPaise),
+    recruiter: money(amounts.incentivePaise),
+    paymentDays: days === null ? "—" : `${days} ${days === 1 ? "day" : "days"}`,
+  };
+}
+
+/**
+ * The terms line of the joining sheet (T-2464): the replacement period and the payment days the invoice is due after,
+ * each only when the API sends it to the role; null when neither is known.
+ */
+export function joiningTermsLine(joining: Joining): string | null {
+  const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+  const parts = [
+    joining.replacementDays === null ? null : `Replacement period ${days(joining.replacementDays)}`,
+    joining.amounts?.paymentTermsDays == null ? null : `Payment due ${days(joining.amounts.paymentTermsDays)} after the invoice`,
+  ].filter((p) => p !== null);
+  return parts.length === 0 ? null : parts.join(" · ");
 }

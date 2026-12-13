@@ -1,7 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Joining } from "./queries";
 import type { JoiningCounts } from "./queries";
-import { JOINING_KPIS, droppedRow, joinedRow, joiningKpiValue, joiningView, joiningsFilter, joiningsKpiHref, replacementDaysLabel } from "./views";
+import {
+  JOINING_KPIS,
+  billedFilter,
+  billedQuery,
+  droppedRow,
+  invoiceAction,
+  joinedAmounts,
+  joinedRow,
+  joiningKpiValue,
+  joiningTermsLine,
+  joiningView,
+  joiningsFilter,
+  joiningsKpiHref,
+  opensInvoices,
+  replacementDaysLabel,
+} from "./views";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -104,6 +119,7 @@ describe("the Joined tab (T-2361)", () => {
     ({
       id: "j",
       joiningDate: "2026-11-02",
+      lastWorkingDay: "2026-10-31",
       annualCtcPaise: 120_000_000,
       employeeCode: "EMP-0042",
       replacementDays: 90,
@@ -127,6 +143,7 @@ describe("the Joined tab (T-2361)", () => {
       jd: "Developer",
       source: "Vendor Deepa Staffing · Recruiter Deepa R",
       joiningDate: "2 Nov 2026",
+      lastWorkingDay: "31 Oct 2026",
       employeeCode: "EMP-0042",
       ctc: "₹12,00,000",
       replacementPeriod: "90 days",
@@ -136,7 +153,8 @@ describe("the Joined tab (T-2361)", () => {
   });
 
   it("shows a dash for a missing EMP ID, CTC, replacement period and confirmation", () => {
-    const row = joinedRow(joining({ employeeCode: null, annualCtcPaise: null, replacementDays: null, joinedConfirmation: null }));
+    const row = joinedRow(joining({ employeeCode: null, annualCtcPaise: null, replacementDays: null, joinedConfirmation: null, lastWorkingDay: null }));
+    expect(row.lastWorkingDay).toBe("—");
     expect(row.employeeCode).toBe("—");
     expect(row.ctc).toBe("—");
     expect(row.replacementPeriod).toBe("—");
@@ -329,5 +347,100 @@ describe("the Dropped tab (T-2362)", () => {
     const hidden = joining();
     delete hidden.payoutHold;
     expect(droppedRow(hidden).payoutHold).toBe("—");
+  });
+});
+
+describe("billed filter (T-2464)", () => {
+  it("reads billed and unbilled, anything else is both", () => {
+    expect(billedFilter("billed")).toBe("billed");
+    expect(billedFilter("unbilled")).toBe("unbilled");
+    expect(billedFilter(null)).toBeNull();
+    expect(billedFilter("")).toBeNull();
+    expect(billedFilter("BILLED")).toBeNull();
+    expect(billedFilter("true")).toBeNull();
+  });
+
+  it("sends billed=true, billed=false or no billed key", () => {
+    expect(billedQuery("billed")).toBe(true);
+    expect(billedQuery("unbilled")).toBe(false);
+    expect(billedQuery(null)).toBeNull();
+  });
+});
+
+describe("invoice action and amounts (T-2464)", () => {
+  const BILLING = { invoiceId: "inv-1", invoiceNumber: "FA/26-27/0007", invoiceStatus: "ISSUED" as const };
+  const joining = (over: Partial<Joining> = {}): Joining =>
+    ({
+      id: "j-1",
+      status: "JOINED",
+      billing: null,
+      replacementFor: null,
+      replacementDays: 90,
+      submission: {
+        id: "s",
+        stage: "JOINED",
+        candidate: { id: "c", code: 1, name: "Deepa", currentCompany: null },
+        requirement: { id: "r", code: 1, title: "Developer", client: { id: "cl", name: "Deepa Pvt Ltd" } },
+      },
+      ...over,
+    }) as Joining;
+
+  it("opens invoices for the Owner, a Manager and Accounts only", () => {
+    expect((["BOSS", "MANAGER", "TL", "RECRUITER", "ACCOUNTS"] as const).filter(opensInvoices)).toEqual(["BOSS", "MANAGER", "ACCOUNTS"]);
+  });
+
+  it.each(["BOSS", "MANAGER", "ACCOUNTS"] as const)("gives a %s View invoice on a billed placement, to its invoice", (role) => {
+    expect(invoiceAction(joining({ billing: BILLING }), role)).toEqual({ kind: "view", label: "View invoice", href: "/invoices?open=inv-1" });
+  });
+
+  it.each(["BOSS", "ACCOUNTS"] as const)("gives a %s Raise invoice on a joined placement not billed, with it ticked", (role) => {
+    const action = invoiceAction(joining(), role);
+    expect(action?.kind).toBe("raise");
+    const url = new URL(action?.href ?? "", "http://x");
+    expect(url.pathname).toBe("/invoices");
+    expect(url.searchParams.get("new")).toBe("1");
+    expect(url.searchParams.get("billJoining")).toBe("j-1");
+    expect(url.searchParams.get("billCandidate")).toBe("Deepa");
+  });
+
+  it("raises for an Active placement too, never for one Pending, Dropped or Not joined", () => {
+    expect(invoiceAction(joining({ status: "ACTIVE" }), "BOSS")?.kind).toBe("raise");
+    for (const status of ["SCHEDULED", "DROPPED", "NOT_JOINED"] as const) {
+      expect(invoiceAction(joining({ status }), "BOSS")).toBeNull();
+    }
+  });
+
+  it("gives a Manager no Raise: only the invoice writers raise", () => {
+    expect(invoiceAction(joining(), "MANAGER")).toBeNull();
+  });
+
+  it.each(["TL", "RECRUITER"] as const)("gives a %s no invoice action, billed or not", (role) => {
+    expect(invoiceAction(joining(), role)).toBeNull();
+    expect(invoiceAction(joining({ billing: BILLING }), role)).toBeNull();
+  });
+
+  it("formats the money in rupees, keeps 0 as ₹0 and a missing amount as a dash", () => {
+    expect(
+      joinedAmounts(joining({ amounts: { clientFeePaise: 12_000_000, vendorPayoutPaise: 1_000_000, incentivePaise: 0, paymentTermsDays: 30 } })),
+    ).toEqual({ clientFee: "₹1,20,000", vendor: "₹10,000", recruiter: "₹0", paymentDays: "30 days" });
+    expect(
+      joinedAmounts(joining({ amounts: { clientFeePaise: null, vendorPayoutPaise: null, incentivePaise: 50, paymentTermsDays: null } })),
+    ).toEqual({ clientFee: "—", vendor: "—", recruiter: "₹0.50", paymentDays: "—" });
+    expect(joinedAmounts(joining({ amounts: { clientFeePaise: 0, vendorPayoutPaise: 0, incentivePaise: 0, paymentTermsDays: 1 } }))?.paymentDays).toBe("1 day");
+  });
+
+  it("gives no amounts when the API left the key out for the role", () => {
+    expect(joinedAmounts(joining())).toBeNull();
+  });
+
+  it("words the sheet's terms line from what the role is sent", () => {
+    expect(joiningTermsLine(joining({ amounts: { clientFeePaise: null, vendorPayoutPaise: null, incentivePaise: 0, paymentTermsDays: 45 } }))).toBe(
+      "Replacement period 90 days · Payment due 45 days after the invoice",
+    );
+    expect(joiningTermsLine(joining())).toBe("Replacement period 90 days");
+    expect(joiningTermsLine(joining({ replacementDays: null }))).toBeNull();
+    expect(joiningTermsLine(joining({ replacementDays: 1, amounts: { clientFeePaise: null, vendorPayoutPaise: null, incentivePaise: 0, paymentTermsDays: 1 } }))).toBe(
+      "Replacement period 1 day · Payment due 1 day after the invoice",
+    );
   });
 });
