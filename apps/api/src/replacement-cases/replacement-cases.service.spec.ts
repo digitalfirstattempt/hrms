@@ -12,6 +12,7 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   cancelReplacementPayout,
+  originalPayoutStands,
   releaseDropHold,
 } from '../vendor-payouts/payout-sync.js';
 import {
@@ -28,6 +29,7 @@ import {
 vi.mock('../vendor-payouts/payout-sync.js', () => ({
   releaseDropHold: vi.fn(),
   cancelReplacementPayout: vi.fn(),
+  originalPayoutStands: vi.fn(),
 }));
 vi.mock('../incentives/incentive-sync.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -227,6 +229,7 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       liveOriginal?: number;
       updated?: number;
       payoutsRestored?: number;
+      originalPayout?: boolean;
       incentivesRestored?: number;
     } = {},
   ) {
@@ -243,6 +246,9 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       .mockReset()
       .mockResolvedValue(over.payoutsRestored ?? 0);
     vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(originalPayoutStands)
+      .mockReset()
+      .mockResolvedValue(over.originalPayout ?? false);
     vi.mocked(releaseIncentiveHold)
       .mockReset()
       .mockResolvedValue(over.incentivesRestored ?? 0);
@@ -303,8 +309,11 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     expect(lapseReplacementIncentives).not.toHaveBeenCalled();
   });
 
-  it('closes the case FULFILLED with the replacement and cancels its payout only when the original payout is restored', async () => {
-    const { service, tx } = linkMock({ payoutsRestored: 1 });
+  it('closes the case FULFILLED with the replacement and cancels its payout when the restored original stands (held, unchanged)', async () => {
+    const { service, tx } = linkMock({
+      payoutsRestored: 1,
+      originalPayout: true,
+    });
     await service.link(caller(), 'case1', 'j2', NOW);
     expect(tx.replacementCase.updateMany).toHaveBeenCalledWith({
       where: { id: 'case1', status: 'OPEN' },
@@ -315,9 +324,31 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
         closedAt: NOW,
       },
     });
+    expect(releaseDropHold).toHaveBeenCalledWith(tx, { joiningId: 'j1' }, 'me');
+    // Asked after the release, so a payout restored just now counts.
+    expect(vi.mocked(releaseDropHold).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(originalPayoutStands).mock.invocationCallOrder[0],
+    );
+    expect(originalPayoutStands).toHaveBeenCalledWith(tx, 'j1');
     expect(cancelReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
-    const again = linkMock({ payoutsRestored: 0 });
-    await again.service.link(caller(), 'case1', 'j2', NOW);
+  });
+
+  it('cancels the replacement payout when the original was paid before the drop: nothing restored, yet it stands (no double pay)', async () => {
+    const { service, tx } = linkMock({
+      payoutsRestored: 0,
+      originalPayout: true,
+    });
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(cancelReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
+  });
+
+  it('keeps the replacement payout when the original does not stand (cancelled, or taken back by an approved liability, or none)', async () => {
+    const { service } = linkMock({
+      payoutsRestored: 0,
+      originalPayout: false,
+    });
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(originalPayoutStands).toHaveBeenCalled();
     expect(cancelReplacementPayout).not.toHaveBeenCalled();
   });
 
@@ -526,6 +557,7 @@ describe('ReplacementCasesService: a cancelled case keeps the incentive as it is
     };
     vi.mocked(releaseDropHold).mockReset().mockResolvedValue(0);
     vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(originalPayoutStands).mockReset().mockResolvedValue(false);
     vi.mocked(releaseIncentiveHold).mockReset().mockResolvedValue(0);
     vi.mocked(lapseReplacementIncentives).mockReset().mockResolvedValue(1);
     const db = prisma as unknown as Record<string, Record<string, unknown>>;
@@ -651,6 +683,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
     };
     vi.mocked(releaseDropHold).mockReset().mockResolvedValue(0);
     vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(originalPayoutStands).mockReset().mockResolvedValue(false);
     vi.mocked(releaseIncentiveHold).mockReset().mockResolvedValue(0);
     vi.mocked(lapseReplacementIncentives).mockReset().mockResolvedValue(1);
     return {
@@ -1061,10 +1094,11 @@ describe('ReplacementCasesService branches (r2-20)', () => {
       expect(releaseIncentiveHold).not.toHaveBeenCalled();
     });
 
-    it('releases the drop hold of the original, and cancels the replacement payout only when one was restored', async () => {
+    it('releases the drop hold of the original, and cancels the replacement payout only when the original stands, not on the release count', async () => {
       const { prisma, tx, service } = setup();
       prisma.joining.findFirst.mockResolvedValue(joined);
       vi.mocked(releaseDropHold).mockResolvedValue(2);
+      vi.mocked(originalPayoutStands).mockResolvedValue(true);
       await service.link(caller(), 'case1', 'j2', NOW);
       expect(releaseDropHold).toHaveBeenCalledWith(
         tx,
@@ -1077,8 +1111,15 @@ describe('ReplacementCasesService branches (r2-20)', () => {
         { joiningId: 'j1' },
         'me',
       );
+      // Nothing restored but the original stands (paid before the drop): still cancelled.
       vi.mocked(cancelReplacementPayout).mockClear();
       vi.mocked(releaseDropHold).mockResolvedValue(0);
+      await service.link(caller(), 'case1', 'j2', NOW);
+      expect(cancelReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
+      // A hold lifted but the original does not stand: the replacement keeps its own.
+      vi.mocked(cancelReplacementPayout).mockClear();
+      vi.mocked(releaseDropHold).mockResolvedValue(1);
+      vi.mocked(originalPayoutStands).mockResolvedValue(false);
       await service.link(caller(), 'case1', 'j2', NOW);
       expect(cancelReplacementPayout).not.toHaveBeenCalled();
     });

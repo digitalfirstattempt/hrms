@@ -9,6 +9,7 @@ import {
   releaseDropHold,
   REPLACEMENT_SEAT_REASON,
   moveDuePayout,
+  originalPayoutStands,
   priceRevenuePayouts,
   REPRICE_NOTE,
   SLAB_TIER_REASON,
@@ -52,7 +53,7 @@ const joining = (over: { ctc?: number | null; vendor?: object | null }) => ({
 
 describe('syncVendorPayout', () => {
   const tx = {
-    joining: { findFirst: vi.fn() },
+    joining: { findFirst: vi.fn(), findUnique: vi.fn() },
     $queryRaw: vi.fn(),
     vendorCommercialAgreement: { findMany: vi.fn() },
     requirementPayoutTerm: { findUnique: vi.fn() },
@@ -78,6 +79,8 @@ describe('syncVendorPayout', () => {
     vi.clearAllMocks();
     // No job payout term unless a case sets one (T-2155).
     tx.requirementPayoutTerm.findUnique.mockResolvedValue(null);
+    // No drop day on the joining unless a case sets one: the drop is today (India).
+    tx.joining.findUnique.mockResolvedValue(null);
     tx.vendorPayout.findFirst.mockResolvedValue(null);
     tx.vendorPayout.findMany.mockResolvedValue([]);
     tx.vendorPayout.create.mockResolvedValue({ id: 'p-1' });
@@ -131,9 +134,13 @@ describe('syncVendorPayout', () => {
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ id: 'p-original' });
     await syncVendorPayout(db, move('SELECTED', 'JOINED'));
-    expect(
-      JSON.stringify(tx.vendorPayout.findFirst.mock.calls[1][0].where),
-    ).toContain('"replacementJoiningId":"j-1"');
+    const covered = tx.vendorPayout.findFirst.mock.calls[1][0].where;
+    expect(JSON.stringify(covered)).toContain('"replacementJoiningId":"j-1"');
+    // The same test as the link's `originalPayoutStands`: an approved liability took nothing back.
+    expect(covered).toMatchObject({
+      status: { not: 'CANCELLED' },
+      liabilities: { none: { status: 'APPROVED' } },
+    });
     expect(tx.vendorPayout.create).not.toHaveBeenCalled();
   });
 
@@ -286,14 +293,23 @@ describe('syncVendorPayout', () => {
   });
 
   it('holds, not cancels, the payout still due when the candidate is dropped, with an audit row', async () => {
+    tx.joining.findUnique.mockResolvedValue({
+      droppedOn: new Date('2026-11-20T00:00:00.000Z'),
+    });
     tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1' });
     tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
     await syncVendorPayout(db, move('JOINED', 'DROPPED'));
+    expect(tx.joining.findUnique).toHaveBeenCalledWith({
+      where: { submissionId: 's-1' },
+      select: { droppedOn: true },
+    });
     expect(tx.vendorPayout.findFirst.mock.calls[0][0].where).toEqual({
       joining: { submissionId: 's-1' },
       status: 'DUE',
       paidPaise: 0,
       heldAt: null,
+      // Only a drop inside the stored period holds: the drop day on or before the end day.
+      replacementEndsOn: { gte: new Date('2026-11-20T00:00:00.000Z') },
     });
     const hold = tx.vendorPayout.updateMany.mock.calls[0][0];
     expect(hold.where).toEqual({
@@ -323,6 +339,76 @@ describe('syncVendorPayout', () => {
         note: DROP_HOLD_REASON,
         byId: 'u-1',
       },
+    });
+  });
+
+  describe('only a drop inside the stored replacement period holds (the hold could never be lifted otherwise)', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Whether a payout with `endsOn` (null = no period) matches the hold read for a drop on `dropDay`. */
+    const holds = async (endsOn: string | null, dropDay: string | null) => {
+      tx.vendorPayout.findFirst.mockClear();
+      tx.joining.findUnique.mockResolvedValue(
+        dropDay ? { droppedOn: new Date(`${dropDay}T00:00:00.000Z`) } : null,
+      );
+      await syncVendorPayout(db, move('JOINED', 'DROPPED'));
+      const filter = tx.vendorPayout.findFirst.mock.calls[0][0].where
+        .replacementEndsOn as { gte?: Date; gt?: Date } | undefined;
+      if (!filter) throw new Error('no replacementEndsOn filter on the hold');
+      // Prisma never matches a null column with gte / gt.
+      if (endsOn === null) return false;
+      const stored = new Date(`${endsOn}T00:00:00.000Z`).getTime();
+      if (filter.gte) return stored >= filter.gte.getTime();
+      if (filter.gt) return stored > filter.gt.getTime();
+      throw new Error('unknown filter');
+    };
+
+    it('holds a drop inside the period and on the end day, not the day after', async () => {
+      expect(await holds('2026-12-04', '2026-11-20')).toBe(true);
+      expect(await holds('2026-12-04', '2026-12-04')).toBe(true);
+      expect(await holds('2026-12-04', '2026-12-05')).toBe(false);
+      expect(await holds('2026-12-04', '2026-12-13')).toBe(false);
+    });
+
+    it('never holds a payout with no replacement period (the filter excludes a null end day)', async () => {
+      expect(await holds(null, '2026-11-20')).toBe(false);
+    });
+
+    it("uses the move's backdated drop day, not today", async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-13T06:00:00Z'));
+      expect(await holds('2026-12-04', '2026-12-01')).toBe(true);
+    });
+
+    it("falls back to today's India day when the joining has no drop day", async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-04T18:30:00Z'));
+      expect(await holds('2026-12-04', null)).toBe(false);
+      vi.setSystemTime(new Date('2026-12-04T18:00:00Z'));
+      expect(await holds('2026-12-04', null)).toBe(true);
+    });
+
+    it('flags a paid payout on the backdated drop day too, stamping that day', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-13T06:00:00Z'));
+      tx.joining.findUnique.mockResolvedValue({
+        droppedOn: new Date('2026-12-01T00:00:00.000Z'),
+      });
+      await syncVendorPayout(db, move('JOINED', 'DROPPED'));
+      const flag = tx.vendorPayout.updateMany.mock.calls.find(
+        (c) => c[0].data.droppedInPeriodOn !== undefined,
+      )?.[0];
+      expect(flag).toEqual({
+        where: {
+          joining: { submissionId: 's-1' },
+          status: { not: 'CANCELLED' },
+          paidPaise: { gt: 0 },
+          replacementEndsOn: { gte: new Date('2026-12-01T00:00:00.000Z') },
+        },
+        data: { droppedInPeriodOn: new Date('2026-12-01T00:00:00.000Z') },
+      });
     });
   });
 
@@ -707,6 +793,28 @@ describe('releaseDropHold', () => {
     tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
     await releaseDropHold(db, { joiningId: 'j-1' }, 'u-1');
     expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('originalPayoutStands (T-1747)', () => {
+  const tx = { vendorPayout: { count: vi.fn() } };
+  const db = tx as unknown as Prisma.TransactionClient;
+
+  it('counts a payout of the original joining not cancelled and with no approved liability', async () => {
+    tx.vendorPayout.count.mockResolvedValue(1);
+    expect(await originalPayoutStands(db, 'j-1')).toBe(true);
+    expect(tx.vendorPayout.count).toHaveBeenCalledWith({
+      where: {
+        joiningId: 'j-1',
+        status: { not: 'CANCELLED' },
+        liabilities: { none: { status: 'APPROVED' } },
+      },
+    });
+  });
+
+  it('is false when none stands: cancelled, taken back by an approved liability, or never raised', async () => {
+    tx.vendorPayout.count.mockResolvedValue(0);
+    expect(await originalPayoutStands(db, 'j-1')).toBe(false);
   });
 });
 

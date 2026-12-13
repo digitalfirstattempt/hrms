@@ -491,12 +491,13 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
     joinings: unknown[],
     person = { id: 'rec', agencyId: rule.agencyId },
     terms: unknown[] = [],
+    held: unknown[] = [],
   ) {
     const findJoinings = vi.fn().mockResolvedValue(joinings);
     const prisma = {
       incentiveRule: { findMany: vi.fn().mockResolvedValue([rule]) },
       joining: { findMany: findJoinings },
-      incentive: { findMany: vi.fn().mockResolvedValue([]) },
+      incentive: { findMany: vi.fn().mockResolvedValue(held) },
       requirementPayoutTerm: { findMany: vi.fn().mockResolvedValue(terms) },
       invoice: { fields: { totalPaise: 'totalPaise' } },
     };
@@ -589,6 +590,50 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
     expect(buckets).toMatchObject({
       expectedPaise: 25_000,
       overduePaise: 50_000,
+      duePaise: 25_000,
+    });
+  });
+
+  it('counts the rest of a receipt day that grew after its row was raised as due, for a rule and a percent term', async () => {
+    const full = {
+      totalPaise: 1_180_000,
+      settledPaise: 1_180_000,
+      offsetPaise: 0,
+    };
+    const sameDay = [pay('2026-11-18', 590_000), pay('2026-11-18', 590_000)];
+    const heldRow = (amountPaise: number) => ({
+      joiningId: 'a',
+      recipientId: 'rec',
+      receiptOn: new Date('2026-11-18T00:00:00.000Z'),
+      amountPaise,
+      amountBeforeDropPaise: null,
+      feePaise: 500_000,
+    });
+    const ruled = await forecast(
+      [joining('a', { invoice: full, payments: sameDay })],
+      undefined,
+      [],
+      [heldRow(50_000)],
+    );
+    // 10% of 1,000,000 is 100,000; 50,000 is held, the other 50,000 is what the raise will write.
+    expect(ruled.buckets).toMatchObject({ expectedPaise: 0, duePaise: 50_000 });
+    const termed = await forecast(
+      [joining('a', { invoice: full, payments: sameDay })],
+      undefined,
+      [
+        {
+          requirementId: 'req',
+          userId: 'rec',
+          kind: 'PERCENT_OF_REVENUE',
+          amountPaise: null,
+          basisPoints: 500,
+          slabs: null,
+        },
+      ],
+      [heldRow(25_000)],
+    );
+    expect(termed.buckets).toMatchObject({
+      expectedPaise: 0,
       duePaise: 25_000,
     });
   });
@@ -756,10 +801,19 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
     tdsPaise: 0,
   });
   const now = new Date('2026-11-20T06:00:00.000Z');
-  const heldDay = (day: string | null) => ({
+  const heldDay = (
+    day: string | null,
+    amountPaise = 50_000,
+    feePaise = 500_000,
+    status = 'PENDING',
+  ) => ({
     joiningId: 'joining',
     recipientId: 'rec',
     receiptOn: day ? new Date(`${day}T00:00:00.000Z`) : null,
+    amountPaise,
+    amountBeforeDropPaise: null,
+    feePaise,
+    status,
   });
 
   it('raises a row on a partial receipt for the collected share, due the receipt day plus 7 (T-2333)', async () => {
@@ -822,6 +876,142 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
       now,
     );
     expect(result.raised).toBe(0);
+  });
+
+  // Bug: a second receipt the same India day never raised its share, as the day already held a row.
+  const sameDay = [pay('2026-11-10', 590_000), pay('2026-11-10', 590_000)];
+  const percentTerm = {
+    requirementId: 'req',
+    userId: 'rec',
+    kind: 'PERCENT_OF_REVENUE',
+    amountPaise: null,
+    basisPoints: 500,
+    slabs: null,
+  };
+
+  it.each(['PENDING', 'APPROVED', 'PAID'])(
+    'raises the rest of a receipt day that grew after its %s row, on the next free day key, due that receipt plus 7 (rule)',
+    async (status) => {
+      const { service, created } = raiser(
+        [partial(sameDay, 1_180_000)],
+        [rule],
+        [],
+        [heldDay('2026-11-10', 50_000, 500_000, status)],
+      );
+      const result = await service.raiseOnPayment(agencyId, ['invoice'], now);
+      expect(result).toEqual({ raised: 1, noFee: 0 });
+      expect(created.mock.calls[0]?.[0].data).toEqual([
+        expect.objectContaining({
+          ruleId: 'rule',
+          recipientId: 'rec',
+          joiningId: 'joining',
+          feePaise: 500_000,
+          amountPaise: 50_000,
+          dueOn: new Date('2026-11-17T00:00:00.000Z'),
+          receiptOn: new Date('2026-11-11T00:00:00.000Z'),
+        }),
+      ]);
+    },
+  );
+
+  it('raises the rest of a same-day second receipt for a percent term too, and nothing once the total is held', async () => {
+    const first = raiser(
+      [partial(sameDay, 1_180_000)],
+      [],
+      [percentTerm],
+      [heldDay('2026-11-10', 25_000, 500_000, 'PAID')],
+    );
+    expect(
+      await first.service.raiseOnPayment(agencyId, ['invoice'], now),
+    ).toEqual({ raised: 1, noFee: 0 });
+    expect(first.created.mock.calls[0]?.[0].data).toEqual([
+      expect.objectContaining({
+        ruleId: null,
+        feePaise: 500_000,
+        amountPaise: 25_000,
+        dueOn: new Date('2026-11-17T00:00:00.000Z'),
+        receiptOn: new Date('2026-11-11T00:00:00.000Z'),
+      }),
+    ]);
+    // 5% of the 1,000,000 fee is 50,000: both rows held, so a re-sweep raises nothing.
+    const again = raiser(
+      [partial(sameDay, 1_180_000)],
+      [],
+      [percentTerm],
+      [
+        heldDay('2026-11-10', 25_000, 500_000, 'PAID'),
+        heldDay('2026-11-11', 25_000, 500_000),
+      ],
+    );
+    expect(
+      await again.service.raiseOnPayment(agencyId, ['invoice'], now),
+    ).toEqual({ raised: 0, noFee: 0 });
+    expect(again.created).not.toHaveBeenCalled();
+  });
+
+  it('raises a new receipt day and a grown held day apart, the rest keyed past every receipt day', async () => {
+    const { service, created } = raiser(
+      [
+        partial(
+          [
+            pay('2026-11-10', 295_000),
+            pay('2026-11-10', 295_000),
+            pay('2026-11-11', 590_000),
+          ],
+          1_180_000,
+        ),
+      ],
+      [rule],
+      [],
+      [heldDay('2026-11-10', 25_000, 250_000, 'APPROVED')],
+    );
+    await service.raiseOnPayment(agencyId, ['invoice'], now);
+    expect(created.mock.calls[0]?.[0].data).toEqual([
+      expect.objectContaining({
+        amountPaise: 50_000,
+        feePaise: 500_000,
+        receiptOn: new Date('2026-11-11T00:00:00.000Z'),
+        dueOn: new Date('2026-11-18T00:00:00.000Z'),
+      }),
+      expect.objectContaining({
+        amountPaise: 25_000,
+        feePaise: 250_000,
+        receiptOn: new Date('2026-11-12T00:00:00.000Z'),
+        dueOn: new Date('2026-11-17T00:00:00.000Z'),
+      }),
+    ]);
+  });
+
+  it('never raises past what the money received pays: a held row on another (archived) day counts', async () => {
+    const { service, created } = raiser(
+      [partial([pay('2026-11-15', 590_000)], 590_000)],
+      [rule],
+      [],
+      [heldDay('2026-11-10', 50_000, 500_000, 'PAID')],
+    );
+    expect(await service.raiseOnPayment(agencyId, ['invoice'], now)).toEqual({
+      raised: 0,
+      noFee: 0,
+    });
+    expect(created).not.toHaveBeenCalled();
+  });
+
+  it('counts a drop-cut row at its amount before the cut, so the cut is never raised again', async () => {
+    const { service, created } = raiser(
+      [partial(sameDay, 1_180_000)],
+      [rule],
+      [],
+      [
+        {
+          ...heldDay('2026-11-10', 20_000, 1_000_000),
+          amountBeforeDropPaise: 100_000,
+        },
+      ],
+    );
+    expect(
+      (await service.raiseOnPayment(agencyId, ['invoice'], now)).raised,
+    ).toBe(0);
+    expect(created).not.toHaveBeenCalled();
   });
 
   it('leaves a joining a whole-joining row already covers alone (T-2333)', async () => {
@@ -2136,6 +2326,9 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
             joiningId: 'j1',
             recipientId: 'rec',
             receiptOn: new Date('2026-11-02T00:00:00.000Z'),
+            amountPaise: 50_000,
+            amountBeforeDropPaise: null,
+            feePaise: 500_000,
           },
         ],
       });

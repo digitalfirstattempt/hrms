@@ -24,6 +24,9 @@ import {
   incentiveDueOn,
   percentOfFeePaise,
   receiptsReleaseSchedule,
+  unraisedReceiptShares,
+  type HeldReceiptRow,
+  type ReceiptShare,
   slabAmountPaise,
   slabRatePaise,
 } from './incentive-amount.js';
@@ -280,8 +283,9 @@ function receiptsOf(line: {
   }));
 }
 
-/** What a person already holds on a joining: a whole-joining row (no receipt day) or the receipt days raised. */
-type RaisedReceipts = Map<string, { whole: boolean; days: Set<string> }>;
+/** What a person already holds on a joining: a whole-joining row (no receipt day) or the receipt rows raised. */
+type HeldReceipts = { whole: boolean; rows: HeldReceiptRow[] };
+type RaisedReceipts = Map<string, HeldReceipts>;
 
 /** What a sweep did. */
 export type RaiseResult = { raised: number; noFee: number };
@@ -400,8 +404,8 @@ export class IncentiveRaiseService {
 
   /**
    * What the joinings already hold, by `joiningId|recipientId` (T-2333): a row with no receipt day covers the whole
-   * joining (a flat row, or a receipts row from before the per-receipt release), a row with one covers that day.
-   * `ruleId` limits it to one rule's rows (a rule's sweep); none reads every live row (the term sweep).
+   * joining (a flat row, or a receipts row from before the per-receipt release), a row with one is a receipt row with
+   * what it pays (the amount before a drop cut, so a cut is never raised again). `ruleId` limits it to one rule's rows (a rule's sweep); none reads every live row (the term sweep).
    */
   private async raisedReceipts(
     joiningIds: string[],
@@ -415,28 +419,43 @@ export class IncentiveRaiseService {
         status: { not: 'LAPSED' },
         ...(ruleId ? { ruleId } : {}),
       },
-      select: { joiningId: true, recipientId: true, receiptOn: true },
+      select: {
+        joiningId: true,
+        recipientId: true,
+        receiptOn: true,
+        amountPaise: true,
+        amountBeforeDropPaise: true,
+        feePaise: true,
+      },
     });
     for (const row of rows) {
       const key = `${row.joiningId}|${row.recipientId}`;
-      const entry = held.get(key) ?? { whole: false, days: new Set<string>() };
-      if (row.receiptOn) entry.days.add(fromDbDate(row.receiptOn) as string);
-      else entry.whole = true;
+      const entry = held.get(key) ?? { whole: false, rows: [] };
+      if (row.receiptOn) {
+        entry.rows.push({
+          receiptOn: fromDbDate(row.receiptOn) as string,
+          amountPaise: row.amountBeforeDropPaise ?? row.amountPaise,
+          feePaise: row.feePaise ?? 0,
+        });
+      } else entry.whole = true;
       held.set(key, entry);
     }
     return held;
   }
 
-  /** Adds the receipt days not raised yet as incentives the sweep will raise: due, or overdue past `receipt + 7` (T-2333). */
+  /**
+   * Adds what the receipts sweep will raise and has not yet (`unraisedReceiptShares`, the raise's own rows) as due, or
+   * overdue past `receipt + 7` (T-2333).
+   */
   private addUnraised(
     buckets: EarningsBuckets,
-    parts: { receivedOn: string; dueOn: string; amountPaise: number }[],
-    mine: { whole: boolean; days: Set<string> } | undefined,
+    parts: ReceiptShare[],
+    mine: HeldReceipts | undefined,
     today: string,
   ): void {
     if (mine?.whole) return;
-    for (const part of parts) {
-      if (mine?.days.has(part.receivedOn) || part.amountPaise < 1) continue;
+    for (const part of unraisedReceiptShares(parts, mine?.rows ?? [])) {
+      if (part.feePaise < 1 || part.amountPaise < 1) continue;
       addIncentive(
         buckets,
         {
@@ -641,8 +660,9 @@ export class IncentiveRaiseService {
    * A percent rule paid on receipts (T-2155, D-22155b; per receipt T-2333, D-22333, FLOW-046/047): one `PENDING`
    * incentive per client receipt day on the joining's invoice line, for the share of the line's fee that receipt adds
    * (`receiptsReleaseSchedule`: cash and TDS, credit notes and write-offs are not money, floor-rounded, never above the
-   * whole), due seven days after that receipt. A partial receipt releases its share at once; a day already raised
-   * (`receiptOn`) is skipped, so a sweep never raises one twice. The maturity of the joining is not needed.
+   * whole), due seven days after that receipt. A partial receipt releases its share at once; what the live rows already
+   * pay is never raised again and a day that grew after its row was raised gets the rest on a free day key
+   * (`unraisedReceiptShares`), so the rows always total what the money received pays, once. The maturity of the joining is not needed.
    * `invoiceIds` limits it to the lines of those invoices (`raiseOnPayment`).
    */
   private async raiseOnReceipts(
@@ -735,8 +755,7 @@ export class IncentiveRaiseService {
           receiptsOf(line),
           (fee) => percentOfFeePaise(fee, basisPoints),
         );
-        for (const part of parts) {
-          if (mine?.days.has(part.receivedOn)) continue;
+        for (const part of unraisedReceiptShares(parts, mine?.rows ?? [])) {
           if (part.feePaise < 1 || part.amountPaise < 1) {
             noFee += 1;
             continue;
@@ -752,7 +771,7 @@ export class IncentiveRaiseService {
             feePaise: part.feePaise,
             amountPaise: part.amountPaise,
             dueOn: toDbDate(part.dueOn),
-            receiptOn: toDbDate(part.receivedOn),
+            receiptOn: toDbDate(part.receiptOn),
           });
         }
       }
@@ -921,8 +940,7 @@ export class IncentiveRaiseService {
             receiptsOf(line),
             (fee) => termReceiptPaise(term, fee),
           );
-          for (const part of parts) {
-            if (mine?.days.has(part.receivedOn)) continue;
+          for (const part of unraisedReceiptShares(parts, mine?.rows ?? [])) {
             if (part.feePaise < 1 || part.amountPaise < 1) {
               noFee += 1;
               continue;
@@ -938,7 +956,7 @@ export class IncentiveRaiseService {
               feePaise: part.feePaise,
               amountPaise: part.amountPaise,
               dueOn: toDbDate(part.dueOn),
-              receiptOn: toDbDate(part.receivedOn),
+              receiptOn: toDbDate(part.receiptOn),
             });
           }
         }

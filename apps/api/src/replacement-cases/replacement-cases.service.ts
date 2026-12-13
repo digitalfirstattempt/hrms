@@ -22,6 +22,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   cancelReplacementPayout,
+  originalPayoutStands,
   releaseDropHold,
 } from '../vendor-payouts/payout-sync.js';
 import {
@@ -439,13 +440,15 @@ export class ReplacementCasesService {
           );
         }
         // The replacement joined: the dropped placement's held payout goes back to due under its original terms (T-1720).
-        const payoutsRestored = await releaseDropHold(
+        await releaseDropHold(
           tx,
           { joiningId: found.originalJoiningId },
           caller.id,
         );
-        // One seat, one payout (T-1747, Excel FLOW-048): when the original payout is restored the replacement's own is cancelled.
-        if (payoutsRestored > 0) {
+        // One seat, one payout (T-1747, Excel FLOW-048): the replacement's own is cancelled whenever the original stands,
+        // restored just now or never held because it was paid before the drop, never on the release count, so the vendor
+        // is not paid twice. An original an approved liability took back does not stand: the replacement earns its own.
+        if (await originalPayoutStands(tx, found.originalJoiningId)) {
           await cancelReplacementPayout(tx, replacement.id, caller.id);
         }
         // The same for the recruiter incentive, held by the drop (T-1748).

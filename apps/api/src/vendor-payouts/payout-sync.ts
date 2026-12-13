@@ -52,9 +52,9 @@ export const DROP_RULE_NOTE =
 export const DROP_RULE_REJECTED_NOTE =
   'A replacement joined, or the candidate is back at Joined, so the payout is restored and the drop rule does not apply.';
 
-/** Why the own payout of a replacement is cancelled when the dropped placement's held payout is restored (T-1747, FLOW-048). */
+/** Why the own payout of a replacement is cancelled when the dropped placement's payout stands (T-1747, FLOW-048). */
 export const REPLACEMENT_SEAT_REASON =
-  'This joining replaces a dropped candidate whose held payout was restored, so the seat is paid once, on the original payout.';
+  'This joining replaces a dropped candidate whose payout stands, so the seat is paid once, on the original payout.';
 
 /** Why a closure-slab payout of the job is topped up when a later joining of its month reaches a higher tier (T-2155, D-22155). */
 export const SLAB_TIER_REASON =
@@ -85,8 +85,9 @@ export async function syncVendorPayout(
     await raisePayout(tx, move);
   } else if (move.from === 'JOINED' && move.to !== 'JOINED') {
     if (move.to === 'DROPPED') {
-      await holdDuePayout(tx, move);
-      await flagDropInPeriod(tx, move);
+      const dropDay = await dropDayOf(tx, move.submissionId);
+      await holdDuePayout(tx, move, dropDay);
+      await flagDropInPeriod(tx, move, dropDay);
     } else {
       await cancelDuePayout(tx, move);
     }
@@ -105,25 +106,41 @@ export async function syncVendorPayout(
 }
 
 /**
- * Stamps the payout of a candidate moved to Dropped inside its replacement period (T-1081, D-926): the day is today's India
- * day, which must fall inside the stored period (on or before its end day, `replacementOpenWhere`, T-2439, D-22439). A payout the move cancelled, one the move held (nothing paid), one with
- * no period and one dropped after the period are not stamped. The stamp with no liability on the payout is the "Liability to record" flag.
+ * The drop day of a move to Dropped: the joining's `droppedOn`, which `moveStage` has just written in the same
+ * transaction (the day the mover gave, so a backdated drop keeps its own day), else today's India day.
+ */
+async function dropDayOf(
+  tx: Prisma.TransactionClient,
+  submissionId: string,
+  now: Date = new Date(),
+): Promise<string> {
+  const joining = await tx.joining.findUnique({
+    where: { submissionId },
+    select: { droppedOn: true },
+  });
+  return joining?.droppedOn ? fromDbDate(joining.droppedOn) : indiaDay(now);
+}
+
+/**
+ * Stamps the payout of a candidate moved to Dropped inside its replacement period (T-1081, D-926): the day is the move's
+ * drop day (`dropDayOf`), which must fall inside the stored period (on or before its end day, `replacementOpenWhere`,
+ * T-2439, D-22439). A payout the move cancelled, one the move held (nothing paid), one with no period and one dropped
+ * after the period are not stamped. The stamp with no liability on the payout is the "Liability to record" flag.
  */
 async function flagDropInPeriod(
   tx: Prisma.TransactionClient,
   move: StageMove,
-  now: Date = new Date(),
+  dropDay: string,
 ): Promise<void> {
-  const today = indiaDay(now);
   await tx.vendorPayout.updateMany({
     where: {
       joining: { submissionId: move.submissionId },
       status: { not: 'CANCELLED' },
       // Only money already paid out can be owed back; an unpaid payout is held by the drop (T-1720), not flagged.
       paidPaise: { gt: 0 },
-      replacementEndsOn: replacementOpenWhere(toDbDate(today)),
+      replacementEndsOn: replacementOpenWhere(toDbDate(dropDay)),
     },
-    data: { droppedInPeriodOn: toDbDate(today) },
+    data: { droppedInPeriodOn: toDbDate(dropDay) },
   });
 }
 
@@ -296,7 +313,7 @@ async function raiseForJoining(
   // A joining already linked as the replacement of a dropped placement whose payout stands raises none (T-1747).
   const covered = await tx.vendorPayout.findFirst({
     where: {
-      status: { not: 'CANCELLED' },
+      ...STANDING_PAYOUT,
       joining: {
         replacementCases: {
           some: { replacementJoiningId: joining.id, status: 'FULFILLED' },
@@ -648,11 +665,15 @@ export async function priceRevenuePayouts(
 /**
  * Holds the payout of a dropped candidate's joining instead of cancelling it (T-1720, Excel FLOW-048): a `DUE` payout with
  * nothing paid gets a hold (the T-850 hold, so it cannot be approved or paid) and one HELD audit row. A payout already on
- * hold keeps its own hold and reason. A paid or part-paid payout is left as it is, like a cancel (D-100, D-255).
+ * hold keeps its own hold and reason. A paid or part-paid payout is left as it is, like a cancel (D-100, D-255). Only a
+ * drop inside the payout's stored replacement period holds (the drop day on or before `replacementEndsOn`,
+ * `replacementOpenWhere`): a drop after the period, or a payout with no period, owes no replacement, so nothing could
+ * ever lift the hold and the payout stays payable.
  */
 async function holdDuePayout(
   tx: Prisma.TransactionClient,
   move: StageMove,
+  dropDay: string,
 ): Promise<void> {
   const payout = await tx.vendorPayout.findFirst({
     where: {
@@ -660,6 +681,7 @@ async function holdDuePayout(
       status: 'DUE',
       paidPaise: 0,
       heldAt: null,
+      replacementEndsOn: replacementOpenWhere(toDbDate(dropDay)),
     },
     select: { id: true },
   });
@@ -775,9 +797,36 @@ async function rejectDropRuleLiabilities(
 }
 
 /**
- * Cancels the own payout of a replacement joining that takes a seat whose held payout was just restored (T-1747, Excel
- * FLOW-048: the replacement join "restores eligibility under original terms", so the seat is paid once, on the original
- * row). A payout with anything paid stays, like every cancel (D-100). Returns how many were cancelled.
+ * A payout that still pays for its seat (T-1747): not cancelled, and no approved liability took it back (a dropout or
+ * replacement liability, D-351, D-22367: the vendor was settled for the drop, so the seat's replacement earns its own).
+ * A liability still `PROPOSED` does not count yet. One test for the link (`originalPayoutStands`) and the raise guard.
+ */
+const STANDING_PAYOUT = {
+  status: { not: 'CANCELLED' },
+  liabilities: { none: { status: 'APPROVED' } },
+} satisfies Prisma.VendorPayoutWhereInput;
+
+/**
+ * Whether the dropped joining's payout stands after a replacement is linked (T-1747, mirror of the incentive side's
+ * `originalIncentiveStands`): asked after `releaseDropHold`, so a payout restored from the drop hold counts, and so does
+ * one that was never held because it was paid or part paid before the drop. When it stands the replacement's own payout
+ * is cancelled (`cancelReplacementPayout`), so the vendor is paid once for the seat.
+ */
+export async function originalPayoutStands(
+  tx: Prisma.TransactionClient,
+  originalJoiningId: string,
+): Promise<boolean> {
+  const live = await tx.vendorPayout.count({
+    where: { joiningId: originalJoiningId, ...STANDING_PAYOUT },
+  });
+  return live > 0;
+}
+
+/**
+ * Cancels the own payout of a replacement joining that takes a seat whose original payout stands (`originalPayoutStands`:
+ * restored from the drop hold, or paid before the drop; T-1747, Excel FLOW-048: the replacement join "restores
+ * eligibility under original terms", so the seat is paid once, on the original row). A payout with anything paid stays,
+ * like every cancel (D-100); no claw-back is made for it. Returns how many were cancelled.
  */
 export async function cancelReplacementPayout(
   tx: Prisma.TransactionClient,

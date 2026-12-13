@@ -4,11 +4,13 @@ import {
   type ClientDropPayoutRule,
   type Stage,
 } from '@fa/shared';
-import { daysBetween } from '../common/date-only.js';
+import { daysBetween, fromDbDate, indiaDay } from '../common/date-only.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { commercialFor } from '../invoices/rate-snapshot.js';
 import { formatRupees } from '../payments/rupees.js';
+import { clauseRefusal } from '../replacement-cases/replacement-window.js';
 
 /** Why an incentive lapses when its candidate is moved out of Joined (kept on the row and in the audit log). */
 export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
@@ -35,9 +37,9 @@ type StageMove = {
 
 /**
  * The incentive side of a stage move (T-783, D-119; hold T-1748, Excel FLOW-048), called by `changeStage` in the
- * move's own transaction. Moving a candidate from Joined to Dropped holds the per-joining incentives of that joining that are
- * still `PENDING` or `APPROVED` (they cannot be approved, paid or put on a payslip) so a replacement joining can restore
- * them; moving from Joined to any other stage lapses them. Moving from Dropped back to Joined lifts the hold. Each is a
+ * move's own transaction. Moving a candidate from Joined to Dropped inside the replacement clause (`dropInsideClause`)
+ * holds the per-joining incentives of that joining that are still `PENDING` or `APPROVED` (they cannot be approved, paid
+ * or put on a payslip) so a replacement joining can restore them; a drop outside it leaves them payable; moving from Joined to any other stage lapses them. Moving from Dropped back to Joined lifts the hold. Each is a
  * guarded update on the status read, so one paid at the same moment stays paid (the move never fails for it). A `PAID`
  * incentive stays; recovery is outside the system. A slab incentive is a month's total and is not touched (cancel it by
  * hand). Incentives are raised only once a joining has matured, so a move out of Joined before then has nothing to hold
@@ -65,6 +67,10 @@ export async function lapseIncentives(
     },
     select: { id: true, status: true },
   });
+  // A drop outside the replacement clause owes no replacement, so nothing could lift a hold: the incentives stay as they are.
+  if (dropped && open.length > 0) {
+    if (!(await dropInsideClause(tx, move.submissionId))) return;
+  }
   for (const row of open) {
     const { count } = await tx.incentive.updateMany({
       where: { id: row.id, status: row.status },
@@ -97,6 +103,58 @@ export async function lapseIncentives(
       select: { id: true },
     });
   }
+}
+
+/**
+ * Whether the drop of this submission's joining falls inside its replacement clause, by the same source and test that
+ * open the replacement case (`openReplacementCase`: `commercialFor`'s replacement days while the JD is approved,
+ * `clauseRefusal`, the end day inside, T-2439). The drop day is the joining's `droppedOn`, which the move has just written
+ * (a backdated drop keeps its own day), else today's India day. No joining, no approved replacement days, or a drop after
+ * the period is outside: no case can open, so no replacement can ever lift a hold.
+ */
+async function dropInsideClause(
+  tx: Prisma.TransactionClient,
+  submissionId: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const joining = await tx.joining.findUnique({
+    where: { submissionId },
+    select: {
+      joiningDate: true,
+      droppedOn: true,
+      rateSnapshotAt: true,
+      rateFeePaise: true,
+      rateFeePercentBp: true,
+      rateReplacementDays: true,
+      submission: {
+        select: {
+          requirement: {
+            select: {
+              approvalStatus: true,
+              feePaise: true,
+              feePercentBp: true,
+              replacementDays: true,
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!joining) return false;
+  const dropDay = joining.droppedOn
+    ? fromDbDate(joining.droppedOn)
+    : indiaDay(now);
+  const { replacementDays, jdApproved } = commercialFor(
+    joining,
+    joining.submission.requirement,
+  );
+  return (
+    clauseRefusal(
+      fromDbDate(joining.joiningDate),
+      dropDay,
+      jdApproved ? replacementDays : null,
+    ) === null
+  );
 }
 
 /** Why an incentive lapses under a client's Zero drop payout rule (T-2367, D-22367). */
@@ -579,15 +637,29 @@ export const DROPPED_PAYABLE_JOINING: Prisma.JoiningWhereInput = {
 };
 
 /**
+ * A joining dropped after joining with no replacement case at all: the drop was outside the replacement clause (after the
+ * period, or no approved replacement days), so no replacement is owed and `lapseIncentives` did not hold its incentives;
+ * they stay payable. A drop inside the clause opens a case (or, refused for missing deadline days, keeps the hold, which
+ * approve and pay still refuse).
+ */
+export const DROPPED_OUTSIDE_PERIOD_JOINING: Prisma.JoiningWhereInput = {
+  droppedOn: { not: null },
+  submission: { AND: [LIVE_SUBMISSION, { stage: 'DROPPED' }] },
+  replacementCases: { none: {} },
+};
+
+/**
  * A joining whose incentive still counts (T-1748): one that is Joined, a dropped one whose seat a replacement
- * filled (FULFILLED case), whose held incentive was restored under its original terms, or a dropped one inside the
+ * filled (FULFILLED case), whose held incentive was restored under its original terms, a dropped one inside the
  * replacement period whose client's drop payout rule pays (`DROPPED_PAYABLE_JOINING`, T-2367a; its case open or
- * cancelled, T-2367aaa), so the cut or full incentive the rule keeps can be approved and paid.
+ * cancelled, T-2367aaa), so the cut or full incentive the rule keeps can be approved and paid, or one dropped outside the
+ * period (`DROPPED_OUTSIDE_PERIOD_JOINING`).
  */
 export const COUNTED_JOINING: Prisma.JoiningWhereInput = {
   OR: [
     JOINED_JOINING,
     { replacementCases: { some: { status: 'FULFILLED' } } },
     DROPPED_PAYABLE_JOINING,
+    DROPPED_OUTSIDE_PERIOD_JOINING,
   ],
 };

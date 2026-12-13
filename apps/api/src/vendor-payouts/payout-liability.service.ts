@@ -646,8 +646,22 @@ export async function recordLiability(
   }
   // The amount is worked out on the locked row, never on an earlier read: an adjustment may have landed since.
   const stands = locked.amountPaise + locked.adjustmentPaise;
+  // The base is what the seat is worth: what the payout stands at, slab-tier top-ups and a manager's own adjustments
+  // in, but not a liability's own writes on it (a held-back settle, a claw-back of another payout netted here).
+  const byLiability = await tx.vendorPayoutAdjustment.aggregate({
+    where: {
+      payoutId,
+      OR: [
+        { liability: { isNot: null } },
+        { nettedLiability: { isNot: null } },
+        { offset: { isNot: null } },
+      ],
+    },
+    _sum: { amountPaise: true },
+  });
+  const worth = stands - (byLiability._sum.amountPaise ?? 0);
   const amountPaise = Math.min(
-    liabilityAmountPaise(rule, locked.amountPaise, daysServed, periodDays),
+    liabilityAmountPaise(rule, worth, daysServed, periodDays),
     stands,
   );
   if (amountPaise <= 0) {

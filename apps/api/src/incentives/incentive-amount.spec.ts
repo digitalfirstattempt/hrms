@@ -4,6 +4,8 @@ import {
   receiptsReleaseSchedule,
   slabAmountPaise,
   slabRatePaise,
+  unraisedReceiptShares,
+  type ReceiptShare,
 } from './incentive-amount.js';
 
 describe('percentOfFeePaise', () => {
@@ -131,5 +133,122 @@ describe('receiptsReleaseSchedule (T-2333, FLOW-046/047)', () => {
       tenPercent,
     );
     expect(over.map((p) => p.amountPaise)).toEqual([100_000, 0]);
+  });
+});
+
+describe('unraisedReceiptShares', () => {
+  const part = (
+    receivedOn: string,
+    amountPaise: number,
+    feePaise = amountPaise * 10,
+  ): ReceiptShare => ({
+    receivedOn,
+    dueOn: incentiveDueOn(receivedOn, 7),
+    feePaise,
+    amountPaise,
+  });
+  const row = (
+    receiptOn: string,
+    amountPaise: number,
+    feePaise = amountPaise * 10,
+  ) => ({
+    receiptOn,
+    amountPaise,
+    feePaise,
+  });
+
+  it('raises every receipt day as its own part when nothing is held, and nothing for no receipts', () => {
+    expect(
+      unraisedReceiptShares([part('2026-11-02', 5), part('2026-11-03', 7)], []),
+    ).toEqual([
+      {
+        receiptOn: '2026-11-02',
+        dueOn: '2026-11-09',
+        feePaise: 50,
+        amountPaise: 5,
+      },
+      {
+        receiptOn: '2026-11-03',
+        dueOn: '2026-11-10',
+        feePaise: 70,
+        amountPaise: 7,
+      },
+    ]);
+    expect(unraisedReceiptShares([], [])).toEqual([]);
+  });
+
+  it('raises nothing when the held rows already pay the whole', () => {
+    expect(
+      unraisedReceiptShares([part('2026-11-02', 10)], [row('2026-11-02', 10)]),
+    ).toEqual([]);
+  });
+
+  it('raises the rest of a held day that grew on the next free day key, due that receipt day plus 7', () => {
+    // 499,800 owed in all on 1 Dec, 249,900 already held for that day.
+    expect(
+      unraisedReceiptShares(
+        [part('2026-12-01', 499_800, 9_996_000)],
+        [row('2026-12-01', 249_900, 4_998_000)],
+      ),
+    ).toEqual([
+      {
+        receiptOn: '2026-12-02',
+        dueOn: '2026-12-08',
+        feePaise: 4_998_000,
+        amountPaise: 249_900,
+      },
+    ]);
+  });
+
+  it('skips taken and receipt day keys for the rest, and caps new days at what is still owed', () => {
+    const out = unraisedReceiptShares(
+      [part('2026-11-02', 10), part('2026-11-03', 10), part('2026-11-05', 10)],
+      [row('2026-11-02', 4), row('2026-11-04', 6)],
+    );
+    // 30 owed, 10 held: the 3rd and 5th raise 10 each, nothing is left for a rest row.
+    expect(out.map((r) => [r.receiptOn, r.amountPaise])).toEqual([
+      ['2026-11-03', 10],
+      ['2026-11-05', 10],
+    ]);
+    const rest = unraisedReceiptShares(
+      [part('2026-11-02', 10), part('2026-11-03', 10)],
+      [row('2026-11-02', 4), row('2026-11-03', 10), row('2026-11-04', 1)],
+    );
+    // 20 owed, 15 held: the rest skips the held 3rd and 4th.
+    expect(rest).toEqual([
+      {
+        receiptOn: '2026-11-05',
+        dueOn: '2026-11-10',
+        feePaise: 50,
+        amountPaise: 5,
+      },
+    ]);
+  });
+
+  it('never raises more than owed when held rows sit on days no longer received (an archived receipt)', () => {
+    expect(
+      unraisedReceiptShares([part('2026-11-05', 10)], [row('2026-11-02', 10)]),
+    ).toEqual([]);
+    expect(
+      unraisedReceiptShares([part('2026-11-05', 10)], [row('2026-11-02', 4)]),
+    ).toEqual([
+      {
+        receiptOn: '2026-11-05',
+        dueOn: '2026-11-12',
+        feePaise: 60,
+        amountPaise: 6,
+      },
+    ]);
+  });
+
+  it('passes a part below one paisa through for the caller to count as no fee', () => {
+    expect(unraisedReceiptShares([part('2026-11-02', 0, 1)], [])).toEqual([
+      {
+        receiptOn: '2026-11-02',
+        dueOn: '2026-11-09',
+        feePaise: 1,
+        amountPaise: 0,
+      },
+    ]);
   });
 });

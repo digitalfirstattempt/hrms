@@ -4,6 +4,7 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   COUNTED_JOINING,
+  DROPPED_OUTSIDE_PERIOD_JOINING,
   DROPPED_PAYABLE_JOINING,
   dropDaysServed,
   raisedDropAmountPaise,
@@ -23,10 +24,41 @@ import {
   releaseIncentiveHold,
 } from './incentive-sync.js';
 
+/** A joining on 2026-11-04 with a 30-day approved clause (ends 2026-12-04), dropped on `droppedOn`. */
+const clauseJoining = (
+  over: {
+    droppedOn?: string | null;
+    replacementDays?: number | null;
+    approvalStatus?: string;
+    snapshotDays?: number | null;
+  } = {},
+) => ({
+  joiningDate: new Date('2026-11-04T00:00:00.000Z'),
+  droppedOn:
+    over.droppedOn === null
+      ? null
+      : new Date(`${over.droppedOn ?? '2026-11-20'}T00:00:00.000Z`),
+  rateSnapshotAt:
+    over.snapshotDays === undefined ? null : new Date('2026-11-04T06:00:00Z'),
+  rateFeePaise: null,
+  rateFeePercentBp: null,
+  rateReplacementDays: over.snapshotDays ?? null,
+  submission: {
+    requirement: {
+      approvalStatus: over.approvalStatus ?? 'APPROVED',
+      feePaise: null,
+      feePercentBp: null,
+      replacementDays:
+        over.replacementDays === undefined ? 30 : over.replacementDays,
+    },
+  },
+});
+
 describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
   const tx = {
     incentive: { findMany: vi.fn(), updateMany: vi.fn() },
     incentiveEvent: { create: vi.fn() },
+    joining: { findUnique: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const move = (from: string, to: string) =>
@@ -38,6 +70,126 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
     vi.clearAllMocks();
     tx.incentive.findMany.mockResolvedValue([]);
     tx.incentive.updateMany.mockResolvedValue({ count: 1 });
+    // A drop inside the clause unless a case says otherwise.
+    tx.joining.findUnique.mockResolvedValue(clauseJoining());
+  });
+
+  describe('only a drop inside the replacement clause holds', () => {
+    const dropWith = async (joining: object | null) => {
+      tx.incentive.updateMany.mockClear();
+      tx.incentiveEvent.create.mockClear();
+      tx.incentive.findMany.mockResolvedValue([
+        { id: 'i-1', status: 'APPROVED' },
+      ]);
+      tx.joining.findUnique.mockResolvedValue(joining);
+      await lapseIncentives(db, move('JOINED', 'DROPPED'));
+      return tx.incentive.updateMany.mock.calls.length > 0;
+    };
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('reads the joining of the moved submission with the clause fields the case opening reads', async () => {
+      await dropWith(clauseJoining());
+      const arg = tx.joining.findUnique.mock.calls[0][0];
+      expect(arg.where).toEqual({ submissionId: 's-1' });
+      expect(arg.select).toMatchObject({
+        joiningDate: true,
+        droppedOn: true,
+        rateSnapshotAt: true,
+        rateReplacementDays: true,
+        submission: {
+          select: {
+            requirement: {
+              select: { approvalStatus: true, replacementDays: true },
+            },
+          },
+        },
+      });
+    });
+
+    it('holds a drop inside the period', async () => {
+      expect(await dropWith(clauseJoining({ droppedOn: '2026-11-20' }))).toBe(
+        true,
+      );
+      expect(tx.incentiveEvent.create.mock.calls[0][0].data.kind).toBe('HELD');
+    });
+
+    it('holds a drop on the end day: the end day is inside (T-2439)', async () => {
+      expect(await dropWith(clauseJoining({ droppedOn: '2026-12-04' }))).toBe(
+        true,
+      );
+    });
+
+    it('does not hold a drop the day after the end: the incentive stays as it is, no event', async () => {
+      expect(await dropWith(clauseJoining({ droppedOn: '2026-12-05' }))).toBe(
+        false,
+      );
+      expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('does not hold with no replacement period (no days, or the JD not approved)', async () => {
+      expect(await dropWith(clauseJoining({ replacementDays: null }))).toBe(
+        false,
+      );
+      expect(
+        await dropWith(clauseJoining({ approvalStatus: 'PENDING_APPROVAL' })),
+      ).toBe(false);
+    });
+
+    it("takes the days from the rate snapshot over the live JD's", async () => {
+      // Live JD 30 days would hold a drop on 2026-11-20; the snapshot's 10 days ended on 2026-11-14.
+      expect(await dropWith(clauseJoining({ snapshotDays: 10 }))).toBe(false);
+      expect(
+        await dropWith(
+          clauseJoining({ snapshotDays: 10, droppedOn: '2026-11-14' }),
+        ),
+      ).toBe(true);
+    });
+
+    it("uses the move's backdated drop day, not today", async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      // Today is after the period; the drop was backdated inside it, and the other way round.
+      vi.setSystemTime(new Date('2026-12-13T06:00:00Z'));
+      expect(await dropWith(clauseJoining({ droppedOn: '2026-12-01' }))).toBe(
+        true,
+      );
+      vi.setSystemTime(new Date('2026-11-20T06:00:00Z'));
+      expect(await dropWith(clauseJoining({ droppedOn: '2026-12-05' }))).toBe(
+        false,
+      );
+    });
+
+    it("falls back to today's India day when the joining has no drop day", async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      // 18:30 UTC on 4 Dec is already 5 Dec in India: the day after the end.
+      vi.setSystemTime(new Date('2026-12-04T18:30:00Z'));
+      expect(await dropWith(clauseJoining({ droppedOn: null }))).toBe(false);
+      vi.setSystemTime(new Date('2026-12-04T18:00:00Z'));
+      expect(await dropWith(clauseJoining({ droppedOn: null }))).toBe(true);
+    });
+
+    it('does not hold when the joining is not found', async () => {
+      expect(await dropWith(null)).toBe(false);
+    });
+
+    it('reads no joining when nothing is open to hold', async () => {
+      tx.incentive.findMany.mockResolvedValue([]);
+      await lapseIncentives(db, move('JOINED', 'DROPPED'));
+      expect(tx.joining.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('a move out of Joined to another stage lapses whatever the clause says', async () => {
+      tx.incentive.findMany.mockResolvedValue([
+        { id: 'i-1', status: 'PENDING' },
+      ]);
+      await lapseIncentives(db, move('JOINED', 'SELECTED'));
+      expect(tx.joining.findUnique).not.toHaveBeenCalled();
+      expect(tx.incentive.updateMany.mock.calls[0][0].data.status).toBe(
+        'LAPSED',
+      );
+    });
   });
 
   it('holds, not lapses, an approved incentive when the candidate is dropped, clearing the approval, with a HELD event', async () => {
@@ -673,13 +825,22 @@ describe('a joining dropped before its incentive was raised (T-2367a, D-22367a)'
     expect(JSON.stringify(DROPPED_PAYABLE_JOINING)).not.toContain('ZERO');
   });
 
-  it('counts for approve and pay next to Joined and a fulfilled replacement', () => {
+  it('counts for approve and pay next to Joined, a fulfilled replacement and a drop outside the period', () => {
     expect(COUNTED_JOINING).toEqual({
       OR: [
         JOINED_JOINING,
         { replacementCases: { some: { status: 'FULFILLED' } } },
         DROPPED_PAYABLE_JOINING,
+        DROPPED_OUTSIDE_PERIOD_JOINING,
       ],
+    });
+  });
+
+  it('a drop outside the period is a live Dropped joining with a drop day and no replacement case at all', () => {
+    expect(DROPPED_OUTSIDE_PERIOD_JOINING).toEqual({
+      droppedOn: { not: null },
+      submission: { AND: [LIVE_SUBMISSION, { stage: 'DROPPED' }] },
+      replacementCases: { none: {} },
     });
   });
 
