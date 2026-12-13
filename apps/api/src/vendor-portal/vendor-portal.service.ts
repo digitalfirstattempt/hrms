@@ -11,6 +11,7 @@ import {
   stageName,
   vendorCandidateStatus,
   type PipelineStageRule,
+  type Stage,
 } from '@fa/shared';
 import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import type { PortalVerificationResponse } from '../vendors/dto/vendor-verification.response.js';
@@ -146,6 +147,8 @@ const SUBMISSION_SELECT = {
     select: {
       stage: true,
       rejectionReason: { select: { vendorFeedback: true, vendorStatus: true } },
+      // The joining day only (T-2468): shown once the candidate has Joined. No EMP ID, last day or money.
+      joining: { select: { joiningDate: true } },
       requirement: {
         select: {
           // Only to ask whether the vendor may see the job (`visibleJobIds`); never sent.
@@ -193,6 +196,22 @@ const SUBMISSION_PAYOUT_SELECT = {
     },
   },
 } satisfies Prisma.VendorPayoutSelect;
+
+/**
+ * The day the candidate joined (T-2468, Excel LINEUPS "DOJ"): only once the latest submission is Joined; null before
+ * (a Selected candidate's planned day is not shown to the vendor) and after a drop.
+ */
+export function vendorJoiningDate(
+  latest:
+    | {
+        stage: Stage;
+        joining: { joiningDate: Date } | null;
+      }
+    | undefined,
+): string | null {
+  if (!latest || latest.stage !== 'JOINED') return null;
+  return latest.joining ? fromDbDate(latest.joining.joiningDate) : null;
+}
 
 function toResponse(
   row: SubmissionRow,
@@ -256,6 +275,7 @@ function toResponse(
       : null,
     remark: vendorRemark,
     submittedAt: createdAt.toISOString(),
+    joiningDate: vendorJoiningDate(submissions[0]),
     payout,
   };
 }

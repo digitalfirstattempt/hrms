@@ -24,6 +24,7 @@ import {
   REQUIREMENT_UNAVAILABLE,
   SUBMISSIONS_UNAVAILABLE,
   VendorPortalService,
+  vendorJoiningDate,
 } from './vendor-portal.service.js';
 import {
   VENDOR_AGREEMENT_DEFAULT_BODY,
@@ -739,6 +740,8 @@ describe('VendorPortalService', () => {
         rejectionReason: {
           select: { vendorFeedback: true, vendorStatus: true },
         },
+        // Only the joining day (T-2468): no EMP ID, last working day or amount.
+        joining: { select: { joiningDate: true } },
         requirement: {
           select: {
             id: true,
@@ -751,6 +754,67 @@ describe('VendorPortalService', () => {
       },
       orderBy: { updatedAt: 'desc' },
       take: 1,
+    });
+  });
+
+  describe('DOJ column (T-2468)', () => {
+    const joining = (joiningDate: string) => ({
+      joiningDate: new Date(`${joiningDate}T00:00:00.000Z`),
+    });
+    const withLatest = (id: string, stage: string, j: unknown) => ({
+      ...row,
+      id,
+      submissions: [{ ...row.submissions[0], stage, joining: j }],
+    });
+
+    it('is null before Joined, even when a Selected candidate has a planned day, and the day once Joined', async () => {
+      candidate.findMany.mockResolvedValue([
+        withLatest('cand-sel', 'SELECTED', joining('2026-12-01')),
+        withLatest('cand-joined', 'JOINED', joining('2026-12-31')),
+        withLatest('cand-screen', 'SCREENING', null),
+        { ...row, id: 'cand-none', submissions: [] },
+      ]);
+      candidate.count.mockResolvedValue(4);
+      const { items } = await service.list(vendor, query());
+      expect(items.map((i) => [i.id, i.joiningDate])).toEqual([
+        ['cand-sel', null],
+        ['cand-joined', '2026-12-31'],
+        ['cand-screen', null],
+        ['cand-none', null],
+      ]);
+      // Only the day: never the EMP ID, last working day or payout amount.
+      expect(items[1]).not.toHaveProperty('employeeCode');
+      expect(items[1]).not.toHaveProperty('lastWorkingDay');
+      expect(items[1]).not.toHaveProperty('amountPaise');
+    });
+
+    it('is null for a Joined submission without a joining, and after a drop', async () => {
+      candidate.findMany.mockResolvedValue([
+        withLatest('cand-a', 'JOINED', null),
+        withLatest('cand-c', 'DROPPED', joining('2026-12-01')),
+      ]);
+      candidate.count.mockResolvedValue(2);
+      const { items } = await service.list(vendor, query());
+      expect(items.map((i) => i.joiningDate)).toEqual([null, null]);
+    });
+
+    it('keeps the date on the India day of a month end (no UTC shift)', () => {
+      expect(
+        vendorJoiningDate({
+          stage: 'JOINED',
+          joining: joining('2027-01-31'),
+        }),
+      ).toBe('2027-01-31');
+      expect(vendorJoiningDate(undefined)).toBeNull();
+    });
+
+    it('reads only the signed-in vendor’s candidates, so another vendor’s joining never shows', async () => {
+      candidate.findMany.mockResolvedValue([]);
+      candidate.count.mockResolvedValue(0);
+      await service.list(vendor, query());
+      expect(candidate.findMany.mock.calls[0][0].where).toEqual({
+        AND: [{ vendorId: vendor.id }, { archivedAt: null }],
+      });
     });
   });
 

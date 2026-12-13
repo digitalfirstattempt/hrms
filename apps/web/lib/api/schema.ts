@@ -20405,13 +20405,25 @@ export interface components {
         DashboardTrendsResponse: {
             months: components["schemas"]["TrendMonth"][];
         };
+        InterviewCandidateSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            currentCompany: string | null;
+            /** @example 9876543210 */
+            phone: string;
+            currentLocation: string | null;
+            vendor: components["schemas"]["SubmissionVendorSummary"] | null;
+        };
         InterviewSubmissionSummary: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
-            candidate: components["schemas"]["SubmissionCandidateSummary"];
+            candidate: components["schemas"]["InterviewCandidateSummary"];
             requirement: components["schemas"]["SubmissionRequirementSummary"];
+            owner: components["schemas"]["SubmissionPerson"];
         };
         InterviewResponse: {
             /** Format: uuid */
@@ -20436,6 +20448,7 @@ export interface components {
             result: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | null;
             pending: boolean;
             submission: components["schemas"]["InterviewSubmissionSummary"];
+            lastNote: string | null;
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
             createdAt: string;
@@ -24245,6 +24258,8 @@ export interface components {
             remark: string | null;
             /** Format: date-time */
             submittedAt: string;
+            /** @example 2026-12-01 */
+            joiningDate: string | null;
             payout: components["schemas"]["VendorSubmissionPayout"] | null;
         };
         VendorSubmissionCounts: {

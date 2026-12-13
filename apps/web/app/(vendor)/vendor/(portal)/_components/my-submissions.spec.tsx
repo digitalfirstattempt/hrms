@@ -24,7 +24,7 @@ vi.mock("./submission-timeline-sheet", () => ({
   ),
 }));
 
-const row = (id: string, name: string, stage: string | null, status: string | null = null) => ({
+const row = (id: string, name: string, stage: string | null, status: string | null = null, joiningDate: string | null = null) => ({
   id,
   name,
   phone: "9876543210",
@@ -42,12 +42,19 @@ const row = (id: string, name: string, stage: string | null, status: string | nu
   rejection: null,
   remark: null,
   submittedAt: "2026-11-01T06:00:00.000Z",
+  joiningDate,
   payout: null,
 });
 
 vi.mock("./queries", () => ({
   useSubmissions: () => ({
-    data: { items: [row("c1", "Deepa", "SELECTED", "SELECTED"), row("c2", "Deepa K", null)], total: 2, page: 1, pageSize: 20, counts: { total: 2, selected: 1, joined: 0 } },
+    data: {
+      items: [row("c1", "Deepa", "SELECTED", "SELECTED"), row("c2", "Deepa K", null), row("c3", "Deepa J", "JOINED", "JOINING", "2026-12-31")],
+      total: 3,
+      page: 1,
+      pageSize: 20,
+      counts: { total: 3, selected: 2, joined: 1 },
+    },
     isPending: false,
     error: null,
     isFetching: false,
@@ -106,5 +113,25 @@ describe("MySubmissions status timeline (T-2375, spec V7)", () => {
     // "Submitted" stays only as the date column's heading.
     expect(screen.getAllByText("Submitted")).toHaveLength(1);
     expect(screen.getByRole("columnheader", { name: "Submitted" })).toBeTruthy();
+  });
+});
+
+describe("MySubmissions DOJ column (T-2468)", () => {
+  const doj = (name: string) => {
+    const cells = screen.getByText(name, { selector: "span" }).closest("tr")!.querySelectorAll("td");
+    return cells[4]!.textContent;
+  };
+
+  it("has a DOJ column after Status", () => {
+    render(<MySubmissions />);
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers.slice(3, 5)).toEqual(["Status", "DOJ"]);
+  });
+
+  it("shows the joining day once Joined and a dash before", () => {
+    render(<MySubmissions />);
+    expect(doj("Deepa J")).toBe("31 Dec 2026");
+    expect(doj("Deepa")).toBe("—");
+    expect(doj("Deepa K")).toBe("—");
   });
 });

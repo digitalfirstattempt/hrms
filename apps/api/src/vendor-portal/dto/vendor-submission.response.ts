@@ -142,6 +142,10 @@ export class VendorSubmissionResponse {
   @ApiProperty({ type: String, format: 'date-time' })
   submittedAt: string;
 
+  /** The day the candidate joined (DOJ, T-2468), `YYYY-MM-DD`; null until the latest submission is Joined. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-01' })
+  joiningDate: string | null;
+
   /**
    * The payout of the candidate's placement (T-2375, D-22375): the live one, else the latest cancelled one. Null while
    * none was raised, and always null for a recruiter seat, which cannot read payouts (403 on `/vendor-portal/payouts`).
