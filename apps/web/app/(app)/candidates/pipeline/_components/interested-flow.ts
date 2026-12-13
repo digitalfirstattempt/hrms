@@ -19,6 +19,7 @@ import { formatBusinessDate } from "@/lib/datetime";
 import { interviewTimeValue } from "@/lib/datetime";
 
 type CreateSubmissionDto = components["schemas"]["CreateSubmissionDto"];
+import { formatExperience } from "@/lib/experience";
 import { rupeeInputToPaise } from "@/lib/money";
 import { resumeProblem } from "@/lib/resume-file";
 
@@ -99,6 +100,30 @@ export function toSubmissionFieldCandidate(candidate: CandidateFields): Submissi
     skills: candidate.skills,
     resumeKey: candidate.resume ? candidate.resume.fileName : null,
   };
+}
+
+type SummaryCandidate = Pick<
+  components["schemas"]["CandidateResponse"],
+  "name" | "phone" | "email" | "education" | "dateOfBirth" | "experienceMonths" | "owner" | "vendor" | "vendorSeat"
+>;
+
+/**
+ * The client form's basics already known about the candidate (T-2467, D-22467): shown read-only above the inputs for what is
+ * still missing, so the recruiter fills only those. `null` is a value the candidate does not have yet ("Not given").
+ * Reference is the owning recruiter, or the vendor (and its seat) for a vendor's candidate.
+ */
+export function clientFormSummary(candidate: SummaryCandidate, requirementTitle: string): { label: string; value: string | null }[] {
+  const vendor = candidate.vendor ? `${candidate.vendor.name}${candidate.vendorSeat ? ` (${candidate.vendorSeat.name})` : ""}` : null;
+  return [
+    { label: "Name", value: candidate.name },
+    { label: "Phone", value: candidate.phone },
+    { label: "Email", value: candidate.email },
+    { label: "Qualification", value: candidate.education },
+    { label: "Date of birth", value: candidate.dateOfBirth ? formatBusinessDate(candidate.dateOfBirth) : null },
+    { label: "Experience", value: formatExperience(candidate.experienceMonths) },
+    { label: "Reference", value: vendor ? `Vendor: ${vendor}` : `Recruiter: ${candidate.owner.name}` },
+    { label: "Requirement", value: requirementTitle },
+  ];
 }
 
 /** The client's required fields the candidate has not filled, in allow-list order; `null` while the candidate is loading. */

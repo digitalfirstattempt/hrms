@@ -6,6 +6,14 @@ import { installDomPolyfills } from "@/lib/testing/dom";
 import { AddSubmissionSheet } from "./add-submission-sheet";
 
 const EMPTY_CANDIDATE = {
+  name: "Deepa Kumari",
+  phone: "9876543210",
+  email: null,
+  education: null,
+  experienceMonths: null,
+  owner: { id: "u1", name: "Deepa Recruiter" },
+  vendor: null,
+  vendorSeat: null,
   currentCtcPaise: null,
   expectedCtcPaise: null,
   noticePeriodDays: null,
@@ -627,5 +635,55 @@ describe("AddSubmissionSheet inline Add question (T-2460)", () => {
     expect(screen.getByRole("dialog", { name: "Add submission field" })).toBeTruthy();
     expect(screen.queryByLabelText(/Night shifts/)).toBeNull();
     expect((screen.getByRole("button", { name: "Add to pipeline", hidden: true }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("AddSubmissionSheet client form summary (T-2467)", () => {
+  const summary = () => screen.getByRole("region", { name: "Client form" });
+
+  it("shows the known basics read-only above the missing-field inputs once a requirement is chosen", async () => {
+    mocks.required = ["currentLocation"];
+    mocks.candidate = { ...EMPTY_CANDIDATE, email: "deepa@example.test", education: "B.Com", dateOfBirth: "1998-04-09", experienceMonths: 30 };
+    const user = userEvent.setup();
+    showFor();
+    expect(screen.queryByRole("region", { name: "Client form" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    await user.click(screen.getByRole("button", { name: "Pick requirement" }));
+    const text = summary().textContent ?? "";
+    for (const part of ["Deepa Kumari", "9876543210", "deepa@example.test", "B.Com", "9 Apr 1998", "2.5 yrs", "Recruiter: Deepa Recruiter", "Cook"]) expect(text).toContain(part);
+    expect(summary().querySelector("input")).toBeNull();
+    // The summary comes before the inputs for what is missing.
+    const input = screen.getByLabelText(/Current location/);
+    expect(summary().compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("says Not given for unknown basics and Fresher for no experience", async () => {
+    mocks.candidate = { ...EMPTY_CANDIDATE, experienceMonths: 0 };
+    const user = userEvent.setup();
+    showFor();
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    await user.click(screen.getByRole("button", { name: "Pick requirement" }));
+    expect(summary().textContent).toContain("Fresher");
+    // Email, qualification and date of birth are unknown.
+    expect(screen.getAllByText("Not given")).toHaveLength(3);
+  });
+
+  it("names the vendor and its seat as the reference for a vendor's candidate", async () => {
+    mocks.candidate = { ...EMPTY_CANDIDATE, vendor: { id: "v1", code: 1, name: "Deepa Staffing" }, vendorSeat: { id: "s1", name: "Deepa Seat" } };
+    const user = userEvent.setup();
+    showFor();
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    await user.click(screen.getByRole("button", { name: "Pick requirement" }));
+    expect(summary().textContent).toContain("Vendor: Deepa Staffing (Deepa Seat)");
+    expect(summary().textContent).not.toContain("Recruiter:");
+  });
+
+  it("shows no summary while the candidate is loading", async () => {
+    mocks.candidate = undefined;
+    const user = userEvent.setup();
+    showFor();
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    await user.click(screen.getByRole("button", { name: "Pick requirement" }));
+    expect(screen.queryByRole("region", { name: "Client form" })).toBeNull();
   });
 });

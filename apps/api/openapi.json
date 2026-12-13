@@ -15425,6 +15425,24 @@
             }
           },
           {
+            "name": "education",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "B.Com",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sector",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "Banking",
+              "type": "string"
+            }
+          },
+          {
             "name": "maxNoticePeriodDays",
             "required": false,
             "in": "query",
@@ -65982,6 +66000,10 @@
               "CONTACTED"
             ]
           },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -65989,7 +66011,42 @@
         },
         "required": [
           "outcome",
+          "note",
           "createdAt"
+        ]
+      },
+      "CandidateLatestSubmission": {
+        "type": "object",
+        "properties": {
+          "requirementTitle": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "count": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "requirementTitle",
+          "clientName",
+          "stage",
+          "count"
         ]
       },
       "CandidateResponse": {
@@ -66176,6 +66233,15 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/CandidateLastContact"
+              }
+            ]
+          },
+          "latestSubmission": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateLatestSubmission"
               }
             ]
           }

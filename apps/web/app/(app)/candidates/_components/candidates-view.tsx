@@ -18,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { candidateCode } from "@/lib/codes";
 import { formatDateTime, formatDateTimeWithYear } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
+import { useStageName } from "@/lib/pipeline-config";
 import { useListParams } from "@/lib/list-params";
 import { useCreatePageFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
@@ -104,9 +105,13 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   // Log outcome on many (T-2458): every role that logs contacts; the API checks each row's scope again.
   const canLogOutcome = canReengage(me.role);
   const canSelect = canReassign || canLogOutcome;
+  // The agency's own stage names (T-836a) for the Client / position column (T-2467).
+  const stageName = useStageName();
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const location = searchParams.get("location") ?? "";
+  const qualification = searchParams.get("qualification") ?? "";
+  const industry = searchParams.get("industry") ?? "";
   const noticeParam = searchParams.get("notice");
   const notice = NOTICE_CHOICES.find((n) => String(n) === noticeParam);
   const ownerId = canFilterOwner ? (searchParams.get("owner") ?? undefined) : undefined;
@@ -184,6 +189,8 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const { data, isPending, error, isFetching } = useCandidates({
     q: q || undefined,
     location: location || undefined,
+    education: qualification || undefined,
+    sector: industry || undefined,
     maxNoticePeriodDays: notice,
     ownerId,
     stage,
@@ -210,9 +217,9 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     const changes = searchFormChanges(new FormData(event.currentTarget), searchParams);
     if (changes) setParams(changes);
   };
-  const panelCount = candidatePanelCount({ location, notice, ownerId, status, clientId, vendorId, source, gender, minAge, maxAge, createdFrom, createdTo, customField: custom.customField, sortField: custom.sortField });
+  const panelCount = candidatePanelCount({ location, qualification, industry, notice, ownerId, status, clientId, vendorId, source, gender, minAge, maxAge, createdFrom, createdTo, customField: custom.customField, sortField: custom.sortField });
 
-  const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || lastOutcome || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
+  const filtered = Boolean(q || location || qualification || industry || notice !== undefined || ownerId || stage || lastOutcome || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
   const addButton = (
     <Link href={candidateNewHref} className={buttonVariants()}>
       <Plus /> Add candidate
@@ -272,6 +279,8 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
             onOpenChange={(isOpen) => !isOpen && formRef.current?.requestSubmit()}
           >
             <LocationFilter form={SEARCH_FORM} value={location} />
+            <LocationFilter form={SEARCH_FORM} value={qualification} name="qualification" label="Qualification" />
+            <LocationFilter form={SEARCH_FORM} value={industry} name="industry" label="Industry" />
             <Select value={notice === undefined ? ALL : String(notice)} onValueChange={(v) => setParams({ notice: v === ALL ? null : v, page: null })}>
               <SelectTrigger className="w-full" aria-label="Filter by notice period">
                 <SelectValue />
@@ -443,8 +452,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline text-right uppercase">CTC</TableHead>
                   <TableHead className="text-overline uppercase">Notice</TableHead>
                   <TableHead className="text-overline uppercase">Location</TableHead>
+                  <TableHead className="text-overline hidden uppercase lg:table-cell">Qualification</TableHead>
+                  <TableHead className="text-overline hidden uppercase lg:table-cell">Industry</TableHead>
+                  <TableHead className="text-overline uppercase">Client / position</TableHead>
                   <TableHead className="text-overline uppercase">Last outcome</TableHead>
-                  <TableHead className="text-overline uppercase">Owner</TableHead>
+                  <TableHead className="text-overline uppercase">Reference</TableHead>
                   <TableHead className="text-overline uppercase">Added</TableHead>
                 </TableRow>
               </TableHeader>
@@ -493,17 +505,40 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                       {candidate.noticePeriodDays === null ? NONE : candidate.noticePeriodDays === 0 ? "Immediate" : `${candidate.noticePeriodDays} days`}
                     </TableCell>
                     <TableCell>{candidate.currentLocation ?? NONE}</TableCell>
+                    <TableCell className="hidden lg:table-cell">{candidate.education ?? NONE}</TableCell>
+                    <TableCell className="hidden lg:table-cell">{candidate.sector ?? NONE}</TableCell>
+                    <TableCell>
+                      {candidate.latestSubmission ? (
+                        <>
+                          <span className="block">{candidate.latestSubmission.clientName}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {candidate.latestSubmission.requirementTitle} · {stageName(candidate.latestSubmission.stage)}
+                            {candidate.latestSubmission.count > 1 && ` · +${candidate.latestSubmission.count - 1}`}
+                          </span>
+                        </>
+                      ) : (
+                        NONE
+                      )}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {candidate.lastContact ? (
                         <>
                           <ContactOutcomeBadge outcome={candidate.lastContact.outcome} />
+                          {candidate.lastContact.note && (
+                            <span className="block max-w-48 truncate text-xs text-muted-foreground" title={candidate.lastContact.note}>
+                              {candidate.lastContact.note}
+                            </span>
+                          )}
                           <span className="block text-xs text-muted-foreground">{formatDateTimeWithYear(candidate.lastContact.createdAt)}</span>
                         </>
                       ) : (
                         <span className="text-muted-foreground">Not contacted</span>
                       )}
                     </TableCell>
-                    <TableCell>{candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name}</TableCell>
+                    <TableCell>
+                      {candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name}
+                      {candidate.source && <span className="block text-xs text-muted-foreground">{CANDIDATE_SOURCE_LABEL[candidate.source]}</span>}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateTime(candidate.createdAt)}</TableCell>
                   </TableRow>
                 ))}

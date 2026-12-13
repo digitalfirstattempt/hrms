@@ -17814,8 +17814,16 @@ export interface components {
         CandidateLastContact: {
             /** @enum {string} */
             outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED";
+            note: string | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        CandidateLatestSubmission: {
+            requirementTitle: string;
+            clientName: string;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            count: number;
         };
         CandidateResponse: {
             /** Format: uuid */
@@ -17858,6 +17866,7 @@ export interface components {
             archivedAt: string | null;
             drop?: components["schemas"]["CandidateDropResponse"] | null;
             lastContact?: components["schemas"]["CandidateLastContact"] | null;
+            latestSubmission?: components["schemas"]["CandidateLatestSubmission"] | null;
         };
         CandidatePage: {
             items: components["schemas"]["CandidateResponse"][];
@@ -38807,6 +38816,8 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 location?: string;
+                education?: string;
+                sector?: string;
                 maxNoticePeriodDays?: number;
                 ownerId?: string;
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";

@@ -46,3 +46,13 @@ describe("LocationFilter (T-2386c)", () => {
     expect(box.maxLength).toBe(80);
   });
 });
+
+describe("LocationFilter as another typed box (T-2467)", () => {
+  it("uses the given name as the form key and the label for the placeholder and screen readers", () => {
+    render(<LocationFilter form="search" value="B.Com" name="qualification" label="Qualification" />);
+    const box = screen.getByRole("textbox", { name: "Filter by qualification" }) as HTMLInputElement;
+    expect(box.name).toBe("qualification");
+    expect(box.placeholder).toBe("Qualification");
+    expect(box.value).toBe("B.Com");
+  });
+});

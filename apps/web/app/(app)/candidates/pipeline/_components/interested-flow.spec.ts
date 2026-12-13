@@ -8,6 +8,7 @@ import {
   clientFieldErrors,
   clientFieldsAnswered,
   clientFieldsOf,
+  clientFormSummary,
   clientSource,
   fieldInputsBody,
   flowStep,
@@ -360,5 +361,45 @@ describe("withClientField (T-2460)", () => {
     expect(clientFieldsAnswered(fields, {})).toBe(false);
     expect(clientFieldErrors(fields, {})).toEqual({ f9: 'Answer "Night shifts".' });
     expect(clientFieldsAnswered(fields, { f9: "Yes" })).toBe(true);
+  });
+});
+
+describe("clientFormSummary (T-2467)", () => {
+  const base = {
+    name: "Deepa",
+    phone: "9876543210",
+    email: null,
+    education: null,
+    dateOfBirth: null,
+    experienceMonths: null,
+    owner: { id: "u1", name: "Deepa Recruiter" },
+    vendor: null,
+    vendorSeat: null,
+  };
+
+  it("lists the basics in the client form's order with the requirement last", () => {
+    const rows = clientFormSummary({ ...base, email: "d@example.test", education: "MBA", dateOfBirth: "2000-12-31", experienceMonths: 14 }, "Teller");
+    expect(rows).toEqual([
+      { label: "Name", value: "Deepa" },
+      { label: "Phone", value: "9876543210" },
+      { label: "Email", value: "d@example.test" },
+      { label: "Qualification", value: "MBA" },
+      { label: "Date of birth", value: "31 Dec 2000" },
+      { label: "Experience", value: "1.2 yrs" },
+      { label: "Reference", value: "Recruiter: Deepa Recruiter" },
+      { label: "Requirement", value: "Teller" },
+    ]);
+  });
+
+  it("keeps unknown values null and shows Fresher for zero months", () => {
+    const rows = clientFormSummary(base, "Teller");
+    expect(rows.filter((r) => r.value === null).map((r) => r.label)).toEqual(["Email", "Qualification", "Date of birth", "Experience"]);
+    expect(clientFormSummary({ ...base, experienceMonths: 0 }, "Teller").find((r) => r.label === "Experience")?.value).toBe("Fresher");
+  });
+
+  it("names the vendor, with the seat when there is one, instead of the recruiter", () => {
+    const vendor = { id: "v1", code: 1, name: "Deepa Staffing" };
+    expect(clientFormSummary({ ...base, vendor }, "Teller").find((r) => r.label === "Reference")?.value).toBe("Vendor: Deepa Staffing");
+    expect(clientFormSummary({ ...base, vendor, vendorSeat: { id: "s1", name: "Deepa Seat" } }, "Teller").find((r) => r.label === "Reference")?.value).toBe("Vendor: Deepa Staffing (Deepa Seat)");
   });
 });

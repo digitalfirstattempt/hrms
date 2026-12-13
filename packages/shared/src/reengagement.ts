@@ -97,10 +97,10 @@ export type ContactBulkOutcome = (typeof CONTACT_BULK_OUTCOMES)[number];
 export const CONTACT_BULK_MAX = 100;
 
 /**
- * Outcomes the add-candidate wizard can log as the first contact (T-2458, D-22458): every outcome a first call can have.
- * Do not contact and Connected are left to the contact log, where they are confirmed or followed up.
+ * Outcomes the add-candidate wizard can log as the first contact (T-2458, D-22458): every outcome a first call can have,
+ * Connected included (T-2467, the sheet's CONNECTED status). Do not contact is left to the contact log, where it is confirmed.
  */
-export const CONTACT_WIZARD_OUTCOMES = ["INTERESTED", "NOT_INTERESTED", "CALL_BACK_LATER", "NO_RESPONSE", "NOT_CONNECTED"] as const satisfies readonly ContactOutcome[];
+export const CONTACT_WIZARD_OUTCOMES = ["INTERESTED", "NOT_INTERESTED", "CALL_BACK_LATER", "NO_RESPONSE", "NOT_CONNECTED", "CONTACTED"] as const satisfies readonly ContactOutcome[];
 export type ContactWizardOutcome = (typeof CONTACT_WIZARD_OUTCOMES)[number];
 
 /**
