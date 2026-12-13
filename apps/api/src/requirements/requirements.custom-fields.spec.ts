@@ -39,6 +39,7 @@ describe('RequirementsService custom fields', () => {
   const prisma = {
     client: { findFirst: vi.fn() },
     customField: { findMany: vi.fn() },
+    submission: { groupBy: vi.fn().mockResolvedValue([]) },
     requirement: {
       findFirst: vi.fn(),
       findFirstOrThrow: vi.fn(),

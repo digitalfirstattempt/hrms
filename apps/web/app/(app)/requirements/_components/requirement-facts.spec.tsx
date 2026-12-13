@@ -227,3 +227,50 @@ describe("RequirementFeeLine on its own", () => {
     expect(document.body.textContent).toContain(CLIENT_FEE_TEXT);
   });
 });
+
+describe("RequirementFacts position counts (T-2466, D-22466)", () => {
+  const counts = { aligned: 7, selected: 2, rejected: 1, joined: 1 };
+
+  it.each(["BOSS", "MANAGER", "TL", "RECRUITER", "ACCOUNTS"] as const)("shows the four counts to %s", (role) => {
+    show(bare({ counts }), role);
+    expect(valueOf("Aligned")).toBe("7");
+    expect(valueOf("Selected")).toBe("2");
+    expect(valueOf("Rejected")).toBe("1");
+    expect(valueOf("Joined")).toBe("1");
+  });
+
+  it("shows zero counts as facts", () => {
+    show(bare({ counts: { aligned: 0, selected: 0, rejected: 0, joined: 0 } }));
+    expect(valueOf("Aligned")).toBe("0");
+    expect(valueOf("Joined")).toBe("0");
+  });
+
+  it("leaves the counts out when the API sent none", () => {
+    show(bare());
+    for (const label of ["Aligned", "Selected", "Rejected", "Joined"]) {
+      expect(screen.queryByText(label, { selector: "dt" })).toBeNull();
+    }
+  });
+});
+
+describe("RequirementFacts payment terms (T-2466)", () => {
+  it.each(["BOSS", "MANAGER", "ACCOUNTS"] as const)("shows the job's own payment days to %s", (role) => {
+    show(bare({ paymentTermsDays: 45 }, { creditDays: 30 }), role);
+    expect(valueOf("Payment terms")).toBe("45 days");
+  });
+
+  it("falls back to the client's credit days", () => {
+    show(bare({ paymentTermsDays: null }, { creditDays: 30 }));
+    expect(valueOf("Payment terms")).toBe("30 days (client's)");
+  });
+
+  it("leaves the fact out when neither is set", () => {
+    show(bare({ paymentTermsDays: null }, { creditDays: null }));
+    expect(screen.queryByText("Payment terms", { selector: "dt" })).toBeNull();
+  });
+
+  it.each(["TL", "RECRUITER"] as const)("hides it from %s, even when the keys are present", (role) => {
+    show(bare({ paymentTermsDays: 45 }, { creditDays: 30 }), role);
+    expect(screen.queryByText("Payment terms", { selector: "dt" })).toBeNull();
+  });
+});

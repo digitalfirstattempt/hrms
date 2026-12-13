@@ -80,6 +80,29 @@ export class RequirementFeeClientSummary extends RequirementClientSummary {
   /** The client's recurring-fee basis; null = annual CTC. Fee roles only. */
   @ApiPropertyOptional({ enum: CLIENT_FEE_CTC_BASES, nullable: true })
   feeCtcBasis?: ClientFeeCtcBasis | null;
+
+  /** Days after the invoice date the client's invoices fall due; null = the agency default. Fee roles only (T-2466). */
+  @ApiPropertyOptional({ type: 'integer', nullable: true })
+  creditDays?: number | null;
+}
+
+/** Candidates of one requirement by outcome (T-2466, D-22466), counted in the caller's submission scope. */
+export class RequirementPositionCounts {
+  /** Every live submission on the requirement. */
+  @ApiProperty()
+  aligned: number;
+
+  /** Live submissions now at Selected. */
+  @ApiProperty()
+  selected: number;
+
+  /** Live submissions now at Dropped. */
+  @ApiProperty()
+  rejected: number;
+
+  /** Live submissions now at Joined. */
+  @ApiProperty()
+  joined: number;
 }
 
 /** A staff member on an assignment: the assignee or who assigned them. */
@@ -159,6 +182,13 @@ export class RequirementResponse {
   /** Candidates at Joined on this requirement; the job counts as filled at `openings`. */
   @ApiProperty()
   joinedCount: number;
+
+  /**
+   * Aligned, selected, rejected and joined candidates (T-2466, D-22466), in the caller's submission scope. Only the list
+   * and `GET /requirements/:id` carry it; the body of a write leaves it out.
+   */
+  @ApiPropertyOptional({ type: RequirementPositionCounts })
+  counts?: RequirementPositionCounts;
 
   @ApiProperty({ type: String, nullable: true })
   location: string | null;
