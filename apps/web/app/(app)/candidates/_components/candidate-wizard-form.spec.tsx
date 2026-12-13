@@ -713,6 +713,24 @@ describe("CandidateWizardForm candidate status (T-2442)", () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Deepa added as No response.");
   });
 
+  it("Connected asks for the reason and logs CONTACTED without a pipeline row (T-2467)", async () => {
+    saves();
+    const user = setupStatus();
+    await toSourceStep(user);
+    await user.click(screen.getByRole("radio", { name: "Connected" }));
+    expect(screen.queryByText("Pick Accountant")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(screen.getByText("Give a reason for Connected.")).toBeTruthy();
+    await user.type(screen.getByLabelText(/Reason/), "Will think and call back");
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(screen.getByRole("region", { name: "Source and resume" }).textContent).toContain("Connected (Call)");
+    await user.click(screen.getByRole("button", { name: "Add candidate" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(SAVED));
+    expect(mocks.logContact).toHaveBeenCalledExactlyOnceWith({ id: "c1", channel: "CALL", outcome: "CONTACTED", note: "Will think and call back" });
+    expect(mocks.createSubmission).not.toHaveBeenCalled();
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Deepa added as Connected.");
+  });
+
   it("keeps the candidate when the pipeline step fails: the sentence inline, and Try again adds only the submission", async () => {
     saves();
     mocks.createSubmission.mockRejectedValueOnce(new ApiError(400, ["Answer the pre-screening question."]));

@@ -46,6 +46,22 @@ export class ListCandidatesQuery extends PaginationQuery {
   @MaxLength(80)
   location?: string | null;
 
+  /** Candidates whose qualification contains this text, ignoring case (T-2467). Empty is no filter. */
+  @ApiPropertyOptional({ type: String, example: 'B.Com' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(80, { message: 'Qualification can be at most 80 characters.' })
+  education?: string | null;
+
+  /** Candidates whose industry contains this text, ignoring case (T-2467). Empty is no filter. */
+  @ApiPropertyOptional({ type: String, example: 'Banking' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(80, { message: 'Industry can be at most 80 characters.' })
+  sector?: string | null;
+
   /** Candidates who can join within this many days. Unknown notice periods are left out. */
   @ApiPropertyOptional({ minimum: 0, maximum: MAX_NOTICE_PERIOD_DAYS })
   @IsOptional()

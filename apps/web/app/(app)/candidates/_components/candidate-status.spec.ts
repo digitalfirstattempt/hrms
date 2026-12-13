@@ -28,18 +28,19 @@ const textOf = (values: Record<string, string>) => (name: string) => values[name
 
 describe("candidate statuses (T-2442)", () => {
   it("offers Not asked yet and every first-call outcome, each with the shared label (T-2458)", () => {
-    expect(CANDIDATE_STATUSES).toEqual(["unset", "INTERESTED", "NOT_INTERESTED", "CALL_BACK_LATER", "NO_RESPONSE", "NOT_CONNECTED"]);
+    expect(CANDIDATE_STATUSES).toEqual(["unset", "INTERESTED", "NOT_INTERESTED", "CALL_BACK_LATER", "NO_RESPONSE", "NOT_CONNECTED", "CONTACTED"]);
     for (const status of CANDIDATE_STATUSES) expect(CANDIDATE_STATUS_LABEL[status]).toBeTruthy();
     expect(CANDIDATE_STATUS_LABEL.unset).toBe("Not asked yet");
     expect(CANDIDATE_STATUS_LABEL.CALL_BACK_LATER).toBe("Call back later");
     expect(CANDIDATE_STATUS_LABEL.NOT_CONNECTED).toBe("Not connected");
+    expect(CANDIDATE_STATUS_LABEL.CONTACTED).toBe("Connected");
     expect(EMPTY_STATUS_CHOICE.status).toBe("unset");
     expect(EMPTY_STATUS_CHOICE.interviewer).toBe("");
     expect(EMPTY_STATUS_CHOICE.interviewLocation).toBe("");
   });
 
   it("asks a reason for every status but Not asked yet and Interested", () => {
-    expect(CANDIDATE_STATUSES.filter(statusNeedsReason)).toEqual(["NOT_INTERESTED", "CALL_BACK_LATER", "NO_RESPONSE", "NOT_CONNECTED"]);
+    expect(CANDIDATE_STATUSES.filter(statusNeedsReason)).toEqual(["NOT_INTERESTED", "CALL_BACK_LATER", "NO_RESPONSE", "NOT_CONNECTED", "CONTACTED"]);
   });
 });
 
@@ -50,6 +51,7 @@ describe("the other first-call outcomes (T-2458)", () => {
     ["CALL_BACK_LATER", "Call back later"],
     ["NO_RESPONSE", "No response"],
     ["NOT_CONNECTED", "Not connected"],
+    ["CONTACTED", "Connected"],
   ] as const)("logs %s with the reason and puts nobody forward", (status, label) => {
     expect(statusProblems(other(status, { reason: " " }), ["currentCtc"])).toEqual({ statusReason: `Give a reason for ${label}.` });
     expect(statusProblems(other(status), [])).toEqual({});

@@ -44,6 +44,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CandidateDuplicatesResponse,
   CandidateLastContact,
+  CandidateLatestSubmission,
   CandidatePage,
   CandidateResponse,
 } from './dto/candidate.response.js';
@@ -334,12 +335,64 @@ export async function lastContactsFor(
     where: { candidateId: { in: candidateIds } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     distinct: ['candidateId'],
-    select: { candidateId: true, outcome: true, createdAt: true },
+    select: { candidateId: true, outcome: true, note: true, createdAt: true },
   });
   for (const row of rows) {
     out.set(row.candidateId, {
       outcome: row.outcome,
+      note: row.note,
       createdAt: row.createdAt.toISOString(),
+    });
+  }
+  return out;
+}
+
+/**
+ * The newest live submission of each candidate on one page that the caller can see (T-2467, D-22467): its job title,
+ * client name and stage, plus how many such submissions the candidate has. Two reads bounded by the page's ids and
+ * `submissionScope`; a candidate with none has no entry.
+ */
+export async function latestSubmissionsFor(
+  prisma: Pick<PrismaService, 'submission'>,
+  caller: Caller,
+  candidateIds: string[],
+): Promise<Map<string, CandidateLatestSubmission>> {
+  const out = new Map<string, CandidateLatestSubmission>();
+  if (candidateIds.length === 0) return out;
+  const where: Prisma.SubmissionWhereInput = {
+    AND: [
+      submissionScope(caller),
+      LIVE_SUBMISSION,
+      { candidateId: { in: candidateIds } },
+    ],
+  };
+  const [rows, counts] = await Promise.all([
+    prisma.submission.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      distinct: ['candidateId'],
+      select: {
+        candidateId: true,
+        stage: true,
+        requirement: {
+          select: { title: true, client: { select: { name: true } } },
+        },
+      },
+    }),
+    prisma.submission.groupBy({
+      by: ['candidateId'],
+      where,
+      orderBy: { candidateId: 'asc' },
+      _count: { _all: true },
+    }),
+  ]);
+  const totals = new Map(counts.map((c) => [c.candidateId, c._count._all]));
+  for (const row of rows) {
+    out.set(row.candidateId, {
+      requirementTitle: row.requirement.title,
+      clientName: row.requirement.client.name,
+      stage: row.stage,
+      count: totals.get(row.candidateId) ?? 1,
     });
   }
   return out;
@@ -387,6 +440,16 @@ export class CandidatesService {
     }
     if (query.maxNoticePeriodDays !== undefined) {
       filters.push({ noticePeriodDays: { lte: query.maxNoticePeriodDays } });
+    }
+    if (query.education) {
+      filters.push({
+        education: { contains: query.education, mode: 'insensitive' },
+      });
+    }
+    if (query.sector) {
+      filters.push({
+        sector: { contains: query.sector, mode: 'insensitive' },
+      });
     }
     if (query.ownerId) filters.push({ ownerId: query.ownerId });
     if (query.vendorId) filters.push({ vendorId: query.vendorId });
@@ -459,8 +522,9 @@ export class CandidatesService {
         )
       : await this.listNewest(caller, query, where);
     const ids = result.items.map((c) => c.id);
-    const [lastContacts, drops] = await Promise.all([
+    const [lastContacts, latestSubmissions, drops] = await Promise.all([
       lastContactsFor(this.prisma, ids),
+      latestSubmissionsFor(this.prisma, caller, ids),
       query.notInterested ? dropsFor(this.prisma, caller, ids) : null,
     ]);
     return {
@@ -468,6 +532,7 @@ export class CandidatesService {
       items: result.items.map((c) => ({
         ...c,
         lastContact: lastContacts.get(c.id) ?? null,
+        latestSubmission: latestSubmissions.get(c.id) ?? null,
         ...(drops ? { drop: drops.get(c.id) ?? null } : {}),
       })),
     };
