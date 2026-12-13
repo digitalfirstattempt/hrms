@@ -156,7 +156,9 @@ export const INTERVIEW_SUBMISSION_SELECT = {
     },
   },
   owner: PERSON,
-} satisfies Prisma.SubmissionSelect;
+  // `as const`, not `satisfies Prisma.SubmissionSelect`: the nested spread under `satisfies` doubled the API
+  // typecheck's type count and ran tsc out of its default heap. INTERVIEW_SELECT below still checks the shape.
+} as const;
 
 /** The latest change row's note of each interview (T-2468): the Reason of status column. */
 const LAST_NOTE_ORDER = [
