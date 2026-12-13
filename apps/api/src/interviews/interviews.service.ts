@@ -139,6 +139,32 @@ export const BREAKDOWN_MAX_INTERVIEWS = 5000;
 
 const PERSON = { select: { id: true, name: true } } as const;
 
+/**
+ * The submission brief plus the Excel INTERVIEWS sheet's columns (T-2468): the candidate's number and location, the
+ * vendor that sent them and the recruiter who owns the card (the Reference column). Only for interviews: the shared
+ * `SUBMISSION_BRIEF_SELECT` stays as it is. Every role that reads an interview also reads its candidate in full, phone
+ * included (`candidateScope` covers each `submissionScope` row; Accounts reads neither), so no column is per role.
+ */
+export const INTERVIEW_SUBMISSION_SELECT = {
+  ...SUBMISSION_BRIEF_SELECT,
+  candidate: {
+    select: {
+      ...SUBMISSION_BRIEF_SELECT.candidate.select,
+      phone: true,
+      currentLocation: true,
+      vendor: { select: { id: true, code: true, name: true } },
+    },
+  },
+  owner: PERSON,
+} satisfies Prisma.SubmissionSelect;
+
+/** The latest change row's note of each interview (T-2468): the Reason of status column. */
+const LAST_NOTE_ORDER = [
+  { interviewId: 'asc' },
+  { createdAt: 'desc' },
+  { id: 'desc' },
+] satisfies Prisma.InterviewChangeOrderByWithRelationInput[];
+
 const INTERVIEW_SELECT = {
   id: true,
   round: true,
@@ -159,7 +185,7 @@ const INTERVIEW_SELECT = {
     take: 1,
     select: { fromScheduledAt: true, fromTimeSet: true, toTimeSet: true },
   },
-  submission: { select: SUBMISSION_BRIEF_SELECT },
+  submission: { select: INTERVIEW_SUBMISSION_SELECT },
   createdBy: PERSON,
   createdAt: true,
 } satisfies Prisma.InterviewSelect;
@@ -205,10 +231,14 @@ export function originalTimeSetOf(row: {
   return first.fromScheduledAt === null ? first.toTimeSet : first.fromTimeSet;
 }
 
-function toResponse(row: InterviewRow): InterviewResponse {
+function toResponse(
+  row: InterviewRow,
+  lastNote: string | null,
+): InterviewResponse {
   const { changes: _first, ...rest } = row;
   return {
     ...rest,
+    lastNote,
     scheduledAt: row.scheduledAt.toISOString(),
     originalScheduledAt: (
       row.originalScheduledAt ?? row.scheduledAt
@@ -659,8 +689,9 @@ export class InterviewsService {
       }),
       this.prisma.interview.count({ where }),
     ]);
+    const notes = await this.lastNotes(rows.map((row) => row.id));
     return {
-      items: rows.map(toResponse),
+      items: rows.map((row) => toResponse(row, notes.get(row.id) ?? null)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -897,7 +928,25 @@ export class InterviewsService {
   }
 
   async findOne(caller: Caller, id: string): Promise<InterviewResponse> {
-    return toResponse(await this.visible(caller, id));
+    const row = await this.visible(caller, id);
+    const notes = await this.lastNotes([row.id]);
+    return toResponse(row, notes.get(row.id) ?? null);
+  }
+
+  /**
+   * The note of the latest change row of each interview (T-2468, Excel INTERVIEWS "Reason of status"): the reason
+   * given for the last time, status, result or details change. Null when that row has none. The ids are one page's
+   * rows already read in scope, so the read is bounded by the page size.
+   */
+  private async lastNotes(ids: string[]): Promise<Map<string, string | null>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.prisma.interviewChange.findMany({
+      where: { interviewId: { in: ids } },
+      distinct: ['interviewId'],
+      orderBy: LAST_NOTE_ORDER,
+      select: { interviewId: true, note: true },
+    });
+    return new Map(rows.map((row) => [row.interviewId, row.note]));
   }
 
   /**

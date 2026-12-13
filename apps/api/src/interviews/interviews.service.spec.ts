@@ -20,6 +20,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { ListInterviewsQuery } from './dto/list-interviews.query.js';
 import {
   LIVE_SUBMISSION,
+  SUBMISSION_BRIEF_SELECT,
   submissionSearch,
 } from '../common/live-submission.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
@@ -38,6 +39,7 @@ import {
   DROPPED,
   DROPPED_UPDATE,
   DETAILS_REASON_REQUIRED,
+  INTERVIEW_SUBMISSION_SELECT,
   InterviewsService,
   OUTCOME_REASON_REQUIRED,
   REASON_REQUIRED,
@@ -644,6 +646,8 @@ function mock(
           over.current === undefined ? interviewRow() : over.current,
         ),
     },
+    // The read back after a write takes the latest change note (T-2468).
+    interviewChange: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi
       .fn()
       .mockImplementation(async (fn: (t: typeof tx) => Promise<unknown>) =>
@@ -2511,6 +2515,165 @@ describe('InterviewsService: reads', () => {
       expect((await service(prisma).findOne(caller(), INTERVIEW)).pending).toBe(
         false,
       );
+    });
+  });
+
+  describe('Excel INTERVIEWS columns (T-2468)', () => {
+    const fullRow = (id: string, vendor: object | null) => ({
+      ...interviewRow(),
+      id,
+      originalScheduledAt: null,
+      result: null,
+      rescheduleCount: 0,
+      rescheduleSide: null,
+      submission: {
+        id: SUBMISSION,
+        stage: 'INTERVIEW_SCHEDULED',
+        candidate: {
+          id: 'cand-1',
+          code: 1,
+          name: 'Deepa',
+          currentCompany: null,
+          phone: '9876543210',
+          currentLocation: 'Pune',
+          vendor,
+        },
+        requirement: {
+          id: 'req-1',
+          code: 2,
+          title: 'Cook',
+          client: { id: 'client-1', name: 'Deepa Foods' },
+        },
+        owner: { id: ME, name: 'Deepa Recruiter' },
+      },
+    });
+
+    it('selects the number, location, vendor and owner on the submission, and leaves the shared brief alone', async () => {
+      const prisma = listPrisma();
+      await service(prisma).list(caller(), {
+        page: 1,
+        pageSize: 20,
+      } as ListInterviewsQuery);
+      const select = prisma.interview.findMany.mock.calls[0]?.[0].select;
+      expect(select.submission).toEqual({
+        select: INTERVIEW_SUBMISSION_SELECT,
+      });
+      expect(INTERVIEW_SUBMISSION_SELECT).toEqual({
+        ...SUBMISSION_BRIEF_SELECT,
+        candidate: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            currentCompany: true,
+            phone: true,
+            currentLocation: true,
+            vendor: { select: { id: true, code: true, name: true } },
+          },
+        },
+        owner: { select: { id: true, name: true } },
+      });
+      // The shared brief other modules use is unchanged.
+      expect(Object.keys(SUBMISSION_BRIEF_SELECT.candidate.select)).toEqual([
+        'id',
+        'code',
+        'name',
+        'currentCompany',
+      ]);
+      expect(SUBMISSION_BRIEF_SELECT).not.toHaveProperty('owner');
+    });
+
+    it('reads no notes for an empty page', async () => {
+      const prisma = listPrisma();
+      await service(prisma).list(caller(), {
+        page: 1,
+        pageSize: 20,
+      } as ListInterviewsQuery);
+      expect(prisma.interviewChange.findMany).not.toHaveBeenCalled();
+    });
+
+    it('takes the latest change note of each row on the page; a row with no change or a blank latest note is null', async () => {
+      const prisma = listPrisma({
+        interview: {
+          findMany: vi
+            .fn()
+            .mockResolvedValue([
+              fullRow('iv-1', { id: 'ven-1', code: 3, name: 'Deepa Staffing' }),
+              fullRow('iv-2', null),
+              fullRow('iv-3', null),
+            ]),
+          count: vi.fn().mockResolvedValue(3),
+        },
+      });
+      prisma.interviewChange.findMany.mockResolvedValue([
+        { interviewId: 'iv-1', note: 'Candidate did not pick up' },
+        { interviewId: 'iv-2', note: null },
+      ]);
+      const page = await service(prisma).list(caller(), {
+        page: 1,
+        pageSize: 20,
+      } as ListInterviewsQuery);
+      expect(prisma.interviewChange.findMany).toHaveBeenCalledWith({
+        where: { interviewId: { in: ['iv-1', 'iv-2', 'iv-3'] } },
+        distinct: ['interviewId'],
+        orderBy: [
+          { interviewId: 'asc' },
+          { createdAt: 'desc' },
+          { id: 'desc' },
+        ],
+        select: { interviewId: true, note: true },
+      });
+      expect(page.items.map((i) => i.lastNote)).toEqual([
+        'Candidate did not pick up',
+        null,
+        null,
+      ]);
+      expect(page.items[0].submission.candidate).toMatchObject({
+        phone: '9876543210',
+        currentLocation: 'Pune',
+        vendor: { id: 'ven-1', code: 3, name: 'Deepa Staffing' },
+      });
+      expect(page.items[1].submission.candidate.vendor).toBeNull();
+      expect(page.items[1].submission.owner).toEqual({
+        id: ME,
+        name: 'Deepa Recruiter',
+      });
+      // The first change row read for originalTimeSet never leaks.
+      expect(page.items[0]).not.toHaveProperty('changes');
+    });
+
+    it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+      'gives %s the phone: every role that reads an interview reads its candidate in full',
+      async (role) => {
+        const prisma = listPrisma({
+          interview: {
+            findFirst: vi.fn().mockResolvedValue(fullRow('iv-1', null)),
+          },
+        });
+        const out = await service(prisma).findOne(caller(role), 'iv-1');
+        expect(out.submission.candidate.phone).toBe('9876543210');
+        expect(prisma.interview.findFirst.mock.calls[0]?.[0].where.AND).toEqual(
+          [
+            { id: 'iv-1' },
+            interviewScope(caller(role)),
+            { submission: LIVE_SUBMISSION },
+          ],
+        );
+        expect(
+          prisma.interviewChange.findMany.mock.calls[0]?.[0].where,
+        ).toEqual({ interviewId: { in: ['iv-1'] } });
+      },
+    );
+
+    it('reads nothing for Accounts: the scope matches no interview, so no phone is sent', async () => {
+      const prisma = listPrisma();
+      await expect(
+        service(prisma).findOne(caller('ACCOUNTS'), 'iv-1'),
+      ).rejects.toThrow(NotFoundException);
+      expect(interviewScope(caller('ACCOUNTS'))).toEqual({
+        submission: submissionScope(caller('ACCOUNTS')),
+      });
+      expect(prisma.interviewChange.findMany).not.toHaveBeenCalled();
     });
   });
 

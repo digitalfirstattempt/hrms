@@ -76365,6 +76365,51 @@
           "months"
         ]
       },
+      "InterviewCandidateSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "example": "9876543210"
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionVendorSummary"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "currentCompany",
+          "phone",
+          "currentLocation",
+          "vendor"
+        ]
+      },
       "InterviewSubmissionSummary": {
         "type": "object",
         "properties": {
@@ -76386,17 +76431,21 @@
             ]
           },
           "candidate": {
-            "$ref": "#/components/schemas/SubmissionCandidateSummary"
+            "$ref": "#/components/schemas/InterviewCandidateSummary"
           },
           "requirement": {
             "$ref": "#/components/schemas/SubmissionRequirementSummary"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/SubmissionPerson"
           }
         },
         "required": [
           "id",
           "stage",
           "candidate",
-          "requirement"
+          "requirement",
+          "owner"
         ]
       },
       "InterviewResponse": {
@@ -76479,6 +76528,10 @@
           "submission": {
             "$ref": "#/components/schemas/InterviewSubmissionSummary"
           },
+          "lastNote": {
+            "type": "string",
+            "nullable": true
+          },
           "createdBy": {
             "$ref": "#/components/schemas/SubmissionPerson"
           },
@@ -76504,6 +76557,7 @@
           "result",
           "pending",
           "submission",
+          "lastNote",
           "createdBy",
           "createdAt"
         ]
@@ -91227,6 +91281,11 @@
             "type": "string",
             "format": "date-time"
           },
+          "joiningDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-01"
+          },
           "payout": {
             "nullable": true,
             "type": "object",
@@ -91256,6 +91315,7 @@
           "rejection",
           "remark",
           "submittedAt",
+          "joiningDate",
           "payout"
         ]
       },
