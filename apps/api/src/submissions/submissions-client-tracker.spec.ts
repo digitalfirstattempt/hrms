@@ -1,0 +1,604 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  CLIENT_FIELDS_INVALID,
+  CLIENT_FIELDS_MISSING,
+  type Role,
+} from '@fa/shared';
+import {
+  LIVE_SUBMISSION,
+  submissionSearch,
+} from '../common/live-submission.js';
+import { submissionScope, submissionWriteScope } from '../common/data-scope.js';
+import { Prisma } from '../generated/prisma/client.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import type { PrescreeningService } from '../prescreening/prescreening.service.js';
+import { SubmissionsService, toTrackerRow } from './submissions.service.js';
+import {
+  CLIENT_FORM_DROPPED,
+  CLIENT_FORM_UNCHANGED,
+  NO_CLIENT_FORM,
+  NO_SUBMISSION,
+} from './submission-messages.js';
+
+const AGENCY = '00000000-0000-4000-8000-000000000001';
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const CLIENT = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
+const CANDIDATE = '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
+const REQUIREMENT = '1d2c3b4a-5f6e-4d7c-9b8a-6f5e4d3c2b1a';
+const F_QUAL = '11111111-1111-4111-8111-111111111111';
+const F_DOB = '22222222-2222-4222-8222-222222222222';
+const F_OLD = '33333333-3333-4333-8333-333333333333';
+const as = (role: Role) => ({ agencyId: AGENCY, id: ME, role });
+
+const CREATED = new Date('2026-12-01T05:00:00Z');
+const LATEST = new Date('2026-12-02T06:00:00Z');
+const NEXT = new Date('2026-12-20T04:30:00Z');
+
+const trackerRow = (extra: Record<string, unknown> = {}) => ({
+  id: SUBMISSION,
+  stage: 'INTERVIEW',
+  createdAt: CREATED,
+  clientFieldAnswers: [
+    { fieldId: F_QUAL, label: 'Qualification', type: 'TEXT', value: 'B.Com' },
+  ],
+  candidate: {
+    id: CANDIDATE,
+    code: 7,
+    name: 'Deepa',
+    phone: '9876543210',
+    email: 'deepa@example.com',
+    education: 'B.Com',
+    experienceMonths: 0,
+    dateOfBirth: new Date('2000-03-31T00:00:00Z'),
+    vendor: null as { id: string; name: string } | null,
+  },
+  requirement: { id: REQUIREMENT, code: 12, title: 'Telecaller' },
+  owner: { id: ME, name: 'Deepa' },
+  interviews: [{ scheduledAt: LATEST }],
+  ...extra,
+});
+
+const fields = [
+  {
+    id: F_QUAL,
+    label: 'Qualification',
+    type: 'TEXT',
+    options: [],
+    required: true,
+    position: 0,
+  },
+  {
+    id: F_DOB,
+    label: 'DOB',
+    type: 'DATE',
+    options: [],
+    required: false,
+    position: 1,
+  },
+];
+
+describe('SubmissionsService client tracker (T-2465)', () => {
+  let prisma: {
+    submission: Record<
+      'findMany' | 'count' | 'findFirst',
+      ReturnType<typeof vi.fn>
+    >;
+    interview: { findMany: ReturnType<typeof vi.fn> };
+    clientCustomField: { findMany: ReturnType<typeof vi.fn> };
+    sensitiveRead: { create: ReturnType<typeof vi.fn> };
+    $transaction: ReturnType<typeof vi.fn>;
+  };
+  let tx: {
+    requirement: { findFirst: ReturnType<typeof vi.fn> };
+    submission: {
+      findUniqueOrThrow: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+    };
+    candidateNote: { create: ReturnType<typeof vi.fn> };
+  };
+  let service: SubmissionsService;
+
+  /** The submission `visible` and `findOne` read (the `SUBMISSION_SELECT` shape). */
+  const visibleRow = (stage = 'INTERVIEW', answers: unknown = null) => ({
+    id: SUBMISSION,
+    stage,
+    status: null,
+    customStage: null,
+    createdAt: CREATED,
+    candidate: {
+      id: CANDIDATE,
+      code: 7,
+      name: 'Deepa',
+      currentCompany: null,
+      vendor: null,
+    },
+    requirement: {
+      id: REQUIREMENT,
+      code: 12,
+      title: 'Telecaller',
+      client: {
+        id: CLIENT,
+        name: 'Deepa Textiles',
+        managerId: ME,
+        manager: { id: ME, name: 'Deepa' },
+        onboardingOwner: null,
+        agency: { onboardingOwner: null },
+        submissionCustomFields: fields,
+      },
+    },
+    owner: { id: ME, name: 'Deepa' },
+    rejectionReason: null,
+    clientFieldAnswers: answers,
+    stageChanges: [],
+    stageRequests: [],
+  });
+
+  beforeEach(() => {
+    tx = {
+      requirement: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({ client: { submissionCustomFields: fields } }),
+      },
+      submission: {
+        findUniqueOrThrow: vi
+          .fn()
+          .mockResolvedValue({ clientFieldAnswers: null }),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      candidateNote: { create: vi.fn().mockResolvedValue({}) },
+    };
+    prisma = {
+      submission: {
+        findMany: vi.fn().mockResolvedValue([trackerRow()]),
+        count: vi.fn().mockResolvedValue(1),
+        findFirst: vi.fn().mockResolvedValue(visibleRow()),
+      },
+      interview: { findMany: vi.fn().mockResolvedValue([]) },
+      clientCustomField: { findMany: vi.fn().mockResolvedValue(fields) },
+      sensitiveRead: { create: vi.fn().mockResolvedValue({}) },
+      $transaction: vi.fn((arg: unknown) =>
+        Array.isArray(arg)
+          ? Promise.all(arg)
+          : (arg as (client: typeof tx) => Promise<unknown>)(tx),
+      ),
+    };
+    service = new SubmissionsService(
+      prisma as unknown as PrismaService,
+      {} as PrescreeningService,
+    );
+  });
+
+  describe('list filters', () => {
+    beforeEach(() => {
+      prisma.submission.findMany.mockResolvedValue([visibleRow()]);
+    });
+
+    it('adds the client (through the job) and the requirement next to the scope and the live filter', async () => {
+      await service.list(as('RECRUITER'), {
+        clientId: CLIENT,
+        requirementId: REQUIREMENT,
+        page: 1,
+        pageSize: 20,
+      });
+      const where = {
+        AND: [
+          { ownerId: ME },
+          LIVE_SUBMISSION,
+          { requirement: { clientId: CLIENT } },
+          { requirementId: REQUIREMENT },
+        ],
+      };
+      expect(prisma.submission.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where }),
+      );
+      expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('leaves both out when not asked', async () => {
+      await service.list(as('BOSS'), { page: 1, pageSize: 20 });
+      expect(prisma.submission.count).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { requirement: { client: { agencyId: AGENCY } } },
+            LIVE_SUBMISSION,
+          ],
+        },
+      });
+    });
+  });
+
+  describe('clientTracker', () => {
+    const query = { clientId: CLIENT, page: 1, pageSize: 20 };
+
+    it.each<[Role, unknown]>([
+      ['BOSS', { requirement: { client: { agencyId: AGENCY } } }],
+      ['MANAGER', { requirement: { client: { managerId: ME } } }],
+      ['RECRUITER', { ownerId: ME }],
+      ['TL', submissionScope(as('TL'))],
+    ])(
+      'reads the client’s live submissions in the %s scope, newest first, paged',
+      async (role, scope) => {
+        await service.clientTracker(as(role), {
+          ...query,
+          page: 2,
+          pageSize: 5,
+        });
+        const where = {
+          AND: [scope, LIVE_SUBMISSION, { requirement: { clientId: CLIENT } }],
+        };
+        expect(prisma.submission.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where,
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            skip: 5,
+            take: 5,
+          }),
+        );
+        expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+      },
+    );
+
+    it('keeps the archive filter on the submission, candidate and job', async () => {
+      await service.clientTracker(as('BOSS'), query);
+      const { where } = prisma.submission.count.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      expect(where.AND).toContainEqual({
+        archivedAt: null,
+        candidate: { archivedAt: null },
+        requirement: { archivedAt: null },
+      });
+    });
+
+    it('adds the requirement and the search', async () => {
+      await service.clientTracker(as('BOSS'), {
+        ...query,
+        requirementId: REQUIREMENT,
+        q: 'deepa',
+      });
+      expect(prisma.submission.count).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { requirement: { client: { agencyId: AGENCY } } },
+            LIVE_SUBMISSION,
+            { requirement: { clientId: CLIENT } },
+            { requirementId: REQUIREMENT },
+            submissionSearch('deepa'),
+          ],
+        },
+      });
+    });
+
+    it('answers slim rows with the stored answers and the latest interview, and logs one list read', async () => {
+      const page = await service.clientTracker(as('RECRUITER'), query);
+      expect(page).toEqual({
+        fields,
+        items: [
+          {
+            id: SUBMISSION,
+            stage: 'INTERVIEW',
+            createdAt: CREATED.toISOString(),
+            candidate: {
+              id: CANDIDATE,
+              code: 7,
+              name: 'Deepa',
+              phone: '9876543210',
+              email: 'deepa@example.com',
+              education: 'B.Com',
+              experienceMonths: 0,
+              dateOfBirth: '2000-03-31',
+            },
+            requirement: { id: REQUIREMENT, code: 12, title: 'Telecaller' },
+            owner: { id: ME, name: 'Deepa' },
+            vendor: null,
+            interviewAt: LATEST.toISOString(),
+            clientFieldAnswers: [
+              {
+                fieldId: F_QUAL,
+                label: 'Qualification',
+                type: 'TEXT',
+                value: 'B.Com',
+              },
+            ],
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+      });
+      // The select carries no candidate custom values, so no hidden field can leak (D-22465a).
+      const { select } = prisma.submission.findMany.mock.calls[0][0] as {
+        select: { candidate: { select: Record<string, unknown> } };
+      };
+      expect(select.candidate.select).not.toHaveProperty('customFields');
+      expect(prisma.sensitiveRead.create).toHaveBeenCalledWith({
+        data: {
+          kind: 'CLIENT_TRACKER',
+          actorId: ME,
+          rowCount: 1,
+          filters: { clientId: CLIENT, page: 1, pageSize: 20 },
+        },
+      });
+    });
+
+    it('reads the client’s live form fields in the caller’s agency, in form order', async () => {
+      await service.clientTracker(as('RECRUITER'), query);
+      expect(prisma.clientCustomField.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            clientId: CLIENT,
+            client: { agencyId: AGENCY },
+            archivedAt: null,
+          },
+          orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        }),
+      );
+    });
+
+    it('still names the columns on a page past the end', async () => {
+      prisma.submission.findMany.mockResolvedValue([]);
+      prisma.submission.count.mockResolvedValue(3);
+      const page = await service.clientTracker(as('BOSS'), {
+        ...query,
+        page: 5,
+      });
+      expect(page.fields).toEqual(fields);
+      expect(page.items).toEqual([]);
+      expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
+    });
+
+    it('prefers the first scheduled round still to come, read only for the page’s rows', async () => {
+      prisma.interview.findMany.mockResolvedValue([
+        { submissionId: SUBMISSION, scheduledAt: NEXT },
+      ]);
+      const page = await service.clientTracker(as('BOSS'), query);
+      expect(page.items[0].interviewAt).toBe(NEXT.toISOString());
+      expect(prisma.interview.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            submissionId: { in: [SUBMISSION] },
+            status: 'SCHEDULED',
+          }) as unknown,
+          orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
+          distinct: ['submissionId'],
+        }),
+      );
+    });
+
+    it('answers an empty page without an interview read or a list read', async () => {
+      prisma.submission.findMany.mockResolvedValue([]);
+      prisma.submission.count.mockResolvedValue(0);
+      const page = await service.clientTracker(as('BOSS'), {
+        ...query,
+        page: 99,
+      });
+      expect(page).toEqual({
+        fields: [],
+        items: [],
+        total: 0,
+        page: 99,
+        pageSize: 20,
+      });
+      // No submission of the client in scope: its form is not described.
+      expect(prisma.clientCustomField.findMany).not.toHaveBeenCalled();
+      expect(prisma.interview.findMany).not.toHaveBeenCalled();
+      expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('toTrackerRow', () => {
+    it('reads no interview, no birth date and malformed answers as empty', () => {
+      const row = toTrackerRow(
+        trackerRow({
+          interviews: [],
+          clientFieldAnswers: { not: 'a list' },
+          candidate: {
+            ...trackerRow().candidate,
+            dateOfBirth: null,
+            vendor: { id: 'v1', name: 'Deepa Staffing' },
+          },
+        }) as Parameters<typeof toTrackerRow>[0],
+        undefined,
+      );
+      expect(row.interviewAt).toBeNull();
+      expect(row.candidate.dateOfBirth).toBeNull();
+      expect(row.clientFieldAnswers).toEqual([]);
+      expect(row.vendor).toEqual({ id: 'v1', name: 'Deepa Staffing' });
+    });
+  });
+
+  describe('updateClientAnswers', () => {
+    const dto = { clientFieldAnswers: { [F_QUAL]: ' B.Com ', [F_DOB]: '' } };
+
+    it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+      'looks the submission up in the %s write scope',
+      async (role) => {
+        await service.updateClientAnswers(as(role), SUBMISSION, dto);
+        expect(prisma.submission.findFirst.mock.calls[0][0]).toEqual(
+          expect.objectContaining({
+            where: {
+              AND: [
+                { id: SUBMISSION },
+                submissionWriteScope(as(role)),
+                LIVE_SUBMISSION,
+              ],
+            },
+          }),
+        );
+      },
+    );
+
+    it('is a 404 outside the scope (or for Accounts, who reach none) and writes nothing', async () => {
+      prisma.submission.findFirst.mockResolvedValue(null);
+      await expect(
+        service.updateClientAnswers(as('ACCOUNTS'), SUBMISSION, dto),
+      ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+      expect(prisma.submission.findFirst.mock.calls[0][0]).toEqual(
+        expect.objectContaining({
+          where: {
+            AND: [{ id: SUBMISSION }, { id: { in: [] } }, LIVE_SUBMISSION],
+          },
+        }),
+      );
+      expect(tx.submission.update).not.toHaveBeenCalled();
+    });
+
+    it('stores the new snapshot and writes the change in the candidate’s notes', async () => {
+      await service.updateClientAnswers(as('RECRUITER'), SUBMISSION, dto);
+      expect(tx.requirement.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: REQUIREMENT } }),
+      );
+      expect(tx.submission.update).toHaveBeenCalledWith({
+        where: { id: SUBMISSION },
+        data: {
+          clientFieldAnswers: [
+            {
+              fieldId: F_QUAL,
+              label: 'Qualification',
+              type: 'TEXT',
+              value: 'B.Com',
+            },
+          ],
+        },
+      });
+      expect(tx.candidateNote.create).toHaveBeenCalledWith({
+        data: {
+          candidateId: CANDIDATE,
+          authorId: ME,
+          body: 'Client form updated for REQ-0012 Telecaller. Qualification: blank → "B.Com".',
+        },
+      });
+      // Answers with the submission as it now is.
+      expect(prisma.submission.findFirst).toHaveBeenCalledTimes(2);
+    });
+
+    it('answers with the client’s live fields, read with the submission (T-2465)', async () => {
+      const res = await service.findOne(as('BOSS'), SUBMISSION);
+      expect(res.clientFields).toEqual(fields);
+      expect(res.requirement.client).toEqual({
+        id: CLIENT,
+        name: 'Deepa Textiles',
+      });
+      const { select } = prisma.submission.findFirst.mock.calls[0][0] as {
+        select: {
+          requirement: {
+            select: { client: { select: Record<string, unknown> } };
+          };
+        };
+      };
+      expect(
+        select.requirement.select.client.select.submissionCustomFields,
+      ).toEqual(
+        expect.objectContaining({ where: { archivedAt: null }, take: 20 }),
+      );
+    });
+
+    it('keeps an earlier answer to a field archived since', async () => {
+      const old = { fieldId: F_OLD, label: 'Old', type: 'TEXT', value: 'x' };
+      tx.submission.findUniqueOrThrow.mockResolvedValue({
+        clientFieldAnswers: [old],
+      });
+      await service.updateClientAnswers(as('BOSS'), SUBMISSION, dto);
+      expect(tx.submission.update).toHaveBeenCalledWith({
+        where: { id: SUBMISSION },
+        data: {
+          clientFieldAnswers: [
+            expect.objectContaining({ fieldId: F_QUAL }),
+            old,
+          ],
+        },
+      });
+    });
+
+    it('clears the column when no answer is left', async () => {
+      const optional = fields.map((f) => ({ ...f, required: false }));
+      tx.requirement.findFirst.mockResolvedValue({
+        client: { submissionCustomFields: optional },
+      });
+      tx.submission.findUniqueOrThrow.mockResolvedValue({
+        clientFieldAnswers: [
+          { fieldId: F_DOB, label: 'DOB', type: 'DATE', value: '2000-01-01' },
+        ],
+      });
+      await service.updateClientAnswers(as('BOSS'), SUBMISSION, {
+        clientFieldAnswers: {},
+      });
+      expect(tx.submission.update).toHaveBeenCalledWith({
+        where: { id: SUBMISSION },
+        data: { clientFieldAnswers: Prisma.DbNull },
+      });
+      expect(tx.candidateNote.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          body: 'Client form updated for REQ-0012 Telecaller. DOB: "2000-01-01" → blank.',
+        }) as unknown,
+      });
+    });
+
+    it('is a 400 CLIENT_FIELDS_MISSING with the field ids when a required answer is left out', async () => {
+      const error = await service
+        .updateClientAnswers(as('BOSS'), SUBMISSION, {
+          clientFieldAnswers: { [F_DOB]: '2000-01-01' },
+        })
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as BadRequestException).getResponse()).toMatchObject({
+        statusCode: 400,
+        code: CLIENT_FIELDS_MISSING,
+        fieldIds: [F_QUAL],
+      });
+      expect(tx.submission.update).not.toHaveBeenCalled();
+      expect(tx.candidateNote.create).not.toHaveBeenCalled();
+    });
+
+    it('is a 400 CLIENT_FIELDS_INVALID when an answer does not fit its type', async () => {
+      const error = await service
+        .updateClientAnswers(as('BOSS'), SUBMISSION, {
+          clientFieldAnswers: { [F_QUAL]: 'B.Com', [F_DOB]: '31-03-2000' },
+        })
+        .catch((e: unknown) => e);
+      expect((error as BadRequestException).getResponse()).toMatchObject({
+        code: CLIENT_FIELDS_INVALID,
+        fieldIds: [F_DOB],
+      });
+      expect(tx.submission.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses a dropped candidate before any write', async () => {
+      prisma.submission.findFirst.mockResolvedValue(visibleRow('DROPPED'));
+      await expect(
+        service.updateClientAnswers(as('BOSS'), SUBMISSION, dto),
+      ).rejects.toThrow(new BadRequestException(CLIENT_FORM_DROPPED));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses a client with no live form fields', async () => {
+      tx.requirement.findFirst.mockResolvedValue({
+        client: { submissionCustomFields: [] },
+      });
+      await expect(
+        service.updateClientAnswers(as('BOSS'), SUBMISSION, dto),
+      ).rejects.toThrow(new BadRequestException(NO_CLIENT_FORM));
+      expect(tx.submission.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses the same answers again', async () => {
+      tx.submission.findUniqueOrThrow.mockResolvedValue({
+        clientFieldAnswers: [
+          {
+            fieldId: F_QUAL,
+            label: 'Qualification',
+            type: 'TEXT',
+            value: 'B.Com',
+          },
+        ],
+      });
+      await expect(
+        service.updateClientAnswers(as('BOSS'), SUBMISSION, dto),
+      ).rejects.toThrow(new BadRequestException(CLIENT_FORM_UNCHANGED));
+      expect(tx.submission.update).not.toHaveBeenCalled();
+      expect(tx.candidateNote.create).not.toHaveBeenCalled();
+    });
+  });
+});

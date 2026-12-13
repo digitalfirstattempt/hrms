@@ -14,10 +14,13 @@ import {
   interviewBookingBody,
   interviewProblem,
   mayAddToRequirement,
+  mayFillClientForm,
+  missingClientFields,
   missingFieldsOf,
   showAddClient,
   showAddRequirement,
   stepShown,
+  storedAnswerMap,
   toSubmissionFieldCandidate,
   withClientField,
 } from "./interested-flow";
@@ -360,5 +363,33 @@ describe("withClientField (T-2460)", () => {
     expect(clientFieldsAnswered(fields, {})).toBe(false);
     expect(clientFieldErrors(fields, {})).toEqual({ f9: 'Answer "Night shifts".' });
     expect(clientFieldsAnswered(fields, { f9: "Yes" })).toBe(true);
+  });
+});
+
+describe("client form after the put-forward (T-2465)", () => {
+  const field = (id: string, required: boolean) => ({ id, label: id.toUpperCase(), type: "TEXT" as const, options: [], required, position: 0 });
+  const answer = (fieldId: string, value: string) => ({ fieldId, label: fieldId.toUpperCase(), type: "TEXT" as const, value });
+  const fields = [field("a", true), field("b", false), field("c", true)];
+
+  it("lists the required fields without a stored answer, in form order", () => {
+    expect(missingClientFields(fields, []).map((f) => f.id)).toEqual(["a", "c"]);
+    expect(missingClientFields(fields, [answer("c", "x")]).map((f) => f.id)).toEqual(["a"]);
+    expect(missingClientFields(fields, [answer("a", "x"), answer("c", "y")])).toEqual([]);
+  });
+
+  it("reads a blank stored answer as missing and ignores answers to removed fields", () => {
+    expect(missingClientFields(fields, [answer("a", "  "), answer("gone", "x"), answer("c", "y")]).map((f) => f.id)).toEqual(["a"]);
+    expect(missingClientFields([], [answer("a", "x")])).toEqual([]);
+  });
+
+  it("starts the form from the stored answers by field id", () => {
+    expect(storedAnswerMap([answer("a", "x"), answer("c", "y")])).toEqual({ a: "x", c: "y" });
+    expect(storedAnswerMap([])).toEqual({});
+  });
+
+  it("offers Fill client form while the client asks something and the candidate is not dropped", () => {
+    expect(mayFillClientForm({ stage: "INTERVIEW_SCHEDULED", clientFields: fields })).toBe(true);
+    expect(mayFillClientForm({ stage: "DROPPED", clientFields: fields })).toBe(false);
+    expect(mayFillClientForm({ stage: "INTERESTED", clientFields: [] })).toBe(false);
   });
 });

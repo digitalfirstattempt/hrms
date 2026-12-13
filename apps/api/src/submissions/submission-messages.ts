@@ -45,3 +45,12 @@ export const INTERVIEW_TIME_NOT_ALLOWED =
 /** The interview place, mode or interviewer sent on `POST /submissions` without the interview date (T-2356). */
 export const INTERVIEW_DETAILS_NEED_TIME =
   'Give the interview date to add the interview place, mode or interviewer.';
+
+/** The client form of a dropped candidate stays as it was (T-2465). */
+export const CLIENT_FORM_DROPPED =
+  'This candidate was dropped, so their client form cannot be changed.';
+/** `PATCH /submissions/:id/client-answers` for a client that asks no fields of its own (T-2465). */
+export const NO_CLIENT_FORM = 'This client has no form fields to fill.';
+/** The same answers sent again (T-2465). */
+export const CLIENT_FORM_UNCHANGED =
+  'The client form already has these answers.';

@@ -99,6 +99,26 @@ export function useEditStageRemark() {
   });
 }
 
+export type UpdateClientAnswersBody = components["schemas"]["UpdateClientAnswersDto"];
+
+/**
+ * Fills or corrects the client form of a submission (`PATCH /submissions/:id/client-answers`, T-2465). Refreshes the
+ * board and the open card, the candidate's notes (the change is noted there) and the Requirements client tracker.
+ */
+export function useUpdateClientAnswers() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateClientAnswersBody }) =>
+      unwrap(api.PATCH("/submissions/{id}/client-answers", { params: { path: { id } }, body })),
+    onSuccess: (sub) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: PIPELINE }),
+        queryClient.invalidateQueries({ queryKey: ["candidates", "notes", sub.candidate.id] }),
+        queryClient.invalidateQueries({ queryKey: ["requirements", "client-tracker"] }),
+      ]),
+  });
+}
+
 /** Moves a submission to another stage (`POST /submissions/:id/move`); the API logs the move. */
 export function useMoveSubmission() {
   const queryClient = useQueryClient();

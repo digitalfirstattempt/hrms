@@ -4820,6 +4820,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/client-tracker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_clientTracker"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/{id}": {
         parameters: {
             query?: never;
@@ -4914,6 +4930,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["SubmissionsController_editStageRemark"];
+        trace?: never;
+    };
+    "/submissions/{id}/client-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SubmissionsController_updateClientAnswers"];
         trace?: never;
     };
     "/submissions/{id}/prescreen": {
@@ -18547,6 +18579,7 @@ export interface components {
             joiningConfirmer: components["schemas"]["SubmissionPerson"];
             confirmsJoined: boolean;
             clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
+            clientFields: components["schemas"]["ClientCustomFieldResponse"][];
         };
         SubmissionPage: {
             items: components["schemas"]["SubmissionResponse"][];
@@ -18574,6 +18607,50 @@ export interface components {
             activeElsewhereHidden: number;
             /** @enum {string|null} */
             lastContactOutcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED" | null;
+        };
+        ClientTrackerCandidate: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            phone: string;
+            email: string | null;
+            education: string | null;
+            experienceMonths: number | null;
+            dateOfBirth: string | null;
+        };
+        ClientTrackerRequirement: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+        };
+        ClientTrackerPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ClientTrackerRow: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** Format: date-time */
+            createdAt: string;
+            candidate: components["schemas"]["ClientTrackerCandidate"];
+            requirement: components["schemas"]["ClientTrackerRequirement"];
+            owner: components["schemas"]["ClientTrackerPerson"];
+            vendor: components["schemas"]["ClientTrackerPerson"] | null;
+            /** Format: date-time */
+            interviewAt: string | null;
+            clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
+        };
+        ClientTrackerPage: {
+            fields: components["schemas"]["ClientCustomFieldResponse"][];
+            items: components["schemas"]["ClientTrackerRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         StageChangeResponse: {
             /** Format: uuid */
@@ -18666,6 +18743,12 @@ export interface components {
         EditStageRemarkDto: {
             note: string | null;
             reason: string;
+        };
+        UpdateClientAnswersDto: {
+            /** @description Field id to answer text. */
+            clientFieldAnswers: {
+                [key: string]: string;
+            };
         };
         PrescreenAnswerResponse: {
             /** Format: uuid */
@@ -40706,6 +40789,8 @@ export interface operations {
                 /** @description A custom stage id, or `none` for the base column. */
                 customStageId?: string;
                 candidateId?: string;
+                clientId?: string;
+                requirementId?: string;
                 origin?: "VENDOR" | "STAFF";
             };
             header?: never;
@@ -40782,6 +40867,39 @@ export interface operations {
                 };
             };
             /** @description The candidate is not one of yours. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_clientTracker: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                clientId: string;
+                requirementId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTrackerPage"];
+                };
+            };
+            /** @description No client, or an invalid filter. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -40976,6 +41094,45 @@ export interface operations {
                 };
             };
             /** @description No reason given, or the remark is unchanged. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_updateClientAnswers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateClientAnswersDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description Invalid input, the candidate was dropped, the client has no form fields, the answers are unchanged, or a client field answer is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), with its `fieldIds`. */
             400: {
                 headers: {
                     [name: string]: unknown;
