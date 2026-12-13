@@ -32,6 +32,9 @@ import { formatInterviewWhen, interviewTimeValue, isoToKolkataLocal, todayInIndi
 import { NO_SHOW_HINT, noShowEffect } from "./no-show-hint";
 import { MOVE_ASKED_TOAST, RESULT_APPROVAL_HINT, RESULT_HINT, isOutcomeChange, newResultOf, reasonRequired as needsReason, resultAsksApproval, textDiffers } from "./interview-update";
 import { useInterviewChanges, useScheduleInterview, useUpdateInterview, type Interview } from "./queries";
+import { ClientAnswersDialog } from "@/app/(app)/candidates/pipeline/_components/client-answers-dialog";
+import type { Submission } from "@/app/(app)/candidates/pipeline/_components/queries";
+import { ClientFormPrompt } from "./client-form-prompt";
 
 /** "Schedule interview" (no `interview`) or "Reschedule" an existing round: time, status and details. */
 export function InterviewSheet({ open, onOpenChange, interview }: { open: boolean; onOpenChange: (open: boolean) => void; interview?: Interview }) {
@@ -58,6 +61,8 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   const [submissionId, setSubmissionId] = useState("");
   const [status, setStatus] = useState<InterviewStatus>(interview?.status ?? "SCHEDULED");
   const [pickError, setPickError] = useState<string | null>(null);
+  // A new booking prompts to fill missing required client form answers without blocking it (T-2465).
+  const [filling, setFilling] = useState<Submission | null>(null);
   // The date is required and the time is not (T-2157, FLOW-031): a day-only interview has an empty time field.
   const stored = interview ? isoToKolkataLocal(interview.scheduledAt) : null;
   const initialDay = stored ? stored.slice(0, 10) : todayInIndia();
@@ -142,6 +147,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   };
 
   return (
+    <>
     <Form error={mutation.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "interview-error" : undefined}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         {!interview && (
@@ -157,6 +163,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
             />
           </Field>
         )}
+        {!interview && submissionId && <ClientFormPrompt submissionId={submissionId} onFill={setFilling} />}
         <div className="grid grid-cols-2 gap-3">
           <Field id="scheduledAt" label="Date" required>
             <Input id="scheduledAt" name="scheduledAt" type="date" required value={day} onChange={(event) => setDay(event.target.value)} />
@@ -284,6 +291,9 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
         </Button>
       </SheetFooter>
     </Form>
+    {/* Outside the form: a submit inside the portalled dialog would otherwise bubble to the booking (React events follow the tree). */}
+    <ClientAnswersDialog submission={filling} onOpenChange={(open) => !open && setFilling(null)} />
+    </>
   );
 }
 
