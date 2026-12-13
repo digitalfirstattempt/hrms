@@ -64,3 +64,35 @@ describe('ListJoiningsQuery.dropped (T-2362)', () => {
     expect(bad.errors.map((e) => e.property)).toEqual(['droppedBefore']);
   });
 });
+
+describe('ListJoiningsQuery.billed (T-2464)', () => {
+  it("reads 'true' as true and 'false' as false", async () => {
+    const yes = await parse({ billed: 'true' });
+    expect(yes.errors).toEqual([]);
+    expect(yes.dto.billed).toBe(true);
+    const no = await parse({ billed: 'false' });
+    expect(no.errors).toEqual([]);
+    expect(no.dto.billed).toBe(false);
+  });
+
+  it('is left out when not sent', async () => {
+    const { dto, errors } = await parse({});
+    expect(errors).toEqual([]);
+    expect(dto.billed).toBeUndefined();
+  });
+
+  it('refuses any other text with one sentence', async () => {
+    const { errors } = await parse({ billed: 'yes' });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.property).toBe('billed');
+    expect(Object.values(errors[0]?.constraints ?? {})).toEqual([
+      'Choose billed or not billed.',
+    ]);
+  });
+
+  it('keeps a boolean sent by an in-process caller', async () => {
+    const dto = plainToInstance(ListJoiningsQuery, { billed: false });
+    expect(await validate(dto)).toEqual([]);
+    expect(dto.billed).toBe(false);
+  });
+});

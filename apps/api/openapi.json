@@ -25467,6 +25467,14 @@
             }
           },
           {
+            "name": "billed",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -76646,6 +76654,72 @@
           "reason"
         ]
       },
+      "JoiningBilling": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "invoiceStatus": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "VOID"
+            ]
+          }
+        },
+        "required": [
+          "invoiceId",
+          "invoiceNumber",
+          "invoiceStatus"
+        ]
+      },
+      "JoiningReplacementFor": {
+        "type": "object",
+        "properties": {
+          "joiningId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidateName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "joiningId",
+          "candidateName"
+        ]
+      },
+      "JoiningAmounts": {
+        "type": "object",
+        "properties": {
+          "clientFeePaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "vendorPayoutPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "incentivePaise": {
+            "type": "integer"
+          },
+          "paymentTermsDays": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "clientFeePaise",
+          "vendorPayoutPaise",
+          "incentivePaise",
+          "paymentTermsDays"
+        ]
+      },
       "JoiningConfirmation": {
         "type": "object",
         "properties": {
@@ -76811,6 +76885,27 @@
           "payoutHold": {
             "$ref": "#/components/schemas/JoiningPayoutHold"
           },
+          "billing": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JoiningBilling"
+              }
+            ]
+          },
+          "replacementFor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JoiningReplacementFor"
+              }
+            ]
+          },
+          "amounts": {
+            "$ref": "#/components/schemas/JoiningAmounts"
+          },
           "joinedConfirmation": {
             "nullable": true,
             "type": "object",
@@ -76856,6 +76951,8 @@
           "replacementDays",
           "previousStage",
           "replacementRequired",
+          "billing",
+          "replacementFor",
           "joinedConfirmation",
           "createdBy",
           "createdAt"

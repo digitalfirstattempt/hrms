@@ -79,7 +79,8 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
     setRaising(true);
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // A link from another page (the joinings Billed badge, T-2464) opens one invoice with `?open=<id>`.
+  const [openId, setOpenId] = useState<string | null>(() => searchParams.get("open"));
   const [voiding, setVoiding] = useState<Invoice | null>(null);
 
   const settings = useCompanySettings(canSeeSettings);

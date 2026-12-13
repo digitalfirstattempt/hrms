@@ -1,5 +1,7 @@
 import type { Role } from '@fa/shared';
 import {
+  LIVE_INCENTIVE_STATUSES,
+  shapeJoiningAmounts,
   shapePayouts,
   type FeePiece,
   type IncentivePiece,
@@ -175,5 +177,82 @@ describe('shapePayouts (T-2366)', () => {
       amountPaise: 1_000_000,
       outstandingPaise: 0,
     });
+  });
+});
+
+describe('shapeJoiningAmounts (T-2464, D-22464a)', () => {
+  const pieces = (
+    over: Partial<Parameters<typeof shapeJoiningAmounts>[0]> = {},
+  ) => ({
+    clientFeePaise: 12_000_000 as number | null,
+    paymentTermsDays: null as number | null,
+    clientCreditDays: 30 as number | null,
+    vendorPayout: { amountPaise: 1_000_000, adjustmentPaise: 0 } as {
+      amountPaise: number;
+      adjustmentPaise: number;
+    } | null,
+    incentivePaise: 500_000,
+    ...over,
+  });
+
+  it('gives the fee, the vendor amount plus its adjustment and the incentive sum', () => {
+    expect(
+      shapeJoiningAmounts(
+        pieces({
+          vendorPayout: { amountPaise: 1_000_000, adjustmentPaise: -250_000 },
+        }),
+      ),
+    ).toEqual({
+      clientFeePaise: 12_000_000,
+      vendorPayoutPaise: 750_000,
+      incentivePaise: 500_000,
+      paymentTermsDays: 30,
+    });
+  });
+
+  it('keeps zero paise as 0, never null', () => {
+    const res = shapeJoiningAmounts(
+      pieces({
+        clientFeePaise: 0,
+        vendorPayout: { amountPaise: 0, adjustmentPaise: 0 },
+        incentivePaise: 0,
+      }),
+    );
+    expect(res.clientFeePaise).toBe(0);
+    expect(res.vendorPayoutPaise).toBe(0);
+    expect(res.incentivePaise).toBe(0);
+  });
+
+  it('a fee that cannot be priced and no vendor payout stay null', () => {
+    const res = shapeJoiningAmounts(
+      pieces({ clientFeePaise: null, vendorPayout: null }),
+    );
+    expect(res.clientFeePaise).toBeNull();
+    expect(res.vendorPayoutPaise).toBeNull();
+  });
+
+  it('the JD payment terms win over the client credit days', () => {
+    expect(
+      shapeJoiningAmounts(
+        pieces({ paymentTermsDays: 45, clientCreditDays: 30 }),
+      ).paymentTermsDays,
+    ).toBe(45);
+    expect(
+      shapeJoiningAmounts(pieces({ paymentTermsDays: 0, clientCreditDays: 30 }))
+        .paymentTermsDays,
+    ).toBe(0);
+  });
+
+  it('falls back to the client credit days, and null with neither (no agency default)', () => {
+    expect(
+      shapeJoiningAmounts(pieces({ clientCreditDays: 60 })).paymentTermsDays,
+    ).toBe(60);
+    expect(
+      shapeJoiningAmounts(pieces({ clientCreditDays: null })).paymentTermsDays,
+    ).toBeNull();
+  });
+
+  it('sums only pending, approved and paid incentives', () => {
+    expect(LIVE_INCENTIVE_STATUSES).toEqual(['PENDING', 'APPROVED', 'PAID']);
   });
 });
