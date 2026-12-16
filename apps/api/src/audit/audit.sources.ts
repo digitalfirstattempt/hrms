@@ -1230,6 +1230,16 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `concat_ws(' → ', ${callStatusLabel('"fromStatus"')}, ${callStatusLabel('"toStatus"')})`,
   },
   {
+    // Who picked a job application (T-2481): the Pick action or the first call status. The picker is the actor.
+    key: 'job-application-pick',
+    table: 'job_application_picks',
+    area: 'PIPELINE',
+    actor: '"pickedById"',
+    action: `'Application picked'`,
+    subject: `(SELECT 'APP-' || lpad(a."code"::text, 4, '0') FROM "job_applications" a WHERE a."id" = t."applicationId")`,
+    detail: null,
+  },
+  {
     // A call status change on a partner application (T-2474, D-22474): from and to by label; the note is not copied here.
     key: 'submission-call-status',
     table: 'submission_call_changes',

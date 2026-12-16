@@ -31,6 +31,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
+import { formatPaise } from "@/lib/money";
 import { useListParams } from "@/lib/list-params";
 import { CallCell, CallHistoryList, LogCallForm, callFilterFromParam } from "../../_components/call-status";
 import { useClampPage } from "@/lib/pagination";
@@ -213,6 +214,7 @@ function ApplicationsBody() {
                 <TableRow>
                   <TableHead className="text-overline uppercase">Applicant</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Job</TableHead>
+                  <TableHead className="hidden text-overline uppercase lg:table-cell">Profile</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Source</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">Call status</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">Aligned for</TableHead>
@@ -267,6 +269,27 @@ function AlignedText({ row }: { row: JobApplication }) {
   );
 }
 
+/** What the applicant typed about themselves (T-2481): place, qualification and industry, then company and CTC. */
+function profileLines(row: JobApplication): string[] {
+  const about = [row.location, row.qualification, row.industry].filter(Boolean).join(" · ");
+  const work = [row.currentCompany, row.currentCtcPaise === null ? null : `CTC ${formatPaise(row.currentCtcPaise)}`].filter(Boolean).join(" · ");
+  return [about, work].filter((line) => line !== "");
+}
+
+function ProfileText({ row }: { row: JobApplication }) {
+  const lines = profileLines(row);
+  if (lines.length === 0) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="block">
+      {lines.map((line) => (
+        <span key={line} className="block break-words">
+          {line}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: boolean; onToggle: () => void }) {
   const jobText = `${requirementCode(row.requirement.code)} · ${row.requirement.title}`;
   return (
@@ -287,6 +310,11 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
           </span>
           <span className="block text-xs text-muted-foreground">Sent {formatDateTimeWithYear(row.createdAt)}</span>
           {row.experienceYears !== null && <span className="block text-xs text-muted-foreground">{row.experienceYears === 0 ? "Fresher" : `${row.experienceYears} ${row.experienceYears === 1 ? "year" : "years"} experience`}</span>}
+          {profileLines(row).length > 0 && (
+            <span className="block text-xs text-muted-foreground lg:hidden">
+              <ProfileText row={row} />
+            </span>
+          )}
           {row.remark && <span className="mt-1 block text-xs break-words">Remark: {row.remark}</span>}
           {row.candidate && (
             <span className="mt-1 block text-xs">
@@ -305,6 +333,9 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
           </div>
         </TableCell>
         <TableCell className="hidden whitespace-normal sm:table-cell">{jobText}</TableCell>
+        <TableCell className="hidden whitespace-normal lg:table-cell">
+          <ProfileText row={row} />
+        </TableCell>
         <TableCell className="hidden whitespace-normal sm:table-cell">
           <SourceText row={row} />
         </TableCell>
@@ -322,7 +353,7 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
       </TableRow>
       {open && (
         <TableRow>
-          <TableCell colSpan={6} className="whitespace-normal">
+          <TableCell colSpan={7} className="whitespace-normal">
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted-foreground">Skills</dt>
               <dd className="break-words">{row.skills ?? "—"}</dd>
@@ -330,6 +361,16 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
               <dd className="break-words whitespace-pre-line">{row.note ?? "—"}</dd>
               <dt className="text-muted-foreground">Experience</dt>
               <dd>{row.experienceYears === null ? "—" : row.experienceYears === 0 ? "Fresher" : `${row.experienceYears} years`}</dd>
+              <dt className="text-muted-foreground">Location</dt>
+              <dd className="break-words">{row.location ?? "—"}</dd>
+              <dt className="text-muted-foreground">Qualification</dt>
+              <dd className="break-words">{row.qualification ?? "—"}</dd>
+              <dt className="text-muted-foreground">Industry</dt>
+              <dd className="break-words">{row.industry ?? "—"}</dd>
+              <dt className="text-muted-foreground">Current company</dt>
+              <dd className="break-words">{row.currentCompany ?? "—"}</dd>
+              <dt className="text-muted-foreground">Current CTC</dt>
+              <dd className="tabular">{row.currentCtcPaise === null ? "—" : `${formatPaise(row.currentCtcPaise)} a year`}</dd>
               <dt className="text-muted-foreground">First opened</dt>
               <dd>{row.viewedAt ? `${formatDateTimeWithYear(row.viewedAt)}${row.viewedBy ? ` by ${row.viewedBy.name}` : ""}` : "Just now"}</dd>
               <dt className="text-muted-foreground">Resume</dt>

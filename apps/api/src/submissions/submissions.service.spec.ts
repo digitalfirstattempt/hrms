@@ -578,7 +578,11 @@ describe('SubmissionsService', () => {
             pickedAt: null,
             canLogCall: true,
           });
-          expect(prisma.submission.findMany).toHaveBeenCalledTimes(1);
+          // No people read for a row never called: the only other read is the candidate profile (T-2481).
+          expect(prisma.submission.findMany).toHaveBeenCalledTimes(2);
+          expect(
+            prisma.submission.findMany.mock.calls[1][0].select,
+          ).toHaveProperty('candidate');
           const { select } = prisma.submission.findMany.mock.calls[0][0] as {
             select: Record<string, unknown>;
           };
@@ -623,6 +627,109 @@ describe('SubmissionsService', () => {
             await service.list(as('BOSS'), { page: 1, pageSize: 20 })
           ).items;
           expect(item?.canLogCall).toBe(false);
+        });
+      });
+
+      describe('candidate profile (T-2481, Book1 Partner application sheet)', () => {
+        const vendorRow = () => {
+          const r = row();
+          r.candidate.vendor = {
+            id: VENDOR_ID,
+            code: 4,
+            name: 'Deepa Staffing',
+          };
+          return { ...r, callStatus: null, callStatusAt: null, pickedAt: null };
+        };
+        const PROFILE_SELECT = {
+          id: true,
+          candidate: {
+            select: {
+              currentLocation: true,
+              education: true,
+              experienceMonths: true,
+              currentCompany: true,
+              currentCtcPaise: true,
+            },
+          },
+        };
+
+        it('each row carries the candidate location, qualification, experience, company and CTC from one read by the page ids', async () => {
+          prisma.submission.findMany
+            .mockResolvedValueOnce([vendorRow()])
+            .mockResolvedValueOnce([
+              {
+                id: SUBMISSION,
+                candidate: {
+                  currentLocation: 'Pune',
+                  education: 'B.Com',
+                  experienceMonths: 0,
+                  currentCompany: 'Acme',
+                  currentCtcPaise: 0,
+                },
+              },
+            ]);
+          const [item] = (await listVendor('RECRUITER')).items;
+          expect(prisma.submission.findMany).toHaveBeenCalledTimes(2);
+          expect(prisma.submission.findMany.mock.calls[1][0]).toEqual({
+            where: { id: { in: [SUBMISSION] } },
+            select: PROFILE_SELECT,
+          });
+          expect(item?.partnerCandidate).toEqual({
+            location: 'Pune',
+            qualification: 'B.Com',
+            experienceMonths: 0,
+            currentCompany: 'Acme',
+            currentCtcPaise: 0,
+          });
+        });
+
+        it('a candidate with no profile reads nulls', async () => {
+          prisma.submission.findMany
+            .mockResolvedValueOnce([vendorRow()])
+            .mockResolvedValueOnce([
+              {
+                id: SUBMISSION,
+                candidate: {
+                  currentLocation: null,
+                  education: null,
+                  experienceMonths: null,
+                  currentCompany: null,
+                  currentCtcPaise: null,
+                },
+              },
+            ]);
+          const [item] = (await listVendor('BOSS')).items;
+          expect(item?.partnerCandidate).toEqual({
+            location: null,
+            qualification: null,
+            experienceMonths: null,
+            currentCompany: null,
+            currentCtcPaise: null,
+          });
+        });
+
+        it('a row the profile read did not return reads null, not a crash', async () => {
+          prisma.submission.findMany
+            .mockResolvedValueOnce([vendorRow()])
+            .mockResolvedValueOnce([]);
+          const [item] = (await listVendor('BOSS')).items;
+          expect(item?.partnerCandidate).toBeNull();
+        });
+
+        it('an empty page reads no profile', async () => {
+          prisma.submission.findMany.mockResolvedValueOnce([]);
+          const page = await listVendor('BOSS');
+          expect(page.items).toEqual([]);
+          expect(prisma.submission.findMany).toHaveBeenCalledTimes(1);
+        });
+
+        it('a staff list neither reads nor returns the profile', async () => {
+          const page = await service.list(as('BOSS'), {
+            page: 1,
+            pageSize: 20,
+          });
+          expect(prisma.submission.findMany).toHaveBeenCalledTimes(1);
+          expect(page.items[0]).not.toHaveProperty('partnerCandidate');
         });
       });
 

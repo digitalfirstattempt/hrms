@@ -7,8 +7,12 @@ import {
   JOB_APPLICATION_CALL_NOTE_MAX,
   MAX_PRESCREEN_QUESTIONS,
   type ContactChannel,
+  JOB_APPLICATION_COMPANY_MAX,
   JOB_APPLICATION_EXPERIENCE_MAX_YEARS,
+  JOB_APPLICATION_INDUSTRY_MAX,
+  JOB_APPLICATION_LOCATION_MAX,
   JOB_APPLICATION_NAME_MAX,
+  JOB_APPLICATION_QUALIFICATION_MAX,
   JOB_APPLICATION_REMARK_MAX,
   JOB_APPLICATION_NOTE_MAX,
   JOB_APPLICATION_SKILLS_MAX,
@@ -45,6 +49,9 @@ import {
 import { PaginationQuery } from '../../common/pagination.query.js';
 import { PrescreenAnswerDto } from '../../prescreening/dto/prescreen-answer.dto.js';
 import { trim, trimOrNull } from '../../common/text.js';
+
+/** Largest Postgres `integer`: the CTC column is an `Int`. */
+const INT_MAX = 2_147_483_647;
 
 /** The form on the public job page (T-1645, D-1190). */
 export class ApplyDto {
@@ -118,6 +125,75 @@ export class ApplyDto {
     message: `Experience can be at most ${JOB_APPLICATION_EXPERIENCE_MAX_YEARS} years.`,
   })
   experienceYears?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: JOB_APPLICATION_LOCATION_MAX,
+    description: 'Where the applicant lives now (T-2481).',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(JOB_APPLICATION_LOCATION_MAX)
+  location?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: JOB_APPLICATION_QUALIFICATION_MAX,
+    description: 'Highest qualification, in the applicant’s words (T-2481).',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(JOB_APPLICATION_QUALIFICATION_MAX)
+  qualification?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: JOB_APPLICATION_INDUSTRY_MAX,
+    description: 'Industry the applicant works in (T-2481).',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(JOB_APPLICATION_INDUSTRY_MAX)
+  industry?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: JOB_APPLICATION_COMPANY_MAX,
+    description: 'Current employer (T-2481).',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(JOB_APPLICATION_COMPANY_MAX)
+  currentCompany?: string | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: INT_MAX,
+    description: 'Current CTC per year in paise (₹1 = 100) (T-2481).',
+  })
+  // A multipart form (with a resume) sends every field as text.
+  @Transform(({ value }: { value: unknown }) =>
+    value === ''
+      ? null
+      : typeof value === 'string' && /^\d{1,10}$/.test(value)
+        ? Number(value)
+        : value,
+  )
+  @IsOptional()
+  @IsInt({ message: 'Enter the current CTC in whole paise.' })
+  @Min(0, { message: 'The current CTC cannot be negative.' })
+  @Max(INT_MAX, { message: 'The current CTC is too large.' })
+  currentCtcPaise?: number | null;
 
   @ApiPropertyOptional({
     maxLength: JOB_APPLICATION_SOURCE_MAX,

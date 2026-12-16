@@ -1262,6 +1262,7 @@ model User {
   jobApplicationsCallStatus             JobApplication[]                      @relation("JobApplicationCallStatusBy")
   jobApplicationsPicked                 JobApplication[]                      @relation("JobApplicationPickedBy")
   jobApplicationCallChanges             JobApplicationCallChange[]            @relation("JobApplicationCallChangedBy")
+  jobApplicationPicks                   JobApplicationPick[]                  @relation("JobApplicationPickBy")
   submissionsCallStatus                 Submission[]                          @relation("SubmissionCallStatusBy")
   submissionsPicked                     Submission[]                          @relation("SubmissionPickedBy")
   submissionCallChanges                 SubmissionCallChange[]                @relation("SubmissionCallChangedBy")
@@ -11066,6 +11067,14 @@ model JobApplication {
   viewedById           String?
   /// Years of experience the applicant typed on the public form, 0 to 60 (T-1738, FLOW-022).
   experienceYears      Int?
+  /// Optional profile the applicant typed on the public form (T-2481, Book1 Application sheet). Copied to a new candidate on
+  /// conversion (currentLocation, education, sector, currentCompany, currentCtcPaise); a linked candidate keeps its own.
+  location             String?
+  qualification        String?
+  industry             String?
+  currentCompany       String?
+  /// Current CTC per year in paise, 0 or more (CHECK).
+  currentCtcPaise      Int?
   /// Staff remark on this application (T-1737, FLOW-021): the latest text, who wrote it and when. Each change is a row in `job_application_remark_changes`.
   remark               String?
   remarkedAt           DateTime?
@@ -11095,6 +11104,7 @@ model JobApplication {
   callStatusBy       User?                        @relation("JobApplicationCallStatusBy", fields: [callStatusById], references: [id], onDelete: Restrict)
   pickedBy           User?                        @relation("JobApplicationPickedBy", fields: [pickedById], references: [id], onDelete: Restrict)
   callChanges        JobApplicationCallChange[]
+  picks              JobApplicationPick[]
   viewedBy           User?                        @relation("JobApplicationViewedBy", fields: [viewedById], references: [id])
   remarkedBy         User?                        @relation("JobApplicationRemarkedBy", fields: [remarkedById], references: [id])
   candidate          Candidate?                   @relation(fields: [candidateId], references: [id], onDelete: Restrict)
@@ -11131,6 +11141,22 @@ model JobApplicationCallChange {
   @@index([applicationId, createdAt])
   @@index([changedById])
   @@map("job_application_call_changes")
+}
+
+/// Who picked a job application and when (T-2481): one row each time `pickedById` is set (the Pick action or the first
+/// call status), append-only (trigger), shown in the Audit Center as "Application picked".
+model JobApplicationPick {
+  id            String   @id @default(uuid())
+  applicationId String
+  pickedById    String
+  createdAt     DateTime @default(now())
+
+  application JobApplication @relation(fields: [applicationId], references: [id])
+  pickedBy    User           @relation("JobApplicationPickBy", fields: [pickedById], references: [id])
+
+  @@index([applicationId, createdAt])
+  @@index([pickedById])
+  @@map("job_application_picks")
 }
 
 /// One edit of an application remark: who, when, from and to (T-1737). Never updated or deleted.

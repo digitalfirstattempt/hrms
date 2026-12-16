@@ -16,6 +16,7 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
+import { blockReason } from '../candidates/reengagement.service.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
 import {
   type UploadedResume,
@@ -29,7 +30,11 @@ import type { StoredFile } from '../common/stored-file-download.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { LimitsService, PlanLimitException } from '../limits/limits.service.js';
 import { addDays, indiaDayStart } from '../common/date-only.js';
-import { candidateScope, requirementScope } from '../common/data-scope.js';
+import {
+  candidateScope,
+  candidateWriteScope,
+  requirementScope,
+} from '../common/data-scope.js';
 import { type PaginationQuery, pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -99,7 +104,9 @@ export function newApplicationMessage(
 
 /**
  * The candidate an application becomes (T-1712): name, phone and email as sent, years as months, source Website
- * (T-2084), and a note saying where it came from with the applicant's skills and note.
+ * (T-2084), and a note saying where it came from with the applicant's skills and note. The optional profile (T-2481)
+ * goes to the matching candidate fields: location to currentLocation, qualification to education, industry to sector,
+ * current company and CTC as they are. Used only for a new candidate; a linked one keeps its own values.
  */
 export function candidateFromApplication(app: {
   code: number;
@@ -110,6 +117,11 @@ export function candidateFromApplication(app: {
   note: string | null;
   source: string;
   experienceYears: number | null;
+  location: string | null;
+  qualification: string | null;
+  industry: string | null;
+  currentCompany: string | null;
+  currentCtcPaise: number | null;
   requirement: { title: string };
 }): CreateCandidateDto {
   const notes = [
@@ -125,6 +137,11 @@ export function candidateFromApplication(app: {
     email: app.email,
     experienceMonths:
       app.experienceYears === null ? null : app.experienceYears * 12,
+    currentLocation: app.location,
+    education: app.qualification,
+    sector: app.industry,
+    currentCompany: app.currentCompany,
+    currentCtcPaise: app.currentCtcPaise,
     notes,
     source: 'WEBSITE',
   };
@@ -155,6 +172,11 @@ const SELECT = {
   utmCampaign: true,
   viewedAt: true,
   experienceYears: true,
+  location: true,
+  qualification: true,
+  industry: true,
+  currentCompany: true,
+  currentCtcPaise: true,
   remark: true,
   remarkedAt: true,
   resumeFileName: true,
@@ -354,6 +376,11 @@ export class JobApplicationsService {
             email: dto.email ?? null,
             skills: dto.skills ?? null,
             experienceYears: dto.experienceYears ?? null,
+            location: dto.location ?? null,
+            qualification: dto.qualification ?? null,
+            industry: dto.industry ?? null,
+            currentCompany: dto.currentCompany ?? null,
+            currentCtcPaise: dto.currentCtcPaise ?? null,
             note: dto.note ?? null,
             source: cleanApplicationSource(dto.source),
             utmMedium: dto.utmMedium ?? null,
@@ -646,13 +673,20 @@ export class JobApplicationsService {
           changedById: caller.id,
         },
       });
+      // The first call picked it: the pick log (T-2481) shows it in the Audit Center like a Pick.
+      if (before.pickedById === null) {
+        await tx.jobApplicationPick.create({
+          data: { applicationId: id, pickedById: caller.id },
+        });
+      }
     });
     return this.one(id);
   }
 
   /**
    * Picks the application for the caller (T-2473): set once. Picking one you already picked changes nothing; one
-   * somebody else picked is 409 with their name.
+   * somebody else picked is 409 with their name. A pick writes one `job_application_picks` row (T-2481), which the
+   * Audit Center lists as "Application picked".
    */
   async pick(caller: Caller, id: string): Promise<JobApplicationResponse> {
     await this.inScope(caller, id);
@@ -669,6 +703,9 @@ export class JobApplicationsService {
       await tx.jobApplication.update({
         where: { id },
         data: { pickedById: caller.id, pickedAt: new Date() },
+      });
+      await tx.jobApplicationPick.create({
+        data: { applicationId: id, pickedById: caller.id },
       });
     });
     return this.one(id);
@@ -844,6 +881,10 @@ export class JobApplicationsService {
    * refusal there (a linked candidate already on the job is 409 `ALREADY_SUBMITTED`) undoes the conversion too. Its
    * `customFields` (T-2406, D-22406) go on a new candidate through `CandidatesService.create`, so the
    * required-at-submission fields can be filled in the same step; a linked candidate keeps its own values.
+   *
+   * T-2481: a linked candidate put forward first passes `blockReason` (409 with its sentence, nothing written); the
+   * resume moves onto a linked candidate only inside `candidateWriteScope`; the optional profile the applicant typed
+   * goes only to a new candidate.
    */
   async convert(
     caller: Caller,
@@ -864,6 +905,11 @@ export class JobApplicationsService {
           note: true,
           source: true,
           experienceYears: true,
+          location: true,
+          qualification: true,
+          industry: true,
+          currentCompany: true,
+          currentCtcPaise: true,
           candidateId: true,
           resumeKey: true,
           resumeFileName: true,
@@ -883,6 +929,14 @@ export class JobApplicationsService {
         candidateScope(caller),
         tx,
       );
+      // A linked candidate is approached under the re-engagement rules (T-2481, D-184, D-185): the same refusal as
+      // logging a contact on them (do not contact, cool-down, retries, a partner agency's candidate, a live pipeline),
+      // checked under the same candidate row lock before anything is written. A new candidate has nothing to check.
+      if (existingId && putForward) {
+        await tx.$executeRaw`SELECT 1 FROM "candidates" WHERE "id" = ${existingId} FOR UPDATE`;
+        const reason = await blockReason(tx, existingId, new Date());
+        if (reason) throw new ConflictException(reason);
+      }
       const candidate = existingId
         ? { id: existingId }
         : await this.candidates.create(
@@ -896,10 +950,15 @@ export class JobApplicationsService {
             tx,
           );
       // The file moves only to a candidate without one: a linked candidate keeps its own resume (a new one has none).
+      // Writing a file onto a linked candidate is an edit, so it also needs the caller's write scope (T-2481); a
+      // candidate the caller may only read keeps its record and the application keeps the file.
       let moveResume = false;
       if (app.resumeKey) {
+        const empty = { id: candidate.id, resumeKey: null };
         const { count } = await tx.candidate.updateMany({
-          where: { id: candidate.id, resumeKey: null },
+          where: existingId
+            ? { AND: [empty, candidateWriteScope(caller)] }
+            : empty,
           data: {
             resumeKey: app.resumeKey,
             resumeFileName: app.resumeFileName,

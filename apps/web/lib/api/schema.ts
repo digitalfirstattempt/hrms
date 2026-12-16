@@ -18753,6 +18753,13 @@ export interface components {
             type: components["schemas"]["ClientCustomFieldType"];
             value: string;
         };
+        PartnerCandidateDetails: {
+            location: string | null;
+            qualification: string | null;
+            experienceMonths: number | null;
+            currentCompany: string | null;
+            currentCtcPaise: number | null;
+        };
         SubmissionResponse: {
             /** Format: uuid */
             id: string;
@@ -18786,6 +18793,7 @@ export interface components {
             /** Format: date-time */
             pickedAt: string | null;
             canLogCall: boolean;
+            partnerCandidate?: components["schemas"]["PartnerCandidateDetails"] | null;
         };
         SubmissionPage: {
             items: components["schemas"]["SubmissionResponse"][];
@@ -20521,6 +20529,16 @@ export interface components {
             note?: string | null;
             /** @description Whole years of experience; 0 for a fresher (T-1738). */
             experienceYears?: number | null;
+            /** @description Where the applicant lives now (T-2481). */
+            location?: string | null;
+            /** @description Highest qualification, in the applicant’s words (T-2481). */
+            qualification?: string | null;
+            /** @description Industry the applicant works in (T-2481). */
+            industry?: string | null;
+            /** @description Current employer (T-2481). */
+            currentCompany?: string | null;
+            /** @description Current CTC per year in paise (₹1 = 100) (T-2481). */
+            currentCtcPaise?: number | null;
             /** @description The `source` or `utm_source` of the link. Cleaned by the API. */
             source?: string;
             /** @description The `utm_medium` of the link. */
@@ -20580,6 +20598,12 @@ export interface components {
             viewedAt: string | null;
             viewedBy: components["schemas"]["JobApplicationViewer"] | null;
             experienceYears: number | null;
+            location: string | null;
+            qualification: string | null;
+            industry: string | null;
+            currentCompany: string | null;
+            /** @description Current CTC per year in paise. */
+            currentCtcPaise: number | null;
             remark: string | null;
             /** Format: date-time */
             remarkedAt: string | null;

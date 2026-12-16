@@ -59,6 +59,11 @@ function application(over: Partial<JobApplication> = {}): JobApplication {
     viewedAt: "2026-11-15T10:00:00.000Z",
     viewedBy: null,
     experienceYears: null,
+    location: null,
+    qualification: null,
+    industry: null,
+    currentCompany: null,
+    currentCtcPaise: null,
     remark: null,
     remarkedAt: null,
     remarkedBy: null,
@@ -273,5 +278,44 @@ describe("Call history (T-2472)", () => {
     mocks.log = { data: undefined, isPending: false, error: new ApiError(404, ["Application not found."]) };
     render(<CallHistory id="a1" />);
     expect(screen.getByText(/Application not found\./)).toBeTruthy();
+  });
+});
+
+describe("Applications profile columns (T-2481)", () => {
+  it("shows location, qualification, industry, company and CTC in the Profile column", () => {
+    loaded([application({ location: "Pune", qualification: "B.Com", industry: "BPO", currentCompany: "Acme", currentCtcPaise: 30000000 })]);
+    render(<ApplicationsView />);
+    expect(screen.getByRole("columnheader", { name: "Profile" })).toBeTruthy();
+    const row = screen.getAllByRole("row")[1] as HTMLElement;
+    // Once in the column and once in the small-screen line under the name.
+    expect(within(row).getAllByText("Pune · B.Com · BPO")).toHaveLength(2);
+    expect(within(row).getAllByText("Acme · CTC ₹3,00,000")).toHaveLength(2);
+  });
+
+  it("an applicant who left the profile empty shows a dash in the column and no small-screen line", () => {
+    loaded([application()]);
+    render(<ApplicationsView />);
+    const row = screen.getAllByRole("row")[1] as HTMLElement;
+    expect(within(row).getAllByText("—")).toHaveLength(1);
+  });
+
+  it("a CTC of zero is shown, not hidden", () => {
+    loaded([application({ currentCtcPaise: 0 })]);
+    render(<ApplicationsView />);
+    const row = screen.getAllByRole("row")[1] as HTMLElement;
+    expect(within(row).getAllByText("CTC ₹0")).toHaveLength(2);
+  });
+
+  it("the open row lists each profile answer, with a dash for one left out", async () => {
+    const user = userEvent.setup();
+    loaded([application({ location: "Pune", currentCtcPaise: 45000050 })]);
+    render(<ApplicationsView />);
+    await user.click(screen.getByRole("button", { name: "Open application of Deepa" }));
+    const term = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
+    expect(term("Location")).toBe("Pune");
+    expect(term("Qualification")).toBe("—");
+    expect(term("Industry")).toBe("—");
+    expect(term("Current company")).toBe("—");
+    expect(term("Current CTC")).toBe("₹4,50,000.50 a year");
   });
 });

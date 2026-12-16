@@ -25,7 +25,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
+import { formatExperience } from "@/lib/experience";
 import { useListParams } from "@/lib/list-params";
+import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
@@ -126,6 +128,7 @@ function PartnerApplicationsBody() {
                 <TableRow>
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Vendor</TableHead>
+                  <TableHead className="hidden text-overline uppercase lg:table-cell">Profile</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">Requirement</TableHead>
                   <TableHead className="hidden text-overline uppercase lg:table-cell">Aligned client</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Stage</TableHead>
@@ -163,6 +166,29 @@ function PickedText({ row }: { row: PartnerApplication }) {
   );
 }
 
+/** The candidate's profile (T-2481, Book1 Partner application sheet): place, qualification and experience, then company and CTC. */
+function profileLines(row: PartnerApplication): string[] {
+  const p = row.partnerCandidate;
+  if (!p) return [];
+  const about = [p.location, p.qualification, formatExperience(p.experienceMonths)].filter(Boolean).join(" · ");
+  const work = [p.currentCompany, p.currentCtcPaise === null ? null : `CTC ${formatPaise(p.currentCtcPaise)}`].filter(Boolean).join(" · ");
+  return [about, work].filter((line) => line !== "");
+}
+
+function ProfileText({ row }: { row: PartnerApplication }) {
+  const lines = profileLines(row);
+  if (lines.length === 0) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="block">
+      {lines.map((line) => (
+        <span key={line} className="block break-words">
+          {line}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function PartnerRow({ row, open, onToggle }: { row: PartnerApplication; open: boolean; onToggle: () => void }) {
   const stageName = useStageName();
   const { requirement } = row;
@@ -183,8 +209,16 @@ function PartnerRow({ row, open, onToggle }: { row: PartnerApplication; open: bo
             <CallCell row={row} />
           </div>
           <div className="mt-1 text-xs lg:hidden">Aligned for {requirement.client.name}</div>
+          {profileLines(row).length > 0 && (
+            <div className="mt-1 text-xs text-muted-foreground lg:hidden">
+              <ProfileText row={row} />
+            </div>
+          )}
         </TableCell>
         <TableCell className="hidden whitespace-normal sm:table-cell">{vendorLabel(row.candidate.vendor)}</TableCell>
+        <TableCell className="hidden whitespace-normal lg:table-cell">
+          <ProfileText row={row} />
+        </TableCell>
         <TableCell className="hidden whitespace-normal md:table-cell">
           {requirement.title} (<span className="font-mono">{requirementCode(requirement.code)}</span>)
         </TableCell>
@@ -204,13 +238,33 @@ function PartnerRow({ row, open, onToggle }: { row: PartnerApplication; open: bo
       </TableRow>
       {open && (
         <TableRow>
-          <TableCell colSpan={8} className="whitespace-normal">
+          <TableCell colSpan={9} className="whitespace-normal">
+            <PartnerProfile row={row} />
             {row.canLogCall ? <PartnerCallForm row={row} /> : <p className="text-sm text-muted-foreground">Only the recruiter of this application, the team on its job or a manager can log a call.</p>}
             <PartnerCallHistory id={row.id} />
           </TableCell>
         </TableRow>
       )}
     </>
+  );
+}
+
+/** The candidate's profile with labels, in the open row (T-2481). */
+function PartnerProfile({ row }: { row: PartnerApplication }) {
+  const p = row.partnerCandidate;
+  return (
+    <dl className="mb-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+      <dt className="text-muted-foreground">Location</dt>
+      <dd className="break-words">{p?.location ?? "—"}</dd>
+      <dt className="text-muted-foreground">Qualification</dt>
+      <dd className="break-words">{p?.qualification ?? "—"}</dd>
+      <dt className="text-muted-foreground">Experience</dt>
+      <dd>{formatExperience(p?.experienceMonths ?? null) ?? "—"}</dd>
+      <dt className="text-muted-foreground">Current company</dt>
+      <dd className="break-words">{p?.currentCompany ?? "—"}</dd>
+      <dt className="text-muted-foreground">Current CTC</dt>
+      <dd className="tabular">{p?.currentCtcPaise == null ? "—" : `${formatPaise(p.currentCtcPaise)} a year`}</dd>
+    </dl>
   );
 }
 
