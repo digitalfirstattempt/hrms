@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ROLES } from "./roles.js";
 import { STAGES } from "./stages.js";
 import {
   INTERVIEW_RESULTS,
@@ -14,6 +15,11 @@ import {
   SUBMISSION_STATUSES,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
+  LINEUP_MANAGER_ROLES,
+  LINEUP_REMARK_MAX,
+  LINEUP_STAGES,
+  canSeeLineupMoney,
+  canWriteManagerRemark,
   completedRoundPostStatus,
   interviewResultNeedsReason,
   noShowDrops,
@@ -134,5 +140,28 @@ describe("POST_INTERVIEW_STATUSES (T-2469, D-22469)", () => {
     expect(completedRoundPostStatus(3)).toBe("INTERVIEW_DONE");
     expect(completedRoundPostStatus(10)).toBe("INTERVIEW_DONE");
     expect(completedRoundPostStatus(0)).toBe("INTERVIEW_DONE");
+  });
+});
+
+describe("Lineups (T-2471, D-22475)", () => {
+  it("lists Selected, Joined and Dropped as the lineup stages, all real stages", () => {
+    expect([...LINEUP_STAGES]).toEqual(["SELECTED", "JOINED", "DROPPED"]);
+    for (const s of LINEUP_STAGES) expect(STAGES).toContain(s);
+  });
+
+  it("lets only the Owner and Managers write the manager remark", () => {
+    expect([...LINEUP_MANAGER_ROLES]).toEqual(["BOSS", "MANAGER"]);
+    expect(ROLES.filter(canWriteManagerRemark)).toEqual(["BOSS", "MANAGER"]);
+    expect(canWriteManagerRemark("TL")).toBe(false);
+    expect(canWriteManagerRemark("RECRUITER")).toBe(false);
+    expect(canWriteManagerRemark("ACCOUNTS")).toBe(false);
+  });
+
+  it("shows the client money and labels to the Owner and Managers only", () => {
+    expect(ROLES.filter(canSeeLineupMoney)).toEqual(["BOSS", "MANAGER"]);
+  });
+
+  it("caps a remark at 500 characters", () => {
+    expect(LINEUP_REMARK_MAX).toBe(500);
   });
 });

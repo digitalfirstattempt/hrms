@@ -13,6 +13,7 @@ import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
@@ -31,6 +32,9 @@ import { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js';
 import { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import { MoveSubmissionDto } from './dto/move-submission.dto.js';
 import { SetPostInterviewStatusDto } from './dto/set-post-interview-status.dto.js';
+import { LineupsQuery } from './dto/lineups.query.js';
+import { LineupPage } from './dto/lineups.response.js';
+import { SetLineupRemarkDto } from './dto/set-lineup-remark.dto.js';
 import {
   JoiningEmailPage,
   StageChangePage,
@@ -91,6 +95,17 @@ export class SubmissionsController {
     @Query() query: ClientTrackerQuery,
   ): Promise<ClientTrackerPage> {
     return this.submissions.clientTracker(user, query);
+  }
+
+  /** The rows after the interview, with DOJ, emp ID, LWD, both remarks and payout (T-2471). Same scope as the list. */
+  @Get('lineups')
+  @ApiOkResponse({ type: LineupPage })
+  @ApiBadRequestResponse({ description: 'An invalid filter.' })
+  lineups(
+    @CurrentUser() user: SessionUser,
+    @Query() query: LineupsQuery,
+  ): Promise<LineupPage> {
+    return this.submissions.lineups(user, query);
   }
 
   @Get(':id')
@@ -212,6 +227,35 @@ export class SubmissionsController {
       requireInterested: true,
       askClientFields: true,
     });
+  }
+
+  /** The Lineups remark by reference (T-2471): the submission's owner only. */
+  @Patch(':id/reference-remark')
+  @ApiOkResponse({ type: SubmissionResponse })
+  @ApiBadRequestResponse({ description: 'The remark is too long.' })
+  @ApiForbiddenResponse({ description: 'You do not own this candidate.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  setReferenceRemark(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetLineupRemarkDto,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.setReferenceRemark(user, id, body);
+  }
+
+  /** The Lineups remark by manager (T-2471): the Owner and Managers only. */
+  @Patch(':id/manager-remark')
+  @Roles('BOSS', 'MANAGER')
+  @ApiOkResponse({ type: SubmissionResponse })
+  @ApiBadRequestResponse({ description: 'The remark is too long.' })
+  @ApiForbiddenResponse({ description: 'Not a Manager or the Owner.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  setManagerRemark(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetLineupRemarkDto,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.setManagerRemark(user, id, body);
   }
 
   /** Sets where the candidate stands after an attended round (T-2469, D-22469); never moves the stage. */

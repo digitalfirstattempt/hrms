@@ -23,7 +23,7 @@ export type LineupStatus = InterviewStatus | InterviewResultFilter | PreAttendan
 
 /**
  * The tabs after "All" (T-2470, D-22469): only rounds before attendance, as the Excel INTERVIEWS sheet has them.
- * Attended rounds leave the Interviews tab for the Line-up sheet (and the Lineups page, T-2471).
+ * Attended rounds leave the Interviews tab for the Day sheet (and the Lineups page, T-2471).
  */
 export const LINEUP_STATUSES = PRE_ATTENDANCE_STATUSES;
 

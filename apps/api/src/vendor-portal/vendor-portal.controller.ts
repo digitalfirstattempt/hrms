@@ -3,8 +3,10 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Put,
   Query,
@@ -18,6 +20,7 @@ import {
   ApiConsumes,
   ApiForbiddenResponse,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiUnauthorizedResponse,
@@ -32,6 +35,8 @@ import { ResumeUploadInterceptor } from '../candidates/resume-upload.interceptor
 import { VendorCapsResponse } from '../vendors/dto/vendor-caps.response.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
+import { SetLineupRemarkDto } from '../submissions/dto/set-lineup-remark.dto.js';
+import { VendorLineupPage } from './dto/vendor-lineups.response.js';
 import { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
 import {
@@ -64,6 +69,32 @@ export class VendorPortalController {
     @Query() query: ListVendorSubmissionsQuery,
   ): Promise<VendorSubmissionPage> {
     return this.portal.list(vendor, query);
+  }
+
+  /** The vendor's own candidates after the interview, with its own payout (main login) (T-2471, D-22471). */
+  @Get('lineups')
+  @ApiOkResponse({ type: VendorLineupPage })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  lineups(
+    @CurrentVendor() vendor: VendorSession,
+    @Query() query: PaginationQuery,
+  ): Promise<VendorLineupPage> {
+    return this.portal.lineups(vendor, query);
+  }
+
+  /** The vendor's remark by reference on one of its own submissions (T-2471). */
+  @Patch(':id/reference-remark')
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  @ApiBadRequestResponse({ description: 'The remark is too long.' })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiNotFoundResponse({ description: 'Not found or not your submission.' })
+  setReferenceRemark(
+    @CurrentVendor() vendor: VendorSession,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetLineupRemarkDto,
+  ): Promise<void> {
+    return this.portal.setReferenceRemark(vendor, id, body);
   }
 
   /** The vendor's own submission caps and what it holds against them (T-880, D-246). */

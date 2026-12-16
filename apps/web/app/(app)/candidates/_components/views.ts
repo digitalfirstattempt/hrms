@@ -3,7 +3,7 @@ import { canAccess, findNavItem, type Role } from "@fa/shared";
 /**
  * The Candidates view switch (T-2360, T-2370a, D-22370a): only the views of the same candidate records, in the Owner's
  * order: the list, the pipeline board, stage requests, Not interested (T-2358) and Re-engage (T-843). Applications,
- * Partner applications, Interview tracking, the Line-up sheet, Selected and Joining & onboarding are sidebar entries
+ * Partner applications, Interview tracking, the Day sheet, Selected and Joining & onboarding are sidebar entries
  * now (T-2370, D-22370), so they are not in the switch.
  */
 export const CANDIDATE_VIEWS = [

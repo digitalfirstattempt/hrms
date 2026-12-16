@@ -1,4 +1,5 @@
 import type { Stage } from "./stages.js";
+import type { Role } from "./roles.js";
 
 /**
  * A finer status within a pipeline stage (T-1904, Excel ORG-031, FLOW-030, D-2280). The stage list stays `STAGES`
@@ -157,3 +158,28 @@ export function completedRoundPostStatus(round: number): PostInterviewStatus {
   if (round === 2) return "SECOND_ROUND_DONE";
   return "INTERVIEW_DONE";
 }
+
+/**
+ * The stages that put a submission on the Lineups page (T-2471, D-22475 line 11, Book1 LINEUPS) besides a
+ * post-interview outcome: the client selected, the candidate joined or dropped. A row is on Lineups when it has a
+ * `postInterviewStatus` or sits at one of these.
+ */
+export const LINEUP_STAGES = ["SELECTED", "JOINED", "DROPPED"] as const satisfies readonly Stage[];
+
+/**
+ * Who writes the "remark by manager" on a Lineups row and sees its client money, billed and replacement labels (T-2471,
+ * D-22475 lines 6 and 11): the Owner and Managers. The "remark by reference" is the submission owner's (or the vendor's).
+ */
+export const LINEUP_MANAGER_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+export function canWriteManagerRemark(role: Role): boolean {
+  return LINEUP_MANAGER_ROLES.some((r) => r === role);
+}
+
+/** Whether Lineups shows this role the client fee, vendor payout, Billed and Replacement (D-22475 lines 6 and 11). */
+export function canSeeLineupMoney(role: Role): boolean {
+  return LINEUP_MANAGER_ROLES.some((r) => r === role);
+}
+
+/** The most characters a Lineups remark (by reference or by manager) holds (T-2471). */
+export const LINEUP_REMARK_MAX = 500;

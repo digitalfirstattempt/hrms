@@ -28,7 +28,8 @@ export function paletteEntries(items: NavItem[]): { item: NavItem; title: string
   return items.flatMap((item) => [
     { item, title: item.title },
     ...tabsOf(item),
-    ...(item.children ?? []).flatMap((c) => [...(c.title !== item.title ? [{ item: c, title: `${item.title}: ${c.title}` }] : []), ...tabsOf(c)]),
+    // A child that repeats its module's title and page is the module's first page; one with its own page stays (T-2471: Lineups under Lineups).
+    ...(item.children ?? []).flatMap((c) => [...(c.title !== item.title || c.slug !== item.slug ? [{ item: c, title: `${item.title}: ${c.title}` }] : []), ...tabsOf(c)]),
   ]);
 }
 

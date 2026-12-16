@@ -6,6 +6,7 @@ import {
 import type { Role } from '@fa/shared';
 import { submissionScope, submissionWriteScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import { NO_SUBMISSION } from './submission-messages.js';
@@ -217,6 +218,7 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
     const service = new SubmissionsService(
       prisma as unknown as PrismaService,
       {} as PrescreeningService,
+      {} as FeeRevisionsService,
     );
     return { prisma, tx, service };
   }

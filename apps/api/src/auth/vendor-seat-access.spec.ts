@@ -48,8 +48,11 @@ const SEAT_ALLOWED = [
   'VendorAuthController.logout',
   'VendorAuthController.me',
   'VendorPortalController.limits',
+  // T-2471 (D-22471): a seat sees its own candidates' Lineups (no payout) and writes its remark by reference.
+  'VendorPortalController.lineups',
   'VendorPortalController.list',
   'VendorPortalController.scheduleInterview',
+  'VendorPortalController.setReferenceRemark',
   'VendorPortalController.statusHistory',
   'VendorPortalController.submit',
   'VendorPortalController.submitToRequirement',

@@ -40,7 +40,7 @@ afterEach(cleanup);
 describe("crumbsFor", () => {
   it("names the module and the child on a child page, linking the module to its first page", () => {
     expect(crumbs("BOSS", "/invoices/drafts")).toEqual([{ title: "Invoices", href: "/invoices" }, { title: "Drafts" }]);
-    expect(crumbs("RECRUITER", "/interviews", "when=LINEUP")).toEqual([{ title: "Lineups", href: "/interviews" }, { title: "Line-up sheet" }]);
+    expect(crumbs("RECRUITER", "/interviews", "when=LINEUP")).toEqual([{ title: "Lineups", href: "/interviews" }, { title: "Day sheet" }]);
     expect(crumbs("BOSS", "/clients/renewals")).toEqual([{ title: "Clients", href: "/clients" }, { title: "Renewals" }]);
   });
 
@@ -82,6 +82,8 @@ describe("crumbsFor", () => {
 
   it("puts each page that moved in T-2393 under its new module", () => {
     expect(crumbs("TL", "/candidates/selected")).toEqual([{ title: "Lineups", href: "/interviews" }, { title: "Selected" }]);
+    // The Lineups page shares the module title, so one crumb names it (T-2471).
+    expect(crumbs("RECRUITER", "/lineups")).toEqual([{ title: "Lineups" }]);
     expect(crumbs("TL", "/joinings")).toEqual([{ title: "Lineups", href: "/interviews" }, { title: "Joinings" }]);
     expect(crumbs("BOSS", "/timesheets")).toEqual([{ title: "Attendance", href: "/attendance" }, { title: "Timesheets" }]);
     expect(crumbs("MANAGER", "/my-performance")).toEqual([{ title: "Performance", href: "/performance" }, { title: "My performance" }]);
@@ -138,10 +140,10 @@ describe("Topbar", () => {
     expect(screen.getByText("Receivables aging").getAttribute("aria-current")).toBe("page");
   });
 
-  it("shows 'Lineups › Line-up sheet' on the line-up sheet", () => {
+  it("shows 'Lineups › Day sheet' on the day sheet", () => {
     show("TL", "/interviews", "when=LINEUP");
     expect(screen.getByRole("link", { name: "Lineups" }).getAttribute("href")).toBe("/interviews");
-    expect(screen.getByText("Line-up sheet")).toBeTruthy();
+    expect(screen.getByText("Day sheet")).toBeTruthy();
   });
 
   it("keeps each separator a sibling of the crumbs, never an <li> inside an <li>", () => {

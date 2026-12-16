@@ -10,6 +10,7 @@ import {
 } from '../common/live-submission.js';
 import { submissionScope, submissionWriteScope } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import { SubmissionsService, toTrackerRow } from './submissions.service.js';
@@ -168,6 +169,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
     service = new SubmissionsService(
       prisma as unknown as PrismaService,
       {} as PrescreeningService,
+      {} as FeeRevisionsService,
     );
   });
 
