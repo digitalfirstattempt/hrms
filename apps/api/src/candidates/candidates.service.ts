@@ -715,16 +715,10 @@ export class CandidatesService {
       query.email,
     );
     const matches = taken.length
-      ? await this.prisma.candidate.findMany({
-          where: {
-            AND: [
-              { id: { in: taken.map((c) => c.id) } },
-              candidateScope(caller),
-            ],
-          },
-          select: MATCH_SELECT,
-          orderBy: { code: 'asc' },
-        })
+      ? await this.scopedMatches(
+          taken.map((c) => c.id),
+          candidateScope(caller),
+        )
       : [];
     return {
       phoneTaken: !!query.phone && taken.some((c) => c.phone === query.phone),
@@ -1127,6 +1121,44 @@ export class CandidatesService {
       select: { id: true, phone: true, email: true },
       take: 2,
     });
+  }
+
+  /** The candidates among `ids` (from the agency-bound `duplicates`) that `scope` lets the caller see, archived or not. */
+  private scopedMatches(
+    ids: string[],
+    scope: Prisma.CandidateWhereInput,
+    db: Pick<Prisma.TransactionClient, 'candidate'> = this.prisma,
+  ) {
+    return db.candidate.findMany({
+      where: { AND: [{ id: { in: ids } }, scope] },
+      select: MATCH_SELECT,
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  /**
+   * The candidate a conversion or a vendor's submission should attach to instead of adding a second row (T-2478,
+   * D-22475 line 10): the one active candidate of the agency with this phone or email, when `scope` (the caller's
+   * read scope) lets the caller see it. `null` when no candidate has either. 409 `CANDIDATE_DUPLICATE` when the
+   * match is outside `scope` or archived, or when the phone and the email belong to two different candidates: the
+   * sentence never says which, so nothing about an out-of-scope candidate leaks. Pass `db` inside a transaction.
+   */
+  async linkableDuplicate(
+    agencyId: string,
+    phone: string | undefined,
+    email: string | null | undefined,
+    scope: Prisma.CandidateWhereInput,
+    db: Pick<Prisma.TransactionClient, 'candidate'> = this.prisma,
+  ): Promise<string | null> {
+    const taken = await this.duplicates(agencyId, phone, email, undefined, db);
+    if (taken.length === 0) return null;
+    const ids = [...new Set(taken.map((c) => c.id))];
+    if (ids.length > 1) throw new ConflictException(CANDIDATE_DUPLICATE);
+    const [match] = await this.scopedMatches(ids, scope, db);
+    if (!match || match.archivedAt) {
+      throw new ConflictException(CANDIDATE_DUPLICATE);
+    }
+    return match.id;
   }
 
   /**
