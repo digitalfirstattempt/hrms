@@ -4964,6 +4964,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/{id}/post-interview-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SubmissionsController_setPostInterviewStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/{id}/move": {
         parameters: {
             query?: never;
@@ -18583,6 +18599,8 @@ export interface components {
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             /** @enum {string|null} */
             status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
+            /** @enum {string|null} */
+            postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             customStage: components["schemas"]["CustomStageRef"] | null;
             rejectionReason: components["schemas"]["SubmissionRejectionReason"] | null;
             /** Format: date-time */
@@ -18803,6 +18821,11 @@ export interface components {
             clientFieldAnswers?: {
                 [key: string]: string;
             };
+        };
+        SetPostInterviewStatusDto: {
+            /** @enum {string} */
+            status: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
+            note?: string | null;
         };
         MoveSubmissionDto: {
             /** @enum {string} */
@@ -20524,6 +20547,8 @@ export interface components {
             candidate: components["schemas"]["InterviewCandidateSummary"];
             requirement: components["schemas"]["SubmissionRequirementSummary"];
             owner: components["schemas"]["SubmissionPerson"];
+            /** @enum {string|null} */
+            postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
         };
         InterviewResponse: {
             /** Format: uuid */
@@ -40820,6 +40845,7 @@ export interface operations {
                 q?: string;
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
                 status?: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW";
+                postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 /** @description A custom stage id, or `none` for the base column. */
                 customStageId?: string;
                 candidateId?: string;
@@ -41203,6 +41229,52 @@ export interface operations {
             };
             /** @description Not found or outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_setPostInterviewStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPostInterviewStatusDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description Invalid status, or the candidate is already at it. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else changed it meanwhile. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -45614,6 +45686,9 @@ export interface operations {
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
+                phase?: "PRE_ATTENDANCE" | "ATTENDED";
+                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
+                postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;
                 candidateId?: string;
@@ -45710,6 +45785,9 @@ export interface operations {
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
+                phase?: "PRE_ATTENDANCE" | "ATTENDED";
+                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
+                postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;
                 candidateId?: string;
@@ -45743,6 +45821,9 @@ export interface operations {
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
+                phase?: "PRE_ATTENDANCE" | "ATTENDED";
+                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
+                postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;
                 candidateId?: string;

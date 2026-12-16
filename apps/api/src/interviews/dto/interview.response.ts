@@ -3,6 +3,7 @@ import {
   INTERVIEW_MODES,
   INTERVIEW_RESULTS,
   INTERVIEW_STATUSES,
+  POST_INTERVIEW_STATUSES,
   RESCHEDULE_SIDES,
   STAGES,
   type InterviewDetail,
@@ -10,6 +11,7 @@ import {
   type InterviewResult,
   type InterviewStatus,
   type Page,
+  type PostInterviewStatus,
   type RescheduleSide,
   type Stage,
 } from '@fa/shared';
@@ -56,6 +58,10 @@ export class InterviewSubmissionSummary {
   /** The recruiter who owns the card (T-2468): the Reference column when no vendor sent the candidate. */
   @ApiProperty({ type: SubmissionPerson })
   owner: SubmissionPerson;
+
+  /** Where the candidate stands after an attended round (T-2469, D-22469); null until a round is attended. */
+  @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
+  postInterviewStatus: PostInterviewStatus | null;
 }
 
 /** One interview round, and the body of create and update. */

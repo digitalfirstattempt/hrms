@@ -1,0 +1,254 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Role } from '@fa/shared';
+import { submissionScope, submissionWriteScope } from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import type { PrescreeningService } from '../prescreening/prescreening.service.js';
+import { NO_SUBMISSION } from './submission-messages.js';
+import {
+  POST_INTERVIEW_CHANGED,
+  setPostInterviewStatus,
+} from './post-interview-status.js';
+import { SubmissionsService } from './submissions.service.js';
+
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
+const AGENCY = '00000000-0000-4000-8000-000000000001';
+const as = (role: Role) => ({ agencyId: AGENCY, id: ME, role });
+
+/** A transaction client holding one submission with `outcome`; `updated` is what the guarded write matches. */
+function txMock(outcome: string | null, updated = 1) {
+  return {
+    submission: {
+      findUniqueOrThrow: vi
+        .fn()
+        .mockResolvedValue({ postInterviewStatus: outcome }),
+      updateMany: vi.fn().mockResolvedValue({ count: updated }),
+    },
+    submissionPostInterviewChange: { create: vi.fn() },
+  };
+}
+
+describe('setPostInterviewStatus (T-2469, D-22469)', () => {
+  it('sets the outcome guarded on the one it read, and logs from, to, who and the note', async () => {
+    const tx = txMock('INTERVIEW_DONE');
+    const changed = await setPostInterviewStatus(tx as never, {
+      submissionId: SUBMISSION,
+      to: 'HR_SELECT',
+      changedById: ME,
+      note: 'HR liked her',
+    });
+    expect(changed).toBe(true);
+    expect(tx.submission.findUniqueOrThrow).toHaveBeenCalledWith({
+      where: { id: SUBMISSION },
+      select: { postInterviewStatus: true },
+    });
+    expect(tx.submission.updateMany).toHaveBeenCalledWith({
+      where: { id: SUBMISSION, postInterviewStatus: 'INTERVIEW_DONE' },
+      data: { postInterviewStatus: 'HR_SELECT' },
+    });
+    expect(tx.submissionPostInterviewChange.create).toHaveBeenCalledWith({
+      data: {
+        submissionId: SUBMISSION,
+        fromStatus: 'INTERVIEW_DONE',
+        toStatus: 'HR_SELECT',
+        changedById: ME,
+        note: 'HR liked her',
+      },
+    });
+  });
+
+  it('logs a null from for the first outcome, and a null note', async () => {
+    const tx = txMock(null);
+    await setPostInterviewStatus(tx as never, {
+      submissionId: SUBMISSION,
+      to: 'FIRST_ROUND_DONE',
+      changedById: ME,
+      note: null,
+    });
+    expect(tx.submission.updateMany).toHaveBeenCalledWith({
+      where: { id: SUBMISSION, postInterviewStatus: null },
+      data: { postInterviewStatus: 'FIRST_ROUND_DONE' },
+    });
+    expect(
+      tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data,
+    ).toMatchObject({ fromStatus: null, note: null });
+  });
+
+  it('writes nothing and answers false when the submission already has it', async () => {
+    const tx = txMock('SELECTED');
+    const changed = await setPostInterviewStatus(tx as never, {
+      submissionId: SUBMISSION,
+      to: 'SELECTED',
+      changedById: ME,
+      note: null,
+    });
+    expect(changed).toBe(false);
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+
+  it('is a 409 and logs nothing when someone changed it between the read and the write', async () => {
+    const tx = txMock('SHORTLISTED', 0);
+    await expect(
+      setPostInterviewStatus(tx as never, {
+        submissionId: SUBMISSION,
+        to: 'SELECTED',
+        changedById: ME,
+        note: null,
+      }),
+    ).rejects.toThrow(new ConflictException(POST_INTERVIEW_CHANGED));
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
+  const row = (outcome: string | null = null) => ({
+    id: SUBMISSION,
+    stage: 'INTERVIEW_COMPLETED',
+    status: null,
+    postInterviewStatus: outcome,
+    createdAt: new Date('2026-10-09T10:00:00Z'),
+    candidate: {
+      id: 'c',
+      code: 1,
+      name: 'Deepa',
+      currentCompany: null,
+      vendor: null,
+    },
+    requirement: {
+      id: 'r',
+      code: 3,
+      title: 'Telecaller',
+      client: {
+        id: OTHER,
+        name: 'Deepa Textiles',
+        managerId: OTHER,
+        manager: { id: OTHER, name: 'Deepa Manager' },
+        onboardingOwner: null,
+        agency: { onboardingOwner: null },
+        submissionCustomFields: [],
+      },
+    },
+    owner: { id: ME, name: 'Deepa' },
+    clientFieldAnswers: null,
+    stageChanges: [],
+    stageRequests: [],
+  });
+
+  function setup(outcome: string | null = null, found = true) {
+    const tx = txMock(outcome);
+    const prisma = {
+      submission: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce(found ? row(outcome) : null)
+          .mockResolvedValue(row('HR_SELECT')),
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      $transaction: vi.fn((arg: unknown) =>
+        Array.isArray(arg)
+          ? Promise.all(arg)
+          : (arg as (client: typeof tx) => Promise<unknown>)(tx),
+      ),
+    };
+    const service = new SubmissionsService(
+      prisma as unknown as PrismaService,
+      {} as PrescreeningService,
+    );
+    return { prisma, tx, service };
+  }
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+    'lets %s set it on a submission in their write scope, without touching the stage',
+    async (role) => {
+      const { prisma, tx, service } = setup('INTERVIEW_DONE');
+      const res = await service.setPostInterview(as(role), SUBMISSION, {
+        status: 'HR_SELECT',
+        note: 'HR round cleared',
+      });
+      expect(prisma.submission.findFirst.mock.calls[0]?.[0].where).toEqual({
+        AND: [
+          { id: SUBMISSION },
+          submissionWriteScope(as(role)),
+          LIVE_SUBMISSION,
+        ],
+      });
+      expect(tx.submission.updateMany).toHaveBeenCalledTimes(1);
+      expect(tx.submission.updateMany.mock.calls[0]?.[0].data).toEqual({
+        postInterviewStatus: 'HR_SELECT',
+      });
+      expect(tx.submissionPostInterviewChange.create).toHaveBeenCalledWith({
+        data: {
+          submissionId: SUBMISSION,
+          fromStatus: 'INTERVIEW_DONE',
+          toStatus: 'HR_SELECT',
+          changedById: ME,
+          note: 'HR round cleared',
+        },
+      });
+      expect(res.postInterviewStatus).toBe('HR_SELECT');
+      expect(res.stage).toBe('INTERVIEW_COMPLETED');
+    },
+  );
+
+  it.each(['SHORTLISTED', 'SHARED_WITH_CLIENT'] as const)(
+    'sets %s with no note, logged with a null note',
+    async (status) => {
+      const { tx, service } = setup(null);
+      await service.setPostInterview(as('TL'), SUBMISSION, { status });
+      expect(
+        tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data,
+      ).toMatchObject({ fromStatus: null, toStatus: status, note: null });
+    },
+  );
+
+  it('is a 404 outside the write scope, and writes nothing', async () => {
+    const { prisma, tx, service } = setup(null, false);
+    await expect(
+      service.setPostInterview(as('RECRUITER'), SUBMISSION, {
+        status: 'SHORTLISTED',
+      }),
+    ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('is a 400 for the outcome it already has, and writes nothing', async () => {
+    const { prisma, service } = setup('SHARED_WITH_CLIENT');
+    await expect(
+      service.setPostInterview(as('MANAGER'), SUBMISSION, {
+        status: 'SHARED_WITH_CLIENT',
+      }),
+    ).rejects.toThrow(
+      new BadRequestException(
+        'This candidate is already at Shared with client.',
+      ),
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('filters the list by the outcome next to the scope and the live rule', async () => {
+    const { prisma, service } = setup();
+    await service.list(as('TL'), {
+      page: 1,
+      pageSize: 20,
+      postInterviewStatus: 'SELECTED',
+    });
+    const where = prisma.submission.findMany.mock.calls[0]?.[0].where;
+    expect(where).toEqual({
+      AND: [
+        submissionScope(as('TL')),
+        LIVE_SUBMISSION,
+        { postInterviewStatus: 'SELECTED' },
+      ],
+    });
+    expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+  });
+});

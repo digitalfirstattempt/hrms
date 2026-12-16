@@ -38,6 +38,7 @@ const interview = (over: Partial<Interview> = {}): Interview =>
       candidate: { id: "c1", code: 7, name: "Deepa Rao", currentCompany: null, phone: "9876543210", currentLocation: "Pune", vendor: null },
       requirement: { id: "r1", code: 3, title: "Driver", client: { id: "k1", name: "Deepa Logistics" } },
       owner: { id: "u2", name: "Deepa Recruiter" },
+      postInterviewStatus: null,
     },
     lastNote: null,
     createdBy: { id: "u1", name: "Deepa" },
@@ -192,6 +193,43 @@ describe("InterviewTable", () => {
       show([interview({ status: "NO_SHOW", lastNote: "Phone switched off" })]);
       const reason = within(cells()[6]!).getByText("Phone switched off");
       expect(reason.getAttribute("title")).toBe("Phone switched off");
+    });
+  });
+
+  describe("attendance wording and the post-interview outcome (T-2469, T-2470)", () => {
+    const statusCell = () => screen.getAllByRole("row")[1]!.querySelectorAll("td")[6]!;
+
+    it("reads a moved Scheduled round as Rescheduled and a never-moved one as Scheduled", () => {
+      show([interview({ rescheduleCount: 1, originalScheduledAt: "2026-11-25T05:30:00Z" })]);
+      expect(within(statusCell()).getByText("Rescheduled")).toBeTruthy();
+      cleanup();
+      show([interview()]);
+      expect(within(statusCell()).getByText("Scheduled")).toBeTruthy();
+    });
+
+    it("reads a No show as Not attended, and keeps its reason under the badge", () => {
+      show([interview({ status: "NO_SHOW", lastNote: "Phone switched off" })]);
+      expect(within(statusCell()).getByText("Not attended")).toBeTruthy();
+      expect(within(statusCell()).getByText("Phone switched off")).toBeTruthy();
+      expect(within(statusCell()).queryByText("No show")).toBeNull();
+    });
+
+    it("shows the submission's post-interview outcome under the result, only when it has one", () => {
+      show([interview()]);
+      expect(within(statusCell()).queryByText("HR select")).toBeNull();
+      cleanup();
+      const base = interview();
+      show([
+        interview({
+          status: "COMPLETED",
+          result: "HOLD",
+          lastNote: "Client to decide",
+          submission: { ...base.submission, postInterviewStatus: "SHORTLISTED" },
+        }),
+      ]);
+      expect(within(statusCell()).getByText("Hold")).toBeTruthy();
+      expect(within(statusCell()).getByText("Shortlisted")).toBeTruthy();
+      expect(within(statusCell()).getByText("Client to decide")).toBeTruthy();
     });
   });
 });

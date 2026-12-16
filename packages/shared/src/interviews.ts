@@ -52,9 +52,44 @@ export function isInterviewDayOnly(value: string): boolean {
 export const INTERVIEW_STATUS_LABEL: Record<InterviewStatus, string> = {
   SCHEDULED: "Scheduled",
   COMPLETED: "Completed",
-  NO_SHOW: "No show",
+  NO_SHOW: "Not attended",
   CANCELLED: "Cancelled",
 };
+
+/**
+ * The phases of an interview (T-2470, D-22469, Excel Book1 INTERVIEWS): before attendance (Scheduled, including a
+ * rescheduled round, and Not attended) the round stays on the Interviews tab; once attended (Completed) it moves on to
+ * the post-interview list. Cancelled rounds are in neither. `GET /interviews?phase=` takes one.
+ */
+export const INTERVIEW_PHASES = ["PRE_ATTENDANCE", "ATTENDED"] as const;
+export type InterviewPhase = (typeof INTERVIEW_PHASES)[number];
+
+/** The interview statuses of each phase. */
+export const INTERVIEW_PHASE_STATUSES: Record<InterviewPhase, readonly InterviewStatus[]> = {
+  PRE_ATTENDANCE: ["SCHEDULED", "NO_SHOW"],
+  ATTENDED: ["COMPLETED"],
+};
+
+/**
+ * The statuses the Interviews tab shows (T-2470): Scheduled (never moved), Rescheduled (Scheduled and moved at least
+ * once, derived from `rescheduleCount`, not stored) and Not attended (No show). They do not overlap, so they add up to
+ * the pre-attendance phase. `GET /interviews?preAttendance=` takes one.
+ */
+export const PRE_ATTENDANCE_STATUSES = ["SCHEDULED", "RESCHEDULED", "NO_SHOW"] as const;
+export type PreAttendanceStatus = (typeof PRE_ATTENDANCE_STATUSES)[number];
+
+/** What an interview's status reads as: its status, or Rescheduled for a Scheduled round moved at least once. */
+export type InterviewDisplayStatus = InterviewStatus | "RESCHEDULED";
+
+export const INTERVIEW_DISPLAY_STATUS_LABEL: Record<InterviewDisplayStatus, string> = {
+  ...INTERVIEW_STATUS_LABEL,
+  RESCHEDULED: "Rescheduled",
+};
+
+/** Rescheduled for a Scheduled round moved at least once (T-2470); every other round reads as its status. */
+export function interviewDisplayStatus(status: InterviewStatus, rescheduleCount: number): InterviewDisplayStatus {
+  return status === "SCHEDULED" && rescheduleCount > 0 ? "RESCHEDULED" : status;
+}
 
 /**
  * How a non-cancelled interview counts on the dashboard donut (T-776, D-107) and in the Interviews `?outcome=` filter.

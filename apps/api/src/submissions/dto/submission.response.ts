@@ -1,9 +1,11 @@
 import {
   CLIENT_CUSTOM_FIELD_TYPES,
   type ClientCustomFieldType,
+  POST_INTERVIEW_STATUSES,
   STAGES,
   SUBMISSION_STATUSES,
   type Page,
+  type PostInterviewStatus,
   type Stage,
   type SubmissionStatus,
 } from '@fa/shared';
@@ -131,6 +133,10 @@ export class SubmissionResponse {
   /** The status within the stage, or null (T-1904, D-2280); always one of the stage's own statuses. */
   @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
   status: SubmissionStatus | null;
+
+  /** Where the candidate stands after an attended round (T-2469, D-22469); null until a round is attended. Never moves the stage. */
+  @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
+  postInterviewStatus: PostInterviewStatus | null;
 
   /** The agency's own column inside the stage, or null for the base column (T-2456, D-22456). */
   @ApiProperty({ type: CustomStageRef, nullable: true })

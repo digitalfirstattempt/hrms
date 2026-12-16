@@ -1,10 +1,16 @@
 import {
   INTERVIEW_OUTCOMES,
+  INTERVIEW_PHASES,
   INTERVIEW_RESULT_FILTERS,
   INTERVIEW_STATUSES,
+  POST_INTERVIEW_STATUSES,
+  PRE_ATTENDANCE_STATUSES,
   type InterviewOutcome,
+  type InterviewPhase,
   type InterviewResultFilter,
   type InterviewStatus,
+  type PostInterviewStatus,
+  type PreAttendanceStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
@@ -52,6 +58,34 @@ export class ListInterviewsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(INTERVIEW_RESULT_FILTERS, { message: 'Choose a valid result.' })
   result?: InterviewResultFilter;
+
+  /**
+   * Before attendance (Scheduled or No show: the Interviews tab, T-2470) or attended (Completed: the
+   * post-interview rows). Cancelled rounds are in neither.
+   */
+  @ApiPropertyOptional({ enum: INTERVIEW_PHASES })
+  @IsOptional()
+  @IsIn(INTERVIEW_PHASES, { message: 'Choose before or after attendance.' })
+  phase?: InterviewPhase;
+
+  /**
+   * The Interviews tab (T-2470): Scheduled (never moved), Rescheduled (Scheduled, moved at least
+   * once) or Not attended (No show).
+   */
+  @ApiPropertyOptional({ enum: PRE_ATTENDANCE_STATUSES })
+  @IsOptional()
+  @IsIn(PRE_ATTENDANCE_STATUSES, {
+    message: 'Choose scheduled, rescheduled or not attended.',
+  })
+  preAttendance?: PreAttendanceStatus;
+
+  /** The submission's post-interview outcome (T-2469, D-22469). */
+  @ApiPropertyOptional({ enum: POST_INTERVIEW_STATUSES })
+  @IsOptional()
+  @IsIn(POST_INTERVIEW_STATUSES, {
+    message: 'Choose a valid post-interview status.',
+  })
+  postInterviewStatus?: PostInterviewStatus;
 
   @ApiPropertyOptional({ enum: INTERVIEW_LINEUPS })
   @IsOptional()

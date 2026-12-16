@@ -3,6 +3,7 @@
 import { INTERVIEW_MODE_LABEL, INTERVIEW_RESULT_LABEL, RESCHEDULE_SIDE_LABEL } from "@fa/shared";
 import { EntityCell } from "@/components/patterns/entity-cell";
 import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
+import { PostInterviewStatusBadge } from "@/components/patterns/post-interview-status-badge";
 import { Pager } from "@/components/patterns/pager";
 import { RowActions } from "@/components/patterns/row-actions";
 import { StageBadge } from "@/components/patterns/status-badge";
@@ -23,7 +24,8 @@ const candidateHref = (interview: Interview) => `/candidates/pipeline?candidate=
  * follow the list kit (PT-6, T-2377): the candidate as an entity cell first, the client over the opening, and an Edit
  * icon at the end that opens the round. The Status cell has a quick edit popover for status, result and remark (T-2436),
  * and the latest change's note under the badge (Reason of status). Number, Location and Reference follow the Excel
- * INTERVIEWS sheet (T-2468); Number is hidden below md.
+ * INTERVIEWS sheet (T-2468); Number is hidden below md. The Status badge reads Rescheduled for a moved Scheduled round and
+ * Not attended for a No show (T-2470); the submission's post-interview outcome (T-2469) sits under the result.
  */
 export function InterviewTable({
   data,
@@ -87,8 +89,13 @@ export function InterviewTable({
                 <TableCell>
                   <div className="flex items-start gap-1">
                     <div>
-                      <InterviewStatusBadge status={interview.status} pending={interview.pending} />
+                      <InterviewStatusBadge status={interview.status} pending={interview.pending} rescheduleCount={interview.rescheduleCount} />
                       {interview.result && <p className="mt-1 text-xs text-muted-foreground">{INTERVIEW_RESULT_LABEL[interview.result]}</p>}
+                      {interview.submission.postInterviewStatus && (
+                        <div className="mt-1">
+                          <PostInterviewStatusBadge status={interview.submission.postInterviewStatus} />
+                        </div>
+                      )}
                       {interview.lastNote && (
                         <p className="mt-1 line-clamp-2 max-w-48 text-xs text-muted-foreground" title={interview.lastNote}>
                           {interview.lastNote}

@@ -30,6 +30,7 @@ import { ClientTrackerPage } from './dto/client-tracker.response.js';
 import { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js';
 import { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import { MoveSubmissionDto } from './dto/move-submission.dto.js';
+import { SetPostInterviewStatusDto } from './dto/set-post-interview-status.dto.js';
 import {
   JoiningEmailPage,
   StageChangePage,
@@ -211,6 +212,23 @@ export class SubmissionsController {
       requireInterested: true,
       askClientFields: true,
     });
+  }
+
+  /** Sets where the candidate stands after an attended round (T-2469, D-22469); never moves the stage. */
+  @Post(':id/post-interview-status')
+  @HttpCode(200)
+  @ApiOkResponse({ type: SubmissionResponse })
+  @ApiBadRequestResponse({
+    description: 'Invalid status, or the candidate is already at it.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Someone else changed it meanwhile.' })
+  setPostInterviewStatus(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetPostInterviewStatusDto,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.setPostInterview(user, id, body);
   }
 
   @Post(':id/move')

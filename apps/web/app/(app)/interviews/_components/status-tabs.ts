@@ -1,10 +1,13 @@
 import {
+  INTERVIEW_DISPLAY_STATUS_LABEL,
   INTERVIEW_RESULT_FILTERS,
   INTERVIEW_RESULT_FILTER_LABEL,
   INTERVIEW_STATUSES,
   INTERVIEW_STATUS_LABEL,
+  PRE_ATTENDANCE_STATUSES,
   type InterviewResultFilter,
   type InterviewStatus,
+  type PreAttendanceStatus,
 } from "@fa/shared";
 import type { StatusTab } from "@/components/patterns/status-tabs";
 import type { InterviewListFilter, InterviewTotalFilter, When } from "@/lib/interviews";
@@ -12,24 +15,17 @@ import { isDay, mondayOf, shiftDay } from "@/lib/datetime";
 import { listParamsUrl, type ParamChanges } from "@/lib/list-params";
 
 /**
- * One status tab of the Lineups list (T-2377, D-22377): an interview status (Scheduled, Completed, No show, Cancelled)
- * or a tracker result (Selected, Rejected, Hold, Not interested, and Pending, T-2332). Both lists are in `@fa/shared`
- * and share no value, so one `?status=` key holds either.
+ * The `?status=` of the Interviews list (T-2377, D-22377): a tab of the Interviews tab (Scheduled, Rescheduled, Not
+ * attended, T-2470), or a value a KPI card or an older link opens (an interview status such as Completed or Cancelled,
+ * or a tracker result such as Selected or Pending, T-2332). The lists are in `@fa/shared`; one key holds any of them.
  */
-export type LineupStatus = InterviewStatus | InterviewResultFilter;
+export type LineupStatus = InterviewStatus | InterviewResultFilter | PreAttendanceStatus;
 
-/** The tabs after "All", in pipeline order: booked, waiting for a result, held, then each result, then called off. */
-export const LINEUP_STATUSES = [
-  "SCHEDULED",
-  "PENDING",
-  "COMPLETED",
-  "NO_SHOW",
-  "SELECTED",
-  "REJECTED",
-  "HOLD",
-  "NOT_INTERESTED",
-  "CANCELLED",
-] as const satisfies readonly LineupStatus[];
+/**
+ * The tabs after "All" (T-2470, D-22469): only rounds before attendance, as the Excel INTERVIEWS sheet has them.
+ * Attended rounds leave the Interviews tab for the Line-up sheet (and the Lineups page, T-2471).
+ */
+export const LINEUP_STATUSES = PRE_ATTENDANCE_STATUSES;
 
 /** "All" plus six statuses stay in the row; the rest fold into "More +n" (PT-5). */
 export const MAX_VISIBLE_TABS = 7;
@@ -68,11 +64,21 @@ export function interviewKpiHref(kpi: InterviewKpi, today: string, pathname = "/
   }
 }
 
+const isTab = (value: string): value is PreAttendanceStatus => (PRE_ATTENDANCE_STATUSES as readonly string[]).includes(value);
 const isStatus = (value: string): value is InterviewStatus => (INTERVIEW_STATUSES as readonly string[]).includes(value);
 const isResult = (value: string): value is InterviewResultFilter => (INTERVIEW_RESULT_FILTERS as readonly string[]).includes(value);
 
 export function lineupStatusLabel(status: LineupStatus): string {
+  if (isTab(status)) return INTERVIEW_DISPLAY_STATUS_LABEL[status];
   return isStatus(status) ? INTERVIEW_STATUS_LABEL[status] : INTERVIEW_RESULT_FILTER_LABEL[status];
+}
+
+/**
+ * True for a `?status=` that is not a tab (T-2470): a KPI card's Selected or Pending, or an older link's Completed or
+ * Cancelled. The list then shows a "Showing" chip with Clear, since no tab is open.
+ */
+export function isOffTabStatus(status: LineupStatus | undefined): status is Exclude<LineupStatus, PreAttendanceStatus> {
+  return status !== undefined && !isTab(status);
 }
 
 /**
@@ -81,7 +87,7 @@ export function lineupStatusLabel(status: LineupStatus): string {
  */
 export function readLineupStatus(search: { get(key: string): string | null }): LineupStatus | undefined {
   const status = search.get("status") ?? "";
-  if (isStatus(status) || isResult(status)) return status;
+  if (isTab(status) || isStatus(status) || isResult(status)) return status;
   const result = search.get("result") ?? "";
   return isResult(result) ? result : undefined;
 }
@@ -102,9 +108,16 @@ export function legacyResultChanges(search: { get(key: string): string | null })
   return { result: null, status: readLineupStatus(search) ?? null };
 }
 
-/** How a tab reads the API: an interview status goes in `status`, a result or Pending in `result`; "All" adds nothing. */
-export function lineupStatusQuery(status: LineupStatus | undefined): Pick<InterviewListFilter, "status" | "result"> {
-  if (status === undefined) return {};
+/**
+ * How a `?status=` reads the API (T-2470). "All" and every tab are rounds before attendance (`phase=PRE_ATTENDANCE`),
+ * a tab adds `preAttendance`; Pending is a Scheduled round, so it keeps the phase. A value off the tabs (a KPI card's
+ * Selected, an older link's Completed) reads its own status or result without the phase, so its card's count and the
+ * list agree (D-22462).
+ */
+export function lineupStatusQuery(status: LineupStatus | undefined): Pick<InterviewListFilter, "status" | "result" | "phase" | "preAttendance"> {
+  if (status === undefined) return { phase: "PRE_ATTENDANCE" };
+  if (isTab(status)) return { phase: "PRE_ATTENDANCE", preAttendance: status };
+  if (status === "PENDING") return { phase: "PRE_ATTENDANCE", result: status };
   return isStatus(status) ? { status } : { result: status };
 }
 
@@ -114,7 +127,7 @@ export function lineupStatusQuery(status: LineupStatus | undefined): Pick<Interv
  * rows that tab lists.
  */
 export function lineupTotalFilters(when: When, base: Pick<InterviewListFilter, "q" | "outcome" | "from" | "to"> = {}): InterviewTotalFilter[] {
-  return [{ ...base, when }, ...COUNTED_STATUSES.map((status) => ({ ...base, when, ...lineupStatusQuery(status) }))];
+  return [{ ...base, when, ...lineupStatusQuery(undefined) }, ...COUNTED_STATUSES.map((status) => ({ ...base, when, ...lineupStatusQuery(status) }))];
 }
 
 /**

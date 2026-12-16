@@ -115,7 +115,11 @@ describe('interviewCountQueries (T-2462)', () => {
       from: '2026-11-30',
       to: '2026-12-06',
     });
-    expect(q.previous.today).toEqual({ from: '2026-12-12', to: '2026-12-12' });
+    expect(q.previous.today).toEqual({
+      from: '2026-12-12',
+      to: '2026-12-12',
+      phase: 'PRE_ATTENDANCE',
+    });
   });
 
   it('on a Monday the week is that day to Sunday and yesterday is the last Sunday', () => {
@@ -124,7 +128,11 @@ describe('interviewCountQueries (T-2462)', () => {
       from: '2026-12-07',
       to: '2026-12-13',
     });
-    expect(q.previous.today).toEqual({ from: '2026-12-06', to: '2026-12-06' });
+    expect(q.previous.today).toEqual({
+      from: '2026-12-06',
+      to: '2026-12-06',
+      phase: 'PRE_ATTENDANCE',
+    });
   });
 
   it('a week spanning November and December, and yesterday across the month edge', () => {
@@ -137,7 +145,11 @@ describe('interviewCountQueries (T-2462)', () => {
       from: '2026-11-23',
       to: '2026-11-29',
     });
-    expect(q.previous.today).toEqual({ from: '2026-11-30', to: '2026-11-30' });
+    expect(q.previous.today).toEqual({
+      from: '2026-11-30',
+      to: '2026-11-30',
+      phase: 'PRE_ATTENDANCE',
+    });
   });
 
   it('is the query of each card’s view', () => {
@@ -145,15 +157,16 @@ describe('interviewCountQueries (T-2462)', () => {
     const week = { from: '2026-12-07', to: '2026-12-13' };
     const lastWeek = { from: '2026-11-30', to: '2026-12-06' };
     expect(q.current).toEqual({
-      today: { when: 'TODAY' },
+      // T-2470: the Today, Upcoming and Pending lists are before attendance only.
+      today: { when: 'TODAY', phase: 'PRE_ATTENDANCE' },
       thisWeek: week,
-      upcoming: { when: 'UPCOMING' },
-      pending: { when: 'PAST', result: 'PENDING' },
+      upcoming: { when: 'UPCOMING', phase: 'PRE_ATTENDANCE' },
+      pending: { when: 'PAST', result: 'PENDING', phase: 'PRE_ATTENDANCE' },
       selected: { when: 'PAST', ...week, result: 'SELECTED' },
       noShow: { when: 'PAST', ...week, status: 'NO_SHOW' },
     });
     expect(q.previous).toEqual({
-      today: { from: '2026-12-08', to: '2026-12-08' },
+      today: { from: '2026-12-08', to: '2026-12-08', phase: 'PRE_ATTENDANCE' },
       thisWeek: lastWeek,
       selected: { when: 'PAST', ...lastWeek, result: 'SELECTED' },
       noShow: { when: 'PAST', ...lastWeek, status: 'NO_SHOW' },

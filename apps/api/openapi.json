@@ -18063,6 +18063,24 @@
             }
           },
           {
+            "name": "postInterviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERVIEW_DONE",
+                "FIRST_ROUND_DONE",
+                "SECOND_ROUND_DONE",
+                "HR_SELECT",
+                "SHORTLISTED",
+                "SHARED_WITH_CLIENT",
+                "SELECTED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
             "name": "customStageId",
             "required": false,
             "in": "query",
@@ -18703,6 +18721,55 @@
           },
           "404": {
             "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/post-interview-status": {
+      "post": {
+        "operationId": "SubmissionsController_setPostInterviewStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPostInterviewStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid status, or the candidate is already at it."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Someone else changed it meanwhile."
           }
         },
         "tags": [
@@ -24904,6 +24971,49 @@
             }
           },
           {
+            "name": "phase",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRE_ATTENDANCE",
+                "ATTENDED"
+              ]
+            }
+          },
+          {
+            "name": "preAttendance",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "RESCHEDULED",
+                "NO_SHOW"
+              ]
+            }
+          },
+          {
+            "name": "postInterviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERVIEW_DONE",
+                "FIRST_ROUND_DONE",
+                "SECOND_ROUND_DONE",
+                "HR_SELECT",
+                "SHORTLISTED",
+                "SHARED_WITH_CLIENT",
+                "SELECTED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
             "name": "lineup",
             "required": false,
             "in": "query",
@@ -25120,6 +25230,49 @@
             }
           },
           {
+            "name": "phase",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRE_ATTENDANCE",
+                "ATTENDED"
+              ]
+            }
+          },
+          {
+            "name": "preAttendance",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "RESCHEDULED",
+                "NO_SHOW"
+              ]
+            }
+          },
+          {
+            "name": "postInterviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERVIEW_DONE",
+                "FIRST_ROUND_DONE",
+                "SECOND_ROUND_DONE",
+                "HR_SELECT",
+                "SHORTLISTED",
+                "SHARED_WITH_CLIENT",
+                "SELECTED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
             "name": "lineup",
             "required": false,
             "in": "query",
@@ -25273,6 +25426,49 @@
                 "NOT_INTERESTED",
                 "HOLD",
                 "PENDING"
+              ]
+            }
+          },
+          {
+            "name": "phase",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRE_ATTENDANCE",
+                "ATTENDED"
+              ]
+            }
+          },
+          {
+            "name": "preAttendance",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "RESCHEDULED",
+                "NO_SHOW"
+              ]
+            }
+          },
+          {
+            "name": "postInterviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERVIEW_DONE",
+                "FIRST_ROUND_DONE",
+                "SECOND_ROUND_DONE",
+                "HR_SELECT",
+                "SHORTLISTED",
+                "SHARED_WITH_CLIENT",
+                "SELECTED",
+                "REJECTED"
               ]
             }
           },
@@ -69037,6 +69233,20 @@
             ],
             "nullable": true
           },
+          "postInterviewStatus": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
           "customStage": {
             "nullable": true,
             "type": "object",
@@ -69104,6 +69314,7 @@
           "id",
           "stage",
           "status",
+          "postInterviewStatus",
           "customStage",
           "rejectionReason",
           "stageSince",
@@ -69980,6 +70191,32 @@
         "required": [
           "candidateId",
           "requirementId"
+        ]
+      },
+      "SetPostInterviewStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "MoveSubmissionDto": {
@@ -76438,6 +76675,20 @@
           },
           "owner": {
             "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "postInterviewStatus": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -76445,7 +76696,8 @@
           "stage",
           "candidate",
           "requirement",
-          "owner"
+          "owner",
+          "postInterviewStatus"
         ]
       },
       "InterviewResponse": {

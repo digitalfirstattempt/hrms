@@ -111,7 +111,7 @@ describe("InterviewQuickEdit: the result field", () => {
     const result = screen.getByRole("combobox", { name: "Result" });
     expect(result.textContent).toBe("No result yet");
     expect(screen.getByText(/^Moves the candidate: Selected, Rejected/)).toBeTruthy();
-    await choose(user, status(), "No show");
+    await choose(user, status(), "Not attended");
     expect(screen.queryByRole("combobox", { name: "Result" })).toBeNull();
   });
 
@@ -139,7 +139,7 @@ describe("InterviewQuickEdit: the reason", () => {
 
   it("is required for an outcome status, naming it", async () => {
     const user = await open();
-    await choose(user, status(), "No show");
+    await choose(user, status(), "Not attended");
     expect(reason().required).toBe(true);
     expect(screen.getByLabelText(/Reason for this status/)).toBeTruthy();
     expect(save().disabled).toBe(false);
@@ -184,7 +184,7 @@ describe("InterviewQuickEdit: the reason", () => {
 describe("InterviewQuickEdit: saving", () => {
   it("sends the changed fields for the right id, then toasts and closes", async () => {
     const user = await open();
-    await choose(user, status(), "No show");
+    await choose(user, status(), "Not attended");
     await user.type(reason(), "Did not pick up");
     await user.click(save());
     expect(mocks.mutate).toHaveBeenCalledTimes(1);
@@ -231,12 +231,12 @@ describe("InterviewQuickEdit: saving", () => {
 
   it("shows the No show effect, and a Recruiter's asks", async () => {
     const user = await open();
-    await choose(user, status(), "No show");
+    await choose(user, status(), "Not attended");
     expect(screen.getByText("Moves the candidate to Dropped / No show.")).toBeTruthy();
     cleanup();
     mocks.role = "RECRUITER";
     const again = await open();
-    await choose(again, status(), "No show");
+    await choose(again, status(), "Not attended");
     expect(screen.getByText(/^Your Team Lead or Manager approves this move \(Dropped/)).toBeTruthy();
     await again.type(reason(), "No call");
     await again.click(save());

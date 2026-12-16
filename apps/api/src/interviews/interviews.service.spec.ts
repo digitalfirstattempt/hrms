@@ -54,6 +54,9 @@ import {
   lineupWhere,
   nextRound,
   noShowRecorded,
+  interviewPhaseWhere,
+  postInterviewOutcome,
+  preAttendanceWhere,
   originalTimeSetOf,
   outcomeNeedsReason,
   revivesInterview,
@@ -569,6 +572,8 @@ function mock(
     updated?: number;
     /** The submission a No show or result move reads before the transaction (T-2357). */
     pipeline?: { stage: string; status?: string | null; pending?: number };
+    /** The submission's post-interview outcome the write reads (T-2469). */
+    outcome?: string | null;
   } = {},
 ) {
   const order: string[] = [];
@@ -578,13 +583,31 @@ function mock(
       return [];
     }),
     submission: {
-      findUniqueOrThrow: vi.fn().mockImplementation(async () => {
-        order.push('read stage');
-        return { stage: over.lockedStage ?? 'SCREENING' };
-      }),
-      updateMany: vi.fn().mockImplementation(async () => {
-        order.push('move stage');
-        return { count: 1 };
+      findUniqueOrThrow: vi
+        .fn()
+        .mockImplementation(
+          async (args: { select: Record<string, boolean> }) => {
+            if (args.select.postInterviewStatus) {
+              order.push('read outcome');
+              return { postInterviewStatus: over.outcome ?? null };
+            }
+            order.push('read stage');
+            return { stage: over.lockedStage ?? 'SCREENING' };
+          },
+        ),
+      updateMany: vi
+        .fn()
+        .mockImplementation(async (args: { data: Record<string, unknown> }) => {
+          order.push(
+            'postInterviewStatus' in args.data ? 'set outcome' : 'move stage',
+          );
+          return { count: 1 };
+        }),
+    },
+    submissionPostInterviewChange: {
+      create: vi.fn().mockImplementation(async () => {
+        order.push('outcome log');
+        return {};
       }),
     },
     submissionStageChange: {
@@ -2112,8 +2135,14 @@ describe('InterviewsService.update: a result (T-2059, D-2282)', () => {
       note: 'Round 2: Selected',
       changedById: ME,
     });
-    // The result's move replaces the Completed status's own advance to Interview completed.
-    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    // The result's move replaces the Completed status's own advance to Interview completed; the only submission
+    // write here is the post-interview outcome (T-2469), which never names a stage.
+    expect(tx.submission.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.submission.updateMany).toHaveBeenCalledWith({
+      where: { id: SUBMISSION, postInterviewStatus: null },
+      data: { postInterviewStatus: 'SELECTED' },
+    });
+    expect(order).not.toContain('move stage');
     expect(order.indexOf('change log')).toBeLessThan(
       order.indexOf('change stage'),
     );
@@ -2572,6 +2601,7 @@ describe('InterviewsService: reads', () => {
           },
         },
         owner: { select: { id: true, name: true } },
+        postInterviewStatus: true,
       });
       // The shared brief other modules use is unchanged.
       expect(Object.keys(SUBMISSION_BRIEF_SELECT.candidate.select)).toEqual([
@@ -3012,5 +3042,285 @@ describe('lineupWhere: the kept history at the day boundary', () => {
         { rescheduleCount: { gt: 0 }, scheduledAt: range },
       ],
     });
+  });
+});
+
+describe('postInterviewOutcome (T-2469, D-22469)', () => {
+  it.each([
+    ['SELECTED', 'SELECTED'],
+    ['REJECTED', 'REJECTED'],
+    ['NOT_INTERESTED', 'REJECTED'],
+    ['HOLD', 'SHORTLISTED'],
+  ] as const)('a %s result sets %s, whatever the round', (result, outcome) => {
+    for (const round of [1, 2, 3]) {
+      expect(
+        postInterviewOutcome({
+          round,
+          status: 'COMPLETED',
+          statusChanged: true,
+          result,
+        }),
+      ).toBe(outcome);
+    }
+    // A result recorded on a round already Completed still sets it.
+    expect(
+      postInterviewOutcome({
+        round: 1,
+        status: 'COMPLETED',
+        statusChanged: false,
+        result,
+      }),
+    ).toBe(outcome);
+  });
+
+  it.each([
+    [1, 'FIRST_ROUND_DONE'],
+    [2, 'SECOND_ROUND_DONE'],
+    [3, 'INTERVIEW_DONE'],
+    [7, 'INTERVIEW_DONE'],
+  ] as const)(
+    'a round %i completed with no result sets %s',
+    (round, outcome) => {
+      expect(
+        postInterviewOutcome({
+          round,
+          status: 'COMPLETED',
+          statusChanged: true,
+          result: undefined,
+        }),
+      ).toBe(outcome);
+    },
+  );
+
+  it('sets nothing for No show, Cancelled, Scheduled or a change that leaves Completed as it was', () => {
+    for (const status of ['NO_SHOW', 'CANCELLED', 'SCHEDULED'] as const) {
+      expect(
+        postInterviewOutcome({
+          round: 1,
+          status,
+          statusChanged: true,
+          result: undefined,
+        }),
+      ).toBeNull();
+    }
+    expect(
+      postInterviewOutcome({
+        round: 1,
+        status: 'COMPLETED',
+        statusChanged: false,
+        result: undefined,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('InterviewsService.update: the post-interview outcome (T-2469, D-22469)', () => {
+  beforeEach(() => {
+    vi.mocked(assertMoveAllowed).mockReset().mockResolvedValue(undefined);
+    vi.mocked(assertOutcomeDecider).mockReset().mockResolvedValue(undefined);
+    vi.mocked(changeStage).mockReset().mockResolvedValue(undefined);
+    vi.mocked(raiseStageRequest).mockReset().mockResolvedValue('request-1');
+  });
+
+  it.each([
+    ['SELECTED', 'SELECTED', 'Selected'],
+    ['REJECTED', 'REJECTED', 'Rejected'],
+    ['NOT_INTERESTED', 'REJECTED', 'Rejected'],
+    ['HOLD', 'SHORTLISTED', 'Shortlisted'],
+  ] as const)(
+    'a %s result sets %s in the update transaction, logs it, and leaves the stage to the result move',
+    async (result, outcome, label) => {
+      const { prisma, tx, order } = mock({
+        pipeline: { stage: 'INTERVIEW_COMPLETED' },
+      });
+      await service(prisma).update(caller('BOSS'), INTERVIEW, {
+        result,
+        note: 'Reason',
+      } as UpdateDto);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(tx.submission.updateMany).toHaveBeenCalledWith({
+        where: { id: SUBMISSION, postInterviewStatus: null },
+        data: { postInterviewStatus: outcome },
+      });
+      expect(tx.submissionPostInterviewChange.create).toHaveBeenCalledWith({
+        data: {
+          submissionId: SUBMISSION,
+          fromStatus: null,
+          toStatus: outcome,
+          changedById: ME,
+          note: `Round 2: ${label}.`,
+        },
+      });
+      // The stage moves only through the result's own move, never through the outcome write.
+      expect(changeStage).toHaveBeenCalledTimes(1);
+      expect(order).not.toContain('move stage');
+      expect(order.indexOf('change log')).toBeLessThan(
+        order.indexOf('set outcome'),
+      );
+    },
+  );
+
+  it("sets it for a Recruiter's result too, while the move waits for approval", async () => {
+    const { prisma, tx } = mock({ pipeline: { stage: 'INTERVIEW_COMPLETED' } });
+    await service(prisma).update(caller('RECRUITER'), INTERVIEW, {
+      result: 'SELECTED',
+    } as UpdateDto);
+    expect(raiseStageRequest).toHaveBeenCalledTimes(1);
+    expect(changeStage).not.toHaveBeenCalled();
+    expect(tx.submission.updateMany).toHaveBeenCalledWith({
+      where: { id: SUBMISSION, postInterviewStatus: null },
+      data: { postInterviewStatus: 'SELECTED' },
+    });
+  });
+
+  it.each([
+    [1, 'FIRST_ROUND_DONE', '1st round done'],
+    [2, 'SECOND_ROUND_DONE', '2nd round done'],
+    [3, 'INTERVIEW_DONE', 'Interview done'],
+  ] as const)(
+    'Completed with no result on round %i sets %s and still advances the stage',
+    async (round, outcome, label) => {
+      const { prisma, tx, order } = mock({
+        lockedStage: 'INTERVIEW_SCHEDULED',
+        current: interviewRow({ round }),
+      });
+      await service(prisma).update(
+        caller(),
+        INTERVIEW,
+        updateDto({ status: 'COMPLETED' }),
+      );
+      expect(tx.submissionPostInterviewChange.create).toHaveBeenCalledWith({
+        data: {
+          submissionId: SUBMISSION,
+          fromStatus: null,
+          toStatus: outcome,
+          changedById: ME,
+          note: `Round ${round}: ${label}.`,
+        },
+      });
+      expect(order).toContain('move stage');
+      expect(tx.submissionStageChange.create).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('replaces an earlier outcome and logs the one it had', async () => {
+    const { prisma, tx } = mock({
+      pipeline: { stage: 'INTERVIEW_COMPLETED' },
+      outcome: 'HR_SELECT',
+    });
+    await service(prisma).update(caller('BOSS'), INTERVIEW, {
+      result: 'HOLD',
+      note: 'Client to decide',
+    } as UpdateDto);
+    expect(tx.submission.updateMany).toHaveBeenCalledWith({
+      where: { id: SUBMISSION, postInterviewStatus: 'HR_SELECT' },
+      data: { postInterviewStatus: 'SHORTLISTED' },
+    });
+    expect(
+      tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data,
+    ).toMatchObject({ fromStatus: 'HR_SELECT', toStatus: 'SHORTLISTED' });
+  });
+
+  it('writes nothing when the submission already has that outcome', async () => {
+    const { prisma, tx } = mock({
+      pipeline: { stage: 'INTERVIEW_COMPLETED' },
+      outcome: 'SELECTED',
+    });
+    await service(prisma).update(caller('BOSS'), INTERVIEW, {
+      result: 'SELECTED',
+    } as UpdateDto);
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['NO_SHOW', 'CANCELLED'] as const)(
+    'a change to %s sets no outcome',
+    async (status) => {
+      const { prisma, tx } = mock({
+        pipeline: { stage: 'INTERVIEW_SCHEDULED' },
+      });
+      await service(prisma).update(
+        caller('BOSS'),
+        INTERVIEW,
+        updateDto({ status }),
+      );
+      expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+      expect(order(tx)).not.toContain('read outcome');
+    },
+  );
+
+  it('a reschedule sets no outcome', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).update(
+      caller(),
+      INTERVIEW,
+      updateDto({ scheduledAt: T1.toISOString() }),
+    );
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+});
+
+/** The statements the mock's submission reads recorded, by their select. */
+function order(tx: ReturnType<typeof mock>['tx']): string[] {
+  return tx.submission.findUniqueOrThrow.mock.calls.map((call) =>
+    (call[0] as { select: Record<string, boolean> }).select.postInterviewStatus
+      ? 'read outcome'
+      : 'read stage',
+  );
+}
+
+describe('interviewPhaseWhere and preAttendanceWhere (T-2470)', () => {
+  it('keeps Scheduled and No show before attendance, Completed after, and Cancelled in neither', () => {
+    expect(interviewPhaseWhere('PRE_ATTENDANCE')).toEqual({
+      status: { in: ['SCHEDULED', 'NO_SHOW'] },
+    });
+    expect(interviewPhaseWhere('ATTENDED')).toEqual({
+      status: { in: ['COMPLETED'] },
+    });
+  });
+
+  it('splits the Interviews tab into Scheduled, Rescheduled and Not attended, without overlap', () => {
+    expect(preAttendanceWhere('SCHEDULED')).toEqual({
+      status: 'SCHEDULED',
+      rescheduleCount: 0,
+    });
+    expect(preAttendanceWhere('RESCHEDULED')).toEqual({
+      status: 'SCHEDULED',
+      rescheduleCount: { gt: 0 },
+    });
+    expect(preAttendanceWhere('NO_SHOW')).toEqual({ status: 'NO_SHOW' });
+  });
+
+  it('adds phase, the tab and the post-interview outcome to the list where, next to the scope and the live rule', async () => {
+    const prisma = {
+      interview: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      interviewChange: { findMany: vi.fn().mockResolvedValue([]) },
+      $transaction: vi
+        .fn()
+        .mockImplementation(async (ops: Promise<unknown>[]) =>
+          Promise.all(ops),
+        ),
+    };
+    await service(prisma).list(caller('TL'), {
+      page: 1,
+      pageSize: 20,
+      phase: 'PRE_ATTENDANCE',
+      preAttendance: 'RESCHEDULED',
+      postInterviewStatus: 'HR_SELECT',
+    } as ListInterviewsQuery);
+    const findMany = prisma.interview.findMany.mock.calls[0]?.[0];
+    expect(findMany.where.AND).toEqual([
+      interviewScope(caller('TL')),
+      { submission: LIVE_SUBMISSION },
+      { status: { in: ['SCHEDULED', 'NO_SHOW'] } },
+      { status: 'SCHEDULED', rescheduleCount: { gt: 0 } },
+      { submission: { postInterviewStatus: 'HR_SELECT' } },
+    ]);
+    expect(prisma.interview.count.mock.calls[0]?.[0].where).toEqual(
+      findMany.where,
+    );
   });
 });

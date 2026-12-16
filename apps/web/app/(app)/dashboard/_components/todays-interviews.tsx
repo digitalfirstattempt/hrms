@@ -42,7 +42,7 @@ export function TodaysInterviews() {
               <span className="min-w-0 pb-4">
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium">Interview, {interview.submission.candidate.name}</span>
-                  <InterviewStatusBadge status={interview.status} />
+                  <InterviewStatusBadge status={interview.status} rescheduleCount={interview.rescheduleCount} />
                 </span>
                 <span className="block truncate text-xs text-muted-foreground">
                   {interview.submission.requirement.title} · Round {interview.round}

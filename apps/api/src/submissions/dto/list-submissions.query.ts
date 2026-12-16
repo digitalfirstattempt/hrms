@@ -1,8 +1,10 @@
 import {
   CUSTOM_STAGE_BASE,
+  POST_INTERVIEW_STATUSES,
   STAGES,
   SUBMISSION_ORIGINS,
   SUBMISSION_STATUSES,
+  type PostInterviewStatus,
   type Stage,
   type SubmissionOrigin,
   type SubmissionStatus,
@@ -27,6 +29,14 @@ export class ListSubmissionsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(SUBMISSION_STATUSES, { message: 'Choose a valid status.' })
   status?: SubmissionStatus;
+
+  /** The post-interview outcome (T-2469, D-22469), apart from the stage. */
+  @ApiPropertyOptional({ enum: POST_INTERVIEW_STATUSES })
+  @IsOptional()
+  @IsIn(POST_INTERVIEW_STATUSES, {
+    message: 'Choose a valid post-interview status.',
+  })
+  postInterviewStatus?: PostInterviewStatus;
 
   /** One board column inside `stage` (T-2456, D-22456): a custom stage's id, or `none` for the base column. */
   @ApiPropertyOptional({
