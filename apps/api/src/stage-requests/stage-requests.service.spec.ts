@@ -29,13 +29,14 @@ import {
   ONLY_JOINED_ASKED,
   OUT_OF_DATE,
   approvedMoveNote,
+  approvedOutcomeNote,
   canDecideStageRequest,
   stageRequestAskedMessage,
   stageRequestDecidedMessage,
   StageRequestsService,
   toDecideWhere,
 } from './stage-requests.service.js';
-import { requestApproverId } from './raise-stage-request.js';
+import { raiseStageRequest, requestApproverId } from './raise-stage-request.js';
 
 // Only the database read is stubbed; the real rules run in pipeline-config/pipeline-rules.spec.ts and the e2e specs (T-836).
 // These specs check that the service calls it with the right move and stops when it refuses.
@@ -228,6 +229,42 @@ describe('requestApproverId (T-2363)', () => {
     await expect(
       at(clientOf(person(ONBOARDER, 'TL', MANAGER, WHEN))),
     ).resolves.toBe(MANAGER);
+  });
+});
+
+describe('raiseStageRequest stores the asked outcome (T-2479, D-22479)', () => {
+  const db = () => ({
+    stageChangeRequest: {
+      findFirst: vi.fn().mockResolvedValue(null),
+      create: vi.fn().mockResolvedValue({ id: REQUEST }),
+    },
+    user: { findUnique: vi.fn().mockResolvedValue(null) },
+  });
+  const input = {
+    submissionId: SUBMISSION,
+    candidateName: 'Ravi',
+    requester: { id: RECRUITER, name: 'Deepa', reportsToId: null },
+    from: 'INTERVIEW_COMPLETED' as Stage,
+    to: 'SELECTED' as Stage,
+  };
+
+  it('writes the outcome an interview result asked for', async () => {
+    const t = db();
+    await raiseStageRequest(t as never, {
+      ...input,
+      postInterviewStatus: 'SELECTED',
+    });
+    expect(t.stageChangeRequest.create.mock.calls[0][0].data).toMatchObject({
+      postInterviewStatus: 'SELECTED',
+    });
+  });
+
+  it('writes null when none is given', async () => {
+    const t = db();
+    await raiseStageRequest(t as never, input);
+    expect(
+      t.stageChangeRequest.create.mock.calls[0][0].data.postInterviewStatus,
+    ).toBeNull();
   });
 });
 
@@ -994,6 +1031,7 @@ describe('StageRequestsService', () => {
             toStage: 'SELECTED',
             toStatus: null,
             rejectionReasonId: null,
+            postInterviewStatus: null,
             statusChanges: {
               create: {
                 fromStatus: null,
@@ -1099,6 +1137,106 @@ describe('StageRequestsService', () => {
         expect(t.notification.createMany.mock.calls[0][0].data[0].message).toBe(
           'Deepa rejected moving Ravi to Selected. No fit.',
         );
+      });
+
+      describe('the outcome an interview result asked for (T-2479, D-22479)', () => {
+        const withOutcome = (status: StageRequestStatus = 'PENDING') => ({
+          ...requestRow(status),
+          postInterviewStatus: 'SELECTED' as const,
+        });
+        const outcomeTx = (from: string | null) => {
+          const t = quietNotices();
+          return Object.assign(t, {
+            submission: {
+              findUniqueOrThrow: fn().mockImplementation(
+                async (args: { select: Record<string, boolean> }) =>
+                  args.select.postInterviewStatus
+                    ? { postInterviewStatus: from }
+                    : { stage: 'SCREENING' },
+              ),
+              updateMany: fn().mockResolvedValue({ count: 1 }),
+            },
+            submissionPostInterviewChange: { create: fn() },
+          });
+        };
+
+        it('approving sets it on the submission after the move and logs the approver', async () => {
+          const t = outcomeTx('FIRST_ROUND_DONE');
+          vi.mocked(changeStage).mockClear();
+          prisma.stageChangeRequest.findFirst
+            .mockResolvedValueOnce(withOutcome())
+            .mockResolvedValueOnce(withOutcome('APPROVED'));
+          const out = await service.decide(as('TL'), REQUEST, 'APPROVED', null);
+          expect(changeStage).toHaveBeenCalledTimes(1);
+          expect(t.submission.updateMany).toHaveBeenCalledWith({
+            where: { id: SUBMISSION, postInterviewStatus: 'FIRST_ROUND_DONE' },
+            data: { postInterviewStatus: 'SELECTED' },
+          });
+          expect(t.submissionPostInterviewChange.create).toHaveBeenCalledWith({
+            data: {
+              submissionId: SUBMISSION,
+              fromStatus: 'FIRST_ROUND_DONE',
+              toStatus: 'SELECTED',
+              changedById: ME,
+              note: 'Approved: Offer accepted.',
+            },
+          });
+          expect(out.postInterviewStatus).toBe('SELECTED');
+        });
+
+        it('approving a request with no outcome leaves the submission outcome alone', async () => {
+          const t = outcomeTx(null);
+          prisma.stageChangeRequest.findFirst
+            .mockResolvedValueOnce(requestRow())
+            .mockResolvedValueOnce(requestRow('APPROVED'));
+          await service.decide(as('TL'), REQUEST, 'APPROVED', null);
+          expect(t.submission.updateMany).not.toHaveBeenCalled();
+          expect(t.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+        });
+
+        it('rejecting leaves the submission outcome unchanged', async () => {
+          const t = outcomeTx('FIRST_ROUND_DONE');
+          prisma.stageChangeRequest.findFirst
+            .mockResolvedValueOnce(withOutcome())
+            .mockResolvedValueOnce(withOutcome('REJECTED'));
+          await service.decide(as('TL'), REQUEST, 'REJECTED', 'No fit.');
+          expect(t.submission.updateMany).not.toHaveBeenCalled();
+          expect(t.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+        });
+
+        it('cancelling leaves the submission outcome unchanged', async () => {
+          const t = outcomeTx('FIRST_ROUND_DONE');
+          prisma.stageChangeRequest.findFirst
+            .mockResolvedValueOnce(withOutcome())
+            .mockResolvedValueOnce(withOutcome('CANCELLED'));
+          await service.cancel(
+            { ...as('RECRUITER'), id: RECRUITER },
+            REQUEST,
+            null,
+          );
+          expect(t.submission.updateMany).not.toHaveBeenCalled();
+        });
+
+        it('reads the outcome with the request', async () => {
+          outcomeTx(null);
+          prisma.stageChangeRequest.findFirst
+            .mockResolvedValueOnce(withOutcome())
+            .mockResolvedValueOnce(withOutcome('REJECTED'));
+          await service.decide(as('TL'), REQUEST, 'REJECTED', null);
+          expect(
+            prisma.stageChangeRequest.findFirst.mock.calls[0][0].select
+              .postInterviewStatus,
+          ).toBe(true);
+        });
+
+        it('words the outcome note from the request note, else the outcome', () => {
+          expect(approvedOutcomeNote('SELECTED', 'Round 1: Selected')).toBe(
+            'Approved: Round 1: Selected',
+          );
+          expect(approvedOutcomeNote('REJECTED', null)).toBe(
+            'Approved: Rejected',
+          );
+        });
       });
 
       it('answers 403 with the Joined sentence for a Team Lead who is not the onboarding owner', async () => {

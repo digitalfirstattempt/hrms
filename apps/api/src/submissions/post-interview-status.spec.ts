@@ -1,9 +1,14 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import type { Role } from '@fa/shared';
+import {
+  POST_INTERVIEW_NEEDS_APPROVAL,
+  POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
+  type Role,
+} from '@fa/shared';
 import { submissionScope, submissionWriteScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
@@ -267,6 +272,69 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
       ).toMatchObject({ fromStatus: null, toStatus: status, note: null });
     },
   );
+
+  describe('Selected and Rejected need a role that moves without approval (T-2479, D-22479)', () => {
+    it.each(['SELECTED', 'REJECTED'] as const)(
+      'is a 403 with its code for a Recruiter setting %s, and writes nothing',
+      async (status) => {
+        const { prisma, tx, service } = setup('INTERVIEW_DONE');
+        const error = await service
+          .setPostInterview(as('RECRUITER'), SUBMISSION, { status })
+          .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(ForbiddenException);
+        expect((error as ForbiddenException).getResponse()).toEqual({
+          statusCode: 403,
+          message: POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
+          error: 'Forbidden',
+          code: POST_INTERVIEW_NEEDS_APPROVAL,
+        });
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(tx.submission.updateMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it('is a 403 even when the Recruiter sends the outcome it already has', async () => {
+      const { service } = setup('SELECTED');
+      await expect(
+        service.setPostInterview(as('RECRUITER'), SUBMISSION, {
+          status: 'SELECTED',
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it.each(['HR_SELECT', 'SHORTLISTED', 'SHARED_WITH_CLIENT'] as const)(
+      'lets a Recruiter set %s',
+      async (status) => {
+        const { tx, service } = setup('INTERVIEW_DONE');
+        await service.setPostInterview(as('RECRUITER'), SUBMISSION, {
+          status,
+        });
+        expect(tx.submission.updateMany).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each<Role>(['TL', 'MANAGER', 'BOSS'])(
+      'lets %s set Selected and Rejected',
+      async (role) => {
+        for (const status of ['SELECTED', 'REJECTED'] as const) {
+          const { tx, service } = setup('INTERVIEW_DONE');
+          await service.setPostInterview(as(role), SUBMISSION, { status });
+          expect(tx.submission.updateMany.mock.calls[0]?.[0].data).toEqual({
+            postInterviewStatus: status,
+          });
+        }
+      },
+    );
+
+    it('answers 404 before the role gate for a submission out of scope', async () => {
+      const { service } = setup(null, false);
+      await expect(
+        service.setPostInterview(as('RECRUITER'), SUBMISSION, {
+          status: 'SELECTED',
+        }),
+      ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+    });
+  });
 
   it('is a 404 outside the write scope, and writes nothing', async () => {
     const { prisma, tx, service } = setup(null, false);

@@ -18197,7 +18197,7 @@
             "description": "Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, a knockout is not met, or a client field answer is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), with its `fieldIds`."
           },
           "409": {
-            "description": "The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested."
+            "description": "The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested; or, with interviewAt, CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW (fieldIds) when the client form has required questions with no answer."
           }
         },
         "tags": [
@@ -19110,6 +19110,9 @@
           "400": {
             "description": "Invalid status, or the candidate is already at it."
           },
+          "403": {
+            "description": "POST_INTERVIEW_NEEDS_APPROVAL: Selected and Rejected by a role that needs stage approval (Recruiter)."
+          },
           "404": {
             "description": "Not found or outside your scope."
           },
@@ -19163,7 +19166,7 @@
             "description": "Not found or outside your scope."
           },
           "409": {
-            "description": "Someone else moved it meanwhile."
+            "description": "Someone else moved it meanwhile, or (Proceed for interview) CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW with fieldIds when the client form has required questions with no answer."
           }
         },
         "tags": [
@@ -25616,7 +25619,7 @@
             "description": "The candidate is not found or outside your scope."
           },
           "409": {
-            "description": "That round already exists."
+            "description": "That round already exists, or CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW: the client form has required questions with no answer (fieldIds lists them)."
           }
         },
         "tags": [
@@ -73509,6 +73512,20 @@
             ],
             "nullable": true
           },
+          "postInterviewStatus": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -73571,6 +73588,7 @@
           "fromStage",
           "toStage",
           "toStatus",
+          "postInterviewStatus",
           "status",
           "requestedBy",
           "approver",

@@ -15,9 +15,12 @@ import {
   missingSubmissionFieldSentence,
   needsApprovalMessage,
   needsStageApproval,
+  POST_INTERVIEW_NEEDS_APPROVAL,
+  POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
   POST_INTERVIEW_STATUS_LABEL,
   STAGE_LABEL,
   canSeeLineupMoney,
+  canSetPostInterviewStatus,
   SUBMISSION_STATUS_LABEL,
   type Stage,
   type SubmissionOrigin,
@@ -1472,7 +1475,9 @@ export class SubmissionsService {
   /**
    * Sets the post-interview outcome by hand (T-2469, D-22469): HR select, Shortlisted, Shared with client, or any
    * other outcome as a correction. Held to `submissionWriteScope` (404 outside it); the same outcome again is a 400.
-   * Never moves the stage or the status within it; `setPostInterviewStatus` logs from, to, who and the note.
+   * Never moves the stage or the status within it; `setPostInterviewStatus` logs from, to, who and the note. Selected and
+   * Rejected need a role that moves to Selected without approval: a Recruiter gets 403 `POST_INTERVIEW_NEEDS_APPROVAL`
+   * (T-2479, D-22479).
    */
   async setPostInterview(
     caller: Caller,
@@ -1480,6 +1485,15 @@ export class SubmissionsService {
     dto: SetPostInterviewStatusDto,
   ): Promise<SubmissionResponse> {
     const current = await this.visible(caller, id, true);
+    // Selected and Rejected stand for the stage move, which a Recruiter asks for (T-2479, D-22479).
+    if (!canSetPostInterviewStatus(caller.role, dto.status)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message: POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
+        error: 'Forbidden',
+        code: POST_INTERVIEW_NEEDS_APPROVAL,
+      });
+    }
     if (current.postInterviewStatus === dto.status) {
       throw new BadRequestException(
         `This candidate is already at ${POST_INTERVIEW_STATUS_LABEL[dto.status]}.`,

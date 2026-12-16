@@ -253,7 +253,7 @@ export class SubmissionsController {
   })
   @ApiConflictResponse({
     description:
-      'The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested.',
+      'The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested; or, with interviewAt, CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW (fieldIds) when the client form has required questions with no answer.',
   })
   create(
     @CurrentUser() user: SessionUser,
@@ -301,6 +301,10 @@ export class SubmissionsController {
   @ApiBadRequestResponse({
     description: 'Invalid status, or the candidate is already at it.',
   })
+  @ApiForbiddenResponse({
+    description:
+      'POST_INTERVIEW_NEEDS_APPROVAL: Selected and Rejected by a role that needs stage approval (Recruiter).',
+  })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   @ApiConflictResponse({ description: 'Someone else changed it meanwhile.' })
   setPostInterviewStatus(
@@ -319,7 +323,10 @@ export class SubmissionsController {
       'Invalid stage, the same stage, or Joined before the joining date is set.',
   })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
-  @ApiConflictResponse({ description: 'Someone else moved it meanwhile.' })
+  @ApiConflictResponse({
+    description:
+      'Someone else moved it meanwhile, or (Proceed for interview) CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW with fieldIds when the client form has required questions with no answer.',
+  })
   async move(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,

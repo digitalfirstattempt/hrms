@@ -1312,18 +1312,31 @@ export class InterviewsService {
         statusChanged,
         result: resultChanged ? result : undefined,
       });
-      if (outcome) {
+      // A result that asks for the move (T-2479, D-22479) sets its outcome only when the request is approved: the
+      // request carries it. The round done still shows at once when this update completes the round, so the row is on
+      // Lineups while the request waits.
+      const asks = resultMove?.kind === 'ASK';
+      const now = asks
+        ? postInterviewOutcome({
+            round: current.round,
+            status,
+            statusChanged,
+            result: undefined,
+          })
+        : outcome;
+      if (now) {
         await setPostInterviewStatus(tx, {
           submissionId: current.submission.id,
-          to: outcome,
+          to: now,
           changedById: caller.id,
-          note: `Round ${current.round}: ${POST_INTERVIEW_STATUS_LABEL[outcome]}.`,
+          note: `Round ${current.round}: ${POST_INTERVIEW_STATUS_LABEL[now]}.`,
         });
       }
       if (resultMove?.kind === 'ASK') {
         // A Recruiter's dropping or selecting result, or No show (T-2357), asks for the move (T-2128, D-2371); the
         // round is still marked.
         await raiseStageRequest(tx, {
+          postInterviewStatus: outcome,
           submissionId: resultMove.submissionId,
           candidateName: resultMove.candidateName,
           requester: caller,

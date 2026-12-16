@@ -1,4 +1,4 @@
-import { canSeeLineupMoney, canWriteManagerRemark, type Role } from "@fa/shared";
+import { canSeeLineupMoney, canWriteManagerRemark, postInterviewStatusesFor, type PostInterviewStatus, type Role } from "@fa/shared";
 import type { components } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
 import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
@@ -108,4 +108,15 @@ export function lineupActions(row: Pick<LineupRow, "owner">, me: { id: string; r
 /** The client fee total over the filter for the Owner and Managers; null when the API did not send one. */
 export function feeTotalText(page: Pick<LineupPage, "clientFeeTotalPaise">): string | null {
   return page.clientFeeTotalPaise === undefined ? null : `Client fee for this filter: ${formatPaise(page.clientFeeTotalPaise)}`;
+}
+
+/**
+ * The outcomes the Set outcome dialog offers (T-2479, D-22479) and the one it starts on: a Recruiter does not get
+ * Selected or Rejected (the API answers 403; they ask for the stage move instead). The row's own outcome is the start
+ * when the role may pick it, else the first choice it may.
+ */
+export function outcomeChoices(role: Role, current: PostInterviewStatus | null): { choices: PostInterviewStatus[]; initial: PostInterviewStatus } {
+  const choices = postInterviewStatusesFor(role);
+  const initial = current && choices.includes(current) ? current : choices.includes("HR_SELECT") ? "HR_SELECT" : choices[0]!;
+  return { choices, initial };
 }

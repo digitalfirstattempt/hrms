@@ -24,7 +24,9 @@ import {
   storedAnswerMap,
   toSubmissionFieldCandidate,
   withClientField,
+  isClientFormRequired,
 } from "./interested-flow";
+import { ApiError } from "@/lib/api/errors";
 
 const EMPTY = {
   currentCtcPaise: null,
@@ -432,5 +434,16 @@ describe("clientFormSummary (T-2467)", () => {
     const vendor = { id: "v1", code: 1, name: "Deepa Staffing" };
     expect(clientFormSummary({ ...base, vendor }, "Teller").find((r) => r.label === "Reference")?.value).toBe("Vendor: Deepa Staffing");
     expect(clientFormSummary({ ...base, vendor, vendorSeat: { id: "s1", name: "Deepa Seat" } }, "Teller").find((r) => r.label === "Reference")?.value).toBe("Vendor: Deepa Staffing (Deepa Seat)");
+  });
+});
+
+describe("isClientFormRequired (T-2479, D-22479)", () => {
+  it("is true only for the 409 client form refusal", () => {
+    expect(isClientFormRequired(new ApiError(409, ["x"], "CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW"))).toBe(true);
+    expect(isClientFormRequired(new ApiError(409, ["x"]))).toBe(false);
+    expect(isClientFormRequired(new ApiError(400, ["x"], "CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW"))).toBe(false);
+    expect(isClientFormRequired(new ApiError(400, ["x"], "CLIENT_FIELDS_MISSING"))).toBe(false);
+    expect(isClientFormRequired(new Error("x"))).toBe(false);
+    expect(isClientFormRequired(null)).toBe(false);
   });
 });

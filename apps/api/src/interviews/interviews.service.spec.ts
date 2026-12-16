@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import {
   APP_SETTINGS,
+  CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
+  INTERVIEW_RESULT_POST_STATUS,
   LINEUP_STATUS_SETS,
   NO_SHOW_DROPS_FROM,
   type Role,
@@ -580,6 +582,9 @@ function mock(
     pipeline?: { stage: string; status?: string | null; pending?: number };
     /** The submission's post-interview outcome the write reads (T-2469). */
     outcome?: string | null;
+    /** The client's live required fields and the submission's stored answers `scheduleRound` reads (T-2479). */
+    clientFields?: { id: string; label: string; required: boolean }[];
+    clientAnswers?: unknown;
   } = {},
 ) {
   const order: string[] = [];
@@ -598,7 +603,14 @@ function mock(
               return { postInterviewStatus: over.outcome ?? null };
             }
             order.push('read stage');
-            return { stage: over.lockedStage ?? 'SCREENING' };
+            return {
+              stage: over.lockedStage ?? 'SCREENING',
+              // The client form gate of `scheduleRound` (T-2479).
+              clientFieldAnswers: over.clientAnswers ?? null,
+              requirement: {
+                client: { submissionCustomFields: over.clientFields ?? [] },
+              },
+            };
           },
         ),
       updateMany: vi
@@ -767,6 +779,78 @@ describe('InterviewsService.create', () => {
     );
     expect(tx.interview.create).not.toHaveBeenCalled();
     expect(tx.submission.updateMany).not.toHaveBeenCalled();
+  });
+
+  describe('the client form gate (T-2479, D-22479)', () => {
+    const required = (id: string, label: string) => ({
+      id,
+      label,
+      required: true,
+    });
+
+    it('is 409 with the missing field ids while a required client question has no stored answer, and writes nothing', async () => {
+      const { prisma, tx } = mock({
+        clientFields: [required('f1', 'Shift'), required('f2', 'Notice')],
+        clientAnswers: [
+          { fieldId: 'f2', label: 'Notice', type: 'TEXT', value: '30 days' },
+        ],
+      });
+      const error = await service(prisma)
+        .create(caller(), createDto())
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).getResponse()).toEqual({
+        statusCode: 409,
+        message:
+          'This client needs "Shift" before an interview can be booked. Fill in the client form.',
+        error: 'Conflict',
+        code: CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
+        fieldIds: ['f1'],
+      });
+      expect(tx.interview.create).not.toHaveBeenCalled();
+      expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('reads only the live required fields of the client under the row lock', async () => {
+      const { prisma, tx, order } = mock();
+      await service(prisma).create(caller(), createDto());
+      expect(order.slice(0, 2)).toEqual(['lock', 'read stage']);
+      const select = tx.submission.findUniqueOrThrow.mock.calls[0]?.[0].select;
+      expect(select.clientFieldAnswers).toBe(true);
+      expect(
+        select.requirement.select.client.select.submissionCustomFields.where,
+      ).toEqual({ archivedAt: null, required: true });
+    });
+
+    it('books once every required question is answered', async () => {
+      const { prisma, tx } = mock({
+        clientFields: [required('f1', 'Shift')],
+        clientAnswers: [
+          { fieldId: 'f1', label: 'Shift', type: 'TEXT', value: 'Day' },
+        ],
+      });
+      await service(prisma).create(caller(), createDto());
+      expect(tx.interview.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('books for a client with no form fields', async () => {
+      const { prisma, tx } = mock({ clientFields: [] });
+      await service(prisma).create(caller(), createDto());
+      expect(tx.interview.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts a blank stored answer as missing', async () => {
+      const { prisma, tx } = mock({
+        clientFields: [required('f1', 'Shift')],
+        clientAnswers: [
+          { fieldId: 'f1', label: 'Shift', type: 'TEXT', value: ' ' },
+        ],
+      });
+      await expect(
+        service(prisma).create(caller(), createDto()),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(tx.interview.create).not.toHaveBeenCalled();
+    });
   });
 
   it('locks the submission row first, then picks the round, writes, and moves the stage', async () => {
@@ -1481,6 +1565,7 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
       to: 'DROPPED',
       toStatus: 'NO_SHOW',
       note: 'Round 2: No show. Phone switched off',
+      postInterviewStatus: null,
     });
     expect(changeStage).not.toHaveBeenCalled();
     // The approver is checked when the request is approved, not now.
@@ -2232,6 +2317,7 @@ describe('InterviewsService.update: a result (T-2059, D-2282)', () => {
       to: 'DROPPED',
       toStatus: 'REJECTED',
       note: 'Round 2: Rejected. Not a fit',
+      postInterviewStatus: 'REJECTED',
     });
     expect(changeStage).not.toHaveBeenCalled();
     expect(assertOutcomeDecider).not.toHaveBeenCalled();
@@ -3240,17 +3326,79 @@ describe('InterviewsService.update: the post-interview outcome (T-2469, D-22469)
     },
   );
 
-  it("sets it for a Recruiter's result too, while the move waits for approval", async () => {
-    const { prisma, tx } = mock({ pipeline: { stage: 'INTERVIEW_COMPLETED' } });
+  it.each(['SELECTED', 'REJECTED', 'NOT_INTERESTED'] as const)(
+    "a Recruiter's %s result on a completed round raises the request with the outcome and does not set it yet (T-2479)",
+    async (result) => {
+      const { prisma, tx } = mock({
+        pipeline: { stage: 'INTERVIEW_COMPLETED' },
+        current: interviewRow({ status: 'COMPLETED' }),
+      });
+      await service(prisma).update(caller('RECRUITER'), INTERVIEW, {
+        result,
+        note: 'Reason',
+      } as UpdateDto);
+      expect(raiseStageRequest).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(raiseStageRequest).mock.calls[0]?.[1]).toMatchObject({
+        submissionId: SUBMISSION,
+        postInterviewStatus: INTERVIEW_RESULT_POST_STATUS[result],
+      });
+      expect(changeStage).not.toHaveBeenCalled();
+      expect(tx.submission.updateMany).not.toHaveBeenCalled();
+      expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it("a Recruiter's result that completes the round sets the round done now and leaves the result outcome to the approval", async () => {
+    const { prisma, tx } = mock({
+      pipeline: { stage: 'INTERVIEW_SCHEDULED' },
+      current: interviewRow({ round: 1 }),
+    });
     await service(prisma).update(caller('RECRUITER'), INTERVIEW, {
+      status: 'COMPLETED',
       result: 'SELECTED',
     } as UpdateDto);
-    expect(raiseStageRequest).toHaveBeenCalledTimes(1);
-    expect(changeStage).not.toHaveBeenCalled();
+    expect(tx.submission.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.submission.updateMany).toHaveBeenCalledWith({
+      where: { id: SUBMISSION, postInterviewStatus: null },
+      data: { postInterviewStatus: 'FIRST_ROUND_DONE' },
+    });
+    expect(tx.submissionPostInterviewChange.create).toHaveBeenCalledWith({
+      data: {
+        submissionId: SUBMISSION,
+        fromStatus: null,
+        toStatus: 'FIRST_ROUND_DONE',
+        changedById: ME,
+        note: 'Round 1: 1st round done.',
+      },
+    });
+    expect(vi.mocked(raiseStageRequest).mock.calls[0]?.[1]).toMatchObject({
+      postInterviewStatus: 'SELECTED',
+    });
+  });
+
+  it("a Manager's result still sets the outcome at once and raises no request", async () => {
+    const { prisma, tx } = mock({ pipeline: { stage: 'INTERVIEW_COMPLETED' } });
+    await service(prisma).update(caller('MANAGER'), INTERVIEW, {
+      result: 'SELECTED',
+    } as UpdateDto);
+    expect(raiseStageRequest).not.toHaveBeenCalled();
     expect(tx.submission.updateMany).toHaveBeenCalledWith({
       where: { id: SUBMISSION, postInterviewStatus: null },
       data: { postInterviewStatus: 'SELECTED' },
     });
+  });
+
+  it("a Recruiter's No show raises the drop request with no outcome", async () => {
+    const { prisma, tx } = mock({ pipeline: { stage: 'INTERVIEW_SCHEDULED' } });
+    await service(prisma).update(
+      caller('RECRUITER'),
+      INTERVIEW,
+      updateDto({ status: 'NO_SHOW' }),
+    );
+    expect(vi.mocked(raiseStageRequest).mock.calls[0]?.[1]).toMatchObject({
+      postInterviewStatus: null,
+    });
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
   });
 
   it.each([

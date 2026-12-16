@@ -10,6 +10,7 @@ import {
   lineupColumns,
   lineupLabels,
   outcomeBadges,
+  outcomeChoices,
   moneyText,
   referenceOf,
   type LineupRow,
@@ -164,5 +165,28 @@ describe("row actions", () => {
       expect(outcomeBadges(row({ postInterviewStatus: "HR_SELECT", stage: "JOINED" }))).toEqual({ outcome: true, stage: true });
       expect(outcomeBadges(row({ postInterviewStatus: "REJECTED", stage: "DROPPED" }))).toEqual({ outcome: true, stage: true });
     });
+  });
+});
+
+describe("outcomeChoices (T-2479, D-22479)", () => {
+  it("leaves Selected and Rejected out of a Recruiter's choices", () => {
+    const { choices } = outcomeChoices("RECRUITER", null);
+    expect(choices).not.toContain("SELECTED");
+    expect(choices).not.toContain("REJECTED");
+    expect(choices).toHaveLength(6);
+  });
+
+  it("offers all eight to the Owner, a Manager and a TL", () => {
+    for (const role of ["BOSS", "MANAGER", "TL"] as const) {
+      expect(outcomeChoices(role, null).choices).toHaveLength(8);
+      expect(outcomeChoices(role, null).choices).toContain("SELECTED");
+    }
+  });
+
+  it("starts on the row's outcome when the role may pick it, else HR select", () => {
+    expect(outcomeChoices("RECRUITER", "SHORTLISTED").initial).toBe("SHORTLISTED");
+    expect(outcomeChoices("RECRUITER", "SELECTED").initial).toBe("HR_SELECT");
+    expect(outcomeChoices("RECRUITER", null).initial).toBe("HR_SELECT");
+    expect(outcomeChoices("MANAGER", "REJECTED").initial).toBe("REJECTED");
   });
 });

@@ -3415,6 +3415,9 @@ model StageChangeRequest {
   toStatus          SubmissionStatus?
   /// The catalog reason asked for a move to Dropped; copied to the submission when approved (T-882).
   rejectionReasonId String?
+  /// The post-interview outcome an interview result asked for (T-2479, D-22479): set on the submission by
+  /// `setPostInterviewStatus` only when the request is approved; a rejected or cancelled request leaves the outcome alone.
+  postInterviewStatus PostInterviewStatus?
   /// Every change writes a `stage_request_status_changes` row in the same transaction. At most one request per submission is PENDING (partial unique index).
   status            StageRequestStatus @default(PENDING)
   createdAt         DateTime           @default(now())

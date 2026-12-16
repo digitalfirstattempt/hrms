@@ -1,5 +1,6 @@
 import type { Stage } from "./stages.js";
 import type { Role } from "./roles.js";
+import { needsStageApproval } from "./stage-requests.js";
 
 /**
  * A finer status within a pipeline stage (T-1904, Excel ORG-031, FLOW-030, D-2280). The stage list stays `STAGES`
@@ -151,6 +152,31 @@ export const INTERVIEW_RESULT_POST_STATUS: Record<InterviewResult, PostInterview
   NOT_INTERESTED: "REJECTED",
   HOLD: "SHORTLISTED",
 };
+
+/**
+ * The outcomes that stand for the stage move behind them (T-2479, D-22479, Book1 LINEUPS "with the assigned manager's
+ * approval"): Selected and Rejected. Setting one by hand needs a role that moves a candidate to Selected without an
+ * approval (Owner, Manager, TL); a Recruiter gets 403 `POST_INTERVIEW_NEEDS_APPROVAL` and asks for the stage move instead.
+ */
+export const APPROVAL_POST_INTERVIEW_STATUSES = ["SELECTED", "REJECTED"] as const satisfies readonly PostInterviewStatus[];
+
+/** Whether someone in `role` may set `status` by hand on a Lineups row (T-2479). */
+export function canSetPostInterviewStatus(role: Role, status: PostInterviewStatus): boolean {
+  if (!(APPROVAL_POST_INTERVIEW_STATUSES as readonly PostInterviewStatus[]).includes(status)) return true;
+  return !needsStageApproval(role, "SELECTED");
+}
+
+/** The outcomes `role` may pick in the Lineups Set outcome dialog, in list order (T-2479). */
+export function postInterviewStatusesFor(role: Role): PostInterviewStatus[] {
+  return POST_INTERVIEW_STATUSES.filter((s) => canSetPostInterviewStatus(role, s));
+}
+
+/** The 403 `code` of a Selected or Rejected outcome set by a role that needs approval (T-2479). */
+export const POST_INTERVIEW_NEEDS_APPROVAL = "POST_INTERVIEW_NEEDS_APPROVAL";
+
+/** The 403 sentence that goes with `POST_INTERVIEW_NEEDS_APPROVAL`. */
+export const POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE =
+  "Selected and Rejected need your manager's approval. Move the candidate's stage to send a request instead.";
 
 /** The post-interview status a round completed with no result sets (D-22469): 1st or 2nd round done, else Interview done. */
 export function completedRoundPostStatus(round: number): PostInterviewStatus {

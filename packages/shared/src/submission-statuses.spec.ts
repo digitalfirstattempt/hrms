@@ -18,6 +18,11 @@ import {
   LINEUP_MANAGER_ROLES,
   LINEUP_REMARK_MAX,
   LINEUP_STAGES,
+  APPROVAL_POST_INTERVIEW_STATUSES,
+  POST_INTERVIEW_NEEDS_APPROVAL,
+  POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
+  canSetPostInterviewStatus,
+  postInterviewStatusesFor,
   canSeeLineupMoney,
   canWriteManagerRemark,
   completedRoundPostStatus,
@@ -163,5 +168,47 @@ describe("Lineups (T-2471, D-22475)", () => {
 
   it("caps a remark at 500 characters", () => {
     expect(LINEUP_REMARK_MAX).toBe(500);
+  });
+});
+
+describe("Selected and Rejected outcomes need approval (T-2479, D-22479)", () => {
+  it("lists Selected and Rejected, both real outcomes", () => {
+    expect([...APPROVAL_POST_INTERVIEW_STATUSES]).toEqual(["SELECTED", "REJECTED"]);
+    for (const s of APPROVAL_POST_INTERVIEW_STATUSES) expect(POST_INTERVIEW_STATUSES).toContain(s);
+  });
+
+  it("refuses Selected and Rejected to a Recruiter only", () => {
+    expect(canSetPostInterviewStatus("RECRUITER", "SELECTED")).toBe(false);
+    expect(canSetPostInterviewStatus("RECRUITER", "REJECTED")).toBe(false);
+    for (const role of ["BOSS", "MANAGER", "TL", "ACCOUNTS"] as const) {
+      expect(canSetPostInterviewStatus(role, "SELECTED")).toBe(true);
+      expect(canSetPostInterviewStatus(role, "REJECTED")).toBe(true);
+    }
+  });
+
+  it("leaves every other outcome open to every role", () => {
+    const open = POST_INTERVIEW_STATUSES.filter((s) => s !== "SELECTED" && s !== "REJECTED");
+    for (const role of ROLES) {
+      for (const s of open) expect(canSetPostInterviewStatus(role, s)).toBe(true);
+    }
+  });
+
+  it("offers a Recruiter six outcomes and the line all eight, in list order", () => {
+    expect(postInterviewStatusesFor("RECRUITER")).toEqual([
+      "INTERVIEW_DONE",
+      "FIRST_ROUND_DONE",
+      "SECOND_ROUND_DONE",
+      "HR_SELECT",
+      "SHORTLISTED",
+      "SHARED_WITH_CLIENT",
+    ]);
+    expect(postInterviewStatusesFor("MANAGER")).toEqual([...POST_INTERVIEW_STATUSES]);
+    expect(postInterviewStatusesFor("TL")).toEqual([...POST_INTERVIEW_STATUSES]);
+    expect(postInterviewStatusesFor("BOSS")).toEqual([...POST_INTERVIEW_STATUSES]);
+  });
+
+  it("has a code and a sentence for the 403", () => {
+    expect(POST_INTERVIEW_NEEDS_APPROVAL).toBe("POST_INTERVIEW_NEEDS_APPROVAL");
+    expect(POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE).toMatch(/approval/);
   });
 });

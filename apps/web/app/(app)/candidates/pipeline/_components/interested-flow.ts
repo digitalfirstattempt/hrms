@@ -1,4 +1,5 @@
 import {
+  CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
   CLIENT_SUBMISSION_FIELD_LABEL,
   clientFieldAnswer,
   clientFieldAnswerProblems,
@@ -14,6 +15,7 @@ import {
   type SubmissionFieldCandidate,
 } from "@fa/shared";
 import type { PickerOption } from "@/components/patterns/option-picker";
+import { ApiError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 import { formatBusinessDate } from "@/lib/datetime";
 import { interviewTimeValue } from "@/lib/datetime";
@@ -288,6 +290,14 @@ export function missingClientFields(
 ): ClientCustomFieldRule[] {
   const answered = new Set(answers.filter((a) => a.value.trim() !== "").map((a) => a.fieldId));
   return fields.filter((f) => f.required && !answered.has(f.id));
+}
+
+/**
+ * The API refused an interview booking because the client form's required questions have no answer (T-2479, D-22479):
+ * the booking shows the API's sentence and opens the client form.
+ */
+export function isClientFormRequired(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 409 && error.code === CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW;
 }
 
 /** The Fill client form's starting answers: the stored ones by field id (T-2465). */

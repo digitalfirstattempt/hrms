@@ -1,8 +1,10 @@
 import {
+  POST_INTERVIEW_STATUSES,
   STAGE_REQUEST_STATUSES,
   STAGES,
   SUBMISSION_STATUSES,
   type Page,
+  type PostInterviewStatus,
   type Stage,
   type StageRequestStatus,
   type SubmissionStatus,
@@ -54,6 +56,10 @@ export class StageRequestResponse {
   /** The status within `toStage` asked for, or null (T-2128, D-2370). */
   @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
   toStatus: SubmissionStatus | null;
+
+  /** The post-interview outcome an interview result asked for, set on approval (T-2479, D-22479), or null. */
+  @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
+  postInterviewStatus: PostInterviewStatus | null;
 
   @ApiProperty({ enum: STAGE_REQUEST_STATUSES })
   status: StageRequestStatus;
