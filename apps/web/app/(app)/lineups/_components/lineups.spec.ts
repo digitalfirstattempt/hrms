@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DASH,
   FEE_TOTAL_CAPPED,
+  clientFeeHint,
   clientPosition,
   dash,
   daysText,
@@ -33,6 +34,7 @@ const row = (over: Partial<LineupRow> = {}): LineupRow => ({
   owner: { id: ME, name: "Deepa Rao" },
   vendor: null,
   stage: "SELECTED",
+  status: null,
   postInterviewStatus: null,
   postInterviewNote: null,
   joiningDate: null,
@@ -207,6 +209,32 @@ describe("row actions", () => {
       expect(outcomeBadges(row({ postInterviewStatus: "HR_SELECT", stage: "JOINED" }))).toEqual({ outcome: true, stage: true });
       expect(outcomeBadges(row({ postInterviewStatus: "REJECTED", stage: "DROPPED" }))).toEqual({ outcome: true, stage: true });
     });
+    it("shows only the stage badge for Dropped / Not interested, which the page names Not interested (T-2484)", () => {
+      expect(outcomeBadges(row({ postInterviewStatus: "REJECTED", stage: "DROPPED", status: "NOT_INTERESTED" }))).toEqual({ outcome: false, stage: true });
+      expect(outcomeBadges(row({ postInterviewStatus: "REJECTED", stage: "DROPPED", status: "NO_SHOW" }))).toEqual({ outcome: true, stage: true });
+    });
+  });
+});
+
+describe("clientFeeHint (T-2484, D-22484)", () => {
+  it("says Not billable for a fee on a joining dropped inside the replacement period", () => {
+    expect(clientFeeHint(row({ stage: "DROPPED", clientFeePaise: 5_000_000, billable: false }))).toBe("Not billable");
+  });
+  it("says Not billable yet for a fee on a joining not joined yet", () => {
+    expect(clientFeeHint(row({ stage: "SELECTED", clientFeePaise: 5_000_000, billable: false }))).toBe("Not billable yet");
+  });
+  it("says nothing for a billable row, a row with no fee, a fee of null or no flag at all", () => {
+    expect(clientFeeHint(row({ stage: "JOINED", clientFeePaise: 5_000_000, billable: true }))).toBeNull();
+    expect(clientFeeHint(row({ clientFeePaise: null, billable: false }))).toBeNull();
+    expect(clientFeeHint(row({ billable: false }))).toBeNull();
+    expect(clientFeeHint(row({ clientFeePaise: 5_000_000 }))).toBeNull();
+  });
+  it("still hints a fee of ₹0 that is not billable (0 is a real amount)", () => {
+    expect(clientFeeHint(row({ stage: "DROPPED", clientFeePaise: 0, billable: false }))).toBe("Not billable");
+  });
+  it("shows no payout as a dash, never ₹0 (T-2484: null with no live incentive)", () => {
+    expect(lineupCells(row({ payoutPaise: null })).payout).toBe(DASH);
+    expect(lineupCells(row({ payoutPaise: 0 })).payout).toBe("₹0");
   });
 });
 

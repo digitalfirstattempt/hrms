@@ -70468,6 +70468,20 @@
               "DROPPED"
             ]
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "NO_SHOW"
+            ],
+            "nullable": true
+          },
           "postInterviewStatus": {
             "type": "string",
             "enum": [
@@ -70533,6 +70547,9 @@
           },
           "replacement": {
             "type": "boolean"
+          },
+          "billable": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -70544,6 +70561,7 @@
           "owner",
           "vendor",
           "stage",
+          "status",
           "postInterviewStatus",
           "postInterviewNote",
           "joiningDate",
@@ -78900,6 +78918,10 @@
             "type": "string",
             "nullable": true
           },
+          "vendorRemark": {
+            "type": "string",
+            "nullable": true
+          },
           "droppedAfterJoining": {
             "type": "boolean"
           },
@@ -79026,6 +79048,7 @@
           "confirmsJoined",
           "referenceRemark",
           "managerRemark",
+          "vendorRemark",
           "droppedAfterJoining",
           "preliminaryRemark",
           "preliminaryRemarkChangeId",
@@ -79060,6 +79083,18 @@
           },
           "pageSize": {
             "type": "number"
+          },
+          "clientFeeTotalPaise": {
+            "type": "integer"
+          },
+          "vendorPayoutTotalPaise": {
+            "type": "integer"
+          },
+          "recruiterPayoutTotalPaise": {
+            "type": "integer"
+          },
+          "moneyTotalCapped": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -93015,6 +93050,20 @@
           "stageLabel": {
             "type": "string"
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "NO_SHOW"
+            ],
+            "nullable": true
+          },
           "postInterviewStatus": {
             "type": "string",
             "enum": [
@@ -93061,6 +93110,7 @@
           "job",
           "stage",
           "stageLabel",
+          "status",
           "postInterviewStatus",
           "joiningDate",
           "vendorRemark",

@@ -3,6 +3,9 @@ import { ROLES } from "./roles.js";
 import { STAGES } from "./stages.js";
 import {
   INTERVIEW_RESULTS,
+  isLineupNotInterested,
+  lineupOutcomeLabel,
+  lineupStageLabel,
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
   INTERVIEW_STATUS_TRIGGER,
@@ -210,5 +213,37 @@ describe("Selected and Rejected outcomes need approval (T-2479, D-22479)", () =>
   it("has a code and a sentence for the 403", () => {
     expect(POST_INTERVIEW_NEEDS_APPROVAL).toBe("POST_INTERVIEW_NEEDS_APPROVAL");
     expect(POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE).toMatch(/approval/);
+  });
+});
+
+describe("Lineups outcome label (T-2484)", () => {
+  const base = { stage: "DROPPED" as const, status: null, postInterviewStatus: null };
+
+  it("names a Dropped row with status Not interested 'Not interested', even over its Rejected outcome", () => {
+    const row = { ...base, status: "NOT_INTERESTED" as const, postInterviewStatus: "REJECTED" as const };
+    expect(isLineupNotInterested(row)).toBe(true);
+    expect(lineupOutcomeLabel(row, "Dropped")).toBe("Not interested");
+    expect(lineupStageLabel(row, "Dropped")).toBe("Not interested");
+  });
+
+  it("keeps the stage label for Dropped with another status or none", () => {
+    for (const status of ["REJECTED", "NO_SHOW", null] as const) {
+      const row = { ...base, status };
+      expect(isLineupNotInterested(row)).toBe(false);
+      expect(lineupStageLabel(row, "Dropped")).toBe("Dropped");
+      expect(lineupOutcomeLabel(row, "Dropped")).toBe("Dropped");
+    }
+  });
+
+  it("does not treat Not interested at another stage as the label", () => {
+    const row = { stage: "SELECTED" as const, status: "NOT_INTERESTED" as const, postInterviewStatus: null };
+    expect(isLineupNotInterested(row)).toBe(false);
+    expect(lineupOutcomeLabel(row, "Selected")).toBe("Selected");
+  });
+
+  it("falls back to the post-interview outcome, then the stage label", () => {
+    expect(lineupOutcomeLabel({ stage: "SELECTED", status: null, postInterviewStatus: "HR_SELECT" }, "Selected")).toBe("HR select");
+    expect(lineupOutcomeLabel({ ...base, status: "REJECTED", postInterviewStatus: "REJECTED" }, "Dropped")).toBe("Rejected");
+    expect(lineupOutcomeLabel({ stage: "JOINED", status: null, postInterviewStatus: null }, "Joined")).toBe("Joined");
   });
 });

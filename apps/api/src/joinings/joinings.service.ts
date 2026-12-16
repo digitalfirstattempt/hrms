@@ -49,6 +49,7 @@ import {
   submissionSearch,
 } from '../common/live-submission.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
+import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -147,25 +148,31 @@ export function payoutVendorScope(
 }
 
 /**
- * The money of a page of joinings (T-2464, D-22464a; also the Lineups page, T-2471), for `canSeeAllJoiningPayouts`
- * only (null otherwise, so the key is left out). Three reads bounded by the page ids, never one per row: the fee
- * columns, the latest vendor payout not cancelled (`payoutVendorScope`) and the sum of the live incentives
- * (`payoutIncentiveScope`); the client terms in force today are read once per distinct client. The ids must come from
- * rows the caller already read in scope.
+ * A joining whose client fee is owed (T-2484, D-22484; the D-22470 rule): its submission is live at Joined
+ * (`JOINED_JOINING`), or it was dropped outside the replacement period (`DROPPED_OUTSIDE_PERIOD_JOINING`, the one
+ * definition: no replacement case, so a drop after the period stays billable). A drop inside the period opens a case
+ * and a scheduled joining has not joined: neither is billable. Holds no scope builder, so `OR` is safe here; `AND` it
+ * next to the caller's scope.
  */
-export async function joiningAmountsOf(
+export const BILLABLE_JOINING: Prisma.JoiningWhereInput = {
+  OR: [JOINED_JOINING, DROPPED_OUTSIDE_PERIOD_JOINING],
+};
+
+/**
+ * The payout reads of these joinings (T-2464; shared by the page amounts and the filter totals, T-2484): the latest
+ * vendor payout not cancelled per joining (`payoutVendorScope`) and the sum of the live incentives per joining
+ * (`payoutIncentiveScope`). Two reads bounded by `ids`, which must come from rows the caller already read in scope.
+ * A joining with no live incentive is missing from `incentives`.
+ */
+async function payoutReads(
   prisma: PrismaService,
-  revisions: FeeRevisionsService,
   caller: Caller,
   ids: readonly string[],
-): Promise<Map<string, JoiningAmounts> | null> {
-  if (!canSeeAllJoiningPayouts(caller.role)) return null;
-  if (ids.length === 0) return new Map();
-  const [feeRows, vendorPayouts, incentives] = await Promise.all([
-    prisma.joining.findMany({
-      where: { id: { in: [...ids] } },
-      select: AMOUNTS_FEE_SELECT,
-    }),
+): Promise<{
+  vendorPayouts: Map<string, { amountPaise: number; adjustmentPaise: number }>;
+  incentives: Map<string, number>;
+}> {
+  const [vendorPayouts, incentives] = await Promise.all([
     prisma.vendorPayout.findMany({
       where: {
         AND: [
@@ -190,13 +197,43 @@ export async function joiningAmountsOf(
       _sum: { amountPaise: true },
     }),
   ]);
+  return {
+    vendorPayouts: new Map(vendorPayouts.map((p) => [p.joiningId, p])),
+    incentives: new Map(
+      incentives.flatMap((i) =>
+        i.joiningId === null
+          ? []
+          : [[i.joiningId, i._sum.amountPaise ?? 0] as const],
+      ),
+    ),
+  };
+}
+
+/**
+ * The money of a page of joinings (T-2464, D-22464a; also the Lineups page, T-2471), for `canSeeAllJoiningPayouts`
+ * only (null otherwise, so the key is left out). Three reads bounded by the page ids, never one per row: the fee
+ * columns, the latest vendor payout not cancelled (`payoutVendorScope`) and the sum of the live incentives
+ * (`payoutIncentiveScope`); the client terms in force today are read once per distinct client. The ids must come from
+ * rows the caller already read in scope.
+ */
+export async function joiningAmountsOf(
+  prisma: PrismaService,
+  revisions: FeeRevisionsService,
+  caller: Caller,
+  ids: readonly string[],
+): Promise<Map<string, JoiningAmounts> | null> {
+  if (!canSeeAllJoiningPayouts(caller.role)) return null;
+  if (ids.length === 0) return new Map();
+  const [feeRows, { vendorPayouts, incentives }] = await Promise.all([
+    prisma.joining.findMany({
+      where: { id: { in: [...ids] } },
+      select: AMOUNTS_FEE_SELECT,
+    }),
+    payoutReads(prisma, caller, ids),
+  ]);
   const terms = await revisions.applyInForce(
     feeRows.map((row) => row.submission.requirement.client),
     indiaDay(new Date()),
-  );
-  const payouts = new Map(vendorPayouts.map((p) => [p.joiningId, p]));
-  const sums = new Map(
-    incentives.map((i) => [i.joiningId, i._sum.amountPaise ?? 0]),
   );
   return new Map(
     feeRows.map((row) => {
@@ -208,8 +245,8 @@ export async function joiningAmountsOf(
           clientFeePaise: expectedAmount(input).amountPaise,
           paymentTermsDays: input.paymentTermsDays,
           clientCreditDays: client.creditDays,
-          vendorPayout: payouts.get(row.id) ?? null,
-          incentivePaise: sums.get(row.id) ?? 0,
+          vendorPayout: vendorPayouts.get(row.id) ?? null,
+          incentivePaise: incentives.get(row.id) ?? 0,
         }),
       ];
     }),
@@ -217,48 +254,130 @@ export async function joiningAmountsOf(
 }
 
 /**
- * The most joinings `joiningFeeTotal` prices in one total (T-2480, D-22480). Exact pricing (fee snapshots, slabs, the
+ * The ids of these joinings that are billable (`BILLABLE_JOINING`, T-2484): one read bounded by `ids`, which must come
+ * from rows the caller already read in scope. Lineups flags a non-billable row's client fee "Not billable".
+ */
+export async function billableJoiningIds(
+  prisma: PrismaService,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await prisma.joining.findMany({
+    where: { AND: [{ id: { in: [...ids] } }, BILLABLE_JOINING] },
+    select: { id: true },
+  });
+  return new Set(rows.map((row) => row.id));
+}
+
+/**
+ * The most joinings `joiningMoneyTotal` prices in one total (T-2480, D-22480). Exact pricing (fee snapshots, slabs, the
  * terms in force) cannot run inside a SQL SUM, so the total is one bounded read; a wider filter gets no total.
  */
 export const FEE_TOTAL_CAP = 2_000;
 
-/** The Lineups fee total: the sum in paise, or `capped` with no sum when more than `FEE_TOTAL_CAP` joinings match. */
-export type FeeTotal =
-  { totalPaise: number; capped: false } | { totalPaise: null; capped: true };
+/**
+ * The filter totals of Lineups and Joinings, in paise (T-2484, D-22484), or `capped` with no sums when more than
+ * `FEE_TOTAL_CAP` billable joinings match.
+ */
+export type MoneyTotal =
+  | {
+      clientFeePaise: number;
+      vendorPayoutPaise: number;
+      recruiterPayoutPaise: number;
+      capped: false;
+    }
+  | {
+      clientFeePaise: null;
+      vendorPayoutPaise: null;
+      recruiterPayoutPaise: null;
+      capped: true;
+    };
+
+const CAPPED_TOTAL: MoneyTotal = {
+  clientFeePaise: null,
+  vendorPayoutPaise: null,
+  recruiterPayoutPaise: null,
+  capped: true,
+};
 
 /**
- * The total client fee, in paise, of every joining matching `where` (T-2471: the Lineups total over the page's filter),
- * priced as `joiningAmountsOf` prices one row, for `canSeeAllJoiningPayouts` only (null otherwise). One read of at most
- * `FEE_TOTAL_CAP + 1` rows (T-2480): over the cap it answers `capped` with no total, never a partial sum. Each client's
- * terms are read once. A joining whose fee cannot be priced adds nothing.
+ * The money totals of every billable joining matching `where` (T-2471 and T-2480: the Lineups total; T-2484: billable
+ * only, plus the vendor payout and recruiter payout, also on Joinings), for `canSeeAllJoiningPayouts` only (null
+ * otherwise). Only `BILLABLE_JOINING` rows count, so a drop inside the replacement period and a joining not joined yet
+ * add nothing. The fee is priced as `joiningAmountsOf` prices one row; the vendor payout is the latest not cancelled
+ * per joining and the recruiter payout the live incentives, each in the caller's payout scope. One read of at most
+ * `FEE_TOTAL_CAP + 1` joinings (T-2480): over the cap it answers `capped` with no sums, never a partial one; the payout
+ * reads are bounded by the ids read. Each client's terms are read once. A fee that cannot be priced adds nothing.
  */
-export async function joiningFeeTotal(
+export async function joiningMoneyTotal(
   prisma: PrismaService,
   revisions: FeeRevisionsService,
   caller: Caller,
   where: Prisma.JoiningWhereInput,
-): Promise<FeeTotal | null> {
+): Promise<MoneyTotal | null> {
   if (!canSeeAllJoiningPayouts(caller.role)) return null;
   const rows = await prisma.joining.findMany({
-    where,
+    where: { AND: [where, BILLABLE_JOINING] },
     select: AMOUNTS_FEE_SELECT,
     orderBy: { id: 'asc' },
     take: FEE_TOTAL_CAP + 1,
   });
-  if (rows.length > FEE_TOTAL_CAP) return { totalPaise: null, capped: true };
-  if (rows.length === 0) return { totalPaise: 0, capped: false };
+  if (rows.length > FEE_TOTAL_CAP) return CAPPED_TOTAL;
+  if (rows.length === 0) {
+    return {
+      clientFeePaise: 0,
+      vendorPayoutPaise: 0,
+      recruiterPayoutPaise: 0,
+      capped: false,
+    };
+  }
+  const ids = rows.map((row) => row.id);
   // `applyInForce` sets each row's client fee in force today, like `joiningAmountsOf`.
-  const terms = await revisions.applyInForce(
-    rows.map((row) => row.submission.requirement.client),
-    indiaDay(new Date()),
-  );
-  let total = 0;
+  const [terms, { vendorPayouts, incentives }] = await Promise.all([
+    revisions.applyInForce(
+      rows.map((row) => row.submission.requirement.client),
+      indiaDay(new Date()),
+    ),
+    payoutReads(prisma, caller, ids),
+  ]);
+  let clientFeePaise = 0;
   for (const row of rows) {
     const { client } = row.submission.requirement;
     const input = joiningFeeInput(row, terms.get(client.id) ?? null);
-    total += expectedAmount(input).amountPaise ?? 0;
+    clientFeePaise += expectedAmount(input).amountPaise ?? 0;
   }
-  return { totalPaise: total, capped: false };
+  let vendorPayoutPaise = 0;
+  for (const p of vendorPayouts.values()) {
+    vendorPayoutPaise += p.amountPaise + p.adjustmentPaise;
+  }
+  let recruiterPayoutPaise = 0;
+  for (const sum of incentives.values()) recruiterPayoutPaise += sum;
+  return {
+    clientFeePaise,
+    vendorPayoutPaise,
+    recruiterPayoutPaise,
+    capped: false,
+  };
+}
+
+/**
+ * The page keys of a money total (T-2484): none when the caller may not see it (null), only `moneyTotalCapped: true`
+ * over the cap (never a partial sum), else the three sums and `moneyTotalCapped: false`.
+ */
+export function moneyTotalFields(total: MoneyTotal | null): {
+  clientFeeTotalPaise?: number;
+  vendorPayoutTotalPaise?: number;
+  recruiterPayoutTotalPaise?: number;
+  moneyTotalCapped?: boolean;
+} {
+  if (total === null) return {};
+  if (total.capped) return { moneyTotalCapped: true };
+  return {
+    clientFeeTotalPaise: total.clientFeePaise,
+    vendorPayoutTotalPaise: total.vendorPayoutPaise,
+    recruiterPayoutTotalPaise: total.recruiterPayoutPaise,
+    moneyTotalCapped: false,
+  };
 }
 
 const NOT_FOUND = 'This joining was not found.';
@@ -450,6 +569,8 @@ export function joiningSelect(caller: Pick<Caller, 'role'>) {
         /** The remark by reference and the manager's remark (T-2471), shown on the joinings list (T-2482). */
         referenceRemark: true,
         managerRemark: true,
+        /** The vendor's own remark (T-2480), shown on the joinings list next to the other two (T-2484). */
+        vendorRemark: true,
         /** The latest move to Selected: its note is the recruiter's preliminary remark (T-2157, D-22157b). */
         stageChanges: {
           where: { toStage: 'SELECTED' },
@@ -576,6 +697,7 @@ function toResponse(
     rejectionReason,
     referenceRemark,
     managerRemark,
+    vendorRemark,
     ...brief
   } = submission;
   const { vendor, phone, currentLocation, ...candidateBrief } = candidate;
@@ -650,6 +772,7 @@ function toResponse(
         }
       : {}),
     referenceRemark,
+    vendorRemark,
     managerRemark,
     preliminaryRemark: selected?.note ?? null,
     preliminaryRemarkChangeId: selected?.id ?? null,
@@ -848,12 +971,17 @@ export class JoiningsService {
       }),
       this.prisma.joining.count({ where }),
     ]);
-    const extras = await this.extras(caller, rows);
+    // The money totals run over the whole filter, billable joinings only (T-2484, D-22484), for the money roles.
+    const [extras, totals] = await Promise.all([
+      this.extras(caller, rows),
+      joiningMoneyTotal(this.prisma, this.revisions, caller, where),
+    ]);
     return {
       items: rows.map((row) => toResponse(row, caller, extras)),
       total,
       page: query.page,
       pageSize: query.pageSize,
+      ...moneyTotalFields(totals),
     };
   }
 

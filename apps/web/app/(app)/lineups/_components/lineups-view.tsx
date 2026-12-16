@@ -6,6 +6,7 @@ import {
   LINEUP_STAGES,
   POST_INTERVIEW_STATUSES,
   POST_INTERVIEW_STATUS_LABEL,
+  lineupStageLabel,
   ROLE_LABEL,
   canAccess,
   canSeeLineupMoney,
@@ -50,6 +51,7 @@ import {
   lineupLabels,
   lineupsQuery,
   outcomeBadges,
+  clientFeeHint,
   outcomeChoices,
   srNo,
   type LineupPage,
@@ -214,9 +216,10 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
             const labels = lineupLabels(row);
             const actions = lineupActions(row, me);
             const shown = outcomeBadges(row);
+            const feeHint = clientFeeHint(row);
             const outcome = (
               <span className="inline-flex flex-wrap gap-1">
-                {shown.stage && <StatusBadge>{stageName(row.stage)}</StatusBadge>}
+                {shown.stage && <StatusBadge>{lineupStageLabel(row, stageName(row.stage))}</StatusBadge>}
                 {shown.outcome && row.postInterviewStatus && <PostInterviewStatusBadge status={row.postInterviewStatus} />}
               </span>
             );
@@ -282,7 +285,12 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                   <span className="block">{cells.payout}</span>
                   <span className="block text-xs text-muted-foreground">Payment {cells.paymentDays}</span>
                 </TableCell>
-                {columns.has("clientFee") && <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{cells.clientFee}</TableCell>}
+                {columns.has("clientFee") && (
+                  <TableCell className="hidden whitespace-nowrap tabular md:table-cell">
+                    <span className="block">{cells.clientFee}</span>
+                    {feeHint && <span className="block text-xs text-muted-foreground">{feeHint}</span>}
+                  </TableCell>
+                )}
                 {columns.has("vendorPayout") && <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{cells.vendorPayout}</TableCell>}
                 <TableCell className={`text-right ${STICKY_ACTION}`}>
                   <DropdownMenu>

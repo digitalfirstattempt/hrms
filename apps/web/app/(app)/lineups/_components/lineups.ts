@@ -1,4 +1,13 @@
-import { LINEUP_STAGES, POST_INTERVIEW_STATUSES, canSeeLineupMoney, canWriteManagerRemark, postInterviewStatusesFor, type PostInterviewStatus, type Role } from "@fa/shared";
+import {
+  LINEUP_STAGES,
+  POST_INTERVIEW_STATUSES,
+  canSeeLineupMoney,
+  canWriteManagerRemark,
+  isLineupNotInterested,
+  postInterviewStatusesFor,
+  type PostInterviewStatus,
+  type Role,
+} from "@fa/shared";
 import type { components, operations } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
 import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
@@ -36,10 +45,8 @@ export function vendorRemarkText(row: Pick<LineupRow, "vendor" | "vendorRemark">
   return dash(row.vendorRemark);
 }
 
-/** The Sr no of a row: its place across pages, `(page - 1) * pageSize + index + 1` (the Pager's own count, T-2480). */
-export function srNo(page: number, pageSize: number, index: number): number {
-  return (page - 1) * pageSize + index + 1;
-}
+// The Sr no lives with the pager helpers so the vendor portal's Lineups count the same way (T-2484).
+export { srNo } from "@/lib/pagination";
 
 /** Paise as rupees, or a dash for no amount; an amount of 0 is shown as ₹0 (it is a real amount). */
 export function moneyText(paise: number | null | undefined): string {
@@ -83,11 +90,24 @@ export function lineupLabels(row: Pick<LineupRow, "billed" | "replacement">): st
 
 /**
  * Which badges the Outcome cell shows: the post-interview outcome when set, and the stage when there is no outcome or
- * the stage is final (Joined, Dropped). A hand-set outcome never hides that the candidate joined or dropped.
+ * the stage is final (Joined, Dropped). A hand-set outcome never hides that the candidate joined or dropped. A Dropped
+ * row with status Not interested (T-2484) shows only its stage badge, named "Not interested" (`lineupStageLabel`): its
+ * Rejected outcome would hide why.
  */
-export function outcomeBadges(row: Pick<LineupRow, "postInterviewStatus" | "stage">): { outcome: boolean; stage: boolean } {
+export function outcomeBadges(row: Pick<LineupRow, "postInterviewStatus" | "stage" | "status">): { outcome: boolean; stage: boolean } {
+  if (isLineupNotInterested(row)) return { outcome: false, stage: true };
   const outcome = row.postInterviewStatus != null;
   return { outcome, stage: !outcome || row.stage === "JOINED" || row.stage === "DROPPED" };
+}
+
+/**
+ * The hint under a client fee the fee total leaves out (T-2484, D-22484): the API sends `billable: false` for a joining
+ * dropped inside the replacement period ("Not billable") or not joined yet ("Not billable yet"). Null when the row is
+ * billable, has no fee to show, or the API sent no flag (every role but the Owner and Managers).
+ */
+export function clientFeeHint(row: Pick<LineupRow, "billable" | "clientFeePaise" | "stage">): string | null {
+  if (row.billable !== false || row.clientFeePaise === null || row.clientFeePaise === undefined) return null;
+  return row.stage === "DROPPED" ? "Not billable" : "Not billable yet";
 }
 
 /**
@@ -131,8 +151,8 @@ export function lineupActions(row: Pick<LineupRow, "owner">, me: { id: string; r
 export const FEE_TOTAL_CAPPED = "Too many rows to total the client fee. Narrow the filter.";
 
 /**
- * The client fee total over the filter for the Owner and Managers; the capped sentence when the API had too many rows
- * to total; null when the API sent neither (every other role).
+ * The client fee total over the filter for the Owner and Managers (billable joinings only, T-2484); the capped sentence
+ * when the API had too many rows to total; null when the API sent neither (every other role).
  */
 export function feeTotalText(page: Pick<LineupPage, "clientFeeTotalPaise" | "clientFeeTotalCapped">): string | null {
   if (page.clientFeeTotalCapped === true) return FEE_TOTAL_CAPPED;

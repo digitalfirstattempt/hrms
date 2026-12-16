@@ -1,6 +1,6 @@
-import { POST_INTERVIEW_STATUS_LABEL } from "@fa/shared";
+import { lineupOutcomeLabel } from "@fa/shared";
 import { requirementCode } from "@/lib/codes";
-import { formatBusinessDate } from "@/lib/datetime";
+import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import type { VendorLineupRow } from "./queries";
 
@@ -9,9 +9,12 @@ const DASH = "—";
 /** The text of a vendor Lineups row (T-2471): a dash for every missing value, never a guessed one. */
 export function vendorLineupCells(row: VendorLineupRow, isMain: boolean) {
   return {
+    // The Date column of the LINEUPS sheet: the latest interview round (T-2484).
+    interview: row.interviewAt ? formatDateTime(row.interviewAt) : DASH,
     location: row.currentLocation?.trim() ? row.currentLocation : DASH,
     job: row.job ? `${row.job.clientName ?? "Confidential client"} · ${requirementCode(row.job.code)} ${row.job.title}` : DASH,
-    outcome: row.postInterviewStatus ? POST_INTERVIEW_STATUS_LABEL[row.postInterviewStatus] : row.stageLabel,
+    // One label with staff Lineups: Dropped / Not interested reads "Not interested" (T-2484).
+    outcome: lineupOutcomeLabel(row, row.stageLabel),
     joiningDate: formatBusinessDate(row.joiningDate),
     // The vendor's own remark, its own column (T-2480): staff never overwrite it.
     vendorRemark: row.vendorRemark?.trim() ? row.vendorRemark : DASH,

@@ -1,9 +1,11 @@
 import {
   POST_INTERVIEW_STATUSES,
   STAGES,
+  SUBMISSION_STATUSES,
   type Page,
   type PostInterviewStatus,
   type Stage,
+  type SubmissionStatus,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { VendorSubmissionJob } from './vendor-submission.response.js';
@@ -45,6 +47,10 @@ export class VendorLineupRow {
   /** The agency's name for the stage. */
   @ApiProperty()
   stageLabel: string;
+
+  /** The status within the stage (T-2484): Dropped with Not interested shows "Not interested" (`lineupOutcomeLabel`). */
+  @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
+  status: SubmissionStatus | null;
 
   @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
   postInterviewStatus: PostInterviewStatus | null;

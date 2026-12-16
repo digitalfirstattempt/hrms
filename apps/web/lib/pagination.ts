@@ -3,6 +3,11 @@ import { useEffect, useEffectEvent } from "react";
 /** The part of a `Page<T>` response the clamp reads. */
 type PageView = { page: number; pageSize: number; total: number; items: readonly unknown[] };
 
+/** The Sr no of a row: its place across pages, `(page - 1) * pageSize + index + 1` (the Pager's own count, T-2480). */
+export function srNo(page: number, pageSize: number, index: number): number {
+  return (page - 1) * pageSize + index + 1;
+}
+
 /** The last page that can hold rows: at least 1, so an empty list still has a page 1. */
 export function lastPage(total: number, pageSize: number): number {
   return Math.max(1, Math.ceil(total / pageSize));

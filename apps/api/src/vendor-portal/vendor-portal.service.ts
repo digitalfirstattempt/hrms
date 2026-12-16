@@ -244,6 +244,8 @@ export function vendorJoiningDate(
 const LINEUP_SELECT = {
   id: true,
   stage: true,
+  // The status within the stage: Dropped with Not interested shows "Not interested" (T-2484).
+  status: true,
   postInterviewStatus: true,
   vendorRemark: true,
   managerRemark: true,
@@ -1080,6 +1082,7 @@ export class VendorPortalService {
           : null,
         stage: row.stage,
         stageLabel: stageName(rules, row.stage),
+        status: row.status,
         postInterviewStatus: row.postInterviewStatus,
         joiningDate: vendorJoiningDate(row),
         vendorRemark: row.vendorRemark,

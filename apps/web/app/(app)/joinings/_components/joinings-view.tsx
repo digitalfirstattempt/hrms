@@ -34,6 +34,7 @@ import { JoiningDocumentsSheet } from "./joining-documents-sheet";
 import { JoiningSheet } from "./joining-sheet";
 import { ReplacementCasesTable } from "./replacement-cases-table";
 import { JoiningKpis } from "./joining-kpis";
+import { joiningTotalsText } from "./joinings-totals";
 import { useJoiningCounts, useJoinings, type Joining } from "./queries";
 import {
   BILLED_FILTERS,
@@ -111,6 +112,8 @@ export function JoiningsView() {
   const hasActions = canSchedule || opensInvoices(me.role);
   // The money columns of the Joined tab come only for the roles the API sends `amounts` to (T-2464).
   const showAmounts = data?.items.some((j) => j.amounts !== undefined) ?? false;
+  // The filter-wide money totals come only for the roles the API sends them to (T-2484).
+  const totals = data ? joiningTotalsText(data) : null;
   // Number and location come only for the roles that open Lineups (T-2482).
   const showContact = showsJoinerContact(data?.items ?? []);
 
@@ -205,6 +208,25 @@ export function JoiningsView() {
             </Select>
           )}
         </div>
+        {view !== "replacements" && totals && (
+          <div className="rounded-xl border bg-card px-4 py-3 text-sm" aria-label="Totals for this filter">
+            {"capped" in totals ? (
+              <p className="text-muted-foreground">{totals.capped}</p>
+            ) : (
+              <div className="flex flex-wrap gap-x-6 gap-y-1">
+                <p className="text-muted-foreground">Billable joinings in this filter</p>
+                <dl className="flex flex-wrap gap-x-6 gap-y-1">
+                  {totals.items.map((item) => (
+                    <div key={item.label} className="flex gap-1.5">
+                      <dt className="text-muted-foreground">{item.label}</dt>
+                      <dd className="font-medium tabular">{item.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+          </div>
+        )}
         {view === "replacements" ? (
           <ReplacementCasesTable page={page} setPage={setPage} />
         ) : error ? (
@@ -243,6 +265,7 @@ export function JoiningsView() {
                   )}
                   <TableHead className="hidden text-overline uppercase lg:table-cell">Recruiter / Vendor</TableHead>
                   <TableHead className="hidden text-overline uppercase xl:table-cell">Reference remark</TableHead>
+                  <TableHead className="hidden text-overline uppercase xl:table-cell">Vendor remark</TableHead>
                   <TableHead className="text-overline uppercase">Joining date</TableHead>
                   <TableHead className="hidden text-overline uppercase lg:table-cell">LWD</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">EMP ID</TableHead>
@@ -301,6 +324,7 @@ export function JoiningsView() {
                       )}
                       <TableCell className="hidden text-sm whitespace-normal lg:table-cell">{row.source}</TableCell>
                       <TableCell className="hidden max-w-60 text-sm whitespace-normal xl:table-cell">{row.referenceRemark}</TableCell>
+                      <TableCell className="hidden max-w-60 text-sm whitespace-normal xl:table-cell">{row.vendorRemark}</TableCell>
                       <TableCell className="whitespace-nowrap tabular">{row.joiningDate}</TableCell>
                       <TableCell className="hidden whitespace-nowrap tabular lg:table-cell">{row.lastWorkingDay}</TableCell>
                       <TableCell className="hidden font-mono md:table-cell">{row.employeeCode}</TableCell>

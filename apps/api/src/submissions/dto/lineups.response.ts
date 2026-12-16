@@ -1,9 +1,11 @@
 import {
   POST_INTERVIEW_STATUSES,
   STAGES,
+  SUBMISSION_STATUSES,
   type Page,
   type PostInterviewStatus,
   type Stage,
+  type SubmissionStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -94,6 +96,10 @@ export class LineupRow {
   @ApiProperty({ enum: STAGES })
   stage: Stage;
 
+  /** The status within the stage (T-2484): Dropped with Not interested shows "Not interested" (`lineupOutcomeLabel`). */
+  @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
+  status: SubmissionStatus | null;
+
   @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
   postInterviewStatus: PostInterviewStatus | null;
 
@@ -121,6 +127,7 @@ export class LineupRow {
   @ApiProperty({ type: String, nullable: true })
   managerRemark: string | null;
 
+  /** The live incentives of the joining in the caller's payout scope; null with no joining or no live incentive (T-2484). */
   @ApiProperty({ type: Number, nullable: true })
   payoutPaise: number | null;
 
@@ -141,10 +148,18 @@ export class LineupRow {
   /** The joining is the original of a replacement case that is not cancelled. */
   @ApiPropertyOptional()
   replacement?: boolean;
+
+  /**
+   * The client fee is owed (T-2484, D-22484): a joining that is Joined or dropped outside the replacement period. False
+   * for no joining, a joining not joined yet and a drop inside the period: the fee is shown with a "Not billable" hint
+   * and left out of the fee total. Sent with the fee only.
+   */
+  @ApiPropertyOptional()
+  billable?: boolean;
 }
 
 /**
- * A page of Lineups. `clientFeeTotalPaise` (every row of the filter, not only this page) and `clientFeeTotalCapped`
+ * A page of Lineups. `clientFeeTotalPaise` (every billable joining of the filter, not only this page, T-2484) and `clientFeeTotalCapped`
  * are sent to the Owner and Managers only.
  */
 export class LineupPage implements Page<LineupRow> {

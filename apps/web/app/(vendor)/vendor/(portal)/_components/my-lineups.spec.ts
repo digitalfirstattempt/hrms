@@ -12,6 +12,7 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   job: null,
   stage: "SELECTED",
   stageLabel: "Selected",
+  status: null,
   postInterviewStatus: null,
   joiningDate: null,
   vendorRemark: null,
@@ -24,6 +25,7 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
 describe("vendorLineupCells (T-2471)", () => {
   it("shows dashes for missing values and the stage when there is no outcome", () => {
     expect(vendorLineupCells(row(), true)).toEqual({
+      interview: "—",
       location: "—",
       job: "—",
       outcome: "Selected",
@@ -57,6 +59,16 @@ describe("vendorLineupCells (T-2471)", () => {
     });
     expect(vendorLineupCells(row({ paymentDays: 0, payoutPaise: 0 }), true)).toMatchObject({ payout: "₹0", paymentDays: "0 days" });
     expect(vendorLineupCells(row({ paymentDays: 1 }), true).paymentDays).toBe("1 day");
+  });
+
+  it("shows the interview date for the Date column (T-2484)", () => {
+    expect(vendorLineupCells(row({ interviewAt: "2026-11-20T05:00:00.000Z" }), true).interview).toBe("20 Nov, 10:30 am");
+  });
+
+  it("names a Dropped / Not interested row Not interested, over its Rejected outcome (T-2484)", () => {
+    const cells = vendorLineupCells(row({ stage: "DROPPED", stageLabel: "Dropped", status: "NOT_INTERESTED", postInterviewStatus: "REJECTED" }), true);
+    expect(cells.outcome).toBe("Not interested");
+    expect(vendorLineupCells(row({ stage: "DROPPED", stageLabel: "Dropped", status: "NO_SHOW" }), true).outcome).toBe("Dropped");
   });
 
   it("shows the vendor's own remark (T-2480)", () => {

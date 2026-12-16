@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useListParams } from "@/lib/list-params";
-import { useClampPage } from "@/lib/pagination";
+import { srNo, useClampPage } from "@/lib/pagination";
 import { useCurrentVendor } from "@/lib/vendor-session";
 import { vendorLineupCells } from "./my-lineups";
 import { usePortalLineups, useSetPortalReferenceRemark, type VendorLineupRow } from "./queries";
@@ -54,6 +54,8 @@ export function MyLineups() {
             <Table aria-busy={isFetching}>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="hidden w-12 text-overline uppercase sm:table-cell">Sr no</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">Date</TableHead>
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">Job</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Outcome</TableHead>
@@ -64,10 +66,12 @@ export function MyLineups() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {data.items.map((row) => {
+                {data.items.map((row, index) => {
                   const cells = vendorLineupCells(row, vendor.isMain);
                   return (
                     <TableRow key={row.id}>
+                      <TableCell className="hidden tabular text-muted-foreground sm:table-cell">{srNo(data.page, data.pageSize, index)}</TableCell>
+                      <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{cells.interview}</TableCell>
                       <TableCell className="whitespace-normal">
                         <span className="block font-medium">{row.name}</span>
                         <span className="block text-xs text-muted-foreground">
@@ -76,6 +80,7 @@ export function MyLineups() {
                         <span className="mt-1 block text-xs text-muted-foreground sm:hidden">
                           {cells.outcome} · DOJ {cells.joiningDate}
                         </span>
+                        <span className="mt-1 block text-xs text-muted-foreground md:hidden">Interview {cells.interview}</span>
                       </TableCell>
                       <TableCell className="hidden whitespace-normal md:table-cell">{cells.job}</TableCell>
                       <TableCell className="hidden whitespace-normal sm:table-cell">{cells.outcome}</TableCell>

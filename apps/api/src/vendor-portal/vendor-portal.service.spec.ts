@@ -2601,6 +2601,7 @@ describe('VendorPortalService', () => {
     const lineup = (extra: Record<string, unknown> = {}) => ({
       id: SUB,
       stage: 'JOINED',
+      status: null as string | null,
       postInterviewStatus: 'SELECTED',
       vendorRemark: 'Joined on time',
       managerRemark: 'Billed',
@@ -2674,6 +2675,7 @@ describe('VendorPortalService', () => {
       ])
         expect(selected).not.toContain(key);
       expect(args.select).toMatchObject({
+        status: true,
         vendorRemark: true,
         managerRemark: true,
       });
@@ -2712,6 +2714,7 @@ describe('VendorPortalService', () => {
         job: { title: 'Telecaller', code: 12, clientName: null },
         stage: 'JOINED',
         stageLabel: 'Joined',
+        status: null,
         postInterviewStatus: 'SELECTED',
         joiningDate: '2026-12-01',
         vendorRemark: 'Joined on time',
@@ -2727,6 +2730,27 @@ describe('VendorPortalService', () => {
         'referenceRemark',
       ])
         expect(key in page.items[0]).toBe(false);
+    });
+
+    it('sends the status within the stage, so a Dropped / Not interested row can be named (T-2484)', async () => {
+      lineupSubmission.findMany.mockResolvedValue([
+        lineup({
+          stage: 'DROPPED',
+          status: 'NOT_INTERESTED',
+          postInterviewStatus: 'REJECTED',
+          joining: null,
+        }),
+      ]);
+      const page = await service.lineups(
+        vendor,
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(page.items[0]).toMatchObject({
+        stage: 'DROPPED',
+        status: 'NOT_INTERESTED',
+        postInterviewStatus: 'REJECTED',
+      });
     });
 
     it('takes the payment days from the agreement version in force on the joining day', async () => {

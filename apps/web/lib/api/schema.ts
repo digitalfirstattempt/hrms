@@ -18905,6 +18905,8 @@ export interface components {
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             /** @enum {string|null} */
+            status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
+            /** @enum {string|null} */
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             postInterviewNote: string | null;
             /** @description YYYY-MM-DD */
@@ -18921,6 +18923,7 @@ export interface components {
             vendorPayoutPaise?: number | null;
             billed?: boolean;
             replacement?: boolean;
+            billable?: boolean;
         };
         LineupPage: {
             items: components["schemas"]["LineupRow"][];
@@ -21108,6 +21111,7 @@ export interface components {
             candidateLocation?: string | null;
             referenceRemark: string | null;
             managerRemark: string | null;
+            vendorRemark: string | null;
             droppedAfterJoining: boolean;
             preliminaryRemark: string | null;
             /** Format: uuid */
@@ -21137,6 +21141,10 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+            clientFeeTotalPaise?: number;
+            vendorPayoutTotalPaise?: number;
+            recruiterPayoutTotalPaise?: number;
+            moneyTotalCapped?: boolean;
         };
         JoiningCountsPrevious: {
             joinedThisMonth: number;
@@ -24770,6 +24778,8 @@ export interface components {
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             stageLabel: string;
+            /** @enum {string|null} */
+            status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
             /** @enum {string|null} */
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             /** @example 2026-12-03 */
