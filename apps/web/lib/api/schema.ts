@@ -4868,6 +4868,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/{id}/call-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_callLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/{id}/call-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SubmissionsController_setCallStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/{id}/stage-changes": {
         parameters: {
             query?: never;
@@ -18745,6 +18777,15 @@ export interface components {
             confirmsJoined: boolean;
             clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
             clientFields: components["schemas"]["ClientCustomFieldResponse"][];
+            /** @enum {string|null} */
+            callStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
+            /** Format: date-time */
+            callStatusAt: string | null;
+            callStatusBy: components["schemas"]["SubmissionPerson"] | null;
+            pickedBy: components["schemas"]["SubmissionPerson"] | null;
+            /** Format: date-time */
+            pickedAt: string | null;
+            canLogCall: boolean;
         };
         SubmissionPage: {
             items: components["schemas"]["SubmissionResponse"][];
@@ -18878,6 +18919,29 @@ export interface components {
             page: number;
             pageSize: number;
             clientFeeTotalPaise?: number;
+        };
+        SubmissionCallChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            fromStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
+            /** @enum {string} */
+            toStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED";
+            note: string | null;
+            changedBy: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SubmissionCallChangePage: {
+            items: components["schemas"]["SubmissionCallChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        SetPartnerCallStatusDto: {
+            /** @enum {string} */
+            status: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED";
+            note?: string | null;
         };
         StageChangeResponse: {
             /** Format: uuid */
@@ -41122,6 +41186,8 @@ export interface operations {
                 clientId?: string;
                 requirementId?: string;
                 origin?: "VENDOR" | "STAFF";
+                /** @description Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`. */
+                callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
             };
             header?: never;
             path?: never;
@@ -41293,6 +41359,85 @@ export interface operations {
                 };
             };
             /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_callLog: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionCallChangePage"];
+                };
+            };
+            /** @description Not a partner application, or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_setCallStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPartnerCallStatusDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description Not one of the call statuses. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not its recruiter, not on its job and not the Owner or a Manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a partner application, or outside your scope. */
             404: {
                 headers: {
                     [name: string]: unknown;
