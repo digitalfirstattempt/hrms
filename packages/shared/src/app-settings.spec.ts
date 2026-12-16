@@ -35,9 +35,10 @@ describe("attendance.activeHoursTargetMinutes (ORG-060, D-1799)", () => {
 });
 
 describe("line-up settings (T-1764, FLOW-032)", () => {
-  it("defaults to Scheduled and No show with history kept; every option has a status set", () => {
+  it("defaults to Scheduled, No show and Completed with history kept (D-22469); every option has a status set", () => {
     const def = APP_SETTINGS["interviews.lineupStatuses"];
-    expect(def.default).toBe("open");
+    expect(def.default).toBe("openAndCompleted");
+    expect(LINEUP_STATUS_SETS[def.default]).toEqual(["SCHEDULED", "NO_SHOW", "COMPLETED"]);
     expect(LINEUP_STATUS_SETS.open).toEqual(["SCHEDULED", "NO_SHOW"]);
     for (const o of def.options) expect(LINEUP_STATUS_SETS[o.value].length).toBeGreaterThan(0);
     expect(settingValueError(def, "everything")).not.toBeNull();

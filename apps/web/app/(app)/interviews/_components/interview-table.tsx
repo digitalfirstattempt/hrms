@@ -25,7 +25,8 @@ const candidateHref = (interview: Interview) => `/candidates/pipeline?candidate=
  * icon at the end that opens the round. The Status cell has a quick edit popover for status, result and remark (T-2436),
  * and the latest change's note under the badge (Reason of status). Number, Location and Reference follow the Excel
  * INTERVIEWS sheet (T-2468); Number is hidden below md. The Status badge reads Rescheduled for a moved Scheduled round and
- * Not attended for a No show (T-2470); the submission's post-interview outcome (T-2469) sits under the result.
+ * Not attended for a No show (T-2470); the submission's post-interview outcome (T-2469) sits under the result, with the
+ * reason given for it (its latest change's note) under that badge.
  */
 export function InterviewTable({
   data,
@@ -94,6 +95,11 @@ export function InterviewTable({
                       {interview.submission.postInterviewStatus && (
                         <div className="mt-1">
                           <PostInterviewStatusBadge status={interview.submission.postInterviewStatus} />
+                          {interview.submission.postInterviewNote && (
+                            <p className="mt-1 line-clamp-2 max-w-48 text-xs text-muted-foreground" title={interview.submission.postInterviewNote}>
+                              {interview.submission.postInterviewNote}
+                            </p>
+                          )}
                         </div>
                       )}
                       {interview.lastNote && (

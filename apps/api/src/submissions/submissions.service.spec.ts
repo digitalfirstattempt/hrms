@@ -124,6 +124,7 @@ describe('SubmissionsService', () => {
   const row = (stage: Stage = 'INTERESTED', moved: Date[] = [MOVED]) => ({
     id: SUBMISSION,
     stage,
+    postInterviewStatus: null,
     createdAt: CREATED,
     candidate: {
       id: CANDIDATE,
@@ -317,6 +318,8 @@ describe('SubmissionsService', () => {
           {
             id: SUBMISSION,
             stage: 'INTERESTED',
+            postInterviewStatus: null,
+            postInterviewNote: null,
             stageSince: MOVED.toISOString(),
             createdAt: CREATED.toISOString(),
             candidate: {

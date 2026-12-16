@@ -39,6 +39,7 @@ const interview = (over: Partial<Interview> = {}): Interview =>
       requirement: { id: "r1", code: 3, title: "Driver", client: { id: "k1", name: "Deepa Logistics" } },
       owner: { id: "u2", name: "Deepa Recruiter" },
       postInterviewStatus: null,
+      postInterviewNote: null,
     },
     lastNote: null,
     createdBy: { id: "u1", name: "Deepa" },
@@ -230,6 +231,22 @@ describe("InterviewTable", () => {
       expect(within(statusCell()).getByText("Hold")).toBeTruthy();
       expect(within(statusCell()).getByText("Shortlisted")).toBeTruthy();
       expect(within(statusCell()).getByText("Client to decide")).toBeTruthy();
+    });
+
+    it("shows the reason of the post-interview outcome under its badge, only when one was given", () => {
+      const base = interview();
+      show([
+        interview({
+          status: "COMPLETED",
+          submission: { ...base.submission, postInterviewStatus: "HR_SELECT", postInterviewNote: "HR liked the trial" },
+        }),
+      ]);
+      const note = within(statusCell()).getByText("HR liked the trial");
+      expect(note.getAttribute("title")).toBe("HR liked the trial");
+      expect(note.parentElement?.textContent).toContain("HR select");
+      cleanup();
+      show([interview({ submission: { ...base.submission, postInterviewStatus: null, postInterviewNote: "Stale" } })]);
+      expect(within(statusCell()).queryByText("Stale")).toBeNull();
     });
   });
 });

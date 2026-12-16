@@ -7,6 +7,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
+  APP_SETTINGS,
   INTERVIEW_PHASE_STATUSES,
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
@@ -65,7 +66,10 @@ import {
   changeStage,
 } from '../submissions/change-stage.js';
 import { advanceStage } from '../submissions/stage-move.js';
-import { setPostInterviewStatus } from '../submissions/post-interview-status.js';
+import {
+  latestPostInterviewNotes,
+  setPostInterviewStatus,
+} from '../submissions/post-interview-status.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import {
   DROPPED,
@@ -246,10 +250,12 @@ export function originalTimeSetOf(row: {
 function toResponse(
   row: InterviewRow,
   lastNote: string | null,
+  postInterviewNote: string | null,
 ): InterviewResponse {
   const { changes: _first, ...rest } = row;
   return {
     ...rest,
+    submission: { ...row.submission, postInterviewNote },
     lastNote,
     scheduledAt: row.scheduledAt.toISOString(),
     originalScheduledAt: (
@@ -403,7 +409,8 @@ export function stageForStatus(
 
 /**
  * What the line-up counts (T-1764, Excel FLOW-032): the agency's chosen statuses
- * (`interviews.lineupStatuses`, default Scheduled and No show, D-1764) and whether days before
+ * (`interviews.lineupStatuses`, default Scheduled, No show and Completed, D-1764, D-22469: an attended
+ * round leaves the Interviews tab for the line-up) and whether days before
  * today keep every status (`interviews.lineupKeepHistory`, default on). `todayStart` is the start
  * of today in India.
  */
@@ -413,9 +420,10 @@ export type LineupRule = {
   todayStart: Date;
 };
 
-/** The built-in rule, used by specs: Scheduled and No show, history kept. */
+/** The built-in rule, used by specs: the setting's default statuses (Scheduled, No show and Completed), history kept. */
 export const DEFAULT_LINEUP_RULE: LineupRule = {
-  statuses: LINEUP_STATUS_SETS.open,
+  statuses:
+    LINEUP_STATUS_SETS[APP_SETTINGS['interviews.lineupStatuses'].default],
   keepHistory: true,
   todayStart: new Date(0),
 };
@@ -746,9 +754,21 @@ export class InterviewsService {
       }),
       this.prisma.interview.count({ where }),
     ]);
-    const notes = await this.lastNotes(rows.map((row) => row.id));
+    const [notes, postNotes] = await Promise.all([
+      this.lastNotes(rows.map((row) => row.id)),
+      latestPostInterviewNotes(
+        this.prisma,
+        rows.map((row) => row.submission),
+      ),
+    ]);
     return {
-      items: rows.map((row) => toResponse(row, notes.get(row.id) ?? null)),
+      items: rows.map((row) =>
+        toResponse(
+          row,
+          notes.get(row.id) ?? null,
+          postNotes.get(row.submission.id) ?? null,
+        ),
+      ),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -995,8 +1015,15 @@ export class InterviewsService {
 
   async findOne(caller: Caller, id: string): Promise<InterviewResponse> {
     const row = await this.visible(caller, id);
-    const notes = await this.lastNotes([row.id]);
-    return toResponse(row, notes.get(row.id) ?? null);
+    const [notes, postNotes] = await Promise.all([
+      this.lastNotes([row.id]),
+      latestPostInterviewNotes(this.prisma, [row.submission]),
+    ]);
+    return toResponse(
+      row,
+      notes.get(row.id) ?? null,
+      postNotes.get(row.submission.id) ?? null,
+    );
   }
 
   /**

@@ -69247,6 +69247,10 @@
             ],
             "nullable": true
           },
+          "postInterviewNote": {
+            "type": "string",
+            "nullable": true
+          },
           "customStage": {
             "nullable": true,
             "type": "object",
@@ -69315,6 +69319,7 @@
           "stage",
           "status",
           "postInterviewStatus",
+          "postInterviewNote",
           "customStage",
           "rejectionReason",
           "stageSince",
@@ -76689,6 +76694,10 @@
               "REJECTED"
             ],
             "nullable": true
+          },
+          "postInterviewNote": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -76697,7 +76706,8 @@
           "candidate",
           "requirement",
           "owner",
-          "postInterviewStatus"
+          "postInterviewStatus",
+          "postInterviewNote"
         ]
       },
       "InterviewResponse": {

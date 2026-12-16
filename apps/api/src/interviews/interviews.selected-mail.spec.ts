@@ -59,14 +59,23 @@ function setup(
   const tx = {
     $queryRaw: vi.fn().mockResolvedValue([]),
     submission: {
-      findUniqueOrThrow: vi.fn().mockResolvedValue({ stage: submission.stage }),
+      // The stage read, and the post-interview outcome the result sets (T-2469): none yet.
+      findUniqueOrThrow: vi
+        .fn()
+        .mockResolvedValue({
+          stage: submission.stage,
+          postInterviewStatus: null,
+        }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
+    submissionPostInterviewChange: { create: vi.fn().mockResolvedValue({}) },
     interview: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     interviewChange: { create: vi.fn().mockResolvedValue({}) },
   };
   const prisma = {
     interview: { findFirst: vi.fn().mockResolvedValue(row) },
     interviewChange: { findMany: vi.fn().mockResolvedValue([]) },
+    submissionPostInterviewChange: { findMany: vi.fn().mockResolvedValue([]) },
     submission: {
       findUniqueOrThrow: vi.fn().mockResolvedValue({
         ...submission,

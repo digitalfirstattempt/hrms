@@ -138,6 +138,10 @@ export class SubmissionResponse {
   @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
   postInterviewStatus: PostInterviewStatus | null;
 
+  /** The reason given with the latest post-interview change (T-2469, Book1 "Reason of status"); null without one. */
+  @ApiProperty({ type: String, nullable: true })
+  postInterviewNote: string | null;
+
   /** The agency's own column inside the stage, or null for the base column (T-2456, D-22456). */
   @ApiProperty({ type: CustomStageRef, nullable: true })
   customStage: CustomStageRef | null;

@@ -1,3 +1,4 @@
+import { INTERVIEW_STATUS_LABEL } from "@fa/shared";
 import { CalendarClock, CalendarDays, CalendarRange, Hourglass, UserCheck, UserX, type LucideIcon } from "lucide-react";
 import { KpiStrip } from "@/components/patterns/kpi-strip";
 import { StatCard, type StatTone } from "@/components/patterns/stat-card";
@@ -10,7 +11,7 @@ const KPI_LOOK: Record<InterviewKpi, { label: string; icon: LucideIcon; tone: St
   upcoming: { label: "Upcoming", icon: CalendarClock, tone: "primary", hint: "Not started yet" },
   pending: { label: "Pending outcome", icon: Hourglass, tone: "warning", hint: "Time passed, no result yet" },
   selected: { label: "Selected", icon: UserCheck, tone: "success", compare: "vs last week" },
-  noShow: { label: "No show", icon: UserX, tone: "danger", compare: "vs last week" },
+  noShow: { label: INTERVIEW_STATUS_LABEL.NO_SHOW, icon: UserX, tone: "danger", compare: "vs last week" },
 };
 
 /** The number of the period before for a card; Upcoming and Pending are counts of now and have none. */

@@ -1,6 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import type { PostInterviewStatus } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
 
 /** The 409 when the post-interview status changed between the read and the write (T-2469). */
 export const POST_INTERVIEW_CHANGED =
@@ -41,4 +42,27 @@ export async function setPostInterviewStatus(
     },
   });
   return true;
+}
+
+/**
+ * The note of the latest post-interview change of each submission (T-2469, Book1 "Reason of status"): the reason given
+ * with the outcome now shown, by hand or from a round. Reads only the rows that have an outcome (a submission with none
+ * has no change row), from one page's submissions already read in scope, so it is bounded by the page size. A
+ * submission without a note (or without an outcome) is missing from the map.
+ */
+export async function latestPostInterviewNotes(
+  db: PrismaService,
+  rows: { id: string; postInterviewStatus: PostInterviewStatus | null }[],
+): Promise<Map<string, string | null>> {
+  const ids = rows
+    .filter((row) => row.postInterviewStatus !== null)
+    .map((row) => row.id);
+  if (ids.length === 0) return new Map();
+  const changes = await db.submissionPostInterviewChange.findMany({
+    where: { submissionId: { in: ids } },
+    distinct: ['submissionId'],
+    orderBy: [{ submissionId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+    select: { submissionId: true, note: true },
+  });
+  return new Map(changes.map((c) => [c.submissionId, c.note]));
 }

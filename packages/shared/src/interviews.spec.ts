@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   INTERVIEW_DETAIL_LABEL,
   INTERVIEW_DISPLAY_STATUS_LABEL,
+  INTERVIEW_OUTCOME_LABEL,
   INTERVIEW_PHASE_STATUSES,
   INTERVIEW_PHASES,
   INTERVIEW_STATUS_LABEL,
@@ -64,6 +65,7 @@ describe("interview phases and the Interviews tab (T-2470, D-22469)", () => {
   it("reads No show as Not attended", () => {
     expect(INTERVIEW_STATUS_LABEL.NO_SHOW).toBe("Not attended");
     expect(INTERVIEW_DISPLAY_STATUS_LABEL.NO_SHOW).toBe("Not attended");
+    expect(INTERVIEW_OUTCOME_LABEL.NO_SHOW).toBe("Not attended");
   });
 
   it("splits the statuses into before and after attendance, Cancelled in neither", () => {

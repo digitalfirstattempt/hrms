@@ -386,7 +386,7 @@ describe("InterviewsView: other views and states", () => {
     ["when=TODAY", "No interviews today."],
     ["when=PAST", "No past interviews."],
     ["status=NOT_INTERESTED", "No not interested interviews."],
-    ["when=TODAY&outcome=NO_SHOW", "No no show interviews here."],
+    ["when=TODAY&outcome=NO_SHOW", "No not attended interviews here."],
     ["status=SELECTED&q=zz", "No interviews match this search."],
   ])("names the empty list for %s", (search, title) => {
     setup({ search, list: { data: page([]), isPending: false, error: null, isFetching: false, isPlaceholderData: false } });

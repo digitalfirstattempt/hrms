@@ -44,7 +44,7 @@ describe("LineupKpis (T-2462)", () => {
       ["Upcoming", "9"],
       ["Pending outcome", "3"],
       ["Selected", "5"],
-      ["No show", "1"],
+      ["Not attended", "1"],
     ];
     cards.forEach(([label, value], i) => {
       expect(within(links[i]!).getByText(label)).toBeTruthy();

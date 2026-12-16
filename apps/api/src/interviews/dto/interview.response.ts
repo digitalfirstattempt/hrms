@@ -62,6 +62,10 @@ export class InterviewSubmissionSummary {
   /** Where the candidate stands after an attended round (T-2469, D-22469); null until a round is attended. */
   @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
   postInterviewStatus: PostInterviewStatus | null;
+
+  /** The reason given with the latest post-interview change (T-2469, Book1 "Reason of status"); null without one. */
+  @ApiProperty({ type: String, nullable: true })
+  postInterviewNote: string | null;
 }
 
 /** One interview round, and the body of create and update. */

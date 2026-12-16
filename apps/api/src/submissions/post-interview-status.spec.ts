@@ -10,6 +10,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import { NO_SUBMISSION } from './submission-messages.js';
 import {
+  latestPostInterviewNotes,
   POST_INTERVIEW_CHANGED,
   setPostInterviewStatus,
 } from './post-interview-status.js';
@@ -107,6 +108,53 @@ describe('setPostInterviewStatus (T-2469, D-22469)', () => {
   });
 });
 
+describe('latestPostInterviewNotes (T-2469)', () => {
+  const db = (rows: { submissionId: string; note: string | null }[]) => ({
+    submissionPostInterviewChange: {
+      findMany: vi.fn().mockResolvedValue(rows),
+    },
+  });
+
+  it('reads the latest change of each submission that has an outcome, and maps its note', async () => {
+    const prisma = db([
+      { submissionId: 's-1', note: 'Shared on mail' },
+      { submissionId: 's-3', note: null },
+    ]);
+    const notes = await latestPostInterviewNotes(
+      prisma as unknown as PrismaService,
+      [
+        { id: 's-1', postInterviewStatus: 'SHARED_WITH_CLIENT' },
+        { id: 's-2', postInterviewStatus: null },
+        { id: 's-3', postInterviewStatus: 'REJECTED' },
+      ],
+    );
+    expect(prisma.submissionPostInterviewChange.findMany).toHaveBeenCalledWith({
+      where: { submissionId: { in: ['s-1', 's-3'] } },
+      distinct: ['submissionId'],
+      orderBy: [{ submissionId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: { submissionId: true, note: true },
+    });
+    expect(notes.get('s-1')).toBe('Shared on mail');
+    expect(notes.get('s-3')).toBeNull();
+    expect(notes.has('s-2')).toBe(false);
+  });
+
+  it.each([
+    ['an empty page', []],
+    ['a page with no outcome', [{ id: 's-1', postInterviewStatus: null }]],
+  ] as const)('reads nothing for %s', async (_label, rows) => {
+    const prisma = db([]);
+    const notes = await latestPostInterviewNotes(
+      prisma as unknown as PrismaService,
+      [...rows],
+    );
+    expect(notes.size).toBe(0);
+    expect(
+      prisma.submissionPostInterviewChange.findMany,
+    ).not.toHaveBeenCalled();
+  });
+});
+
 describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
   const row = (outcome: string | null = null) => ({
     id: SUBMISSION,
@@ -152,6 +200,14 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
         findMany: vi.fn().mockResolvedValue([]),
         count: vi.fn().mockResolvedValue(0),
       },
+      // The read back takes the latest post-interview note (T-2469).
+      submissionPostInterviewChange: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { submissionId: SUBMISSION, note: 'HR round cleared' },
+          ]),
+      },
       $transaction: vi.fn((arg: unknown) =>
         Array.isArray(arg)
           ? Promise.all(arg)
@@ -194,6 +250,7 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
         },
       });
       expect(res.postInterviewStatus).toBe('HR_SELECT');
+      expect(res.postInterviewNote).toBe('HR round cleared');
       expect(res.stage).toBe('INTERVIEW_COMPLETED');
     },
   );
@@ -250,5 +307,21 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
       ],
     });
     expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+  });
+
+  it('lists each row with its latest post-interview note, null for a row without one', async () => {
+    const { prisma, service } = setup();
+    prisma.submission.findMany.mockResolvedValue([
+      row('HR_SELECT'),
+      { ...row(null), id: 'other-sub' },
+    ]);
+    const page = await service.list(as('TL'), { page: 1, pageSize: 20 });
+    expect(
+      prisma.submissionPostInterviewChange.findMany.mock.calls[0]?.[0].where,
+    ).toEqual({ submissionId: { in: [SUBMISSION] } });
+    expect(page.items.map((i) => i.postInterviewNote)).toEqual([
+      'HR round cleared',
+      null,
+    ]);
   });
 });

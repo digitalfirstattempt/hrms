@@ -93,7 +93,7 @@ export function interviewDisplayStatus(status: InterviewStatus, rescheduleCount:
 
 /**
  * How a non-cancelled interview counts on the dashboard donut (T-776, D-107) and in the Interviews `?outcome=` filter.
- * Scheduled and No show are the interview's status. Completed and Selected split the Completed status by the candidate's
+ * Scheduled and No show (read Not attended, T-2469) are the interview's status. Completed and Selected split the Completed status by the candidate's
  * stage now: at Selected or Joined it is Selected, at any other stage it is Completed. Cancelled has no outcome.
  */
 export const INTERVIEW_OUTCOMES = ["SCHEDULED", "COMPLETED", "NO_SHOW", "SELECTED"] as const;
@@ -102,7 +102,7 @@ export type InterviewOutcome = (typeof INTERVIEW_OUTCOMES)[number];
 export const INTERVIEW_OUTCOME_LABEL: Record<InterviewOutcome, string> = {
   SCHEDULED: "Scheduled",
   COMPLETED: "Completed",
-  NO_SHOW: "No show",
+  NO_SHOW: "Not attended",
   SELECTED: "Selected",
 };
 

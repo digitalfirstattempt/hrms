@@ -106,7 +106,10 @@ import type { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js'
 import type { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
 import type { MoveSubmissionDto } from './dto/move-submission.dto.js';
 import type { SetPostInterviewStatusDto } from './dto/set-post-interview-status.dto.js';
-import { setPostInterviewStatus } from './post-interview-status.js';
+import {
+  latestPostInterviewNotes,
+  setPostInterviewStatus,
+} from './post-interview-status.js';
 import type { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import {
   DUPLICATE_OTHERS_SHOWN,
@@ -235,7 +238,11 @@ type SubmissionRow = Prisma.SubmissionGetPayload<{
   select: typeof SUBMISSION_SELECT;
 }>;
 
-function toResponse(caller: Caller, row: SubmissionRow): SubmissionResponse {
+function toResponse(
+  caller: Caller,
+  row: SubmissionRow,
+  postInterviewNote: string | null,
+): SubmissionResponse {
   const {
     stageChanges,
     stageRequests,
@@ -250,6 +257,7 @@ function toResponse(caller: Caller, row: SubmissionRow): SubmissionResponse {
   const since = stageChanges[0]?.createdAt ?? createdAt;
   return {
     ...fields,
+    postInterviewNote,
     requirement: {
       id: requirement.id,
       code: requirement.code,
@@ -380,8 +388,11 @@ export class SubmissionsService {
       }),
       this.prisma.submission.count({ where }),
     ]);
+    const postNotes = await latestPostInterviewNotes(this.prisma, rows);
     return {
-      items: rows.map((row) => toResponse(caller, row)),
+      items: rows.map((row) =>
+        toResponse(caller, row, postNotes.get(row.id) ?? null),
+      ),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -389,7 +400,9 @@ export class SubmissionsService {
   }
 
   async findOne(caller: Caller, id: string): Promise<SubmissionResponse> {
-    return toResponse(caller, await this.visible(caller, id));
+    const row = await this.visible(caller, id);
+    const postNotes = await latestPostInterviewNotes(this.prisma, [row]);
+    return toResponse(caller, row, postNotes.get(row.id) ?? null);
   }
 
   /**
@@ -931,7 +944,8 @@ export class SubmissionsService {
           });
         }
       }
-      return toResponse(caller, row);
+      // A new submission has no post-interview outcome yet, so no note.
+      return toResponse(caller, row, null);
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(ALREADY_SUBMITTED);

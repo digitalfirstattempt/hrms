@@ -6,7 +6,13 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { NO_SHOW_DROPS_FROM, type Role } from '@fa/shared';
+import {
+  APP_SETTINGS,
+  LINEUP_STATUS_SETS,
+  NO_SHOW_DROPS_FROM,
+  type Role,
+} from '@fa/shared';
+import { addDays, indiaDay, indiaDayStart } from '../common/date-only.js';
 import {
   interviewScope,
   interviewWriteScope,
@@ -291,7 +297,7 @@ describe('revivesInterview', () => {
 
 describe('lineupWhere (T-1723, T-1764)', () => {
   const range = { gte: new Date('2026-11-10'), lt: new Date('2026-11-11') };
-  const status = { in: ['SCHEDULED', 'NO_SHOW'] };
+  const status = { in: ['SCHEDULED', 'NO_SHOW', 'COMPLETED'] };
   const today = new Date('2026-11-12');
   // today is after the range: every day in it is past
   const past = { ...DEFAULT_LINEUP_RULE, todayStart: today };
@@ -671,6 +677,8 @@ function mock(
     },
     // The read back after a write takes the latest change note (T-2468).
     interviewChange: { findMany: vi.fn().mockResolvedValue([]) },
+    // and the latest post-interview note (T-2469).
+    submissionPostInterviewChange: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi
       .fn()
       .mockImplementation(async (fn: (t: typeof tx) => Promise<unknown>) =>
@@ -692,6 +700,9 @@ const service = (prisma: object) =>
     } as unknown as AppSettingsService,
     { send: vi.fn() } as unknown as SelectedConfirmationService,
   );
+
+/** The rule `service` reads: the 'open' setting (Scheduled and No show), history kept. */
+const OPEN_RULE = { ...DEFAULT_LINEUP_RULE, statuses: LINEUP_STATUS_SETS.open };
 
 type CreateDto = Parameters<InterviewsService['create']>[1];
 type UpdateDto = Parameters<InterviewsService['update']>[2];
@@ -2380,6 +2391,7 @@ describe('InterviewsService: reads', () => {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
     },
+    submissionPostInterviewChange: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi
       .fn()
       .mockImplementation(async (ops: Promise<unknown>[]) => Promise.all(ops)),
@@ -2413,14 +2425,14 @@ describe('InterviewsService: reads', () => {
         AND: [
           interviewScope(caller('MANAGER')),
           { submission: LIVE_SUBMISSION },
-          lineupWhere('FRESH'),
+          lineupWhere('FRESH', undefined, OPEN_RULE),
         ],
       });
       expect(movedCall?.[0].where).toEqual({
         AND: [
           interviewScope(caller('MANAGER')),
           { submission: LIVE_SUBMISSION },
-          lineupWhere('RESCHEDULED'),
+          lineupWhere('RESCHEDULED', undefined, OPEN_RULE),
         ],
       });
     });
@@ -2670,6 +2682,74 @@ describe('InterviewsService: reads', () => {
       });
       // The first change row read for originalTimeSet never leaks.
       expect(page.items[0]).not.toHaveProperty('changes');
+    });
+
+    it('takes the latest post-interview note only for rows that have an outcome (T-2469)', async () => {
+      const withOutcome = (id: string, sub: string, status: string | null) => {
+        const row = fullRow(id, null);
+        return {
+          ...row,
+          submission: {
+            ...row.submission,
+            id: sub,
+            postInterviewStatus: status,
+          },
+        };
+      };
+      const prisma = listPrisma({
+        interview: {
+          findMany: vi
+            .fn()
+            .mockResolvedValue([
+              withOutcome('iv-1', 'sub-1', 'HR_SELECT'),
+              withOutcome('iv-2', 'sub-2', null),
+              withOutcome('iv-3', 'sub-3', 'SELECTED'),
+            ]),
+          count: vi.fn().mockResolvedValue(3),
+        },
+      });
+      prisma.submissionPostInterviewChange.findMany.mockResolvedValue([
+        { submissionId: 'sub-1', note: 'HR liked the trial' },
+        { submissionId: 'sub-3', note: null },
+      ]);
+      const page = await service(prisma).list(caller(), {
+        page: 1,
+        pageSize: 20,
+      } as ListInterviewsQuery);
+      expect(
+        prisma.submissionPostInterviewChange.findMany,
+      ).toHaveBeenCalledWith({
+        where: { submissionId: { in: ['sub-1', 'sub-3'] } },
+        distinct: ['submissionId'],
+        orderBy: [
+          { submissionId: 'asc' },
+          { createdAt: 'desc' },
+          { id: 'desc' },
+        ],
+        select: { submissionId: true, note: true },
+      });
+      expect(page.items.map((i) => i.submission.postInterviewNote)).toEqual([
+        'HR liked the trial',
+        null,
+        null,
+      ]);
+    });
+
+    it('reads no post-interview note when no row on the page has an outcome', async () => {
+      const row = fullRow('iv-1', null);
+      const prisma = listPrisma({
+        interview: {
+          findFirst: vi.fn().mockResolvedValue({
+            ...row,
+            submission: { ...row.submission, postInterviewStatus: null },
+          }),
+        },
+      });
+      const out = await service(prisma).findOne(caller(), 'iv-1');
+      expect(out.submission.postInterviewNote).toBeNull();
+      expect(
+        prisma.submissionPostInterviewChange.findMany,
+      ).not.toHaveBeenCalled();
     });
 
     it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
@@ -3005,7 +3085,7 @@ describe('tallyBreakdown: ties and folding', () => {
 });
 
 describe('lineupWhere: the kept history at the day boundary', () => {
-  const status = { in: ['SCHEDULED', 'NO_SHOW'] };
+  const status = { in: ['SCHEDULED', 'NO_SHOW', 'COMPLETED'] };
   const todayStart = new Date('2026-12-06T00:00:00.000Z');
   const rule = { ...DEFAULT_LINEUP_RULE, todayStart };
   const fresh = (r: object) => ({
@@ -3322,5 +3402,87 @@ describe('interviewPhaseWhere and preAttendanceWhere (T-2470)', () => {
     expect(prisma.interview.count.mock.calls[0]?.[0].where).toEqual(
       findMany.where,
     );
+  });
+});
+
+describe('the line-up sheet keeps attended rounds (T-2469, D-22469)', () => {
+  const listPrisma = () => ({
+    interview: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+    },
+    interviewChange: { findMany: vi.fn().mockResolvedValue([]) },
+    submissionPostInterviewChange: { findMany: vi.fn().mockResolvedValue([]) },
+    $transaction: vi
+      .fn()
+      .mockImplementation(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+  });
+  const withSetting = (prisma: object, lineupStatuses: string | undefined) =>
+    new InterviewsService(
+      prisma as unknown as PrismaService,
+      {
+        get: vi
+          .fn()
+          .mockImplementation(async (key: string) =>
+            key === 'interviews.lineupStatuses'
+              ? (lineupStatuses ??
+                APP_SETTINGS['interviews.lineupStatuses'].default)
+              : true,
+          ),
+      } as unknown as AppSettingsService,
+      { send: vi.fn() } as unknown as SelectedConfirmationService,
+    );
+
+  it('defaults the line-up statuses to Scheduled, No show and Completed', () => {
+    expect(APP_SETTINGS['interviews.lineupStatuses'].default).toBe(
+      'openAndCompleted',
+    );
+    expect(DEFAULT_LINEUP_RULE.statuses).toEqual([
+      'SCHEDULED',
+      'NO_SHOW',
+      'COMPLETED',
+    ]);
+  });
+
+  it('lists a round marked Completed today on the Fresh sheet under the default setting', async () => {
+    const prisma = listPrisma();
+    const today = indiaDay(new Date());
+    await withSetting(prisma, undefined).list(caller('TL'), {
+      page: 1,
+      pageSize: 20,
+      lineup: 'FRESH',
+      from: today,
+      to: today,
+    } as ListInterviewsQuery);
+    const where = prisma.interview.findMany.mock.calls[0]?.[0].where;
+    const range = {
+      gte: indiaDayStart(today),
+      lt: indiaDayStart(addDays(today, 1)),
+    };
+    expect(where.AND).toEqual([
+      interviewScope(caller('TL')),
+      { submission: LIVE_SUBMISSION },
+      {
+        status: { in: ['SCHEDULED', 'NO_SHOW', 'COMPLETED'] },
+        OR: [
+          { originalScheduledAt: range },
+          { originalScheduledAt: null, scheduledAt: range },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps an agency that chose Scheduled and No show to its choice', async () => {
+    const prisma = listPrisma();
+    const today = indiaDay(new Date());
+    await withSetting(prisma, 'open').list(caller('TL'), {
+      page: 1,
+      pageSize: 20,
+      lineup: 'RESCHEDULED',
+      from: today,
+      to: today,
+    } as ListInterviewsQuery);
+    const where = prisma.interview.findMany.mock.calls[0]?.[0].where;
+    expect(where.AND[2].status).toEqual({ in: ['SCHEDULED', 'NO_SHOW'] });
   });
 });
