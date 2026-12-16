@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAskReplacementDays, clientDisplayName, CONFIDENTIAL_CLIENT_LABEL, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT, REQUIREMENT_FEE_FIELD, REQUIREMENT_FEE_ROLES, requirementFeeBasisOptionLabel, requirementFeeBasisPhrase } from "./requirements.js";
+import { canAskReplacementDays, clientDisplayName, CONFIDENTIAL_CLIENT_LABEL, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, canSeeRequirementTerms, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT, REQUIREMENT_FEE_FIELD, REQUIREMENT_FEE_ROLES, REQUIREMENT_TERMS_ROLES, requirementFeeBasisOptionLabel, requirementFeeBasisPhrase } from "./requirements.js";
 
 describe("requirementFeeBasisPhrase (T-2323)", () => {
   it("uses the job's basis, else the client's, else annual CTC", () => {
@@ -63,6 +63,30 @@ describe("replacement days override (T-1746, D-2360)", () => {
     expect(canSeeReplacementDays(role)).toBe(sees);
     expect(canAskReplacementDays(role)).toBe(asks);
     expect(canDecideReplacementDays(role)).toBe(decides);
+  });
+});
+
+describe("requirement terms (T-2477, D-22475)", () => {
+  it.each<[Role, boolean]>([
+    ["BOSS", true],
+    ["MANAGER", true],
+    ["TL", false],
+    ["RECRUITER", false],
+    ["ACCOUNTS", true],
+  ])("%s sees payment and replacement days; fee %s", (role, fee) => {
+    expect(canSeeRequirementTerms(role)).toBe(true);
+    expect(canSeeRequirementFee(role)).toBe(fee);
+  });
+
+  it("covers every role and agrees with REQUIREMENT_TERMS_ROLES", () => {
+    expect(ROLES.filter(canSeeRequirementTerms)).toEqual([...ROLES]);
+    for (const role of ROLES) {
+      expect(canSeeRequirementTerms(role)).toBe((REQUIREMENT_TERMS_ROLES as readonly string[]).includes(role));
+    }
+  });
+
+  it("leaves the joining and request rule alone: a Recruiter still gets no replacement days there", () => {
+    expect(canSeeReplacementDays("RECRUITER")).toBe(false);
   });
 });
 

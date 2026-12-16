@@ -203,7 +203,19 @@ export function canSeeReplacementDays(role: Role): boolean {
   return canSeeRequirementFee(role) || canAskReplacementDays(role);
 }
 
-/** Who decides a Team Lead's replacement days request; the API narrows a Manager to the client's Manager. */
+/**
+ * Roles that read a requirement's terms: its payment days (`paymentTermsDays`, else the client's `creditDays`) and its
+ * replacement days (T-2477, D-22475 line 8). Every staff role that can read the requirement sees them, so a Team Lead
+ * or Recruiter can tell a candidate's partner the terms. The fee stays with `REQUIREMENT_FEE_ROLES`, and so do writes.
+ * Joining responses and replacement days requests still follow `canSeeReplacementDays`.
+ */
+export const REQUIREMENT_TERMS_ROLES = ["BOSS", "MANAGER", "TL", "RECRUITER", "ACCOUNTS"] as const satisfies readonly Role[];
+
+export function canSeeRequirementTerms(role: Role): boolean {
+  return REQUIREMENT_TERMS_ROLES.some((r) => r === role);
+}
+
+/** Who decides a Team Lead's replacement days request;the API narrows a Manager to the client's Manager. */
 export const REPLACEMENT_DAYS_DECIDE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
 
 export function canDecideReplacementDays(role: Role): boolean {

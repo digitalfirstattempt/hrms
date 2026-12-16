@@ -6,7 +6,7 @@ import {
   CLIENT_NOT_APPROVED_FOR_REQUIREMENT,
   canSeeRequirementFee,
   canSeeRequirementHistory,
-  canSeeReplacementDays,
+  canSeeRequirementTerms,
   canDecideRequirementCommercial,
   type RequirementApprovalStatus,
   type RequirementCommercialStatus,
@@ -193,11 +193,13 @@ const REQUIREMENT_SELECT = {
 
 /**
  * What this caller may read about a requirement: `REQUIREMENT_SELECT`, plus `feePaise` for
- * `REQUIREMENT_FEE_ROLES` only (T-206, D-022). Not selected means the key is absent from the
- * response. Every requirement response uses it.
+ * `REQUIREMENT_FEE_ROLES` only (T-206, D-022), and the terms (payment days, the client's credit days,
+ * replacement days) for `REQUIREMENT_TERMS_ROLES` (T-2477, D-22475 line 8). Not selected means the key
+ * is absent from the response. Every requirement response uses it.
  */
 export function requirementSelect(caller: Pick<Caller, 'role'>) {
   const fee = canSeeRequirementFee(caller.role);
+  const terms = canSeeRequirementTerms(caller.role);
   return {
     ...REQUIREMENT_SELECT,
     // The client's sourcing fee and the basis it is a share of (T-2321): fee roles only, like the fee.
@@ -219,8 +221,8 @@ export function requirementSelect(caller: Pick<Caller, 'role'>) {
         sourcingFeeBasisPoints: fee,
         sourcingFeeCtcBasis: fee,
         feeCtcBasis: fee,
-        // The client's credit days, the fallback of the job's payment terms (T-2466): fee roles only, like the terms.
-        creditDays: fee,
+        // The client's credit days, the fallback of the job's payment terms (T-2466): every reader, like the terms (T-2477).
+        creditDays: terms,
       },
     },
     feePaise: fee,
@@ -228,11 +230,12 @@ export function requirementSelect(caller: Pick<Caller, 'role'>) {
     // The rest of the fee override and its approval (T-2151, D-2451): fee roles only, like the fee.
     feeCtcBasis: fee,
     feeSlabs: fee,
-    paymentTermsDays: fee,
     commercialStatus: fee,
     commercialNote: fee,
-    // A Team Lead reads the days too: they ask to change them (T-1746, D-2360).
-    replacementDays: canSeeReplacementDays(caller.role),
+    // The requirement's terms (T-2477, D-22475 line 8): every role that reads the requirement sees its payment days
+    // and replacement days. Writes stay with fee roles (`assertCommercialsAllowed`); a Team Lead asks (T-1746).
+    paymentTermsDays: terms,
+    replacementDays: terms,
   } satisfies Prisma.RequirementSelect;
 }
 

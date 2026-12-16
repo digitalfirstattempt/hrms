@@ -81,7 +81,7 @@ export class RequirementFeeClientSummary extends RequirementClientSummary {
   @ApiPropertyOptional({ enum: CLIENT_FEE_CTC_BASES, nullable: true })
   feeCtcBasis?: ClientFeeCtcBasis | null;
 
-  /** Days after the invoice date the client's invoices fall due; null = the agency default. Fee roles only (T-2466). */
+  /** Days after the invoice date the client's invoices fall due; null = the agency default (T-2466). Every role that reads the requirement sees it, as the fallback of its payment days (T-2477, D-22475). */
   @ApiPropertyOptional({ type: 'integer', nullable: true })
   creditDays?: number | null;
 }
@@ -248,7 +248,7 @@ export class RequirementResponse {
   @ApiPropertyOptional({ type: 'integer', nullable: true })
   feePercentBp?: number | null;
 
-  /** Days a replacement is promised for; also the deadline of a new replacement case (T-1746). Fee roles and Team Leads only; absent for others. */
+  /** Days a replacement is promised for; also the deadline of a new replacement case (T-1746). Every role that reads the requirement sees it (T-2477, D-22475); only fee roles set it. */
   @ApiPropertyOptional({ type: 'integer', nullable: true })
   replacementDays?: number | null;
 
@@ -260,7 +260,7 @@ export class RequirementResponse {
   @ApiPropertyOptional({ type: [FeeSlabBody], nullable: true })
   feeSlabs?: FeeSlabBody[] | null;
 
-  /** Days after the invoice date the JD's invoice is due; null = the client's credit days. Fee roles only. */
+  /** Days after the invoice date the JD's invoice is due; null = the client's credit days. Every role that reads the requirement sees it (T-2477, D-22475); only fee roles set it, and the fee stays with fee roles. */
   @ApiPropertyOptional({ type: 'integer', nullable: true })
   paymentTermsDays?: number | null;
 

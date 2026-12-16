@@ -110,7 +110,34 @@ describe('requirementSelect (T-206)', () => {
         sourcingFeeBasisPoints: fee,
         sourcingFeeCtcBasis: fee,
         feeCtcBasis: fee,
-        creditDays: fee,
+        // The client's credit days are a requirement term: every reader (T-2477, D-22475).
+        creditDays: true,
+      });
+    },
+  );
+
+  it.each<Role>([...ROLES])(
+    'selects payment days and replacement days for every role, the fee override only for fee roles (T-2477): %s',
+    (role) => {
+      const fee = ['BOSS', 'MANAGER', 'ACCOUNTS'].includes(role);
+      const select = requirementSelect({ role });
+      expect(select.paymentTermsDays).toBe(true);
+      expect(select.replacementDays).toBe(true);
+      expect(select.client.select.creditDays).toBe(true);
+      expect({
+        feePaise: select.feePaise,
+        feePercentBp: select.feePercentBp,
+        feeCtcBasis: select.feeCtcBasis,
+        feeSlabs: select.feeSlabs,
+        commercialStatus: select.commercialStatus,
+        commercialNote: select.commercialNote,
+      }).toEqual({
+        feePaise: fee,
+        feePercentBp: fee,
+        feeCtcBasis: fee,
+        feeSlabs: fee,
+        commercialStatus: fee,
+        commercialNote: fee,
       });
     },
   );
@@ -695,6 +722,21 @@ describe('RequirementsService rules', () => {
         service.update(caller('TL'), id(20), { paymentTermsDays: 30 }),
       ).rejects.toThrow(ForbiddenException);
     });
+
+    it.each<[Role, Record<string, number>]>([
+      ['TL', { replacementDays: 45 }],
+      ['RECRUITER', { paymentTermsDays: 30 }],
+      ['RECRUITER', { replacementDays: 45 }],
+    ])(
+      'a %s reads the terms but may not change them (403, T-2477): %o',
+      async (role, fields) => {
+        prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+        await expect(
+          service.update(caller(role), id(20), fields),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.requirement.update).not.toHaveBeenCalled();
+      },
+    );
 
     describe('decideCommercial', () => {
       const pending = {
