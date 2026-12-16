@@ -122,6 +122,8 @@ export type JoinedRow = {
   phone: string;
   location: string;
   referenceRemark: string;
+  /** The vendor's own remark (T-2480), its own column next to the reference remark (T-2484). */
+  vendorRemark: string;
   managerRemark: string;
 };
 
@@ -146,6 +148,7 @@ export function joinedRow(joining: Joining): JoinedRow {
     phone: joining.candidatePhone ?? "—",
     location: joining.candidateLocation ?? "—",
     referenceRemark: joining.referenceRemark ?? "—",
+    vendorRemark: joining.vendorRemark?.trim() ? joining.vendorRemark : "—",
     managerRemark: joining.managerRemark ?? "—",
   };
 }

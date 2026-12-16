@@ -29,8 +29,12 @@ const AGENCY = '00000000-0000-4000-8000-000000000001';
 const as = (role: Role) => ({ agencyId: AGENCY, id: ME, role });
 
 /** A transaction client holding one submission with `outcome`; `updated` is what the guarded write matches. */
-function txMock(outcome: string | null, updated = 1) {
+function txMock(outcome: string | null, updated = 1, locked = true) {
   return {
+    // The row lock of `SubmissionsService.setPostInterview` (T-2484): the outcome read under FOR UPDATE.
+    $queryRaw: vi
+      .fn()
+      .mockResolvedValue(locked ? [{ postInterviewStatus: outcome }] : []),
     submission: {
       findUniqueOrThrow: vi
         .fn()
@@ -195,8 +199,13 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
     stageRequests: [],
   });
 
-  function setup(outcome: string | null = null, found = true) {
-    const tx = txMock(outcome);
+  function setup(
+    outcome: string | null = null,
+    found = true,
+    lockedOutcome: string | null = outcome,
+    locked = true,
+  ) {
+    const tx = txMock(lockedOutcome, 1, locked);
     const prisma = {
       submission: {
         findFirst: vi
@@ -347,8 +356,8 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
     expect(tx.submission.updateMany).not.toHaveBeenCalled();
   });
 
-  it('is a 400 for the outcome it already has, and writes nothing', async () => {
-    const { prisma, service } = setup('SHARED_WITH_CLIENT');
+  it('is a 400 for the outcome it already has, read under the row lock, and writes nothing (T-2484)', async () => {
+    const { tx, service } = setup('SHARED_WITH_CLIENT');
     await expect(
       service.setPostInterview(as('MANAGER'), SUBMISSION, {
         status: 'SHARED_WITH_CLIENT',
@@ -358,7 +367,46 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
         'This candidate is already at Shared with client.',
       ),
     );
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    const [strings, value] = tx.$queryRaw.mock.calls[0] as [string[], string];
+    const sql = strings.join('?');
+    expect(sql).toContain('FROM "submissions"');
+    expect(sql).toContain('"archivedAt" IS NULL');
+    expect(sql).toContain('FOR UPDATE');
+    expect(value).toBe(SUBMISSION);
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+
+  it('is a 400 when someone set the same outcome after the scope read: the locked row decides (T-2484)', async () => {
+    // The scope read saw Interview done; by the time the lock is held, another request set Shortlisted.
+    const { tx, service } = setup('INTERVIEW_DONE', true, 'SHORTLISTED');
+    await expect(
+      service.setPostInterview(as('TL'), SUBMISSION, {
+        status: 'SHORTLISTED',
+      }),
+    ).rejects.toThrow(
+      new BadRequestException('This candidate is already at Shortlisted.'),
+    );
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('writes when the scope read saw the outcome but the locked row has moved on (T-2484)', async () => {
+    const { tx, service } = setup('SHORTLISTED', true, 'INTERVIEW_DONE');
+    await service.setPostInterview(as('TL'), SUBMISSION, {
+      status: 'SHORTLISTED',
+    });
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.submission.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a 404 when the row was archived before the lock (T-2484)', async () => {
+    const { tx, service } = setup('INTERVIEW_DONE', true, null, false);
+    await expect(
+      service.setPostInterview(as('MANAGER'), SUBMISSION, {
+        status: 'SHORTLISTED',
+      }),
+    ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
   });
 
   it('filters the list by the outcome next to the scope and the live rule', async () => {

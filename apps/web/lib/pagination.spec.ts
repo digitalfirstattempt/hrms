@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lastPage, pastTheEnd } from "./pagination";
+import { lastPage, pastTheEnd, srNo } from "./pagination";
 
 const empty = { items: [], pageSize: 25 };
 
@@ -34,5 +34,14 @@ describe("pastTheEnd", () => {
 
   it("leaves an empty page that is not past the end alone", () => {
     expect(pastTheEnd({ ...empty, page: 2, total: 50 })).toBeNull();
+  });
+});
+
+describe("srNo (T-2480, T-2484)", () => {
+  it("counts across pages from 1", () => {
+    expect(srNo(1, 20, 0)).toBe(1);
+    expect(srNo(1, 20, 19)).toBe(20);
+    expect(srNo(3, 20, 0)).toBe(41);
+    expect(srNo(2, 1, 0)).toBe(2);
   });
 });

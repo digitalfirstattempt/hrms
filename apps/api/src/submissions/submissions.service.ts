@@ -23,6 +23,7 @@ import {
   canSeeLineupMoney,
   canSetPostInterviewStatus,
   SUBMISSION_STATUS_LABEL,
+  type PostInterviewStatus,
   type Stage,
   type SubmissionOrigin,
 } from '@fa/shared';
@@ -129,8 +130,9 @@ import {
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import {
   IN_FORCE_INVOICE_LINE,
+  billableJoiningIds,
   joiningAmountsOf,
-  joiningFeeTotal,
+  joiningMoneyTotal,
   payoutIncentiveScope,
 } from '../joinings/joinings.service.js';
 import { LIVE_INCENTIVE_STATUSES } from '../joinings/joining-payouts.js';
@@ -397,6 +399,7 @@ export function toTrackerRow(
 const LINEUP_SELECT = {
   id: true,
   stage: true,
+  status: true,
   postInterviewStatus: true,
   updatedAt: true,
   referenceRemark: true,
@@ -464,6 +467,7 @@ export function toLineupRow(
     owner: row.owner,
     vendor,
     stage: row.stage,
+    status: row.status,
     postInterviewStatus: row.postInterviewStatus,
     postInterviewNote: note,
     joiningDate: row.joining ? fromDbDate(row.joining.joiningDate) : null,
@@ -716,10 +720,11 @@ export class SubmissionsService {
    * `GET /submissions/lineups` (T-2471, D-22475 lines 6 and 11): the rows after the interview in the caller's
    * `submissionScope` (`lineupsWhere`), most recently changed first. Every reader gets the joining's DOJ, emp ID and
    * LWD, both remarks, their own payout (the live incentives in `payoutIncentiveScope`) and the payment days; the Owner
-   * and Managers also get the client fee, the vendor payout, Billed and Replacement (`joiningAmountsOf`, T-2464) and
-   * the fee total over the whole filter (`joiningFeeTotal`, one read capped at `FEE_TOTAL_CAP`; over it no total and
-   * `clientFeeTotalCapped`, T-2480). Every per-row money read is
-   * bounded by the page's ids.
+   * and Managers also get the client fee, the vendor payout, Billed and Replacement (`joiningAmountsOf`, T-2464),
+   * Billable (`billableJoiningIds`, T-2484) and the fee total over the whole filter, billable joinings only
+   * (`joiningMoneyTotal`, one read capped at `FEE_TOTAL_CAP`; over it no total and `clientFeeTotalCapped`, T-2480,
+   * T-2484). The payout is null when the joining has no live incentive (T-2484). Every per-row money read is bounded by
+   * the page's ids.
    */
   async lineups(
     caller: LineupCaller,
@@ -739,22 +744,24 @@ export class SubmissionsService {
       row.joining ? [row.joining.id] : [],
     );
     const money = canSeeLineupMoney(caller.role);
-    const [notes, amounts, sums, billed, replaced, feeTotal] =
+    const [notes, amounts, sums, billed, replaced, billable, feeTotal] =
       await Promise.all([
         latestPostInterviewNotes(this.prisma, rows),
         money
           ? joiningAmountsOf(this.prisma, this.revisions, caller, joiningIds)
           : Promise.resolve(null),
-        money
-          ? Promise.resolve(new Map<string, number>())
-          : this.ownPayouts(caller, joiningIds),
+        // Every role's payout comes from here, so a joining with no live incentive is null, not 0 (T-2484).
+        this.ownPayouts(caller, joiningIds),
         money ? this.billedOf(rows) : Promise.resolve(new Set<string>()),
         money
           ? this.replacedOf(joiningIds)
           : Promise.resolve(new Set<string>()),
-        // The fee total runs over the whole filter, not only this page (T-2471).
         money
-          ? joiningFeeTotal(this.prisma, this.revisions, caller, {
+          ? billableJoiningIds(this.prisma, joiningIds)
+          : Promise.resolve(new Set<string>()),
+        // The fee total runs over the whole filter, not only this page (T-2471), billable joinings only (T-2484).
+        money
+          ? joiningMoneyTotal(this.prisma, this.revisions, caller, {
               submission: where,
             })
           : Promise.resolve(null),
@@ -766,9 +773,7 @@ export class SubmissionsService {
         ...toLineupRow(row, notes.get(row.id) ?? null),
         ...shapeLineupMoney(caller.role, {
           hasJoining: jid !== null,
-          incentivePaise: a
-            ? a.incentivePaise
-            : ((jid ? sums.get(jid) : 0) ?? 0),
+          incentivePaise: jid ? (sums.get(jid) ?? null) : null,
           paymentTermsDays: row.requirement.paymentTermsDays,
           clientCreditDays: row.requirement.client.creditDays,
           clientFeePaise: a?.clientFeePaise ?? null,
@@ -778,6 +783,7 @@ export class SubmissionsService {
               : null,
           billed: billed.has(row.id),
           replacement: jid !== null && replaced.has(jid),
+          billable: jid !== null && billable.has(jid),
         }),
       };
     });
@@ -791,7 +797,7 @@ export class SubmissionsService {
         : feeTotal.capped
           ? { clientFeeTotalCapped: true }
           : {
-              clientFeeTotalPaise: feeTotal.totalPaise,
+              clientFeeTotalPaise: feeTotal.clientFeePaise,
               clientFeeTotalCapped: false,
             }),
     };
@@ -1507,7 +1513,7 @@ export class SubmissionsService {
 
   /**
    * Sets the post-interview outcome by hand (T-2469, D-22469): HR select, Shortlisted, Shared with client, or any
-   * other outcome as a correction. Held to `submissionWriteScope` (404 outside it); the same outcome again is a 400.
+   * other outcome as a correction. Held to `submissionWriteScope` (404 outside it); the same outcome again is a 400, read under a row lock (T-2484).
    * Never moves the stage or the status within it; `setPostInterviewStatus` logs from, to, who and the note. Selected and
    * Rejected need a role that moves to Selected without approval: a Recruiter gets 403 `POST_INTERVIEW_NEEDS_APPROVAL`
    * (T-2479, D-22479).
@@ -1517,7 +1523,7 @@ export class SubmissionsService {
     id: string,
     dto: SetPostInterviewStatusDto,
   ): Promise<SubmissionResponse> {
-    const current = await this.visible(caller, id, true);
+    await this.visible(caller, id, true);
     // Selected and Rejected stand for the stage move, which a Recruiter asks for (T-2479, D-22479).
     if (!canSetPostInterviewStatus(caller.role, dto.status)) {
       throw new ForbiddenException({
@@ -1527,12 +1533,18 @@ export class SubmissionsService {
         code: POST_INTERVIEW_NEEDS_APPROVAL,
       });
     }
-    if (current.postInterviewStatus === dto.status) {
-      throw new BadRequestException(
-        `This candidate is already at ${POST_INTERVIEW_STATUS_LABEL[dto.status]}.`,
-      );
-    }
     await this.prisma.$transaction(async (tx) => {
+      // Row lock: Prisma can't express FOR UPDATE. The same-outcome check reads under it, so two people setting the
+      // same outcome at once get one write and one 400, never two log rows (T-2484).
+      const [locked] = await tx.$queryRaw<
+        { postInterviewStatus: PostInterviewStatus | null }[]
+      >`SELECT "postInterviewStatus" FROM "submissions" WHERE "id" = ${id} AND "archivedAt" IS NULL FOR UPDATE`;
+      if (!locked) throw new NotFoundException(NO_SUBMISSION);
+      if (locked.postInterviewStatus === dto.status) {
+        throw new BadRequestException(
+          `This candidate is already at ${POST_INTERVIEW_STATUS_LABEL[dto.status]}.`,
+        );
+      }
       await setPostInterviewStatus(tx, {
         submissionId: id,
         to: dto.status,

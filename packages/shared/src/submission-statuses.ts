@@ -209,3 +209,33 @@ export function canSeeLineupMoney(role: Role): boolean {
 
 /** The most characters a Lineups remark (by reference or by manager) holds (T-2471). */
 export const LINEUP_REMARK_MAX = 500;
+
+/** What a Lineups row needs to name its outcome (T-2484): the stage, the status within it and the post-interview outcome. */
+export type LineupOutcomeRow = {
+  stage: Stage;
+  status: SubmissionStatus | null;
+  postInterviewStatus: PostInterviewStatus | null;
+};
+
+/** Whether a Lineups row is a candidate who said no (T-2484, Book1 LINEUPS "NOT INTERESTED"): Dropped with status Not interested. */
+export function isLineupNotInterested(row: Pick<LineupOutcomeRow, "stage" | "status">): boolean {
+  return row.stage === "DROPPED" && row.status === "NOT_INTERESTED";
+}
+
+/**
+ * The stage text of a Lineups row (T-2484): "Not interested" for a Dropped row whose status is Not interested, else
+ * `stageLabel` (the caller's own stage name, which may be a custom label).
+ */
+export function lineupStageLabel(row: Pick<LineupOutcomeRow, "stage" | "status">, stageLabel: string): string {
+  return isLineupNotInterested(row) ? SUBMISSION_STATUS_LABEL.NOT_INTERESTED : stageLabel;
+}
+
+/**
+ * The one outcome text of a Lineups row (T-2484; staff and vendor Lineups): "Not interested" for a Dropped row whose
+ * status is Not interested (its post-interview outcome is Rejected, D-22469, which would hide why), else the
+ * post-interview outcome, else `stageLabel`.
+ */
+export function lineupOutcomeLabel(row: LineupOutcomeRow, stageLabel: string): string {
+  if (isLineupNotInterested(row)) return SUBMISSION_STATUS_LABEL.NOT_INTERESTED;
+  return row.postInterviewStatus ? POST_INTERVIEW_STATUS_LABEL[row.postInterviewStatus] : stageLabel;
+}

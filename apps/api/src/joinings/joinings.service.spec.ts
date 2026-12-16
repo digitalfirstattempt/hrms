@@ -14,6 +14,7 @@ import {
   vendorPayoutScope,
 } from '../common/data-scope.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
+import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import type { OnboardingPerson } from '../clients/onboarding-owner.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
@@ -33,7 +34,10 @@ import {
   AMOUNTS_FEE_SELECT,
   FEE_TOTAL_CAP,
   IN_FORCE_INVOICE_LINE,
-  joiningFeeTotal,
+  joiningMoneyTotal,
+  moneyTotalFields,
+  billableJoiningIds,
+  BILLABLE_JOINING,
   payoutIncentiveScope,
   payoutVendorScope,
   dateFilter,
@@ -176,6 +180,7 @@ const joiningRow = (
     },
     referenceRemark: null as string | null,
     managerRemark: null as string | null,
+    vendorRemark: null as string | null,
     stageChanges: [],
     _count: { stageChanges: 0 },
   },
@@ -1944,7 +1949,17 @@ describe('JoiningsService.list: the Dropped tab (T-2362)', () => {
       caller('BOSS'),
       query({ dropped: true }),
     );
-    expect(page).toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
+    // The Owner also gets the filter totals (T-2484): zero for a filter with no billable joining.
+    expect(page).toEqual({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 20,
+      clientFeeTotalPaise: 0,
+      vendorPayoutTotalPaise: 0,
+      recruiterPayoutTotalPaise: 0,
+      moneyTotalCapped: false,
+    });
     expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
     expect(prisma.replacementCase.findMany).not.toHaveBeenCalled();
     expect(prisma.incentive.findMany).not.toHaveBeenCalled();
@@ -1961,7 +1976,16 @@ describe('JoiningsService.list: the Dropped tab (T-2362)', () => {
       skip: 160,
       take: 20,
     });
-    expect(page).toEqual({ items: [], total: 3, page: 9, pageSize: 20 });
+    expect(page).toEqual({
+      items: [],
+      total: 3,
+      page: 9,
+      pageSize: 20,
+      clientFeeTotalPaise: 0,
+      vendorPayoutTotalPaise: 0,
+      recruiterPayoutTotalPaise: 0,
+      moneyTotalCapped: false,
+    });
   });
 });
 
@@ -3042,14 +3066,23 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
     },
   });
 
+  /**
+   * A list read answering each `joining.findMany` by its shape: the filter total (`take` the cap plus one, T-2484), the
+   * page's fee rows (`AMOUNTS_FEE_SELECT` by id) and the page itself.
+   */
   function page(
     rows: ReturnType<typeof rowOf>[],
     fees: ReturnType<typeof feeRow>[],
+    totals: ReturnType<typeof feeRow>[] = [],
   ) {
     const m = mock();
-    m.prisma.joining.findMany
-      .mockResolvedValueOnce(rows)
-      .mockResolvedValueOnce(fees);
+    m.prisma.joining.findMany.mockImplementation(
+      async (args: { select: unknown; take?: number }) => {
+        if (args.take === FEE_TOTAL_CAP + 1) return totals;
+        if (args.select === AMOUNTS_FEE_SELECT) return fees;
+        return rows;
+      },
+    );
     return m;
   }
 
@@ -3062,8 +3095,9 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
       );
       const fees = revisions();
       await service(prisma, fees).list(caller(role), query);
-      expect(prisma.joining.findMany).toHaveBeenCalledTimes(2);
-      expect(prisma.joining.findMany.mock.calls[1]?.[0]).toEqual({
+      // The page, its fee rows and the filter total (T-2484).
+      expect(prisma.joining.findMany).toHaveBeenCalledTimes(3);
+      expect(prisma.joining.findMany).toHaveBeenCalledWith({
         where: { id: { in: [JOINING, OTHER] } },
         select: AMOUNTS_FEE_SELECT,
       });
@@ -3171,14 +3205,78 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
     },
   );
 
-  it('reads no amounts for an empty page', async () => {
+  it('reads no amounts for an empty page (only the filter total, T-2484)', async () => {
     const { prisma } = mock();
     const fees = revisions();
     await service(prisma, fees).list(caller('BOSS'), query);
-    expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.joining.findMany).toHaveBeenCalledTimes(2);
+    expect(prisma.joining.findMany.mock.calls[1]?.[0]).toMatchObject({
+      take: FEE_TOTAL_CAP + 1,
+    });
     expect(prisma.incentive.groupBy).not.toHaveBeenCalled();
     expect(fees.applyInForce).not.toHaveBeenCalled();
   });
+
+  it.each<Role>(['BOSS', 'MANAGER', 'ACCOUNTS'])(
+    'a %s gets the money totals over the whole filter, billable joinings only (T-2484)',
+    async (role) => {
+      const { prisma } = page(
+        [rowOf(JOINING)],
+        [feeRow(JOINING)],
+        [feeRow(JOINING), feeRow(OTHER, { clientFeePaise: 2_000_000 })],
+      );
+      prisma.vendorPayout.findMany.mockResolvedValue([
+        { joiningId: OTHER, amountPaise: 300_000, adjustmentPaise: 0 },
+      ]);
+      prisma.incentive.groupBy.mockResolvedValue([
+        { joiningId: JOINING, _sum: { amountPaise: 100_000 } },
+      ]);
+      const q = { ...query, clientId: OTHER } as ListJoiningsQuery;
+      const res = await service(prisma).list(caller(role), q);
+      expect(prisma.joining.findMany).toHaveBeenCalledWith({
+        where: { AND: [joiningsWhere(caller(role), q), BILLABLE_JOINING] },
+        select: AMOUNTS_FEE_SELECT,
+        orderBy: { id: 'asc' },
+        take: FEE_TOTAL_CAP + 1,
+      });
+      expect(res).toMatchObject({
+        clientFeeTotalPaise: 7_000_000,
+        vendorPayoutTotalPaise: 300_000,
+        recruiterPayoutTotalPaise: 100_000,
+        moneyTotalCapped: false,
+      });
+    },
+  );
+
+  it('sends only moneyTotalCapped over the cap, never a partial sum (T-2484)', async () => {
+    const { prisma } = page(
+      [rowOf(JOINING)],
+      [feeRow(JOINING)],
+      Array.from({ length: FEE_TOTAL_CAP + 1 }, (_, i) => feeRow(`j-${i}`)),
+    );
+    const res = await service(prisma).list(caller('MANAGER'), query);
+    expect(res.moneyTotalCapped).toBe(true);
+    expect('clientFeeTotalPaise' in res).toBe(false);
+    expect('vendorPayoutTotalPaise' in res).toBe(false);
+    expect('recruiterPayoutTotalPaise' in res).toBe(false);
+  });
+
+  it.each<Role>(['TL', 'RECRUITER'])(
+    'a %s gets no money total keys and no total read (T-2484)',
+    async (role) => {
+      const { prisma } = page([rowOf(JOINING)], []);
+      const res = await service(prisma).list(caller(role), query);
+      for (const key of [
+        'clientFeeTotalPaise',
+        'vendorPayoutTotalPaise',
+        'recruiterPayoutTotalPaise',
+        'moneyTotalCapped',
+      ]) {
+        expect(key in res).toBe(false);
+      }
+      expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('findOne gives the amounts of the one joining', async () => {
     const { prisma } = mock();
@@ -3191,7 +3289,7 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
   });
 });
 
-describe('joiningFeeTotal (T-2471, T-2480: the Lineups fee total over the filter, capped)', () => {
+describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals over the filter, capped)', () => {
   const WHERE = { submission: { ownerId: 'deepa' } };
   /** A joining priced from its client's flat fee, no JD fee and no snapshot. */
   const feeRow = (
@@ -3233,6 +3331,19 @@ describe('joiningFeeTotal (T-2471, T-2480: the Lineups fee total over the filter
       },
     },
   });
+  /** A total with this fee and no payouts (the mocks read none unless a test sets them). */
+  const fee = (clientFeePaise: number) => ({
+    clientFeePaise,
+    vendorPayoutPaise: 0,
+    recruiterPayoutPaise: 0,
+    capped: false,
+  });
+  const CAPPED = {
+    clientFeePaise: null,
+    vendorPayoutPaise: null,
+    recruiterPayoutPaise: null,
+    capped: true,
+  };
   const ids = (n: number) =>
     Array.from({ length: n }, (_, i) => `j-${String(i).padStart(4, '0')}`);
   const total = (
@@ -3240,7 +3351,7 @@ describe('joiningFeeTotal (T-2471, T-2480: the Lineups fee total over the filter
     f: ReturnType<typeof revisions>,
     role: Role = 'BOSS',
   ) =>
-    joiningFeeTotal(
+    joiningMoneyTotal(
       prisma as unknown as PrismaService,
       f as unknown as FeeRevisionsService,
       caller(role),
@@ -3268,10 +3379,7 @@ describe('joiningFeeTotal (T-2471, T-2480: the Lineups fee total over the filter
       const { prisma } = mock();
       prisma.joining.findMany.mockResolvedValue([]);
       const f = revisions();
-      expect(await total(prisma, f, role)).toEqual({
-        totalPaise: 0,
-        capped: false,
-      });
+      expect(await total(prisma, f, role)).toEqual(fee(0));
       expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
       expect(f.applyInForce).not.toHaveBeenCalled();
     },
@@ -3285,13 +3393,10 @@ describe('joiningFeeTotal (T-2471, T-2480: the Lineups fee total over the filter
       feeRow('j-3', 'cl-1', 5_000_000),
     ]);
     const f = revisions();
-    expect(await total(prisma, f)).toEqual({
-      totalPaise: 10_000_000,
-      capped: false,
-    });
+    expect(await total(prisma, f)).toEqual(fee(10_000_000));
     expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
     expect(prisma.joining.findMany).toHaveBeenCalledWith({
-      where: WHERE,
+      where: { AND: [WHERE, BILLABLE_JOINING] },
       select: AMOUNTS_FEE_SELECT,
       orderBy: { id: 'asc' },
       take: FEE_TOTAL_CAP + 1,
@@ -3314,10 +3419,7 @@ describe('joiningFeeTotal (T-2471, T-2480: the Lineups fee total over the filter
     prisma.joining.findMany.mockResolvedValue(
       ids(FEE_TOTAL_CAP).map((id) => feeRow(id, 'cl-1', 100)),
     );
-    expect(await total(prisma, revisions())).toEqual({
-      totalPaise: FEE_TOTAL_CAP * 100,
-      capped: false,
-    });
+    expect(await total(prisma, revisions())).toEqual(fee(FEE_TOTAL_CAP * 100));
   });
 
   it.each<Role>(['BOSS', 'MANAGER'])(
@@ -3328,10 +3430,7 @@ describe('joiningFeeTotal (T-2471, T-2480: the Lineups fee total over the filter
         ids(FEE_TOTAL_CAP + 1).map((id) => feeRow(id, 'cl-1', 100)),
       );
       const f = revisions();
-      expect(await total(prisma, f, role)).toEqual({
-        totalPaise: null,
-        capped: true,
-      });
+      expect(await total(prisma, f, role)).toEqual(CAPPED);
       expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
       expect(f.applyInForce).not.toHaveBeenCalled();
     },
@@ -3340,15 +3439,9 @@ describe('joiningFeeTotal (T-2471, T-2480: the Lineups fee total over the filter
   it('a single joining totals its own fee; a fee of zero totals zero', async () => {
     const { prisma } = mock();
     prisma.joining.findMany.mockResolvedValueOnce([feeRow('j-1', 'cl-1', 1)]);
-    expect(await total(prisma, revisions())).toEqual({
-      totalPaise: 1,
-      capped: false,
-    });
+    expect(await total(prisma, revisions())).toEqual(fee(1));
     prisma.joining.findMany.mockResolvedValueOnce([feeRow('j-2', 'cl-1', 0)]);
-    expect(await total(prisma, revisions())).toEqual({
-      totalPaise: 0,
-      capped: false,
-    });
+    expect(await total(prisma, revisions())).toEqual(fee(0));
   });
 
   it('prices on the fee in force that applyInForce sets for every row of the client', async () => {
@@ -3363,7 +3456,7 @@ describe('joiningFeeTotal (T-2471, T-2480: the Lineups fee total over the filter
         return new Map();
       },
     );
-    expect(await total(prisma, f)).toEqual({ totalPaise: 900, capped: false });
+    expect(await total(prisma, f)).toEqual(fee(900));
     expect(f.applyInForce).toHaveBeenCalledTimes(1);
   });
 
@@ -3375,6 +3468,136 @@ describe('joiningFeeTotal (T-2471, T-2480: the Lineups fee total over the filter
     const f = revisions();
     await total(prisma, f);
     expect(f.applyInForce.mock.calls[0]?.[1]).toBe('2027-01-01');
+  });
+
+  it('counts only billable joinings: Joined, or dropped outside the replacement period (D-22470)', () => {
+    // The one definition: a drop inside the period has a case that is not the drop-day-correction cancel, so it fails
+    // `DROPPED_OUTSIDE_PERIOD_JOINING`; a scheduled joining is not at Joined. A Selected row has no joining at all.
+    expect(BILLABLE_JOINING).toEqual({
+      OR: [JOINED_JOINING, DROPPED_OUTSIDE_PERIOD_JOINING],
+    });
+    expect(DROPPED_OUTSIDE_PERIOD_JOINING).toMatchObject({
+      droppedOn: { not: null },
+      replacementCases: { every: { status: 'CANCELLED' } },
+    });
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER', 'ACCOUNTS'])(
+    'a %s gets the vendor payout and recruiter payout of the same joinings, read once each in its payout scope',
+    async (role) => {
+      const { prisma } = mock();
+      prisma.joining.findMany.mockResolvedValue([
+        feeRow('j-1', 'cl-1', 5_000_000),
+        feeRow('j-2', 'cl-1', 2_000_000),
+      ]);
+      prisma.vendorPayout.findMany.mockResolvedValue([
+        { joiningId: 'j-1', amountPaise: 1_000_000, adjustmentPaise: -50_000 },
+        { joiningId: 'j-2', amountPaise: 400_000, adjustmentPaise: 0 },
+      ]);
+      prisma.incentive.groupBy.mockResolvedValue([
+        { joiningId: 'j-1', _sum: { amountPaise: 150_000 } },
+        { joiningId: 'j-2', _sum: { amountPaise: null } },
+      ]);
+      expect(await total(prisma, revisions(), role)).toEqual({
+        clientFeePaise: 7_000_000,
+        vendorPayoutPaise: 1_350_000,
+        recruiterPayoutPaise: 150_000,
+        capped: false,
+      });
+      expect(prisma.vendorPayout.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { joiningId: { in: ['j-1', 'j-2'] } },
+            { status: { not: 'CANCELLED' } },
+            payoutVendorScope(caller(role)),
+          ],
+        },
+        distinct: ['joiningId'],
+        orderBy: [{ joiningId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        select: { joiningId: true, amountPaise: true, adjustmentPaise: true },
+      });
+      expect(prisma.incentive.groupBy).toHaveBeenCalledWith({
+        by: ['joiningId'],
+        where: {
+          AND: [
+            { joiningId: { in: ['j-1', 'j-2'] } },
+            { status: { in: ['PENDING', 'APPROVED', 'PAID'] } },
+            payoutIncentiveScope(caller(role)),
+          ],
+        },
+        _sum: { amountPaise: true },
+      });
+    },
+  );
+
+  it('reads no payout over the cap or with no joining', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValueOnce([]);
+    expect(await total(prisma, revisions())).toEqual(fee(0));
+    prisma.joining.findMany.mockResolvedValueOnce(
+      ids(FEE_TOTAL_CAP + 1).map((id) => feeRow(id)),
+    );
+    expect(await total(prisma, revisions())).toEqual(CAPPED);
+    expect(prisma.vendorPayout.findMany).not.toHaveBeenCalled();
+    expect(prisma.incentive.groupBy).not.toHaveBeenCalled();
+  });
+});
+
+describe('moneyTotalFields (T-2484)', () => {
+  it('sends no key for a role that may not see the totals', () => {
+    expect(moneyTotalFields(null)).toEqual({});
+  });
+
+  it('sends only the capped flag over the cap', () => {
+    expect(
+      moneyTotalFields({
+        clientFeePaise: null,
+        vendorPayoutPaise: null,
+        recruiterPayoutPaise: null,
+        capped: true,
+      }),
+    ).toEqual({ moneyTotalCapped: true });
+  });
+
+  it('sends the three sums, zeros included, with capped false', () => {
+    expect(
+      moneyTotalFields({
+        clientFeePaise: 0,
+        vendorPayoutPaise: 0,
+        recruiterPayoutPaise: 0,
+        capped: false,
+      }),
+    ).toEqual({
+      clientFeeTotalPaise: 0,
+      vendorPayoutTotalPaise: 0,
+      recruiterPayoutTotalPaise: 0,
+      moneyTotalCapped: false,
+    });
+  });
+});
+
+describe('billableJoiningIds (T-2484)', () => {
+  it('reads nothing with no ids', async () => {
+    const { prisma } = mock();
+    expect(
+      await billableJoiningIds(prisma as unknown as PrismaService, []),
+    ).toEqual(new Set());
+    expect(prisma.joining.findMany).not.toHaveBeenCalled();
+  });
+
+  it('reads the ids under BILLABLE_JOINING once', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([{ id: 'j-1' }]);
+    expect(
+      await billableJoiningIds(prisma as unknown as PrismaService, [
+        'j-1',
+        'j-2',
+      ]),
+    ).toEqual(new Set(['j-1']));
+    expect(prisma.joining.findMany).toHaveBeenCalledWith({
+      where: { AND: [{ id: { in: ['j-1', 'j-2'] } }, BILLABLE_JOINING] },
+      select: { id: true },
+    });
   });
 });
 
@@ -3427,6 +3650,22 @@ describe('JoiningsService.list: number, location and remarks (T-2482, D-22482)',
     expect(page.items[0].managerRemark).toBe('Joined on time');
   });
 
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+    'a %s gets the vendor remark next to the other two, off the nested submission (T-2484)',
+    async (role) => {
+      expect(joiningSelect(caller(role)).submission.select.vendorRemark).toBe(
+        true,
+      );
+      const { prisma } = mock();
+      const row = remarked();
+      row.submission.vendorRemark = 'Candidate confirmed DOJ';
+      prisma.joining.findMany.mockResolvedValue([row]);
+      const page = await service(prisma).list(caller(role), query());
+      expect(page.items[0].vendorRemark).toBe('Candidate confirmed DOJ');
+      expect(page.items[0].submission).not.toHaveProperty('vendorRemark');
+    },
+  );
+
   it('a candidate with no location and no remarks gives nulls', async () => {
     const { prisma } = mock();
     const row = joiningRow();
@@ -3438,6 +3677,7 @@ describe('JoiningsService.list: number, location and remarks (T-2482, D-22482)',
       candidateLocation: null,
       referenceRemark: null,
       managerRemark: null,
+      vendorRemark: null,
     });
   });
 

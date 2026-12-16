@@ -84,7 +84,10 @@ export function lineupsWhere(
 
 /** The money and labels of one Lineups row as the caller may see them (T-2471). */
 export type LineupMoney = {
-  /** The live incentives of the joining in the caller's payout scope (a Recruiter their own); null with no joining. */
+  /**
+   * The live incentives of the joining in the caller's payout scope (a Recruiter their own); null with no joining or
+   * no live incentive (T-2484: no payout is not a payout of ₹0).
+   */
   payoutPaise: number | null;
   /** The job's payment days, else the client's credit days (D-22475 line 8: every reader of the job). */
   paymentTermsDays: number | null;
@@ -92,25 +95,29 @@ export type LineupMoney = {
   vendorPayoutPaise?: number | null;
   billed?: boolean;
   replacement?: boolean;
+  billable?: boolean;
 };
 
 /**
  * Shapes one Lineups row's money for the caller's role (T-2471, D-22475 lines 6 and 11), over `shapeJoiningAmounts`
- * (T-2464). Every role gets its own payout and the payment days. The client fee, the vendor payout, Billed and
- * Replacement are added for `canSeeLineupMoney` (Owner, Manager) only; for any other role the keys are left out,
+ * (T-2464). Every role gets its own payout (null with no live incentive, T-2484) and the payment days. The client fee,
+ * the vendor payout, Billed, Replacement and Billable (T-2484) are added for `canSeeLineupMoney` (Owner, Manager) only; for any other role the keys are left out,
  * never sent as null, so a Recruiter's row has no trace of them.
  */
 export function shapeLineupMoney(
   role: Role,
   pieces: {
     hasJoining: boolean;
-    incentivePaise: number;
+    /** The live incentives summed, or null when the joining has none in the caller's payout scope. */
+    incentivePaise: number | null;
     paymentTermsDays: number | null;
     clientCreditDays: number | null;
     clientFeePaise: number | null;
     vendorPayout: { amountPaise: number; adjustmentPaise: number } | null;
     billed: boolean;
     replacement: boolean;
+    /** The joining is billable (`BILLABLE_JOINING`, T-2484); false with no joining. */
+    billable: boolean;
   },
 ): LineupMoney {
   const amounts = shapeJoiningAmounts({
@@ -118,10 +125,10 @@ export function shapeLineupMoney(
     paymentTermsDays: pieces.paymentTermsDays,
     clientCreditDays: pieces.clientCreditDays,
     vendorPayout: pieces.vendorPayout,
-    incentivePaise: pieces.incentivePaise,
+    incentivePaise: pieces.incentivePaise ?? 0,
   });
   const base: LineupMoney = {
-    payoutPaise: pieces.hasJoining ? amounts.incentivePaise : null,
+    payoutPaise: pieces.hasJoining ? pieces.incentivePaise : null,
     paymentTermsDays: amounts.paymentTermsDays,
   };
   if (!canSeeLineupMoney(role)) return base;
@@ -131,6 +138,7 @@ export function shapeLineupMoney(
     vendorPayoutPaise: amounts.vendorPayoutPaise,
     billed: pieces.billed,
     replacement: pieces.replacement,
+    billable: pieces.hasJoining && pieces.billable,
   };
 }
 

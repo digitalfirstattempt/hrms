@@ -137,6 +137,7 @@ describe("the Joined tab (T-2361)", () => {
       candidatePhone: "9876543210",
       candidateLocation: "Pune",
       referenceRemark: "Referred by Deepa",
+      vendorRemark: "DOJ confirmed",
       managerRemark: "On time",
       ...over,
     }) as Joining;
@@ -183,8 +184,14 @@ describe("the Joined tab (T-2361)", () => {
       phone: "9876543210",
       location: "Pune",
       referenceRemark: "Referred by Deepa",
+      vendorRemark: "DOJ confirmed",
       managerRemark: "On time",
     });
+  });
+
+  it("shows a dash for no vendor remark or a blank one (T-2484)", () => {
+    expect(joinedRow(joining({ vendorRemark: null })).vendorRemark).toBe("—");
+    expect(joinedRow(joining({ vendorRemark: "   " })).vendorRemark).toBe("—");
   });
 
   it("shows a dash for a missing EMP ID, CTC, replacement period and confirmation", () => {

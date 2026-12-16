@@ -208,6 +208,10 @@ export class JoiningResponse {
   @ApiProperty({ type: String, nullable: true })
   managerRemark: string | null;
 
+  /** The vendor's own remark on the submission, written in the vendor portal (T-2480, T-2484); null when none. */
+  @ApiProperty({ type: String, nullable: true })
+  vendorRemark: string | null;
+
   /** True when the candidate was moved to Joined and then to Dropped. */
   @ApiProperty()
   droppedAfterJoining: boolean;
@@ -325,6 +329,28 @@ export class JoiningPage implements Page<JoiningResponse> {
 
   @ApiProperty()
   pageSize: number;
+
+  /**
+   * The client fee of every billable joining of the filter (T-2484, D-22484: Joined, or dropped outside the replacement
+   * period), not only this page, integer paise. Sent to `JOINING_PAYOUT_ALL_ROLES` only; left out over the cap.
+   */
+  @ApiPropertyOptional({ type: 'integer' })
+  clientFeeTotalPaise?: number;
+
+  /** The latest live vendor payout (amount plus adjustment) of the same joinings, integer paise; left out like the fee. */
+  @ApiPropertyOptional({ type: 'integer' })
+  vendorPayoutTotalPaise?: number;
+
+  /** The live incentives (recruiter payout) of the same joinings in the caller's payout scope, integer paise. */
+  @ApiPropertyOptional({ type: 'integer' })
+  recruiterPayoutTotalPaise?: number;
+
+  /**
+   * True when more than `FEE_TOTAL_CAP` billable joinings match, so no total is sent (never a partial sum). Left out,
+   * with the totals, for a role that may not see them.
+   */
+  @ApiPropertyOptional()
+  moneyTotalCapped?: boolean;
 }
 
 /** One row of a joining's change log: who set or moved the date, from what to what. */
