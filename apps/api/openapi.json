@@ -15591,6 +15591,14 @@
             }
           },
           {
+            "name": "inPipeline",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "lastOutcome",
             "required": false,
             "in": "query",
@@ -66778,6 +66786,9 @@
                 "$ref": "#/components/schemas/CandidateLatestSubmission"
               }
             ]
+          },
+          "inPipeline": {
+            "type": "boolean"
           }
         },
         "required": [

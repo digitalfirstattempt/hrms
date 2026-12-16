@@ -274,6 +274,10 @@ export class CandidateResponse {
   /** Only in the list (`GET /candidates`, T-2467): the newest live submission the caller can see; null when none. */
   @ApiPropertyOptional({ type: CandidateLatestSubmission, nullable: true })
   latestSubmission?: CandidateLatestSubmission | null;
+
+  /** Only in the list (`GET /candidates`, T-2476): a live submission the caller can see is not Dropped or Joined. */
+  @ApiPropertyOptional({ type: Boolean })
+  inPipeline?: boolean;
 }
 
 export class CandidatePage implements Page<CandidateResponse> {
