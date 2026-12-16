@@ -3,7 +3,7 @@ import type { PartnerCandidateDetails } from './dto/submission.response.js';
 
 /**
  * The candidate profile the Partner applications list shows (T-2481, Book1 Partner application sheet): location,
- * qualification, experience, current company and CTC. Read apart from the submission select, which every submission
+ * qualification, industry, experience, current company and CTC. Read apart from the submission select, which every submission
  * response shares (more candidate columns there would ride on every list, and its type is already near the API
  * typecheck's heap limit). Bounded by the page: one read by the ids of rows already read in scope, none for an empty
  * page.
@@ -21,6 +21,7 @@ export async function partnerCandidateDetails(
         select: {
           currentLocation: true,
           education: true,
+          sector: true,
           experienceMonths: true,
           currentCompany: true,
           currentCtcPaise: true,
@@ -34,6 +35,7 @@ export async function partnerCandidateDetails(
       {
         location: candidate.currentLocation,
         qualification: candidate.education,
+        industry: candidate.sector,
         experienceMonths: candidate.experienceMonths,
         currentCompany: candidate.currentCompany,
         currentCtcPaise: candidate.currentCtcPaise,

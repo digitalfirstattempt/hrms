@@ -69829,6 +69829,10 @@
             "type": "string",
             "nullable": true
           },
+          "industry": {
+            "type": "string",
+            "nullable": true
+          },
           "experienceMonths": {
             "type": "number",
             "nullable": true
@@ -69845,6 +69849,7 @@
         "required": [
           "location",
           "qualification",
+          "industry",
           "experienceMonths",
           "currentCompany",
           "currentCtcPaise"

@@ -18756,6 +18756,7 @@ export interface components {
         PartnerCandidateDetails: {
             location: string | null;
             qualification: string | null;
+            industry: string | null;
             experienceMonths: number | null;
             currentCompany: string | null;
             currentCtcPaise: number | null;

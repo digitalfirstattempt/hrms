@@ -661,6 +661,7 @@ describe('SubmissionsService', () => {
             select: {
               currentLocation: true,
               education: true,
+              sector: true,
               experienceMonths: true,
               currentCompany: true,
               currentCtcPaise: true,
@@ -668,7 +669,7 @@ describe('SubmissionsService', () => {
           },
         };
 
-        it('each row carries the candidate location, qualification, experience, company and CTC from one read by the page ids', async () => {
+        it('each row carries the candidate location, qualification, industry, experience, company and CTC from one read by the page ids', async () => {
           prisma.submission.findMany
             .mockResolvedValueOnce([vendorRow()])
             .mockResolvedValueOnce([
@@ -677,6 +678,7 @@ describe('SubmissionsService', () => {
                 candidate: {
                   currentLocation: 'Pune',
                   education: 'B.Com',
+                  sector: 'Retail',
                   experienceMonths: 0,
                   currentCompany: 'Acme',
                   currentCtcPaise: 0,
@@ -692,6 +694,7 @@ describe('SubmissionsService', () => {
           expect(item?.partnerCandidate).toEqual({
             location: 'Pune',
             qualification: 'B.Com',
+            industry: 'Retail',
             experienceMonths: 0,
             currentCompany: 'Acme',
             currentCtcPaise: 0,
@@ -707,6 +710,7 @@ describe('SubmissionsService', () => {
                 candidate: {
                   currentLocation: null,
                   education: null,
+                  sector: null,
                   experienceMonths: null,
                   currentCompany: null,
                   currentCtcPaise: null,
@@ -717,6 +721,7 @@ describe('SubmissionsService', () => {
           expect(item?.partnerCandidate).toEqual({
             location: null,
             qualification: null,
+            industry: null,
             experienceMonths: null,
             currentCompany: null,
             currentCtcPaise: null,

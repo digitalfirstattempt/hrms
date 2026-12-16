@@ -166,11 +166,11 @@ function PickedText({ row }: { row: PartnerApplication }) {
   );
 }
 
-/** The candidate's profile (T-2481, Book1 Partner application sheet): place, qualification and experience, then company and CTC. */
+/** The candidate's profile (T-2481, Book1 Partner application sheet): place, qualification, industry and experience, then company and CTC. */
 function profileLines(row: PartnerApplication): string[] {
   const p = row.partnerCandidate;
   if (!p) return [];
-  const about = [p.location, p.qualification, formatExperience(p.experienceMonths)].filter(Boolean).join(" · ");
+  const about = [p.location, p.qualification, p.industry, formatExperience(p.experienceMonths)].filter(Boolean).join(" · ");
   const work = [p.currentCompany, p.currentCtcPaise === null ? null : `CTC ${formatPaise(p.currentCtcPaise)}`].filter(Boolean).join(" · ");
   return [about, work].filter((line) => line !== "");
 }
@@ -258,6 +258,8 @@ function PartnerProfile({ row }: { row: PartnerApplication }) {
       <dd className="break-words">{p?.location ?? "—"}</dd>
       <dt className="text-muted-foreground">Qualification</dt>
       <dd className="break-words">{p?.qualification ?? "—"}</dd>
+      <dt className="text-muted-foreground">Industry</dt>
+      <dd className="break-words">{p?.industry ?? "—"}</dd>
       <dt className="text-muted-foreground">Experience</dt>
       <dd>{formatExperience(p?.experienceMonths ?? null) ?? "—"}</dd>
       <dt className="text-muted-foreground">Current company</dt>

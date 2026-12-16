@@ -132,6 +132,10 @@ export class PartnerCandidateDetails {
   @ApiProperty({ type: String, nullable: true })
   qualification: string | null;
 
+  /** The candidate's industry (`candidates.sector`). */
+  @ApiProperty({ type: String, nullable: true })
+  industry: string | null;
+
   /** Whole months of experience. */
   @ApiProperty({ type: Number, nullable: true })
   experienceMonths: number | null;
