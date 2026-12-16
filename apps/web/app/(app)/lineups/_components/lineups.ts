@@ -96,7 +96,7 @@ export function lineupActions(row: Pick<LineupRow, "owner">, me: { id: string; r
   };
 }
 
-/** The page's client fee total line for the Owner and Managers; null when the API did not send one. */
+/** The client fee total over the filter for the Owner and Managers; null when the API did not send one. */
 export function feeTotalText(page: Pick<LineupPage, "clientFeeTotalPaise">): string | null {
-  return page.clientFeeTotalPaise === undefined ? null : `Client fee on this page: ${formatPaise(page.clientFeeTotalPaise)}`;
+  return page.clientFeeTotalPaise === undefined ? null : `Client fee for this filter: ${formatPaise(page.clientFeeTotalPaise)}`;
 }

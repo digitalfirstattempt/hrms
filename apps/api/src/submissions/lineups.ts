@@ -113,18 +113,6 @@ export function shapeLineupMoney(
   };
 }
 
-/**
- * The total client fee of a page of rows for `canSeeLineupMoney` (T-2471), in paise; rows whose fee cannot be priced
- * add nothing. Left out (undefined) for any other role.
- */
-export function lineupFeeTotal(
-  role: Role,
-  rows: readonly LineupMoney[],
-): number | undefined {
-  if (!canSeeLineupMoney(role)) return undefined;
-  return rows.reduce((sum, row) => sum + (row.clientFeePaise ?? 0), 0);
-}
-
 /** Throws 403 unless the caller owns the submission (the staff side of the remark by reference, T-2471). */
 export function assertReferenceRemarkWriter(
   caller: Pick<SessionUser, 'id'>,

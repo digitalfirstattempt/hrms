@@ -138,7 +138,7 @@ export class LineupRow {
   replacement?: boolean;
 }
 
-/** A page of Lineups. `clientFeeTotalPaise` (this page's rows) is sent to the Owner and Managers only. */
+/** A page of Lineups. `clientFeeTotalPaise` (every row of the filter, not only this page) is sent to the Owner and Managers only. */
 export class LineupPage implements Page<LineupRow> {
   @ApiProperty({ type: [LineupRow] })
   items: LineupRow[];

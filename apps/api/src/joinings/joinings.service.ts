@@ -9,6 +9,7 @@ import {
   canSeeAllJoiningPayouts,
   canSeeReplacementDays,
   JOINING_DOCUMENT_TYPES,
+  type CommercialTerms,
   joiningStatusOf,
   VENDOR_PAYOUT_READ_ROLES,
   type JoiningStatus,
@@ -213,6 +214,78 @@ export async function joiningAmountsOf(
       ];
     }),
   );
+}
+
+/** How many joinings `joiningFeeTotal` prices per read. */
+export const FEE_TOTAL_BATCH = 500;
+
+/**
+ * The total client fee, in paise, of every joining matching `where` (T-2471: the Lineups total over the page's filter),
+ * priced as `joiningAmountsOf` prices one row, for `canSeeAllJoiningPayouts` only (null otherwise). Reads the joinings
+ * in id order, `FEE_TOTAL_BATCH` at a time, so no read is unbounded; each client's terms are read once for the whole
+ * total. A joining whose fee cannot be priced adds nothing.
+ */
+export async function joiningFeeTotal(
+  prisma: PrismaService,
+  revisions: FeeRevisionsService,
+  caller: Caller,
+  where: Prisma.JoiningWhereInput,
+): Promise<number | null> {
+  if (!canSeeAllJoiningPayouts(caller.role)) return null;
+  const day = indiaDay(new Date());
+  const priced = new Map<
+    string,
+    { terms: CommercialTerms | null; feePaise: number | null }
+  >();
+  let total = 0;
+  let after: string | null = null;
+  for (;;) {
+    const batch: Prisma.JoiningGetPayload<{
+      select: typeof AMOUNTS_FEE_SELECT;
+    }>[] = await prisma.joining.findMany({
+      where: after === null ? where : { AND: [where, { id: { gt: after } }] },
+      select: AMOUNTS_FEE_SELECT,
+      orderBy: { id: 'asc' },
+      take: FEE_TOTAL_BATCH,
+    });
+    const fresh = new Map<string, { id: string; feePaise: number | null }>();
+    for (const row of batch) {
+      const { client } = row.submission.requirement;
+      if (!priced.has(client.id) && !fresh.has(client.id)) {
+        fresh.set(client.id, { id: client.id, feePaise: client.feePaise });
+      }
+    }
+    if (fresh.size > 0) {
+      const clients = [...fresh.values()];
+      // `applyInForce` sets each client's fee in force on the day.
+      const terms = await revisions.applyInForce(clients, day);
+      for (const client of clients) {
+        priced.set(client.id, {
+          terms: terms.get(client.id) ?? null,
+          feePaise: client.feePaise,
+        });
+      }
+    }
+    for (const row of batch) {
+      const { client } = row.submission.requirement;
+      const known = priced.get(client.id);
+      const input = joiningFeeInput(
+        {
+          ...row,
+          submission: {
+            requirement: {
+              ...row.submission.requirement,
+              client: { ...client, feePaise: known?.feePaise ?? null },
+            },
+          },
+        },
+        known?.terms ?? null,
+      );
+      total += expectedAmount(input).amountPaise ?? 0;
+    }
+    if (batch.length < FEE_TOTAL_BATCH) return total;
+    after = batch[batch.length - 1].id;
+  }
 }
 
 const NOT_FOUND = 'This joining was not found.';

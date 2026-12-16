@@ -105,9 +105,9 @@ describe("labels", () => {
     expect(lineupLabels(row())).toEqual([]);
   });
 
-  it("shows the page fee total only when the API sent one", () => {
-    expect(feeTotalText({ clientFeeTotalPaise: 750000 })).toBe("Client fee on this page: ₹7,500");
-    expect(feeTotalText({ clientFeeTotalPaise: 0 })).toBe("Client fee on this page: ₹0");
+  it("shows the filter fee total only when the API sent one", () => {
+    expect(feeTotalText({ clientFeeTotalPaise: 750000 })).toBe("Client fee for this filter: ₹7,500");
+    expect(feeTotalText({ clientFeeTotalPaise: 0 })).toBe("Client fee for this filter: ₹0");
     expect(feeTotalText({})).toBeNull();
   });
 });

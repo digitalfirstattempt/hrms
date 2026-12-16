@@ -113,7 +113,6 @@ import type { SetLineupRemarkDto } from './dto/set-lineup-remark.dto.js';
 import {
   assertManagerRemarkWriter,
   assertReferenceRemarkWriter,
-  lineupFeeTotal,
   lineupsWhere,
   shapeLineupMoney,
 } from './lineups.js';
@@ -121,6 +120,7 @@ import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import {
   IN_FORCE_INVOICE_LINE,
   joiningAmountsOf,
+  joiningFeeTotal,
   payoutIncentiveScope,
 } from '../joinings/joinings.service.js';
 import { LIVE_INCENTIVE_STATUSES } from '../joinings/joining-payouts.js';
@@ -587,7 +587,8 @@ export class SubmissionsService {
    * `submissionScope` (`lineupsWhere`), most recently changed first. Every reader gets the joining's DOJ, emp ID and
    * LWD, both remarks, their own payout (the live incentives in `payoutIncentiveScope`) and the payment days; the Owner
    * and Managers also get the client fee, the vendor payout, Billed and Replacement (`joiningAmountsOf`, T-2464) and
-   * the page's fee total. Every money read is bounded by the page's ids.
+   * the fee total over the whole filter (`joiningFeeTotal`, read in bounded batches). Every per-row money read is
+   * bounded by the page's ids.
    */
   async lineups(
     caller: LineupCaller,
@@ -607,17 +608,26 @@ export class SubmissionsService {
       row.joining ? [row.joining.id] : [],
     );
     const money = canSeeLineupMoney(caller.role);
-    const [notes, amounts, sums, billed, replaced] = await Promise.all([
-      latestPostInterviewNotes(this.prisma, rows),
-      money
-        ? joiningAmountsOf(this.prisma, this.revisions, caller, joiningIds)
-        : Promise.resolve(null),
-      money
-        ? Promise.resolve(new Map<string, number>())
-        : this.ownPayouts(caller, joiningIds),
-      money ? this.billedOf(rows) : Promise.resolve(new Set<string>()),
-      money ? this.replacedOf(joiningIds) : Promise.resolve(new Set<string>()),
-    ]);
+    const [notes, amounts, sums, billed, replaced, feeTotal] =
+      await Promise.all([
+        latestPostInterviewNotes(this.prisma, rows),
+        money
+          ? joiningAmountsOf(this.prisma, this.revisions, caller, joiningIds)
+          : Promise.resolve(null),
+        money
+          ? Promise.resolve(new Map<string, number>())
+          : this.ownPayouts(caller, joiningIds),
+        money ? this.billedOf(rows) : Promise.resolve(new Set<string>()),
+        money
+          ? this.replacedOf(joiningIds)
+          : Promise.resolve(new Set<string>()),
+        // The fee total runs over the whole filter, not only this page (T-2471).
+        money
+          ? joiningFeeTotal(this.prisma, this.revisions, caller, {
+              submission: where,
+            })
+          : Promise.resolve(null),
+      ]);
     const items = rows.map((row): LineupRow => {
       const jid = row.joining?.id ?? null;
       const a = jid ? amounts?.get(jid) : undefined;
@@ -640,13 +650,12 @@ export class SubmissionsService {
         }),
       };
     });
-    const feeTotal = lineupFeeTotal(caller.role, items);
     return {
       items,
       total,
       page: query.page,
       pageSize: query.pageSize,
-      ...(feeTotal === undefined ? {} : { clientFeeTotalPaise: feeTotal }),
+      ...(feeTotal === null ? {} : { clientFeeTotalPaise: feeTotal }),
     };
   }
 

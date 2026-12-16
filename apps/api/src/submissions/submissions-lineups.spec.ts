@@ -15,6 +15,7 @@ import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import {
   IN_FORCE_INVOICE_LINE,
   joiningAmountsOf,
+  joiningFeeTotal,
 } from '../joinings/joinings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
@@ -25,7 +26,6 @@ import {
   NOT_REFERENCE_WRITER,
   assertManagerRemarkWriter,
   assertReferenceRemarkWriter,
-  lineupFeeTotal,
   lineupsWhere,
   shapeLineupMoney,
 } from './lineups.js';
@@ -35,6 +35,7 @@ import { SubmissionsService, toLineupRow } from './submissions.service.js';
 vi.mock('../joinings/joinings.service.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../joinings/joinings.service.js')>()),
   joiningAmountsOf: vi.fn(),
+  joiningFeeTotal: vi.fn(),
 }));
 
 const AGENCY = '00000000-0000-4000-8000-000000000001';
@@ -218,18 +219,6 @@ describe('shapeLineupMoney (T-2471, D-22475 lines 6 and 11)', () => {
       ),
     ).toMatchObject({ clientFeePaise: null, vendorPayoutPaise: null });
   });
-
-  it('totals the page fee for the Owner and Managers only, skipping unpriced rows', () => {
-    const rows = [
-      { payoutPaise: 1, paymentTermsDays: null, clientFeePaise: 500 },
-      { payoutPaise: 1, paymentTermsDays: null, clientFeePaise: null },
-      { payoutPaise: 1, paymentTermsDays: null, clientFeePaise: 250 },
-    ];
-    expect(lineupFeeTotal('BOSS', rows)).toBe(750);
-    expect(lineupFeeTotal('MANAGER', [])).toBe(0);
-    expect(lineupFeeTotal('RECRUITER', rows)).toBeUndefined();
-    expect(lineupFeeTotal('TL', rows)).toBeUndefined();
-  });
 });
 
 describe('remark writer guards (T-2471)', () => {
@@ -371,6 +360,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
 
   beforeEach(() => {
     vi.mocked(joiningAmountsOf).mockReset();
+    vi.mocked(joiningFeeTotal).mockReset();
     prisma = {
       submission: {
         findMany: vi.fn().mockResolvedValue([
@@ -437,6 +427,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
   it('gives a Recruiter their own payout and the payment days, and no money keys or fee total', async () => {
     const res = await service.lineups(as('RECRUITER'), query);
     expect(joiningAmountsOf).not.toHaveBeenCalled();
+    expect(joiningFeeTotal).not.toHaveBeenCalled();
     expect(prisma.invoiceLine.findMany).not.toHaveBeenCalled();
     expect(prisma.replacementCase.findMany).not.toHaveBeenCalled();
     expect(prisma.incentive.groupBy).toHaveBeenCalledWith({
@@ -471,21 +462,34 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
     ]);
     const res = await service.lineups(as('TL'), query);
     expect(prisma.incentive.groupBy).not.toHaveBeenCalled();
+    expect(joiningFeeTotal).not.toHaveBeenCalled();
+    expect('clientFeeTotalPaise' in res).toBe(false);
     expect(res.items[0].payoutPaise).toBeNull();
   });
 
   it.each<Role>(['BOSS', 'MANAGER'])(
-    'gives %s the fee, vendor payout, Billed, Replacement and the page fee total',
+    'gives %s the fee, vendor payout, Billed, Replacement and the fee total over the whole filter',
     async (role) => {
       vi.mocked(joiningAmountsOf).mockResolvedValue(
         new Map([[JOINING, AMOUNTS]]),
       );
-      const res = await service.lineups(as(role), query);
+      // More than this page's fee: the total covers rows on other pages too.
+      vi.mocked(joiningFeeTotal).mockResolvedValue(12_500_000);
+      const filter = { ...query, clientId: CLIENT, q: 'Deepa' };
+      const res = await service.lineups(as(role), filter);
       expect(joiningAmountsOf).toHaveBeenCalledWith(
         prisma,
         revisions,
         as(role),
         [JOINING],
+      );
+      expect(joiningFeeTotal).toHaveBeenCalledWith(
+        prisma,
+        revisions,
+        as(role),
+        {
+          submission: lineupsWhere(as(role), filter),
+        },
       );
       expect(prisma.incentive.groupBy).not.toHaveBeenCalled();
       expect(prisma.invoiceLine.findMany).toHaveBeenCalledWith({
@@ -526,12 +530,13 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
         billed: false,
         replacement: false,
       });
-      expect(res.clientFeeTotalPaise).toBe(5_000_000);
+      expect(res.clientFeeTotalPaise).toBe(12_500_000);
     },
   );
 
   it('marks a selection billed by its own invoice line', async () => {
     vi.mocked(joiningAmountsOf).mockResolvedValue(new Map());
+    vi.mocked(joiningFeeTotal).mockResolvedValue(0);
     prisma.invoiceLine.findMany.mockResolvedValue([
       { submissionId: SUBMISSION_2, joiningId: null },
     ]);
@@ -544,6 +549,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
     prisma.submission.findMany.mockResolvedValue([]);
     prisma.submission.count.mockResolvedValue(0);
     vi.mocked(joiningAmountsOf).mockResolvedValue(new Map());
+    vi.mocked(joiningFeeTotal).mockResolvedValue(0);
     const res = await service.lineups(as('MANAGER'), query);
     expect(res).toEqual({
       items: [],
